@@ -409,8 +409,10 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
   automatic brightness and battery or idle dimming keep Extra on; only
   Whytap's own first decrease (above), its switch, heat, a display change or
   another app adjusting the display end it.
-- ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧), hidden hover widgets and an unadjustable
-  display leave the keys with macOS; ⌥ still opens Displays settings. Fn and
+- ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧) and an unadjustable display leave the keys
+  with macOS. The island's eye does not: with "Hide Hover and Music" on, a
+  press still opens the strip as a glance (WHY:
+  `.project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md`); ⌥ still opens Displays settings. Fn and
   Caps Lock do not matter. A press belongs wholly to whoever got its first
   event, Whytap or macOS, also across the hotkeys' rebuild. After a longer
   gap or a tap macOS disabled, the presses in progress finish with macOS.

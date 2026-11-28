@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/IslandEyeExplicitPanelTests.swift
     confirmed_at: 2026-11-28
-related: []
+related: [2026-11-29-eye-keeps-brightness-keys.md]
 ---
 
 # The eye hides hover, not explicit panels
@@ -47,6 +47,9 @@ no message explained why.
   all (`BrightnessKeys`), so their glance request never reaches the island;
   a glance also does not count as explicit. The Brightness tool opened from
   Settings or its own hotkey is explicit and opens.
+  Superseded on 2026-11-29: the keys stay intercepted with the eye on and
+  their glance counts as explicit
+  (`2026-11-29-eye-keeps-brightness-keys.md`).
 
 ## Why
 

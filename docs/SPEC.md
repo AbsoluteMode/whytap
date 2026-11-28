@@ -467,10 +467,12 @@ Meeting Notes).
 сдвига на 4 pt) и едет за курсором, остальные плавно сдвигаются; отпустил —
 порядок сохранён и совпадает со списком в Settings. Обычный клик открывает
 инструмент как раньше, Settings не двигается. Чтобы убрать инструмент, его
-выкидывают из hover: потянуть иконку за край панели — она уменьшается,
-тускнеет, получает красный минус, курсор становится системным «исчезающим»;
-отпустил снаружи — «пуф», плитка исчезает, соседи плавно смыкаются. Вернуть
-внутрь до отпускания или Escape — отмена. Правый клик или Control-клик по
+выкидывают из hover: как только иконка целиком вышла за панель (с любой
+стороны, без отдельной цели и лишнего расстояния), она уменьшается, тускнеет,
+получает красный минус, курсор становится системным «исчезающим»; отпустил —
+«пуф», плитка исчезает, соседи плавно смыкаются. Пока хоть часть иконки над
+панелью, отпускание её не убирает; Escape — отмена. Добавленная плитка
+появляется сразу и плавно проявляется. Правый клик или Control-клик по
 плитке → «Remove from Hover» остаётся запасным путём (у Settings пункт
 недоступен: Settings всегда остаётся). Вся нижняя полоса панели — кнопка «More
 tools» с шевроном справа: раскрывает под собой список инструментов не из
@@ -640,6 +642,24 @@ Meetings (встречи без спикеров). Модель покрывае
 FluidAudio — фильтр письменности: для латиницы он оставляет латиницу, для
 кириллицы не фильтрует.
 
+Подготовка модели (с 2026-11-28): после скачивания файлов карточка показывает
+Preparing — Core ML загружает модель, первый раз на старом Маке это может
+занять минуты; Ready — только когда модель загружена и дубль сработает сразу.
+Подготовка запускается сама после скачивания, при запуске приложения и при
+выборе On this Mac для фичи. Если ключ отпущен, а модель ещё готовится, остров
+показывает «preparing local model…» до 45 с и затем вставляет весь записанный
+дубль; если не успела — «Local model still preparing, retry soon» с Retry, если
+не загрузилась — «Local model didn't load» с Retry и открытыми Settings → Models.
+Если модель загрузилась во время дубля и вернула пусто при речи в аудио —
+«No text from local model, Retry». Пустого исхода нет. Везде, где модель
+качается или готовится (карточка, онбординг — строка в футере на каждом шаге,
+сообщение Retry в острове), показано примерное оставшееся время: при скачивании
+— по измеренной скорости («About 3 min left», «Stalled. Check your connection.»),
+при подготовке — по ожидаемой длительности для чипа/памяти или прошлой
+подготовке на этом Маке, без процентов; дольше ожидаемого — «Taking longer than
+usual, still working». В онбординге: «You can continue; Drop works as soon as
+it's ready.», затем «Speech model ready · Drop works now».
+
 **Batch-распознавание** — только запасной путь: деградировавший поток, Retry
 после «Couldn't deliver», fallback рекордера и batch-голос агента. Весь take
 уходит провайдеру той фичи, что вела Drop (Fast или Smart; для голоса агента —
@@ -705,6 +725,21 @@ Open notes and transcripts refresh automatically in both Notes surfaces. Active
 drafts defer that refresh until Cancel or successful persistence after Done;
 merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
+
+**Without a Meeting notes model (2026-11-28):** a speech model alone is enough.
+When the Meetings route can transcribe (Parakeet on this Mac or a speech
+provider) but Meeting notes has no model or its key is missing, the meeting is
+transcribed and finishes as an ordinary meeting titled "Meeting transcript":
+no failure, no red row, and its audio is released like after any finished
+meeting. Its note pane explains that notes need a model and offers Make notes;
+the Transcript tab shows the transcript. Once a model is chosen, Make notes
+writes the notes from the stored transcript (all parts of a continued call)
+without the speech model. A Make notes failure stays on the pane as its reason;
+the meeting stays ready. A configured notes model that fails while the meeting
+is processed still fails the meeting with its transcript kept, and a meeting
+that nothing can transcribe still fails as not configured. See
+[the decision](../.project-docs/decisions/2026-11-28-meeting-transcript-without-notes-model.md).
+
 The backend design below is historical; current processing uses the user's BYOK
 routes and the native notes viewer.
 
@@ -800,14 +835,16 @@ Translate и Subtitles доступны через поиск инструмен
 ввод и результат, запуск по Enter, закрытие по Escape. Язык и вторичные действия
 доступны в контекстном меню; сохранённый язык не меняется.
 Translation использует свою LLM;
-Subtitles слышат и переводят в одной сессии: Soniox `stt-rt-v6` (one-way
-перевод) с тем же ключом Soniox, что у Drop; оригинал показывается по мере
-звучания (нефинальные токены, ~1 с), перевод фразы приходит примерно
-через секунду после её конца, кусок перевода сразу целиком. Без ключа Soniox — OpenAI
-`gpt-realtime-translate` с OpenAI-ключом. В Models у Subtitles обычная строка с
-заранее выбранной моделью («Soniox · stt-rt-v6» или
-«OpenAI · gpt-realtime-translate» — по ключу, без выбора движка); без обоих
-ключей она выглядит как любая строка без модели, а Start называет причину. Сессия сама останавливается через час, как
+Subtitles hear and translate in one session on the engine the user chooses in
+Keys & models -> Models -> Subtitles (the same model control and picker as other
+rows): Soniox `stt-rt-v6` one-way translation with the Soniox key Drop uses
+(the original shows as heard, about 1 s; a phrase's translation arrives about a
+second after it ends), or OpenAI `gpt-realtime-translate` with the OpenAI key.
+Only an engine whose key can be read is selectable; the other is listed with
+the key it needs. Without a choice: OpenAI, or Soniox when only its key exists;
+the default that first runs is saved. A chosen engine without a readable key is
+never replaced by the other: the row asks for setup and Start names the key.
+Without either key the row looks like any row without a model. Сессия сама останавливается через час, как
 по Stop, без таймеров и надписей. Прежние маршруты Speech/LLM субтитров
 не используются (сохранены для отката).
 Окно субтитров во время сессии не меняет размер (и до первого звука, и после

@@ -1,6 +1,38 @@
 {
   "releases": [
     {
+      "version": "2.2.28",
+      "date": "2026-11-29",
+      "items": [
+        {
+          "title": "Choose the Subtitles engine",
+          "body": "Pick Soniox or OpenAI for Subtitles in Keys & models. With both keys, OpenAI runs until you choose.",
+          "symbol": "captions.bubble",
+          "link": { "title": "Open Models", "settings": "apiAndModels" }
+        },
+        {
+          "title": "A transcript without a notes model",
+          "body": "A meeting without a notes model keeps its transcript. Choose a model later and press Make notes.",
+          "symbol": "doc.text"
+        },
+        {
+          "title": "Parakeet shows its time left",
+          "body": "The download on this Mac shows real progress and time left. Drop waits for the model instead of pasting nothing.",
+          "symbol": "arrow.down.circle"
+        },
+        {
+          "title": "Faster Copy text in Shot",
+          "body": "Text recognition gets ready in the background, so copying text from a screenshot takes about a second.",
+          "symbol": "text.viewfinder"
+        },
+        {
+          "title": "Agents edit Vocab and Filler",
+          "body": "Claude Code or Codex can add and remove Vocab and Filler words through the Whytap MCP server.",
+          "symbol": "character.book.closed"
+        }
+      ]
+    },
+    {
       "version": "2.2.27",
       "date": "2026-11-24",
       "items": [

@@ -480,6 +480,15 @@ struct IslandView: View {
         !searchFocused && !vocabularyFocused && (!hovering || mode == .controls || mode == .brightness)
     }
 
+    /// A brightness key's strip opens "as from its tile" (keyboard on the slider, no
+    /// timer) only over a drawer the pointer already holds open. With the eye on the
+    /// pointer may rest on the pill with no drawer shown: that is still a glance, or
+    /// the key would take the keyboard from the user's app and leave the strip open.
+    // WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
+    static func brightnessKeyShowsGlance(isGlance: Bool, hovering: Bool, drawerWasShown: Bool) -> Bool {
+        isGlance && !(hovering && drawerWasShown)
+    }
+
     /// The held zone goes once the pointer is over the drawer's final frame. While the
     /// drawer shrinks, its animated frame still covers the held zone, and releasing there
     /// closed the drawer under a pointer still moving up to the strip.
@@ -644,9 +653,10 @@ struct IslandView: View {
     /// Whether the hover drawer shows. The eye ("Hide Hover and Music") hides
     /// only the drawer appearing under the mouse (and the music strip): an
     /// explicitly opened drawer shows anyway, and while it is up the pointer and
-    /// keyboard hold it as usual. A brightness glance is not explicit: with the
-    /// eye on the brightness keys are not intercepted at all (`BrightnessKeys`).
+    /// keyboard hold it as usual. A brightness key's glance is explicit too: it
+    /// shows its strip for its usual 2 s without keyboard focus.
     /// WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
+    /// WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
     static func hoverDrawerShown(eyeHidesHover: Bool, explicitlyOpened: Bool, programmaticExpansion: Bool,
                                  pointerOrFocusHolds: Bool, policyAllows: Bool) -> Bool {
         guard policyAllows else { return false }
@@ -1598,10 +1608,13 @@ struct IslandView: View {
                 appState.programmaticHoverExpansion = false
                 return
             }
-            // An explicit request opens its panel even with the eye on; only a
-            // glance (brightness keys) stays a hover-only appearance.
+            // Every request opens its panel even with the eye on: Settings,
+            // a tool's hotkey, a whytap link and a brightness key's glance are
+            // all explicit; the eye hides only the drawer under the mouse.
             // WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
-            if displayPreferences.hideIslandHoverWidgets, !request.isGlance, appState.programmaticHoverExpansion {
+            // WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
+            let wasExpanded = isHoverExpanded
+            if displayPreferences.hideIslandHoverWidgets, appState.programmaticHoverExpansion {
                 explicitlyOpened = true
             }
             guard isHoverExpanded else {
@@ -1613,12 +1626,15 @@ struct IslandView: View {
                 vocabularyFocused: hoverVocabularyFocused
             ) {
                 // Text entry or the pointer holds the drawer; the key only changed the level.
+                // A drawer this glance did not open keeps its own explicit state.
+                if !wasExpanded { explicitlyOpened = false }
                 appState.programmaticHoverExpansion = false
                 return
             }
             // Under the pointer the strip opens as from its tile, otherwise for a glance. The
             // mode may not change (⌥N on a glance, a key on the open strip), so ask here too.
-            let glance = request.isGlance && !isHovering
+            let glance = Self.brightnessKeyShowsGlance(isGlance: request.isGlance, hovering: isHovering,
+                                                       drawerWasShown: wasExpanded)
             let mode = Self.panelMode(for: request.panel, mode: dropMode)
             if request.panel == .calendar { CalendarHoverModel.shared.openToday() }
             hoverPanelGlance = glance

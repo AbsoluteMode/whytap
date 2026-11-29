@@ -252,7 +252,8 @@ without it. Under the pointer the strip opens as from its tile, with focus,
 and a pointer that reaches a glance from below holds the drawer and takes
 focus. While a meeting suggestion, a recording or the agent blocks expansion,
 the level changes without the strip. The keys stay with macOS while hover
-widgets are hidden, while the island display is not adjustable, and with
+widgets are hidden (until 2026-11-29: the eye no longer releases them,
+`2026-11-29-eye-keeps-brightness-keys.md`), while the island display is not adjustable, and with
 Command, Control, Option or Shift other than Option-Shift; Fn and Caps Lock do
 not matter. A press belongs to whoever received its first event, Whytap or
 macOS, and its repeats and release follow it; a press Whytap did not see

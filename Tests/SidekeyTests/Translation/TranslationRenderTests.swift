@@ -38,6 +38,14 @@ final class TranslationRenderTests: XCTestCase {
         try render(TranslationView(text: text, subtitles: subtitles, presentation: presentation, openSettings: { _ in }, embedded: true)
             .padding(16).background(Color(white: 0.13)), size: NSSize(width: 320, height: 160),
             to: directory.appendingPathComponent("toolbox-text-empty.png"))
+        text.target = .language("es")
+        text.target = .language("de")
+        try render(view, size: NSSize(width: 560, height: 140), to: directory.appendingPathComponent("text-chips.png"))
+        try render(view, size: NSSize(width: 360, height: 120), to: directory.appendingPathComponent("text-chips-minimum.png"))
+        try render(TranslationView(text: text, subtitles: subtitles, presentation: presentation, openSettings: { _ in }, embedded: true)
+            .padding(16).background(Color(white: 0.13)), size: NSSize(width: 320, height: 160),
+            to: directory.appendingPathComponent("toolbox-text-chips.png"))
+        text.target = .language("en")
         text.input = "что нового?"
         await text.translate()?.value
         try render(view, size: NSSize(width: 560, height: 140), to: directory.appendingPathComponent("text-result.png"))

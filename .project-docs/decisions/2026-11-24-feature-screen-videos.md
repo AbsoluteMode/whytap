@@ -80,7 +80,7 @@ reply is typed, English is lit again, and the English answer is copied with a
 click and pasted into the chat. Both answers are real replies of
 claude-sonnet-5-5 to the app's request, and the lit chip was checked with the
 app's detector code on both texts. The owner accepted it on 2026-11-29
-("Принимаю"). The poster moved from 8 s to 7 s: at 8 s the new clip shows the
+("I accept it"). The poster moved from 8 s to 7 s: at 8 s the new clip shows the
 input selected, at 7 s the finished Russian translation.
 WHY for the palette itself: 2026-11-29-translate-target-chips.md
 

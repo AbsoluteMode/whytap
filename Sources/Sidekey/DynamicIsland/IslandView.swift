@@ -477,6 +477,15 @@ struct IslandView: View {
         !searchFocused && !vocabularyFocused && (!hovering || mode == .controls || mode == .brightness)
     }
 
+    /// A brightness key's strip opens "as from its tile" (keyboard on the slider, no
+    /// timer) only over a drawer the pointer already holds open. With the eye on the
+    /// pointer may rest on the pill with no drawer shown: that is still a glance, or
+    /// the key would take the keyboard from the user's app and leave the strip open.
+    // WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
+    static func brightnessKeyShowsGlance(isGlance: Bool, hovering: Bool, drawerWasShown: Bool) -> Bool {
+        isGlance && !(hovering && drawerWasShown)
+    }
+
     /// The held zone goes once the pointer is over the drawer's final frame. While the
     /// drawer shrinks, its animated frame still covers the held zone, and releasing there
     /// closed the drawer under a pointer still moving up to the strip.
@@ -1620,7 +1629,8 @@ struct IslandView: View {
             }
             // Under the pointer the strip opens as from its tile, otherwise for a glance. The
             // mode may not change (⌥N on a glance, a key on the open strip), so ask here too.
-            let glance = request.isGlance && !isHovering
+            let glance = Self.brightnessKeyShowsGlance(isGlance: request.isGlance, hovering: isHovering,
+                                                       drawerWasShown: wasExpanded)
             let mode = Self.panelMode(for: request.panel, mode: dropMode)
             if request.panel == .calendar { CalendarHoverModel.shared.openToday() }
             hoverPanelGlance = glance

@@ -143,6 +143,26 @@ final class IslandEyeExplicitPanelTests: XCTestCase {
         XCTAssertTrue(prefs.hideIslandHoverWidgets, "the eye is unchanged")
     }
 
+    /// Found by the batch review of 2026-11-29: with the eye on and the pointer
+    /// resting on the pill (no drawer shown), a brightness key opened the strip
+    /// as from its tile: it took the keyboard and did not close after 2 s.
+    func testABrightnessKeyOverAHiddenDrawerIsStillAGlance() {
+        func glance(key: Bool = true, hovering: Bool, shown: Bool) -> Bool {
+            Gate.brightnessKeyShowsGlance(isGlance: key, hovering: hovering, drawerWasShown: shown)
+        }
+        XCTAssertTrue(glance(hovering: true, shown: false), "eye on, pointer on the pill, nothing shown: a glance")
+        XCTAssertTrue(glance(hovering: false, shown: false), "pointer elsewhere: a glance")
+        XCTAssertTrue(glance(hovering: false, shown: true), "a drawer the keyboard opened: a glance")
+        XCTAssertFalse(glance(hovering: true, shown: true), "a drawer under the pointer: as from its tile")
+        XCTAssertFalse(glance(key: false, hovering: true, shown: false), "a hotkey or a link is never a glance")
+        XCTAssertFalse(glance(key: false, hovering: false, shown: false))
+        // A glance leaves the keyboard with the user's app and closes on its own.
+        XCTAssertFalse(Gate.panelWantsKeyboardFocus(.brightness, searchFocused: false,
+                                                    glance: glance(hovering: true, shown: false)))
+        XCTAssertEqual(Gate.programmaticCollapseDelay(glance: glance(hovering: true, shown: false)),
+                       Gate.programmaticCollapseDelay(glance: true))
+    }
+
     /// After a glance expires, nothing explicit is left behind: a later
     /// request without expansion (what a blocked hotkey leaves) shows nothing.
     func testAnExpiredGlanceLeavesNoExplicitStateBehind() {

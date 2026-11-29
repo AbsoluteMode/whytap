@@ -43,6 +43,12 @@ mention the eye.
 - `BrightnessKeys` no longer reads the eye. The keys stay with macOS only
   while the setting is off, the tap is refused, the island display is not
   adjustable, or another modifier combination is held.
+- With the eye on the pointer may rest on the pill while no drawer is shown.
+  A key pressed then is still a glance (`brightnessKeyShowsGlance`): the strip
+  opens "as from its tile", with the keyboard, only over a drawer the pointer
+  already holds open. Found by the batch review of 2026-11-29: the first
+  version tested the pointer alone, so that key took the keyboard from the
+  user's app and the strip did not close after 2 s.
 - A brightness key's glance with the eye on sets `explicitlyOpened` like any
   other request: the strip shows for its usual 2 s without keyboard focus, a
   pointer reaching it holds it, and it closes on its own. The glance's other

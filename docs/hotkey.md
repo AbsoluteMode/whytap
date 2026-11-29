@@ -25,6 +25,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Close the agent answer | <kbd>Esc</kbd> |
 | Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
 | Switch (when on): turn the last word to the other layout, or take a change back | <kbd>⌥</kbd> <kbd>⇧</kbd> <kbd>Space</kbd> |
+| Switch question under the island: stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 
 Keep this table in step with the defaults: the Ask assistant on whytap.ai
 reads it to confirm the keys it shows in answers. WHY:

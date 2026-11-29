@@ -1764,7 +1764,11 @@ decisions: Backspace within 3 s of a replacement takes it back (text and
 layout), Option-Shift-Space turns the last word by hand or takes the last
 change back at any time, the first word after a manual layout change is replaced only when it reads as
 nothing in the chosen layout, a word taken back stays as typed until the cursor moves, and a second
-undo of the same word offers an exception on the Switch screen.
+undo of the same word asks under the island, in the look of the Case prompt
+(`SwitchExceptionPanel`): Option-Y saves the word as an exception, Option-N
+or 7 s of silence keeps replacing it; the keys are taken only while the
+question shows, the panel never takes focus, and it does not show over a Case
+prompt. The same question stays on the Switch screen.
 Each press also carries the character macOS prints for it; when that is the
 other layout's character, the session follows it, so a missed layout
 notification cannot leave the core reading the wrong layout.

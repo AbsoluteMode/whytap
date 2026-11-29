@@ -64,12 +64,12 @@ struct LayoutSwitchSettings: View {
             MacGroupTitle(title: "Left as typed")
                 .padding(.top, 18)
             MacCard {
-                if let suggestion = controller.suggestedException {
+                if let suggestion = controller.suggestion?.typed {
                     MacRow(title: "You took “\(suggestion)” back twice",
                            subtitle: "Leave it as typed from now on?") { EmptyView() } trailing: {
                         HStack(spacing: 8) {
-                            MacButton(title: "Not now", style: .ghost) { controller.dismissSuggestion() }
-                            MacButton(title: "Always leave", style: .primary) { controller.addException(suggestion) }
+                            MacButton(title: "Not now", style: .ghost) { controller.answerSuggestion(false) }
+                            MacButton(title: "Always leave", style: .primary) { controller.answerSuggestion(true) }
                         }
                         .fixedSize()
                     }

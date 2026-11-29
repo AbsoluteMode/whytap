@@ -130,6 +130,20 @@ enum HelpWindowContent {
                 contents: [.text("\u{2325}"), .text("\u{21E7}"), .text("Space")]
             ),
             HelpHotkeyRowSpec(
+                title: "Switch — stop replacing",
+                detail: "While Switch asks under the island about a word you took back twice: leave that word as typed from now on.",
+                iconName: "checkmark.circle",
+                prefix: nil,
+                contents: [.text("\u{2325}"), .text("Y")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "Switch — keep replacing",
+                detail: "While Switch asks under the island: dismiss the question. It also leaves by itself.",
+                iconName: "xmark.circle",
+                prefix: nil,
+                contents: [.text("\u{2325}"), .text("N")]
+            ),
+            HelpHotkeyRowSpec(
                 title: "History — paste",
                 detail: "Hover a card in the island’s History and press Return to paste it into the previously focused app. ⌘-click several cards first to paste them all in that order; a click then copies them all instead.",
                 iconName: "return",

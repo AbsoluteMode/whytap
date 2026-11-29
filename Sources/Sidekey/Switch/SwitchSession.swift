@@ -11,6 +11,13 @@ struct SwitchEdit: Equatable {
     let undoable: Bool
 }
 
+/// A replacement the person keeps taking back: what they typed and what
+/// Switch turned it into.
+struct SwitchSuggestion: Equatable {
+    let typed: String
+    let converted: String
+}
+
 /// What the key tap does with one press.
 struct SwitchKeyOutcome: Equatable {
     /// The press does not reach the app (it was Switch's own command, or the
@@ -18,7 +25,9 @@ struct SwitchKeyOutcome: Equatable {
     var swallow = false
     var edit: SwitchEdit?
     /// The same replacement was taken back twice: worth offering an exception.
-    var repeatedUndo: String?
+    var suggestion: SwitchSuggestion?
+    /// The person answered the exception question with its keys.
+    var answer: Bool?
 
     static let pass = SwitchKeyOutcome()
 }
@@ -42,6 +51,9 @@ final class SwitchSession {
     /// How long after a replacement Backspace still means "take it back".
     static let undoWindow: TimeInterval = 3
     static let undosBeforeAsking = 2
+    /// Option-Y and Option-N answer the exception question while it is shown.
+    static let yesKey: UInt16 = 16
+    static let noKey: UInt16 = 45
 
     private let switcher: LayoutSwitcher
     /// Another switcher is running, the app in front is one Switch stays out
@@ -49,6 +61,8 @@ final class SwitchSession {
     var paused = false { didSet { if paused { forget() } } }
     /// False while macOS uses a layout outside the pair.
     private var layoutInPair = true
+    /// The exception question is on screen: its two keys are taken.
+    var asking = false
     private var lastChange: (replacement: LayoutReplacement, time: TimeInterval)?
     private var undoCounts: [String: Int] = [:]
     /// How many presses ended where, by step name. Counts only: no key and
@@ -100,6 +114,10 @@ final class SwitchSession {
     /// core that believes the wrong layout reads wrong text as right.
     func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
+        if asking, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
+           keyCode == Self.yesKey || keyCode == Self.noKey {
+            return SwitchKeyOutcome(swallow: true, answer: keyCode == Self.yesKey)
+        }
         if let printed, !printed.isEmpty, !modifiers.command, !modifiers.control, !modifiers.option,
            !modifiers.capsLock {
             let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
@@ -164,6 +182,7 @@ final class SwitchSession {
             edit: SwitchEdit(deleteCount: change.replacement.insert.count + 1,
                              text: change.replacement.original + " ",
                              layout: 1 - change.replacement.layout, undoable: false),
-            repeatedUndo: undoCounts[key] == Self.undosBeforeAsking ? change.replacement.original : nil)
+            suggestion: undoCounts[key] == Self.undosBeforeAsking
+                ? SwitchSuggestion(typed: change.replacement.original, converted: change.replacement.insert) : nil)
     }
 }

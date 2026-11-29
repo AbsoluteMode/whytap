@@ -51,6 +51,7 @@ final class SwitchSessionTests: XCTestCase {
         var layout: Int
         var now: TimeInterval = 100
         var asked: [String] = []
+        var converted: [String] = []
 
         init(layout: Int, exceptions: Set<String> = []) {
             self.layout = layout
@@ -73,7 +74,7 @@ final class SwitchSessionTests: XCTestCase {
             let printed = reportsPrinted
                 ? SwitchSessionTests.layouts[layout].render([LayoutKeyPress(key: keyCode, shift: modifiers.shift)]) : nil
             let outcome = session.keyDown(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
-            if let word = outcome.repeatedUndo { asked.append(word) }
+            if let asked = outcome.suggestion { self.asked.append(asked.typed); converted.append(asked.converted) }
             if let edit = outcome.edit {
                 text.removeLast(edit.deleteCount)
                 text += edit.text
@@ -174,6 +175,16 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(desk.text, "ghbdtn привет ")
         desk.backspace()
         XCTAssertEqual(desk.asked, ["ghbdtn"])
+        XCTAssertEqual(desk.converted, ["привет"])
+        // While the question is shown, Option-Y and Option-N are its answers and reach no app.
+        XCTAssertEqual(desk.session.keyDown(keyCode: 16, modifiers: .init(option: true), now: 500), .pass)
+        desk.session.asking = true
+        XCTAssertEqual(desk.session.keyDown(keyCode: 16, modifiers: .init(option: true), now: 500),
+                       SwitchKeyOutcome(swallow: true, answer: true))
+        XCTAssertEqual(desk.session.keyDown(keyCode: 45, modifiers: .init(option: true), now: 500),
+                       SwitchKeyOutcome(swallow: true, answer: false))
+        // A plain letter on those keys is still the person's text.
+        XCTAssertFalse(desk.session.keyDown(keyCode: 16, modifiers: .init(), now: 500).swallow)
         XCTAssertEqual(desk.text, "ghbdtn ghbdtn ")
     }
 

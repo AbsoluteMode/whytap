@@ -106,16 +106,16 @@ breaking correct text.
 - Deciding on every key: text changes while typing, context unavailable.
 - Paste through the clipboard: pollutes History and the clipboard.
 - Backspace as undo at any time: breaks ordinary deleting.
-- Reusing the Case Approve prompt with its Y/N/A keys for the exception
-  question: those keys are letters the person is typing. The question lives
-  on the Switch screen for the trial; an island prompt without letter keys is
-  the planned next step.
+- Plain Y/N keys on the exception question, as the Case prompt has: those
+  are letters the person is typing. The owner chose the Case prompt's look
+  with Option-Y and Option-N instead (2026-11-29); the question shows under
+  the island after the second undo and leaves after 7 s.
 - A menu bar item: Whytap has none by design.
 
 ## Open after the trial
 
-Backspace window length, a configurable hand-flip shortcut, the island
-prompt for exceptions, per-app control in Settings, code editors on by
+Backspace window length, a configurable hand-flip shortcut, the number of
+undos before the question, "always replace" and per-app exceptions, per-app control in Settings, code editors on by
 choice, other language pairs.
 
 2026-11-29, branch `claude/smart-layout-switcher-b52b12`.

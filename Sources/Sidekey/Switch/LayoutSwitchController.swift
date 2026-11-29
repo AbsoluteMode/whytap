@@ -59,7 +59,13 @@ final class LayoutSwitchController: ObservableObject {
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
     /// A replacement the person took back twice: the screen offers to keep it as typed.
-    @Published private(set) var suggestedException: String?
+    @Published private(set) var suggestion: SwitchSuggestion?
+    /// Just saved from the question: shown for a moment with Undo.
+    @Published private(set) var confirmed: SwitchSuggestion?
+    /// The question leaves by itself: no answer is "not now".
+    static let questionSeconds: TimeInterval = 7
+    static let confirmationSeconds: TimeInterval = 2.5
+    private var questionToken = 0
 
     private let defaults: UserDefaults
     private let tap: SwitchKeyTapping
@@ -113,7 +119,6 @@ final class LayoutSwitchController: ObservableObject {
         // A replacement can cover several words; each is kept as typed on its own.
         let words = word.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         for word in words where !exceptions.contains(word) { exceptions.append(word) }
-        if suggestedException?.lowercased() == word.lowercased() { suggestedException = nil }
         saveExceptions()
     }
 
@@ -122,8 +127,42 @@ final class LayoutSwitchController: ObservableObject {
         saveExceptions()
     }
 
-    func dismissSuggestion() {
-        suggestedException = nil
+    /// The answer to the question: Option-Y or its button saves the exception,
+    /// Option-N, its button or silence leaves things as they are.
+    func answerSuggestion(_ yes: Bool) {
+        guard let asked = suggestion else { return }
+        questionToken += 1
+        suggestion = nil
+        tap.withSession { $0.asking = false }
+        guard yes else { return }
+        addException(asked.typed)
+        confirmed = asked
+        let token = questionToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.confirmationSeconds) { [weak self] in
+            guard let self, self.questionToken == token else { return }
+            self.confirmed = nil
+        }
+    }
+
+    func undoConfirmed() {
+        guard let saved = confirmed else { return }
+        questionToken += 1
+        confirmed = nil
+        for word in saved.typed.lowercased().split(whereSeparator: \.isWhitespace) { removeException(String(word)) }
+    }
+
+    private func ask(_ asked: SwitchSuggestion) {
+        // One question at a time, and never over a Case prompt.
+        guard suggestion == nil, !AppState.shared.caseApprovalActive else { return }
+        questionToken += 1
+        confirmed = nil
+        suggestion = asked
+        tap.withSession { $0.asking = true }
+        let token = questionToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionSeconds) { [weak self] in
+            guard let self, self.questionToken == token else { return }
+            self.answerSuggestion(false)
+        }
     }
 
     private func saveExceptions() {
@@ -219,7 +258,8 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     private func applied(_ outcome: SwitchKeyOutcome) {
-        if let word = outcome.repeatedUndo { suggestedException = word }
+        if let answer = outcome.answer { answerSuggestion(answer) }
+        if let asked = outcome.suggestion { ask(asked) }
         guard let edit = outcome.edit, pair.indices.contains(edit.layout) else { return }
         statusToken += 1
         showStatus?(LayoutSwitchIslandStatus(label: pair[edit.layout].language.uppercased(),

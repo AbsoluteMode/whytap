@@ -185,6 +185,8 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         DispatchQueue.main.sync { MainActor.assumeIsolated { session.select(edit.layout) } }
         SwitchKeyTap.type(edit)
         DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
+    } else if outcome.answer != nil {
+        DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
     }
     return outcome.swallow ? nil : unchanged
 }

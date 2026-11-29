@@ -185,7 +185,7 @@ struct TranslationView: View {
             Menu("Translate to") {
                 ForEach(AppLanguage.all.sorted { $0.englishName < $1.englishName }, id: \.code) { language in
                     Button((text.target == .language(language.code) ? "✓ " : "") + language.displayName) {
-                        text.target = .language(language.code)
+                        text.choose(language.code)
                     }
                 }
             }
@@ -235,13 +235,13 @@ struct TranslationView: View {
                 ForEach(text.languages, id: \.self) { code in
                     TranslationTargetChip(title: AppLanguage.find(code: code)?.displayName ?? code,
                                           selected: text.target == .language(code), compact: embedded,
-                                          select: { text.target = .language(code); inputFocused = true },
+                                          select: { text.choose(code); inputFocused = true },
                                           remove: text.languages.count > 1
                                               ? { text.removeLanguage(code); inputFocused = true } : nil)
                 }
                 Menu {
                     ForEach(Self.addableLanguages(chips: text.languages), id: \.code) { language in
-                        Button(language.displayName) { text.target = .language(language.code); inputFocused = true }
+                        Button(language.displayName) { text.choose(language.code); inputFocused = true }
                     }
                 } label: {
                     Image(systemName: "plus").font(.system(size: embedded ? 11 : 12, weight: .semibold))

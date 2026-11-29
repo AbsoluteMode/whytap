@@ -668,7 +668,8 @@ Translation tools:
   restored (textTarget). The source language is never asked for: the model
   translates whatever was typed into the chosen target. Text already in the
   chosen target goes to the previous choice (textPreviousTarget), whose chip
-  becomes the chosen one: TranslationLanguageDetector names the language on
+  becomes the chosen one as the text is pasted or typed (a chip the user then
+  picks for that text is kept until the input is emptied): TranslationLanguageDetector names the language on
   this Mac with NLLanguageRecognizer, no request, and acts only on a
   confident guess. While a
   request runs the chips give way to a light fill that crosses the result band

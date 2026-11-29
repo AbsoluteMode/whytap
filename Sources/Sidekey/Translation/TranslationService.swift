@@ -171,7 +171,16 @@ struct TranslationService: TextTranslating {
 @MainActor
 final class TextTranslationModel: ObservableObject {
     static let inputLimit = 12_000
-    @Published var input = "" { didSet { if input != oldValue { invalidate() } } }
+    @Published var input = "" {
+        didSet {
+            guard input != oldValue else { return }
+            if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { choseForInput = false }
+            // Pasted or typed text already in the chosen language moves the
+            // chip at once, while the chips are still in view.
+            swapIfAlreadyInTarget()
+            invalidate()
+        }
+    }
     @Published var target: TranslationTarget = .language("en") {
         didSet {
             guard target != oldValue else { return }
@@ -202,6 +211,9 @@ final class TextTranslationModel: ObservableObject {
     var onActivityChange: (() -> Void)?
     private let makeService: () async throws -> TextTranslating
     private let detectLanguage: (String) -> String?
+    /// The user picked a chip for the text now in the input: it is not
+    /// swapped again until the input is emptied.
+    private var choseForInput = false
     private var task: Task<Void, Never>?
     private var generation = UUID()
 
@@ -219,12 +231,7 @@ final class TextTranslationModel: ObservableObject {
     @discardableResult func translate() -> Task<Void, Never>? {
         guard canTranslate else { return nil }
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Text already in the chosen language goes to the previous choice,
-        // which becomes the chosen chip.
-        if let other = TranslationLanguageDetector.swap(detected: detectLanguage(text), target: target.code,
-                                                        previous: previousCode, chips: languages) {
-            target = .language(other)
-        }
+        swapIfAlreadyInTarget()
         invalidate()
         let token = generation
         let target = self.target
@@ -252,6 +259,24 @@ final class TextTranslationModel: ObservableObject {
     }
 
     func cancel() { invalidate(clearResult: false) }
+
+    /// The user's own pick of a target (a chip, "+", the context menu). It
+    /// wins over the automatic swap for the text already typed.
+    func choose(_ code: String) {
+        if !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { choseForInput = true }
+        target = .language(code)
+    }
+
+    /// Text already in the chosen language goes to the previous choice, which
+    /// becomes the chosen chip.
+    // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+    private func swapIfAlreadyInTarget() {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !choseForInput, !text.isEmpty, languages.count > 1,
+              let other = TranslationLanguageDetector.swap(detected: detectLanguage(text), target: target.code,
+                                                           previous: previousCode, chips: languages) else { return }
+        target = .language(other)
+    }
 
     /// Replaces the chips with the known, distinct codes of `codes` (the
     /// first-launch chips when none is left) and chooses `chosen`, or the

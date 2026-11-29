@@ -63,12 +63,21 @@ cursor (replacing a selection) without passing through the clipboard. If the
 palette closes before the text arrives, Drop saves it in **History → Drop**
 and shows a notice.
 
-**Auto · RU ↔ EN** translates Cyrillic input to English and other input to
-Russian. Click anywhere in the translation block to copy all of it: the block
+Under the input, before you translate, are the target languages and **+**
+(at first English and your Mac's language). Click a language to translate into
+it (the chosen one is white); Whytap remembers the last one you chose. You
+never choose the language you type in, the model recognises it. **+** adds a
+language from the list, the small cross on a language removes it (one always
+stays). If the text is already in the chosen language, Whytap translates it
+into the language you chose before and switches to it: with English and
+Русский, English text goes to Russian and Russian text to English. The
+language of the text is recognised on your Mac; a very short or mixed text
+keeps the chosen language. While the translation loads, a light fill moves across the lower half
+and back. Click anywhere in the translation block to copy all of it: the block
 lightens under the pointer, and **Copied ✓** shows for a second at its corner. Dragging over it still selects a part to
 copy with ⌘C, and a double click selects a word. With keyboard navigation
 enabled, Tab can focus the result and Return copies it. Right-click the palette for
-**Translate to**, **Copy translation**,
+**Translate to** (the same choice as the chips), **Copy translation**,
 **Clear** or **Cancel translation**. The floating palette also offers **Subtitles**;
 in Toolbox select its separate tile. Explicit language choices
 are retained, including existing saved choices. Only language choices are saved, never submitted text or

@@ -26,7 +26,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Translation/TranslationClickCopyTests.swift
     confirmed_at: 2026-11-24
-related: [2026-11-23-subtitle-pairs-close-speed.md, 2026-11-24-feature-screen-videos.md]
+related: [2026-11-23-subtitle-pairs-close-speed.md, 2026-11-24-feature-screen-videos.md, 2026-11-29-translate-target-chips.md]
 ---
 
 # A click on the Translate result copies all of it

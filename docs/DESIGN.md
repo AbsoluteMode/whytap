@@ -1797,7 +1797,10 @@ Reset/reapply SwiftUI focus after a yield; a visibility/generation guard rejects
 requests after dismissal or a mode change. Embedded panes retain their own focus.
 This restores the caret even after selecting output and reopening the palette.
 The user rejected the input hint and blue outline after seeing the installed
-window. Keep the input empty with no visible placeholder or border; a subtle
+window; on 2026-11-29 the user asked for the hint back ("Type your text here")
+and for target-language chips in place of the "Translation" placeholder: see
+"Translate: target chips and loading fill" below. Keep the input with no
+border; a subtle
 full-width white tint (6.5%) lightens the input, rising to 10% on hover. The
 result uses an 8% black tint over the same material. Their flush boundary forms
 the horizontal division without an extra border or inset field container; the
@@ -1946,3 +1949,20 @@ by the maintainer (`WHYTAP_ONBOARDING_RENDER_DIR`); live hover, focus, the
 native TCC dialogs, playing clips and the real island remain acceptance in the
 installed app. See
 `.project-docs/decisions/2026-11-21-first-launch-onboarding.md`.
+
+## Translate: target chips and loading fill — 2026-11-29
+
+The user's layout for the idle palette: the upper band shows the hint "Type
+your text here"; the lower band shows chips instead of the word "Translation":
+each language the user added, then "+". The chosen chip is white with
+black text, the others a 10% white capsule (18% on hover); a chip
+carries a small cross that removes it, except the last one left. Chips are 28 pt high
+with 13 pt medium text (24 pt and 12 pt embedded), 6 pt apart, and scroll
+horizontally when they do not fit. After Return the chips leave and the lower
+band shows loading, not progress: a 10% white fill grows from the left edge to
+the full width and recedes, 1.8 s there and back, for as long as the request
+runs (it promises no finish time). With Reduce Motion the band shows
+"Translating…" instead. The result or an error then takes the band; editing
+the input or choosing another target brings the chips back. Sizes, tints and
+the period are implementation choices.
+WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md

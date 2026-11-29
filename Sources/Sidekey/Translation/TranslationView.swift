@@ -86,7 +86,7 @@ struct TranslationView: View {
     private var textContent: some View {
         // WHY: docs/DESIGN.md — Quick Translate: two text rows.
         VStack(alignment: .leading, spacing: 0) {
-            TextField("", text: $text.input)
+            TextField("", text: $text.input, prompt: Text(Self.inputPrompt))
                 .textFieldStyle(.plain)
                 .font(.system(size: embedded ? 17 : 22))
                 .focused($inputFocused)
@@ -104,7 +104,7 @@ struct TranslationView: View {
                 .background(Color.white.opacity(inputHovered ? 0.10 : 0.065))
                 .onHover { inputHovered = $0 }
                 .accessibilityLabel("Text to translate")
-                .accessibilityHint("Press Return to translate. Click the translation to copy it. Right-click for language options.")
+                .accessibilityHint("Press Return to translate. Choose the target language below. Click the translation to copy it.")
             ScrollView {
                 Group {
                     if let issue = text.issue, let feature = issue.feature {
@@ -114,6 +114,8 @@ struct TranslationView: View {
                         }
                         .buttonStyle(MacButtonInteractionStyle(highlight: .primary, focused: settingsFocused))
                         .focused($settingsFocused)
+                    } else if showsTargetChips {
+                        targetChips
                     } else if canCopyTranslation {
                         // A click anywhere in the result block copies the whole
                         // translation; a drag still selects part of it (the
@@ -151,6 +153,10 @@ struct TranslationView: View {
                 let opacity = !canCopyTranslation ? 0 : (hitTargets.pressed == .copy ? 0.14 : (resultHovered ? 0.08 : 0))
                 Rectangle().fill(.primary.opacity(opacity))
             }
+            // Loading is a fill moving across the result band and back: it
+            // promises no finish time, unlike a progress bar.
+            // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+            .background { if text.isTranslating && !reduceMotion { TranslationLoadingFill() } }
             .background(Color.black.opacity(0.08))
             .background {
                 if canCopyTranslation {
@@ -169,6 +175,7 @@ struct TranslationView: View {
             .overlay(alignment: .bottomTrailing) { if copier.copied { copiedBadge.padding(8) } }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: copier.copied)
             .accessibilityLabel("Translation")
+            .accessibilityValue(text.isTranslating ? "Translating" : "")
         }
         .contentShape(Rectangle())
         .contextMenu {
@@ -176,10 +183,9 @@ struct TranslationView: View {
             Button("Clear") { text.input = ""; inputFocused = true }.disabled(text.input.isEmpty)
             if text.isTranslating { Button("Cancel translation") { text.cancel() } }
             Menu("Translate to") {
-                Button(text.target == .automatic ? "✓ Auto · RU ↔ EN" : "Auto · RU ↔ EN") { text.target = .automatic }
                 ForEach(AppLanguage.all.sorted { $0.englishName < $1.englishName }, id: \.code) { language in
                     Button((text.target == .language(language.code) ? "✓ " : "") + language.displayName) {
-                        text.target = .language(language.code)
+                        text.choose(language.code)
                     }
                 }
             }
@@ -200,8 +206,71 @@ struct TranslationView: View {
             return "Keep each translation under 12,000 characters."
         }
         if let issue = text.issue { return issue.message }
-        if text.isTranslating { return "Translating…" }
-        return text.result.isEmpty ? "Translation" : text.result
+        // With motion the moving fill says it; the words stay for Reduce Motion.
+        if text.isTranslating { return reduceMotion ? "Translating…" : "" }
+        return text.result
+    }
+
+    static let inputPrompt = "Type your text here"
+
+    /// The idle result row offers the target languages instead of a placeholder.
+    // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+    static func showsTargetChips(result: String, hasIssue: Bool, isTranslating: Bool, inputTooLong: Bool) -> Bool {
+        result.isEmpty && !hasIssue && !isTranslating && !inputTooLong
+    }
+
+    private var showsTargetChips: Bool {
+        Self.showsTargetChips(result: text.result, hasIssue: text.issue != nil,
+                              isTranslating: text.isTranslating, inputTooLong: inputTooLong)
+    }
+
+    /// Languages "+" can still add, by English name.
+    static func addableLanguages(chips: [String]) -> [AppLanguage] {
+        AppLanguage.all.filter { !chips.contains($0.code) }.sorted { $0.englishName < $1.englishName }
+    }
+
+    private var targetChips: some View {
+        let active = text.activeTarget.code
+        let addable = Self.addableLanguages(chips: text.languages)
+        return ScrollViewReader { proxy in
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(text.languages, id: \.self) { code in
+                    TranslationTargetChip(title: AppLanguage.find(code: code)?.englishName ?? code,
+                                          selected: active == code, compact: embedded,
+                                          select: { text.choose(code); inputFocused = true },
+                                          remove: text.languages.count > 1
+                                              ? { text.removeLanguage(code); inputFocused = true } : nil)
+                        .id(code)
+                }
+                if !addable.isEmpty {
+                Menu {
+                    ForEach(addable, id: \.code) { language in
+                        // English names, as on the chips: the list is sorted by them and read
+                        // by people who may not know a language's own name (Maxim, 2026-11-29).
+                        Button(language.englishName) { text.choose(language.code); inputFocused = true }
+                    }
+                } label: {
+                    // The whole capsule opens the list, not only the glyph.
+                    Image(systemName: "plus").font(.system(size: embedded ? 11 : 12, weight: .semibold))
+                        .frame(width: embedded ? 26 : 30, height: embedded ? 24 : 28)
+                        .contentShape(Capsule())
+                }
+                .menuStyle(.borderlessButton)
+                .menuIndicator(.hidden)
+                .fixedSize()
+                .background(Color.primary.opacity(0.10), in: Capsule())
+                .help("Add a language")
+                .accessibilityLabel("Add a language")
+                }
+            }
+        }
+        // The lit chip stays in view when the chips do not fit the row.
+        .onChange(of: active) { _, code in proxy.scrollTo(code, anchor: .center) }
+        .onAppear { proxy.scrollTo(active, anchor: .center) }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Translate to")
     }
 
     private var canCopyTranslation: Bool {
@@ -689,5 +758,83 @@ struct TranslationView: View {
                 Button("Keys & models") { openSettings(feature) }.controlSize(.small)
             }
         }.padding(12).background(Color.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+    }
+}
+
+/// One target language under the Translate input: white when selected; the
+/// small cross removes a language (the last one has none).
+// WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+struct TranslationTargetChip: View {
+    let title: String
+    let selected: Bool
+    var compact = false
+    let select: () -> Void
+    var remove: (() -> Void)?
+    @State private var hovered = false
+    @State private var removeHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button(action: select) {
+                Text(title)
+                    .font(.system(size: compact ? 12 : 13, weight: .medium))
+                    .lineLimit(1)
+                    .padding(.leading, compact ? 9 : 11)
+                    .padding(.trailing, remove == nil ? (compact ? 9 : 11) : 2)
+                    .frame(maxHeight: .infinity)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            if let remove {
+                Button(action: remove) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: compact ? 7.5 : 8.5, weight: .bold))
+                        .opacity(removeHovered ? 1 : 0.5)
+                        .frame(width: compact ? 16 : 18)
+                        .frame(maxHeight: .infinity)
+                        .padding(.trailing, compact ? 4 : 5)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .onHover { removeHovered = $0 }
+                .help("Remove \(title)")
+                .accessibilityLabel("Remove \(title)")
+            }
+        }
+        .frame(height: compact ? 24 : 28)
+        // The floating palette is always dark; the Toolbox pane follows the
+        // system, so the tints come from the text color, not from white.
+        .foregroundStyle(selected ? (colorScheme == .dark ? Color.black : Color.white) : Color.primary)
+        .background(selected ? Color.primary : Color.primary.opacity(hovered ? 0.18 : 0.10), in: Capsule())
+        .onHover { hovered = $0 }
+    }
+}
+
+/// The translation is loading: a light fill grows across the result band and
+/// recedes, for as long as the request runs.
+// WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+struct TranslationLoadingFill: View {
+    /// One sweep there and back.
+    static let period: TimeInterval = 1.8
+    @State private var started = Date()
+
+    /// The filled share of the band `elapsed` seconds in: 0 → 1 → 0, eased.
+    static func fraction(elapsed: TimeInterval) -> Double {
+        guard elapsed.isFinite, elapsed > 0 else { return 0 }
+        return 0.5 - 0.5 * cos(2 * .pi * elapsed / period)
+    }
+
+    var body: some View {
+        TimelineView(.animation) { context in
+            GeometryReader { proxy in
+                Rectangle()
+                    .fill(Color.primary.opacity(0.10))
+                    .frame(width: proxy.size.width * Self.fraction(elapsed: context.date.timeIntervalSince(started)))
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 }

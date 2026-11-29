@@ -8,17 +8,19 @@ struct TranslationPreferences {
     init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
     func bind(text: TextTranslationModel, subtitles: LiveSubtitleModel) -> Set<AnyCancellable> {
-        let textCode = code("textTarget", fallback: "auto", allowsAuto: true)
-        text.target = textCode == "auto" ? .automatic : .language(textCode)
+        // The last chosen target is restored. "auto" of older builds is no
+        // language: the first chip is chosen instead.
+        // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+        text.restore(languages: defaults.stringArray(forKey: key("textLanguages")) ?? [],
+                     chosen: defaults.string(forKey: key("textTarget")),
+                     previous: defaults.string(forKey: key("textPreviousTarget")))
         subtitles.targetCode = code("subtitleTarget", fallback: "ru")
         subtitles.sourceCode = code("source", fallback: "auto", allowsAuto: true)
         if let original = defaults.object(forKey: key("original")) as? Bool { subtitles.showsOriginal = original }
         return [
-            text.$target.dropFirst().sink { target in
-                let value: String
-                switch target { case .automatic: value = "auto"; case .language(let code): value = code }
-                defaults.set(value, forKey: key("textTarget"))
-            },
+            text.$target.dropFirst().sink { defaults.set($0.code, forKey: key("textTarget")) },
+            text.$previousCode.dropFirst().sink { defaults.set($0, forKey: key("textPreviousTarget")) },
+            text.$languages.dropFirst().sink { defaults.set($0, forKey: key("textLanguages")) },
             subtitles.$targetCode.dropFirst().sink { defaults.set($0, forKey: key("subtitleTarget")) },
             subtitles.$sourceCode.dropFirst().sink { defaults.set($0, forKey: key("source")) },
             subtitles.$showsOriginal.dropFirst().sink { defaults.set($0, forKey: key("original")) }

@@ -658,8 +658,27 @@ Translation tools:
   palette: plain input submits on Return/Command-Return; output includes loading
   and errors. A full-width lighter input band meets the darker result with no
   gap or inset field container. Each floating Text show requests input focus,
-  guarded against late focus after dismissal/mode changes. The input has no
-  hint/border and text mode has no window title bar.
+  guarded against late focus after dismissal/mode changes. The empty input
+  shows the hint "Type your text here"; it has no border and text mode has no
+  window title bar. The idle result row holds the target chips instead of a
+  placeholder: the user's languages (the chosen one white, a cross removes
+  one, the last stays) and "+" to add one (TextTranslationModel.languages,
+  saved as sidekey.translation.textLanguages; first launch: English and the
+  Mac's language). There is no automatic direction: the last chosen target is
+  restored (textTarget). The source language is never asked for: the model
+  translates whatever was typed into the chosen target. Text already in the
+  chosen target goes to the previous choice (textPreviousTarget), whose chip
+  is lit as the text is pasted or typed (TextTranslationModel.activeTarget;
+  no click can leave a text going into its own language). The swap is
+  computed from the text on every change and never saved: the saved choice
+  changes only by the user's click, and a wrong guess on half-typed text
+  corrects itself. TranslationLanguageDetector names the language on this Mac
+  with NLLanguageRecognizer, no request, from plain words only (links and
+  code are skipped), and acts only on at least three words, twelve letters
+  and a confident guess. While a
+  request runs the chips give way to a light fill that crosses the result band
+  and returns (TranslationLoadingFill; Reduce Motion shows "Translating…").
+  WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
   Drop dictated into the focused input is inserted at its selection without
   the clipboard (see Voice flow); a palette closed before the text arrives
   receives nothing. WHY:

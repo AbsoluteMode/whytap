@@ -33,8 +33,10 @@ on a blanket bypass.
 
 **Settings → Features → Agent → Integrations** lists the MCP servers your
 harness already has: its plugins' servers, your claude.ai connectors (Claude
-Code) and the ones you added yourself. Each row shows whether the harness
-connected to it. Whytap's own tools, Case key names among them, are part of
+Code) and the ones you added yourself. The section is closed until you open
+it; the closed line says how many are on. Opened, it shows the servers that
+work, and the ones that do not (no sign-in, no connection, off in the tool)
+wait behind **Show**. Whytap's own tools, Case key names among them, are part of
 Whytap and always there, so they are not in the list.
 
 - Everything is on, as in your terminal. Switch one off to keep it away from

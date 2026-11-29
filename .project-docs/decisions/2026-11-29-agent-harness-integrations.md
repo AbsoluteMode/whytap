@@ -75,6 +75,14 @@ is done on its screen.
 7. **With "Allow file edits and commands" off the Agent uses no integration**
    (the Off allow-list is reading, web and Whytap's own tools). The footnote
    says so.
+9. **The section is closed until the user opens it, and shows working
+   servers.** After the first build the maintainer said the full list of
+   every plugin's server is not something he wants to see each time
+   (2026-11-29). Closed, the card is one line ("3 on · 1 off for the Agent")
+   and starts nothing: the harness is asked only when the section opens.
+   Open, it lists servers that are connected, ready or still starting;
+   those that need sign-in, did not connect (for example a plugin's server
+   without an address) or are off in the harness stay behind "Show".
 8. **Codex speed is a menu**: Standard plus every tier the selected model
    lists (Fast, Ultrafast), instead of one Fast switch. The stored value and
    the `service_tier` override are unchanged.

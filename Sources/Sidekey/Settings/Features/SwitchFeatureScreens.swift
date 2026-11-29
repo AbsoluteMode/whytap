@@ -113,6 +113,8 @@ struct AgentFeatureSettings: View {
     var harness: HarnessSettingsModel?
     var integrations: HarnessIntegrationsModel?
     var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
+    /// Integrations open at once (pictures in tests); closed for a person.
+    var integrationsExpanded = false
 
     static let ownIntegrationText = "Describe the service. Your coding agent writes a small MCP server for it, adds it to the harness and tells you how to sign in. It then appears in the list above."
 
@@ -126,7 +128,7 @@ struct AgentFeatureSettings: View {
                     .padding(.bottom, 18)
             }
             if let integrations {
-                AgentIntegrationsSection(model: integrations)
+                AgentIntegrationsSection(model: integrations, initiallyExpanded: integrationsExpanded)
                     .padding(.bottom, 18)
                 CodingAgentPromptCard(title: "Write your own integration", text: Self.ownIntegrationText,
                                       prompt: CodingAgentPrompt.integration(harness: integrations.active),

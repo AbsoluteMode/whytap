@@ -127,11 +127,34 @@ final class HarnessIntegrationsModel: ObservableObject {
         }
     }
 
-    /// "12 of 14 on", for the group's caption.
-    var summary: String? {
-        guard error == nil, !integrations.isEmpty else { return nil }
-        let usable = integrations.filter { $0.state != .offInHarness }
-        return "\(usable.filter(isOn).count) of \(usable.count) on"
+    /// The servers the harness can use now. The closed section and the open
+    /// list show these; the rest wait behind "Show".
+    var working: [HarnessIntegration] { integrations.filter(Self.isWorking) }
+    /// Not usable until the user fixes them in the harness: no sign-in, no
+    /// connection (a plugin's server without an address), or off there.
+    var notWorking: [HarnessIntegration] { integrations.filter { !Self.isWorking($0) } }
+
+    static func isWorking(_ integration: HarnessIntegration) -> Bool {
+        switch integration.state {
+        case .connected, .available, .starting: return true
+        case .needsSignIn, .failed, .offInHarness: return false
+        }
+    }
+
+    /// How many the user switched off for the Agent; known without asking the harness.
+    var switchedOffCount: Int { disabled.count }
+
+    /// The closed section's line.
+    var summary: String {
+        let name = active.map(HarnessSettingsModel.name) ?? "your harness"
+        guard active != nil else { return "Choose a harness first" }
+        if loadedFor == active, error == nil, !loading {
+            let on = working.filter(isOn).count
+            let off = working.count - on
+            if working.isEmpty { return "None working in \(name)" }
+            return off == 0 ? "\(on) on" : "\(on) on · \(off) off for the Agent"
+        }
+        return switchedOffCount == 0 ? "Everything \(name) has" : "\(switchedOffCount) off for the Agent"
     }
 }
 
@@ -193,49 +216,145 @@ struct AgentIntegrationsSection: View {
             : base + " While “\(AgentOtherSection.actionsTitle)” is off, the Agent uses none of them."
     }
 
+    /// Closed until the user opens it: the list is long and rarely needed,
+    /// and reading it starts the harness. Servers that do not work stay
+    /// behind their own "Show".
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    @State private var expanded: Bool
+    @State private var showsNotWorking: Bool
+
+    init(model: HarnessIntegrationsModel, initiallyExpanded: Bool = false, initiallyShowsNotWorking: Bool = false) {
+        self.model = model
+        _expanded = State(initialValue: initiallyExpanded)
+        _showsNotWorking = State(initialValue: initiallyShowsNotWorking)
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            MacGroupTitle(title: "Integrations", trailing: model.summary)
+            MacGroupTitle(title: "Integrations")
             MacCard {
-                if model.active == nil {
-                    note("Choose a harness above to see its integrations.")
-                } else if let error = model.error {
-                    note(error, problem: true)
-                } else if model.integrations.isEmpty {
-                    note(model.loading ? "Reading integrations…" : "No integrations yet.")
-                } else {
-                    ForEach(Array(model.integrations.enumerated()), id: \.element.id) { index, integration in
-                        if index > 0 { MacRowSeparator() }
-                        IntegrationRow(integration: integration, isOn: model.isOn(integration),
-                                       canSwitch: model.canSwitch(integration),
-                                       set: { model.set($0, for: integration) })
-                    }
-                }
-                if model.active != nil {
+                header
+                if expanded {
                     MacRowSeparator()
-                    HStack(spacing: 8) {
-                        if model.loading {
-                            ProgressView().controlSize(.mini)
-                            Text("Reading integrations…")
-                                .font(.system(size: 11.5))
-                                .foregroundStyle(MacSettingsTheme.text2)
-                        }
-                        Spacer(minLength: 8)
-                        MacButton(title: "Refresh") { Task { await model.load(force: true) } }
-                            .fixedSize()
-                            .disabled(model.loading)
-                            .accessibilityHint("Reads the integrations again")
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 10)
+                    list
                 }
             }
-            Text(Self.footnote(model.active, allowActions: model.settings.allowActions))
-                .font(.system(size: 11.5))
-                .foregroundStyle(MacSettingsTheme.text3)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 6).padding(.top, 7)
+            if expanded {
+                Text(Self.footnote(model.active, allowActions: model.settings.allowActions))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6).padding(.top, 7)
+            }
         }
-        .task(id: model.active) { await model.load() }
+        .task(id: LoadKey(harness: model.active, expanded: expanded)) {
+            // Nothing is started while the section stays closed.
+            if expanded { await model.load() }
+        }
+    }
+
+    private struct LoadKey: Equatable {
+        let harness: CLIProviderID?
+        let expanded: Bool
+    }
+
+    private var header: some View {
+        Button { expanded.toggle() } label: {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.active.map { "\(HarnessSettingsModel.name($0)) integrations" } ?? "Integrations")
+                        .font(.system(size: 13))
+                        .foregroundStyle(MacSettingsTheme.text)
+                    Text(model.summary)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(MacSettingsTheme.text2)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                if expanded, model.loading { ProgressView().controlSize(.mini) }
+                Image(systemName: expanded ? "chevron.down" : "chevron.right")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                    .frame(width: 12)
+                    .accessibilityHidden(true)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 10)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Integrations")
+        .accessibilityValue("\(expanded ? "Expanded" : "Collapsed"), \(model.summary)")
+        .accessibilityHint(expanded ? "Hide the integrations" : "Show the integrations")
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        if model.active == nil {
+            note("Choose a harness above to see its integrations.")
+        } else if let error = model.error {
+            note(error, problem: true)
+        } else if model.integrations.isEmpty {
+            note(model.loading ? "Reading integrations…" : "No integrations yet.")
+        } else {
+            if model.working.isEmpty {
+                note("None of them works right now.")
+            }
+            rows(model.working)
+            if !model.notWorking.isEmpty {
+                if !model.working.isEmpty { MacRowSeparator() }
+                notWorkingToggle
+                if showsNotWorking {
+                    MacRowSeparator()
+                    rows(model.notWorking)
+                }
+            }
+        }
+        if model.active != nil {
+            MacRowSeparator()
+            HStack(spacing: 8) {
+                Spacer(minLength: 8)
+                MacButton(title: "Refresh") { Task { await model.load(force: true) } }
+                    .fixedSize()
+                    .disabled(model.loading)
+                    .accessibilityHint("Reads the integrations again")
+            }
+            .padding(.horizontal, 14).padding(.vertical, 10)
+        }
+    }
+
+    private func rows(_ integrations: [HarnessIntegration]) -> some View {
+        ForEach(Array(integrations.enumerated()), id: \.element.id) { index, integration in
+            if index > 0 { MacRowSeparator() }
+            IntegrationRow(integration: integration, isOn: model.isOn(integration),
+                           canSwitch: model.canSwitch(integration),
+                           set: { model.set($0, for: integration) })
+        }
+    }
+
+    static func notWorkingLine(_ count: Int, harness: CLIProviderID?) -> String {
+        let name = harness.map(HarnessSettingsModel.name) ?? "the harness"
+        return count == 1 ? "1 more isn’t working in \(name)" : "\(count) more aren’t working in \(name)"
+    }
+
+    private var notWorkingToggle: some View {
+        Button { showsNotWorking.toggle() } label: {
+            HStack(spacing: 8) {
+                Text(Self.notWorkingLine(model.notWorking.count, harness: model.active))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                Spacer(minLength: 8)
+                Text(showsNotWorking ? "Hide" : "Show")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.notWorkingLine(model.notWorking.count, harness: model.active))
+        .accessibilityHint(showsNotWorking ? "Hide them" : "Show them")
     }
 
     private func note(_ text: String, problem: Bool = false) -> some View {

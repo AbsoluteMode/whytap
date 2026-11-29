@@ -157,13 +157,13 @@ final class HarnessIntegrationsTests: XCTestCase {
         let model = model(store, settings) { _ in [telegram, gmail] }
         await model.load()
         XCTAssertEqual(model.integrations.map(\.title), ["Gmail", "telegram"])
-        XCTAssertEqual(model.summary, "2 of 2 on", "everything the harness has is on until the user says otherwise")
+        XCTAssertEqual(model.summary, "2 on", "everything the harness has is on until the user says otherwise")
         XCTAssertEqual(settings.options(for: .claude).disabledIntegrations, [])
 
         model.set(false, for: gmail)
         XCTAssertFalse(model.isOn(gmail))
         XCTAssertTrue(model.isOn(telegram))
-        XCTAssertEqual(model.summary, "1 of 2 on")
+        XCTAssertEqual(model.summary, "1 on · 1 off for the Agent")
         XCTAssertEqual(settings.options(for: .claude).disabledIntegrations, ["claude.ai Gmail"])
         XCTAssertEqual(settings.options(for: .codex).disabledIntegrations, [], "Codex's servers are another list")
         XCTAssertEqual(defaults.stringArray(forKey: "agent.claude.disabledIntegrations"), ["claude.ai Gmail"])
@@ -189,7 +189,9 @@ final class HarnessIntegrationsTests: XCTestCase {
         XCTAssertEqual(settings.codexDisabledIntegrations, [], "nothing is stored that a turn could not apply")
         XCTAssertFalse(model.isOn(off))
         XCTAssertFalse(model.canSwitch(off))
-        XCTAssertEqual(model.summary, "1 of 1 on", "a server off in Codex itself is not counted")
+        XCTAssertEqual(model.summary, "1 on", "a server off in Codex itself is not counted")
+        XCTAssertEqual(model.working, [plugin])
+        XCTAssertEqual(model.notWorking, [off])
     }
 
     func testChangingTheHarnessReadsItsOwnListAndAFailureSaysWhy() async {
@@ -202,7 +204,7 @@ final class HarnessIntegrationsTests: XCTestCase {
         }
         await model.load()
         XCTAssertEqual(reads, [], "no harness chosen: nothing is started")
-        XCTAssertNil(model.summary)
+        XCTAssertEqual(model.summary, "Choose a harness first")
 
         store.markConnected(.claude)
         await model.load()
@@ -218,6 +220,30 @@ final class HarnessIntegrationsTests: XCTestCase {
         XCTAssertEqual(model.error, "Codex didn’t answer in time. Try again.")
         await model.load()
         XCTAssertEqual(reads.count, 4, "a failed read is tried again when the screen opens")
+    }
+
+    func testOnlyWorkingServersAreShownAndTheClosedLineNeedsNoRead() async {
+        let (store, settings, _) = stores()
+        store.markConnected(.claude)
+        let gmail = HarnessIntegration(name: "claude.ai Gmail", state: .connected(tools: 31), origin: .claudeAI)
+        let starting = HarnessIntegration(name: "playwright", state: .starting, origin: .user)
+        let empty = HarnessIntegration(name: "plugin:design:gmail", state: .failed, origin: .plugin("design"))
+        let signedOut = HarnessIntegration(name: "claude.ai Notion", state: .needsSignIn, origin: .claudeAI)
+        var reads = 0
+        let model = model(store, settings) { _ in reads += 1; return [empty, signedOut, starting, gmail] }
+
+        // Closed and never read: the line is known without starting the harness.
+        XCTAssertEqual(model.summary, "Everything Claude Code has")
+        settings.claudeDisabledIntegrations = ["claude.ai Gmail"]
+        XCTAssertEqual(model.summary, "1 off for the Agent")
+        XCTAssertEqual(reads, 0)
+
+        await model.load()
+        XCTAssertEqual(model.working.map(\.title), ["Gmail", "playwright"], "a plugin's server without an address and a signed-out one stay behind Show")
+        XCTAssertEqual(model.notWorking.map(\.title), ["Notion", "gmail"])
+        XCTAssertEqual(model.summary, "1 on · 1 off for the Agent")
+        XCTAssertEqual(AgentIntegrationsSection.notWorkingLine(2, harness: .claude), "2 more aren’t working in Claude Code")
+        XCTAssertEqual(AgentIntegrationsSection.notWorkingLine(1, harness: .codex), "1 more isn’t working in Codex")
     }
 
     func testTheFootnoteSaysWhenTheAgentUsesNone() {
@@ -331,8 +357,9 @@ final class HarnessIntegrationsTests: XCTestCase {
             let integrations = HarnessIntegrationsModel(store: store, settings: settings) { _ in list }
             await integrations.load()
             if state == "claude" { integrations.set(false, for: list[1]) }
-            for dark in [false, true] {
-                let view = AgentFeatureSettings(settings: settings, harness: harness, integrations: integrations, copyText: { _ in })
+            for (dark, open) in [(false, false), (true, true)] {
+                let view = AgentFeatureSettings(settings: settings, harness: harness, integrations: integrations, copyText: { _ in },
+                                                integrationsExpanded: open)
                     .padding(24)
                     .frame(width: 640)
                     .background(MacSettingsTheme.bgContent)

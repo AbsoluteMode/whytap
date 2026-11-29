@@ -1210,8 +1210,9 @@ Brightness inside hover:
   1.5 s (timed when the tap sees them) turn Extra on, and each press opens the
   strip as a glance (2 s, no keyboard focus, never over another panel under
   the pointer or a focused search; a pointer reaching it holds the drawer).
-  Other modifier combinations, hidden hover widgets and an unadjustable
-  display leave the keys with macOS. A press stays with whoever got its first
+  Other modifier combinations and an unadjustable display leave the keys
+  with macOS; the island's eye does not (WHY:
+  .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md). A press stays with whoever got its first
   event, also across the hotkeys' rebuild; after a gap over 0.1 s or a tap
   macOS disabled, the presses in progress finish with macOS. The tap needs
   Accessibility, is reinstalled with the hotkeys and retried when the Settings
@@ -1372,9 +1373,11 @@ Hover eye ("Hide Hover and Music"):
   non-glance request with the eye on sets IslandView.explicitlyOpened. Until
   that drawer closes (Escape, outside click, the usual collapse), the pointer
   and keyboard keep it as usual (IslandView.hoverDrawerShown). The eye itself
-  is unchanged; closing it again closes the panel. Brightness keys are not
-  intercepted while the eye is on, so their glance never asks. WHY:
-  .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
+  is unchanged; closing it again closes the panel. A brightness key's glance
+  is explicit too: the keys stay intercepted with the eye on and the strip
+  shows for 2 s without keyboard focus. WHY:
+  .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md,
+  .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
 
 Island idle-hide:
   ~20s without activity -> the compact pill fades to the bare notch (opacity

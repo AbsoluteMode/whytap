@@ -1730,6 +1730,31 @@ Translate and Subtitles in their Toolbox panes, Shot's capture
 Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
 
+Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
+default; English and Russian) retypes a word typed in the wrong keyboard
+layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
+core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
+keys in both layouts and compares them with a word-frequency list and a
+character 4-gram model per language, from `Resources/Switch/*.tsv.deflate`;
+`tools/layout-switcher` builds those tables and measures the core on corpora,
+and links the same core by symlink). `SwitchSession` turns key presses into
+decisions: Backspace within 3 s of a replacement takes it back (text and
+layout), Option-Shift-Space turns the last word by hand or takes the last
+change back at any time, the first word after a manual layout change is left
+alone, a word taken back stays as typed until the cursor moves, and a second
+undo of the same word offers an exception on the Switch screen.
+`SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
+on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
+skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the
+replacement as tagged Backspaces and Unicode key events (no clipboard) and
+swallows the space that ended the word. `LayoutSwitchController` reads the
+enabled layouts (`SwitchSystemLayouts`, TIS and `UCKeyTranslate`), follows
+input-source changes, pauses while Punto Switcher or Caramba runs and in
+terminals, code editors, password managers and remote desktops
+(`quietApps`), and publishes the layout code the island shows in the Drop
+Mode status slot. Replacement happens only at a space, never on Return.
+WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+
 History (AppFeature.history, tool clipboard), Display (display, tool
 brightness) and Calendar (calendar, tool calendar) were island tiles only and
 are features with screens too: their Open shortcut and a "Use it" row that
@@ -2787,9 +2812,10 @@ is separate from the removed app-managed speech/LLM models. Guide:
   docs/decisions/2026-10-23-agent-answer-escape-consumption.md), the AX check
   of the focused field (`PasteTargetValidator`) and, empirically, the active
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
-  (`BrightnessKeyEventTap`) and the Case approval tap (`CaseApprovalKeyTap`,
+  (`BrightnessKeyEventTap`), the optional Switch tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
-- **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace
+- **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
+  and for the Backspaces and Unicode key events Switch retypes a word with
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC
   bucket from Accessibility since 10.15; Tahoe shows both in one panel).
 - **Input Monitoring** is only a lazy fallback: requested once if the tap
@@ -2995,7 +3021,10 @@ Details: `docs/hotkey.md` and
    independently saved recovery credential. `os_log` never receives
    transcripts, prompts, replies or keys (`LocalPathLoggingInvariantTests`).
    Key contents read by the hotkey tap or the Brightness keys tap are never
-   logged or persisted. Agent source secrets live in Keychain under
+   logged or persisted. Switch (off by default) follows the keys of the last
+   few words in memory only, to retype a word typed in the wrong layout; it
+   writes them to no log, file or network, and forgets them on a click, a
+   shortcut or another app. Only the exceptions the person saves are stored. Agent source secrets live in Keychain under
    integration.<source>.<NAME> and reach only that server's process
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.

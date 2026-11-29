@@ -10,6 +10,9 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case agent
     case meetings
     case googleSearch
+    /// Switch: retypes a word typed in the wrong keyboard layout.
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    case layoutSwitch
     case translateSubtitles
     case screenshots
     /// History: what you copied, dictated and asked the Agent (island tool History).
@@ -43,7 +46,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .caseVault: return .caseVault
         case .notify: return .notifs
         case .monitor: return .monitor
-        case .drop, .agent, .meetings, .googleSearch, .hover: return nil
+        case .drop, .agent, .meetings, .googleSearch, .layoutSwitch, .hover: return nil
         }
     }
 
@@ -58,6 +61,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .agent: return "sparkles"
         case .meetings: return "record.circle"
         case .googleSearch: return "magnifyingglass"
+        case .layoutSwitch: return "arrow.left.arrow.right"
         case .hover: return "square.grid.2x2"
         case .translateSubtitles, .screenshots, .history, .display, .todo, .calendar, .caseVault, .notify, .monitor:
             return "questionmark"
@@ -370,6 +374,7 @@ struct FeatureSetupSnapshot: Equatable {
     var agentOn = false
     var meetingsOn = false
     var googleOn = false
+    var switchOn = false
     /// Notify sources a coding agent connected (the built-in Meeting notes
     /// source is not counted: it belongs to Meeting Notes).
     var notifySources = 0
@@ -481,6 +486,21 @@ enum FeatureCatalog {
                 about: "A search box one shortcut away, in any app. Type the query, or use the voice shortcut and say it. "
                     + "The results open in Google in your browser.",
                 clipCaption: "The voice shortcut, “weather in Lisbon tomorrow”, and Google opens.")
+        case .layoutSwitch:
+            return FeatureInfo(
+                feature: feature, name: "Switch", kind: "Keyboard layout",
+                line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
+                video: nil, hotkeys: [], activation: .userSwitch, place: .screen,
+                about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
+                    + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
+                    + "and abbreviations are understood too. English and Russian for now. "
+                    + "What you type is not saved or sent anywhere.",
+                clipCaption: "“ghbdtn” becomes “привет”, and the layout is Russian from there.",
+                examples: [
+                    "ghbdtn rfr ltkf → привет как дела",
+                    "туче пут → next gen",
+                    "ддь → llm",
+                ])
         case .translateSubtitles:
             return FeatureInfo(
                 feature: feature, name: "Translate & Subtitles", kind: "Island tools",
@@ -657,6 +677,11 @@ enum FeatureCatalog {
                 FeatureRequirement(kind: .permission(.microphone), title: FeaturePermission.microphone.title,
                                    detail: "Only for searching by voice.", optional: true),
             ]
+        case .layoutSwitch:
+            return [
+                FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
+                                   detail: "To see the keys you press and retype a word."),
+            ]
         case .translateSubtitles:
             // Two tools that start on their own: each needs only its own
             // part, and either one alone is a working feature.
@@ -812,6 +837,7 @@ enum FeatureCatalog {
         case .agent: return snapshot.agentOn
         case .meetings: return snapshot.meetingsOn
         case .googleSearch: return snapshot.googleOn
+        case .layoutSwitch: return snapshot.switchOn
         }
     }
 

@@ -25,6 +25,15 @@ files, next to the files themselves.
   dependencies. The MPL-2.0 parts are used unmodified; their source is
   available from the upstream BlockNote repository.
 
+## Word-frequency tables for Switch
+
+`Resources/Switch/en.tsv.deflate` and `ru.tsv.deflate` hold word counts and
+character 4-gram counts, not text: the 100,000 most frequent words per
+language and how often letter sequences occur. They were counted with
+`tools/layout-switcher` from Wikipedia (CC BY-SA), OpenSubtitles and Tatoeba
+(CC BY) sentence sets published on Hugging Face, and from public Reddit,
+Hacker News and Pikabu comment dumps. No sentence of any source is included.
+
 ## Models downloaded at runtime
 
 Whytap does not bundle model weights. The meeting detector downloads, on its

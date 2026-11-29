@@ -170,6 +170,10 @@ final class AppState: ObservableObject {
 
     private var dropModeHotkeyToggleToken = 0
 
+    /// Switch retyped a word and changed the layout; the island shows the
+    /// layout code for a moment. Each event has its own token.
+    @Published var layoutSwitchStatus: LayoutSwitchIslandStatus?
+
     func publishDropModeHotkeyToggle(_ mode: TranscriptionMode) {
         dropModeHotkeyToggleToken += 1
         dropModeHotkeyToggle = DropModeHotkeyToggle(

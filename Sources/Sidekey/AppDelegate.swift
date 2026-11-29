@@ -635,6 +635,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Give the display its own transfer table back; Extra never changes the backlight.
         ScreenBrightnessController.shared.shutdown()
         BrightnessKeys.shared.stop()
+        LayoutSwitchController.shared.stop()
         NotifyScriptSupervisor.shared.stop()
         stopPermissionRecoveryPolling()
         permissionCaptureEndObserver?.cancel()
@@ -1123,6 +1124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toolHotkeys = []
         // The setting stays; registerHotkey installs the tap again.
         BrightnessKeys.shared.stop()
+        LayoutSwitchController.shared.stop()
     }
 
     /// Test seam for the rebuild teardown: stops each supplied monitor,
@@ -1483,6 +1485,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyInterceptionGuard.shared.start()
         // Brightness keys install their tap only when switched on in Settings -> Toolbox.
         BrightnessKeys.shared.start(showStrip: { [weak self] in self?.showBrightnessGlance() })
+        // Switch installs its tap only when switched on in Settings -> Features.
+        // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+        LayoutSwitchController.shared.start(showStatus: { AppState.shared.layoutSwitchStatus = $0 })
         guard hotkey == nil else { return }
         // Keep Drop working during meetings. Meeting mic capture and the
         // Drop voice route can coexist, so configurable drop shortcuts

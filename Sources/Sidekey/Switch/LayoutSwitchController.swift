@@ -1,0 +1,286 @@
+import AppKit
+import Carbon
+import Combine
+import Foundation
+
+/// What the island shows for a moment after Switch changed the layout.
+struct LayoutSwitchIslandStatus: Equatable {
+    /// "EN", "RU".
+    let label: String
+    /// Backspace takes the change back while this is shown.
+    let undoable: Bool
+    let token: Int
+}
+
+/// Settings -> Features -> Switch, off by default. While it is on, Whytap
+/// follows the word being typed and, when it reads as a word of the other
+/// layout ("ghbdtn" for "привет", "туче пут" for "next gen"), retypes it and
+/// switches the layout. Backspace right after takes the change back;
+/// Option-Shift-Space turns the last word by hand. Nothing typed is logged,
+/// stored or sent anywhere; only the exceptions the person saved are kept.
+// WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+@MainActor
+final class LayoutSwitchController: ObservableObject {
+    enum State: Equatable {
+        case off
+        case working
+        /// macOS refused the key tap.
+        case needsKeyboardControl
+        /// English and Russian layouts are not both enabled.
+        case needsLayouts
+        /// Another layout switcher is running; two would fight over the text.
+        case pausedBy(String)
+    }
+
+    static let shared = LayoutSwitchController()
+    static let defaultsKey = "sidekey.preferences.layoutSwitch"
+    static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
+
+    /// Apps where a "word" is a command, a path or a password: Switch stays out.
+    static let quietApps: Set<String> = [
+        "com.apple.Terminal", "com.googlecode.iterm2", "dev.warp.Warp-Stable", "net.kovidgoyal.kitty",
+        "org.alacritty", "com.github.wez.wezterm", "com.mitchellh.ghostty", "co.zeit.hyper",
+        "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "com.exafunction.windsurf", "dev.zed.Zed",
+        "com.apple.dt.Xcode", "com.sublimetext.4", "com.jetbrains.intellij", "com.jetbrains.pycharm",
+        "com.jetbrains.WebStorm", "com.jetbrains.goland", "com.jetbrains.CLion",
+        "com.1password.1password", "com.agilebits.onepassword7", "com.bitwarden.desktop",
+        "org.keepassxc.keepassxc", "com.apple.keychainaccess", "com.apple.Passwords",
+        "com.apple.ScreenSharing", "com.microsoft.rdc.macos", "com.parallels.desktop.console",
+        "com.vmware.fusion",
+    ]
+    /// Other layout switchers, by bundle identifier prefix.
+    nonisolated static let otherSwitchers: [(prefix: String, name: String)] = [
+        ("ru.yandex.desktop.PuntoSwitcher", "Punto Switcher"),
+        ("com.caramba-switcher", "Caramba Switcher"),
+        ("net.caramba", "Caramba Switcher"),
+    ]
+
+    @Published private(set) var isEnabled: Bool
+    @Published private(set) var state: State = .off
+    @Published private(set) var exceptions: [String]
+    /// A replacement the person took back twice: the screen offers to keep it as typed.
+    @Published private(set) var suggestedException: String?
+
+    private let defaults: UserDefaults
+    private let tap: SwitchKeyTapping
+    private let loadModels: @Sendable () -> [LayoutLanguageModel]?
+    private var pair: [SwitchInputSource] = []
+    private var models: [LayoutLanguageModel]?
+    private var loading = false
+    private var showStatus: (@MainActor (LayoutSwitchIslandStatus) -> Void)?
+    private var statusToken = 0
+    private var observers: [NSObjectProtocol] = []
+
+    init(defaults: UserDefaults = .standard,
+         tap: SwitchKeyTapping? = nil,
+         loadModels: (@Sendable () -> [LayoutLanguageModel]?)? = nil) {
+        self.defaults = defaults
+        self.tap = tap ?? SwitchKeyTap()
+        self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels() }
+        isEnabled = defaults.bool(forKey: Self.defaultsKey)
+        exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
+    }
+
+    /// Launch and the permission repair call this; the tap is installed only
+    /// while the setting is on.
+    func start(showStatus: @escaping @MainActor (LayoutSwitchIslandStatus) -> Void) {
+        self.showStatus = showStatus
+        observeSystem()
+        guard isEnabled, state != .working else { return }
+        listen()
+    }
+
+    func setEnabled(_ enabled: Bool) {
+        guard enabled != isEnabled else { return }
+        isEnabled = enabled
+        defaults.set(enabled, forKey: Self.defaultsKey)
+        if enabled { listen() } else { stopListening(); state = .off }
+    }
+
+    /// Settings shows the switch: a tap macOS refused earlier may be allowed now.
+    func retryIfNeeded() {
+        guard isEnabled, state != .working else { return }
+        listen()
+    }
+
+    /// Quit and monitor rebuilds. The setting stays.
+    func stop() {
+        stopListening()
+        if isEnabled { state = .needsKeyboardControl } else { state = .off }
+    }
+
+    func addException(_ word: String) {
+        // A replacement can cover several words; each is kept as typed on its own.
+        let words = word.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
+        for word in words where !exceptions.contains(word) { exceptions.append(word) }
+        if suggestedException?.lowercased() == word.lowercased() { suggestedException = nil }
+        saveExceptions()
+    }
+
+    func removeException(_ word: String) {
+        exceptions.removeAll { $0 == word }
+        saveExceptions()
+    }
+
+    func dismissSuggestion() {
+        suggestedException = nil
+    }
+
+    private func saveExceptions() {
+        defaults.set(exceptions, forKey: Self.exceptionsKey)
+        let saved = Set(exceptions)
+        tap.withSession { $0.exceptions = saved }
+    }
+
+    // MARK: - Listening
+
+    private func listen() {
+        guard isEnabled else { return }
+        guard let pair = SwitchSystemLayouts.pair() else {
+            stopListening()
+            state = .needsLayouts
+            return
+        }
+        self.pair = pair
+        guard let models else {
+            loadModelsThenListen()
+            return
+        }
+        let active = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
+        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0)
+        let session = SwitchSession(switcher: switcher)
+        session.exceptions = Set(exceptions)
+        if active == nil { session.systemLayoutChanged(to: nil) }
+        let started = tap.start(
+            session: session,
+            select: { [weak self] index in self?.select(index) },
+            applied: { [weak self] outcome in self?.applied(outcome) },
+            onFailure: { [weak self] in
+                self?.stopListening()
+                self?.state = .needsKeyboardControl
+            })
+        state = started ? .working : .needsKeyboardControl
+        if started { updatePause() }
+    }
+
+    /// The two frequency tables are read off the main thread, once.
+    private func loadModelsThenListen() {
+        guard !loading else { return }
+        loading = true
+        let load = loadModels
+        Task.detached(priority: .userInitiated) {
+            let loaded = load()
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                self.loading = false
+                guard let loaded else {
+                    self.state = .needsLayouts
+                    return
+                }
+                self.models = loaded
+                self.listen()
+            }
+        }
+    }
+
+    private func stopListening() {
+        tap.stop()
+    }
+
+    private func select(_ index: Int) {
+        guard pair.indices.contains(index) else { return }
+        SwitchSystemLayouts.select(pair[index])
+    }
+
+    private func applied(_ outcome: SwitchKeyOutcome) {
+        if let word = outcome.repeatedUndo { suggestedException = word }
+        guard let edit = outcome.edit, pair.indices.contains(edit.layout) else { return }
+        statusToken += 1
+        showStatus?(LayoutSwitchIslandStatus(label: pair[edit.layout].language.uppercased(),
+                                             undoable: edit.undoable, token: statusToken))
+    }
+
+    // MARK: - What macOS and other apps do
+
+    private func observeSystem() {
+        guard observers.isEmpty else { return }
+        let distributed = DistributedNotificationCenter.default()
+        observers.append(distributed.addObserver(
+            forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.systemLayoutChanged() }
+            })
+        observers.append(distributed.addObserver(
+            forName: Notification.Name(kTISNotifyEnabledKeyboardInputSourcesChanged as String),
+            object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.layoutsChanged() }
+            })
+        let workspace = NSWorkspace.shared.notificationCenter
+        for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
+                     NSWorkspace.didTerminateApplicationNotification] {
+            observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePause() }
+            })
+        }
+    }
+
+    private func systemLayoutChanged() {
+        guard state == .working || isPausedByOther else { return }
+        let index = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
+        tap.withSession { $0.systemLayoutChanged(to: index) }
+    }
+
+    /// The person added or removed a layout in System Settings.
+    private func layoutsChanged() {
+        guard isEnabled else { return }
+        stopListening()
+        listen()
+    }
+
+    private var isPausedByOther: Bool {
+        if case .pausedBy = state { return true }
+        return false
+    }
+
+    /// Another app came to the front, started or quit.
+    private func updatePause() {
+        guard isEnabled, state == .working || isPausedByOther else { return }
+        let other = Self.otherSwitcher(among: NSWorkspace.shared.runningApplications.map {
+            (bundleID: $0.bundleIdentifier, name: $0.localizedName)
+        })
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        let quiet = front.map(Self.quietApps.contains) ?? false
+        state = other.map { .pausedBy($0) } ?? .working
+        tap.withSession { session in
+            session.paused = other != nil || quiet
+            // The text in front is another app's now.
+            session.forget()
+        }
+    }
+
+    /// The name of a running layout switcher, by bundle identifier or app name.
+    nonisolated static func otherSwitcher(among apps: [(bundleID: String?, name: String?)]) -> String? {
+        for app in apps {
+            if let id = app.bundleID, let known = otherSwitchers.first(where: { id.hasPrefix($0.prefix) }) {
+                return known.name
+            }
+            if let name = app.name, name.contains("Punto Switcher") || name.contains("Caramba") { return name }
+        }
+        return nil
+    }
+
+    // MARK: - Models
+
+    /// The frequency tables shipped in the app bundle.
+    nonisolated static func bundledModels(bundle: Bundle = .main) -> [LayoutLanguageModel]? {
+        var models: [LayoutLanguageModel] = []
+        for language in ["en", "ru"] {
+            guard let url = bundle.url(forResource: language, withExtension: "tsv.deflate", subdirectory: "Switch"),
+                  let packed = try? Data(contentsOf: url),
+                  let data = try? (packed as NSData).decompressed(using: .zlib) as Data,
+                  let text = String(data: data, encoding: .utf8) else { return nil }
+            models.append(LayoutLanguageModel(tsv: text))
+        }
+        return models
+    }
+}

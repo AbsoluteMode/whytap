@@ -1,0 +1,141 @@
+import Foundation
+
+/// The text change Switch asks the key tap to type: remove `deleteCount`
+/// characters before the cursor, type `text`, make `layout` (0 English, 1 the
+/// other language) the active one.
+struct SwitchEdit: Equatable {
+    let deleteCount: Int
+    let text: String
+    let layout: Int
+    /// Backspace takes this change back for a few seconds.
+    let undoable: Bool
+}
+
+/// What the key tap does with one press.
+struct SwitchKeyOutcome: Equatable {
+    /// The press does not reach the app (it was Switch's own command, or the
+    /// space that the typed `edit` already ends with).
+    var swallow = false
+    var edit: SwitchEdit?
+    /// The same replacement was taken back twice: worth offering an exception.
+    var repeatedUndo: String?
+
+    static let pass = SwitchKeyOutcome()
+}
+
+/// Turns raw key presses into decisions: feeds the core, keeps the
+/// Backspace-undo window and the hand-flip command. No AppKit and no taps, so
+/// the whole interaction is tested as plain values. Not thread-safe: the tap
+/// owns it under a lock. It remembers only the last few words in memory.
+// WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+final class SwitchSession {
+    struct Modifiers: Equatable {
+        var shift = false
+        var capsLock = false
+        var command = false
+        var control = false
+        var option = false
+    }
+
+    static let backspaceKey: UInt16 = 51
+    static let spaceKey: UInt16 = 49
+    /// How long after a replacement Backspace still means "take it back".
+    static let undoWindow: TimeInterval = 3
+    static let undosBeforeAsking = 2
+
+    private let switcher: LayoutSwitcher
+    /// Another switcher is running, the app in front is one Switch stays out
+    /// of, or the feature is waiting: keys pass and nothing is remembered.
+    var paused = false { didSet { if paused { forget() } } }
+    /// False while macOS uses a layout outside the pair.
+    private var layoutInPair = true
+    private var lastChange: (replacement: LayoutReplacement, time: TimeInterval)?
+    private var undoCounts: [String: Int] = [:]
+
+    init(switcher: LayoutSwitcher) {
+        self.switcher = switcher
+    }
+
+    var activeLayout: Int { switcher.active }
+
+    var exceptions: Set<String> {
+        get { switcher.exceptions }
+        set { switcher.exceptions = newValue }
+    }
+
+    /// A click, another app in front, focus elsewhere: the text before the
+    /// cursor is no longer what was typed.
+    func forget() {
+        switcher.reset()
+        // A word taken back stays as typed only where it was taken back: the
+        // next time it is retyped elsewhere, a second undo offers an exception.
+        switcher.forgetUndone()
+        lastChange = nil
+    }
+
+    /// macOS reports the layout now in use: an index of the pair, or nil for
+    /// any other layout. A change Switch made itself arrives here too and
+    /// matches what the core already has.
+    func systemLayoutChanged(to index: Int?) {
+        guard let index else {
+            layoutInPair = false
+            forget()
+            return
+        }
+        layoutInPair = true
+        guard index != switcher.active else { return }
+        switcher.layoutChanged(to: index)
+        lastChange = nil
+    }
+
+    func keyDown(keyCode: UInt16, modifiers: Modifiers, now: TimeInterval) -> SwitchKeyOutcome {
+        guard !paused, layoutInPair else { return .pass }
+        // Option-Shift-Space: flip by hand. Right after a replacement it takes
+        // that replacement back; otherwise it turns the last word.
+        if keyCode == Self.spaceKey, modifiers.option, modifiers.shift, !modifiers.command, !modifiers.control {
+            if let undo = takeBack(now: now, window: .infinity) { return undo }
+            guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
+            return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
+                deleteCount: flipped.deleteCount, text: flipped.insert, layout: flipped.layout, undoable: false))
+        }
+        // A shortcut of the app in front, or an Option character the tables do not cover.
+        if modifiers.command || modifiers.control || modifiers.option {
+            forget()
+            return .pass
+        }
+        if keyCode == Self.backspaceKey {
+            if let undo = takeBack(now: now, window: Self.undoWindow) { return undo }
+            lastChange = nil
+            switcher.backspace()
+            return .pass
+        }
+        let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
+        // Caps Lock, Return, Tab, arrows, the keypad: not text the core follows.
+        guard !modifiers.capsLock, switcher.layouts[switcher.active].prints(press) else {
+            forget()
+            return .pass
+        }
+        lastChange = nil
+        guard let replacement = switcher.feed(press) else { return .pass }
+        lastChange = (replacement, now)
+        // The replacement ends the word: the space is typed with it, so the
+        // person's own space is not let through a second time.
+        return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
+            deleteCount: replacement.deleteCount, text: replacement.insert + " ", layout: replacement.layout,
+            undoable: true))
+    }
+
+    private func takeBack(now: TimeInterval, window: TimeInterval) -> SwitchKeyOutcome? {
+        guard let change = lastChange, now - change.time <= window else { return nil }
+        lastChange = nil
+        switcher.didUndo(change.replacement)
+        let key = change.replacement.original.lowercased()
+        undoCounts[key, default: 0] += 1
+        return SwitchKeyOutcome(
+            swallow: true,
+            edit: SwitchEdit(deleteCount: change.replacement.insert.count + 1,
+                             text: change.replacement.original + " ",
+                             layout: 1 - change.replacement.layout, undoable: false),
+            repeatedUndo: undoCounts[key] == Self.undosBeforeAsking ? change.replacement.original : nil)
+    }
+}

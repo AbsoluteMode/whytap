@@ -1,0 +1,441 @@
+import Foundation
+
+/// What the switcher asks the host to do: delete the last `deleteCount`
+/// characters before the cursor, type `insert`, make `layout` the active one.
+public struct LayoutReplacement: Equatable, Sendable {
+    public let deleteCount: Int
+    public let insert: String
+    public let layout: Int
+    /// The text that `deleteCount` removes, so the host can put it back.
+    public let original: String
+
+    public init(deleteCount: Int, insert: String, layout: Int, original: String = "") {
+        self.deleteCount = deleteCount
+        self.insert = insert
+        self.layout = layout
+        self.original = original
+    }
+}
+
+/// The decision core for one pair of layouts (index 0 and 1), each with the
+/// model of its language. Feed it key presses; at a word boundary it may
+/// answer with a replacement. It holds only the last few words, never the
+/// text of the field.
+public final class LayoutSwitcher {
+    public struct Config: Sendable {
+        /// log10 advantage the other layout needs for one word on its own.
+        public var wordThreshold: Float = 3
+        /// Summed advantage needed for a run of words that each lean the other way.
+        public var runThreshold: Float = 4
+        /// Smallest advantage a word needs to join a run.
+        public var joinThreshold: Float = 0.5
+        /// Words with fewer letters never trigger alone, only inside a run...
+        public var minSoloLetters = 4
+        /// ...unless the other reading is a known word and its advantage
+        /// reaches this.
+        public var shortThreshold: Float = 3.5
+        /// A word on screen at least this probable (log10) is an established
+        /// word of its language ("шт", "ща"), not corpus noise ("еру"): then a
+        /// short word needs `solidThreshold` instead, and Roman numerals do
+        /// not apply.
+        public var solidFloor: Float = -6.2
+        public var solidThreshold: Float = 5
+        /// Capitals of up to five letters turn into Latin only with this much.
+        public var acronymThreshold: Float = 5
+        /// A token that is pure punctuation on screen, or one letter in the
+        /// other layout, adds at most this much to a run.
+        public var weakTokenCap: Float = 1
+        /// An unknown word is believed only if its spelling scores at least
+        /// this per letter (log10).
+        public var minSpelling: Float = -1.6
+        /// After the switcher itself left a layout the person had been typing
+        /// in, words that lean back to it get this much extra for the next
+        /// `homeWindow` words: a short foreign insert is usually followed by
+        /// the language of the sentence, often in short words ("и", "в").
+        public var homeBonus: Float = 1.5
+        public var homeWindow = 4
+        /// Inside that window a known word of the home language needs only
+        /// this advantage, whatever its length ("vs" -> "мы", "b" -> "и").
+        public var homeThreshold: Float = 1.5
+        /// How many words back a decision may reach.
+        public var maxRun = 4
+
+        public init() {}
+    }
+
+    struct Token {
+        let presses: [LayoutKeyPress]
+        let shown: String     // as typed, in the layout active at that moment
+        let other: String     // the same keys in the other layout
+        let advantage: Float  // how much better `other` reads; 0 for neutral tokens
+        let neutral: Bool
+        /// An established word of the active language as typed.
+        let solid: Bool
+    }
+
+    public let layouts: [KeyboardLayout]
+    public let models: [LayoutLanguageModel]
+    public var config: Config
+    public private(set) var active: Int
+    private var current: [LayoutKeyPress] = []
+    private var run: [Token] = []
+    /// Words accepted in the active layout since it became active.
+    private var streak = 0
+    /// The layout the switcher left on its own, while its bonus still applies.
+    private var home: Int?
+    /// Words after a manual switch that are left exactly as typed.
+    private var grace = 0
+    /// The last finished word that stayed as typed, for `flipLast()`.
+    private var lastWord: (presses: [LayoutKeyPress], layout: Int)?
+    /// Tokens as typed (lowercased) that are never converted: the person's
+    /// saved exceptions plus everything they undid in this session.
+    public var exceptions: Set<String> = []
+    public private(set) var undone: Set<String> = []
+
+    public init(layouts: [KeyboardLayout], models: [LayoutLanguageModel], active: Int, config: Config = Config()) {
+        precondition(layouts.count == 2 && models.count == 2)
+        self.layouts = layouts
+        self.models = models
+        self.active = active
+        self.config = config
+    }
+
+    /// The person changed the layout by hand: that is their decision, forget
+    /// everything that could still be rewritten.
+    public func layoutChanged(to layout: Int) {
+        // Leaving a layout after a few words in it is most often a short
+        // insert in the other language; forgetting to switch back is the
+        // classic slip, so the way back gets the same help as after an
+        // automatic switch.
+        home = layout != active && streak >= 2 ? active : nil
+        active = layout
+        lastWord = nil
+        current.removeAll()
+        run.removeAll()
+        streak = 0
+        // The first word after a manual switch is the person's own choice.
+        grace = 1
+    }
+
+    /// The person took a replacement back: the layout it left is active
+    /// again, and those words are not touched again until `forgetUndone()`.
+    public func didUndo(_ replacement: LayoutReplacement) {
+        for token in replacement.original.split(separator: " ") { undone.insert(token.lowercased()) }
+        active = 1 - replacement.layout
+        lastWord = nil
+        current.removeAll()
+        run.removeAll()
+        streak = 0
+        home = nil
+        grace = 0
+    }
+
+    /// The person asked for the other layout by hand: the word being typed,
+    /// or the last finished one (then with the space after it), in the other
+    /// layout. The switcher follows to that layout and does not argue.
+    public func flipLast() -> LayoutReplacement? {
+        defer { run.removeAll(); streak = 0; home = nil; grace = 0 }
+        if !current.isEmpty {
+            let shown = layouts[active].render(current)
+            let other = layouts[1 - active].render(current)
+            guard shown != other else { return nil }
+            undone.insert(other.lowercased())
+            active = 1 - active
+            return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
+        }
+        guard let word = lastWord else { return nil }
+        lastWord = nil
+        let shown = layouts[word.layout].render(word.presses)
+        let other = layouts[1 - word.layout].render(word.presses)
+        guard shown != other else { return nil }
+        undone.insert(shown.lowercased())
+        active = 1 - word.layout
+        return LayoutReplacement(deleteCount: shown.count + 1, insert: other + " ", layout: active,
+                                 original: shown + " ")
+    }
+
+    /// Backspace: inside the word being typed it removes the last key, so a
+    /// corrected typo still gets its decision; past the word start the text
+    /// behind the cursor is no longer what the core remembers.
+    public func backspace() {
+        lastWord = nil
+        if current.isEmpty {
+            run.removeAll()
+        } else {
+            current.removeLast()
+        }
+    }
+
+    /// The person is typing somewhere else now: a word they took back is
+    /// judged again there, so a second undo of it can be noticed.
+    public func forgetUndone() {
+        undone.removeAll()
+    }
+
+    /// The cursor moved, focus changed or text was deleted: start from scratch.
+    public func reset() {
+        lastWord = nil
+        current.removeAll()
+        run.removeAll()
+        streak = 0
+        home = nil
+    }
+
+    /// Call for every key press before its character reaches the field.
+    public func feed(_ press: LayoutKeyPress) -> LayoutReplacement? {
+        guard isSeparator(press) else {
+            current.append(press)
+            return nil
+        }
+        return endWord()
+    }
+
+    /// A word ends where the active layout prints a space. Shift+Space in the
+    /// Persian layouts prints a zero-width non-joiner inside a word instead.
+    public func isSeparator(_ press: LayoutKeyPress) -> Bool {
+        press.key == LayoutKeyPress.spaceKey && layouts[active].render([press]) == " "
+    }
+
+    /// End of input (Return, a pause): decide about the word being typed.
+    public func flush() -> LayoutReplacement? {
+        let result = endWord()
+        run.removeAll()
+        return result
+    }
+
+    private func endWord() -> LayoutReplacement? {
+        let replacement = decide()
+        lastWord = replacement == nil && !current.isEmpty ? (current, active) : nil
+        if replacement == nil, !current.isEmpty || run.isEmpty {
+            // The word stays as typed in the active layout.
+            streak += 1
+            if streak > config.homeWindow { home = nil }
+        }
+        current.removeAll()
+        return replacement
+    }
+
+    private func decide() -> LayoutReplacement? {
+        guard !current.isEmpty else {
+            run.removeAll()  // two separators in a row: the run is over
+            return nil
+        }
+        if grace > 0 {
+            grace -= 1
+            run.removeAll()
+            return nil
+        }
+        let presses = current
+        let shown = layouts[active].render(presses)
+        let typed = shown.lowercased()
+        if exceptions.contains(typed) || undone.contains(typed) {
+            run.removeAll()
+            return nil
+        }
+        let other = layouts[1 - active].render(presses)
+        // Kazakh and Thai letters sit on the digit row: "8i3y" is "үшін", so a
+        // token counts as a number only if both layouts print a digit.
+        let numeric = Self.hasDigit(shown) && Self.hasDigit(other)
+        if shown == other || numeric {
+            // Digits and symbols say nothing about the language. They wait in
+            // the run: if the words next to them are converted, their
+            // punctuation is converted with them ("1& Ghbdtn" -> "1. Привет").
+            run.append(Token(presses: presses, shown: shown, other: other, advantage: 0, neutral: true, solid: false))
+            if run.count > config.maxRun { run.removeFirst(run.count - config.maxRun) }
+            return nil
+        }
+        let here = Self.reading(of: shown, model: models[active], counterpart: other, counterpartScript: models[1 - active].script)
+        let there = Self.reading(of: other, model: models[1 - active], counterpart: shown, counterpartScript: models[active].script)
+        guard let there, !Self.looksTechnical(shown, numeric: numeric),
+              there.known || there.spelling >= config.minSpelling else {
+            run.removeAll()
+            return nil
+        }
+        let raw = there.score - (here?.score ?? Self.noReading)
+        var advantage = raw
+        if here == nil || there.letters < 2 { advantage = min(advantage, config.weakTokenCap) }
+        let returning = home == 1 - active
+        if returning { advantage += config.homeBonus }
+        // Roman numerals typed in the native layout: "ШШ" -> "II", "ЧМШШ" -> "XVII".
+        // Two capitals like these are next to never a native word.
+        let solid = here.map { $0.known && $0.score >= config.solidFloor } ?? false
+        let roman = models[1 - active].script == .latin && !solid && Self.isRomanNumeral(other)
+        guard roman || advantage >= config.joinThreshold else {
+            run.removeAll()
+            return nil
+        }
+        run.append(Token(presses: presses, shown: shown, other: other, advantage: advantage, neutral: false, solid: solid))
+        if run.count > config.maxRun { run.removeFirst(run.count - config.maxRun) }
+
+        // "No word on screen, a known word in the other layout" is strong enough
+        // to act on short words and on abbreviations (ГКД -> URL).
+        let certain = there.known && here?.known != true
+        // Unknown capitals are almost always Latin (BKM, a ticker): never
+        // turn them into the native script, only the other way round.
+        let toLatin = models[1 - active].script == .latin && raw >= config.acronymThreshold
+        let solo = there.letters >= config.minSoloLetters && (!there.acronym || (certain && toLatin))
+        // A short word acts alone only when the other reading is a known word
+        // and far more frequent than what is on screen ("еру" vs "the").
+        // Punctuation alone on screen ("[", ".") is never a mistyped word.
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= (solid ? config.solidThreshold : config.shortThreshold)
+        let words = run.filter { !$0.neutral }
+        let sum = words.reduce(0) { $0 + $1.advantage }
+        // Established words on screen are not outvoted as a group either:
+        // "ща шт" stays, though "of in" is far more frequent.
+        let established = words.filter(\.solid).count
+        let decided = roman || (solo && advantage >= config.wordThreshold)
+            || shortSolo
+            || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
+            || (words.count >= 2 && sum >= config.runThreshold && established < words.count)
+        guard decided else { return nil }
+
+        let target = models[1 - active].script
+        var converted = run.map { token in
+            (shown: token.shown, text: token.neutral
+                ? Self.convertedSymbols(token.shown, to: token.other)
+                : Self.converted(token.shown, to: token.other, script: target))
+        }
+        while let first = converted.first, first.shown == first.text { converted.removeFirst() }
+        run.removeAll()
+        // Two Latin layouts can print the same text: nothing to replace.
+        guard !converted.isEmpty else { return nil }
+        home = streak >= 2 ? active : nil
+        streak = 0
+        active = 1 - active
+        // Every token but the last is followed by the space that ended it.
+        let deleteCount = converted.reduce(0) { $0 + $1.shown.count } + converted.count - 1
+        return LayoutReplacement(
+            deleteCount: deleteCount,
+            insert: converted.map(\.text).joined(separator: " "),
+            layout: active,
+            original: converted.map(\.shown).joined(separator: " "))
+    }
+
+    // MARK: Reading a token as a word of one language
+
+    struct Reading {
+        let score: Float
+        let letters: Int
+        let acronym: Bool
+        /// Every part is a word of the model's list.
+        let known: Bool
+        /// Spelling score per letter of the least plausible unknown part.
+        let spelling: Float
+    }
+
+    /// Score used when a rendering has no letters of its language at all.
+    static let noReading: Float = -14
+    static let junkPenalty: Float = -3
+    static let edgePenalty: Float = -2
+
+    /// Reads `text` as a word: punctuation around it is ignored, anything that
+    /// is not a letter inside it counts against it. Nil when it has no letters.
+    ///
+    /// `counterpart` is the same keys in the other layout. A character outside
+    /// the word that is a letter there ("[" where the other layout has "х")
+    /// also counts against this reading: real punctuation rarely sits on a
+    /// letter key of the other language.
+    static func reading(of text: String, model: LayoutLanguageModel, counterpart: String, counterpartScript: LayoutScript) -> Reading? {
+        let scalars = Array(text.unicodeScalars)
+        guard let first = scalars.firstIndex(where: model.script.isLetter),
+              let last = scalars.lastIndex(where: model.script.isLetter) else { return nil }
+        var parts: [String] = []
+        var word = String.UnicodeScalarView()
+        var junk = 0
+        var letters = 0
+        for index in first...last {
+            let scalar = scalars[index]
+            if model.script.isLetter(scalar) {
+                word.append(scalar)
+                letters += 1
+            } else if scalar == "'" && model.script == .latin {
+                word.append(scalar)
+            } else if scalar == "-" {
+                if !word.isEmpty { parts.append(String(word)) }
+                word.removeAll()
+            } else {
+                junk += 1
+            }
+        }
+        if !word.isEmpty { parts.append(String(word)) }
+        let core = String(String.UnicodeScalarView(scalars[first...last]))
+        let cased = core.unicodeScalars.contains { $0.properties.isLowercase || $0.properties.isUppercase }
+        let acronym = cased && letters <= 5 && core == core.uppercased() && core != core.lowercased()
+        var score = Float(junk) * junkPenalty
+        let mirror = Array(counterpart.unicodeScalars)
+        if mirror.count == scalars.count {
+            for index in scalars.indices where index < first || index > last {
+                if counterpartScript.isLetter(mirror[index]) { score += edgePenalty }
+            }
+        }
+        var known = true
+        var spelling: Float = 0
+        for part in parts {
+            let word = part.lowercased()
+            score += model.score(word: word)
+            if !model.knows(word) {
+                known = false
+                spelling = min(spelling, model.spelling(word) / Float(word.unicodeScalars.count + 1))
+            }
+        }
+        return Reading(score: score, letters: letters, acronym: acronym, known: known, spelling: spelling)
+    }
+
+    static let edgePunctuation = Set(".,!?:;\"'()-…«»".unicodeScalars)
+
+    /// The text a token becomes: the other layout's reading, except that a
+    /// character around the word keeps what was on screen when the other
+    /// layout would put an unlikely symbol there. Someone who typed
+    /// «"Сукуьщтн"» meant the quotes they saw, not "@Ceremony@".
+    static func converted(_ shown: String, to other: String, script: LayoutScript) -> String {
+        let from = Array(shown.unicodeScalars)
+        var result = Array(other.unicodeScalars)
+        guard from.count == result.count,
+              let first = result.firstIndex(where: script.isLetter),
+              let last = result.lastIndex(where: script.isLetter) else { return other }
+        for index in result.indices where index < first || index > last {
+            if !edgePunctuation.contains(result[index]) && edgePunctuation.contains(from[index]) {
+                result[index] = from[index]
+            }
+        }
+        return String(String.UnicodeScalarView(result))
+    }
+
+    /// A token of digits and symbols next to converted words: only a symbol
+    /// that becomes ordinary punctuation changes ("1&" -> "1."); digits,
+    /// prices and anything that would turn into a letter stay ("$47,000").
+    static func convertedSymbols(_ shown: String, to other: String) -> String {
+        var result = Array(shown.unicodeScalars)
+        let there = Array(other.unicodeScalars)
+        guard result.count == there.count else { return shown }
+        for index in result.indices
+        where !edgePunctuation.contains(result[index]) && edgePunctuation.contains(there[index])
+            && !result[index].properties.isAlphabetic && !(48...57).contains(result[index].value) {
+            result[index] = there[index]
+        }
+        return String(String.UnicodeScalarView(result))
+    }
+
+    /// Two or more capital Roman digits, punctuation around them allowed.
+    static func isRomanNumeral(_ text: String) -> Bool {
+        let letters = text.unicodeScalars.filter { LayoutScript.latin.isLetter($0) }
+        guard letters.count >= 2, letters.count <= 6 else { return false }
+        return letters.allSatisfy { "IVXLC".unicodeScalars.contains($0) }
+    }
+
+    /// Numbers, prices and times ("4.", "$47,000") stay as typed.
+    static func hasDigit(_ text: String) -> Bool {
+        text.unicodeScalars.contains { $0.value >= 48 && $0.value <= 57 }
+    }
+
+    /// Addresses and identifiers are never rewritten.
+    static func looksTechnical(_ shown: String, numeric: Bool) -> Bool {
+        if shown.contains("://") || shown.hasPrefix("www.") || shown.hasPrefix("http") { return true }
+        var digits = false, latin = false
+        for scalar in shown.unicodeScalars where scalar.isASCII {
+            if scalar.value >= 48 && scalar.value <= 57 { digits = true }
+            if LayoutScript.latin.isLetter(scalar) { latin = true }
+        }
+        return digits && latin && numeric
+    }
+}

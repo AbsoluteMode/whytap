@@ -8,12 +8,20 @@ public struct LayoutReplacement: Equatable, Sendable {
     public let layout: Int
     /// The text that `deleteCount` removes, so the host can put it back.
     public let original: String
+    /// Set when the last word was replaced on its own evidence and the words
+    /// before it only came along: the last word as typed and as replaced. A
+    /// first undo then returns only the words that came along.
+    public let anchorOriginal: String?
+    public let anchorInsert: String?
 
-    public init(deleteCount: Int, insert: String, layout: Int, original: String = "") {
+    public init(deleteCount: Int, insert: String, layout: Int, original: String = "",
+                anchorOriginal: String? = nil, anchorInsert: String? = nil) {
         self.deleteCount = deleteCount
         self.insert = insert
         self.layout = layout
         self.original = original
+        self.anchorOriginal = anchorOriginal
+        self.anchorInsert = anchorInsert
     }
 }
 
@@ -156,6 +164,15 @@ public final class LayoutSwitcher {
         confirmed = 0
         home = nil
         grace = 0
+    }
+
+    /// The first step of an undo: the words that only came along are back as
+    /// typed, the last word stays replaced and typing goes on in its layout.
+    public func didUndoDragged(_ words: String) {
+        for token in words.split(separator: " ") { undone.insert(token.lowercased()) }
+        lastWord = nil
+        current.removeAll()
+        run.removeAll()
     }
 
     /// The person asked for the other layout by hand: the word being typed,
@@ -333,18 +350,18 @@ public final class LayoutSwitcher {
         let single = there.letters < 2
         let bar: Float = single ? config.singleThreshold
             : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && (!single || open)
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && (!single || plain)
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
         // "ща шт" stays, though "of in" is far more frequent.
         let established = words.filter(\.solid).count
-        let decided = chosen
+        let alone = chosen
             ? certain && solo && advantage >= config.wordThreshold
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
-            || (words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
+        let decided = alone || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
         guard decided else {
             trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
                 + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (open ? " open" : "") + (returning ? " home" : ""))
@@ -368,11 +385,14 @@ public final class LayoutSwitcher {
         active = 1 - active
         // Every token but the last is followed by the space that ended it.
         let deleteCount = converted.reduce(0) { $0 + $1.shown.count } + converted.count - 1
+        let anchored = alone && converted.count >= 2
         return LayoutReplacement(
             deleteCount: deleteCount,
             insert: converted.map(\.text).joined(separator: " "),
             layout: active,
-            original: converted.map(\.shown).joined(separator: " "))
+            original: converted.map(\.shown).joined(separator: " "),
+            anchorOriginal: anchored ? converted.last?.shown : nil,
+            anchorInsert: anchored ? converted.last?.text : nil)
     }
 
     // MARK: Reading a token as a word of one language

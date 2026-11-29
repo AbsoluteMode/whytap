@@ -242,6 +242,25 @@ final class SwitchSession {
 
     private func takeBack(now: TimeInterval, window: TimeInterval) -> SwitchKeyOutcome? {
         guard let change = lastChange, now - change.time <= window else { return nil }
+        // The last word was replaced on its own evidence and took earlier
+        // words along ("gj yfghbvth" -> "по например"): the first undo returns
+        // only those, the next one the rest.
+        let whole = change.replacement
+        if let last = whole.anchorOriginal, let kept = whole.anchorInsert, whole.original.hasSuffix(" " + last) {
+            let dragged = String(whole.original.dropLast(last.count + 1))
+            let mixed = dragged + " " + kept
+            switcher.didUndoDragged(dragged)
+            lastChange = (LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout, original: whole.original), now)
+            let key = dragged.lowercased()
+            undoCounts[key, default: 0] += 1
+            note("UNDO dragged")
+            return SwitchKeyOutcome(
+                swallow: true,
+                edit: SwitchEdit(deleteCount: whole.insert.count + 1, text: mixed + " ", layout: whole.layout, undoable: true),
+                suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
+                    && unanswered[key, default: 0] < Self.questionsWithoutAnswer
+                    ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
+        }
         lastChange = nil
         switcher.didUndo(change.replacement)
         let key = change.replacement.original.lowercased()

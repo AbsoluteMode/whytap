@@ -141,6 +141,16 @@ breaking correct text.
   on the Russian development set: 0.2 broken words per 10,000 of clean text,
   the same as before the change.
 
+- One bare letter is turned on the same evidence whatever was typed before
+  (`singleThreshold`): the owner expects "b" to become the Russian "and" at
+  once. Cost on clean English forum text: 0.7 broken words per 10,000 (0.1
+  before).
+- Undo goes in steps. When the last word was replaced on its own evidence and
+  earlier words only came along, the first Backspace returns the words that
+  came along and keeps the last one; the next Backspace returns the rest. The
+  owner's case was a short English abbreviation followed by a mistyped Russian
+  word: one undo used to return both.
+
 ## Open after the trial
 
 Backspace window length, the number of

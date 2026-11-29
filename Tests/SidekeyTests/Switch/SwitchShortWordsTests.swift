@@ -29,7 +29,7 @@ final class SwitchShortWordsTests: XCTestCase {
     }
 
     func testShortWordsAloneAreTurned() throws {
-        for phrase in ["да", "не", "на", "и", "в", "я", "а и б", "А и Б", "ну да", "у нас", "но", "за", "от", "по"] {
+        for phrase in ["да", "не", "на", "и", "в", "я", "а и б", "А и Б", "я не", "и да", "ну да", "у нас", "но", "за", "от", "по"] {
             XCTAssertEqual(try screen(phrase, intended: 1, active: 0), phrase + " ", phrase)
         }
         for phrase in ["to", "is", "it", "we", "no", "ok", "i am"] {
@@ -53,5 +53,31 @@ final class SwitchShortWordsTests: XCTestCase {
         for phrase in ["lf", "b", "yt"] {
             XCTAssertEqual(try screen(phrase, intended: 0, active: 0, manual: true), phrase + " ", phrase)
         }
+    }
+
+    /// "pf yfghbvth" becomes "за например"; the first Backspace returns only
+    /// "pf", which came along, the second returns the rest.
+    func testBackspaceReturnsTheWordsThatCameAlongFirst() throws {
+        guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }
+        let models = try XCTUnwrap(SwitchLiveLayoutsTests.repositoryModels())
+        let layouts = pair.map(\.layout)
+        let session = SwitchSession(switcher: LayoutSwitcher(layouts: layouts, models: models, active: 0))
+        // A confirmed English layout, so "pf" waits for the next word.
+        var edits: [SwitchEdit] = []
+        for word in ["this", "is", "pf", "yfghbvth"] {
+            for press in try XCTUnwrap(layouts[0].presses(typing: word)) {
+                _ = session.keyDown(keyCode: press.key, modifiers: .init(shift: press.shift), now: 1)
+            }
+            if let edit = session.keyDown(keyCode: 49, modifiers: .init(), now: 1).edit { edits.append(edit) }
+        }
+        XCTAssertEqual(edits, [SwitchEdit(deleteCount: 11, text: "за например ", layout: 1, undoable: true)])
+        let first = session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 2)
+        XCTAssertEqual(first.edit, SwitchEdit(deleteCount: 12, text: "pf например ", layout: 1, undoable: true))
+        XCTAssertEqual(session.activeLayout, 1)
+        let second = session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 3)
+        XCTAssertEqual(second.edit, SwitchEdit(deleteCount: 12, text: "pf yfghbvth ", layout: 0, undoable: false))
+        XCTAssertEqual(session.activeLayout, 0)
+        // Nothing more to take back: Backspace is the person's own again.
+        XCTAssertNil(session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 3.5).edit)
     }
 }

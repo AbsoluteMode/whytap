@@ -1,6 +1,11 @@
 {
   "releases": [
     {
+      "version": "2.2.30",
+      "date": "2026-11-29",
+      "items": []
+    },
+    {
       "version": "2.2.29",
       "date": "2026-11-29",
       "items": [

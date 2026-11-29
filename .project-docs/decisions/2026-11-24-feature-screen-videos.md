@@ -68,6 +68,22 @@ same scene otherwise; kit commit `c7e97b15`. After the user asked for the
 whole result block to light up (#469), the clip tints the whole block on hover
 and press instead of the text's lines; kit commit `4696e72c` (2026-11-25).
 
+## Translate re-shot for the target chips (2026-11-29)
+
+Whytap 2.2.29 replaced the "Translation" placeholder and the Auto direction
+with target-language chips and a loading fill (#553, #556), so the clip showed
+a palette that no longer exists. The new clip (20.8 s, kit commit `3a87750e`)
+opens the palette with the hint "Type your text here" and the chips English
+(chosen), Russian and "+"; an English message is pasted and the Russian chip
+lights up at once; Return shows the fill and the Russian text; then a Russian
+reply is typed, English is lit again, and the English answer is copied with a
+click and pasted into the chat. Both answers are real replies of
+claude-sonnet-5-5 to the app's request, and the lit chip was checked with the
+app's detector code on both texts. The owner accepted it on 2026-11-29
+("I accept it"). The poster moved from 8 s to 7 s: at 8 s the new clip shows the
+input selected, at 7 s the finished Russian translation.
+WHY for the palette itself: 2026-11-29-translate-target-chips.md
+
 ## Subtitles joins, captions follow the clips
 
 Once the Translate & Subtitles screen got its second clip (#459), the accepted

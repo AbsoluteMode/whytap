@@ -67,7 +67,7 @@ Under the input, before you translate, are the target languages and **+**
 (at first English and your Mac's language). Click a language to translate into
 it (the chosen one is white); Whytap remembers the last one you chose. You
 never choose the language you type in, the model recognises it. **+** adds a
-language from the list (named in English), the small cross on a language removes it (one always
+language from the list (chips and the list name languages in English), the small cross on a language removes it (one always
 stays). If the text you paste or type is already in the chosen language, Whytap
 switches at once to the language you chose before and translates into it: with English and
 Русский, English text goes to Russian and Russian text to English. The

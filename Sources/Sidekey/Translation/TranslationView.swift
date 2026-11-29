@@ -233,7 +233,7 @@ struct TranslationView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(text.languages, id: \.self) { code in
-                    TranslationTargetChip(title: AppLanguage.find(code: code)?.displayName ?? code,
+                    TranslationTargetChip(title: AppLanguage.find(code: code)?.englishName ?? code,
                                           selected: text.target == .language(code), compact: embedded,
                                           select: { text.choose(code); inputFocused = true },
                                           remove: text.languages.count > 1
@@ -241,8 +241,8 @@ struct TranslationView: View {
                 }
                 Menu {
                     ForEach(Self.addableLanguages(chips: text.languages), id: \.code) { language in
-                        // English names: the list is sorted by them and read by people
-                        // who may not know a language's own name (Maxim, 2026-11-29).
+                        // English names, as on the chips: the list is sorted by them and read
+                        // by people who may not know a language's own name (Maxim, 2026-11-29).
                         Button(language.englishName) { text.choose(language.code); inputFocused = true }
                     }
                 } label: {

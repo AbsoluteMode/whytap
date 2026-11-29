@@ -155,7 +155,7 @@ public final class LayoutSwitcher {
     /// The person took a replacement back: the layout it left is active
     /// again, and those words are not touched again until `forgetUndone()`.
     public func didUndo(_ replacement: LayoutReplacement) {
-        for token in replacement.original.split(separator: " ") { undone.insert(token.lowercased()) }
+        remember(undone: replacement.original)
         active = 1 - replacement.layout
         lastWord = nil
         current.removeAll()
@@ -166,10 +166,21 @@ public final class LayoutSwitcher {
         grace = 0
     }
 
+    /// Words taken back are not turned again here. One letter is not kept:
+    /// the same key is a word in one phrase and a label in the next, and a
+    /// remembered "b" would stay Latin in "b vyt yflj".
+    private func remember(undone words: String) {
+        for token in words.split(separator: " ")
+        where token.unicodeScalars.filter(\.properties.isAlphabetic).count > 1
+            || token.unicodeScalars.count > 1 {
+            undone.insert(token.lowercased())
+        }
+    }
+
     /// The first step of an undo: the words that only came along are back as
     /// typed, the last word stays replaced and typing goes on in its layout.
     public func didUndoDragged(_ words: String) {
-        for token in words.split(separator: " ") { undone.insert(token.lowercased()) }
+        remember(undone: words)
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -358,7 +369,10 @@ public final class LayoutSwitcher {
         let established = words.filter(\.solid).count
         // One letter is never turned alone ("f" is not "а" by itself), only
         // next to another word that leans the same way ("f b" -> "а и").
-        let paired = single && plain && there.known && raw >= config.singleThreshold && words.count >= 2
+        // The neighbour is another key ("b b" is two labels as likely as two
+        // words), and nothing typed so far confirms the layout on screen.
+        let paired = single && plain && open && there.known && raw >= config.singleThreshold
+            && words.contains { $0.presses != presses }
         let alone = chosen
             ? certain && solo && advantage >= config.wordThreshold
             : roman || (solo && advantage >= config.wordThreshold)

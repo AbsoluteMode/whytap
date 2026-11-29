@@ -87,6 +87,8 @@ final class LayoutSwitchController: ObservableObject {
     private var loading = false
     private var showStatus: (@MainActor (LayoutSwitchIslandStatus) -> Void)?
     private var statusToken = 0
+    /// The layout code on the island while its Backspace sign is shown.
+    private var statusLabel: String?
     private var observers: [NSObjectProtocol] = []
 
     init(defaults: UserDefaults = .standard,
@@ -407,8 +409,17 @@ final class LayoutSwitchController: ObservableObject {
     private func applied(_ outcome: SwitchKeyOutcome) {
         if let answer = outcome.answer { answerSuggestion(answer) }
         if let asked = outcome.suggestion { ask(asked) }
+        // The Backspace sign is shown exactly as long as Backspace takes the
+        // change back: another key or a click ends it at once.
+        if outcome.undoEnded, outcome.edit == nil, let label = statusLabel {
+            statusLabel = nil
+            statusToken += 1
+            showStatus?(LayoutSwitchIslandStatus(label: label, undoable: false, token: statusToken))
+            return
+        }
         guard let edit = outcome.edit, pair.indices.contains(edit.layout) else { return }
         statusToken += 1
+        statusLabel = edit.undoable ? pair[edit.layout].language.uppercased() : nil
         showStatus?(LayoutSwitchIslandStatus(label: pair[edit.layout].language.uppercased(),
                                              undoable: edit.undoable, token: statusToken))
     }

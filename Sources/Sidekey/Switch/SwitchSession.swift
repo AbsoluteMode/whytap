@@ -55,6 +55,9 @@ struct SwitchKeyOutcome: Equatable {
     var suggestion: SwitchSuggestion?
     /// The person answered the exception question with its keys.
     var answer: Bool?
+    /// Backspace no longer takes the last change back: the island stops
+    /// showing that it does.
+    var undoEnded = false
 
     static let pass = SwitchKeyOutcome()
 }
@@ -182,6 +185,16 @@ final class SwitchSession {
     /// `printed` is the character the key event carries; it is compared with
     /// the core's layout for diagnostics only.
     func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval) -> SwitchKeyOutcome {
+        let couldTakeBack = canTakeBack
+        var outcome = handle(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
+        if couldTakeBack, !canTakeBack, outcome.edit == nil { outcome.undoEnded = true }
+        return outcome
+    }
+
+    /// A replacement is waiting that Backspace would take back.
+    var canTakeBack: Bool { lastChange != nil }
+
+    private func handle(keyCode: UInt16, modifiers: Modifiers, printed: String?, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
         if asking, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
            keyCode == Self.yesKey || keyCode == Self.noKey {
@@ -240,6 +253,13 @@ final class SwitchSession {
             undoable: true))
     }
 
+    /// One letter taken back says nothing about the next time: the same key
+    /// is a word in one phrase and a label in another, so it is neither
+    /// counted towards the exception question nor kept from being turned.
+    static func remembers(_ original: String) -> Bool {
+        original.split(separator: " ").contains { $0.unicodeScalars.filter(\.properties.isAlphabetic).count > 1 }
+    }
+
     private func takeBack(now: TimeInterval, window: TimeInterval) -> SwitchKeyOutcome? {
         guard let change = lastChange, now - change.time <= window else { return nil }
         // The last word was replaced on its own evidence and took earlier
@@ -252,7 +272,7 @@ final class SwitchSession {
             switcher.didUndoDragged(dragged)
             lastChange = (LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout, original: whole.original), now)
             let key = dragged.lowercased()
-            undoCounts[key, default: 0] += 1
+            if Self.remembers(dragged) { undoCounts[key, default: 0] += 1 }
             note("UNDO dragged")
             return SwitchKeyOutcome(
                 swallow: true,
@@ -264,7 +284,7 @@ final class SwitchSession {
         lastChange = nil
         switcher.didUndo(change.replacement)
         let key = change.replacement.original.lowercased()
-        undoCounts[key, default: 0] += 1
+        if Self.remembers(change.replacement.original) { undoCounts[key, default: 0] += 1 }
         return SwitchKeyOutcome(
             swallow: true,
             edit: SwitchEdit(deleteCount: change.replacement.insert.count + 1,

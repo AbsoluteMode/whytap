@@ -157,8 +157,14 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     guard type == .keyDown else {
         // A click moves the cursor: what was typed is no longer before it.
         session.lock.lock()
+        let couldTakeBack = session.core.canTakeBack
         session.core.forget()
         session.lock.unlock()
+        if couldTakeBack {
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated { session.applied(SwitchKeyOutcome(undoEnded: true)) }
+            }
+        }
         return unchanged
     }
     // Whytap's own typing (this tap's replacements, Drop's Backspaces).
@@ -185,7 +191,7 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         DispatchQueue.main.sync { MainActor.assumeIsolated { session.select(edit.layout) } }
         SwitchKeyTap.type(edit)
         DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
-    } else if outcome.answer != nil {
+    } else if outcome.answer != nil || outcome.undoEnded {
         DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
     }
     return outcome.swallow ? nil : unchanged

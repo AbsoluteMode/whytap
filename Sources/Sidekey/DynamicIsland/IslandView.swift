@@ -1756,7 +1756,8 @@ struct IslandView: View {
         layoutSwitchStatus = status
         dropModeStatusGeneration += 1
         let generation = dropModeStatusGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + SwitchSession.undoWindow) {
+        // Without the Backspace sign the code only confirms the layout: a moment is enough.
+        DispatchQueue.main.asyncAfter(deadline: .now() + (status.undoable ? SwitchSession.undoWindow : 1.2)) {
             guard dropModeStatusGeneration == generation else { return }
             withAnimation(.easeOut(duration: 0.16)) {
                 layoutSwitchStatus = nil

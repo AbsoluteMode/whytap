@@ -44,10 +44,12 @@ breaking correct text.
 - **In the app**: `SwitchKeyTap` (tail session tap, only while on) feeds
   `SwitchSession`; the replacement is typed as tagged Backspaces and Unicode
   key events and the layout is selected with TIS. No clipboard.
-- **Taking it back**: Backspace within 3 s of a replacement (the island
-  shows the layout code and a Backspace mark for those 3 s) restores the
-  word and the layout; Option-Z (the owner found the first choice, Option-Shift-Space, too awkward; the shortcut is recorded on the Switch screen) does the same at any time and
-  otherwise turns the last word by hand. A word taken back stays as typed
+- **Taking it back**: Backspace right after a replacement, before any other
+  key and within 10 s, restores the word and the layout; the island shows the
+  layout code with a Backspace mark exactly while that holds. Option-Z (the
+  owner found the first choice, Option-Shift-Space, too awkward; the shortcut
+  is recorded on the Switch screen) only turns by hand the last word Switch
+  left alone. A word of two letters or more that was taken back stays as typed
   until the cursor moves; taken back twice, the Switch screen offers to
   leave it as typed for good.
 - **Where**: Settings -> Features -> Switch, a feature with a switch, off by
@@ -160,6 +162,19 @@ breaking correct text.
 - The island hover has a Switch tool with both word lists; the Always field
   also takes the wanted word and stores how it comes out, because the owner
   entered a pair with two letters swapped and the rule never matched.
+
+- A council of three models reviewed short words and undo (2026-11-29). Taken
+  from it: the Backspace mark ends with the first other key or click, as the
+  undo itself does (it used to stay for the whole window); one letter taken
+  back is neither remembered nor counted towards the exception question,
+  because the same key is a word in one phrase and a label in the next; one
+  letter is turned in a pair only with a different key and only while nothing
+  typed confirms the layout on screen, so the same key twice stays as typed.
+  Clean text is back to 0.2 broken words per 10,000 (Russian set) and 0.1
+  (English forum text). Rejected there: Backspace cycling through readings,
+  Backspace turning one more word per press, not switching the layout after
+  one word, and a stored per-person word count (it averages a key that is
+  both a word and a label, and it would write typed words to disk).
 
 ## Open after the trial
 

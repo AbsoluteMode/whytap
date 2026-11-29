@@ -40,6 +40,19 @@ public final class LayoutSwitcher {
         /// not apply.
         public var solidFloor: Float = -6.2
         public var solidThreshold: Float = 5
+        /// With no word before it that confirms the active layout, a short
+        /// word is judged by frequency alone: "lf" is a token of English
+        /// forums, "да" is several hundred times more frequent.
+        public var openThreshold: Float = 2.5
+        /// Short everyday words that frequency alone would give away to a
+        /// far more frequent word on the same keys ("ща" -> "of", "шт" ->
+        /// "in"). As typed, lowercased; they keep `solidThreshold` always.
+        public var kept: Set<String> = [
+            "ща", "щас", "шт", "чё", "че", "чо", "шо", "мб", "хз", "кст", "спс", "пж", "плз", "нзч",
+            "тк", "тд", "тп", "др", "гг", "лс", "дз", "эт", "ага", "угу", "хм", "эх", "ох", "ах", "ух",
+        ]
+        /// The same for one letter ("b" -> "и"), where less can be known.
+        public var singleThreshold: Float = 1.5
         /// Capitals of up to five letters turn into Latin only with this much.
         public var acronymThreshold: Float = 5
         /// A token that is pure punctuation on screen, or one letter in the
@@ -81,6 +94,11 @@ public final class LayoutSwitcher {
     private var run: [Token] = []
     /// Words accepted in the active layout since it became active.
     private var streak = 0
+    /// Words in a row that stayed and read as the active language better
+    /// than as the other one: the layout is the person's real choice.
+    private var confirmed = 0
+    /// Set by `decide()` for a word that stays: it confirms the layout.
+    private var confirming = false
     /// The layout the switcher left on its own, while its bonus still applies.
     private var home: Int?
     /// Words after a manual switch that are left exactly as typed.
@@ -119,8 +137,11 @@ public final class LayoutSwitcher {
         current.removeAll()
         run.removeAll()
         streak = 0
+        confirmed = 0
         // The first word after a manual switch is the person's own choice.
         grace = 1
+        // Choosing the layout by hand says as much as a word typed in it.
+        confirmed = 1
     }
 
     /// The person took a replacement back: the layout it left is active
@@ -132,6 +153,7 @@ public final class LayoutSwitcher {
         current.removeAll()
         run.removeAll()
         streak = 0
+        confirmed = 0
         home = nil
         grace = 0
     }
@@ -140,7 +162,7 @@ public final class LayoutSwitcher {
     /// or the last finished one (then with the space after it), in the other
     /// layout. The switcher follows to that layout and does not argue.
     public func flipLast() -> LayoutReplacement? {
-        defer { run.removeAll(); streak = 0; home = nil; grace = 0 }
+        defer { run.removeAll(); streak = 0; confirmed = 0; home = nil; grace = 0 }
         if !current.isEmpty {
             let shown = layouts[active].render(current)
             let other = layouts[1 - active].render(current)
@@ -184,6 +206,7 @@ public final class LayoutSwitcher {
         current.removeAll()
         run.removeAll()
         streak = 0
+        confirmed = 0
         home = nil
     }
 
@@ -210,11 +233,13 @@ public final class LayoutSwitcher {
     }
 
     private func endWord() -> LayoutReplacement? {
+        confirming = false
         let replacement = decide()
         lastWord = replacement == nil && !current.isEmpty ? (current, active) : nil
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
             streak += 1
+            if confirming { confirmed += 1 }
             if streak > config.homeWindow { home = nil }
         }
         current.removeAll()
@@ -246,6 +271,7 @@ public final class LayoutSwitcher {
             run.removeAll()
             home = streak >= 2 ? active : nil
             streak = 0
+            confirmed = 0
             active = 1 - active
             return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
         }
@@ -265,11 +291,19 @@ public final class LayoutSwitcher {
         let there = Self.reading(of: other, model: models[1 - active], counterpart: shown, counterpartScript: models[active].script)
         guard let there, !Self.looksTechnical(shown, numeric: numeric),
               there.known || there.spelling >= config.minSpelling else {
+            confirming = here?.known == true
             trace?("w\(presses.count):otherUnreadable")
             run.removeAll()
             return nil
         }
         let raw = there.score - (here?.score ?? Self.noReading)
+        confirming = here?.known == true && raw < 0
+        // Nothing typed here yet says the active layout is the intended one.
+        // Only for a bare word: with a hyphen or punctuation in it ("Ш-ш-ш",
+        // "D-A-N-B-Y.") a short token is too easy to read both ways.
+        let plain = shown.unicodeScalars.allSatisfy(models[active].script.isLetter)
+            && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
+        let open = confirmed == 0 && plain && !config.kept.contains(typed)
         var advantage = raw
         if here == nil || there.letters < 2 { advantage = min(advantage, config.weakTokenCap) }
         let returning = home == 1 - active
@@ -296,7 +330,10 @@ public final class LayoutSwitcher {
         // A short word acts alone only when the other reading is a known word
         // and far more frequent than what is on screen ("еру" vs "the").
         // Punctuation alone on screen ("[", ".") is never a mistyped word.
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= (solid ? config.solidThreshold : config.shortThreshold)
+        let single = there.letters < 2
+        let bar: Float = single ? config.singleThreshold
+            : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && (!single || open)
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
@@ -307,10 +344,10 @@ public final class LayoutSwitcher {
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
-            || (words.count >= 2 && sum >= config.runThreshold && established < words.count)
+            || (words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
         guard decided else {
             trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
-                + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (returning ? " home" : ""))
+                + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (open ? " open" : "") + (returning ? " home" : ""))
             return nil
         }
         trace?("w\(presses.count):REPLACED run\(words.count)" + (chosen ? " chosen" : ""))
@@ -327,6 +364,7 @@ public final class LayoutSwitcher {
         guard !converted.isEmpty else { return nil }
         home = streak >= 2 ? active : nil
         streak = 0
+        confirmed = 0
         active = 1 - active
         // Every token but the last is followed by the space that ended it.
         let deleteCount = converted.reduce(0) { $0 + $1.shown.count } + converted.count - 1

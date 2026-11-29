@@ -129,6 +129,18 @@ breaking correct text.
 - A question that timed out is "not seen", not "no": it returns at the next
   undo, twice at most.
 
+- One- and two-letter words typed alone were left as typed: the short-word
+  bar assumed the layout on screen was the intended one. Until a word of the
+  active layout has been typed (or the layout was chosen by hand), a bare short
+  word now needs less evidence (`openThreshold`, `singleThreshold`), and a run
+  is not held back by "established" junk tokens. Only bare letters qualify:
+  hyphens and punctuation inside a token read both ways too easily. A small
+  list of everyday Russian short words (`Config.kept`) keeps the old bar,
+  because their keys spell far more frequent English words (the keys of "of"
+  and "in"); those two English words are therefore not turned alone. Measured
+  on the Russian development set: 0.2 broken words per 10,000 of clean text,
+  the same as before the change.
+
 ## Open after the trial
 
 Backspace window length, the number of

@@ -84,13 +84,15 @@ struct LayoutSwitchSettings: View {
                 } trailing: { EmptyView() }
             }
 
-            // Trial build: counts of key presses by step, no keys and no text.
-            TimelineView(.periodic(from: .now, by: 2)) { _ in
-                Text(controller.diagnostics())
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .textSelection(.enabled)
-                    .padding(.top, 8)
+            // Behind a debug switch: counts of key presses by step, no keys and no text.
+            if controller.diagnosticsOn {
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    Text(controller.diagnostics())
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(MacSettingsTheme.text2)
+                        .textSelection(.enabled)
+                        .padding(.top, 8)
+                }
             }
 
             MacGroupTitle(title: "Always replace")

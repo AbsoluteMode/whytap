@@ -199,6 +199,10 @@ breaking correct text.
   the other languages are less exact. None of them was typed live: the
   owner's Mac has only the English and Russian layouts.
 
+- For the release the counts line and the trace are behind a debug switch
+  in the defaults, off by default; the stored copies are removed when it is
+  off.
+
 ## Open after the trial
 
 Backspace window length, the number of

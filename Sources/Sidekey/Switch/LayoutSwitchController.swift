@@ -303,7 +303,14 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { $0.exceptions = saved; $0.forced = forced }
     }
 
-    /// Where key presses ended, as counts, for the trial: "events 120 · keys 98 · spaces 17 · retyped 3".
+    /// `defaults write com.rootwise.sidekey sidekey.debug.layoutSwitchDiagnostics -bool true`
+    /// turns on the counts line on the Switch screen and its copy in the
+    /// defaults, for finding a miss. Off for everyone else: rule names and
+    /// numbers only, but nothing about typing is kept without being asked.
+    static let diagnosticsKey = "sidekey.debug.layoutSwitchDiagnostics"
+    var diagnosticsOn: Bool { defaults.bool(forKey: Self.diagnosticsKey) }
+
+    /// Where key presses ended, as counts: "events 120 · keys 98 · spaces 17 · retyped 3".
     func diagnostics() -> String {
         var counts: [String: Int] = [:]
         var active = -1
@@ -384,11 +391,15 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { $0.syncSystemLayout(index) }
     }
 
-    /// Trial only: the counts are refreshed every few seconds.
+    /// With the debug switch on, the counts are refreshed every few seconds.
     private func startDiagnostics() {
         guard diagnosticsTimer == nil else { return }
+        if !diagnosticsOn {
+            defaults.removeObject(forKey: "sidekey.debug.layoutSwitchTrace")
+            defaults.removeObject(forKey: "sidekey.debug.layoutSwitch")
+        }
         diagnosticsTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { _ = self?.diagnostics() }
+            MainActor.assumeIsolated { if self?.diagnosticsOn == true { _ = self?.diagnostics() } }
         }
         // macOS is asked which layout is active a few times a second too: its
         // notification can be missed, and nothing else is a reliable source.

@@ -1954,7 +1954,7 @@ installed app. See
 
 The user's layout for the idle palette: the upper band shows the hint "Type
 your text here"; the lower band shows chips instead of the word "Translation":
-each language the user added, named in English ("Russian", not "Русский"), then "+". The chosen chip is white with
+each language the user added, named in English ("Russian", not "Русский"), then "+" in a circle of the chips' height that lights up under the pointer like a chip. The chosen chip is white with
 black text, the others a 10% white capsule (18% on hover); a chip
 carries a small cross that removes it, except the last one left. Chips are 28 pt high
 with 13 pt medium text (24 pt and 12 pt embedded), 6 pt apart, and scroll

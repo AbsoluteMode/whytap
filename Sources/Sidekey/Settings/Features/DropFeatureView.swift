@@ -339,9 +339,14 @@ struct FeatureRequirementRow<Menu: View>: View {
         }
     }
 
-    private var isModel: Bool {
-        if case .model = check.requirement.kind { return true }
-        return false
+    /// The row carries a model list: a feature's model, or the Subtitles engine.
+    private var isModel: Bool { Self.hasModelMenu(check.requirement.kind) }
+
+    static func hasModelMenu(_ kind: FeatureRequirement.Kind) -> Bool {
+        switch kind {
+        case .model, .subtitlesKey: return true
+        case .permission, .dropShortcut: return false
+        }
     }
 
     /// No keyed provider can serve it: there is no list to choose from yet.

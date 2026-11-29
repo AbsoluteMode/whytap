@@ -55,6 +55,10 @@ asked for a model choice instead and kept both providers.
   <provider> key…", and opens Keys & models on Subtitles. This follows the
   existing unavailable path; no other feature falls back to another provider
   (routes "never move a feature to another provider").
+- **Features screen.** Settings → Features → Translate & Subtitles shows the
+  same `SubtitlesModelMenu` in its "Model for Subtitles" row (the owner asked
+  for it on 2026-11-29, beside the text model's list). It writes the same
+  saved choice; there is no second setting.
 - **Settings.** The Subtitles row uses the same model control and searchable
   picker as other feature rows (`SubtitlesModelMenu` -> `ModelPicker`), Soniox
   then OpenAI. An engine without a key is a disabled entry with "Add a <key>

@@ -387,6 +387,11 @@ struct FeatureNeedsGroup: View {
                       onAddKey: { context.selection.showAPIKeys() },
                       // Beside the free model's button the list is the other way.
                       width: Self.offersOnDevice(check) ? 150 : 230)
+        } else if check.requirement.kind == .subtitlesKey {
+            // The same engine choice as Keys & models -> Models -> Subtitles:
+            // one saved value, and an engine without a key cannot be picked.
+            // WHY: .project-docs/decisions/2026-11-28-subtitle-engine-choice.md
+            SubtitlesModelMenu(viewModel: context.models, onAddKey: { context.selection.showAPIKeys() }, width: 230)
         }
     }
 }

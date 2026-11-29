@@ -244,24 +244,12 @@ struct TranslationView: View {
                         .id(code)
                 }
                 if !addable.isEmpty {
-                Menu {
-                    ForEach(addable, id: \.code) { language in
-                        // English names, as on the chips: the list is sorted by them and read
-                        // by people who may not know a language's own name (Maxim, 2026-11-29).
-                        Button(language.englishName) { text.choose(language.code); inputFocused = true }
+                    TranslationAddLanguageButton(compact: embedded) {
+                        TranslationLanguageMenu.pop(addable) { code in
+                            text.choose(code)
+                            inputFocused = true
+                        }
                     }
-                } label: {
-                    // The whole capsule opens the list, not only the glyph.
-                    Image(systemName: "plus").font(.system(size: embedded ? 11 : 12, weight: .semibold))
-                        .frame(width: embedded ? 26 : 30, height: embedded ? 24 : 28)
-                        .contentShape(Capsule())
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .background(Color.primary.opacity(0.10), in: Capsule())
-                .help("Add a language")
-                .accessibilityLabel("Add a language")
                 }
             }
         }
@@ -836,5 +824,68 @@ struct TranslationLoadingFill: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// "+" after the chips: a circle of the chips' height that lights up under the
+/// pointer, like a chip (the owner asked for a circle and a hover highlight,
+/// 2026-11-29). It is a plain button, so its shape is ours: a SwiftUI `Menu`
+/// with the borderless style drew only its glyph and ignored the frame.
+// WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+struct TranslationAddLanguageButton: View {
+    var compact = false
+    let action: () -> Void
+    @State private var hovered = false
+
+    var body: some View {
+        let side: CGFloat = compact ? 24 : 28
+        Button(action: action) {
+            Image(systemName: "plus")
+                .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                .frame(width: side, height: side)
+                .background(Color.primary.opacity(hovered ? 0.18 : 0.10), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hovered = $0 }
+        .help("Add a language")
+        .accessibilityLabel("Add a language")
+    }
+}
+
+/// The list "+" opens: a native menu at the pointer, languages by English name
+/// (as on the chips; the list is read by people who may not know a language's
+/// own name).
+@MainActor
+enum TranslationLanguageMenu {
+    private final class Target: NSObject {
+        let choose: (String) -> Void
+        init(_ choose: @escaping (String) -> Void) { self.choose = choose }
+        @objc func pick(_ item: NSMenuItem) {
+            if let code = item.representedObject as? String { choose(code) }
+        }
+    }
+
+    static func menu(_ languages: [AppLanguage], target: AnyObject, action: Selector) -> NSMenu {
+        let menu = NSMenu()
+        for language in languages {
+            let item = NSMenuItem(title: language.englishName, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = language.code
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    static func pop(_ languages: [AppLanguage], choose: @escaping (String) -> Void) {
+        guard !languages.isEmpty,
+              let window = NSApp.currentEvent?.window ?? NSApp.keyWindow, let view = window.contentView else { return }
+        let target = Target(choose)
+        let menu = menu(languages, target: target, action: #selector(Target.pick(_:)))
+        // Tracking is synchronous; the target lives until the menu closes.
+        withExtendedLifetime(target) {
+            _ = menu.popUp(positioning: nil, at: view.convert(window.mouseLocationOutsideOfEventStream, from: nil),
+                           in: view)
+        }
     }
 }

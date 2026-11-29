@@ -66,6 +66,10 @@ Russian/English pair chosen by whether the text had Cyrillic letters.
   back-and-forth for any pair. The language of the text is named on the Mac
   (`NLLanguageRecognizer`), with no request; a guess under 0.6 confidence is
   ignored and the chosen target is used.
+- "+" is a circle of the chips' height that lights up under the pointer, and
+  opens a native menu at the pointer. It is a plain button: a SwiftUI `Menu`
+  with the borderless style drew only its glyph, so build 1821 showed a small
+  oval the owner asked to replace.
 - In the Toolbox pane, which follows the system appearance, chip and fill
   tints come from the text color, so they show in the light theme too.
 - Saved: the chips (`sidekey.translation.textLanguages`), the choice

@@ -145,6 +145,37 @@ final class SettingsFeaturesTests: XCTestCase {
         }
     }
 
+    /// The owner asked to choose the Subtitles model on the Translate &
+    /// Subtitles screen itself, like the text model beside it: the row is the
+    /// same engine list as Keys & models, not the word "Set".
+    func testTranslateAndSubtitlesScreenOffersTheSubtitlesModel() async throws {
+        typealias Row = FeatureRequirementRow<EmptyView>
+        XCTAssertTrue(Row.hasModelMenu(.subtitlesKey))
+        XCTAssertTrue(Row.hasModelMenu(.model(.translation)))
+        XCTAssertFalse(Row.hasModelMenu(.permission(.systemAudio)))
+        XCTAssertFalse(Row.hasModelMenu(.dropShortcut))
+        let checks = FeatureCatalog.checks(for: .translateSubtitles, snapshot: FeatureSetupSnapshot())
+        let row = try XCTUnwrap(checks.first { $0.requirement.kind == .subtitlesKey })
+        XCTAssertEqual(row.requirement.title, "Model for Subtitles")
+        XCTAssertTrue(row.requirement.optional)
+        // One list, the one Keys & models uses: no second place to store the engine.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let screen = try String(contentsOf: root.appendingPathComponent("Sources/Sidekey/Settings/Features/FeatureScreen.swift"),
+                                encoding: .utf8)
+        XCTAssertEqual(screen.components(separatedBy: "SubtitlesModelMenu(viewModel: context.models").count - 1, 1)
+        // The screen draws with the list in both themes.
+        let fixture = try await fixture(.usual)
+        for dark in [false, true] {
+            let selection = SettingsWindowSelection()
+            selection.open(.translateSubtitles)
+            let url = FeaturesFixture.renderDirectory?.appendingPathComponent(
+                "feature-translate-subtitles-\(dark ? "dark" : "light").png")
+            _ = try FeaturesFixture.render(fixture.shell(selection: selection), size: NSSize(width: 1100, height: 900),
+                                           dark: dark, to: url)
+        }
+    }
+
     /// Eleven sections and the pinned footer still fit the smallest window
     /// without scrolling the sidebar.
     func testSidebarWithFeaturesFitsTheMinimumWindow() async throws {

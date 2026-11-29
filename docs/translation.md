@@ -22,7 +22,8 @@ Drag the palette background to move it.
 
 ## Setup
 
-In **Settings → Keys & models**, choose:
+In **Settings → Keys & models**, choose (both lists are also on
+**Settings → Features → Translate & Subtitles**, under **What it needs**):
 
 - **Translation**: a language model from OpenRouter, OpenAI, Anthropic or your
   own OpenAI-compatible server, for typed text.

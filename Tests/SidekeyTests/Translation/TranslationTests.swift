@@ -468,6 +468,26 @@ final class TranslationTests: XCTestCase {
         XCTAssertEqual(translator.targets, [.language("en"), .language("en")])
     }
 
+    // "+" lists the languages still without a chip, by English name, and a
+    // pick reaches the model as that language's code.
+    func testAddLanguageMenuListsEnglishNamesAndPicksACode() {
+        final class Picker: NSObject {
+            var picked: [String] = []
+            @objc func pick(_ item: NSMenuItem) { picked.append(item.representedObject as? String ?? "?") }
+        }
+        let picker = Picker()
+        let addable = TranslationView.addableLanguages(chips: ["en", "ru"])
+        let menu = TranslationLanguageMenu.menu(addable, target: picker, action: #selector(Picker.pick(_:)))
+        XCTAssertEqual(menu.items.count, AppLanguage.all.count - 2)
+        XCTAssertEqual(menu.items.map(\.title), menu.items.map(\.title).sorted(), "sorted by English name")
+        XCTAssertFalse(menu.items.contains { $0.title == "Russian" || $0.title == "English" })
+        let german = menu.items.first { $0.title == "German" }
+        XCTAssertNotNil(german, "English names, not Deutsch")
+        if let german { _ = german.target?.perform(german.action, with: german) }
+        XCTAssertEqual(picker.picked, ["de"])
+        XCTAssertEqual(TranslationLanguageMenu.menu([], target: picker, action: #selector(Picker.pick(_:))).items.count, 0)
+    }
+
     func testIdleRowShowsChipsAndLoadingFillGoesThereAndBack() {
         XCTAssertTrue(TranslationView.showsTargetChips(result: "", hasIssue: false, isTranslating: false, inputTooLong: false))
         XCTAssertFalse(TranslationView.showsTargetChips(result: "", hasIssue: false, isTranslating: true, inputTooLong: false))

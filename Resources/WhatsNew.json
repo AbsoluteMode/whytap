@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "2.2.29",
+      "date": "2026-11-29",
+      "items": [
+        {
+          "title": "Choose where Translate goes",
+          "body": "Pick the target language under the input and add more with +. Whytap remembers it and reads any language you type.",
+          "symbol": "character.bubble"
+        },
+        {
+          "title": "Translate swaps on its own",
+          "body": "Paste text that is already in the chosen language and Whytap translates it into the language you chose before.",
+          "symbol": "arrow.left.arrow.right"
+        },
+        {
+          "title": "Brightness keys with the eye on",
+          "body": "With Hide Hover and Music on, the brightness keys still show Whytap's strip for a moment.",
+          "symbol": "sun.max"
+        }
+      ]
+    },
+    {
       "version": "2.2.28",
       "date": "2026-11-29",
       "items": [

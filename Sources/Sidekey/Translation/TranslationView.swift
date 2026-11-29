@@ -241,7 +241,9 @@ struct TranslationView: View {
                 }
                 Menu {
                     ForEach(Self.addableLanguages(chips: text.languages), id: \.code) { language in
-                        Button(language.displayName) { text.choose(language.code); inputFocused = true }
+                        // English names: the list is sorted by them and read by people
+                        // who may not know a language's own name (Maxim, 2026-11-29).
+                        Button(language.englishName) { text.choose(language.code); inputFocused = true }
                     }
                 } label: {
                     Image(systemName: "plus").font(.system(size: embedded ? 11 : 12, weight: .semibold))

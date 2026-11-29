@@ -377,30 +377,31 @@ final class TranslationTests: XCTestCase {
     }
 
     // The user pastes English while English is chosen: the chip moves to the
-    // previous choice at once, before Return. A chip the user then picks for
-    // that text is kept, until the input is emptied.
-    func testPastedTextMovesTheChipBeforeReturnAndRespectsAManualPick() async {
+    // previous choice at once, before Return. Clicking English again for
+    // that text cannot leave it "English to English": the next edit or Return
+    // moves it back (the owner hit this on build 1813 and the chip stayed).
+    func testPastedTextMovesTheChipBeforeReturnWhateverWasClicked() async {
         let translator = RecordingTranslator()
         let text = TextTranslationModel(makeService: { translator })
         text.restore(languages: ["en", "ru"], chosen: "ru")
         text.choose("en")
-        text.input = "The meeting was moved to Thursday afternoon."
+        text.input = "P.S. This was my first demo video, and I didn’t record it"
         XCTAssertEqual(text.target, .language("ru"), "the chip moves on paste")
         XCTAssertFalse(text.isTranslating, "nothing is sent before Return")
-        text.input += " See you there."
+        text.input += " in one take."
         XCTAssertEqual(text.target, .language("ru"), "more of the same text does not move it back")
         text.choose("en")
-        text.input += " Bring the report."
         await text.translate()?.value
-        XCTAssertEqual(translator.targets, [.language("en")], "the user's pick for this text wins, on Return too")
-        text.input = ""
+        XCTAssertEqual(translator.targets, [.language("ru")], "Return after clicking English still goes to Russian")
+        text.choose("en")
+        text.input = "Another English sentence pasted over the old one."
+        XCTAssertEqual(text.target, .language("ru"), "a paste over the old text moves the chip again")
         text.input = "Встречу перенесли на четверг после обеда."
-        XCTAssertEqual(text.target, .language("en"), "Russian text keeps English")
-        text.input = "   "
+        XCTAssertEqual(text.target, .language("en"), "Russian text with Русский chosen moves to English")
         text.input = "ok"
         XCTAssertEqual(text.target, .language("en"), "a short text moves nothing")
-        text.input = "Could you send me the final version of the contract today?"
-        XCTAssertEqual(text.target, .language("ru"), "after the input was emptied the swap works again")
+        text.input = ""
+        XCTAssertEqual(text.target, .language("en"))
     }
 
     func testSwapNeedsAConfidentMatchAndAnotherChip() async {

@@ -53,7 +53,10 @@ Russian/English pair chosen by whether the text had Cyrillic letters.
 - Text already in the chosen language is translated into the previous choice,
   and that chip becomes the chosen one as soon as the text is pasted or typed,
   while the chips are still in view (the user expected to see the chip move).
-  A chip the user then picks for that text is kept until the input is emptied. With two chips this gives the old
+  The check runs on every change of the text and on Return, whatever chip was
+  clicked: on build 1813 a click on the text's own language switched the swap
+  off until the input was emptied, and the owner's next paste did not move
+  the chip. With two chips this gives the old
   back-and-forth for any pair. The language of the text is named on the Mac
   (`NLLanguageRecognizer`), with no request; a guess under 0.6 confidence is
   ignored and the chosen target is used.

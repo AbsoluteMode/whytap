@@ -220,11 +220,12 @@ public final class LayoutSwitcher {
             run.removeAll()  // two separators in a row: the run is over
             return nil
         }
-        if grace > 0 {
-            grace -= 1
-            run.removeAll()
-            return nil
-        }
+        // The first word after a manual switch is the person's choice of
+        // layout: it is replaced only on the strongest evidence, a known word
+        // of the other language where this one reads as nothing. It still
+        // counts towards a run, so a second wrong word takes it along.
+        let chosen = grace > 0
+        if chosen { grace -= 1 }
         let presses = current
         let shown = layouts[active].render(presses)
         let typed = shown.lowercased()
@@ -283,7 +284,9 @@ public final class LayoutSwitcher {
         // Established words on screen are not outvoted as a group either:
         // "ща шт" stays, though "of in" is far more frequent.
         let established = words.filter(\.solid).count
-        let decided = roman || (solo && advantage >= config.wordThreshold)
+        let decided = chosen
+            ? certain && solo && advantage >= config.wordThreshold
+            : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
             || (words.count >= 2 && sum >= config.runThreshold && established < words.count)

@@ -55,7 +55,10 @@ breaking correct text.
 - **Stays out**: password fields (Secure Input delivers no keys), terminals,
   code editors, password managers, remote desktops (`quietApps`); paused
   while Punto Switcher or Caramba runs; no replacement on Return; the first
-  word after a manual layout change is the person's own.
+  word after a manual layout change is replaced only on the strongest
+  evidence (a known word of the other language where this one reads as
+  nothing): in the owner's first try, leaving it alone kept the keys of the
+  Russian "hello" as typed right after he switched to English by hand.
 - **Privacy**: the one feature that reads typed keys. They live in memory
   for the last few words and are forgotten on a click, shortcut or app
   change; nothing is logged, stored or sent. `docs/privacy.md`, invariant 2

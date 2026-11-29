@@ -96,15 +96,18 @@ final class CoreTests: XCTestCase {
         XCTAssertNil(switcher.flush())
     }
 
-    func testFirstWordAfterManualSwitchIsLeftAlone() throws {
-        let models = [try model(.latin, ["a nana an"]), try model(.native, ["ανανα να"])]
+    func testFirstWordAfterManualSwitchNeedsTheStrongestEvidence() throws {
+        let models = [try model(.latin, ["a nana an"]), try model(.native, ["ανανα να αν"])]
+        // A word that reads as nothing in the layout just chosen is replaced.
         let switcher = LayoutSwitcher(layouts: layouts(), models: models, active: 1)
         switcher.layoutChanged(to: 0)
-        for press in presses([0, 45, 0, 45, 0, 49]) { XCTAssertNil(switcher.feed(press)) }
-        // The second word is judged as usual.
         var answer: LayoutReplacement?
         for press in presses([0, 45, 0, 45, 0, 49]) { answer = switcher.feed(press) ?? answer }
         XCTAssertEqual(answer?.insert, "ανανα")
+        // A word of the layout just chosen ("an") stays, though the other reading is a word too.
+        let calm = LayoutSwitcher(layouts: layouts(), models: models, active: 1)
+        calm.layoutChanged(to: 0)
+        for press in presses([0, 45, 49]) { XCTAssertNil(calm.feed(press)) }
     }
 
     func testFlipLastTurnsTheCurrentOrTheLastFinishedWord() throws {

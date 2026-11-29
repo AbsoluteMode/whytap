@@ -209,6 +209,31 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(desk.layout, 1)
     }
 
+    /// The owner's first try: he switched to English by hand and typed Russian.
+    func testAWrongWordRightAfterSwitchingByHandIsStillRetyped() {
+        let desk = Desk(layout: 1)
+        desk.type("привет ", keysOf: 1)
+        desk.layout = 0
+        desk.session.systemLayoutChanged(to: 0)
+        desk.type("привет как дела ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет привет как дела ")
+        XCTAssertEqual(desk.layout, 1)
+
+        // A real English word after the manual switch stays.
+        let calm = Desk(layout: 1)
+        calm.type("привет ", keysOf: 1)
+        calm.layout = 0
+        calm.session.systemLayoutChanged(to: 0)
+        calm.type("hello there my friend ", keysOf: 0)
+        XCTAssertEqual(calm.text, "привет hello there my friend ")
+    }
+
+    func testAShortWordAloneIsRetyped() {
+        let desk = Desk(layout: 0)
+        desk.type("как ", keysOf: 1)
+        XCTAssertEqual(desk.text, "как ")
+    }
+
     func testPausedOrOutsideThePairNothingHappens() {
         let paused = Desk(layout: 0)
         paused.session.paused = true

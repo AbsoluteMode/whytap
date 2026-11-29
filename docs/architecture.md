@@ -1762,8 +1762,8 @@ character 4-gram model per language, from `Resources/Switch/*.tsv.deflate`;
 and links the same core by symlink). `SwitchSession` turns key presses into
 decisions: Backspace within 3 s of a replacement takes it back (text and
 layout), Option-Shift-Space turns the last word by hand or takes the last
-change back at any time, the first word after a manual layout change is left
-alone, a word taken back stays as typed until the cursor moves, and a second
+change back at any time, the first word after a manual layout change is replaced only when it reads as
+nothing in the chosen layout, a word taken back stays as typed until the cursor moves, and a second
 undo of the same word offers an exception on the Switch screen.
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
 on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it

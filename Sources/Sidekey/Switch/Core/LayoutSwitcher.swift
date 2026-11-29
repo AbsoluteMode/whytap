@@ -373,7 +373,7 @@ public final class LayoutSwitcher {
         var converted = run.map { token in
             (shown: token.shown, text: token.neutral
                 ? Self.convertedSymbols(token.shown, to: token.other)
-                : Self.converted(token.shown, to: token.other, script: target))
+                : Self.converted(token.shown, to: token.other, script: target, model: models[1 - active]))
         }
         while let first = converted.first, first.shown == first.text { converted.removeFirst() }
         run.removeAll()
@@ -471,9 +471,30 @@ public final class LayoutSwitcher {
     /// character around the word keeps what was on screen when the other
     /// layout would put an unlikely symbol there. Someone who typed
     /// «"Сукуьщтн"» meant the quotes they saw, not "@Ceremony@".
-    static func converted(_ shown: String, to other: String, script: LayoutScript) -> String {
+    ///
+    /// A comma or a full stop typed after the word stays what it was unless
+    /// the word needs the letter: in "dcnhtxfv," the comma key is "б" in
+    /// Russian, and the person meant "встречам," not "встречамб". A token that
+    /// is punctuation only ("," before a word) is never turned into a letter.
+    static func converted(_ shown: String, to other: String, script: LayoutScript,
+                          model: LayoutLanguageModel? = nil) -> String {
         let from = Array(shown.unicodeScalars)
         var result = Array(other.unicodeScalars)
+        if from.allSatisfy(edgePunctuation.contains) { return shown }
+        if let model, from.count == result.count, result.count >= 2, let typed = from.last, typed == "," || typed == ".",
+           result.allSatisfy(script.isLetter) {
+            let full = other.lowercased()
+            let stripped = String(full.dropLast())
+            // Next to no Russian word the list does not know ends in "б", so a
+            // comma stays unless the word with the letter is the known one.
+            let keeps = typed == ","
+                ? !model.knows(full) || (model.knows(stripped) && model.score(word: stripped) > model.score(word: full))
+                : model.knows(stripped) && !model.knows(full)
+            if keeps {
+                result[result.count - 1] = typed
+                return String(String.UnicodeScalarView(result))
+            }
+        }
         guard from.count == result.count,
               let first = result.firstIndex(where: script.isLetter),
               let last = result.lastIndex(where: script.isLetter) else { return other }

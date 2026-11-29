@@ -534,6 +534,8 @@ struct IslandView: View {
             return .caseVault
         case .fillerEditor:
             return .fillerEditor
+        case .switchWords:
+            return .switchWords
         case .inputLanguagePicker:
             return .languagePicker
         case .outputLanguagePicker:
@@ -2712,6 +2714,7 @@ enum IslandHoverPanelMode: Equatable, CaseIterable {
     case notifications
     case vocabularyEditor
     case fillerEditor
+    case switchWords
     case caseVault
     case brightness
 
@@ -2719,7 +2722,7 @@ enum IslandHoverPanelMode: Equatable, CaseIterable {
         switch self {
         // Brightness takes key status like Monitor so its slider and switch get clicks.
         case .languagePicker, .outputLanguagePicker, .history, .monitor, .notifications, .vocabularyEditor, .fillerEditor,
-             .caseVault, .brightness, .tasks, .calendar:
+             .switchWords, .caseVault, .brightness, .tasks, .calendar:
             return true
         case .controls:
             return false
@@ -2867,6 +2870,9 @@ struct IslandDropModeHoverPanel: View {
                     viewModel: fillerViewModel
                 )
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
+            } else if panelMode == .switchWords {
+                IslandSwitchWordsPanel(controller: LayoutSwitchController.shared)
+                    .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else if panelMode == .caseVault {
                 IslandCaseVaultPanel(
                     viewModel: caseViewModel,
@@ -3290,6 +3296,7 @@ struct IslandDropModeHoverPanel: View {
             case .vocabularyEditor: panelMode = .vocabularyEditor
             case .caseVault: panelMode = .caseVault
             case .fillerEditor: panelMode = .fillerEditor
+            case .switchWords: panelMode = .switchWords
             case .inputLanguagePicker: panelMode = .languagePicker
             case .outputLanguagePicker:
                 switch IslandOutputLanguageControl.tap(for: mode) {

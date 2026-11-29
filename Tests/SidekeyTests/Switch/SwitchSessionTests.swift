@@ -201,13 +201,14 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(desk.layout, 1)
     }
 
-    func testTheShortcutTakesAChangeBackAtAnyTime() {
+    /// Taking a change back is Backspace only: the shortcut leaves it alone.
+    func testTheShortcutDoesNotTakeAChangeBack() {
         let desk = Desk(layout: 0)
         desk.type("привет ", keysOf: 1)
-        desk.now += 60
+        desk.now += 1
         desk.key(6, SwitchSession.Modifiers(option: true))
-        XCTAssertEqual(desk.text, "ghbdtn ")
-        XCTAssertEqual(desk.layout, 0)
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
     }
 
     func testTheFirstWordAfterSwitchingByHandIsThePersonsOwn() {

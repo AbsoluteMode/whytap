@@ -16,6 +16,7 @@ enum HoverInlinePanel: Equatable {
     case vocabularyEditor
     case caseVault
     case fillerEditor
+    case switchWords
     case inputLanguagePicker
     case outputLanguagePicker
     case monitor
@@ -176,6 +177,8 @@ enum HoverSlotRouter {
             return .openPanel(.caseVault)
         case .filler:
             return .openPanel(.fillerEditor)
+        case .layoutSwitch:
+            return .openPanel(.switchWords)
         case .inputLang:
             return .openPanel(.inputLanguagePicker)
         case .outputLang:

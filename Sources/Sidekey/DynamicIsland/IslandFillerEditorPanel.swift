@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-private enum IslandFillerEditorStyle {
+enum IslandFillerEditorStyle {
     static let horizontalPadding: CGFloat = 12
     static let topPadding: CGFloat = 10
     static let rowSpacing: CGFloat = 8
@@ -92,7 +92,7 @@ struct IslandFillerEditorPanel: View {
     }
 }
 
-private struct IslandFillerChip: View {
+struct IslandFillerChip: View {
     let term: String
     let onRemove: () -> Void
 
@@ -133,7 +133,7 @@ private struct IslandFillerChip: View {
     }
 }
 
-private struct IslandFillerFlowLayout: Layout {
+struct IslandFillerFlowLayout: Layout {
     let spacing: CGFloat
 
     init(spacing: CGFloat) {
@@ -202,7 +202,7 @@ private struct IslandFillerFlowLayout: Layout {
 }
 
 @MainActor
-private struct IslandFillerInputField: NSViewRepresentable {
+struct IslandFillerInputField: NSViewRepresentable {
     @Binding var text: String
     let isFocused: Bool
     let onSubmit: () -> Void
@@ -308,7 +308,7 @@ private struct IslandFillerInputField: NSViewRepresentable {
 }
 
 @MainActor
-private final class IslandFillerTextView: NSTextView {
+final class IslandFillerTextView: NSTextView {
     var shouldAutoFocusOnWindowAttach = false
 
     var fillerCursorColor: NSColor {

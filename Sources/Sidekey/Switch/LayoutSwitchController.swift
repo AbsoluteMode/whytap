@@ -191,8 +191,15 @@ final class LayoutSwitchController: ObservableObject {
     /// same in both layouts or cannot be typed in either.
     @discardableResult
     func addAlways(_ word: String) -> Bool {
-        let word = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !word.isEmpty, !word.contains(where: \.isWhitespace), counterpart(of: word) != nil else { return false }
+        var word = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !word.isEmpty, !word.contains(where: \.isWhitespace), let other = counterpart(of: word) else { return false }
+        // The person may enter the word they want ("crm") instead of how it
+        // comes out ("скь"): a known word whose other reading is not a word
+        // is the wanted one, and the list keeps what is typed by mistake.
+        if let models, models.contains(where: { $0.knows(word) }),
+           !models.contains(where: { $0.knows(other.lowercased()) }) {
+            word = other.lowercased()
+        }
         if !always.contains(word) { always.append(word) }
         exceptions.removeAll { $0 == word }
         saveExceptions()

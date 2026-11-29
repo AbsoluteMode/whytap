@@ -124,7 +124,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Switch — turn the last word",
-                detail: "Retypes the last word in the other layout, or takes Switch’s last change back at any time.",
+                detail: "Retypes the last word in the other layout. Backspace right after a change takes it back.",
                 iconName: "arrow.left.arrow.right",
                 prefix: nil,
                 contents: LayoutSwitchController.shared.flipKeycaps.map { .text($0) }

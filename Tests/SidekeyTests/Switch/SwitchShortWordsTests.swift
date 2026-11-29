@@ -80,4 +80,22 @@ final class SwitchShortWordsTests: XCTestCase {
         // Nothing more to take back: Backspace is the person's own again.
         XCTAssertNil(session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 3.5).edit)
     }
+
+    /// The comma key is "б" in Russian: after a known word it stays a comma.
+    func testACommaAfterAWordStaysAComma() throws {
+        guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }
+        let models = try XCTUnwrap(SwitchLiveLayoutsTests.repositoryModels())
+        let layouts = pair.map(\.layout)
+        func typed(_ keys: String) throws -> String? {
+            let switcher = LayoutSwitcher(layouts: layouts, models: models, active: 0)
+            for press in try XCTUnwrap(layouts[0].presses(typing: keys)) { _ = switcher.feed(press) }
+            return switcher.feed(LayoutKeyPress(key: LayoutKeyPress.spaceKey, shift: false))?.insert
+        }
+        XCTAssertEqual(try typed("dcnhtxfv,"), "встречам,")
+        XCTAssertEqual(try typed("ghbdtn."), "привет.")
+        // The letter is part of the word where the word needs it.
+        XCTAssertEqual(try typed("[kt,"), "хлеб")
+        XCTAssertEqual(try typed("levf."), "думаю")
+        XCTAssertEqual(try typed("k.,k."), "люблю")
+    }
 }

@@ -66,7 +66,7 @@ struct LayoutSwitchSettings: View {
                        subtitle: recording
                            ? "Press the new shortcut: a key with Option, Control or Command. Esc cancels."
                            : (refused ? "That one can't be used: it needs Option, Control or Command, and Option-Y and Option-N answer Switch's question."
-                              : "For a word Switch left alone. The same keys take a change back at any time.")) {
+                              : "For a word Switch left alone.")) {
                     EmptyView()
                 } trailing: {
                     HStack(spacing: 8) {
@@ -96,7 +96,7 @@ struct LayoutSwitchSettings: View {
             MacGroupTitle(title: "Always replace")
                 .padding(.top, 18)
             SwitchWordList(words: controller.always, placeholder: "ддь", example: "ддь → llm",
-                           hint: "Type the word the way it comes out wrong. Switch always turns it.",
+                           hint: "Type the word the way it comes out wrong, or the word you want. Switch always turns it.",
                            counterpart: controller.counterpart(of:),
                            add: { controller.addAlways($0) }, remove: controller.removeAlways)
 

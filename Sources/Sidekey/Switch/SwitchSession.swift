@@ -76,7 +76,7 @@ final class SwitchSession {
     static let backspaceKey: UInt16 = 51
     static let spaceKey: UInt16 = 49
     /// How long after a replacement Backspace still means "take it back".
-    static let undoWindow: TimeInterval = 3
+    static let undoWindow: TimeInterval = 10
     static let undosBeforeAsking = 2
     /// Option-Y and Option-N answer the exception question while it is shown.
     static let yesKey: UInt16 = 16
@@ -200,10 +200,10 @@ final class SwitchSession {
         }
         guard !paused else { count("paused"); return .pass }
         guard layoutInPair else { count("otherLayout"); return .pass }
-        // The hand-flip shortcut. Right after a replacement it takes that
-        // replacement back; otherwise it turns the last word.
+        // The hand-flip shortcut turns the last word Switch left alone.
+        // Taking a change back is Backspace's job only (the owner's choice).
         if flipShortcut.matches(keyCode: keyCode, modifiers) {
-            if let undo = takeBack(now: now, window: .infinity) { return undo }
+            lastChange = nil
             guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
             return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
                 deleteCount: flipped.deleteCount, text: flipped.insert, layout: flipped.layout, undoable: false))

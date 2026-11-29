@@ -151,6 +151,16 @@ breaking correct text.
   owner's case was a short English abbreviation followed by a mistyped Russian
   word: one undo used to return both.
 
+- The owner chose Backspace as the only way to take a change back: the
+  hand-flip shortcut no longer does it, and the Backspace window is 10 s.
+- A comma or a full stop typed after a word stays punctuation unless the word
+  needs the letter on that key; a token of punctuation only is never turned
+  into a letter. The owner typed the English comma key after a mistyped
+  Russian word and got the Russian letter of that key glued to it.
+- The island hover has a Switch tool with both word lists; the Always field
+  also takes the wanted word and stores how it comes out, because the owner
+  entered a pair with two letters swapped and the rule never matched.
+
 ## Open after the trial
 
 Backspace window length, the number of

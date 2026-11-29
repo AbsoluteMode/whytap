@@ -20,7 +20,7 @@ struct LayoutSwitchSettings: View {
                     "Allow it above; Switch starts on its own.")
         case .needsLayouts:
             return ("Add an English layout and a second one",
-                    "System Settings → Keyboard → Input Sources. The second can be Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian.")
+                    "System Settings → Keyboard → Input Sources. The second can be \(SwitchSystemLayouts.languageNames).")
         case .pausedBy(let other):
             return ("Paused while \(other) is running",
                     "Two switchers would retype the same word twice. Quit \(other) to use Switch.")
@@ -51,7 +51,7 @@ struct LayoutSwitchSettings: View {
                     MacRowSeparator()
                 } else if let current = controller.currentLanguage {
                     MacRow(title: "English and \(LayoutSwitchController.languageName(current))",
-                           subtitle: "Add another layout in System Settings to choose between them: Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian.") {
+                           subtitle: "Add another layout in System Settings to choose between them: \(SwitchSystemLayouts.languageNames).") {
                         EmptyView()
                     } trailing: { EmptyView() }
                     MacRowSeparator()

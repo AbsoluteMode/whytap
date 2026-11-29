@@ -488,12 +488,13 @@ enum FeatureCatalog {
                 clipCaption: "The voice shortcut, “weather in Lisbon tomorrow”, and Google opens.")
         case .layoutSwitch:
             return FeatureInfo(
-                feature: feature, name: "Switch", kind: "Keyboard layout",
+                feature: feature, name: "Switch", kind: "Keyboard layout, beta",
                 line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
                 video: nil, hotkeys: [], activation: .userSwitch, place: .screen,
                 about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
                     + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
-                    + "and abbreviations are understood too. It works between English and one more language: Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian. "
+                    + "and abbreviations are understood too. It works between English and one more language: \(SwitchSystemLayouts.languageNames). "
+                    + "Switch is in beta: it was tuned on Russian, and the other languages are less exact. "
                     + "What you type is not saved or sent anywhere.",
                 clipCaption: "“ghbdtn” becomes “привет”, and the layout is Russian from there.",
                 examples: [

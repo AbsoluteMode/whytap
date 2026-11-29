@@ -187,6 +187,18 @@ breaking correct text.
   by commas. Cost: mixed synthetic text 22.3 broken words per 10,000 (21.4
   before); clean text unchanged.
 
+- Fifteen languages and a beta label. The owner asked for the remaining
+  non-Latin languages the research data covers (Bulgarian, Serbian,
+  Macedonian, Georgian, Hindi, Thai) and for the feature to be marked beta
+  and stay off by default. Latin-script languages are left out: their
+  layouts differ from the English one by a few keys or by none, so the wrong
+  layout is rare and the evidence weak. All rules were tuned on Russian; on
+  the development sets clean text loses 0.2 words per 10,000 in Russian, 0.7
+  to 3.9 in the nine languages added first, and 1.8 to 14.5 in these six
+  (Bulgarian 14.5, Hindi 12.9, Serbian 11.0), which is why the screen says
+  the other languages are less exact. None of them was typed live: the
+  owner's Mac has only the English and Russian layouts.
+
 ## Open after the trial
 
 Backspace window length, the number of

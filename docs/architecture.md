@@ -1754,8 +1754,7 @@ Case need nothing and read Ready. WHY:
 
 Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
 default; English and one more language at a time, chosen on its screen from
-the enabled layouts: `SwitchSystemLayouts.languages`, Russian, Ukrainian,
-Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian, Persian) retypes a word typed in the wrong keyboard
+the enabled layouts: `SwitchSystemLayouts.languages`, fifteen languages from Russian to Thai; in beta, tuned on Russian) retypes a word typed in the wrong keyboard
 layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
 core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
 keys in both layouts and compares them with a word-frequency list and a

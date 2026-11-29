@@ -22,6 +22,8 @@ struct TranslationView: View {
     @State private var latestHovered = false
     @FocusState private var inputFocused: Bool
     @FocusState private var resultFocused: Bool
+    /// The result took focus from the keyboard (Tab), not from the click that copies it.
+    @State private var resultFocusedByKeyboard = false
     @State private var inputHovered = false
     @State private var resultHovered = false
     /// The running overlay's controls: shown on hover and kept for
@@ -166,8 +168,16 @@ struct TranslationView: View {
             }
             .onHover { resultHovered = $0 }
             .onDisappear { resultHovered = false }
+            .onChange(of: resultFocused) { _, focused in
+                resultFocusedByKeyboard = focused && Self.isKeyboardEvent(NSApp.currentEvent?.type)
+            }
             .overlay {
-                if resultFocused && canCopyTranslation {
+                // The outline marks keyboard focus only: a click that copies the
+                // translation must not draw a blue frame around it (the owner
+                // asked to remove it, 2026-11-29).
+                // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
+                if Self.showsResultFocusRing(focused: resultFocused, byKeyboard: resultFocusedByKeyboard,
+                                             canCopy: canCopyTranslation) {
                     Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
                 }
             }
@@ -212,6 +222,15 @@ struct TranslationView: View {
     }
 
     static let inputPrompt = "Type your text here"
+
+    /// The focus outline of the result: only for focus that came from a key.
+    static func showsResultFocusRing(focused: Bool, byKeyboard: Bool, canCopy: Bool) -> Bool {
+        focused && byKeyboard && canCopy
+    }
+
+    static func isKeyboardEvent(_ type: NSEvent.EventType?) -> Bool {
+        type == .keyDown || type == .keyUp
+    }
 
     /// The idle result row offers the target languages instead of a placeholder.
     // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md

@@ -60,6 +60,19 @@ public struct KeyboardLayout: Sendable {
         self.compose = compose
     }
 
+    /// The presses that type `text` in this layout, one per character; nil
+    /// when a character is not on a single key of it.
+    public func presses(typing text: String) -> [LayoutKeyPress]? {
+        var result: [LayoutKeyPress] = []
+        for character in text {
+            let wanted = String(character)
+            guard let press = table.filter({ $0.value == wanted })
+                .map(\.key).min(by: { ($0.shift ? 1 : 0, $0.key) < ($1.shift ? 1 : 0, $1.key) }) else { return nil }
+            result.append(press)
+        }
+        return result
+    }
+
     /// Whether the layout prints anything for this press. Keys outside the
     /// table (arrows, the keypad) are not text the core can follow.
     public func prints(_ press: LayoutKeyPress) -> Bool {

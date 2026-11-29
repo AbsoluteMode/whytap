@@ -118,6 +118,35 @@ final class SwitchSession {
 
     var activeLayout: Int { switcher.active }
 
+    var forced: Set<String> {
+        get { switcher.forced }
+        set { switcher.forced = newValue }
+    }
+
+    /// The layout macOS has now, read on the main thread a few times a second
+    /// as well as on its notification: the only source of truth. Does nothing
+    /// while it agrees with the core.
+    func syncSystemLayout(_ index: Int?) {
+        guard let index else {
+            if layoutInPair { systemLayoutChanged(to: nil) }
+            return
+        }
+        guard !layoutInPair || index != switcher.active else { return }
+        count("polled")
+        systemLayoutChanged(to: index)
+    }
+
+    /// The exception question about `typed` left the screen: a No is final
+    /// for this run, silence is "not seen" and is asked again, twice at most.
+    func questionEnded(typed: String, declined: Bool) {
+        let key = typed.lowercased()
+        if declined { self.declined.insert(key) } else { unanswered[key, default: 0] += 1 }
+    }
+
+    static let questionsWithoutAnswer = 2
+    private var declined: Set<String> = []
+    private var unanswered: [String: Int] = [:]
+
     var exceptions: Set<String> {
         get { switcher.exceptions }
         set { switcher.exceptions = newValue }
@@ -150,26 +179,23 @@ final class SwitchSession {
         lastChange = nil
     }
 
-    /// `printed` is the character macOS says this press types right now. It is
-    /// the truth about the active layout: notifications about a layout change
-    /// can be late or missing (per-app input sources, another switcher), and a
-    /// core that believes the wrong layout reads wrong text as right.
+    /// `printed` is the character the key event carries; it is compared with
+    /// the core's layout for diagnostics only.
     func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
         if asking, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
            keyCode == Self.yesKey || keyCode == Self.noKey {
             return SwitchKeyOutcome(swallow: true, answer: keyCode == Self.yesKey)
         }
+        // The character in the event is only counted, never trusted: in the
+        // owner's trial it sometimes came from the layout before the switch
+        // and sent the core to the wrong one.
         if let printed, !printed.isEmpty, !modifiers.command, !modifiers.control, !modifiers.option,
            !modifiers.capsLock {
             let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
-            let here = switcher.layouts[switcher.active].render([press])
-            let there = switcher.layouts[1 - switcher.active].render([press])
-            if printed != here, printed == there {
-                count("resynced")
-                layoutInPair = true
-                switcher.layoutChanged(to: 1 - switcher.active)
-                lastChange = nil
+            if printed != switcher.layouts[switcher.active].render([press]),
+               printed == switcher.layouts[1 - switcher.active].render([press]) {
+                count("eventDisagrees")
             }
         }
         guard !paused else { count("paused"); return .pass }
@@ -225,7 +251,8 @@ final class SwitchSession {
             edit: SwitchEdit(deleteCount: change.replacement.insert.count + 1,
                              text: change.replacement.original + " ",
                              layout: 1 - change.replacement.layout, undoable: false),
-            suggestion: undoCounts[key] == Self.undosBeforeAsking
+            suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
+                && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                 ? SwitchSuggestion(typed: change.replacement.original, converted: change.replacement.insert) : nil)
     }
 }

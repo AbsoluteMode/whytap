@@ -7,7 +7,6 @@ import SwiftUI
 @MainActor
 struct LayoutSwitchSettings: View {
     @ObservedObject var controller: LayoutSwitchController
-    @State private var draft = ""
     @State private var recording = false
     @State private var refused = false
     @State private var monitor: Any?
@@ -73,39 +72,32 @@ struct LayoutSwitchSettings: View {
                     .padding(.top, 8)
             }
 
-            MacGroupTitle(title: "Left as typed")
+            MacGroupTitle(title: "Always replace")
                 .padding(.top, 18)
-            MacCard {
-                if let suggestion = controller.suggestion?.typed {
-                    MacRow(title: "You took “\(suggestion)” back twice",
-                           subtitle: "Leave it as typed from now on?") { EmptyView() } trailing: {
+            SwitchWordList(words: controller.always, placeholder: "ддь", example: "ддь → llm",
+                           hint: "Type the word the way it comes out wrong. Switch always turns it.",
+                           counterpart: controller.counterpart(of:),
+                           add: { controller.addAlways($0) }, remove: controller.removeAlways)
+
+            MacGroupTitle(title: "Never replace")
+                .padding(.top, 18)
+            if let suggestion = controller.suggestion {
+                MacCard {
+                    MacRow(title: "You took “\(suggestion.typed)” → “\(suggestion.converted)” back twice",
+                           subtitle: "Stop replacing it?") { EmptyView() } trailing: {
                         HStack(spacing: 8) {
-                            MacButton(title: "Not now", style: .ghost) { controller.answerSuggestion(false) }
-                            MacButton(title: "Always leave", style: .primary) { controller.answerSuggestion(true) }
+                            MacButton(title: "Keep replacing", style: .ghost) { controller.answerSuggestion(false) }
+                            MacButton(title: "Stop replacing", style: .primary) { controller.answerSuggestion(true) }
                         }
                         .fixedSize()
                     }
-                    MacRowSeparator()
                 }
-                ForEach(controller.exceptions, id: \.self) { word in
-                    MacRow(title: word) { EmptyView() } trailing: {
-                        MacButton(title: "Remove", style: .ghost) { controller.removeException(word) }.fixedSize()
-                    }
-                    MacRowSeparator()
-                }
-                MacRow(title: "Add a word", subtitle: "Exactly as you type it. Switch never retypes it.") {
-                    EmptyView()
-                } trailing: {
-                    HStack(spacing: 8) {
-                        MacField(placeholder: "Word", text: $draft)
-                            .frame(width: 150)
-                            .onSubmit(add)
-                        MacButton(title: "Add", isEnabled: !draft.trimmingCharacters(in: .whitespaces).isEmpty,
-                                  action: add)
-                    }
-                    .fixedSize()
-                }
+                .padding(.bottom, 8)
             }
+            SwitchWordList(words: controller.exceptions, placeholder: ":D", example: ":D → ЖВ",
+                           hint: "Type the word the way you want it to stay. Switch leaves it alone.",
+                           counterpart: controller.counterpart(of:),
+                           add: { controller.addException($0); return true }, remove: controller.removeException)
         }
         .onAppear { controller.retryIfNeeded() }
         .onDisappear { stopRecording() }
@@ -133,10 +125,6 @@ struct LayoutSwitchSettings: View {
         monitor = nil
     }
 
-    private func add() {
-        controller.addException(draft)
-        draft = ""
-    }
 }
 
 /// Fixed keys shown as caps.
@@ -155,5 +143,55 @@ private struct LayoutSwitchKeys: View {
             }
         }
         .fixedSize()
+    }
+}
+
+/// One of Switch's two word lists: each word as typed with what it becomes in
+/// the other layout, and a field that shows the same pair while you type.
+@MainActor
+private struct SwitchWordList: View {
+    let words: [String]
+    let placeholder: String
+    let example: String
+    let hint: String
+    let counterpart: (String) -> String?
+    let add: (String) -> Bool
+    let remove: (String) -> Void
+    @State private var draft = ""
+    @State private var refused = false
+
+    private var typed: String { draft.trimmingCharacters(in: .whitespaces) }
+
+    var body: some View {
+        MacCard {
+            ForEach(words, id: \.self) { word in
+                MacRow(title: Self.pair(word, counterpart(word))) { EmptyView() } trailing: {
+                    MacButton(title: "Remove", style: .ghost) { remove(word) }.fixedSize()
+                }
+                MacRowSeparator()
+            }
+            MacRow(title: typed.isEmpty ? "Add a word" : Self.pair(typed, counterpart(typed)),
+                   subtitle: refused ? "That word reads the same in both layouts." : "\(hint) For example \(example)") {
+                EmptyView()
+            } trailing: {
+                HStack(spacing: 8) {
+                    MacField(placeholder: placeholder, text: $draft)
+                        .frame(width: 150)
+                        .onSubmit(submit)
+                    MacButton(title: "Add", isEnabled: !typed.isEmpty, action: submit)
+                }
+                .fixedSize()
+            }
+        }
+    }
+
+    static func pair(_ typed: String, _ other: String?) -> String {
+        other.map { "\(typed) → \($0)" } ?? typed
+    }
+
+    private func submit() {
+        guard !typed.isEmpty else { return }
+        refused = !add(typed)
+        if !refused { draft = "" }
     }
 }

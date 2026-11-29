@@ -52,7 +52,7 @@ enum ConfigBackupRegistry {
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
         add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch"])
         add(.hotkeys, .data, ["sidekey.preferences.layoutSwitchFlipShortcut"])
-        add(.vocabulary, .strings, ["sidekey.preferences.layoutSwitchExceptions"])
+        add(.vocabulary, .strings, ["sidekey.preferences.layoutSwitchExceptions", "sidekey.preferences.layoutSwitchAlways"])
         add(.hotkeys, .string, ["agentGestureKey", "agentTextKey", "agentVoiceKey", "agentTextShortcut",
             "agentVoiceShortcut", "agentVoiceGesture", "dropVoiceGesture", "dropVoiceTapCombo", "dropVoiceShortcut",
             "agentCloseCombo", "agentCloseShortcut", "usefulLinksInsertCombo", "usefulLinksInsertShortcut",

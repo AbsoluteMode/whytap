@@ -112,6 +112,18 @@ breaking correct text.
   the island after the second undo and leaves after 7 s.
 - A menu bar item: Whytap has none by design.
 
+## Found in the owner's trial
+
+- The character carried by a key event was tried as the truth about the
+  active layout and dropped the same day: the trace showed it lagging one
+  switch behind, which sent the core to the wrong layout and made replacement
+  look random. The layout is now read from macOS by notification and a 0.2 s
+  poll.
+- The owner asked for two lists he can fill by hand, Always replace and
+  Never replace, each entry as typed with its counterpart shown.
+- A question that timed out is "not seen", not "no": it returns at the next
+  undo, twice at most.
+
 ## Open after the trial
 
 Backspace window length, the number of

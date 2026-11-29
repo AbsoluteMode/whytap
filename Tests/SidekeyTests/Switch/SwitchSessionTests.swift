@@ -69,11 +69,9 @@ final class SwitchSessionTests: XCTestCase {
             }
         }
 
-        func key(_ keyCode: UInt16, _ modifiers: SwitchSession.Modifiers = .init(), reportsPrinted: Bool = false) {
+        func key(_ keyCode: UInt16, _ modifiers: SwitchSession.Modifiers = .init()) {
             now += 0.1
-            let printed = reportsPrinted
-                ? SwitchSessionTests.layouts[layout].render([LayoutKeyPress(key: keyCode, shift: modifiers.shift)]) : nil
-            let outcome = session.keyDown(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
+            let outcome = session.keyDown(keyCode: keyCode, modifiers: modifiers, now: now)
             if let asked = outcome.suggestion { self.asked.append(asked.typed); converted.append(asked.converted) }
             if let edit = outcome.edit {
                 text.removeLast(edit.deleteCount)
@@ -248,16 +246,76 @@ final class SwitchSessionTests: XCTestCase {
     }
 
     /// The owner's second report: macOS was on English, Switch still believed
-    /// Russian (no notification came), so Russian keys read as fine Russian.
-    func testTheCharacterMacOSPrintsCorrectsAStaleLayout() {
+    /// Russian. The layout macOS reports when asked puts the core right; the
+    /// character inside a key event is not trusted (it lagged in his trial).
+    func testAskingMacOSCorrectsAStaleLayoutAndTheEventCharacterDoesNot() {
         let desk = Desk(layout: 1)
-        desk.layout = 0 // macOS changed it; the session was not told
-        for character in "я бы хотел что то сделать " {
-            let press = SwitchSessionTests.press(for: character, layout: 1)
-            desk.key(press.key, SwitchSession.Modifiers(shift: press.shift), reportsPrinted: true)
-        }
+        desk.layout = 0 // macOS changed it; no notification came
+        desk.session.syncSystemLayout(0)
+        desk.type("я бы хотел что то сделать ", keysOf: 1)
         XCTAssertEqual(desk.text, "я бы хотел что то сделать ")
         XCTAssertEqual(desk.layout, 1)
+        // Agreeing answers change nothing: the word in progress survives the poll.
+        let steady = Desk(layout: 0)
+        steady.type("прив", keysOf: 1)
+        steady.session.syncSystemLayout(0)
+        steady.type("ет ", keysOf: 1)
+        XCTAssertEqual(steady.text, "привет ")
+
+        // A lagging character in the event must not move the core.
+        let lagging = Desk(layout: 0)
+        for character in "привет " {
+            let press = SwitchSessionTests.press(for: character, layout: 1)
+            let outcome = lagging.session.keyDown(keyCode: press.key, modifiers: .init(shift: press.shift),
+                                                  printed: SwitchSessionTests.layouts[1].render([press]), now: 1)
+            if let edit = outcome.edit { XCTAssertEqual(edit.text, "привет ") }
+        }
+        XCTAssertEqual(lagging.session.activeLayout, 1, "replaced as usual, by the core's own layout")
+    }
+
+    func testAWordFromAlwaysReplaceIsTurnedWhateverTheModelsSay() {
+        let desk = Desk(layout: 1)
+        desk.session.forced = ["ддь"]
+        desk.type("ддь ", keysOf: 1)
+        XCTAssertEqual(desk.text, "llm ")
+        XCTAssertEqual(desk.layout, 0)
+        // A real word of the layout is turned too if the person listed it.
+        let own = Desk(layout: 0)
+        own.session.forced = ["hello"]
+        own.type("hello ", keysOf: 0)
+        XCTAssertEqual(own.text, "руддщ ")
+    }
+
+    func testAnUnansweredQuestionIsAskedAgainAndANoIsFinal() {
+        func undoOnce(_ desk: Desk) {
+            desk.session.forget()
+            desk.type("привет ", keysOf: 1)
+            desk.backspace()
+        }
+        let silent = Desk(layout: 0)
+        undoOnce(silent); undoOnce(silent)
+        XCTAssertEqual(silent.asked, ["ghbdtn"])
+        silent.session.questionEnded(typed: "ghbdtn", declined: false)
+        undoOnce(silent)
+        XCTAssertEqual(silent.asked, ["ghbdtn", "ghbdtn"], "not seen: asked again at the next undo")
+        silent.session.questionEnded(typed: "ghbdtn", declined: false)
+        undoOnce(silent)
+        XCTAssertEqual(silent.asked.count, 2, "two unanswered questions are enough")
+
+        let refused = Desk(layout: 0)
+        undoOnce(refused); undoOnce(refused)
+        refused.session.questionEnded(typed: "ghbdtn", declined: true)
+        undoOnce(refused)
+        XCTAssertEqual(refused.asked, ["ghbdtn"], "a No is not asked about again")
+    }
+
+    func testAWordShowsWhatItBecomesInTheOtherLayout() {
+        let layouts = SwitchSessionTests.layouts
+        XCTAssertEqual(LayoutSwitchController.counterpart(of: "ддь", layouts: layouts), "llm")
+        XCTAssertEqual(LayoutSwitchController.counterpart(of: "ghbdtn", layouts: layouts), "привет")
+        XCTAssertEqual(LayoutSwitchController.counterpart(of: "Next", layouts: layouts), "Туче")
+        XCTAssertNil(LayoutSwitchController.counterpart(of: "   ", layouts: layouts))
+        XCTAssertNil(LayoutSwitchController.counterpart(of: "日本", layouts: layouts))
     }
 
     func testPausedOrOutsideThePairNothingHappens() {
@@ -300,6 +358,14 @@ final class SwitchSessionTests: XCTestCase {
             controller.removeException("rfr")
             XCTAssertEqual(defaults.stringArray(forKey: LayoutSwitchController.exceptionsKey), ["ghbdtn"])
             XCTAssertNil(LayoutSwitchSettings.problem(.working))
+            // The two lists: a word lives in one of them only (needs this Mac's two layouts).
+            if controller.addAlways("Ghbdtn") {
+                XCTAssertEqual(controller.always, ["ghbdtn"])
+                XCTAssertEqual(controller.exceptions, [])
+                controller.addException("ghbdtn")
+                XCTAssertEqual(controller.always, [])
+                XCTAssertEqual(controller.exceptions, ["ghbdtn"])
+            }
             // The hand-flip shortcut: Option-Z by default, saved, never a bare key or the question's keys.
             XCTAssertEqual(controller.flipShortcut, .standard)
             XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6)))

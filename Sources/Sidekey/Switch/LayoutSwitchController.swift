@@ -36,6 +36,7 @@ final class LayoutSwitchController: ObservableObject {
     static let defaultsKey = "sidekey.preferences.layoutSwitch"
     static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
     static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
+    static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
 
     /// Apps where a "word" is a command, a path or a password: Switch stays out.
     static let quietApps: Set<String> = [
@@ -59,6 +60,8 @@ final class LayoutSwitchController: ObservableObject {
     @Published private(set) var isEnabled: Bool
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
+    /// Words always turned to the other layout, as typed.
+    @Published private(set) var always: [String]
     /// The keys that turn the last word by hand.
     @Published private(set) var flipShortcut: SwitchShortcut
     /// A replacement the person took back twice: the screen offers to keep it as typed.
@@ -88,6 +91,7 @@ final class LayoutSwitchController: ObservableObject {
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels() }
         isEnabled = defaults.bool(forKey: Self.defaultsKey)
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
+        always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
         flipShortcut = defaults.data(forKey: Self.flipShortcutKey)
             .flatMap { try? JSONDecoder().decode(SwitchShortcut.self, from: $0) }
             .flatMap { $0.isUsable ? $0 : nil } ?? .standard
@@ -152,7 +156,50 @@ final class LayoutSwitchController: ObservableObject {
         // A replacement can cover several words; each is kept as typed on its own.
         let words = word.lowercased().split(whereSeparator: \.isWhitespace).map(String.init)
         for word in words where !exceptions.contains(word) { exceptions.append(word) }
+        // A word is in one list only.
+        always.removeAll(where: words.contains)
         saveExceptions()
+    }
+
+    /// Adds a word, as typed, to "Always replace". False when it reads the
+    /// same in both layouts or cannot be typed in either.
+    @discardableResult
+    func addAlways(_ word: String) -> Bool {
+        let word = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !word.isEmpty, !word.contains(where: \.isWhitespace), counterpart(of: word) != nil else { return false }
+        if !always.contains(word) { always.append(word) }
+        exceptions.removeAll { $0 == word }
+        saveExceptions()
+        return true
+    }
+
+    func removeAlways(_ word: String) {
+        always.removeAll { $0 == word }
+        saveExceptions()
+    }
+
+    /// What `typed` becomes in the other layout of the pair ("ддь" -> "llm");
+    /// nil when it is not typed on single keys of one layout or stays the same.
+    func counterpart(of typed: String) -> String? {
+        let layouts = (pair.isEmpty ? SwitchSystemLayouts.pair() ?? [] : pair).map(\.layout)
+        guard layouts.count == 2 else { return nil }
+        return Self.counterpart(of: typed, layouts: layouts)
+    }
+
+    nonisolated static func counterpart(of typed: String, layouts: [KeyboardLayout]) -> String? {
+        // The layout whose letters these are comes first, so a word is not
+        // read through the punctuation keys of the other one.
+        for index in [0, 1] {
+            guard let presses = layouts[index].presses(typing: typed) else { continue }
+            let other = layouts[1 - index].render(presses)
+            if other != typed, !other.isEmpty { return other }
+        }
+        for index in [0, 1] {
+            guard let presses = layouts[index].presses(typing: typed.lowercased()) else { continue }
+            let other = layouts[1 - index].render(presses)
+            if other != typed.lowercased(), !other.isEmpty { return other }
+        }
+        return nil
     }
 
     func removeException(_ word: String) {
@@ -162,11 +209,14 @@ final class LayoutSwitchController: ObservableObject {
 
     /// The answer to the question: Option-Y or its button saves the exception,
     /// Option-N, its button or silence leaves things as they are.
-    func answerSuggestion(_ yes: Bool) {
+    func answerSuggestion(_ yes: Bool, timedOut: Bool = false) {
         guard let asked = suggestion else { return }
         questionToken += 1
         suggestion = nil
-        tap.withSession { $0.asking = false }
+        tap.withSession {
+            $0.asking = false
+            if !yes { $0.questionEnded(typed: asked.typed, declined: !timedOut) }
+        }
         guard yes else { return }
         addException(asked.typed)
         confirmed = asked
@@ -194,14 +244,16 @@ final class LayoutSwitchController: ObservableObject {
         let token = questionToken
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionSeconds) { [weak self] in
             guard let self, self.questionToken == token else { return }
-            self.answerSuggestion(false)
+            self.answerSuggestion(false, timedOut: true)
         }
     }
 
     private func saveExceptions() {
         defaults.set(exceptions, forKey: Self.exceptionsKey)
+        defaults.set(always, forKey: Self.alwaysKey)
         let saved = Set(exceptions)
-        tap.withSession { $0.exceptions = saved }
+        let forced = Set(always)
+        tap.withSession { $0.exceptions = saved; $0.forced = forced }
     }
 
     /// Where key presses ended, as counts, for the trial: "events 120 · keys 98 · spaces 17 · retyped 3".
@@ -212,7 +264,7 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { counts = $0.counts; active = $0.activeLayout; trace = $0.trace }
         defaults.set(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
-        let order = ["keys", "spaces", "retyped", "resynced", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
+        let order = ["keys", "spaces", "retyped", "polled", "eventDisagrees", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
         let line = (["state \(state)", "events \(tap.eventCount)"] + parts
             + ["core \(active)", "layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
@@ -239,6 +291,7 @@ final class LayoutSwitchController: ObservableObject {
         let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0)
         let session = SwitchSession(switcher: switcher)
         session.exceptions = Set(exceptions)
+        session.forced = Set(always)
         session.flipShortcut = flipShortcut
         if active == nil { session.systemLayoutChanged(to: nil) }
         let started = tap.start(
@@ -275,12 +328,24 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     private var diagnosticsTimer: Timer?
+    private var layoutPoll: Timer?
+
+    private func pollLayout() {
+        guard state == .working || isPausedByOther else { return }
+        let index = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
+        tap.withSession { $0.syncSystemLayout(index) }
+    }
 
     /// Trial only: the counts are refreshed every few seconds.
     private func startDiagnostics() {
         guard diagnosticsTimer == nil else { return }
         diagnosticsTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.diagnostics() }
+        }
+        // macOS is asked which layout is active a few times a second too: its
+        // notification can be missed, and nothing else is a reliable source.
+        layoutPoll = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollLayout() }
         }
     }
 

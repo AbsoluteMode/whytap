@@ -90,6 +90,9 @@ public final class LayoutSwitcher {
     /// Tokens as typed (lowercased) that are never converted: the person's
     /// saved exceptions plus everything they undid in this session.
     public var exceptions: Set<String> = []
+    /// Tokens as typed (lowercased) that are always turned to the other
+    /// layout, whatever the models say: the person's own list.
+    public var forced: Set<String> = []
     /// Why each word was or was not replaced, as numbers and rule names only
     /// (never the word): for finding misses while the feature is tried.
     public var trace: ((String) -> Void)?
@@ -238,6 +241,14 @@ public final class LayoutSwitcher {
             return nil
         }
         let other = layouts[1 - active].render(presses)
+        if forced.contains(typed), shown != other {
+            trace?("w\(presses.count):REPLACED always")
+            run.removeAll()
+            home = streak >= 2 ? active : nil
+            streak = 0
+            active = 1 - active
+            return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
+        }
         // Kazakh and Thai letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
         let numeric = Self.hasDigit(shown) && Self.hasDigit(other)

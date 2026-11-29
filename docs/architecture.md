@@ -1771,9 +1771,15 @@ question shows, the panel never takes focus, and it does not show over a Case
 prompt. While it shows, `AppState.layoutSwitchCardAttached` keeps the island
 out of idle-hide, its drawer closed and its bottom edge square, so the card
 hangs from the island. The same question stays on the Switch screen.
-Each press also carries the character macOS prints for it; when that is the
-other layout's character, the session follows it, so a missed layout
-notification cannot leave the core reading the wrong layout.
+The active layout comes from macOS only: its change notification plus a
+0.2 s main-thread poll (`SwitchSession.syncSystemLayout`). The character
+inside a key event is counted for diagnostics and never trusted: in the
+owner's trial it sometimes came from the layout before the switch.
+Two lists on the Switch screen override the models: Always replace
+(`LayoutSwitcher.forced`) and Never replace (`exceptions`), each word as
+typed, shown with what it becomes in the other layout. A question left
+unanswered is asked again at the next undo of that word, twice at most;
+Option-N is final until Whytap restarts.
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
 on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
 skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the

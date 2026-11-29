@@ -4458,7 +4458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
             agentFlowActive: IslandPanel.shared.agentFlow.isActive,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         ) else { return }
         appState.programmaticHoverExpansion = true
         hoverPanelRequestToken += 1
@@ -4493,7 +4493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         )
     }
 

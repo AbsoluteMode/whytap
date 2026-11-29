@@ -645,7 +645,7 @@ struct IslandView: View {
                 meetingSuggestionActive: appState.meetingSuggestionActive,
                 meetingRecordingActive: appState.meetingRecordingActive,
                 agentFlowActive: agentFlow.blocksHoverDrawer(dropTargetsDrawer: appState.dropTargetsHoverEditor),
-                caseApprovalActive: appState.caseApprovalActive
+                caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
             )
         )
     }
@@ -1039,7 +1039,8 @@ struct IslandView: View {
                         // prompt or its confirmation) squares the bottom so
                         // both read as one surface.
                         meetingSuggestionActive: appState.meetingSuggestionActive
-                            || appState.caseApprovalActive || appState.caseCardAttached,
+                            || appState.caseApprovalActive || appState.caseCardAttached
+                            || appState.layoutSwitchCardAttached,
                         trailingExtension: activeWingExtension,
                         // Use the same width as the content clip for each
                         // ticker frame or rapidly changing label or input.
@@ -1062,7 +1063,7 @@ struct IslandView: View {
                     let next = hovering && IslandHoverPolicy.allowsExpansion(
                         meetingSuggestionActive: appState.meetingSuggestionActive,
                         meetingRecordingActive: appState.meetingRecordingActive,
-                        caseApprovalActive: appState.caseApprovalActive
+                        caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
                     )
                     if next {
                         dropMode = actions.currentDropMode()

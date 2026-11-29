@@ -1768,7 +1768,9 @@ undo of the same word asks under the island, in the look of the Case prompt
 (`SwitchExceptionPanel`): Option-Y saves the word as an exception, Option-N
 or 7 s of silence keeps replacing it; the keys are taken only while the
 question shows, the panel never takes focus, and it does not show over a Case
-prompt. The same question stays on the Switch screen.
+prompt. While it shows, `AppState.layoutSwitchCardAttached` keeps the island
+out of idle-hide, its drawer closed and its bottom edge square, so the card
+hangs from the island. The same question stays on the Switch screen.
 Each press also carries the character macOS prints for it; when that is the
 other layout's character, the session follows it, so a missed layout
 notification cannot leave the core reading the wrong layout.

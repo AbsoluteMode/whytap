@@ -173,6 +173,9 @@ final class SwitchExceptionPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     private func show(suggestion: SwitchSuggestion?, confirmed: SwitchSuggestion?) {
+        // The island comes out of idle-hide and squares its bottom first, so
+        // the card hangs from it and never floats alone.
+        AppState.shared.layoutSwitchCardAttached = suggestion != nil || confirmed != nil
         let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
         if let suggestion {
             host.rootView = AnyView(SwitchExceptionView(suggestion: suggestion, width: islandFrame.width) { [controller] in

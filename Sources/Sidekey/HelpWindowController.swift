@@ -127,7 +127,7 @@ enum HelpWindowContent {
                 detail: "Retypes the last word in the other layout, or takes Switch’s last change back at any time.",
                 iconName: "arrow.left.arrow.right",
                 prefix: nil,
-                contents: [.text("\u{2325}"), .text("\u{21E7}"), .text("Space")]
+                contents: LayoutSwitchController.shared.flipKeycaps.map { .text($0) }
             ),
             HelpHotkeyRowSpec(
                 title: "Switch — stop replacing",

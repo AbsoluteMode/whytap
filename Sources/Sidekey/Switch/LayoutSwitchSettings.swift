@@ -8,6 +8,9 @@ import SwiftUI
 struct LayoutSwitchSettings: View {
     @ObservedObject var controller: LayoutSwitchController
     @State private var draft = ""
+    @State private var recording = false
+    @State private var refused = false
+    @State private var monitor: Any?
 
     /// What stops Switch while its switch is on, in words for the person.
     static func problem(_ state: LayoutSwitchController.State) -> (title: String, detail: String)? {
@@ -40,10 +43,19 @@ struct LayoutSwitchSettings: View {
                 }
                 MacRowSeparator()
                 MacRow(title: "Turn the last word by hand",
-                       subtitle: "For a word Switch left alone. The same keys take a change back at any time.") {
+                       subtitle: recording
+                           ? "Press the new shortcut: a key with Option, Control or Command. Esc cancels."
+                           : (refused ? "That one can't be used: it needs Option, Control or Command, and Option-Y and Option-N answer Switch's question."
+                              : "For a word Switch left alone. The same keys take a change back at any time.")) {
                     EmptyView()
                 } trailing: {
-                    LayoutSwitchKeys(keys: ["⌥", "⇧", "Space"])
+                    HStack(spacing: 8) {
+                        if !recording { LayoutSwitchKeys(keys: controller.flipKeycaps) }
+                        MacButton(title: recording ? "Cancel" : "Change", style: .ghost) {
+                            recording ? stopRecording() : startRecording()
+                        }
+                    }
+                    .fixedSize()
                 }
                 MacRowSeparator()
                 MacRow(title: "Stays out of terminals, code editors and password managers",
@@ -96,6 +108,29 @@ struct LayoutSwitchSettings: View {
             }
         }
         .onAppear { controller.retryIfNeeded() }
+        .onDisappear { stopRecording() }
+    }
+
+    /// The next key press in the Settings window becomes the shortcut.
+    private func startRecording() {
+        refused = false
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { stopRecording(); return nil }
+            let flags = event.modifierFlags
+            let shortcut = SwitchShortcut(keyCode: event.keyCode, shift: flags.contains(.shift),
+                                          command: flags.contains(.command), control: flags.contains(.control),
+                                          option: flags.contains(.option))
+            refused = !controller.setFlipShortcut(shortcut)
+            stopRecording()
+            return nil
+        }
+    }
+
+    private func stopRecording() {
+        recording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
     }
 
     private func add() {

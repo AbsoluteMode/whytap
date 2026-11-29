@@ -18,6 +18,33 @@ struct SwitchSuggestion: Equatable {
     let converted: String
 }
 
+/// The keys that turn the last word by hand. Option-Z by default: the
+/// owner found Option-Shift-Space too awkward, and Option-Z only types a
+/// symbol nobody needs.
+struct SwitchShortcut: Equatable, Codable {
+    var keyCode: UInt16
+    var shift = false
+    var command = false
+    var control = false
+    var option = false
+
+    static let standard = SwitchShortcut(keyCode: 6, option: true)
+
+    /// A bare key or Shift alone would take a letter away from typing.
+    var isUsable: Bool { command || control || option }
+
+    func matches(keyCode: UInt16, _ modifiers: SwitchSession.Modifiers) -> Bool {
+        keyCode == self.keyCode && modifiers.shift == shift && modifiers.command == command
+            && modifiers.control == control && modifiers.option == option
+    }
+
+    /// Keycaps in the order macOS writes them; `key` is the key's own label.
+    func keycaps(key: String) -> [String] {
+        (control ? ["\u{2303}"] : []) + (option ? ["\u{2325}"] : []) + (shift ? ["\u{21E7}"] : [])
+            + (command ? ["\u{2318}"] : []) + [key]
+    }
+}
+
 /// What the key tap does with one press.
 struct SwitchKeyOutcome: Equatable {
     /// The press does not reach the app (it was Switch's own command, or the
@@ -61,6 +88,7 @@ final class SwitchSession {
     var paused = false { didSet { if paused { forget() } } }
     /// False while macOS uses a layout outside the pair.
     private var layoutInPair = true
+    var flipShortcut = SwitchShortcut.standard
     /// The exception question is on screen: its two keys are taken.
     var asking = false
     private var lastChange: (replacement: LayoutReplacement, time: TimeInterval)?
@@ -132,9 +160,9 @@ final class SwitchSession {
         }
         guard !paused else { count("paused"); return .pass }
         guard layoutInPair else { count("otherLayout"); return .pass }
-        // Option-Shift-Space: flip by hand. Right after a replacement it takes
-        // that replacement back; otherwise it turns the last word.
-        if keyCode == Self.spaceKey, modifiers.option, modifiers.shift, !modifiers.command, !modifiers.control {
+        // The hand-flip shortcut. Right after a replacement it takes that
+        // replacement back; otherwise it turns the last word.
+        if flipShortcut.matches(keyCode: keyCode, modifiers) {
             if let undo = takeBack(now: now, window: .infinity) { return undo }
             guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
             return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(

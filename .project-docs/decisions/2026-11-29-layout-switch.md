@@ -2,7 +2,7 @@
 id: layout-switch-2026-11-29
 type: decision
 title: Switch retypes a word typed in the wrong keyboard layout, with a frequency core and no neural model
-summary: Switch (Settings -> Features, off by default, English and Russian) follows the keys of the word being typed, compares both layouts' readings with bundled word-frequency and character 4-gram tables at each space, retypes the word and switches the layout. Backspace within 3 s or Option-Shift-Space takes it back. It is the one place Whytap reads what is typed, so nothing typed is stored and it stays out of terminals, editors and password managers. This is the owner's trial build; the open choices are listed.
+summary: Switch (Settings -> Features, off by default, English and Russian) follows the keys of the word being typed, compares both layouts' readings with bundled word-frequency and character 4-gram tables at each space, retypes the word and switches the layout. Backspace within 3 s or Option-Z takes it back. It is the one place Whytap reads what is typed, so nothing typed is stored and it stays out of terminals, editors and password managers. This is the owner's trial build; the open choices are listed.
 status: confirmed
 tags: [switch, keyboard, layout, event-tap, privacy, features]
 canonical_for: [layout-switch]
@@ -46,7 +46,7 @@ breaking correct text.
   key events and the layout is selected with TIS. No clipboard.
 - **Taking it back**: Backspace within 3 s of a replacement (the island
   shows the layout code and a Backspace mark for those 3 s) restores the
-  word and the layout; Option-Shift-Space does the same at any time and
+  word and the layout; Option-Z (the owner found the first choice, Option-Shift-Space, too awkward; the shortcut is recorded on the Switch screen) does the same at any time and
   otherwise turns the last word by hand. A word taken back stays as typed
   until the cursor moves; taken back twice, the Switch screen offers to
   leave it as typed for good.
@@ -94,7 +94,7 @@ breaking correct text.
   Belarusian, Thai, Greek 1-3 broken per 10,000; phonetic layouts such as
   Bulgarian and Serbian 13-16): not offered in the app yet.
 - `SwitchSessionTests` replay the owner's scenarios against the shipped
-  tables: retype, context, undo by Backspace and by Option-Shift-Space, late
+  tables: retype, context, undo by Backspace and by the shortcut, late
   Backspace, exceptions, manual switch, pause, cursor moves.
 - Not tested: the held-out test sets (never run on purpose), a Punto or
   Caramba baseline, real apps beyond the owner's trial (Electron fields,
@@ -114,7 +114,7 @@ breaking correct text.
 
 ## Open after the trial
 
-Backspace window length, a configurable hand-flip shortcut, the number of
+Backspace window length, the number of
 undos before the question, "always replace" and per-app exceptions, per-app control in Settings, code editors on by
 choice, other language pairs.
 

@@ -16,7 +16,7 @@ struct LayoutSwitchIslandStatus: Equatable {
 /// follows the word being typed and, when it reads as a word of the other
 /// layout ("ghbdtn" for "привет", "туче пут" for "next gen"), retypes it and
 /// switches the layout. Backspace right after takes the change back;
-/// Option-Shift-Space turns the last word by hand. Nothing typed is logged,
+/// Option-Z (changeable) turns the last word by hand. Nothing typed is logged,
 /// stored or sent anywhere; only the exceptions the person saved are kept.
 // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 @MainActor
@@ -35,6 +35,7 @@ final class LayoutSwitchController: ObservableObject {
     static let shared = LayoutSwitchController()
     static let defaultsKey = "sidekey.preferences.layoutSwitch"
     static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
+    static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
 
     /// Apps where a "word" is a command, a path or a password: Switch stays out.
     static let quietApps: Set<String> = [
@@ -58,6 +59,8 @@ final class LayoutSwitchController: ObservableObject {
     @Published private(set) var isEnabled: Bool
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
+    /// The keys that turn the last word by hand.
+    @Published private(set) var flipShortcut: SwitchShortcut
     /// A replacement the person took back twice: the screen offers to keep it as typed.
     @Published private(set) var suggestion: SwitchSuggestion?
     /// Just saved from the question: shown for a moment with Undo.
@@ -85,6 +88,9 @@ final class LayoutSwitchController: ObservableObject {
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels() }
         isEnabled = defaults.bool(forKey: Self.defaultsKey)
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
+        flipShortcut = defaults.data(forKey: Self.flipShortcutKey)
+            .flatMap { try? JSONDecoder().decode(SwitchShortcut.self, from: $0) }
+            .flatMap { $0.isUsable ? $0 : nil } ?? .standard
     }
 
     /// Launch and the permission repair call this; the tap is installed only
@@ -113,6 +119,33 @@ final class LayoutSwitchController: ObservableObject {
     func stop() {
         stopListening()
         if isEnabled { state = .needsKeyboardControl } else { state = .off }
+    }
+
+    /// Saves the hand-flip shortcut. False for a bare key or Shift alone,
+    /// and for the question's own Option-Y and Option-N.
+    @discardableResult
+    func setFlipShortcut(_ shortcut: SwitchShortcut) -> Bool {
+        let answers = [SwitchSession.yesKey, SwitchSession.noKey].map { SwitchShortcut(keyCode: $0, option: true) }
+        guard shortcut.isUsable, !answers.contains(shortcut) else { return false }
+        flipShortcut = shortcut
+        defaults.set(try? JSONEncoder().encode(shortcut), forKey: Self.flipShortcutKey)
+        tap.withSession { $0.flipShortcut = shortcut }
+        return true
+    }
+
+    /// The shortcut as keycaps, with the key's English label.
+    var flipKeycaps: [String] {
+        let press = LayoutKeyPress(key: flipShortcut.keyCode, shift: false)
+        let printed = (pair.first?.layout ?? SwitchSystemLayouts.pair()?.first?.layout)?.render([press]) ?? ""
+        let label: String
+        switch flipShortcut.keyCode {
+        case SwitchSession.spaceKey: label = "Space"
+        case SwitchSession.backspaceKey: label = "\u{232B}"
+        case 36: label = "\u{21A9}"
+        case 48: label = "Tab"
+        default: label = printed.trimmingCharacters(in: .whitespaces).isEmpty ? "Key \(flipShortcut.keyCode)" : printed.uppercased()
+        }
+        return flipShortcut.keycaps(key: label)
     }
 
     func addException(_ word: String) {
@@ -204,6 +237,7 @@ final class LayoutSwitchController: ObservableObject {
         let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0)
         let session = SwitchSession(switcher: switcher)
         session.exceptions = Set(exceptions)
+        session.flipShortcut = flipShortcut
         if active == nil { session.systemLayoutChanged(to: nil) }
         let started = tap.start(
             session: session,

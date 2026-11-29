@@ -195,19 +195,19 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(desk.layout, 0)
     }
 
-    func testOptionShiftSpaceTurnsTheLastWordByHand() {
+    func testTheShortcutTurnsTheLastWordByHand() {
         let desk = Desk(layout: 0, exceptions: ["ghbdtn"])
         desk.type("привет ", keysOf: 1)
-        desk.key(49, SwitchSession.Modifiers(shift: true, option: true))
+        desk.key(6, SwitchSession.Modifiers(option: true))
         XCTAssertEqual(desk.text, "привет ")
         XCTAssertEqual(desk.layout, 1)
     }
 
-    func testOptionShiftSpaceTakesAChangeBackAtAnyTime() {
+    func testTheShortcutTakesAChangeBackAtAnyTime() {
         let desk = Desk(layout: 0)
         desk.type("привет ", keysOf: 1)
         desk.now += 60
-        desk.key(49, SwitchSession.Modifiers(shift: true, option: true))
+        desk.key(6, SwitchSession.Modifiers(option: true))
         XCTAssertEqual(desk.text, "ghbdtn ")
         XCTAssertEqual(desk.layout, 0)
     }
@@ -300,6 +300,15 @@ final class SwitchSessionTests: XCTestCase {
             controller.removeException("rfr")
             XCTAssertEqual(defaults.stringArray(forKey: LayoutSwitchController.exceptionsKey), ["ghbdtn"])
             XCTAssertNil(LayoutSwitchSettings.problem(.working))
+            // The hand-flip shortcut: Option-Z by default, saved, never a bare key or the question's keys.
+            XCTAssertEqual(controller.flipShortcut, .standard)
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6)))
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6, shift: true)))
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 16, option: true)))
+            XCTAssertTrue(controller.setFlipShortcut(SwitchShortcut(keyCode: 49, shift: true, option: true)))
+            XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { nil }).flipShortcut,
+                           SwitchShortcut(keyCode: 49, shift: true, option: true))
+            XCTAssertEqual(SwitchShortcut.standard.keycaps(key: "Z"), ["\u{2325}", "Z"])
             XCTAssertNotNil(LayoutSwitchSettings.problem(.pausedBy("Punto Switcher")))
         }
     }

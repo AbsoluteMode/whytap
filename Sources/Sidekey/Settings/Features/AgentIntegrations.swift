@@ -1,0 +1,302 @@
+import Combine
+import SwiftUI
+
+/// Features → Agent → Integrations: the MCP servers the chosen harness already
+/// has, and which of them the Agent may use. Everything is on unless the user
+/// switches it off; the switch changes only the Agent's turns, never the
+/// harness's own setup.
+// WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+@MainActor
+final class HarnessIntegrationsModel: ObservableObject {
+    let store: AgentProviderStore
+    let settings: AgentSettingsStore
+    @Published private(set) var integrations: [HarnessIntegration] = []
+    @Published private(set) var loading = false
+    @Published private(set) var error: String?
+    /// The harness the list was read from.
+    @Published private(set) var loadedFor: CLIProviderID?
+
+    private let read: (CLIProviderID) async throws -> [HarnessIntegration]
+    private var generation = 0
+    private var forwarding: [AnyCancellable] = []
+
+    init(store: AgentProviderStore = .shared, settings: AgentSettingsStore = .shared,
+         read: @escaping (CLIProviderID) async throws -> [HarnessIntegration] = HarnessIntegrationsModel.liveRead) {
+        self.store = store
+        self.settings = settings
+        self.read = read
+        forwarding = [store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+                      settings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
+    }
+
+    static func liveRead(_ id: CLIProviderID) async throws -> [HarnessIntegration] {
+        switch id {
+        case .claude: return try await ClaudeIntegrationsReader().read()
+        case .codex: return try await CodexIntegrationsReader().read()
+        case .opencode, .native: return []
+        }
+    }
+
+    var active: CLIProviderID? { store.activeProvider }
+
+    /// Reads the active harness's servers. Without `force`, a list already
+    /// read from that harness is kept.
+    func load(force: Bool = false) async {
+        guard let id = active else {
+            integrations = []; loadedFor = nil; error = nil
+            return
+        }
+        if !force, loadedFor == id, error == nil { return }
+        generation += 1
+        let mine = generation
+        loading = true
+        defer { if mine == generation { loading = false } }
+        do {
+            let list = try await read(id)
+            guard mine == generation, active == id else { return }
+            integrations = Self.sorted(list)
+            loadedFor = id
+            error = nil
+        } catch {
+            guard mine == generation, active == id else { return }
+            integrations = []
+            loadedFor = id
+            self.error = Self.message(error, harness: id)
+        }
+    }
+
+    /// Working servers first, then the ones that need attention, by name.
+    static func sorted(_ list: [HarnessIntegration]) -> [HarnessIntegration] {
+        list.sorted {
+            let a = rank($0.state), b = rank($1.state)
+            return a != b ? a < b : $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending
+        }
+    }
+
+    private static func rank(_ state: HarnessIntegration.State) -> Int {
+        switch state {
+        case .connected, .available: return 0
+        case .starting: return 1
+        case .needsSignIn: return 2
+        case .failed: return 3
+        case .offInHarness: return 4
+        }
+    }
+
+    static func message(_ error: Error, harness: CLIProviderID) -> String {
+        let name = HarnessSettingsModel.name(harness)
+        switch error as? HarnessIntegrationsError {
+        case .notInstalled: return "\(name) isn’t on this Mac."
+        case .timedOut: return "\(name) didn’t answer in time. Try again."
+        case .workspaceUnavailable: return "Couldn’t prepare the Agent’s folder. Check its permissions."
+        case .unreadable, nil: return "Couldn’t read \(name)’s integrations. Try again."
+        }
+    }
+
+    // MARK: The Agent's choice
+
+    private var disabled: [String] {
+        switch active {
+        case .claude: return settings.claudeDisabledIntegrations
+        case .codex: return settings.codexDisabledIntegrations
+        case .opencode, .native, nil: return []
+        }
+    }
+
+    /// The Agent may use it: the harness has it on and the user did not
+    /// switch it off here.
+    func isOn(_ integration: HarnessIntegration) -> Bool {
+        integration.state != .offInHarness && !disabled.contains(integration.name)
+    }
+
+    /// The switch can change something: the harness has the server on, and a
+    /// per-turn override exists for it.
+    func canSwitch(_ integration: HarnessIntegration) -> Bool {
+        integration.state != .offInHarness && integration.canSwitchOff
+    }
+
+    func set(_ on: Bool, for integration: HarnessIntegration) {
+        guard canSwitch(integration) else { return }
+        var names = disabled.filter { $0 != integration.name }
+        if !on { names.append(integration.name) }
+        names.sort()
+        switch active {
+        case .claude: settings.claudeDisabledIntegrations = names
+        case .codex: settings.codexDisabledIntegrations = names
+        case .opencode, .native, nil: break
+        }
+    }
+
+    /// "12 of 14 on", for the group's caption.
+    var summary: String? {
+        guard error == nil, !integrations.isEmpty else { return nil }
+        let usable = integrations.filter { $0.state != .offInHarness }
+        return "\(usable.filter(isOn).count) of \(usable.count) on"
+    }
+}
+
+/// The Agent's harness on its own feature screen: the same controls as Keys &
+/// models → Models → Harness, with the harness's state under them.
+// WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+@MainActor
+struct AgentHarnessSection: View {
+    @ObservedObject var model: HarnessSettingsModel
+    @State private var checked = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MacGroupTitle(title: "Harness")
+            MacCard(needsSetup: model.active == nil) {
+                VStack(alignment: .leading, spacing: 0) {
+                    HarnessControls(model: model)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                    if let line = model.statusLine {
+                        MacRowSeparator()
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            if model.isChecking { ProgressView().controlSize(.mini) }
+                            Text(line.text)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(line.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                                .fixedSize(horizontal: false, vertical: true)
+                            Spacer(minLength: 8)
+                            if (model.attempted ?? model.active) != nil {
+                                MacButton(title: "Check again") { Task { await model.refresh() } }
+                                    .fixedSize()
+                                    .disabled(model.isChecking)
+                            }
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                    }
+                }
+            }
+        }
+        .task {
+            // The first opening checks the chosen harness and loads its models.
+            guard !checked else { return }
+            checked = true
+            await model.refresh()
+        }
+    }
+}
+
+/// The list itself: one row per server of the chosen harness.
+@MainActor
+struct AgentIntegrationsSection: View {
+    @ObservedObject var model: HarnessIntegrationsModel
+
+    static func footnote(_ harness: CLIProviderID?, allowActions: Bool) -> String {
+        let name = harness.map(HarnessSettingsModel.name) ?? "your coding tool"
+        let base = "These are the integrations \(name) already has. Switching one off here keeps it away from the Agent only; \(name) itself is unchanged. To add, remove or sign in to one, use \(name)."
+        return allowActions ? base
+            : base + " While “\(AgentOtherSection.actionsTitle)” is off, the Agent uses none of them."
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MacGroupTitle(title: "Integrations", trailing: model.summary)
+            MacCard {
+                if model.active == nil {
+                    note("Choose a harness above to see its integrations.")
+                } else if let error = model.error {
+                    note(error, problem: true)
+                } else if model.integrations.isEmpty {
+                    note(model.loading ? "Reading integrations…" : "No integrations yet.")
+                } else {
+                    ForEach(Array(model.integrations.enumerated()), id: \.element.id) { index, integration in
+                        if index > 0 { MacRowSeparator() }
+                        IntegrationRow(integration: integration, isOn: model.isOn(integration),
+                                       canSwitch: model.canSwitch(integration),
+                                       set: { model.set($0, for: integration) })
+                    }
+                }
+                if model.active != nil {
+                    MacRowSeparator()
+                    HStack(spacing: 8) {
+                        if model.loading {
+                            ProgressView().controlSize(.mini)
+                            Text("Reading integrations…")
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(MacSettingsTheme.text2)
+                        }
+                        Spacer(minLength: 8)
+                        MacButton(title: "Refresh") { Task { await model.load(force: true) } }
+                            .fixedSize()
+                            .disabled(model.loading)
+                            .accessibilityHint("Reads the integrations again")
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 10)
+                }
+            }
+            Text(Self.footnote(model.active, allowActions: model.settings.allowActions))
+                .font(.system(size: 11.5))
+                .foregroundStyle(MacSettingsTheme.text3)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal, 6).padding(.top, 7)
+        }
+        .task(id: model.active) { await model.load() }
+    }
+
+    private func note(_ text: String, problem: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(problem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+    }
+}
+
+@MainActor
+private struct IntegrationRow: View {
+    let integration: HarnessIntegration
+    let isOn: Bool
+    let canSwitch: Bool
+    let set: (Bool) -> Void
+
+    private var subtitle: String {
+        if !canSwitch, integration.state != .offInHarness {
+            return "\(integration.originLabel) · \(integration.stateLabel) · always on with this harness"
+        }
+        return "\(integration.originLabel) · \(integration.stateLabel)"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Circle()
+                .fill(dot)
+                .frame(width: 7, height: 7)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(integration.title)
+                    .font(.system(size: 13))
+                    .foregroundStyle(MacSettingsTheme.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Text(subtitle)
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(integration.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            MacSwitch(isOn: Binding(get: { isOn }, set: set), size: .compact, label: integration.title)
+                .disabled(!canSwitch)
+                .opacity(canSwitch ? 1 : 0.45)
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(integration.title)
+        .accessibilityValue("\(subtitle), \(isOn ? "on" : "off")")
+    }
+
+    private var dot: Color {
+        switch integration.state {
+        case .connected, .available: return MacSettingsTheme.green
+        case .needsSignIn, .failed: return MacSettingsTheme.orange
+        case .starting, .offInHarness: return MacSettingsTheme.text3
+        }
+    }
+}

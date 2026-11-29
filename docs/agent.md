@@ -17,8 +17,9 @@ and skills. Whytap starts it on your Mac for each request and shows its answer.
    Claude Code or Codex. Whytap checks that it is installed and signed in;
    a pick that fails the check changes nothing and says what to do. The row
    also sets the model and reasoning from the tool's own list, and Codex's
-   **Fast mode** when the model offers it. No model chosen means the tool's
-   own default.
+   **Speed** (Standard, Fast, Ultrafast: the ones the model offers, on your
+   Codex plan). No model chosen means the tool's own default. The same
+   controls are in **Settings → Features → Agent → Harness**.
 3. In **Settings → Features → Agent**, turn on **Agent**. For spoken
    requests, choose a Speech model (Advanced → **Agent voice** gives the Agent
    its own).
@@ -27,6 +28,30 @@ and skills. Whytap starts it on your Mac for each request and shows its answer.
 its own permission settings: On lets it edit and run commands under its own
 review, Off limits it to reading, searching and answering. Whytap never turns
 on a blanket bypass.
+
+## Integrations
+
+**Settings → Features → Agent → Integrations** lists the MCP servers your
+harness already has: its plugins' servers, your claude.ai connectors (Claude
+Code) and the ones you added yourself. Each row shows whether the harness
+connected to it.
+
+- Everything is on, as in your terminal. Switch one off to keep it away from
+  the Agent; your Claude Code or Codex itself is not changed. A Codex plugin's
+  server cannot be switched off here.
+- Whytap only reads the names and states from the tool. It never reads a
+  server's command, address or token, and it does not add, remove or sign in
+  to anything: do that in Claude Code or Codex, then press **Refresh**.
+- An integration can act for you (send a message, create a task). With
+  **Allow file edits and commands** on, the harness decides each action
+  itself and the island does not ask you first. Switch off what the Agent
+  should not touch. With it off, the Agent uses no integration.
+- **Write your own integration** copies a prompt for your coding agent: it
+  writes a small MCP server for the service you name and adds it to the
+  harness. It then appears in the list.
+
+What an integration returns goes to your harness's model provider, like the
+rest of the turn.
 
 If this Mac used the earlier built-in agent, Harness asks once to choose
 Claude Code or Codex. Nothing connects by itself; your keys, routes and data

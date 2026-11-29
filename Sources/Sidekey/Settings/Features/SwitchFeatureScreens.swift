@@ -100,16 +100,39 @@ final class FeatureSwitchModel: ObservableObject {
     }
 }
 
-/// The Agent's own setting: whether it may change files and run commands.
+/// Everything that can be done with the Agent, on its own screen: the harness
+/// that runs it with its model, reasoning and speed; the harness's
+/// integrations and which of them the Agent may use; a prompt for writing a
+/// new one; and whether it may change files and run commands.
+// WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
 @MainActor
 struct AgentFeatureSettings: View {
     @ObservedObject var settings: AgentSettingsStore
+    /// Nil in a context without the harness (older callers, tests): only the
+    /// permission switch shows.
+    var harness: HarnessSettingsModel?
+    var integrations: HarnessIntegrationsModel?
+    var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
+
+    static let ownIntegrationText = "Describe the service. Your coding agent writes a small MCP server for it, adds it to the harness and tells you how to sign in. It then appears in the list above."
 
     /// Whether the Sources section and Add source… appear.
     static var showsSources: Bool { AgentSourcesGate.isEnabled }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if let harness {
+                AgentHarnessSection(model: harness)
+                    .padding(.bottom, 18)
+            }
+            if let integrations {
+                AgentIntegrationsSection(model: integrations)
+                    .padding(.bottom, 18)
+                CodingAgentPromptCard(title: "Write your own integration", text: Self.ownIntegrationText,
+                                      prompt: CodingAgentPrompt.integration(harness: integrations.active),
+                                      copy: copyText)
+                    .padding(.bottom, 18)
+            }
             MacGroupTitle(title: "Settings")
             MacCard {
                 MacRow(title: AgentOtherSection.actionsTitle, subtitle: AgentOtherSection.actionsSubtitle) {

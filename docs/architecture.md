@@ -668,10 +668,14 @@ Translation tools:
   restored (textTarget). The source language is never asked for: the model
   translates whatever was typed into the chosen target. Text already in the
   chosen target goes to the previous choice (textPreviousTarget), whose chip
-  becomes the chosen one as the text is pasted or typed and again on Return (no click
-  can leave a text going into its own language): TranslationLanguageDetector names the language on
-  this Mac with NLLanguageRecognizer, no request, and acts only on a
-  confident guess. While a
+  is lit as the text is pasted or typed (TextTranslationModel.activeTarget;
+  no click can leave a text going into its own language). The swap is
+  computed from the text on every change and never saved: the saved choice
+  changes only by the user's click, and a wrong guess on half-typed text
+  corrects itself. TranslationLanguageDetector names the language on this Mac
+  with NLLanguageRecognizer, no request, from plain words only (links and
+  code are skipped), and acts only on at least three words, twelve letters
+  and a confident guess. While a
   request runs the chips give way to a light fill that crosses the result band
   and returns (TranslationLoadingFill; Reduce Motion shows "Translating…").
   WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md

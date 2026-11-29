@@ -266,6 +266,7 @@ enum ConfigBackupRegistry {
     static let keysAddedAfterUnlistedArchives: Set<String> = [
         "hotkeys.googleSearchTextShortcut", "hotkeys.googleSearchVoiceShortcut", "hotkeys.googleSearchVoiceGesture",
         SubtitleAudioTranslate.Choice.defaultsKey,
+        "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
     ]
 
     static func apply(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,

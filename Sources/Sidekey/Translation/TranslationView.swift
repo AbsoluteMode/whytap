@@ -230,32 +230,44 @@ struct TranslationView: View {
     }
 
     private var targetChips: some View {
+        let active = text.activeTarget.code
+        let addable = Self.addableLanguages(chips: text.languages)
+        return ScrollViewReader { proxy in
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
                 ForEach(text.languages, id: \.self) { code in
                     TranslationTargetChip(title: AppLanguage.find(code: code)?.englishName ?? code,
-                                          selected: text.target == .language(code), compact: embedded,
+                                          selected: active == code, compact: embedded,
                                           select: { text.choose(code); inputFocused = true },
                                           remove: text.languages.count > 1
                                               ? { text.removeLanguage(code); inputFocused = true } : nil)
+                        .id(code)
                 }
+                if !addable.isEmpty {
                 Menu {
-                    ForEach(Self.addableLanguages(chips: text.languages), id: \.code) { language in
+                    ForEach(addable, id: \.code) { language in
                         // English names, as on the chips: the list is sorted by them and read
                         // by people who may not know a language's own name (Maxim, 2026-11-29).
                         Button(language.englishName) { text.choose(language.code); inputFocused = true }
                     }
                 } label: {
+                    // The whole capsule opens the list, not only the glyph.
                     Image(systemName: "plus").font(.system(size: embedded ? 11 : 12, weight: .semibold))
+                        .frame(width: embedded ? 26 : 30, height: embedded ? 24 : 28)
+                        .contentShape(Capsule())
                 }
                 .menuStyle(.borderlessButton)
                 .menuIndicator(.hidden)
                 .fixedSize()
-                .frame(width: embedded ? 26 : 30, height: embedded ? 24 : 28)
-                .background(Color.white.opacity(0.10), in: Capsule())
+                .background(Color.primary.opacity(0.10), in: Capsule())
                 .help("Add a language")
                 .accessibilityLabel("Add a language")
+                }
             }
+        }
+        // The lit chip stays in view when the chips do not fit the row.
+        .onChange(of: active) { _, code in proxy.scrollTo(code, anchor: .center) }
+        .onAppear { proxy.scrollTo(active, anchor: .center) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Translate to")
@@ -760,6 +772,7 @@ struct TranslationTargetChip: View {
     var remove: (() -> Void)?
     @State private var hovered = false
     @State private var removeHovered = false
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         HStack(spacing: 2) {
@@ -791,8 +804,10 @@ struct TranslationTargetChip: View {
             }
         }
         .frame(height: compact ? 24 : 28)
-        .foregroundStyle(selected ? Color.black : Color.primary)
-        .background(selected ? Color.white : Color.white.opacity(hovered ? 0.18 : 0.10), in: Capsule())
+        // The floating palette is always dark; the Toolbox pane follows the
+        // system, so the tints come from the text color, not from white.
+        .foregroundStyle(selected ? (colorScheme == .dark ? Color.black : Color.white) : Color.primary)
+        .background(selected ? Color.primary : Color.primary.opacity(hovered ? 0.18 : 0.10), in: Capsule())
         .onHover { hovered = $0 }
     }
 }
@@ -815,7 +830,7 @@ struct TranslationLoadingFill: View {
         TimelineView(.animation) { context in
             GeometryReader { proxy in
                 Rectangle()
-                    .fill(Color.white.opacity(0.10))
+                    .fill(Color.primary.opacity(0.10))
                     .frame(width: proxy.size.width * Self.fraction(elapsed: context.date.timeIntervalSince(started)))
             }
         }

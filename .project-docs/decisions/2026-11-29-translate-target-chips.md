@@ -51,15 +51,23 @@ Russian/English pair chosen by whether the text had Cyrillic letters.
   on the next launch. A first launch, or a stored "auto" of an older build,
   starts with English and the Mac's own language, English chosen.
 - Text already in the chosen language is translated into the previous choice,
-  and that chip becomes the chosen one as soon as the text is pasted or typed,
-  while the chips are still in view (the user expected to see the chip move).
-  The check runs on every change of the text and on Return, whatever chip was
-  clicked: on build 1813 a click on the text's own language switched the swap
-  off until the input was emptied, and the owner's next paste did not move
-  the chip. With two chips this gives the old
+  and that chip is lit as soon as the text is pasted or typed, while the chips
+  are still in view (the user expected to see the chip move). The check runs
+  on every change of the text and on Return, whatever chip was clicked: on
+  build 1813 a click on the text's own language switched the swap off until
+  the input was emptied, and the owner's next paste did not move the chip.
+- The swap is computed from the text and never saved. The saved choice and
+  previous choice change only by the user's click. The batch review of
+  2026-11-29 found that the first version rewrote the choice on every
+  keystroke: "Hello" followed by a German sentence ended in another target
+  than the same text pasted at once, and the wrong step was saved.
+- The language is named only from plain words (links, addresses and code are
+  skipped), at least three words and twelve letters. With two chips this gives the old
   back-and-forth for any pair. The language of the text is named on the Mac
   (`NLLanguageRecognizer`), with no request; a guess under 0.6 confidence is
   ignored and the chosen target is used.
+- In the Toolbox pane, which follows the system appearance, chip and fill
+  tints come from the text color, so they show in the light theme too.
 - Saved: the chips (`sidekey.translation.textLanguages`), the choice
   (`textTarget`) and the previous choice (`textPreviousTarget`); all three are
   in the settings backup. A target chosen by an older build, or in the context
@@ -92,8 +100,10 @@ Russian/English pair chosen by whether the text had Cyrillic letters.
   unsure guess, the settings backup keys.
 - Offscreen renders of the floating palette (560×140, 360×120) and the Toolbox
   pane with chips.
-- Not checked in a running app by this session: clicks on the chips and the
-  "+" menu inside the floating panel, and the fill's look in motion.
+- The owner used builds 1812 to 1816 and accepted the chips and the swap.
+- Not checked in a running app by this session: the first click on a chip
+  while the palette is not the key window, the Toolbox pane in the light
+  theme, and the fill's look in motion.
 
 ## Rejected
 

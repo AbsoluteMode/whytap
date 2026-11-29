@@ -242,10 +242,11 @@ final class TranslationTests: XCTestCase {
         XCTAssertEqual(defaults.string(forKey: "sidekey.translation.source"), "ru")
         XCTAssertEqual(defaults.bool(forKey: "sidekey.translation.original"), false)
         XCTAssertFalse(defaults.dictionaryRepresentation().values.contains { ($0 as? String) == "private phrase" })
+        let firstLaunch = TextTranslationModel.defaultLanguages()
         XCTAssertEqual(defaults.stringArray(forKey: "sidekey.translation.textLanguages"),
-                       TextTranslationModel.defaultLanguages() + ["de"])
-        // English, or the Mac's language if the English phrase moved the chip to it.
-        XCTAssertNotNil(defaults.string(forKey: "sidekey.translation.textPreviousTarget"))
+                       firstLaunch.contains("de") ? firstLaunch : firstLaunch + ["de"])
+        XCTAssertEqual(defaults.string(forKey: "sidekey.translation.textPreviousTarget"), "en",
+                       "typing never changes the saved choice")
         XCTAssertEqual(observations.count, 6)
         let captured = try ConfigBackupRegistry.capture(defaults)
         XCTAssertNotNil(captured["sidekey.translation.textTarget"])
@@ -318,7 +319,7 @@ final class TranslationTests: XCTestCase {
         XCTAssertEqual(load().target, .language("en"))
         // An older build stored only the chosen language: it gets a chip and stays chosen.
         defaults.set("de", forKey: "sidekey.translation.textTarget")
-        XCTAssertEqual(load().languages, firstLaunch + ["de"])
+        XCTAssertEqual(load().languages, firstLaunch.contains("de") ? firstLaunch : firstLaunch + ["de"])
         XCTAssertEqual(load().target, .language("de"))
         // Unknown codes, duplicates and "auto" are dropped; the choice keeps its chip.
         defaults.set(["fr", "xx", "fr", "auto", ""], forKey: "sidekey.translation.textLanguages")
@@ -352,56 +353,89 @@ final class TranslationTests: XCTestCase {
             .hasPrefix("Translate the user's text into Spanish."))
     }
 
-    // English is chosen and the user pastes English: it goes to the previous
-    // choice, whose chip becomes the chosen one; the next German text goes back.
+    // English is chosen and the user pastes English: the previous choice's
+    // chip lights up at once and the request goes there. The saved choice does
+    // not move, so the next Russian text goes to English again.
     func testTextAlreadyInTheChosenLanguageGoesToThePreviousChoice() async {
         let translator = RecordingTranslator()
         let text = TextTranslationModel(makeService: { translator })
         text.restore(languages: ["en", "ru", "de"], chosen: "ru")
-        text.target = .language("de")
-        text.target = .language("en")
+        text.choose("de")
+        text.choose("en")
         XCTAssertEqual(text.previousCode, "de")
         text.input = "The meeting was moved to Thursday afternoon."
+        XCTAssertEqual(text.activeTarget, .language("de"), "the chip lights before Return")
+        XCTAssertFalse(text.isTranslating, "nothing is sent before Return")
         await text.translate()?.value
         XCTAssertEqual(translator.targets, [.language("de")])
-        XCTAssertEqual(text.target, .language("de"))
-        XCTAssertEqual(text.previousCode, "en")
-        XCTAssertEqual(text.result, "translated", "the swap does not lose the translation")
+        XCTAssertEqual(text.target, .language("en"), "the user's choice is not rewritten")
+        XCTAssertEqual(text.previousCode, "de")
+        XCTAssertEqual(text.result, "translated")
         text.input = "Das Treffen wurde auf Donnerstagnachmittag verschoben."
-        await text.translate()?.value
-        XCTAssertEqual(translator.targets.last, .language("en"))
+        XCTAssertEqual(text.activeTarget, .language("en"))
         text.input = "Встречу перенесли на четверг после обеда."
         await text.translate()?.value
         XCTAssertEqual(translator.targets.last, .language("en"), "another language keeps the chosen target")
         XCTAssertEqual(text.languages, ["en", "ru", "de"], "a swap adds or reorders no chips")
+        text.input = ""
+        XCTAssertEqual(text.activeTarget, .language("en"), "an empty input shows the choice")
     }
 
-    // The user pastes English while English is chosen: the chip moves to the
-    // previous choice at once, before Return. Clicking English again for
-    // that text cannot leave it "English to English": the next edit or Return
-    // moves it back (the owner hit this on build 1813 and the chip stayed).
-    func testPastedTextMovesTheChipBeforeReturnWhateverWasClicked() async {
+    // Found by the batch review: a guess on half-typed text must not stick.
+    // "Hello" then a German sentence, typed key by key, ends where the same
+    // text pasted at once ends; a name or a link alone moves nothing; and
+    // nothing typed is ever written to the saved choice.
+    func testHalfTypedTextDoesNotLeaveAWrongTargetBehind() throws {
+        let suite = "translation-typed-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(["en", "ru"], forKey: "sidekey.translation.textLanguages")
+        defaults.set("en", forKey: "sidekey.translation.textTarget")
+        defaults.set("ru", forKey: "sidekey.translation.textPreviousTarget")
+        func model() -> (TextTranslationModel, Set<AnyCancellable>) {
+            let text = TextTranslationModel(makeService: { FixtureTranslator() })
+            let subtitles = LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in FixtureSubtitleUpstream() })
+            return (text, TranslationPreferences(defaults: defaults).bind(text: text, subtitles: subtitles))
+        }
+        let phrase = "Hello, ich möchte bitte einen Tisch für zwei Personen reservieren."
+        let (typed, typedKeep) = model()
+        for character in phrase { typed.input.append(character) }
+        let (pasted, pastedKeep) = model()
+        pasted.input = phrase
+        XCTAssertEqual(typed.activeTarget, pasted.activeTarget, "typing and pasting the same text agree")
+        XCTAssertEqual(pasted.activeTarget, .language("en"), "German text goes to the chosen English")
+        for alone in ["GitHub", "https://github.com/AbsoluteMode/whytap", "ok", "Hello", "print(value)"] {
+            pasted.input = alone
+            XCTAssertEqual(pasted.activeTarget, .language("en"), alone)
+        }
+        pasted.input = "The meeting was moved to Thursday afternoon."
+        XCTAssertEqual(pasted.activeTarget, .language("ru"))
+        XCTAssertEqual(defaults.string(forKey: "sidekey.translation.textTarget"), "en")
+        XCTAssertEqual(defaults.string(forKey: "sidekey.translation.textPreviousTarget"), "ru")
+        _ = (typedKeep, pastedKeep)
+    }
+
+    // Clicking the lit chip makes it the choice; clicking the text's own
+    // language cannot make a text go into its own language (the owner's
+    // screenshot of build 1813: the chip stayed on English).
+    func testClicksWhileTheSwapIsLit() async {
         let translator = RecordingTranslator()
         let text = TextTranslationModel(makeService: { translator })
-        text.restore(languages: ["en", "ru"], chosen: "ru")
-        text.choose("en")
+        text.restore(languages: ["en", "ru", "de"], chosen: "en", previous: "ru")
         text.input = "P.S. This was my first demo video, and I didn’t record it"
-        XCTAssertEqual(text.target, .language("ru"), "the chip moves on paste")
-        XCTAssertFalse(text.isTranslating, "nothing is sent before Return")
-        text.input += " in one take."
-        XCTAssertEqual(text.target, .language("ru"), "more of the same text does not move it back")
+        XCTAssertEqual(text.activeTarget, .language("ru"))
         text.choose("en")
+        XCTAssertEqual(text.activeTarget, .language("ru"), "English text cannot go to English")
+        text.choose("de")
+        XCTAssertEqual(text.activeTarget, .language("de"), "another language is taken as clicked")
+        text.choose("ru")
         await text.translate()?.value
-        XCTAssertEqual(translator.targets, [.language("ru")], "Return after clicking English still goes to Russian")
-        text.choose("en")
-        text.input = "Another English sentence pasted over the old one."
-        XCTAssertEqual(text.target, .language("ru"), "a paste over the old text moves the chip again")
-        text.input = "Встречу перенесли на четверг после обеда."
-        XCTAssertEqual(text.target, .language("en"), "Russian text with Русский chosen moves to English")
-        text.input = "ok"
-        XCTAssertEqual(text.target, .language("en"), "a short text moves nothing")
-        text.input = ""
-        XCTAssertEqual(text.target, .language("en"))
+        XCTAssertEqual(translator.targets, [.language("ru")])
+        XCTAssertEqual(text.target, .language("ru"))
+        text.removeLanguage("ru")
+        XCTAssertEqual(text.languages, ["en", "de"])
+        XCTAssertNotEqual(text.activeTarget, .language("ru"), "a removed language is never the target")
+        XCTAssertNotEqual(text.activeTarget, .language("en"), "the English text still does not go to English")
     }
 
     func testSwapNeedsAConfidentMatchAndAnotherChip() async {
@@ -416,8 +450,11 @@ final class TranslationTests: XCTestCase {
         XCTAssertNil(Detector.swap(detected: nil, target: "en", previous: "ru", chips: ["en", "ru"]))
         XCTAssertEqual(Detector.code(for: "Встречу перенесли на четверг после обеда."), "ru")
         XCTAssertEqual(Detector.code(for: "The meeting was moved to Thursday afternoon."), "en")
+        XCTAssertEqual(Detector.code(for: "how are you today"), "en")
         XCTAssertNil(Detector.code(for: ""))
         XCTAssertNil(Detector.code(for: "12345 !!! 67"))
+        XCTAssertNil(Detector.code(for: "GitHub"), "one word says too little")
+        XCTAssertNil(Detector.code(for: "to be or"), "three short words say too little")
         // One chip only, or an unsure guess: the chosen target is used as is.
         let translator = RecordingTranslator()
         let single = TextTranslationModel(makeService: { translator })

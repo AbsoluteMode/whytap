@@ -69,9 +69,10 @@ it (the chosen one is white); Whytap remembers the last one you chose. You
 never choose the language you type in, the model recognises it. **+** adds a
 language from the list (chips and the list name languages in English), the small cross on a language removes it (one always
 stays). If the text you paste or type is already in the chosen language, Whytap
-switches at once to the language you chose before and translates into it: with English and
+lights the language you chose before and translates into it; your own choice
+stays saved and returns when you clear the input: with English and
 Русский, English text goes to Russian and Russian text to English. The
-language of the text is recognised on your Mac; a very short or mixed text
+language of the text is recognised on your Mac; a text under three words, a link or code
 keeps the chosen language. While the translation loads, a light fill moves across the lower half
 and back. Click anywhere in the translation block to copy all of it: the block
 lightens under the pointer, and **Copied ✓** shows for a second at its corner. Dragging over it still selects a part to

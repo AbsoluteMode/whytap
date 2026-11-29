@@ -105,9 +105,22 @@ enum TranslationLanguageDetector {
     /// the chosen target.
     static let minimumConfidence = 0.6
 
+    /// One word, a link or a name says too little: "GitHub" reads as English
+    /// in any sentence. The text needs this many words and letters.
+    static let minimumWords = 3
+    static let minimumLetters = 12
+
     static func code(for text: String) -> String? {
+        // Only plain words count and are read: a link, an address or a piece
+        // of code is in no language.
+        let words = text.prefix(2_000).split(whereSeparator: \.isWhitespace)
+            .map { $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }
+            .filter { word in
+                !word.isEmpty && word.allSatisfy { $0.isLetter || $0 == "'" || $0 == "’" || $0 == "-" }
+            }
+        guard words.count >= minimumWords, words.reduce(0, { $0 + $1.count }) >= minimumLetters else { return nil }
         let recognizer = NLLanguageRecognizer()
-        recognizer.processString(String(text.prefix(2_000)))
+        recognizer.processString(words.joined(separator: " "))
         guard let (language, confidence) = recognizer.languageHypotheses(withMaximum: 1).first,
               confidence >= minimumConfidence else { return nil }
         let code = String(language.rawValue.prefix { $0 != "-" }).lowercased()
@@ -116,6 +129,8 @@ enum TranslationLanguageDetector {
 
     /// The chip to translate into when `detected` is the chosen target: the
     /// previous choice if it still has a chip, else the first other chip.
+    /// Computed from the text every time and never saved, so a wrong guess on
+    /// half-typed text corrects itself as the text grows.
     static func swap(detected: String?, target: String, previous: String?, chips: [String]) -> String? {
         guard let detected, detected == target else { return nil }
         if let previous, previous != target, chips.contains(previous) { return previous }
@@ -174,9 +189,9 @@ final class TextTranslationModel: ObservableObject {
     @Published var input = "" {
         didSet {
             guard input != oldValue else { return }
-            // Pasted or typed text already in the chosen language moves the
-            // chip at once, while the chips are still in view.
-            swapIfAlreadyInTarget()
+            // Pasted or typed text already in the chosen language lights the
+            // previous choice's chip at once, while the chips are in view.
+            refreshSwap()
             invalidate()
         }
     }
@@ -186,9 +201,17 @@ final class TextTranslationModel: ObservableObject {
             previousCode = oldValue.code
             // A language picked anywhere (chip, "+", context menu) keeps its chip.
             if !languages.contains(target.code) { languages.append(target.code) }
+            refreshSwap()
             invalidate()
         }
     }
+    /// Where this text goes instead of `target`, when it is already in the
+    /// chosen language. It follows the text and is never saved: the user's
+    /// choice (`target`) changes only by the user's hand.
+    // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+    @Published private(set) var swappedCode: String?
+    /// The chip that is lit and the language the next request asks for.
+    var activeTarget: TranslationTarget { .language(swappedCode ?? target.code) }
     /// The target chips shown under the input, in the order they were added;
     /// never empty, and the chosen target is always one of them.
     // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
@@ -227,10 +250,10 @@ final class TextTranslationModel: ObservableObject {
     @discardableResult func translate() -> Task<Void, Never>? {
         guard canTranslate else { return nil }
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        swapIfAlreadyInTarget()
+        refreshSwap()
         invalidate()
         let token = generation
-        let target = self.target
+        let target = activeTarget
         isTranslating = true
         onActivityChange?()
         let task = Task { [weak self] in
@@ -256,28 +279,30 @@ final class TextTranslationModel: ObservableObject {
 
     func cancel() { invalidate(clearResult: false) }
 
-    /// The user's own pick of a target (a chip, "+", the context menu). A
-    /// pick of the language the text is already in lasts until the text
-    /// changes or Return: translating a text into its own language is no
-    /// translation, so no pick can switch the swap off.
+    /// The user's own pick of a target (a chip, "+", the context menu).
+    /// Picking the language the text is already in keeps the swap: translating
+    /// a text into its own language is no translation. Picking the lit
+    /// swapped chip makes it the choice.
     func choose(_ code: String) { target = .language(code) }
 
-    /// Text already in the chosen language goes to the previous choice, which
-    /// becomes the chosen chip.
+    /// Text already in the chosen language goes to the previous choice.
     // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
-    private func swapIfAlreadyInTarget() {
+    private func refreshSwap() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty, languages.count > 1,
-              let other = TranslationLanguageDetector.swap(detected: detectLanguage(text), target: target.code,
-                                                           previous: previousCode, chips: languages) else { return }
-        target = .language(other)
+        let swapped = text.isEmpty || languages.count < 2 ? nil
+            : TranslationLanguageDetector.swap(detected: detectLanguage(text), target: target.code,
+                                               previous: previousCode, chips: languages)
+        if swapped != swappedCode { swappedCode = swapped }
     }
 
     /// Replaces the chips with the known, distinct codes of `codes` (the
     /// first-launch chips when none is left) and chooses `chosen`, or the
     /// first chip when it is not a known language.
     func restore(languages codes: [String], chosen: String?, previous: String? = nil) {
-        defer { previousCode = previous.flatMap { languages.contains($0) && $0 != target.code ? $0 : nil } }
+        defer {
+            previousCode = previous.flatMap { languages.contains($0) && $0 != target.code ? $0 : nil }
+            refreshSwap()
+        }
         var seen = Set<String>()
         var valid = codes.filter { code in
             AppLanguage.all.contains { $0.code == code } && seen.insert(code).inserted
@@ -302,6 +327,7 @@ final class TextTranslationModel: ObservableObject {
         if target.code == code { target = .language(rest[0]) }
         languages = rest
         if let previousCode, !rest.contains(previousCode) || previousCode == target.code { self.previousCode = nil }
+        refreshSwap()
     }
 
     private func invalidate(clearResult: Bool = true) {

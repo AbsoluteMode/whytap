@@ -13,7 +13,7 @@ struct SwitchEdit: Equatable {
 
 /// A replacement the person keeps taking back: what they typed and what
 /// Switch turned it into.
-struct SwitchSuggestion: Equatable {
+struct SwitchSuggestion: Hashable {
     let typed: String
     let converted: String
 }

@@ -8,8 +8,8 @@ final class SwitchExceptionPanelTests: XCTestCase {
         let asked = SwitchSuggestion(typed: "next", converted: "туче")
         XCTAssertEqual(SwitchExceptionView.title(asked), "Stop replacing “next” with “туче”?")
         let directory = ProcessInfo.processInfo.environment["SWITCH_RENDER_DIR"].map(URL.init(fileURLWithPath:))
-        let question = SwitchExceptionView(suggestion: asked, width: 330) { _ in }
-        let image = try FeaturesFixture.render(question.frame(height: 110, alignment: .top), size: NSSize(width: 330, height: 110),
+        let question = SwitchExceptionView(suggestion: asked, width: 330, onAnswer: { _ in })
+        let image = try FeaturesFixture.render(question.frame(height: 121, alignment: .top), size: NSSize(width: 330, height: 121),
                                                dark: true, to: directory?.appendingPathComponent("switch-question.png"))
         XCTAssertEqual(image.pixelsWide > 0, true)
         let saved = SwitchExceptionSavedView(suggestion: asked, width: 330) {}

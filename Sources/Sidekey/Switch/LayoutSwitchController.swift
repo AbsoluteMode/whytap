@@ -234,6 +234,22 @@ final class LayoutSwitchController: ObservableObject {
         for word in saved.typed.lowercased().split(whereSeparator: \.isWhitespace) { removeException(String(word)) }
     }
 
+    /// The pointer is over the question: it stays while it is looked at, and
+    /// the whole wait starts again when the pointer leaves.
+    func holdQuestion(_ hovering: Bool) {
+        guard suggestion != nil else { return }
+        questionToken += 1
+        if !hovering { startQuestionTimer() }
+    }
+
+    private func startQuestionTimer() {
+        let token = questionToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionSeconds) { [weak self] in
+            guard let self, self.questionToken == token else { return }
+            self.answerSuggestion(false, timedOut: true)
+        }
+    }
+
     private func ask(_ asked: SwitchSuggestion) {
         // One question at a time, and never over a Case prompt.
         guard suggestion == nil, !AppState.shared.caseApprovalActive else { return }
@@ -241,11 +257,7 @@ final class LayoutSwitchController: ObservableObject {
         confirmed = nil
         suggestion = asked
         tap.withSession { $0.asking = true }
-        let token = questionToken
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.questionSeconds) { [weak self] in
-            guard let self, self.questionToken == token else { return }
-            self.answerSuggestion(false, timedOut: true)
-        }
+        startQuestionTimer()
     }
 
     private func saveExceptions() {

@@ -10,7 +10,14 @@ import SwiftUI
 struct SwitchExceptionView: View {
     let suggestion: SwitchSuggestion
     let width: CGFloat
+    /// How long the question waits for an answer; the bar under the buttons runs out with it.
+    var seconds: TimeInterval = LayoutSwitchController.questionSeconds
     let onAnswer: (Bool) -> Void
+    /// The pointer came over the card or left it: the wait pauses and restarts.
+    var onHold: (Bool) -> Void = { _ in }
+
+    @State private var remaining: CGFloat = 1
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     static func title(_ suggestion: SwitchSuggestion) -> String {
         "Stop replacing “\(suggestion.typed)” with “\(suggestion.converted)”?"
@@ -44,10 +51,33 @@ struct SwitchExceptionView: View {
                 SwitchExceptionButton(title: "Keep replacing", keys: ["\u{2325}", "N"], prominent: false) { onAnswer(false) }
                 SwitchExceptionButton(title: "Stop replacing", keys: ["\u{2325}", "Y"], prominent: true) { onAnswer(true) }
             }
+            // The time left before the question leaves as "not now".
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.1))
+                    Capsule().fill(Color.white.opacity(0.45)).frame(width: proxy.size.width * remaining)
+                }
+            }
+            .frame(height: 2)
+            .accessibilityHidden(true)
+        }
+        .onAppear(perform: run)
+        .onHover { hovering in
+            onHold(hovering)
+            if hovering {
+                withAnimation(nil) { remaining = 1 }
+            } else {
+                run()
+            }
         }
         .switchExceptionCard(width: width)
         .accessibilityElement(children: .contain)
         .accessibilityLabel(Self.title(suggestion))
+    }
+
+    private func run() {
+        remaining = 1
+        withAnimation(reduceMotion ? nil : .linear(duration: seconds)) { remaining = reduceMotion ? 1 : 0 }
     }
 
     private func word(_ text: String) -> some View {
@@ -178,9 +208,12 @@ final class SwitchExceptionPanel: NSPanel {
         AppState.shared.layoutSwitchCardAttached = suggestion != nil || confirmed != nil
         let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
         if let suggestion {
-            host.rootView = AnyView(SwitchExceptionView(suggestion: suggestion, width: islandFrame.width) { [controller] in
-                controller.answerSuggestion($0)
-            })
+            host.rootView = AnyView(SwitchExceptionView(
+                suggestion: suggestion, width: islandFrame.width,
+                onAnswer: { [controller] in controller.answerSuggestion($0) },
+                onHold: { [controller] in controller.holdQuestion($0) })
+                // A new question is a new card: its bar starts full.
+                .id(suggestion))
         } else if let confirmed {
             host.rootView = AnyView(SwitchExceptionSavedView(suggestion: confirmed, width: islandFrame.width) { [controller] in
                 controller.undoConfirmed()

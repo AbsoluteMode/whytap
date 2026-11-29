@@ -51,6 +51,11 @@ final class SwitchSession {
     private var layoutInPair = true
     private var lastChange: (replacement: LayoutReplacement, time: TimeInterval)?
     private var undoCounts: [String: Int] = [:]
+    /// How many presses ended where, by step name. Counts only: no key and
+    /// no text is kept. Shown on the Switch screen while it is being tried.
+    private(set) var counts: [String: Int] = [:]
+
+    private func count(_ step: String) { counts[step, default: 0] += 1 }
 
     init(switcher: LayoutSwitcher) {
         self.switcher = switcher
@@ -66,6 +71,7 @@ final class SwitchSession {
     /// A click, another app in front, focus elsewhere: the text before the
     /// cursor is no longer what was typed.
     func forget() {
+        count("forgot")
         switcher.reset()
         // A word taken back stays as typed only where it was taken back: the
         // next time it is retyped elsewhere, a second undo offers an exception.
@@ -89,7 +95,9 @@ final class SwitchSession {
     }
 
     func keyDown(keyCode: UInt16, modifiers: Modifiers, now: TimeInterval) -> SwitchKeyOutcome {
-        guard !paused, layoutInPair else { return .pass }
+        count("keys")
+        guard !paused else { count("paused"); return .pass }
+        guard layoutInPair else { count("otherLayout"); return .pass }
         // Option-Shift-Space: flip by hand. Right after a replacement it takes
         // that replacement back; otherwise it turns the last word.
         if keyCode == Self.spaceKey, modifiers.option, modifiers.shift, !modifiers.command, !modifiers.control {
@@ -100,6 +108,7 @@ final class SwitchSession {
         }
         // A shortcut of the app in front, or an Option character the tables do not cover.
         if modifiers.command || modifiers.control || modifiers.option {
+            count("shortcut")
             forget()
             return .pass
         }
@@ -112,11 +121,14 @@ final class SwitchSession {
         let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
         // Caps Lock, Return, Tab, arrows, the keypad: not text the core follows.
         guard !modifiers.capsLock, switcher.layouts[switcher.active].prints(press) else {
+            count(modifiers.capsLock ? "capsLock" : "notText")
             forget()
             return .pass
         }
         lastChange = nil
+        if switcher.isSeparator(press) { count("spaces") }
         guard let replacement = switcher.feed(press) else { return .pass }
+        count("retyped")
         lastChange = (replacement, now)
         // The replacement ends the word: the space is typed with it, so the
         // person's own space is not let through a second time.

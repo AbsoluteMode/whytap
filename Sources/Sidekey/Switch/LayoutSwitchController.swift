@@ -132,6 +132,20 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { $0.exceptions = saved }
     }
 
+    /// Where key presses ended, as counts, for the trial: "events 120 · keys 98 · spaces 17 · retyped 3".
+    func diagnostics() -> String {
+        var counts: [String: Int] = [:]
+        tap.withSession { counts = $0.counts }
+        let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
+        let order = ["keys", "spaces", "retyped", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
+        let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
+        let line = (["state \(state)", "events \(tap.eventCount)"] + parts
+            + ["layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
+               "front \(front)"]).joined(separator: " · ")
+        defaults.set(line, forKey: "sidekey.debug.layoutSwitch")
+        return line
+    }
+
     // MARK: - Listening
 
     private func listen() {
@@ -161,6 +175,7 @@ final class LayoutSwitchController: ObservableObject {
             })
         state = started ? .working : .needsKeyboardControl
         if started { updatePause() }
+        startDiagnostics()
     }
 
     /// The two frequency tables are read off the main thread, once.
@@ -180,6 +195,16 @@ final class LayoutSwitchController: ObservableObject {
                 self.models = loaded
                 self.listen()
             }
+        }
+    }
+
+    private var diagnosticsTimer: Timer?
+
+    /// Trial only: the counts are refreshed every few seconds.
+    private func startDiagnostics() {
+        guard diagnosticsTimer == nil else { return }
+        diagnosticsTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { _ = self?.diagnostics() }
         }
     }
 

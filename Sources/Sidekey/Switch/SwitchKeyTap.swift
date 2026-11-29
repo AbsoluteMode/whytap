@@ -15,6 +15,8 @@ protocol SwitchKeyTapping: AnyObject {
     func stop()
     /// Runs `body` on the session under the tap's lock.
     func withSession(_ body: (SwitchSession) -> Void)
+    /// Events the tap has received; -1 with no tap.
+    var eventCount: Int { get }
 }
 
 /// Active session event tap for Switch, on its own thread, installed only
@@ -62,6 +64,8 @@ final class SwitchKeyTap: SwitchKeyTapping {
         activeSwitchKeyTapSession.withLock { if $0 === session { $0 = nil } }
         session.thread.enableTap(false)
     }
+
+    var eventCount: Int { session?.events.withLock { $0 } ?? -1 }
 
     func withSession(_ body: (SwitchSession) -> Void) {
         guard let session else { return }
@@ -118,6 +122,8 @@ private final class SwitchKeyTapSession: @unchecked Sendable {
     let applied: @MainActor (SwitchKeyOutcome) -> Void
     let onFailure: @MainActor () -> Void
     let reenables = OSAllocatedUnfairLock(initialState: 0)
+    /// Events the tap callback received, of any kind.
+    let events = OSAllocatedUnfairLock(initialState: 0)
     /// Main thread only.
     weak var owner: SwitchKeyTap?
 
@@ -147,6 +153,7 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         return unchanged
     }
     session.reenables.withLock { $0 = 0 }
+    session.events.withLock { $0 += 1 }
     guard type == .keyDown else {
         // A click moves the cursor: what was typed is no longer before it.
         session.lock.lock()

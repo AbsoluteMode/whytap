@@ -261,4 +261,5 @@ private final class NoTap: SwitchKeyTapping {
                onFailure: @escaping @MainActor () -> Void) -> Bool { false }
     func stop() {}
     func withSession(_ body: (SwitchSession) -> Void) {}
+    var eventCount: Int { -1 }
 }

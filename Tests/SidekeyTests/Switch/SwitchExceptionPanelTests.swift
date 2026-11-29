@@ -21,7 +21,7 @@ final class SwitchExceptionPanelTests: XCTestCase {
         let suite = "switch-panel-\(UUID().uuidString)"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
-        let controller = LayoutSwitchController(defaults: defaults, tap: SilentTap(), loadModels: { nil })
+        let controller = LayoutSwitchController(defaults: defaults, tap: SilentTap(), loadModels: { _ in nil })
         controller.answerSuggestion(true)
         XCTAssertEqual(controller.exceptions, [], "no question, no answer")
     }

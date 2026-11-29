@@ -1753,7 +1753,9 @@ Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
 
 Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
-default; English and Russian) retypes a word typed in the wrong keyboard
+default; English and one more language at a time, chosen on its screen from
+the enabled layouts: `SwitchSystemLayouts.languages`, Russian, Ukrainian,
+Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian, Persian) retypes a word typed in the wrong keyboard
 layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
 core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
 keys in both layouts and compares them with a word-frequency list and a

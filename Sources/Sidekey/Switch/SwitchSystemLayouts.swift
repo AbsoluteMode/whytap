@@ -19,13 +19,29 @@ enum SwitchSystemLayouts {
     /// The printable block of an ANSI keyboard, Space included.
     static let keyCodes: [UInt16] = Array(0...50).filter { $0 != 36 && $0 != 48 }
 
-    /// The English layout and the Russian one the person has enabled, in
-    /// that order; nil unless both are there.
-    static func pair() -> [SwitchInputSource]? {
+    /// Languages Switch has a frequency table for, besides English. The
+    /// pair is always English and one of these.
+    nonisolated static let languages = ["ru", "uk", "be", "kk", "el", "he", "ar", "hy", "fa"]
+
+    /// The English layout and the layout of `language` (or of the first
+    /// supported language the person has enabled), in that order; nil unless
+    /// both are there.
+    static func pair(language: String? = nil) -> [SwitchInputSource]? {
         let sources = enabled()
-        guard let english = sources.first(where: { $0.language == "en" }),
-              let native = sources.first(where: { $0.language == "ru" }) else { return nil }
+        guard let english = sources.first(where: { $0.language == "en" }) else { return nil }
+        let native = language.flatMap { wanted in sources.first { $0.language == wanted } }
+            ?? sources.first { languages.contains($0.language) }
+        guard let native, languages.contains(native.language) else { return nil }
         return [english, native]
+    }
+
+    /// The supported languages among the enabled layouts, in macOS's order.
+    static func available() -> [String] {
+        var seen: [String] = []
+        for source in enabled() where languages.contains(source.language) && !seen.contains(source.language) {
+            seen.append(source.language)
+        }
+        return seen
     }
 
     static func enabled() -> [SwitchInputSource] {

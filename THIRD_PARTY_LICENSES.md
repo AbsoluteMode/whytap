@@ -27,7 +27,8 @@ files, next to the files themselves.
 
 ## Word-frequency tables for Switch
 
-`Resources/Switch/en.tsv.deflate` and `ru.tsv.deflate` hold word counts and
+`Resources/Switch/*.tsv.deflate` (English, Russian, Ukrainian, Belarusian,
+Kazakh, Greek, Hebrew, Arabic, Armenian, Persian) hold word counts and
 character 4-gram counts, not text: the 100,000 most frequent words per
 language and how often letter sequences occur. They were counted with
 `tools/layout-switcher` from Wikipedia (CC BY-SA), OpenSubtitles and Tatoeba

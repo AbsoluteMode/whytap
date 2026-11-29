@@ -19,8 +19,8 @@ struct LayoutSwitchSettings: View {
             return ("Switch is waiting for Keyboard control",
                     "Allow it above; Switch starts on its own.")
         case .needsLayouts:
-            return ("Add an English and a Russian layout",
-                    "System Settings → Keyboard → Input Sources. Switch works between these two.")
+            return ("Add an English layout and a second one",
+                    "System Settings → Keyboard → Input Sources. The second can be Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian.")
         case .pausedBy(let other):
             return ("Paused while \(other) is running",
                     "Two switchers would retype the same word twice. Quit \(other) to use Switch.")
@@ -33,6 +33,27 @@ struct LayoutSwitchSettings: View {
             MacCard {
                 if controller.isEnabled, let problem = Self.problem(controller.state) {
                     MacRow(title: problem.title, subtitle: problem.detail) { EmptyView() } trailing: { EmptyView() }
+                    MacRowSeparator()
+                }
+                if controller.availableLanguages.count > 1, let current = controller.currentLanguage {
+                    MacRow(title: "Second language",
+                           subtitle: "Switch works between English and one more language at a time.") {
+                        EmptyView()
+                    } trailing: {
+                        Picker("Second language", selection: Binding(get: { current }, set: controller.setLanguage)) {
+                            ForEach(controller.availableLanguages, id: \.self) { code in
+                                Text(LayoutSwitchController.languageName(code)).tag(code)
+                            }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    MacRowSeparator()
+                } else if let current = controller.currentLanguage {
+                    MacRow(title: "English and \(LayoutSwitchController.languageName(current))",
+                           subtitle: "Add another layout in System Settings to choose between them: Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian.") {
+                        EmptyView()
+                    } trailing: { EmptyView() }
                     MacRowSeparator()
                 }
                 MacRow(title: "Take a change back",

@@ -493,7 +493,7 @@ enum FeatureCatalog {
                 video: nil, hotkeys: [], activation: .userSwitch, place: .screen,
                 about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
                     + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
-                    + "and abbreviations are understood too. English and Russian for now. "
+                    + "and abbreviations are understood too. It works between English and one more language: Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian. "
                     + "What you type is not saved or sent anywhere.",
                 clipCaption: "“ghbdtn” becomes “привет”, and the layout is Russian from there.",
                 examples: [

@@ -349,7 +349,7 @@ final class SwitchSessionTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         await MainActor.run {
-            let controller = LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { nil })
+            let controller = LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { _ in nil })
             XCTAssertFalse(controller.isEnabled, "off until the person turns it on")
             XCTAssertEqual(controller.state, .off)
             controller.addException(" Ghbdtn  rfr ")
@@ -372,7 +372,7 @@ final class SwitchSessionTests: XCTestCase {
             XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6, shift: true)))
             XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 16, option: true)))
             XCTAssertTrue(controller.setFlipShortcut(SwitchShortcut(keyCode: 49, shift: true, option: true)))
-            XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { nil }).flipShortcut,
+            XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { _ in nil }).flipShortcut,
                            SwitchShortcut(keyCode: 49, shift: true, option: true))
             XCTAssertEqual(SwitchShortcut.standard.keycaps(key: "Z"), ["\u{2325}", "Z"])
             XCTAssertNotNil(LayoutSwitchSettings.problem(.pausedBy("Punto Switcher")))

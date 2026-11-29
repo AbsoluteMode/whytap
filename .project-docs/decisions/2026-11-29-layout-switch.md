@@ -121,6 +121,11 @@ breaking correct text.
   poll.
 - The owner asked for two lists he can fill by hand, Always replace and
   Never replace, each entry as typed with its counterpart shown.
+- After Russian worked, the owner asked to try other languages: the pair is
+  English and one more language at a time, chosen on the Switch screen. Nine
+  languages whose development sets broke at most about 6 words per 10,000
+  ship their tables (7.9 MB together); phonetic layouts (Bulgarian, Serbian,
+  Macedonian, Georgian, Hindi) and Thai wait.
 - A question that timed out is "not seen", not "no": it returns at the next
   undo, twice at most.
 

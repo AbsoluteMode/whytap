@@ -37,6 +37,7 @@ final class LayoutSwitchController: ObservableObject {
     static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
     static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
     static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
+    static let languageKey = "sidekey.preferences.layoutSwitchLanguage"
 
     /// Apps where a "word" is a command, a path or a password: Switch stays out.
     static let quietApps: Set<String> = [
@@ -60,6 +61,9 @@ final class LayoutSwitchController: ObservableObject {
     @Published private(set) var isEnabled: Bool
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
+    /// The second language of the pair ("ru", "uk"); nil takes the first
+    /// supported layout enabled in macOS.
+    @Published private(set) var language: String?
     /// Words always turned to the other layout, as typed.
     @Published private(set) var always: [String]
     /// The keys that turn the last word by hand.
@@ -75,7 +79,9 @@ final class LayoutSwitchController: ObservableObject {
 
     private let defaults: UserDefaults
     private let tap: SwitchKeyTapping
-    private let loadModels: @Sendable () -> [LayoutLanguageModel]?
+    private let loadModels: @Sendable (String) -> [LayoutLanguageModel]?
+    /// The language the loaded tables are for.
+    private var modelsLanguage: String?
     private var pair: [SwitchInputSource] = []
     private var models: [LayoutLanguageModel]?
     private var loading = false
@@ -85,10 +91,11 @@ final class LayoutSwitchController: ObservableObject {
 
     init(defaults: UserDefaults = .standard,
          tap: SwitchKeyTapping? = nil,
-         loadModels: (@Sendable () -> [LayoutLanguageModel]?)? = nil) {
+         loadModels: (@Sendable (String) -> [LayoutLanguageModel]?)? = nil) {
         self.defaults = defaults
         self.tap = tap ?? SwitchKeyTap()
-        self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels() }
+        self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
+        language = defaults.string(forKey: Self.languageKey)
         isEnabled = defaults.bool(forKey: Self.defaultsKey)
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
         always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
@@ -150,6 +157,25 @@ final class LayoutSwitchController: ObservableObject {
         default: label = printed.trimmingCharacters(in: .whitespaces).isEmpty ? "Key \(flipShortcut.keyCode)" : printed.uppercased()
         }
         return flipShortcut.keycaps(key: label)
+    }
+
+    /// The supported languages the person has a layout for.
+    var availableLanguages: [String] { SwitchSystemLayouts.available() }
+
+    /// The language Switch works with now, chosen or found.
+    var currentLanguage: String? { pair.count == 2 ? pair[1].language : language ?? availableLanguages.first }
+
+    static func languageName(_ code: String) -> String {
+        Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code.uppercased()
+    }
+
+    func setLanguage(_ code: String) {
+        guard code != language || pair.count != 2 || pair[1].language != code else { return }
+        language = code
+        defaults.set(code, forKey: Self.languageKey)
+        guard isEnabled else { return }
+        stopListening()
+        listen()
     }
 
     func addException(_ word: String) {
@@ -289,14 +315,14 @@ final class LayoutSwitchController: ObservableObject {
 
     private func listen() {
         guard isEnabled else { return }
-        guard let pair = SwitchSystemLayouts.pair() else {
+        guard let pair = SwitchSystemLayouts.pair(language: language) else {
             stopListening()
             state = .needsLayouts
             return
         }
         self.pair = pair
-        guard let models else {
-            loadModelsThenListen()
+        guard let models, modelsLanguage == pair[1].language else {
+            loadModelsThenListen(pair[1].language)
             return
         }
         let active = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
@@ -320,12 +346,12 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     /// The two frequency tables are read off the main thread, once.
-    private func loadModelsThenListen() {
+    private func loadModelsThenListen(_ language: String) {
         guard !loading else { return }
         loading = true
         let load = loadModels
         Task.detached(priority: .userInitiated) {
-            let loaded = load()
+            let loaded = load(language)
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.loading = false
@@ -334,6 +360,7 @@ final class LayoutSwitchController: ObservableObject {
                     return
                 }
                 self.models = loaded
+                self.modelsLanguage = language
                 self.listen()
             }
         }
@@ -451,9 +478,9 @@ final class LayoutSwitchController: ObservableObject {
     // MARK: - Models
 
     /// The frequency tables shipped in the app bundle.
-    nonisolated static func bundledModels(bundle: Bundle = .main) -> [LayoutLanguageModel]? {
+    nonisolated static func bundledModels(language: String, bundle: Bundle = .main) -> [LayoutLanguageModel]? {
         var models: [LayoutLanguageModel] = []
-        for language in ["en", "ru"] {
+        for language in ["en", language] {
             guard let url = bundle.url(forResource: language, withExtension: "tsv.deflate", subdirectory: "Switch"),
                   let packed = try? Data(contentsOf: url),
                   let data = try? (packed as NSData).decompressed(using: .zlib) as Data,

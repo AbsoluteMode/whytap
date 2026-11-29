@@ -18,6 +18,23 @@ final class SwitchLiveLayoutsTests: XCTestCase {
         XCTAssertEqual(edit, SwitchEdit(deleteCount: 6, text: "привет ", layout: 1, undoable: true))
     }
 
+    /// Every language Switch offers ships a table that unpacks and knows a common word.
+    func testEveryOfferedLanguageHasAReadableTable() throws {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
+        let common = ["en": "the", "ru": "что", "uk": "що", "be": "што", "kk": "мен", "el": "και", "he": "של",
+                      "ar": "من", "hy": "եւ", "fa": "که"]
+        for language in ["en"] + SwitchSystemLayouts.languages {
+            let packed = try Data(contentsOf: root.appendingPathComponent("\(language).tsv.deflate"))
+            let data = try (packed as NSData).decompressed(using: .zlib) as Data
+            let model = LayoutLanguageModel(tsv: String(decoding: data, as: UTF8.self))
+            let word = try XCTUnwrap(common[language], language)
+            XCTAssertTrue(model.knows(word), "\(language): \(word)")
+        }
+        XCTAssertEqual(LayoutSwitchController.languageName("uk"), "Ukrainian")
+    }
+
     static func repositoryModels() -> [LayoutLanguageModel]? {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()

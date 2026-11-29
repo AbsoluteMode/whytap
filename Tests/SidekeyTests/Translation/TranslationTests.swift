@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 import XCTest
@@ -486,6 +487,16 @@ final class TranslationTests: XCTestCase {
         if let german { _ = german.target?.perform(german.action, with: german) }
         XCTAssertEqual(picker.picked, ["de"])
         XCTAssertEqual(TranslationLanguageMenu.menu([], target: picker, action: #selector(Picker.pick(_:))).items.count, 0)
+        // The list opens just under the button, whichever way its view counts,
+        // and a button that is in no window (or gone) opens nothing.
+        let bounds = NSRect(x: 0, y: 0, width: 28, height: 28)
+        XCTAssertEqual(TranslationLanguageMenu.origin(in: bounds, flipped: true), NSPoint(x: 0, y: 32))
+        XCTAssertEqual(TranslationLanguageMenu.origin(in: bounds, flipped: false), NSPoint(x: 0, y: -4))
+        var chosen: [String] = []
+        TranslationLanguageMenu.pop(addable, under: nil) { chosen.append($0) }
+        TranslationLanguageMenu.pop(addable, under: NSView()) { chosen.append($0) }
+        TranslationLanguageMenu.pop([], under: NSView()) { chosen.append($0) }
+        XCTAssertEqual(chosen, [])
     }
 
     func testIdleRowShowsChipsAndLoadingFillGoesThereAndBack() {

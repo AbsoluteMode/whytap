@@ -164,6 +164,17 @@ final class SettingsFeaturesTests: XCTestCase {
         let screen = try String(contentsOf: root.appendingPathComponent("Sources/Sidekey/Settings/Features/FeatureScreen.swift"),
                                 encoding: .utf8)
         XCTAssertEqual(screen.components(separatedBy: "SubtitlesModelMenu(viewModel: context.models").count - 1, 1)
+        // Found by the review: with neither key there is nothing to list, so
+        // the row shows only Add a key (like the text model's row); and when
+        // the chosen engine's key is gone, the row says which key is missing.
+        XCTAssertTrue(AudioTranslateSlot(soniox: .missing, openAI: .missing).sections.isEmpty)
+        XCTAssertFalse(AudioTranslateSlot(soniox: .missing, openAI: .present).sections.isEmpty)
+        XCTAssertEqual(AudioTranslateSlot(soniox: .missing, openAI: .present, saved: .soniox).issue, "Needs a Soniox key")
+        XCTAssertEqual(AudioTranslateSlot(soniox: .present, openAI: .unreadable, saved: .openAI).issue,
+                       "Couldn't read the OpenAI key")
+        XCTAssertNil(AudioTranslateSlot(soniox: .present, openAI: .present, saved: .soniox).issue)
+        XCTAssertTrue(screen.contains("return models.audioTranslate.issue"))
+        XCTAssertTrue(screen.contains("!context.models.audioTranslate.sections.isEmpty"))
         // The screen draws with the list in both themes.
         let fixture = try await fixture(.usual)
         for dark in [false, true] {

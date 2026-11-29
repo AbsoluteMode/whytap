@@ -27,13 +27,13 @@ In **Settings → Keys & models**, choose (both lists are also on
 
 - **Translation**: a language model from OpenRouter, OpenAI, Anthropic or your
   own OpenAI-compatible server, for typed text.
-- **Subtitles** is an ordinary row with its model already chosen by your
-  keys: **Soniox · stt-rt-v6** when your Soniox key (the one Drop uses) is
-  saved in **API keys**, otherwise **OpenAI · gpt-realtime-translate** with
-  your OpenAI key. Both hear and translate in one step. Soniox gives each
+- **Subtitles**: **Soniox · stt-rt-v6** with your Soniox key (the one Drop
+  uses) or **OpenAI · gpt-realtime-translate** with your OpenAI key. With
+  both keys OpenAI runs until you choose; a model whose key is missing cannot
+  be picked, and Whytap never switches the model on its own. Both hear and
+  translate in one step. Soniox gives each
   phrase's translation about a second after it ends and shows the original
-  as it is heard, about a second behind, for about $0.12 per hour of audio; OpenAI runs 3–4 seconds behind, for about $3.06 per hour. There is
-  nothing to choose. Without either key the row looks like any other row that
+  as it is heard, about a second behind, for about $0.12 per hour of audio; OpenAI runs 3–4 seconds behind, for about $3.06 per hour. Without either key the row looks like any other row that
   cannot run yet, its menu offers **Add a Soniox key…**, and **Start** says
   "Subtitles need a Soniox or OpenAI key" with a button to **API & Models**. Subtitles models chosen in earlier versions (Speech and LLM) are no
   longer used.

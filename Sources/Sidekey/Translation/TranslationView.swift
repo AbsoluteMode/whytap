@@ -244,11 +244,9 @@ struct TranslationView: View {
                         .id(code)
                 }
                 if !addable.isEmpty {
-                    TranslationAddLanguageButton(compact: embedded) {
-                        TranslationLanguageMenu.pop(addable) { code in
-                            text.choose(code)
-                            inputFocused = true
-                        }
+                    TranslationAddLanguageButton(compact: embedded, languages: addable) { code in
+                        text.choose(code)
+                        inputFocused = true
                     }
                 }
             }
@@ -830,16 +828,24 @@ struct TranslationLoadingFill: View {
 /// "+" after the chips: a circle of the chips' height that lights up under the
 /// pointer, like a chip (the owner asked for a circle and a hover highlight,
 /// 2026-11-29). It is a plain button, so its shape is ours: a SwiftUI `Menu`
-/// with the borderless style drew only its glyph and ignored the frame.
+/// with the borderless style drew only its glyph and ignored the frame. The
+/// list opens under the button itself, so the keyboard and VoiceOver get it
+/// where the button is, not where the pointer was left.
 // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
 struct TranslationAddLanguageButton: View {
     var compact = false
-    let action: () -> Void
+    let languages: [AppLanguage]
+    let choose: (String) -> Void
     @State private var hovered = false
+    @State private var anchor = TranslationMenuAnchor()
 
     var body: some View {
         let side: CGFloat = compact ? 24 : 28
-        Button(action: action) {
+        Button {
+            TranslationLanguageMenu.pop(languages, under: anchor.view, choose: choose)
+            // Menu tracking swallows the pointer leaving: do not stay lit.
+            hovered = false
+        } label: {
             Image(systemName: "plus")
                 .font(.system(size: compact ? 11 : 12, weight: .semibold))
                 .frame(width: side, height: side)
@@ -847,15 +853,35 @@ struct TranslationAddLanguageButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
+        // The row's placeholder tint is dimmer; "+" reads like the chips.
+        .foregroundStyle(Color.primary)
+        .background(TranslationMenuAnchorView(anchor: anchor))
         .onHover { hovered = $0 }
         .help("Add a language")
         .accessibilityLabel("Add a language")
+        .accessibilityHint("Opens the list of languages")
     }
 }
 
-/// The list "+" opens: a native menu at the pointer, languages by English name
-/// (as on the chips; the list is read by people who may not know a language's
-/// own name).
+/// The AppKit view under "+", where its menu is placed.
+@MainActor
+final class TranslationMenuAnchor {
+    weak var view: NSView?
+}
+
+private struct TranslationMenuAnchorView: NSViewRepresentable {
+    let anchor: TranslationMenuAnchor
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+}
+
+/// The list "+" opens: a native menu under the button, languages by English
+/// name (as on the chips; the list is read by people who may not know a
+/// language's own name).
 @MainActor
 enum TranslationLanguageMenu {
     private final class Target: NSObject {
@@ -877,15 +903,19 @@ enum TranslationLanguageMenu {
         return menu
     }
 
-    static func pop(_ languages: [AppLanguage], choose: @escaping (String) -> Void) {
-        guard !languages.isEmpty,
-              let window = NSApp.currentEvent?.window ?? NSApp.keyWindow, let view = window.contentView else { return }
+    /// Where the menu's top-left corner goes in `anchor`: just under it. A
+    /// flipped view counts downwards.
+    static func origin(in bounds: NSRect, flipped: Bool, gap: CGFloat = 4) -> NSPoint {
+        NSPoint(x: bounds.minX, y: flipped ? bounds.maxY + gap : bounds.minY - gap)
+    }
+
+    static func pop(_ languages: [AppLanguage], under anchor: NSView?, choose: @escaping (String) -> Void) {
+        guard !languages.isEmpty, let anchor, anchor.window != nil else { return }
         let target = Target(choose)
         let menu = menu(languages, target: target, action: #selector(Target.pick(_:)))
         // Tracking is synchronous; the target lives until the menu closes.
         withExtendedLifetime(target) {
-            _ = menu.popUp(positioning: nil, at: view.convert(window.mouseLocationOutsideOfEventStream, from: nil),
-                           in: view)
+            _ = menu.popUp(positioning: nil, at: origin(in: anchor.bounds, flipped: anchor.isFlipped), in: anchor)
         }
     }
 }

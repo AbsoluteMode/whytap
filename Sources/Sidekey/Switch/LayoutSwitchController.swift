@@ -135,12 +135,13 @@ final class LayoutSwitchController: ObservableObject {
     /// Where key presses ended, as counts, for the trial: "events 120 · keys 98 · spaces 17 · retyped 3".
     func diagnostics() -> String {
         var counts: [String: Int] = [:]
-        tap.withSession { counts = $0.counts }
+        var active = -1
+        tap.withSession { counts = $0.counts; active = $0.activeLayout }
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
-        let order = ["keys", "spaces", "retyped", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
+        let order = ["keys", "spaces", "retyped", "resynced", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }
         let line = (["state \(state)", "events \(tap.eventCount)"] + parts
-            + ["layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
+            + ["core \(active)", "layout \(SwitchSystemLayouts.currentID() ?? "-")", "pair \(pair.map(\.id).joined(separator: "+"))",
                "front \(front)"]).joined(separator: " · ")
         defaults.set(line, forKey: "sidekey.debug.layoutSwitch")
         return line

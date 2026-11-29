@@ -170,9 +170,14 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         shift: flags.contains(.maskShift), capsLock: flags.contains(.maskAlphaShift),
         command: flags.contains(.maskCommand), control: flags.contains(.maskControl),
         option: flags.contains(.maskAlternate))
+    // What this press types in the layout macOS is really using.
+    var length = 0
+    var units = [UniChar](repeating: 0, count: 4)
+    event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &length, unicodeString: &units)
+    let printed = String(utf16CodeUnits: units, count: min(length, 4))
     session.lock.lock()
     let outcome = session.core.keyDown(keyCode: UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode)),
-                                       modifiers: modifiers, now: ProcessInfo.processInfo.systemUptime)
+                                       modifiers: modifiers, printed: printed, now: ProcessInfo.processInfo.systemUptime)
     session.lock.unlock()
     if let edit = outcome.edit {
         // The layout first, so the person's next keys already print in it;

@@ -68,9 +68,11 @@ final class SwitchSessionTests: XCTestCase {
             }
         }
 
-        func key(_ keyCode: UInt16, _ modifiers: SwitchSession.Modifiers = .init()) {
+        func key(_ keyCode: UInt16, _ modifiers: SwitchSession.Modifiers = .init(), reportsPrinted: Bool = false) {
             now += 0.1
-            let outcome = session.keyDown(keyCode: keyCode, modifiers: modifiers, now: now)
+            let printed = reportsPrinted
+                ? SwitchSessionTests.layouts[layout].render([LayoutKeyPress(key: keyCode, shift: modifiers.shift)]) : nil
+            let outcome = session.keyDown(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
             if let word = outcome.repeatedUndo { asked.append(word) }
             if let edit = outcome.edit {
                 text.removeLast(edit.deleteCount)
@@ -232,6 +234,19 @@ final class SwitchSessionTests: XCTestCase {
         let desk = Desk(layout: 0)
         desk.type("как ", keysOf: 1)
         XCTAssertEqual(desk.text, "как ")
+    }
+
+    /// The owner's second report: macOS was on English, Switch still believed
+    /// Russian (no notification came), so Russian keys read as fine Russian.
+    func testTheCharacterMacOSPrintsCorrectsAStaleLayout() {
+        let desk = Desk(layout: 1)
+        desk.layout = 0 // macOS changed it; the session was not told
+        for character in "я бы хотел что то сделать " {
+            let press = SwitchSessionTests.press(for: character, layout: 1)
+            desk.key(press.key, SwitchSession.Modifiers(shift: press.shift), reportsPrinted: true)
+        }
+        XCTAssertEqual(desk.text, "я бы хотел что то сделать ")
+        XCTAssertEqual(desk.layout, 1)
     }
 
     func testPausedOrOutsideThePairNothingHappens() {

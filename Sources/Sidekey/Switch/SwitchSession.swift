@@ -94,8 +94,24 @@ final class SwitchSession {
         lastChange = nil
     }
 
-    func keyDown(keyCode: UInt16, modifiers: Modifiers, now: TimeInterval) -> SwitchKeyOutcome {
+    /// `printed` is the character macOS says this press types right now. It is
+    /// the truth about the active layout: notifications about a layout change
+    /// can be late or missing (per-app input sources, another switcher), and a
+    /// core that believes the wrong layout reads wrong text as right.
+    func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
+        if let printed, !printed.isEmpty, !modifiers.command, !modifiers.control, !modifiers.option,
+           !modifiers.capsLock {
+            let press = LayoutKeyPress(key: keyCode, shift: modifiers.shift)
+            let here = switcher.layouts[switcher.active].render([press])
+            let there = switcher.layouts[1 - switcher.active].render([press])
+            if printed != here, printed == there {
+                count("resynced")
+                layoutInPair = true
+                switcher.layoutChanged(to: 1 - switcher.active)
+                lastChange = nil
+            }
+        }
         guard !paused else { count("paused"); return .pass }
         guard layoutInPair else { count("otherLayout"); return .pass }
         // Option-Shift-Space: flip by hand. Right after a replacement it takes

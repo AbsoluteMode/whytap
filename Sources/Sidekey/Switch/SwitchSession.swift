@@ -289,7 +289,7 @@ final class SwitchSession {
             swallow: true,
             edit: SwitchEdit(deleteCount: change.replacement.insert.count + 1,
                              text: change.replacement.original + " ",
-                             layout: 1 - change.replacement.layout, undoable: false),
+                             layout: change.replacement.previousLayout, undoable: false),
             suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                 && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                 ? SwitchSuggestion(typed: change.replacement.original, converted: change.replacement.insert) : nil)

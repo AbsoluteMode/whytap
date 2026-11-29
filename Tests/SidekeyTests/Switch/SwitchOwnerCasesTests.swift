@@ -96,6 +96,42 @@ final class SwitchOwnerCasesTests: XCTestCase {
         XCTAssertFalse(session.keyDown(keyCode: 0, modifiers: .init(), now: 3).undoEnded)
     }
 
+    /// "a или b": the word between two Latin labels is turned and takes the
+    /// layout along, so the key of "b" prints a Russian letter. It is the
+    /// second label; the sentence goes on in Russian.
+    func testALetterAfterALabelAndATurnedWordIsALabelToo() throws {
+        XCTAssertEqual(try screen([("a", 0), ("или", 1), ("b", 0)], active: 0), "a или b")
+        XCTAssertEqual(try screen([("A", 0), ("или", 1), ("B", 0)], active: 0), "A или B")
+        XCTAssertEqual(try screen([("x", 0), ("либо", 1), ("y", 0), ("лучше", 1)], active: 0), "x либо y лучше")
+        // No label before the turned word: the letter is the Russian word.
+        XCTAssertEqual(try screen([("или", 1), ("и", 1)], active: 0), "или и")
+        XCTAssertEqual(try screen([("да", 1), ("я", 1), ("тут", 1)], active: 0), "да я тут")
+        // A longer word after the turned one is not a label.
+        XCTAssertEqual(try screen([("a", 0), ("или", 1), ("нет", 1)], active: 0), "a или нет")
+        // Russian typed in the Russian layout is never touched by this.
+        XCTAssertEqual(try screen(russian("вариант а или б и в"), active: 1), "вариант а или б и в")
+    }
+
+    /// One Backspace gives the Russian letter back and the layout stays Russian.
+    func testTheSecondLabelIsTakenBackWithOneBackspace() throws {
+        guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }
+        let models = try XCTUnwrap(SwitchLiveLayoutsTests.repositoryModels())
+        let layouts = pair.map(\.layout)
+        let session = SwitchSession(switcher: LayoutSwitcher(layouts: layouts, models: models, active: 0))
+        var last: SwitchKeyOutcome = .pass
+        for word in ["a", "bkb", "b"] {
+            for press in try XCTUnwrap(layouts[0].presses(typing: word)) {
+                _ = session.keyDown(keyCode: press.key, modifiers: .init(shift: press.shift), now: 1)
+            }
+            last = session.keyDown(keyCode: 49, modifiers: .init(), now: 1)
+        }
+        XCTAssertEqual(last.edit, SwitchEdit(deleteCount: 1, text: "b ", layout: 1, undoable: true))
+        XCTAssertEqual(session.activeLayout, 1)
+        let back = session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 2)
+        XCTAssertEqual(back.edit, SwitchEdit(deleteCount: 2, text: "и ", layout: 1, undoable: false))
+        XCTAssertEqual(session.activeLayout, 1)
+    }
+
     /// The English comma key after a mistyped Russian word is a comma, not "б".
     func testPunctuationTypedWithTheEnglishKeysStays() throws {
         guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }

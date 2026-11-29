@@ -13,9 +13,14 @@ public struct LayoutReplacement: Equatable, Sendable {
     /// first undo then returns only the words that came along.
     public let anchorOriginal: String?
     public let anchorInsert: String?
+    /// The layout was not changed: only this token was retyped.
+    public let staysInLayout: Bool
+    /// The layout that was on before this replacement.
+    public var previousLayout: Int { staysInLayout ? layout : 1 - layout }
 
     public init(deleteCount: Int, insert: String, layout: Int, original: String = "",
-                anchorOriginal: String? = nil, anchorInsert: String? = nil) {
+                anchorOriginal: String? = nil, anchorInsert: String? = nil, staysInLayout: Bool = false) {
+        self.staysInLayout = staysInLayout
         self.deleteCount = deleteCount
         self.insert = insert
         self.layout = layout
@@ -105,6 +110,10 @@ public final class LayoutSwitcher {
     /// Words in a row that stayed and read as the active language better
     /// than as the other one: the layout is the person's real choice.
     private var confirmed = 0
+    /// "a или b": 1 after one Latin letter was left as typed, 2 when the
+    /// word after it was turned into the other language and took the layout
+    /// along. One letter typed then is the second label, not a word.
+    private var label = 0
     /// Set by `decide()` for a word that stays: it confirms the layout.
     private var confirming = false
     /// The layout the switcher left on its own, while its bonus still applies.
@@ -141,6 +150,7 @@ public final class LayoutSwitcher {
         // automatic switch.
         home = layout != active && streak >= 2 ? active : nil
         active = layout
+        label = 0
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -156,7 +166,8 @@ public final class LayoutSwitcher {
     /// again, and those words are not touched again until `forgetUndone()`.
     public func didUndo(_ replacement: LayoutReplacement) {
         remember(undone: replacement.original)
-        active = 1 - replacement.layout
+        active = replacement.previousLayout
+        label = 0
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -236,6 +247,7 @@ public final class LayoutSwitcher {
         streak = 0
         confirmed = 0
         home = nil
+        label = 0
     }
 
     /// Call for every key press before its character reaches the field.
@@ -262,7 +274,18 @@ public final class LayoutSwitcher {
 
     private func endWord() -> LayoutReplacement? {
         confirming = false
-        let replacement = decide()
+        let stage = label
+        label = 0
+        // One Latin letter typed in the Latin layout, nothing else in the token.
+        let latinLetter = current.count == 1 && models[active].script == .latin
+            && layouts[active].render(current).unicodeScalars.allSatisfy(LayoutScript.latin.isLetter)
+        let replacement = stage == 2 ? secondLabel() ?? decide() : decide()
+        if replacement == nil, latinLetter {
+            label = 1
+        } else if stage == 1, let replacement, !replacement.staysInLayout, !replacement.original.contains(" "),
+                  models[replacement.layout].script != .latin {
+            label = 2
+        }
         lastWord = replacement == nil && !current.isEmpty ? (current, active) : nil
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
@@ -272,6 +295,21 @@ public final class LayoutSwitcher {
         }
         current.removeAll()
         return replacement
+    }
+
+    /// The letter after "a или": the same key as a Latin letter, with the
+    /// layout left where it is, because the sentence goes on in it.
+    private func secondLabel() -> LayoutReplacement? {
+        guard current.count == 1, models[active].script != .latin, models[1 - active].script == .latin else { return nil }
+        let shown = layouts[active].render(current)
+        let other = layouts[1 - active].render(current)
+        guard shown.unicodeScalars.allSatisfy(models[active].script.isLetter),
+              !other.isEmpty, other.unicodeScalars.allSatisfy(LayoutScript.latin.isLetter),
+              !exceptions.contains(shown.lowercased()) else { return nil }
+        trace?("w1:REPLACED label")
+        run.removeAll()
+        return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown,
+                                 staysInLayout: true)
     }
 
     private func decide() -> LayoutReplacement? {

@@ -176,6 +176,17 @@ breaking correct text.
   one word, and a stored per-person word count (it averages a key that is
   both a word and a label, and it would write typed words to disk).
 
+- The second label. Typing two Latin labels with a Russian word between them
+  in the English layout, the owner got a Russian letter for the second one:
+  the word between was turned and took the layout along. After one Latin
+  letter left as typed and one word turned into the other language, one
+  letter typed next is retyped as the Latin letter of its key and the layout
+  stays (`secondLabel`, `staysInLayout`); one Backspace gives the letter back.
+  The council split on this; the owner chose to guess. Known limits: a first
+  label that is itself taken along with the turned word, and labels separated
+  by commas. Cost: mixed synthetic text 22.3 broken words per 10,000 (21.4
+  before); clean text unchanged.
+
 ## Open after the trial
 
 Backspace window length, the number of

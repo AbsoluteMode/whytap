@@ -208,7 +208,9 @@ final class LayoutSwitchController: ObservableObject {
     func diagnostics() -> String {
         var counts: [String: Int] = [:]
         var active = -1
-        tap.withSession { counts = $0.counts; active = $0.activeLayout }
+        var trace: [String] = []
+        tap.withSession { counts = $0.counts; active = $0.activeLayout; trace = $0.trace }
+        defaults.set(trace.joined(separator: " | "), forKey: "sidekey.debug.layoutSwitchTrace")
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? "-"
         let order = ["keys", "spaces", "retyped", "resynced", "paused", "otherLayout", "shortcut", "notText", "capsLock", "forgot"]
         let parts = order.compactMap { name in counts[name].map { "\(name) \($0)" } }

@@ -90,6 +90,9 @@ public final class LayoutSwitcher {
     /// Tokens as typed (lowercased) that are never converted: the person's
     /// saved exceptions plus everything they undid in this session.
     public var exceptions: Set<String> = []
+    /// Why each word was or was not replaced, as numbers and rule names only
+    /// (never the word): for finding misses while the feature is tried.
+    public var trace: ((String) -> Void)?
     public private(set) var undone: Set<String> = []
 
     public init(layouts: [KeyboardLayout], models: [LayoutLanguageModel], active: Int, config: Config = Config()) {
@@ -230,6 +233,7 @@ public final class LayoutSwitcher {
         let shown = layouts[active].render(presses)
         let typed = shown.lowercased()
         if exceptions.contains(typed) || undone.contains(typed) {
+            trace?("w\(presses.count):" + (exceptions.contains(typed) ? "exception" : "takenBack"))
             run.removeAll()
             return nil
         }
@@ -241,6 +245,7 @@ public final class LayoutSwitcher {
             // Digits and symbols say nothing about the language. They wait in
             // the run: if the words next to them are converted, their
             // punctuation is converted with them ("1& Ghbdtn" -> "1. Привет").
+            trace?("w\(presses.count):neutral")
             run.append(Token(presses: presses, shown: shown, other: other, advantage: 0, neutral: true, solid: false))
             if run.count > config.maxRun { run.removeFirst(run.count - config.maxRun) }
             return nil
@@ -249,6 +254,7 @@ public final class LayoutSwitcher {
         let there = Self.reading(of: other, model: models[1 - active], counterpart: shown, counterpartScript: models[active].script)
         guard let there, !Self.looksTechnical(shown, numeric: numeric),
               there.known || there.spelling >= config.minSpelling else {
+            trace?("w\(presses.count):otherUnreadable")
             run.removeAll()
             return nil
         }
@@ -262,6 +268,7 @@ public final class LayoutSwitcher {
         let solid = here.map { $0.known && $0.score >= config.solidFloor } ?? false
         let roman = models[1 - active].script == .latin && !solid && Self.isRomanNumeral(other)
         guard roman || advantage >= config.joinThreshold else {
+            trace?("w\(presses.count):stays adv\(Int((advantage * 10).rounded()))" + (returning ? " home" : ""))
             run.removeAll()
             return nil
         }
@@ -290,7 +297,12 @@ public final class LayoutSwitcher {
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
             || (words.count >= 2 && sum >= config.runThreshold && established < words.count)
-        guard decided else { return nil }
+        guard decided else {
+            trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
+                + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (returning ? " home" : ""))
+            return nil
+        }
+        trace?("w\(presses.count):REPLACED run\(words.count)" + (chosen ? " chosen" : ""))
 
         let target = models[1 - active].script
         var converted = run.map { token in

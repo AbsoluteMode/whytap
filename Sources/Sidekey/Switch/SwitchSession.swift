@@ -97,10 +97,23 @@ final class SwitchSession {
     /// no text is kept. Shown on the Switch screen while it is being tried.
     private(set) var counts: [String: Int] = [:]
 
-    private func count(_ step: String) { counts[step, default: 0] += 1 }
+    private func count(_ step: String) {
+        counts[step, default: 0] += 1
+        // Every step but a plain key is also a line of the trace.
+        if step != "keys", step != "spaces", step != "retyped" { note(step) }
+    }
+
+    /// The last steps and decisions, newest last: rule names and numbers, no text.
+    private(set) var trace: [String] = []
+
+    private func note(_ line: String) {
+        trace.append(line)
+        if trace.count > 40 { trace.removeFirst(trace.count - 40) }
+    }
 
     init(switcher: LayoutSwitcher) {
         self.switcher = switcher
+        switcher.trace = { [weak self] in self?.note($0) }
     }
 
     var activeLayout: Int { switcher.active }
@@ -125,6 +138,7 @@ final class SwitchSession {
     /// any other layout. A change Switch made itself arrives here too and
     /// matches what the core already has.
     func systemLayoutChanged(to index: Int?) {
+        note("macos layout \(index.map(String.init) ?? "other") core \(switcher.active)")
         guard let index else {
             layoutInPair = false
             forget()
@@ -175,7 +189,8 @@ final class SwitchSession {
             return .pass
         }
         if keyCode == Self.backspaceKey {
-            if let undo = takeBack(now: now, window: Self.undoWindow) { return undo }
+            if let undo = takeBack(now: now, window: Self.undoWindow) { note("UNDO backspace"); return undo }
+            note("bs")
             lastChange = nil
             switcher.backspace()
             return .pass

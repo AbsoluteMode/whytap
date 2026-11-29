@@ -29,7 +29,7 @@ final class SwitchShortWordsTests: XCTestCase {
     }
 
     func testShortWordsAloneAreTurned() throws {
-        for phrase in ["да", "не", "на", "и", "в", "я", "а и б", "А и Б", "я не", "и да", "ну да", "у нас", "но", "за", "от", "по"] {
+        for phrase in ["да", "не", "на", "а и б", "А и Б", "я не", "и да", "в и", "и мне надо", "ну да", "у нас", "но", "за", "от", "по"] {
             XCTAssertEqual(try screen(phrase, intended: 1, active: 0), phrase + " ", phrase)
         }
         for phrase in ["to", "is", "it", "we", "no", "ok", "i am"] {
@@ -43,7 +43,7 @@ final class SwitchShortWordsTests: XCTestCase {
         for phrase in ["ща приду", "шт", "да", "не", "я", "и", "а", "ну ща", "т е", "мб да", "хз", "я ща", "у"] {
             XCTAssertEqual(try screen(phrase, intended: 1, active: 1), phrase + " ", phrase)
         }
-        for phrase in ["a", "i", "to", "of", "ok", "x", "c", "id", "vs", "js", "ui", "pr"] {
+        for phrase in ["a", "i", "to", "of", "ok", "x", "c", "b", "f", "z", "id", "vs", "js", "ui", "pr"] {
             XCTAssertEqual(try screen(phrase, intended: 0, active: 0), phrase + " ", phrase)
         }
     }

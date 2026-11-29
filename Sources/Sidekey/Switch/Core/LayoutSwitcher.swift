@@ -350,18 +350,21 @@ public final class LayoutSwitcher {
         let single = there.letters < 2
         let bar: Float = single ? config.singleThreshold
             : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && (!single || plain)
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && !single
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
         // "ща шт" stays, though "of in" is far more frequent.
         let established = words.filter(\.solid).count
+        // One letter is never turned alone ("f" is not "а" by itself), only
+        // next to another word that leans the same way ("f b" -> "а и").
+        let paired = single && plain && there.known && raw >= config.singleThreshold && words.count >= 2
         let alone = chosen
             ? certain && solo && advantage >= config.wordThreshold
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
-        let decided = alone || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
+        let decided = alone || (!chosen && paired) || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
         guard decided else {
             trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
                 + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (open ? " open" : "") + (returning ? " home" : ""))

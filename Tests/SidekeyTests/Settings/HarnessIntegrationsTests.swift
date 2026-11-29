@@ -45,6 +45,25 @@ final class HarnessIntegrationsTests: XCTestCase {
         XCTAssertFalse(String(describing: list).contains("secret-value"), "a server's configuration is never decoded")
     }
 
+    func testCaseAndWhytapAreWhytapItselfAndNotListed() throws {
+        let line = response("""
+        {"name":"case","status":"connected","serverInfo":{"name":"whytap-case","version":"1.0"},"tools":[{"name":"case_list_keys"}],"scope":"user"},
+        {"name":"my-vault","status":"connected","serverInfo":{"name":"whytap-case","version":"1.0"},"tools":[],"scope":"user"},
+        {"name":"whytap","status":"connected","serverInfo":{"name":"whytap","version":"0.1.0"},"tools":[],"scope":"user"},
+        {"name":"case","status":"failed","scope":"project"},
+        {"name":"legal-case","status":"connected","serverInfo":{"name":"case","version":"2"},"tools":[],"scope":"user"},
+        {"name":"telegram","status":"connected","serverInfo":{"name":"telegram","version":"1"},"tools":[],"scope":"user"}
+        """.replacingOccurrences(of: "\n", with: ""))
+        XCTAssertEqual(try XCTUnwrap(ClaudeIntegrationsReader.parse(controlResponse: line)).map(\.name), ["legal-case", "telegram"],
+                       "Whytap's Case server is known by the name it gives itself, under any entry name")
+        // A connected server that only shares the entry name is someone else's.
+        XCTAssertFalse(HarnessIntegration.isPartOfWhytap(entry: "case", serverInfoName: "court-records"))
+        XCTAssertTrue(HarnessIntegration.isPartOfWhytap(entry: "Case", serverInfoName: nil))
+        let codex = try XCTUnwrap(CodexIntegrationsReader.parse(#"[{"name":"case","enabled":true},{"name":"datagrip","enabled":true}]"#,
+                                                                configured: ["case", "datagrip"]))
+        XCTAssertEqual(codex.map(\.name), ["datagrip"])
+    }
+
     func testOnlyAnMCPStatusAnswerIsRead() {
         XCTAssertNil(ClaudeIntegrationsReader.parse(controlResponse: response("", id: "whytap-models")))
         XCTAssertNil(ClaudeIntegrationsReader.parse(controlResponse: #"{"type":"system","subtype":"hook_started"}"#))

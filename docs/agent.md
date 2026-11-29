@@ -34,7 +34,8 @@ on a blanket bypass.
 **Settings → Features → Agent → Integrations** lists the MCP servers your
 harness already has: its plugins' servers, your claude.ai connectors (Claude
 Code) and the ones you added yourself. Each row shows whether the harness
-connected to it.
+connected to it. Whytap's own tools, Case key names among them, are part of
+Whytap and always there, so they are not in the list.
 
 - Everything is on, as in your terminal. Switch one off to keep it away from
   the Agent; your Claude Code or Codex itself is not changed. A Codex plugin's

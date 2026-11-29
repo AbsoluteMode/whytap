@@ -92,6 +92,22 @@ struct HarnessIntegration: Equatable, Identifiable, Sendable {
     static func isWhytap(_ name: String) -> Bool {
         name.caseInsensitiveCompare(AgentHarnessFlags.whytapServerName) == .orderedSame
     }
+
+    /// The name Case -> Connect gave its own entry before Case joined the one
+    /// `whytap` server (2026-11-21), and what that server calls itself.
+    static let legacyCaseEntryName = "case"
+    static let whytapServerInfoNames: Set<String> = ["whytap", "whytap-case"]
+
+    /// Part of Whytap itself, so not an integration to list: the `whytap`
+    /// server, and an older separate Case entry. Case key names are already
+    /// in the `whytap` server every turn gets. A connected server is known by
+    /// the name it gives itself, whatever the entry is called; one that did
+    /// not connect, only by the entry's name.
+    // WHY: .project-docs/decisions/2026-11-21-one-whytap-mcp-server.md
+    static func isPartOfWhytap(entry name: String, serverInfoName: String?) -> Bool {
+        if let serverInfoName { return whytapServerInfoNames.contains(serverInfoName) }
+        return isWhytap(name) || name.caseInsensitiveCompare(legacyCaseEntryName) == .orderedSame
+    }
 }
 
 enum HarnessIntegrationsError: Error, Equatable {
@@ -144,7 +160,9 @@ struct ClaudeIntegrationsReader: Sendable {
         var seen = Set<String>()
         return servers.compactMap { entry -> HarnessIntegration? in
             guard let name = entry["name"] as? String, !name.isEmpty, name.count <= 200,
-                  !HarnessIntegration.isWhytap(name), seen.insert(name).inserted else { return nil }
+                  !HarnessIntegration.isPartOfWhytap(
+                      entry: name, serverInfoName: (entry["serverInfo"] as? [String: Any])?["name"] as? String),
+                  seen.insert(name).inserted else { return nil }
             let state: HarnessIntegration.State
             switch entry["status"] as? String {
             case "connected": state = .connected(tools: (entry["tools"] as? [Any])?.count ?? 0)
@@ -284,7 +302,8 @@ struct CodexIntegrationsReader: Sendable {
         var seen = Set<String>()
         return servers.compactMap { entry -> HarnessIntegration? in
             guard let name = entry["name"] as? String, !name.isEmpty, name.count <= 200,
-                  !HarnessIntegration.isWhytap(name), seen.insert(name).inserted else { return nil }
+                  !HarnessIntegration.isPartOfWhytap(entry: name, serverInfoName: nil),
+                  seen.insert(name).inserted else { return nil }
             let state: HarnessIntegration.State
             if entry["enabled"] as? Bool == false {
                 state = .offInHarness

@@ -57,7 +57,11 @@ is done on its screen.
    and changes only the Agent's turns: Claude Code gets
    `--disallowedTools mcp__<server>`, Codex gets
    `-c mcp_servers.<name>.enabled=false`. The harness's own setup is not
-   written. Whytap's own server is not listed and never denied.
+   written. Whytap's own server is not listed and never denied. The same
+   holds for an older separate Case entry (a server that calls itself
+   `whytap-case`, or an entry named `case` that did not connect): Case key
+   names are part of the `whytap` server since 2026-11-21, so the maintainer
+   asked on 2026-11-29 that Case not appear as an integration of its own.
 5. **A Codex plugin's server has no switch.** An override for a server that is
    not a `[mcp_servers.<name>]` table in the user's `config.toml` leaves Codex
    with a server without a transport and it refuses to start, so such servers

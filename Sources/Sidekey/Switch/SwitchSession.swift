@@ -196,7 +196,7 @@ final class SwitchSession {
 
     private func handle(keyCode: UInt16, modifiers: Modifiers, printed: String?, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
-        if asking, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
+        if asking, !paused, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
            keyCode == Self.yesKey || keyCode == Self.noKey {
             return SwitchKeyOutcome(swallow: true, answer: keyCode == Self.yesKey)
         }
@@ -276,7 +276,7 @@ final class SwitchSession {
             note("UNDO dragged")
             return SwitchKeyOutcome(
                 swallow: true,
-                edit: SwitchEdit(deleteCount: whole.insert.count + 1, text: mixed + " ", layout: whole.layout, undoable: true),
+                edit: SwitchEdit(deleteCount: whole.insert.unicodeScalars.count + 1, text: mixed + " ", layout: whole.layout, undoable: true),
                 suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                     && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                     ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
@@ -287,7 +287,7 @@ final class SwitchSession {
         if Self.remembers(change.replacement.original) { undoCounts[key, default: 0] += 1 }
         return SwitchKeyOutcome(
             swallow: true,
-            edit: SwitchEdit(deleteCount: change.replacement.insert.count + 1,
+            edit: SwitchEdit(deleteCount: change.replacement.insert.unicodeScalars.count + 1,
                              text: change.replacement.original + " ",
                              layout: change.replacement.previousLayout, undoable: false),
             suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)

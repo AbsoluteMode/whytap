@@ -147,6 +147,11 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
             count += 1
             return count
         }
+        // Keys went by unseen: what the core remembers is not what is before
+        // the cursor any more, and nothing may be retyped from it.
+        session.lock.lock()
+        session.core.forget()
+        session.lock.unlock()
         DispatchQueue.main.async {
             MainActor.assumeIsolated { session.owner?.tapWasDisabled(session, attempt: attempt) }
         }
@@ -188,7 +193,15 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     if let edit = outcome.edit {
         // The layout first, so the person's next keys already print in it;
         // the replacement itself is typed as characters and does not depend on it.
-        DispatchQueue.main.sync { MainActor.assumeIsolated { session.select(edit.layout) } }
+        // Waited for only briefly: this callback holds every key of the
+        // system, and a busy main thread must not hold them with it. The
+        // replacement is typed as characters either way; the layout follows.
+        let selected = DispatchSemaphore(value: 0)
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { session.select(edit.layout) }
+            selected.signal()
+        }
+        _ = selected.wait(timeout: .now() + .milliseconds(150))
         SwitchKeyTap.type(edit)
         DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
     } else if outcome.answer != nil || outcome.undoEnded {

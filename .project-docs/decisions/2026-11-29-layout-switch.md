@@ -203,6 +203,20 @@ breaking correct text.
   in the defaults, off by default; the stored copies are removed when it is
   off.
 
+- The council review before the release (2026-11-29) and what was fixed from
+  it. The Case approval tap took a letter Switch typed (key code of "A", no
+  modifiers) as the person's answer and would have granted timed access to a
+  secret; it now skips keys Whytap typed itself. The key tap no longer waits
+  for the main thread without a limit (150 ms at most) and forgets its words
+  when macOS switches it off. Switch stays out of Whytap's own fields. Its
+  timers stop when it is turned off. The setting that turns it on and the
+  second language are not synced between Macs. A word on the Never list
+  stays with punctuation around it. Backspaces are counted in code points.
+  The release build fails without the word tables. Left open: a key pressed
+  while a replacement is being typed can land between its Backspaces (not
+  reproduced in the owner's trial), and the key tap and the controller have
+  no tests of their own.
+
 ## Open after the trial
 
 Backspace window length, the number of

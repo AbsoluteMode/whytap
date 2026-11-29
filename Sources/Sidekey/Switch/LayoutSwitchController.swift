@@ -410,6 +410,11 @@ final class LayoutSwitchController: ObservableObject {
 
     private func stopListening() {
         tap.stop()
+        // Off means nothing runs: no tap and no timers.
+        diagnosticsTimer?.invalidate()
+        diagnosticsTimer = nil
+        layoutPoll?.invalidate()
+        layoutPoll = nil
     }
 
     private func select(_ index: Int) {
@@ -457,6 +462,12 @@ final class LayoutSwitchController: ObservableObject {
                 MainActor.assumeIsolated { self?.updatePause() }
             })
         }
+        // One of Whytap's own windows took or gave up the keyboard.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePause() }
+            })
+        }
     }
 
     private func systemLayoutChanged() {
@@ -484,7 +495,10 @@ final class LayoutSwitchController: ObservableObject {
             (bundleID: $0.bundleIdentifier, name: $0.localizedName)
         })
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let quiet = front.map(Self.quietApps.contains) ?? false
+        // Whytap's own fields too (Settings, the island's inputs, the word
+        // lists of Switch itself): what is typed there is not for retyping.
+        let own = front != nil && front == Bundle.main.bundleIdentifier
+        let quiet = (front.map(Self.quietApps.contains) ?? false) || own || NSApplication.shared.keyWindow != nil
         state = other.map { .pausedBy($0) } ?? .working
         tap.withSession { session in
             session.paused = other != nil || quiet

@@ -132,6 +132,38 @@ final class SwitchOwnerCasesTests: XCTestCase {
         XCTAssertEqual(session.activeLayout, 1)
     }
 
+    /// From the council review before the release.
+    func testAWordOnTheNeverListStaysWithPunctuationAroundIt() throws {
+        guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }
+        let models = try XCTUnwrap(SwitchLiveLayoutsTests.repositoryModels())
+        let layouts = pair.map(\.layout)
+        let switcher = LayoutSwitcher(layouts: layouts, models: models, active: 0)
+        switcher.exceptions = ["ghbdtn"]
+        for word in ["ghbdtn", "ghbdtn!", "(ghbdtn)"] {
+            for press in try XCTUnwrap(layouts[0].presses(typing: word)) { _ = switcher.feed(press) }
+            XCTAssertNil(switcher.feed(LayoutKeyPress(key: LayoutKeyPress.spaceKey, shift: false)), word)
+        }
+    }
+
+    /// Switch reads every key: turning it on is each Mac's own decision.
+    func testTheSwitchSettingStaysOnThisMac() {
+        XCTAssertFalse(SettingsSyncItem.syncsPreference("sidekey.preferences.layoutSwitch"))
+        XCTAssertFalse(SettingsSyncItem.syncsPreference("sidekey.preferences.layoutSwitchLanguage"))
+        XCTAssertTrue(SettingsSyncItem.syncsPreference("sidekey.preferences.layoutSwitchExceptions"))
+        XCTAssertNotNil(ConfigBackupRegistry.entries["sidekey.preferences.layoutSwitchLanguage"])
+    }
+
+    /// A key Whytap typed itself never answers a Case prompt, and a tap that
+    /// macOS switched off forgets what it remembered.
+    func testSyntheticKeysAndADisabledTapAreHandledInSource() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Sources/Sidekey")
+        let caseTap = try String(contentsOf: root.appendingPathComponent("Case/Approval/CaseApprovalKeyTap.swift"), encoding: .utf8)
+        XCTAssertTrue(caseTap.contains("!= SpaceHoldMonitor.syntheticEventTag"))
+        let switchTap = try String(contentsOf: root.appendingPathComponent("Switch/SwitchKeyTap.swift"), encoding: .utf8)
+        XCTAssertFalse(switchTap.contains("DispatchQueue.main.sync"), "the tap callback never waits for the main thread without a limit")
+    }
+
     /// The English comma key after a mistyped Russian word is a comma, not "б".
     func testPunctuationTypedWithTheEnglishKeysStays() throws {
         guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }

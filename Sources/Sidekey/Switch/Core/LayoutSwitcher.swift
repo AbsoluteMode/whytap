@@ -208,7 +208,7 @@ public final class LayoutSwitcher {
             guard shown != other else { return nil }
             undone.insert(other.lowercased())
             active = 1 - active
-            return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
+            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown)
         }
         guard let word = lastWord else { return nil }
         lastWord = nil
@@ -217,7 +217,7 @@ public final class LayoutSwitcher {
         guard shown != other else { return nil }
         undone.insert(shown.lowercased())
         active = 1 - word.layout
-        return LayoutReplacement(deleteCount: shown.count + 1, insert: other + " ", layout: active,
+        return LayoutReplacement(deleteCount: shown.unicodeScalars.count + 1, insert: other + " ", layout: active,
                                  original: shown + " ")
     }
 
@@ -308,7 +308,7 @@ public final class LayoutSwitcher {
               !exceptions.contains(shown.lowercased()) else { return nil }
         trace?("w1:REPLACED label")
         run.removeAll()
-        return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown,
+        return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown,
                                  staysInLayout: true)
     }
 
@@ -326,8 +326,11 @@ public final class LayoutSwitcher {
         let presses = current
         let shown = layouts[active].render(presses)
         let typed = shown.lowercased()
-        if exceptions.contains(typed) || undone.contains(typed) {
-            trace?("w\(presses.count):" + (exceptions.contains(typed) ? "exception" : "takenBack"))
+        // A word on a list is the same word with a comma or a bracket around it.
+        let bareTyped = typed.trimmingCharacters(in: .punctuationCharacters)
+        let excepted = exceptions.contains(typed) || exceptions.contains(bareTyped)
+        if excepted || undone.contains(typed) || undone.contains(bareTyped) {
+            trace?("w\(presses.count):" + (excepted ? "exception" : "takenBack"))
             run.removeAll()
             return nil
         }
@@ -339,7 +342,7 @@ public final class LayoutSwitcher {
             streak = 0
             confirmed = 0
             active = 1 - active
-            return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
+            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown)
         }
         // Kazakh and Thai letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
@@ -439,7 +442,9 @@ public final class LayoutSwitcher {
         confirmed = 0
         active = 1 - active
         // Every token but the last is followed by the space that ended it.
-        let deleteCount = converted.reduce(0) { $0 + $1.shown.count } + converted.count - 1
+        // One Backspace removes one code point, not one visible character:
+        // a Thai or Hindi syllable is several presses and several Backspaces.
+        let deleteCount = converted.reduce(0) { $0 + $1.shown.unicodeScalars.count } + converted.count - 1
         let anchored = alone && converted.count >= 2
         return LayoutReplacement(
             deleteCount: deleteCount,

@@ -1,0 +1,185 @@
+import Foundation
+
+/// Which characters count as letters of a model's language.
+public enum LayoutScript: String, Sendable {
+    /// English: ASCII letters only.
+    case latin
+    /// Any other language of a pair: letters and combining marks outside ASCII.
+    case native
+
+    @inline(__always)
+    public func isLetter(_ scalar: Unicode.Scalar) -> Bool {
+        if scalar.isASCII {
+            guard self == .latin else { return false }
+            let v = scalar.value | 0x20
+            return v >= 97 && v <= 122
+        }
+        guard self == .native else { return false }
+        if scalar.properties.isAlphabetic { return true }
+        switch scalar.properties.generalCategory {
+        case .nonspacingMark, .spacingMark: return true
+        default: return false
+        }
+    }
+}
+
+/// Word frequencies plus a character n-gram model for words outside the list.
+/// Pure statistics: every decision can be traced to a count in the file.
+public struct LayoutLanguageModel: Sendable {
+    public static let order = 4
+    static let backoff: Float = -0.4  // log10(0.4), "stupid backoff"
+
+    public private(set) var script: LayoutScript
+    public private(set) var totalTokens: Double = 1
+    public private(set) var unknownLog: Float = -2
+    var words: [String: Float] = [:]
+    var grams: [String: Float] = [:]     // n-gram -> count
+    var contexts: [String: Float] = [:]  // n-gram minus its last character -> count
+    var alphabet: Float = 40
+
+    public var wordCount: Int { words.count }
+    public var gramCount: Int { grams.count }
+
+    /// log10 probability of a lowercased word.
+    public func score(word: String) -> Float {
+        if let known = words[word] { return known }
+        return unknownLog + spelling(word)
+    }
+
+    public func knows(_ word: String) -> Bool { words[word] != nil }
+
+    /// log10 probability of the letter sequence under the n-gram model.
+    public func spelling(_ word: String) -> Float {
+        let padded = Array(String(repeating: "^", count: Self.order - 1) + word + "$")
+        var total: Float = 0
+        for end in (Self.order - 1)..<padded.count {
+            var penalty: Float = 0
+            var found = false
+            for length in stride(from: Self.order, through: 2, by: -1) {
+                let gram = String(padded[(end - length + 1)...end])
+                if let count = grams[gram], let context = contexts[String(gram.dropLast())] {
+                    total += penalty + log10(count / context)
+                    found = true
+                    break
+                }
+                penalty += Self.backoff
+            }
+            if !found { total += penalty - log10(alphabet * 50) }
+        }
+        return total
+    }
+
+    // MARK: File format (TSV): "T total unknown alphabet", "W word count", "G gram count".
+
+    public init(script: LayoutScript) { self.script = script }
+
+    public init(contentsOf url: URL) throws {
+        self.init(tsv: try String(contentsOf: url, encoding: .utf8))
+    }
+
+    public init(tsv text: String) {
+        var script = LayoutScript.native
+        var total = 1.0
+        var counts: [(Substring, Double)] = []
+        var model = LayoutLanguageModel(script: .native)
+        for line in text.split(separator: "\n") {
+            let parts = line.split(separator: "\t", omittingEmptySubsequences: false)
+            guard parts.count >= 3 else { continue }
+            switch parts[0] {
+            case "T":
+                script = LayoutScript(rawValue: String(parts[1])) ?? .native
+                total = Double(parts[2]) ?? 1
+                if parts.count >= 5 {
+                    model.unknownLog = Float(log10(max(Double(parts[3]) ?? 1, 1) / total))
+                    model.alphabet = Float(parts[4]) ?? 40
+                }
+            case "W": counts.append((parts[1], Double(parts[2]) ?? 1))
+            case "G": model.addGram(String(parts[1]), count: Float(parts[2]) ?? 1)
+            default: break
+            }
+        }
+        for (word, count) in counts { model.words[String(word)] = Float(log10(count / total)) }
+        model.totalTokens = total
+        model.script = script
+        self = model
+    }
+
+    mutating func addGram(_ gram: String, count: Float) {
+        grams[gram] = count
+        contexts[String(gram.dropLast()), default: 0] += count
+    }
+}
+
+/// Builds a model file from plain text, one sentence per line.
+public struct LayoutModelBuilder {
+    public var script: LayoutScript
+    public var maxWords = 100_000
+    public var minWordCount = 3
+    public var minGramCount: Float = 2
+    public private(set) var counts: [String: Int] = [:]
+    public private(set) var tokens = 0
+
+    public init(script: LayoutScript) { self.script = script }
+
+    /// Lowercased words of a line made only of this script's letters. A word
+    /// that touches a letter of the other script is dropped whole.
+    public static func words(in line: String, script: LayoutScript) -> [String] {
+        let other: LayoutScript = script == .latin ? .native : .latin
+        let scalars = Array(line.unicodeScalars)
+        var result: [String] = []
+        var current = String.UnicodeScalarView()
+        var foreign = false
+        func flush() {
+            if !current.isEmpty && !foreign { result.append(String(current).lowercased()) }
+            current.removeAll(keepingCapacity: true)
+            foreign = false
+        }
+        for (i, scalar) in scalars.enumerated() {
+            if script.isLetter(scalar) {
+                current.append(scalar)
+            } else if other.isLetter(scalar) {
+                foreign = true
+                if current.isEmpty { current.append(scalar) }
+            } else if scalar == "'", !current.isEmpty, i + 1 < scalars.count, script.isLetter(scalars[i + 1]) {
+                current.append(scalar)
+            } else {
+                flush()
+            }
+        }
+        flush()
+        return result
+    }
+
+    public mutating func add(line: String) {
+        for word in Self.words(in: line, script: script) {
+            counts[word, default: 0] += 1
+            tokens += 1
+        }
+    }
+
+    public func serialized() -> String {
+        let kept = counts.filter { $0.value >= minWordCount }
+            .sorted { ($0.value, $1.key) > ($1.value, $0.key) }
+            .prefix(maxWords)
+        let known = kept.reduce(0) { $0 + $1.value }
+        var grams: [String: Float] = [:]
+        var letters: Set<Character> = []
+        // One vote per distinct word seen at least twice: the n-gram model
+        // describes how words of the language are spelled, not which are common.
+        for (word, count) in counts where count >= 2 {
+            let padded = Array(String(repeating: "^", count: LayoutLanguageModel.order - 1) + word + "$")
+            letters.formUnion(word)
+            for end in (LayoutLanguageModel.order - 1)..<padded.count {
+                for length in 2...LayoutLanguageModel.order {
+                    grams[String(padded[(end - length + 1)...end]), default: 0] += 1
+                }
+            }
+        }
+        var out = "T\t\(script.rawValue)\t\(tokens)\t\(max(tokens - known, 1))\t\(letters.count)\n"
+        for (word, count) in kept { out += "W\t\(word)\t\(count)\n" }
+        for (gram, count) in grams.sorted(by: { $0.key < $1.key }) where count >= minGramCount {
+            out += "G\t\(gram)\t\(Int(count))\n"
+        }
+        return out
+    }
+}

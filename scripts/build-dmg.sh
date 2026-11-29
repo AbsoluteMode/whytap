@@ -884,6 +884,13 @@ if [ -d "${FONTS_DIR}" ]; then
     cp -R "${FONTS_DIR}" "${APP_BUNDLE}/Contents/Resources/Fonts"
 fi
 
+# Switch: the word-frequency tables it compares the two layouts with
+# (LayoutSwitchController.bundledModels). Without them Switch stays idle.
+SWITCH_MODELS_DIR="${PROJECT_DIR}/Resources/Switch"
+if [ -d "${SWITCH_MODELS_DIR}" ]; then
+    cp -R "${SWITCH_MODELS_DIR}" "${APP_BUNDLE}/Contents/Resources/Switch"
+fi
+
 # Orb actions overlay icons (round 3) — Agent / Drop / Clipboard PDFs.
 # Mirror dev-run.sh so the production .app carries the same files.
 for icon in orb-icon-agent orb-icon-drop copy-icon-neon; do

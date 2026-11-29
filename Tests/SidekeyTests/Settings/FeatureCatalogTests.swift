@@ -37,7 +37,7 @@ final class FeatureCatalogTests: XCTestCase {
         let snapshot = freshInstall()
         let statuses = AppFeature.allCases.map { FeatureCatalog.status(for: $0, snapshot: snapshot) }
         XCTAssertEqual(statuses.map(\.word),
-                       ["Needs setup", "Off", "Off", "Off", "Not set up", "Not set up",
+                       ["Needs setup", "Off", "Off", "Off", "Off", "Not set up", "Not set up",
                         "Ready", "Ready", "Ready", "Not set up", "Ready", "Ready", "Not set up", "Not set up"])
         XCTAssertEqual(FeatureCatalog.summary(statuses), "5 ready · 1 needs setup")
     }
@@ -235,7 +235,7 @@ final class FeatureCatalogTests: XCTestCase {
     }
 
     func testOnlyFeaturesWithARealSwitchCanBeOff() {
-        XCTAssertEqual(FeatureCatalog.all.filter(\.hasSwitch).map(\.feature), [.agent, .meetings, .googleSearch])
+        XCTAssertEqual(FeatureCatalog.all.filter(\.hasSwitch).map(\.feature), [.agent, .meetings, .googleSearch, .layoutSwitch])
         let nothing = FeatureSetupSnapshot()
         for feature in [AppFeature.drop, .translateSubtitles, .screenshots] {
             XCTAssertNotEqual(FeatureCatalog.status(for: feature, snapshot: nothing), .off, feature.rawValue)
@@ -478,7 +478,7 @@ final class FeatureCatalogTests: XCTestCase {
     func testCatalogListsEveryFeatureOnceInOrder() {
         XCTAssertEqual(FeatureCatalog.all.map(\.feature), AppFeature.allCases)
         XCTAssertEqual(FeatureCatalog.all.map(\.name),
-                       ["Drop", "Agent", "Meeting Notes", "Google search", "Translate & Subtitles", "Screenshots",
+                       ["Drop", "Agent", "Meeting Notes", "Google search", "Switch", "Translate & Subtitles", "Screenshots",
                         "History", "Display", "To-do", "Calendar", "Case", "Hover", "Notify", "Monitor"])
     }
 

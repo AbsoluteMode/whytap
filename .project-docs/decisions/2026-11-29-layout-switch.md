@@ -1,0 +1,160 @@
+---
+id: layout-switch-2026-11-29
+type: decision
+title: Switch retypes a word typed in the wrong keyboard layout, with a frequency core and no neural model
+summary: Switch (Settings -> Features, off by default, English and Russian) follows the keys of the word being typed, compares both layouts' readings with bundled word-frequency and character 4-gram tables at each space, retypes the word and switches the layout. Backspace within 3 s or Option-Z takes it back. It is the one place Whytap reads what is typed, so nothing typed is stored and it stays out of terminals, editors and password managers. This is the owner's trial build; the open choices are listed.
+status: confirmed
+tags: [switch, keyboard, layout, event-tap, privacy, features]
+canonical_for: [layout-switch]
+verified_at: 2026-11-29
+sources:
+  - type: user-confirmed
+    reference: On 2026-11-28 and 2026-11-29 the owner asked for a layout switcher smarter than Punto and Caramba (the keys of "next gen" and of "llm" typed in the Russian layout must become those words), built first as a tool outside the app and measured on corpora, core in Swift, pairs "a language and English"; he accepted frequency tables counted from subtitles and Reddit (to be removed if anyone objects). On 2026-11-29 he asked to put it into his current Whytap build to try the scenarios himself and to design its place in Settings.
+    confirmed_at: 2026-11-29
+  - type: repository
+    reference: Sources/Sidekey/Switch/Core/LayoutSwitcher.swift
+    confirmed_at: 2026-11-29
+  - type: repository
+    reference: tools/layout-switcher/README.md
+    confirmed_at: 2026-11-29
+related: []
+---
+
+# Switch: the smart layout switcher
+
+## Context
+
+The owner types Russian and English and wanted wrong-layout words fixed
+better than Punto Switcher and Caramba do: with context, so short words and
+abbreviations work (the keys of "next gen" or "llm" typed in the Russian
+layout), and without
+breaking correct text.
+
+## Decision
+
+- **Core** (`Sources/Sidekey/Switch/Core`, no AppKit): at each space the
+  pressed keys are rendered in both layouts and scored by a word-frequency
+  list (top 100,000) plus a character 4-gram model per language. Rules: a
+  word of 4+ letters alone; a run of up to 4 leaning words together; a short
+  word alone only when the other reading is far more frequent and the one on
+  screen is not an established word (common Russian two-letter words on the
+  keys of "of" and "in" stay, also as a pair);
+  abbreviations only towards Latin; a bonus for returning to the layout the
+  person just left.
+- **In the app**: `SwitchKeyTap` (tail session tap, only while on) feeds
+  `SwitchSession`; the replacement is typed as tagged Backspaces and Unicode
+  key events and the layout is selected with TIS. No clipboard.
+- **Taking it back**: Backspace within 3 s of a replacement (the island
+  shows the layout code and a Backspace mark for those 3 s) restores the
+  word and the layout; Option-Z (the owner found the first choice, Option-Shift-Space, too awkward; the shortcut is recorded on the Switch screen) does the same at any time and
+  otherwise turns the last word by hand. A word taken back stays as typed
+  until the cursor moves; taken back twice, the Switch screen offers to
+  leave it as typed for good.
+- **Where**: Settings -> Features -> Switch, a feature with a switch, off by
+  default, needing Keyboard control. English + Russian only.
+- **Stays out**: password fields (Secure Input delivers no keys), terminals,
+  code editors, password managers, remote desktops (`quietApps`); paused
+  while Punto Switcher or Caramba runs; no replacement on Return; the first
+  word after a manual layout change is replaced only on the strongest
+  evidence (a known word of the other language where this one reads as
+  nothing): in the owner's first try, leaving it alone kept the keys of the
+  Russian "hello" as typed right after he switched to English by hand.
+- **Privacy**: the one feature that reads typed keys. They live in memory
+  for the last few words and are forgotten on a click, shortcut or app
+  change; nothing is logged, stored or sent. `docs/privacy.md`, invariant 2
+  in `docs/architecture.md` and `docs/SPEC.md` say so.
+
+## Why
+
+- A frequency core is small (1.7 MB for two languages), instant, explainable
+  and measurable; a neural model would need weights, latency and would still
+  need the same guard rules.
+- Deciding at the space, not mid-word, is what lets context work and keeps
+  the text from changing under the fingers.
+- Backspace as undo only in a short visible window: a later Backspace must
+  stay a plain delete (the council split: never / 4 s primary / alias in a
+  visible window; the visible-window alias was taken).
+- Unicode key events instead of paste: the clipboard and its history stay
+  untouched, and the result does not depend on the layout macOS has selected
+  at that instant.
+- Off by default and quiet in terminals and editors: there a "word" is a
+  command, an identifier or a secret.
+
+## What was tested
+
+- Development sets built from Wikipedia, OpenSubtitles and Tatoeba as key
+  presses (clean text, whole lines in the wrong layout, mixed lines):
+  Russian clean text 0.2 broken words per 10,000, wrong-layout words fixed
+  99.7%, synthetic mixed lines 95.7% exact.
+- An independent Reddit check: Russian clean 1.7 broken per 10,000, English
+  0.3; whole wrong-layout lines 97% exact. Adding Reddit, Hacker News and
+  Pikabu counts fixed the vocabulary gap ("llm" and colloquial Russian
+  short words).
+- 14 more languages run through the same core (Kazakh, Ukrainian,
+  Belarusian, Thai, Greek 1-3 broken per 10,000; phonetic layouts such as
+  Bulgarian and Serbian 13-16): not offered in the app yet.
+- `SwitchSessionTests` replay the owner's scenarios against the shipped
+  tables: retype, context, undo by Backspace and by the shortcut, late
+  Backspace, exceptions, manual switch, pause, cursor moves.
+- Not tested: the held-out test sets (never run on purpose), a Punto or
+  Caramba baseline, real apps beyond the owner's trial (Electron fields,
+  browsers, IME).
+
+## Rejected
+
+- A neural classifier: weight size and latency for no measured gain.
+- Deciding on every key: text changes while typing, context unavailable.
+- Paste through the clipboard: pollutes History and the clipboard.
+- Backspace as undo at any time: breaks ordinary deleting.
+- Plain Y/N keys on the exception question, as the Case prompt has: those
+  are letters the person is typing. The owner chose the Case prompt's look
+  with Option-Y and Option-N instead (2026-11-29); the question shows under
+  the island after the second undo and leaves after 7 s.
+- A menu bar item: Whytap has none by design.
+
+## Found in the owner's trial
+
+- The character carried by a key event was tried as the truth about the
+  active layout and dropped the same day: the trace showed it lagging one
+  switch behind, which sent the core to the wrong layout and made replacement
+  look random. The layout is now read from macOS by notification and a 0.2 s
+  poll.
+- The owner asked for two lists he can fill by hand, Always replace and
+  Never replace, each entry as typed with its counterpart shown.
+- After Russian worked, the owner asked to try other languages: the pair is
+  English and one more language at a time, chosen on the Switch screen. Nine
+  languages whose development sets broke at most about 6 words per 10,000
+  ship their tables (7.9 MB together); phonetic layouts (Bulgarian, Serbian,
+  Macedonian, Georgian, Hindi) and Thai wait.
+- A question that timed out is "not seen", not "no": it returns at the next
+  undo, twice at most.
+
+- One- and two-letter words typed alone were left as typed: the short-word
+  bar assumed the layout on screen was the intended one. Until a word of the
+  active layout has been typed (or the layout was chosen by hand), a bare short
+  word now needs less evidence (`openThreshold`, `singleThreshold`), and a run
+  is not held back by "established" junk tokens. Only bare letters qualify:
+  hyphens and punctuation inside a token read both ways too easily. A small
+  list of everyday Russian short words (`Config.kept`) keeps the old bar,
+  because their keys spell far more frequent English words (the keys of "of"
+  and "in"); those two English words are therefore not turned alone. Measured
+  on the Russian development set: 0.2 broken words per 10,000 of clean text,
+  the same as before the change.
+
+- One bare letter is turned on the same evidence whatever was typed before
+  (`singleThreshold`): the owner expects "b" to become the Russian "and" at
+  once. Cost on clean English forum text: 0.7 broken words per 10,000 (0.1
+  before).
+- Undo goes in steps. When the last word was replaced on its own evidence and
+  earlier words only came along, the first Backspace returns the words that
+  came along and keeps the last one; the next Backspace returns the rest. The
+  owner's case was a short English abbreviation followed by a mistyped Russian
+  word: one undo used to return both.
+
+## Open after the trial
+
+Backspace window length, the number of
+undos before the question, "always replace" and per-app exceptions, per-app control in Settings, code editors on by
+choice, other language pairs.
+
+2026-11-29, branch `claude/smart-layout-switcher-b52b12`.

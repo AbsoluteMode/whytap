@@ -152,7 +152,8 @@ Data-use policies depend on the selected provider and its account settings.
 
 ## Permissions
 
-- Accessibility: global hotkeys (hold Space, Right Command), detecting an
+- Accessibility: Switch, only when it is switched on (reading the keys of the
+  word being typed and retyping it); global hotkeys (hold Space, Right Command), detecting an
   editable text field before recording, the focused field's role and
   document address for Smart formatting (never the window's text) and, only
   when Brightness keys is switched on in Settings → Toolbox → Display, the
@@ -168,6 +169,15 @@ Data-use policies depend on the selected provider and its account settings.
   nothing). macOS requires full event access to read the Mac's calendars;
   Whytap only reads events. Google, Outlook and other accounts come from System
   Settings -> Internet Accounts; Whytap no longer offers direct provider sign-in.
+
+Switch (Settings → Features → Switch, off by default) needs to know which
+keys you press to notice a word typed in the wrong keyboard layout. While it
+is on, it keeps the keys of the last few words in memory, compares them with
+word lists inside the app, and forgets them when you click, use a shortcut or
+change app. Nothing you type is written to a file or a log or sent anywhere;
+only the words you add under "Left as typed" are saved, in Whytap's settings.
+Switch stays out of password fields, terminals, code editors and password
+managers.
 
 The hold-Space detector reads keyboard events only to recognise the trigger
 key and Escape. The Brightness keys tap receives only system-defined events,

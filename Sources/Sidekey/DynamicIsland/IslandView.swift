@@ -269,6 +269,9 @@ struct IslandView: View {
     @State private var dropMode: TranscriptionMode
     @State private var dropModeStatus: TranscriptionMode?
     @State private var dropModeStatusGeneration = 0
+    /// Switch changed the layout: its code shows in the same right-band slot.
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    @State private var layoutSwitchStatus: LayoutSwitchIslandStatus?
     @State private var hoverPanelMode: IslandHoverPanelMode = .controls
     /// The drawer was opened by an explicit request (Settings -> Features
     /// Open/Edit, a tool's hotkey, a whytap link) while the eye hides hover.
@@ -642,7 +645,7 @@ struct IslandView: View {
                 meetingSuggestionActive: appState.meetingSuggestionActive,
                 meetingRecordingActive: appState.meetingRecordingActive,
                 agentFlowActive: agentFlow.blocksHoverDrawer(dropTargetsDrawer: appState.dropTargetsHoverEditor),
-                caseApprovalActive: appState.caseApprovalActive
+                caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
             )
         )
     }
@@ -1000,6 +1003,7 @@ struct IslandView: View {
                         appState.updateController?.dismissJustInstalledIndicator()
                     },
                     dropModeStatus: dropModeStatus,
+                    layoutSwitchStatus: layoutSwitchStatus,
                     agentFlowActive: agentFlow.isActive,
                     nowPlaying: compactNowPlaying,
                     showsHideButton: isHovering,
@@ -1035,7 +1039,8 @@ struct IslandView: View {
                         // prompt or its confirmation) squares the bottom so
                         // both read as one surface.
                         meetingSuggestionActive: appState.meetingSuggestionActive
-                            || appState.caseApprovalActive || appState.caseCardAttached,
+                            || appState.caseApprovalActive || appState.caseCardAttached
+                            || appState.layoutSwitchCardAttached,
                         trailingExtension: activeWingExtension,
                         // Use the same width as the content clip for each
                         // ticker frame or rapidly changing label or input.
@@ -1058,7 +1063,7 @@ struct IslandView: View {
                     let next = hovering && IslandHoverPolicy.allowsExpansion(
                         meetingSuggestionActive: appState.meetingSuggestionActive,
                         meetingRecordingActive: appState.meetingRecordingActive,
-                        caseApprovalActive: appState.caseApprovalActive
+                        caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
                     )
                     if next {
                         dropMode = actions.currentDropMode()
@@ -1676,6 +1681,10 @@ struct IslandView: View {
             guard let toggle else { return }
             switchDropMode(to: toggle.mode)
         }
+        .onChange(of: appState.layoutSwitchStatus) { _, status in
+            guard let status else { return }
+            showLayoutSwitchStatus(status)
+        }
         .onChange(of: appState.meetingSuggestionActive) { _, isActive in
             if isActive {
                 hoverSearchFocused = false
@@ -1738,7 +1747,23 @@ struct IslandView: View {
         showDropModeStatus(mode)
     }
 
+    /// The slot shows the latest of the two; the layout code stays as long
+    /// as Backspace still takes the change back.
+    private func showLayoutSwitchStatus(_ status: LayoutSwitchIslandStatus) {
+        dropModeStatus = nil
+        layoutSwitchStatus = status
+        dropModeStatusGeneration += 1
+        let generation = dropModeStatusGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + SwitchSession.undoWindow) {
+            guard dropModeStatusGeneration == generation else { return }
+            withAnimation(.easeOut(duration: 0.16)) {
+                layoutSwitchStatus = nil
+            }
+        }
+    }
+
     private func showDropModeStatus(_ mode: TranscriptionMode) {
+        layoutSwitchStatus = nil
         dropModeStatus = mode
         dropModeStatusGeneration += 1
         let generation = dropModeStatusGeneration
@@ -1974,6 +1999,7 @@ private struct IslandWrapRow: View {
     /// `UpdateController.dismissJustInstalledIndicator()`.
     let onJustUpdatedDismiss: () -> Void
     let dropModeStatus: TranscriptionMode?
+    let layoutSwitchStatus: LayoutSwitchIslandStatus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// `true` while the agent flow owns the right band + the rightward
     /// window extension — every right-band slot and the passive hints
@@ -2039,7 +2065,7 @@ private struct IslandWrapRow: View {
 
     private var showsDropModeStatus: Bool {
         IslandRightBandPriority.showsDropModeStatus(
-            dropModeStatusNonNil: dropModeStatus != nil,
+            dropModeStatusNonNil: dropModeStatus != nil || layoutSwitchStatus != nil,
             showsMeetingCountdown: showsMeetingCountdown,
             showsMeetingRecording: showsMeetingRecording,
             showsUpdateAvailable: updateSlotOccupied,
@@ -2197,7 +2223,10 @@ private struct IslandWrapRow: View {
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
 
-                if showsDropModeStatus, let dropModeStatus {
+                if showsDropModeStatus, let layoutSwitchStatus {
+                    IslandLayoutSwitchStatusView(status: layoutSwitchStatus)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                } else if showsDropModeStatus, let dropModeStatus {
                     IslandDropModeStatusView(mode: dropModeStatus)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
                 }
@@ -2211,6 +2240,7 @@ private struct IslandWrapRow: View {
             .frame(width: IslandFrameLayout.rightSideWidth, alignment: .center)
             // WHY: .project-docs/decisions/2026-11-28-drop-mode-switch-motion.md
             .animation(IslandDropModeControl.switchAnimation(reduceMotion: reduceMotion), value: dropModeStatus)
+            .animation(IslandDropModeControl.switchAnimation(reduceMotion: reduceMotion), value: layoutSwitchStatus)
         }
     }
 }
@@ -2231,6 +2261,7 @@ private struct IslandCompactRow: View {
     let justUpdatedVersion: String?
     let onJustUpdatedDismiss: () -> Void
     let dropModeStatus: TranscriptionMode?
+    let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
     let nowPlaying: NowPlayingSnapshot?
     let showsHideButton: Bool
@@ -2253,6 +2284,7 @@ private struct IslandCompactRow: View {
             justUpdatedVersion: justUpdatedVersion,
             onJustUpdatedDismiss: onJustUpdatedDismiss,
             dropModeStatus: dropModeStatus,
+            layoutSwitchStatus: layoutSwitchStatus,
             agentFlowActive: agentFlowActive,
             nowPlaying: nowPlaying,
             showsHideButton: showsHideButton,
@@ -2316,6 +2348,34 @@ private struct IslandMeetingCountdownView: View {
             .offset(y: IslandMeetingCountdown.verticalOffset)
             .accessibilityLabel("Meeting suggestion expires in \(remaining) seconds")
         }
+    }
+}
+
+// MARK: - Layout switch status
+
+/// "RU" after Switch retyped a word, with a Backspace mark while Backspace
+/// still takes it back.
+private struct IslandLayoutSwitchStatusView: View {
+    let status: LayoutSwitchIslandStatus
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Text(status.label)
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.9))
+            if status.undoable {
+                Image(systemName: "delete.left")
+                    .font(.system(size: 9.5, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+        }
+        .lineLimit(1)
+        .padding(.horizontal, 2)
+        .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(status.undoable
+            ? "Layout switched to \(status.label). Backspace takes it back."
+            : "Layout switched to \(status.label)")
     }
 }
 

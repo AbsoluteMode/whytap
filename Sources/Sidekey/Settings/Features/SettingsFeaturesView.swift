@@ -78,6 +78,9 @@ struct SettingsFeaturesView: View {
         }
         // WHY: .project-docs/decisions/2026-11-25-settings-features-refresh.md
         .onReceive(environment.snapshotCountChanges) { _ in externalChange += 1 }
+        .onReceive(environment.layoutSwitch.$isEnabled.dropFirst()) { _ in
+            DispatchQueue.main.async { externalChange += 1 }
+        }
         .onReceive(AgentProviderStore.shared.objectWillChange) { _ in
             // The Agent counts as on only while its native provider is connected.
             DispatchQueue.main.async { externalChange += 1 }
@@ -107,6 +110,10 @@ struct FeatureScreens: View {
             }
         case .googleSearch:
             SwitchFeatureScreen(feature: .googleSearch, context: context) { EmptyView() }
+        case .layoutSwitch:
+            SwitchFeatureScreen(feature: .layoutSwitch, context: context) {
+                LayoutSwitchSettings(controller: context.environment.layoutSwitch)
+            }
         case .hover:
             HoverFeatureView(selection: context.selection, environment: context.environment)
         case .notify:

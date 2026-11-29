@@ -89,11 +89,13 @@ struct SettingsWindowView: View {
                                               activeProvider: AgentProviderStore.shared.activeProvider) },
             meetingsOn: otherMeetingsEnabled,
             googleOn: otherGoogleEnabled,
+            switchOn: { LayoutSwitchController.shared.isEnabled },
             setAgent: { [onAgentToggle] on in
                 AgentOtherSection.turn(on, store: .shared, onAgentToggle: onAgentToggle)?.message
             },
             setMeetings: otherOnMeetingsToggle,
             setGoogle: otherOnGoogleToggle,
+            setSwitch: { LayoutSwitchController.shared.setEnabled($0) },
             openScreenshot: toolboxDeps.openScreenshot
         )
     }

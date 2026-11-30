@@ -89,6 +89,9 @@ final class AppState: ObservableObject {
     /// prompt goes under it so both stay readable.
     @Published var agentAnswerCardHeight: CGFloat = 0
     @Published var meetingSuggestionDeadline: Date?
+    /// Audio files dropped on the island that are becoming meetings: the drop
+    /// hint, the work, then its result. Owned by `MeetingFileImportController`.
+    @Published var meetingImportStatus: MeetingImportIslandStatus?
 
     @Published private(set) var meetingRecordingActive: Bool = false
     @Published private(set) var meetingRecordingPaused: Bool = false

@@ -916,6 +916,40 @@ Meeting Notes:
   while Cancel applies the deferred refresh. Speaker labels stay scoped to each
   part. Manual Stop is final; timeout/Skip never resume recording. WHY:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
+  A meeting from an audio file: dragging an audio file from Finder onto the
+  island makes a meeting of it. MeetingFileDropZone shows a transparent panel
+  over the compact island only while a system drag is in progress (a global
+  mouse monitor sees the drag pasteboard's change count move; the dragged
+  items are read only by the panel's NSDraggingDestination callbacks), so
+  IslandPanel's own mouse routing is untouched and the panel can never take
+  a click. MeetingFileImportController queues the dropped audio files one at
+  a time and publishes AppState.meetingImportStatus for the right-band slot
+  IslandMeetingImportPill: Drop while a file hovers, a spinner and Notes
+  (Notes N for a queue) while it works, then a check mark and Ready, or
+  Failed / No audio, for 5 s; a click on a result opens that meeting. The
+  slot yields to the agent flow, the Take notes countdown and a recording,
+  and is an idle blocker (B15). MeetingsCoordinator.importAudioFile lets
+  MeetingAudioFileImporter decode the file on this Mac (AVAssetReader) into
+  the recorder's own format, 16 kHz mono PCM16 chunk-NNN.wav files of 30 s
+  in meetings-staging/<new id>/, and then enqueues it exactly like a
+  recording the user stopped (enqueueFinalizedRecording): manifest, the
+  Meetings provider, kept transcript, Meeting notes model, events, the
+  ready notification, launch recovery and 24 h retention all apply
+  unchanged. Only files whose type conforms to public.audio are taken (WAV,
+  AIFF, CAF, M4A/AAC, MP3, FLAC as far as AVFoundation decodes them); a
+  video, a document or a folder is refused, and so are an undecodable or
+  empty file and one longer than one upload can carry (about 37 hours);
+  nothing is staged or sent for a refused file. The meeting is dated by the
+  file's creation date (never later than its own length before now); the
+  file's name labels its row while it is in work or failed
+  (FinalizedEvent.sourceTitle, also in the manifest), and the notes title it
+  like any meeting. Speakers come from the provider as for a recording
+  (which is one mixed mono channel too). It works during a recording and
+  with the detector switched off; the MeetingsConfig kill switch refuses it.
+  Without a Meetings route the meeting is listed as failed with
+  processorNotConfiguredMessage and retried from the staged copy, like a
+  recording. The file itself is only read. WHY:
+  .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
   A BYOK key read that fails with errSecInDarkWake (no Keychain prompt
   possible: dark wake or the lid closing) defers the meeting instead of
   failing it: no failure event, the earlier failure reason is restored and

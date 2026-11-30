@@ -207,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// task still expects it on the next detector trigger.
     private var meetingPillController: MeetingPillController?
     private var meetingPillPanel: MeetingPillPanel?
+    private var meetingFileImportController: MeetingFileImportController?
+    private var meetingFileDropZone: MeetingFileDropZone?
     private var meetingPrerecordBuffer: PrerecordBuffer?
     /// Stage 7: local cache for transcribed meetings. Held strongly so
     /// the actor's SQLite handle survives the lifetime of the app.
@@ -1245,6 +1247,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in
                     await AppState.shared.meetingsCoordinator?.toggleManualRecording()
                 }
+            },
+            openImportedMeeting: { [weak self] id in
+                self?.meetingFileImportController?.dismissResult()
+                if let id { LocalNotificationHub.shared.openMeeting?(id) }
             },
             retryDelivery: { [weak self] in
                 self?.retryPendingDelivery()
@@ -4138,6 +4144,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the store.
         installMeetingsEventConsumer(coordinator: coordinator)
 
+        // An audio file dropped on the island becomes a meeting.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        let fileImports = MeetingFileImportController(
+            importFile: { [weak coordinator] url in
+                await coordinator?.importAudioFile(at: url) ?? .refused(.unavailable)
+            },
+            publish: { AppState.shared.meetingImportStatus = $0 }
+        )
+        let dropZone = MeetingFileDropZone(
+            islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
+            onHover: { [weak fileImports] in fileImports?.setDragHovering($0) },
+            onDrop: { [weak fileImports] in fileImports?.accept($0) ?? false }
+        )
+        dropZone.start()
+        self.meetingFileImportController = fileImports
+        self.meetingFileDropZone = dropZone
+
         // Recover anything left in the staging dir by a previous run that
         // crashed or quit (a fully recorded meeting whose processing never
         // finished). Idempotent: noop once the staging dir is fully drained.
@@ -4486,7 +4509,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive,
+            meetingImportVisible: appState.meetingImportStatus != nil
         )
     }
 

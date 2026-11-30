@@ -14,6 +14,12 @@ is a verifiable claim rather than a slogan.
   transcript that was already made stays on this Mac with the meeting, so the
   notes can be written again later without the recording.
   Packaged builds keep no research recordings.
+- An audio file you drag onto the island to make a meeting is only read. It
+  is decoded on this Mac into the same staged WAV chunks, which follow the
+  rules above; the audio then goes to the provider chosen for Meetings and
+  the transcript to the Meeting notes model, exactly like a recorded meeting.
+  With Meetings set to On this Mac the audio does not leave the Mac. Nothing
+  is sent for a file Whytap refuses (not audio, unreadable).
 - Transcripts, agent history, clipboard history and meeting notes live in
   SQLite databases under `~/Library/Application Support/`. Delete them from
   Settings, History, or by removing the files.
@@ -141,7 +147,7 @@ OpenAI speech uses the same OpenAI key as its language models. A dictation on
 an OpenAI route streams the microphone audio to `wss://api.openai.com/v1/realtime`
 while you record, and a take the live stream could not finish (or Retry) is
 sent once as a WAV file to `https://api.openai.com/v1/audio/transcriptions`.
-Meeting audio uses its own configured provider. OpenAI speech is available
+Meeting audio, recorded or from an audio file dropped on the island, uses its own configured provider. OpenAI speech is available
 for dictation, Agent voice and Voice search. A self-hosted server is never sent to api.openai.com, even when it names
 an OpenAI model. An older saved OpenAI choice from the former Models tab stays
 OpenAI and runs only when that OpenAI key is stored; it is never moved to

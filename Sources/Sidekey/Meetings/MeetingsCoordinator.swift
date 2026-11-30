@@ -186,6 +186,9 @@ final class MeetingsCoordinator {
 
     private var processingTasks: [UUID: Task<Void, Never>] = [:]
     private var processingTails: [UUID: UUID] = [:]
+    /// Audio files being decoded into a staging directory that has no manifest
+    /// yet; the retention sweep must leave those directories alone.
+    private var importingRecordingIds: Set<UUID> = []
     /// Meetings whose notes are being written again from a kept transcript.
     private var notesRetries: Set<UUID> = []
 
@@ -1211,7 +1214,8 @@ final class MeetingsCoordinator {
                 startedAt: startedAt,
                 endedAt: endedAt,
                 durationSeconds: Self.roundedDurationSeconds(event.totalDurationSeconds),
-                status: .transcribing
+                status: .transcribing,
+                title: event.sourceTitle
             )
             try? await meetingsStore.upsertProgress(meta: meta, status: .transcribing)
             refreshOpenWindowIfNeeded()
@@ -1321,6 +1325,7 @@ final class MeetingsCoordinator {
         )
         manifest.reconnectMarkers = reconnectMarkers
         manifest.continuation = continuation
+        manifest.sourceTitle = event.sourceTitle
         do {
             try manifestStore.write(manifest, to: recorderDir)
         } catch {
@@ -1330,6 +1335,82 @@ final class MeetingsCoordinator {
                 event.meetingId.uuidString, String(describing: error)
             )
         }
+    }
+
+    // MARK: - A meeting from an audio file
+
+    /// What became of an audio file handed to `importAudioFile`.
+    enum AudioImportOutcome: Equatable, Sendable {
+        /// The meeting is stored (notes, transcript only, or "No speech detected").
+        case ready(UUID)
+        /// The meeting is listed as failed with its reason; its staged audio
+        /// is retried like a failed recording's.
+        case failed(UUID)
+        /// Nothing was made from the file.
+        case refused(MeetingAudioImportError)
+    }
+
+    /// Makes a meeting from an audio file. The file is decoded into a staging
+    /// directory in the recorder's format and then goes the way of a recording
+    /// the user stopped: manifest, the Meetings provider, kept transcript,
+    /// notes, events, retries. Returns when that run is over. The file itself
+    /// is only read. Works during a recording (no microphone is involved) and
+    /// with the detector switched off: dropping a file is the user's request.
+    // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+    func importAudioFile(
+        at url: URL,
+        convert: @escaping @Sendable (URL, URL) async throws -> MeetingAudioFileImporter.Converted = {
+            try await MeetingAudioFileImporter().convert($0, into: $1)
+        }
+    ) async -> AudioImportOutcome {
+        guard MeetingAudioFileImporter.isAudioFile(url) else { return .refused(.notAudio) }
+        guard config.isEnabled, meetingsStore != nil, let stagingRoot = recorderStagingRoot else {
+            return .refused(.unavailable)
+        }
+        let recordingId = UUID()
+        let dir = stagingRoot.appendingPathComponent(recordingId.uuidString, isDirectory: true)
+        importingRecordingIds.insert(recordingId)
+        defer { importingRecordingIds.remove(recordingId) }
+
+        let converted: MeetingAudioFileImporter.Converted
+        do {
+            converted = try await Task.detached(priority: .userInitiated) {
+                try await convert(url, dir)
+            }.value
+        } catch {
+            try? FileManager.default.removeItem(at: dir)
+            os_log(
+                "audio file import refused (recordingId: %{public}@, reason: %{public}@)",
+                log: Self.log, type: .info,
+                recordingId.uuidString,
+                String(describing: (error as? MeetingAudioImportError) ?? .unreadable)
+            )
+            return .refused((error as? MeetingAudioImportError) ?? .unreadable)
+        }
+
+        let startedAt = MeetingAudioFileImporter.recordedAt(
+            of: url, duration: converted.durationSeconds, now: now()
+        )
+        let event = MeetingRecorder.FinalizedEvent(
+            meetingId: recordingId,
+            chunkURLs: converted.chunkURLs,
+            totalDurationSeconds: converted.durationSeconds,
+            reason: .user,
+            sourceTitle: MeetingAudioFileImporter.title(of: url)
+        )
+        os_log(
+            "audio file staged as a recording (recordingId: %{public}@, chunks: %{public}d, duration_s: %{public}d)",
+            log: Self.log, type: .info,
+            recordingId.uuidString, converted.chunkURLs.count,
+            Self.roundedDurationSeconds(converted.durationSeconds)
+        )
+        await enqueueFinalizedRecording(
+            event: event, startedAt: startedAt,
+            endedAt: startedAt.addingTimeInterval(converted.durationSeconds),
+            reconnectMarkers: [], language: config.preferredLanguage, continuation: nil
+        ).value
+        let status = try? await meetingsStore?.progressStatus(id: recordingId)
+        return status == .ready ? .ready(recordingId) : .failed(recordingId)
     }
 
     // MARK: - Launch recovery from staged manifests
@@ -1441,7 +1522,8 @@ final class MeetingsCoordinator {
                 $0 + Double((try? MeetingPCM16WAVReader.readPCM16Data(from: $1).count) ?? 0) / 32_000
             },
             reason: .user,
-            interruptedBySleep: false
+            interruptedBySleep: false,
+            sourceTitle: manifest.sourceTitle
         )
     }
 
@@ -1775,6 +1857,7 @@ final class MeetingsCoordinator {
     private func isStagedRecordingInUse(_ id: UUID) -> Bool {
         id == activeRecorder?.meetingId || id == startingRecorderId
             || id == activeReconnect?.recordingId || processingTasks[id] != nil
+            || importingRecordingIds.contains(id)
     }
 
     /// UUID-named directories nothing can process any more (no decodable
@@ -2140,14 +2223,15 @@ final class MeetingsCoordinator {
         startedAt: Date,
         endedAt: Date,
         durationSeconds: Int,
-        status: MeetingProgressStatus
+        status: MeetingProgressStatus,
+        title: String? = nil
     ) -> MeetingMetaWithLocalState {
         MeetingMetaWithLocalState(
             id: id,
             startedAt: startedAt,
             endedAt: endedAt,
             durationSeconds: durationSeconds,
-            title: nil,
+            title: title,
             syncStatus: .new,
             serverVersion: 1,
             createdAt: endedAt,

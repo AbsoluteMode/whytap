@@ -523,6 +523,41 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         XCTAssertTrue(coordinator.isRecording, "the recording starts into its kept directory")
     }
 
+    // MARK: - An audio file dropped during a recording
+
+    /// A file dropped on the island while a call is being recorded becomes
+    /// its own meeting; the recording goes on untouched in its own directory.
+    // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+    func test_audio_file_dropped_during_a_recording_becomes_its_own_meeting() async throws {
+        let storeRoot = stagingRoot.deletingLastPathComponent()
+            .appendingPathComponent("sidekey-lifecycle-store-\(UUID().uuidString)")
+        let store = try MeetingsStore(rootDirectory: storeRoot)
+        let file = storeRoot.appendingPathComponent("earlier call.wav")
+        try AudioFixture.write(to: file, seconds: 1)
+        let processor = ImportSpyProcessor()
+        let env = try await startActiveRecording(
+            withStagingRoot: true, meetingsStore: store, directProcessor: processor
+        )
+        defer { env.teardown() }
+        let recordingDirs = try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path)
+
+        let outcome = await env.coordinator.importAudioFile(at: file)
+
+        guard case .ready(let id) = outcome else { return XCTFail("expected a ready meeting, got \(outcome)") }
+        XCTAssertNotEqual(id, env.meetingId)
+        XCTAssertTrue(env.coordinator.isRecording, "the recording is still running")
+        guard case .recording = env.pill.state else { return XCTFail("the recording pill changed: \(env.pill.state)") }
+        XCTAssertEqual(processor.calls.map(\.event.meetingId), [id], "only the file was processed")
+        XCTAssertEqual(
+            try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path), recordingDirs,
+            "the live recording's directory is all that stays staged"
+        )
+        let rows = try await store.list()
+        XCTAssertEqual(rows.map(\.id), [id])
+        await store.close()
+        try? FileManager.default.removeItem(at: storeRoot)
+    }
+
     // MARK: - Test environment
 
     /// Container holding the wired-up stubs + concrete recorder for one
@@ -553,7 +588,9 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
     /// must be finished so background drain tasks exit).
     private func startActiveRecording(
         throwingMicOnSecondStart: Bool = false,
-        withStagingRoot: Bool = false
+        withStagingRoot: Bool = false,
+        meetingsStore: MeetingsStore? = nil,
+        directProcessor: (any MeetingDirectProcessing)? = nil
     ) async throws -> LifecycleTestEnv {
         let config = MeetingsConfig(defaults: testDefaults)
         config.isEnabled = true
@@ -589,6 +626,8 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
             buffer: buffer,
             recorderFactory: factory,
             stagingRoot: withStagingRoot ? { stagingRootCopy! } : nil,
+            meetingsStore: meetingsStore,
+            directProcessor: directProcessor,
             meetingsEnabled: { true }
         )
         coordinator.start()

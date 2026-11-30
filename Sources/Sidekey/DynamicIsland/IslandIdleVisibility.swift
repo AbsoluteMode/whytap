@@ -73,6 +73,9 @@ struct IslandIdleBlockers: Equatable {
     var notificationActive: Bool = false
     /// B14 — Case Approve prompt on screen (`caseApprovalActive`).
     var caseApprovalActive: Bool = false
+    /// B15 — A dropped audio file is becoming a meeting, or its drop hint or
+    /// result is in the right band (`meetingImportStatus != nil`).
+    var meetingImportVisible: Bool = false
 
     /// The disjunction — `true` if any blocker is up.
     var isBusy: Bool {
@@ -88,5 +91,6 @@ struct IslandIdleBlockers: Equatable {
             || programmaticHoverExpansion
             || notificationActive
             || caseApprovalActive
+            || meetingImportVisible
     }
 }

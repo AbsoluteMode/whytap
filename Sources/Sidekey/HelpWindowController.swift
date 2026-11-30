@@ -71,6 +71,15 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: configuration.meetingRecordShortcut.contents
             ),
+            // Not a key: an audio file dropped on the island becomes a meeting.
+            // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+            HelpHotkeyRowSpec(
+                title: "Meeting from a file",
+                detail: "Drag an audio file onto the island: Whytap transcribes it and writes the notes.",
+                iconName: "waveform.badge.plus",
+                prefix: nil,
+                contents: [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio file on the island")]
+            ),
             HelpHotkeyRowSpec(
                 title: "Agent close",
                 detail: "Close the Agent response window.",

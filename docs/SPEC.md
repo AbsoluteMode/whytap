@@ -726,6 +726,24 @@ drafts defer that refresh until Cancel or successful persistence after Done;
 merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
 
+**A meeting from an audio file (2026-11-30):** drag an audio file from Finder
+onto the island. While the file is over the island the right side shows
+"Drop"; after the drop a spinner and "Notes" while the file is transcribed and
+its notes are written, then a check mark and "Ready" for five seconds (click
+it to open the meeting). The result is an ordinary meeting in Meeting Notes:
+notes, transcript, the "Meeting notes are ready" notification, the MCP meeting
+tools. It uses the Meetings provider and the Meeting notes model chosen in
+Keys & models, with the same outcomes as a recording: transcript only without
+a notes model, "No speech detected" for silence, a failed meeting with its
+reason (and a retry from the staged copy for 24 hours) when the provider fails
+or none is chosen. The meeting is dated by the file's creation date; its row
+shows the file's name until the notes give it a title. Audio files only (WAV,
+AIFF, CAF, M4A, MP3, FLAC); a video or another file is not accepted, and a
+file Whytap cannot decode shows "No audio" and makes nothing. Several files
+in one drop, or a drop while another file is in work, are made one after
+another. It works while a call is being recorded. The file is only read.
+See [the decision](../.project-docs/decisions/2026-11-30-meeting-from-audio-file.md).
+
 **Without a Meeting notes model (2026-11-28):** a speech model alone is enough.
 When the Meetings route can transcribe (Parakeet on this Mac or a speech
 provider) but Meeting notes has no model or its key is missing, the meeting is

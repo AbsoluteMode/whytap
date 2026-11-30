@@ -1,0 +1,139 @@
+---
+id: meeting-from-audio-file-2026-11-30
+type: decision
+title: An audio file dropped on the island becomes a meeting through the recording pipeline
+summary: Dragging an audio file from Finder onto the island decodes it on this Mac into the recorder's staged chunk format and enqueues it as a recording the user stopped, so transcription, notes, retries, retention and the MCP tools are the recorded meeting's own; a separate transparent panel takes the drop only while a drag is in progress, and the island's right band shows the work and a check mark.
+status: confirmed
+tags: [meetings, island, drag-and-drop, audio-file, byok, privacy]
+canonical_for: [meeting-from-audio-file, island-file-drop]
+verified_at: 2026-11-30
+sources:
+  - type: user-confirmed
+    reference: On 2026-11-30 the owner asked for release 2.2.31, "People ask for transcription and minutes for meetings that already exist. How I see it, the user grabs an audio file and drags it onto the Dynamic Island; some animation appears there, then a check mark, and a meeting is made from the file, the same as a recorded one." The choices below that he did not state (date, title, formats, several files, a drop during a recording, no provider) were made by the implementing session from the code and are open for his correction at acceptance.
+    confirmed_at: 2026-11-30
+  - type: repository
+    reference: Sources/Sidekey/Meetings/MeetingAudioFileImporter.swift
+    confirmed_at: 2026-11-30
+  - type: repository
+    reference: Sources/Sidekey/Meetings/MeetingsCoordinator.swift
+    confirmed_at: 2026-11-30
+  - type: repository
+    reference: Sources/Sidekey/Meetings/MeetingFileImportController.swift
+    confirmed_at: 2026-11-30
+  - type: repository
+    reference: Sources/Sidekey/Meetings/MeetingFileDropZone.swift
+    confirmed_at: 2026-11-30
+  - type: repository
+    reference: Tests/SidekeyTests/Meetings/MeetingAudioFileImportTests.swift
+    confirmed_at: 2026-11-30
+related: [2026-11-21-recorded-meeting-models.md, 2026-11-28-meeting-transcript-without-notes-model.md, 2026-10-22-no-retained-meeting-audio.md]
+---
+
+## Context
+
+Meeting Notes made notes only from calls Whytap recorded itself. Users asked
+for the same transcript and notes for a meeting that already exists as an
+audio file. The owner's picture: drag the file onto the island, see it work,
+see a check mark, and find an ordinary meeting.
+
+A recorded meeting reaches the processor as 16 kHz mono PCM16 WAV chunks of
+30 seconds in `meetings-staging/<recording id>/` with a `manifest.json`;
+everything after that (the Meetings provider's pre-recorded API, the kept
+transcript, the Meeting notes model, launch recovery, the 24 hour retention,
+events and the ready notification) starts from those files. The recording is
+already one mixed mono channel there: speakers come from the provider.
+
+## Decision
+
+- **One pipeline.** `MeetingAudioFileImporter` decodes the file on this Mac
+  (`AVAssetReader`, every audio track mixed down) into the recorder's chunk
+  format in a new staging directory. `MeetingsCoordinator.importAudioFile`
+  then calls the same `enqueueFinalizedRecording` a Stop calls, with reason
+  `.user` and no continuation. Nothing downstream knows the audio came from a
+  file, so the provider, the model, the failure copy, Retry notes, Make
+  notes, Delete, recovery and retention are the recorded meeting's.
+- **Audio files only.** A file is taken when its type conforms to
+  `public.audio`. A video with a sound track is refused, not decoded: video
+  was not asked for. A file that does not decode, has no samples or is longer
+  than one upload can carry (`MeetingAudioUpload`'s 4 GB WAV limit, about 37
+  hours) is refused before anything is staged or sent.
+- **Date and title.** The meeting starts at the file's creation date (else
+  its modification date), never later than its own length before now. The
+  notes title the meeting, as for every meeting (the list re-derives the
+  title from the note's first heading). The file's name is carried as
+  `FinalizedEvent.sourceTitle` (and in the manifest, for recovery) and labels
+  the row only while the meeting is in work or failed.
+- **The drop target is its own panel.** The island window ignores the mouse
+  except over its rendered surfaces and hit-tests them by hand
+  (docs/decisions/2026-06-16-island-mouse-dead-zone.md). `MeetingFileDropZone`
+  leaves that alone: a transparent panel one level above the island covers
+  the compact island and a small margin, and is on screen only while a system
+  drag is in progress. A global mouse monitor notices the drag by the drag
+  pasteboard's change count; what is dragged is read only in the panel's
+  `NSDraggingDestination` callbacks, so no pasteboard content is read for a
+  drag that never reaches the island.
+- **What the island shows.** `AppState.meetingImportStatus` drives a
+  right-band slot: "Drop" while an audio file hovers, a spinner and "Notes"
+  while it works, then a check mark and "Ready" (or "Failed" / "No audio") for
+  5 seconds; clicking a result opens that meeting. The slot yields to the
+  agent flow, the Take notes countdown and a recording, and holds the island
+  out of idle-hide. A finished meeting also raises the usual "Meeting notes
+  are ready" notification.
+- **Several files, a second drop.** Files are made one after another
+  (`MeetingFileImportController`): one upload at a time, one mark for the
+  batch, a failure outranking a refusal outranking success.
+- **During a recording.** Accepted: no microphone or audio tap is involved,
+  and the file has its own recording id and staging directory.
+- **Detector off.** Accepted: dropping a file is an explicit request and
+  needs no detector. Only the `MeetingsConfig` kill switch refuses it.
+- **No Meetings provider, or a provider failure.** The recorded meeting's
+  behaviour: the meeting is listed as failed with its fixed reason and the
+  staged copy is retried at launch for 24 hours. The user's file is only ever
+  read.
+
+## Why
+
+Reusing the staged-chunk hand-off makes "the same as a recorded one" true by
+construction and keeps the invariants where they already hold: the audio goes
+only to the Meetings route's provider, the transcript only to the Meeting
+notes route, nothing picks a provider or model, keys stay in Keychain. A
+second path that uploaded the original file would have needed its own
+provider requests, limits, retry and failure handling for each of four
+providers, and its own answer to every invariant.
+
+A separate drop panel was chosen over registering the island window for drags
+because the island's mouse routing is the most fragile code in the app (it
+decides, per mouse event, whether the whole window is click-through); a panel
+that exists only during a drag cannot regress it.
+
+## What was tested
+
+- A stereo 44.1 kHz WAV, a 65 second WAV and an AAC `.m4a` decode into chunks
+  the real `MeetingAudioUpload` accepts; a garbage `.mp3`, an empty WAV, a
+  video, a document and a folder are refused with nothing staged.
+- End to end with the real `MeetingBYOKProcessor` (fake speech API and notes
+  model): drop a file, a ready meeting with notes, speaker-labelled
+  transcript, the file's date and the ready event exists; without a notes
+  model, the transcript-only meeting.
+- Provider failure keeps a failed row named after the file and its staged
+  audio, and the next launch recovers it; no Meetings provider; the kill
+  switch; two files in work at once; a file dropped during a live recording;
+  the retention sweep during decoding.
+- The queue, the batch mark, the drop hint and the island slot's priority.
+- Not tested by a machine: the drag itself on a real island (the global
+  monitor during a Finder drag, the panel above the island). It needs the
+  owner's acceptance in the installed app.
+
+## Rejected
+
+- Uploading the original file to the provider: a second pipeline per provider.
+- Registering `IslandPanel` or its hosting view for drags: touches the
+  island's mouse routing and hit-testing.
+- Video files, a file picker in Settings or in Meeting Notes: not asked for;
+  proposals for later.
+- The file's name as the meeting's final title: the list derives titles from
+  the note everywhere, and a recorded meeting is titled by its notes.
+- Refusing a drop when no Meetings provider is chosen: the failed row already
+  says what to choose and retries by itself; a 70 pt island slot cannot.
+
+2026-11-30. PR: see the pull request that adds this file.

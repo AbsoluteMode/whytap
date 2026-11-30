@@ -109,6 +109,10 @@ final class MeetingRecorder: MeetingRecording {
         /// prepend an "interrupted by sleep" marker to the LLM prompt
         /// context.
         var interruptedBySleep: Bool = false
+        /// The name of the audio file this recording was made from; `nil` for
+        /// a recorded call. Labels the meeting's row until its notes title it.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        var sourceTitle: String? = nil
     }
 
     // MARK: - Dependencies

@@ -92,6 +92,9 @@ struct IslandActions {
     /// `MeetingsCoordinator.toggleManualRecording()`. Defaults to a silent
     /// no-op for previews / tests.
     var toggleMeetingRecord: () -> Void = {}
+    /// The result mark of a dropped audio file was clicked: it goes, and with
+    /// a meeting id that meeting's note opens.
+    var openImportedMeeting: (UUID?) -> Void = { _ in }
     /// Retry a total-offline Drop delivery (Task 7). Fired by the
     /// `.deliveryFailed` wing's Retry pill; mirrors
     /// `AppDelegate.retryPendingDelivery()`, which re-runs batch recovery from

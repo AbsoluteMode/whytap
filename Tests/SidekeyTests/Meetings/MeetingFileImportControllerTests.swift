@@ -1,0 +1,240 @@
+import XCTest
+@testable import Sidekey
+
+/// What the island shows for audio files dropped on it, and the queue behind it.
+// WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+@MainActor
+final class MeetingFileImportControllerTests: XCTestCase {
+    private var statuses: [MeetingImportIslandStatus?] = []
+    private var imported: [URL] = []
+    private var gates: [CheckedContinuation<Void, Never>] = []
+    private var outcomes: [URL: MeetingsCoordinator.AudioImportOutcome] = [:]
+
+    private let first = URL(fileURLWithPath: "/tmp/first.m4a")
+    private let second = URL(fileURLWithPath: "/tmp/second.mp3")
+    private let third = URL(fileURLWithPath: "/tmp/third.wav")
+
+    private func makeController(
+        gated: Bool = false, resultDuration: Duration = .seconds(60)
+    ) -> MeetingFileImportController {
+        MeetingFileImportController(
+            importFile: { [unowned self] url in
+                self.imported.append(url)
+                if gated { await withCheckedContinuation { self.gates.append($0) } }
+                return self.outcomes[url] ?? .ready(UUID())
+            },
+            publish: { [unowned self] in self.statuses.append($0) },
+            resultDuration: resultDuration
+        )
+    }
+
+    private func waitFor(_ condition: @escaping () -> Bool) async {
+        let deadline = Date().addingTimeInterval(2)
+        while Date() < deadline, !condition() {
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+    }
+
+    /// The owner's picture: drop → animation → check mark, then it goes.
+    func testADropShowsWorkThenTheCheckMarkThenClears() async {
+        let id = UUID()
+        outcomes[first] = .ready(id)
+        let controller = makeController(resultDuration: .milliseconds(40))
+
+        XCTAssertTrue(controller.accept([first]))
+        await controller.waitUntilIdle()
+        await waitFor { self.statuses.last == .some(nil) }
+
+        XCTAssertEqual(statuses, [.working(remaining: 1), .ready(id), nil])
+        XCTAssertEqual(imported, [first])
+    }
+
+    func testSeveralFilesInOneDropAreMadeOneAfterAnother() async {
+        let controller = makeController(gated: true)
+
+        controller.accept([first, second, third])
+        await waitFor { self.gates.count == 1 }
+        XCTAssertEqual(imported, [first], "one file at the provider at a time")
+        XCTAssertEqual(controller.status, .working(remaining: 3))
+        gates.removeFirst().resume()
+        await waitFor { self.gates.count == 1 }
+        XCTAssertEqual(controller.status, .working(remaining: 2))
+        gates.removeFirst().resume()
+        await waitFor { self.gates.count == 1 }
+        gates.removeFirst().resume()
+        await controller.waitUntilIdle()
+
+        XCTAssertEqual(imported, [first, second, third])
+        guard case .ready = controller.status else { return XCTFail("\(String(describing: controller.status))") }
+    }
+
+    func testASecondDropWhileOneIsInWorkJoinsTheQueue() async {
+        let controller = makeController(gated: true)
+
+        controller.accept([first])
+        await waitFor { self.gates.count == 1 }
+        XCTAssertTrue(controller.accept([second]))
+        XCTAssertEqual(controller.status, .working(remaining: 2))
+        XCTAssertEqual(imported, [first], "the second file waits for the first")
+        gates.removeFirst().resume()
+        await waitFor { self.gates.count == 1 }
+        XCTAssertEqual(imported, [first, second])
+        gates.removeFirst().resume()
+        await controller.waitUntilIdle()
+
+        XCTAssertFalse(controller.isWorking)
+    }
+
+    func testADropAfterAResultStartsANewRun() async {
+        let controller = makeController()
+        controller.accept([first])
+        await controller.waitUntilIdle()
+        guard case .ready = controller.status else { return XCTFail("\(String(describing: controller.status))") }
+
+        controller.accept([second])
+        XCTAssertEqual(controller.status, .working(remaining: 1))
+        await controller.waitUntilIdle()
+
+        XCTAssertEqual(imported, [first, second])
+    }
+
+    func testOnlyTheAudioFilesOfADropAreTaken() async {
+        let controller = makeController()
+        let video = URL(fileURLWithPath: "/tmp/screen.mp4")
+        let text = URL(fileURLWithPath: "/tmp/notes.txt")
+
+        XCTAssertTrue(controller.accept([video, first, text]))
+        await controller.waitUntilIdle()
+
+        XCTAssertEqual(imported, [first])
+    }
+
+    func testADropWithoutAudioIsRefusedAndNothingIsImported() async {
+        let controller = makeController()
+
+        XCTAssertFalse(controller.accept([URL(fileURLWithPath: "/tmp/screen.mp4")]))
+
+        XCTAssertEqual(controller.status, .refused)
+        XCTAssertEqual(imported, [])
+    }
+
+    func testAFailedMeetingShowsTheFailureMarkWithItsMeeting() async {
+        let failed = UUID()
+        outcomes[first] = .ready(UUID())
+        outcomes[second] = .failed(failed)
+        outcomes[third] = .refused(.unreadable)
+        let controller = makeController()
+
+        controller.accept([first, second, third])
+        await controller.waitUntilIdle()
+
+        XCTAssertEqual(controller.status, .failed(failed))
+    }
+
+    func testSummaryPutsFailureBeforeRefusalBeforeSuccess() {
+        let ready = UUID(), failed = UUID()
+        XCTAssertEqual(MeetingFileImportController.summary(of: [.ready(ready)]), .ready(ready))
+        XCTAssertEqual(MeetingFileImportController.summary(of: [.ready(ready), .refused(.noAudio)]), .refused)
+        XCTAssertEqual(
+            MeetingFileImportController.summary(of: [.refused(.tooLong), .failed(failed), .ready(ready)]),
+            .failed(failed)
+        )
+        XCTAssertNil(MeetingFileImportController.summary(of: []))
+    }
+
+    func testDragHoverShowsTheDropHintAndGivesTheBandBack() async {
+        let controller = makeController(gated: true)
+
+        controller.setDragHovering(true)
+        XCTAssertEqual(controller.status, .dropTarget)
+        controller.setDragHovering(false)
+        XCTAssertNil(controller.status)
+
+        // Over a run in work the hint shows, then the work again.
+        controller.accept([first])
+        await waitFor { self.gates.count == 1 }
+        controller.setDragHovering(true)
+        XCTAssertEqual(controller.status, .dropTarget)
+        controller.setDragHovering(false)
+        XCTAssertEqual(controller.status, .working(remaining: 1))
+        gates.removeFirst().resume()
+        await controller.waitUntilIdle()
+    }
+
+    func testAClickDismissesTheResult() async {
+        let controller = makeController()
+        controller.accept([first])
+        await controller.waitUntilIdle()
+
+        controller.dismissResult()
+
+        XCTAssertNil(controller.status)
+        XCTAssertEqual(statuses.last, .some(nil))
+    }
+
+    // MARK: - The island slot
+
+    func testPillWordsAndMarks() {
+        let id = UUID()
+        func pill(_ status: MeetingImportIslandStatus) -> IslandMeetingImportPill {
+            IslandMeetingImportPill(status: status, onOpen: { _ in })
+        }
+        XCTAssertEqual(pill(.dropTarget).label, "Drop")
+        XCTAssertEqual(pill(.working(remaining: 1)).label, "Notes")
+        XCTAssertEqual(pill(.working(remaining: 3)).label, "Notes 3")
+        XCTAssertNil(pill(.working(remaining: 1)).systemImage, "the spinner stands in for the icon")
+        XCTAssertEqual(pill(.ready(id)).label, "Ready")
+        XCTAssertEqual(pill(.ready(id)).systemImage, "checkmark.circle.fill")
+        XCTAssertEqual(pill(.failed(id)).label, "Failed")
+        XCTAssertEqual(pill(.refused).label, "No audio")
+        // A click opens the meeting behind a result, and only a result.
+        XCTAssertEqual(pill(.ready(id)).meetingToOpen, id)
+        XCTAssertEqual(pill(.failed(id)).meetingToOpen, id)
+        XCTAssertNil(pill(.refused).meetingToOpen)
+        XCTAssertTrue(pill(.refused).isResult)
+        XCTAssertFalse(pill(.working(remaining: 1)).isResult)
+        XCTAssertFalse(pill(.dropTarget).isResult)
+    }
+
+    func testImportSlotYieldsToLiveMeetingLayersAndTheAgent() {
+        XCTAssertTrue(IslandRightBandPriority.showsMeetingImport(
+            meetingImportNonNil: true, showsMeetingCountdown: false, showsMeetingRecording: false
+        ))
+        XCTAssertFalse(IslandRightBandPriority.showsMeetingImport(
+            meetingImportNonNil: false, showsMeetingCountdown: false, showsMeetingRecording: false
+        ))
+        XCTAssertFalse(IslandRightBandPriority.showsMeetingImport(
+            meetingImportNonNil: true, showsMeetingCountdown: true, showsMeetingRecording: false
+        ))
+        XCTAssertFalse(IslandRightBandPriority.showsMeetingImport(
+            meetingImportNonNil: true, showsMeetingCountdown: false, showsMeetingRecording: true
+        ), "a recording keeps its timer and Stop while a dropped file is processed")
+        XCTAssertFalse(IslandRightBandPriority.showsMeetingImport(
+            meetingImportNonNil: true, showsMeetingCountdown: false, showsMeetingRecording: false,
+            agentFlowActive: true
+        ))
+    }
+
+    func testImportInTheBandKeepsTheIslandFromGoingIdle() {
+        var blockers = IslandIdleBlockers(
+            dropFlowActive: false, agentPhaseActive: false, agentPanelVisible: false,
+            meetingSuggestionActive: false, meetingRecordingActive: false, updateAvailable: false,
+            justUpdatedVisible: false, nowPlayingActive: false, rightModifierHeld: false,
+            programmaticHoverExpansion: false
+        )
+        XCTAssertFalse(blockers.isBusy)
+        blockers.meetingImportVisible = true
+        XCTAssertTrue(blockers.isBusy)
+    }
+
+    func testDropTargetCoversTheIslandAndAMarginBelowIt() {
+        let island = NSRect(x: 600, y: 868, width: 340, height: 32)
+
+        let target = MeetingFileDropZone.targetFrame(islandFrame: island)
+
+        XCTAssertEqual(target.maxY, island.maxY, "flush with the top of the screen")
+        XCTAssertTrue(target.contains(island))
+        XCTAssertEqual(target.minY, island.minY - MeetingFileDropZone.bottomOutset)
+        XCTAssertEqual(target.width, island.width + MeetingFileDropZone.sideOutset * 2)
+    }
+}

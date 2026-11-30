@@ -63,6 +63,9 @@ struct MeetingFinalizeManifest: Codable, Equatable, Sendable {
     /// The recording is a new part of this existing meeting, never a request
     /// to re-transcribe the old audio. Absent on all earlier manifests.
     var continuation: MeetingContinuation? = nil
+    /// The name of the audio file the recording was made from, so a recovered
+    /// run labels the meeting the same way. Absent for recorded calls.
+    var sourceTitle: String? = nil
 
     /// Canonical filename for the manifest inside the recorder's staging
     /// dir. Sits alongside the WAV chunks + sidecars.

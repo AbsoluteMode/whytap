@@ -101,7 +101,10 @@ struct FeatureScreens: View {
         switch feature {
         case .agent:
             SwitchFeatureScreen(feature: .agent, context: context) {
-                AgentFeatureSettings(settings: context.environment.agentSettings)
+                AgentFeatureSettings(settings: context.environment.agentSettings,
+                                     harness: context.models.harness,
+                                     integrations: context.environment.integrations,
+                                     copyText: context.environment.copyText)
             }
         case .meetings:
             SwitchFeatureScreen(feature: .meetings, context: context) {

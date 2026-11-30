@@ -45,6 +45,38 @@ enum CodingAgent: String, CaseIterable, Identifiable {
 /// prompt cannot point somewhere the app does not read.
 // WHY: .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
 enum CodingAgentPrompt {
+    /// Features → Agent → Write your own integration: what a person pastes
+    /// into their coding agent so it writes an MCP server for a service and
+    /// adds it to the harness the Agent runs on. Whytap only gives the text:
+    /// the coding agent writes and registers the server under its own
+    /// permission prompts.
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    static func integration(harness: CLIProviderID?) -> String {
+        let register: String
+        switch harness {
+        case .codex:
+            register = "Register it for Codex at user level with `codex mcp add <name> -- <command> [args]` (use `--env KEY=value` for settings that are not secret) and check it with `codex mcp list`."
+        case .claude, .opencode, .native, nil:
+            register = "Register it for Claude Code at user level with `claude mcp add --scope user <name> -- <command> [args]` and check it with `claude mcp list`."
+        }
+        return """
+        I want a new integration for the Whytap Agent. Whytap runs its Agent on my own \(harness == .codex ? "Codex" : "Claude Code"), so an integration is an MCP server that this coding tool has.
+
+        The service: <say which service and what the Agent should be able to do with it, for example "Telegram: read my chats, search messages, send a message I approved">
+
+        Do this:
+        1. Check first whether an official or well-maintained MCP server for this service already exists. If it does, propose installing it instead of writing one, and say who maintains it.
+        2. Otherwise write a small local MCP server (stdio). Keep it in its own folder under `~/whytap-integrations/<name>/`, with a README that lists its tools.
+        3. Give every tool a clear name and description. Separate tools that only read from tools that send, post, create, change or delete, and say in each such tool's description that it acts on my behalf.
+        4. Secrets (tokens, passwords, session files): never put them in the code, in command-line arguments, in the repository or in this chat. Read them from the macOS Keychain or from an environment variable I set myself, and tell me exactly which one to set and where to get it. If I use Whytap Case, prefer `whytap case run`.
+        5. \(register)
+        6. Run one harmless read-only call to prove it works, and show me the result.
+        7. Tell me the server's name. In Whytap, Settings → Features → Agent → Integrations → Refresh shows it; I can switch it off for the Agent there.
+
+        Ask me before installing packages, signing in anywhere or sending anything.
+        """
+    }
+
     static func notify(root: URL) -> String {
         let sources = root.appendingPathComponent("sources", isDirectory: true).path
         let logos = root.appendingPathComponent("logos", isDirectory: true).path

@@ -76,8 +76,8 @@ already one mixed mono channel there: speakers come from the provider.
 - **The drop target is its own panel, with a visible area.** The island
   window ignores the mouse except over its rendered surfaces and hit-tests
   them by hand (docs/decisions/2026-06-16-island-mouse-dead-zone.md).
-  `MeetingFileDropZone` leaves that alone: a panel one level above the island
-  shows a drop area under it ("Drop audio here") from the moment an audio
+  `MeetingFileDropZone` leaves that alone: a panel below the island's level
+  (see "The area's window level" below) shows a drop area under it ("Drop audio here") from the moment an audio
   file starts being dragged anywhere, lights up under the file and answers
   the drop with a check mark ("Added"). The owner asked for this on
   2026-11-30 after the first build, where the only reaction was the word
@@ -143,9 +143,45 @@ that exists only during a drag cannot regress it.
   switch; two files in work at once; a file dropped during a live recording;
   the retention sweep during decoding.
 - The queue, the batch mark, the drop hint and the island slot's priority.
-- Not tested by a machine: the drag itself on a real island (the global
-  monitor during a Finder drag, the panel above the island). It needs the
-  owner's acceptance in the installed app.
+- The drop path from the drag destination's own entry points
+  (`draggingEntered`, `prepareForDragOperation`, `performDragOperation`,
+  `draggingEnded` with a pasteboard that carries a real file) through the
+  zone, the controller and the coordinator to a ready meeting; a document
+  over the area gets no drop offer; the area's level is at or below the
+  system drag level; the drop motion and its Reduce Motion form.
+- The window level, outside the unit tests: a standalone AppKit harness (not
+  Whytap) on the owner's Mac on 2026-11-30 dragged a file with synthetic mouse
+  events onto a panel shown mid-drag. At level 1001 the panel got no
+  destination call at all; at 27, 101, 499 and 500 it got
+  `draggingEntered`, `prepareForDragOperation` and `performDragOperation`,
+  also at 101 under a mouse-taking window at level 1000.
+- Not tested by a machine: a Finder drag onto the real island in the
+  installed app, and how the drop motion looks. It needs the owner's
+  acceptance in the installed app.
+
+## The area's window level and the drop motion (2026-11-30, after build 1855)
+
+On build 1855 the owner saw the area and liked it, and a released file did
+nothing. The app log showed "drag noticed" and "drop area shown" four times
+and never a destination call. The cause: the panel sat one level above the
+island (`.screenSaver + 1`, 1001), and macOS does not offer a drag to a window
+above the level it drags at (`NSWindow.Level.dragging`, 500), so the area
+drew but was never a drag destination. The harness run in "What was tested"
+confirmed it. The panel is now at `MeetingFileDropZone.panelLevel`
+(`.popUpMenu`, 101): above app windows, the menu bar and the Dock, below the
+drag level. The island's window (1000) is above the drag level itself, so it
+does not take the drag away from the area's top strip that lies under it.
+
+Every destination call is logged with counts only (category `file-drop`), so
+a drop that does not arrive can be traced in the log. A drop that is not
+taken shows "Not added" in the area instead of nothing.
+
+The owner also asked that the drop "be accompanied by some good-looking
+animation". On a drop a small file chip travels from the pointer up into the
+island (the island's "land" spring, 0.34 / 0.9), the check mark then pops in
+("lift" spring), and after 1.3 s the area itself is drawn up into the island
+and fades. With Reduce Motion nothing travels: the check mark replaces the
+hint and the area fades.
 
 ## Rejected
 

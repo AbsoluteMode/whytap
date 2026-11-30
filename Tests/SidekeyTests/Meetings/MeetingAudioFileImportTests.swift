@@ -1,3 +1,4 @@
+import AppKit
 import AVFoundation
 import XCTest
 @testable import Sidekey
@@ -464,6 +465,67 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(MeetingAudioFileImporter.title(of: URL(fileURLWithPath: "/tmp/\(long).wav"))?.count, 120)
     }
 
+    /// The whole drop path from the drag destination's own entry points, as
+    /// AppKit calls them: the file enters the area, the drop is offered and
+    /// performed, and a meeting with notes exists. Build 1855 passed every
+    /// test below this layer while no drop ever reached it.
+    func testDropOnTheAreaGoesFromTheDragDestinationToAMeeting() async throws {
+        let file = root.appendingPathComponent("Board call.wav")
+        try AudioFixture.write(to: file, seconds: 2, sampleRate: 44_100, channels: 2)
+        let transcriber = UploadCheckingTranscriber(segments: [
+            TranscriptSegment(speaker: "Speaker 1", start: 0, end: 2, text: "Budget approved."),
+        ])
+        let llm = NoteLLMClient(note: "<!-- protocol:v1 -->\n# Board call\n\nBudget approved.\n\n## Tasks\n- None")
+        let coordinator = makeCoordinator(processor: makeRealProcessor(transcriber: transcriber, llm: llm))
+        var statuses: [MeetingImportIslandStatus?] = []
+        let controller = MeetingFileImportController(
+            importFile: { await coordinator.importAudioFile(at: $0) },
+            publish: { statuses.append($0) }
+        )
+        let zone = MeetingFileDropZone(
+            islandFrame: { NSRect(x: 600, y: 900, width: 340, height: 32) },
+            onHover: { controller.setDragHovering($0) },
+            onDrop: { controller.accept($0) }
+        )
+        let area = zone.areaView
+        area.reduceMotion = { true }
+        area.frame = NSRect(origin: .zero, size: MeetingFileDropZone.targetFrame(
+            islandFrame: NSRect(x: 600, y: 900, width: 340, height: 32)).size)
+        let drag = FakeDrag(files: [file])
+
+        XCTAssertEqual(area.draggingEntered(drag), .copy)
+        XCTAssertEqual(area.phase, .targeted)
+        XCTAssertEqual(statuses.last, .dropTarget)
+        XCTAssertEqual(area.draggingUpdated(drag), .copy)
+        XCTAssertTrue(area.prepareForDragOperation(drag))
+        XCTAssertTrue(area.performDragOperation(drag))
+        XCTAssertEqual(area.phase, .accepted, "the check mark answers the drop")
+        area.draggingEnded(drag)
+        XCTAssertEqual(area.phase, .accepted, "the end of the drag does not take the answer away")
+
+        await controller.waitUntilIdle()
+        let rows = try await store.list()
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.progressStatus, .ready)
+        XCTAssertEqual(rows.first?.title, "Board call")
+        XCTAssertEqual(statuses.compactMap { $0 }.last, rows.first.map { .ready($0.id) })
+    }
+
+    /// A drag that carries no recording gets no drop offer, and nothing is made.
+    func testADocumentOverTheAreaIsNotOfferedADrop() async throws {
+        let file = root.appendingPathComponent("notes.txt")
+        try Data("text".utf8).write(to: file)
+        var dropped = false
+        let area = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in dropped = true; return true }, onEnd: {})
+        let drag = FakeDrag(files: [file])
+
+        XCTAssertEqual(area.draggingEntered(drag), [])
+        XCTAssertEqual(area.draggingUpdated(drag), [])
+        XCTAssertFalse(area.prepareForDragOperation(drag))
+        XCTAssertEqual(area.phase, .waiting)
+        XCTAssertFalse(dropped)
+    }
+
     // MARK: - Helpers
 
     private func makeCoordinator(
@@ -705,4 +767,39 @@ private final class NoteLLMClient: OpenRouterLLMClienting, @unchecked Sendable {
         prompts.append(messages.map(\.content).joined(separator: "\n"))
         return note
     }
+}
+
+/// A drag as AppKit hands it to a destination: only the pasteboard and the
+/// pointer matter here.
+final class FakeDrag: NSObject, NSDraggingInfo {
+    let draggingPasteboard: NSPasteboard
+
+    init(files: [URL]) {
+        draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("whytap-test-drag-\(UUID().uuidString)"))
+        draggingPasteboard.clearContents()
+        draggingPasteboard.writeObjects(files.map { $0 as NSURL })
+    }
+
+    deinit { draggingPasteboard.releaseGlobally() }
+
+    var draggingDestinationWindow: NSWindow? { nil }
+    var draggingSourceOperationMask: NSDragOperation { .copy }
+    var draggingLocation: NSPoint { NSPoint(x: 150, y: 40) }
+    var draggedImageLocation: NSPoint { .zero }
+    var draggedImage: NSImage? { nil }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    var draggingFormation: NSDraggingFormation = .default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    func enumerateDraggingItems(
+        options enumOpts: NSDraggingItemEnumerationOptions = [],
+        for view: NSView?,
+        classes classArray: [AnyClass],
+        searchOptions: [NSPasteboard.ReadingOptionKey: Any] = [:],
+        using block: @escaping (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void
+    ) {}
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+    func resetSpringLoading() {}
 }

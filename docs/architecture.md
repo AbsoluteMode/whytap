@@ -920,8 +920,12 @@ Meeting Notes:
   island makes a meeting of it. MeetingFileDropZone shows a drop area under
   the island ("Drop the recording here") as soon as an audio or video file starts being
   dragged anywhere, lights it up while the file is over it ("Release to
-  add") and answers a drop with a check mark ("Added") for 1.3 s. The area
-  is a separate panel one level above the island, on screen only during
+  add") and answers a drop: a file chip travels from the pointer up into the
+  island, a check mark ("Added") shows for 1.3 s, and the area is drawn up
+  into the island (with Reduce Motion: the check mark and a fade, nothing
+  travels). The area is a separate panel at the pop-up-menu level, below the
+  level macOS drags at (a window above that level is never offered a drag,
+  so a drop on it is lost) and below the island, on screen only during
   such a drag; it also covers the compact island, so a drop on the island
   itself is taken. A drag is noticed from a global mouse-down: while the
   button stays down a 0.08 s timer watches the drag pasteboard's change

@@ -742,7 +742,8 @@ See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-co
 **A meeting from an audio or video file (2026-11-30):** drag an audio or video file from Finder
 onto the island. As soon as such a file starts being dragged, a drop area
 appears under the island ("Drop the recording here"); it lights up when the file is
-over it, and the drop is answered with a check mark ("Added"). Then the
+over it; on the drop the file is drawn up into the island and a check mark
+("Added") answers (with Reduce Motion: the check mark only). Then the
 island's right side shows a spinner and "Notes" while the file is transcribed and
 its notes are written, then a check mark and "Ready" for five seconds (click
 it to open the meeting). The result is an ordinary meeting in Meeting Notes:

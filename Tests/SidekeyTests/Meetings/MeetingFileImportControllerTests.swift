@@ -266,13 +266,13 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(MeetingFileDropZone.audioFiles(on: pasteboard), [])
     }
 
-    /// The area is something to see in each of its three states.
-    func testDropAreaDrawsItsThreeStates() throws {
+    /// The area is something to see in each of its states.
+    func testDropAreaDrawsItsStates() throws {
         let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in false }, onEnd: {})
         view.frame = NSRect(origin: .zero, size: MeetingFileDropZone.targetFrame(
             islandFrame: NSRect(x: 0, y: 0, width: 340, height: 32)).size)
         var renders: [Data] = []
-        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted, .accepted] {
+        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted, .accepted, .refused] {
             view.phase = phase
             let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: rep)
@@ -285,7 +285,57 @@ final class MeetingFileImportControllerTests: XCTestCase {
             XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: 4)).alphaComponent, 0, accuracy: 0.01)
             renders.append(png)
         }
-        XCTAssertEqual(Set(renders).count, 3, "waiting, targeted and accepted look different")
+        XCTAssertEqual(Set(renders).count, 4, "waiting, targeted, accepted and refused look different")
         XCTAssertTrue(view.registeredDraggedTypes.contains(.fileURL))
+    }
+
+    /// macOS never offers a drag to a window above its own drag level, so the
+    /// area must stay at or below it (build 1855 sat above and lost every drop).
+    func testDropAreaStaysAtOrBelowTheSystemDragLevel() {
+        XCTAssertLessThanOrEqual(MeetingFileDropZone.panelLevel.rawValue,
+                                 Int(CGWindowLevelForKey(.draggingWindow)))
+        XCTAssertGreaterThan(MeetingFileDropZone.panelLevel.rawValue, NSWindow.Level.mainMenu.rawValue)
+    }
+
+    /// A taken drop: the file chip travels to the island first, then the check mark.
+    func testATakenDropPlaysTheFileIntoTheIslandThenTheCheckMark() async throws {
+        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
+        view.reduceMotion = { false }
+        view.frame = NSRect(x: 0, y: 0, width: 364, height: 124)
+
+        view.playAccepted()
+
+        XCTAssertNotNil(view.intakeLayer, "the file is on its way into the island")
+        XCTAssertTrue(view.isSettled, "the end of the drag must not hide the area mid-flight")
+        XCTAssertNotEqual(view.phase, .accepted)
+        try await Task.sleep(for: .milliseconds(Int(MeetingFileDropAreaView.intakeDuration * 1000) + 250))
+        XCTAssertEqual(view.phase, .accepted)
+        XCTAssertNil(view.intakeLayer)
+    }
+
+    /// Reduce Motion: nothing travels, the check mark is there at once.
+    func testReduceMotionShowsTheCheckMarkWithoutMovement() {
+        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
+        view.reduceMotion = { true }
+        view.frame = NSRect(x: 0, y: 0, width: 364, height: 124)
+
+        view.playAccepted()
+
+        XCTAssertNil(view.intakeLayer)
+        XCTAssertEqual(view.phase, .accepted)
+    }
+
+    /// A new drag while an answer is leaving starts from a clean area.
+    func testResetStopsMotionAndReturnsTheWaitingArea() {
+        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
+        view.reduceMotion = { false }
+        view.frame = NSRect(x: 0, y: 0, width: 364, height: 124)
+        view.playAccepted()
+
+        view.reset()
+
+        XCTAssertNil(view.intakeLayer)
+        XCTAssertFalse(view.isSettled)
+        XCTAssertEqual(view.phase, .waiting)
     }
 }

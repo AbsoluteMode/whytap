@@ -4503,14 +4503,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentPanelVisible: IslandPanel.shared.agentFlow.isActive,
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
+            meetingImportVisible: appState.meetingImportStatus != nil,
             updateAvailable: appState.updateAvailable != nil,
             justUpdatedVisible: appState.justUpdatedVersion != nil,
             nowPlayingActive: appState.nowPlaying != nil,
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseApprovalActive: appState.caseApprovalActive,
-            meetingImportVisible: appState.meetingImportStatus != nil
+            caseApprovalActive: appState.caseApprovalActive
         )
     }
 

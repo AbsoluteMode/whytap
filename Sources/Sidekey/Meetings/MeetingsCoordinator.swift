@@ -1363,7 +1363,7 @@ final class MeetingsCoordinator {
             try await MeetingAudioFileImporter().convert($0, into: $1)
         }
     ) async -> AudioImportOutcome {
-        guard MeetingAudioFileImporter.isAudioFile(url) else { return .refused(.notAudio) }
+        guard MeetingAudioFileImporter.isRecordingFile(url) else { return .refused(.notAudio) }
         guard config.isEnabled, meetingsStore != nil, let stagingRoot = recorderStagingRoot else {
             return .refused(.unavailable)
         }

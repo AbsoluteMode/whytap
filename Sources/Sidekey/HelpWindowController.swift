@@ -75,10 +75,10 @@ enum HelpWindowContent {
             // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
             HelpHotkeyRowSpec(
                 title: "Meeting from a file",
-                detail: "Drag an audio file onto the island: Whytap transcribes it and writes the notes.",
+                detail: "Drag an audio or video file onto the island: Whytap transcribes it and writes the notes.",
                 iconName: "waveform.badge.plus",
                 prefix: nil,
-                contents: [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio file on the island")]
+                contents: [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the island")]
             ),
             HelpHotkeyRowSpec(
                 title: "Agent close",

@@ -38,13 +38,13 @@ struct IslandMeetingImportPill: View {
 
     var accessibilityLabelText: String {
         switch status {
-        case .dropTarget: return "Drop the audio file to make meeting notes"
+        case .dropTarget: return "Drop the recording to make meeting notes"
         case .working(let remaining):
-            return remaining > 1 ? "Making meeting notes from \(remaining) audio files"
-                : "Making meeting notes from the audio file"
-        case .ready: return "Meeting notes from the audio file are ready"
-        case .failed: return "The meeting from the audio file failed. Open it to see why"
-        case .refused: return "The file has no audio Whytap can read"
+            return remaining > 1 ? "Making meeting notes from \(remaining) recordings"
+                : "Making meeting notes from the recording"
+        case .ready: return "Meeting notes from the recording are ready"
+        case .failed: return "The meeting from the recording failed. Open it to see why"
+        case .refused: return "The file has no sound Whytap can read"
         }
     }
 

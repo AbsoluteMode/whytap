@@ -3,8 +3,8 @@ import os.log
 
 /// The island as a drop target for audio files.
 ///
-/// When an audio file starts being dragged anywhere, a drop area appears
-/// under the island ("Drop audio here"); it lights up while the file is over
+/// When an audio or video file starts being dragged anywhere, a drop area
+/// appears under the island ("Drop the recording here"); it lights up while the file is over
 /// it, and a drop answers with a check mark ("Added") before the area goes.
 /// The work itself then shows in the island's right band.
 ///
@@ -271,7 +271,7 @@ final class MeetingFileDropAreaView: NSView {
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Drop an audio file here to make meeting notes")
+        setAccessibilityLabel("Drop an audio or video file here to make meeting notes")
     }
 
     @available(*, unavailable)
@@ -304,9 +304,9 @@ final class MeetingFileDropAreaView: NSView {
         let symbol: String, title: String, detail: String
         switch phase {
         case .waiting:
-            (symbol, title, detail) = ("waveform.badge.plus", "Drop audio here", "Whytap makes meeting notes from it")
+            (symbol, title, detail) = ("waveform.badge.plus", "Drop the recording here", "Audio or video: Whytap makes meeting notes")
         case .targeted:
-            (symbol, title, detail) = ("arrow.down.circle.fill", "Release to add", "Whytap makes meeting notes from it")
+            (symbol, title, detail) = ("arrow.down.circle.fill", "Release to add", "Audio or video: Whytap makes meeting notes")
         case .accepted:
             (symbol, title, detail) = ("checkmark.circle.fill", "Added", "The notes will be in Meeting Notes")
         }

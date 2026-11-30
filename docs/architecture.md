@@ -918,7 +918,7 @@ Meeting Notes:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
   A meeting from an audio file: dragging an audio file from Finder onto the
   island makes a meeting of it. MeetingFileDropZone shows a drop area under
-  the island ("Drop audio here") as soon as an audio file starts being
+  the island ("Drop the recording here") as soon as an audio or video file starts being
   dragged anywhere, lights it up while the file is over it ("Release to
   add") and answers a drop with a check mark ("Added") for 1.3 s. The area
   is a separate panel one level above the island, on screen only during
@@ -926,7 +926,7 @@ Meeting Notes:
   itself is taken. A drag is noticed from a global mouse-down: while the
   button stays down a 0.08 s timer watches the drag pasteboard's change
   count (mouse-dragged events are not relied on during another app's drag
-  session), then reads the dragged file URLs once to tell an audio file
+  session), then reads the dragged file URLs once to tell a recording
   from anything else; nothing shows for other drags. IslandPanel's own
   mouse routing is untouched and the panel can never take
   a click. MeetingFileImportController queues the dropped audio files one at
@@ -942,10 +942,15 @@ Meeting Notes:
   recording the user stopped (enqueueFinalizedRecording): manifest, the
   Meetings provider, kept transcript, Meeting notes model, events, the
   ready notification, launch recovery and 24 h retention all apply
-  unchanged. Only files whose type conforms to public.audio are taken (WAV,
-  AIFF, CAF, M4A/AAC, MP3, FLAC as far as AVFoundation decodes them); a
-  video, a document or a folder is refused, and so are an undecodable or
-  empty file and one longer than one upload can carry (about 37 hours);
+  unchanged. Files whose type conforms to public.audio or public.movie
+  are taken: audio (WAV, AIFF, CAF, M4A/AAC, MP3, FLAC) and video (MP4,
+  MOV, M4V, what Zoom, Teams, Meet and screen recorders save), as far as
+  AVFoundation reads them. Of a video only the sound tracks are read (all of
+  them, mixed); its picture is never decoded, copied or sent. A document or
+  a folder is refused, and so are a file that does not decode (damaged, or
+  a container or codec AVFoundation does not read, such as WebM or MKV), a
+  video without sound, an empty file and one longer than one upload can
+  carry (about 37 hours);
   nothing is staged or sent for a refused file. The meeting is dated by the
   moment of the drop, not by the file, so it is on top of the list (the
   list sorts and groups by that date); the

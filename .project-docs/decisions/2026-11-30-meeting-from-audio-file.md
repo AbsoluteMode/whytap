@@ -52,11 +52,18 @@ already one mixed mono channel there: speakers come from the provider.
   `.user` and no continuation. Nothing downstream knows the audio came from a
   file, so the provider, the model, the failure copy, Retry notes, Make
   notes, Delete, recovery and retention are the recorded meeting's.
-- **Audio files only.** A file is taken when its type conforms to
-  `public.audio`. A video with a sound track is refused, not decoded: video
-  was not asked for. A file that does not decode, has no samples or is longer
-  than one upload can carry (`MeetingAudioUpload`'s 4 GB WAV limit, about 37
-  hours) is refused before anything is staged or sent.
+- **Audio and video files.** A file is taken when its type conforms to
+  `public.audio` or `public.movie`. The first build refused video; the owner
+  asked for it the same day: "it must work from video too, because corporate
+  users often record meetings as video and cannot extract the sound tracks
+  or convert them themselves". Nothing else changed for it: the decoder
+  reads only the audio tracks (all of them, mixed down), so the picture is
+  never decoded, staged or sent. A file that does not decode (damaged, or a
+  container or codec AVFoundation does not read, such as WebM or MKV), a
+  video without a sound track, a file without samples and one longer than
+  one upload can carry (`MeetingAudioUpload`'s 4 GB WAV limit, about 37
+  hours) are refused before anything is staged or sent. Decoding streams:
+  at most one 30 second chunk is in memory, whatever the file's size.
 - **Date and title.** The meeting is dated by the moment of the drop, not
   by the file (the owner's choice on 2026-11-30): the list sorts and groups
   by that one date, so a week-old file dated by its creation would land a
@@ -123,7 +130,10 @@ that exists only during a drag cannot regress it.
 
 - A stereo 44.1 kHz WAV, a 65 second WAV and an AAC `.m4a` decode into chunks
   the real `MeetingAudioUpload` accepts; a garbage `.mp3`, an empty WAV, a
-  video, a document and a folder are refused with nothing staged.
+  document and a folder are refused with nothing staged.
+- Video: an H.264 `.mp4` and `.mov` with one and with two sound tracks
+  become a meeting from their sound only; a video without sound and an
+  undecodable `.mp4` are refused with nothing staged.
 - End to end with the real `MeetingBYOKProcessor` (fake speech API and notes
   model): drop a file, a ready meeting with notes, speaker-labelled
   transcript, the drop's date (for a week-old file) and the ready event exists; without a notes
@@ -142,8 +152,10 @@ that exists only during a drag cannot regress it.
 - Uploading the original file to the provider: a second pipeline per provider.
 - Registering `IslandPanel` or its hosting view for drags: touches the
   island's mouse routing and hit-testing.
-- Video files, a file picker in Settings or in Meeting Notes: not asked for;
-  proposals for later.
+- A file picker in Settings or in Meeting Notes: not asked for; a proposal
+  for later.
+- Converting formats AVFoundation does not read (WebM, MKV) with a bundled
+  decoder: a new dependency for a rare case.
 - The file's creation date as the meeting's date: see Date and title. A
   separate "added" sort order for the list was the alternative; it changes
   sorting and grouping for every meeting.

@@ -31,10 +31,10 @@ final class HelpWindowControllerTests: XCTestCase {
         let row = HelpWindowContent.hotkeyRows.first { $0.title == "Meeting from a file" }
 
         XCTAssertEqual(
-            row?.detail, "Drag an audio file onto the island: Whytap transcribes it and writes the notes."
+            row?.detail, "Drag an audio or video file onto the island: Whytap transcribes it and writes the notes."
         )
         XCTAssertEqual(
-            row?.contents, [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio file on the island")]
+            row?.contents, [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the island")]
         )
     }
 

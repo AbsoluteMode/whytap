@@ -100,7 +100,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
 
     func testOnlyTheAudioFilesOfADropAreTaken() async {
         let controller = makeController()
-        let video = URL(fileURLWithPath: "/tmp/screen.mp4")
+        let video = URL(fileURLWithPath: "/tmp/slides.pdf")
         let text = URL(fileURLWithPath: "/tmp/notes.txt")
 
         XCTAssertTrue(controller.accept([video, first, text]))
@@ -112,7 +112,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
     func testADropWithoutAudioIsRefusedAndNothingIsImported() async {
         let controller = makeController()
 
-        XCTAssertFalse(controller.accept([URL(fileURLWithPath: "/tmp/screen.mp4")]))
+        XCTAssertFalse(controller.accept([URL(fileURLWithPath: "/tmp/slides.pdf")]))
 
         XCTAssertEqual(controller.status, .refused)
         XCTAssertEqual(imported, [])
@@ -257,7 +257,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         pasteboard.clearContents()
         pasteboard.writeObjects([
             URL(fileURLWithPath: "/tmp/call.m4a") as NSURL,
-            URL(fileURLWithPath: "/tmp/screen.mp4") as NSURL,
+            URL(fileURLWithPath: "/tmp/slides.pdf") as NSURL,
         ])
         XCTAssertEqual(MeetingFileDropZone.audioFiles(on: pasteboard).map(\.lastPathComponent), ["call.m4a"])
 

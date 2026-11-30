@@ -50,7 +50,7 @@ final class MeetingFileImportController {
 
     /// The audio files among `urls`, in their order.
     nonisolated static func audioFiles(in urls: [URL]) -> [URL] {
-        urls.filter(MeetingAudioFileImporter.isAudioFile)
+        urls.filter(MeetingAudioFileImporter.isRecordingFile)
     }
 
     var isWorking: Bool { worker != nil }

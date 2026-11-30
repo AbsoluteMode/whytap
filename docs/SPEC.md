@@ -739,9 +739,9 @@ drafts defer that refresh until Cancel or successful persistence after Done;
 merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
 
-**A meeting from an audio file (2026-11-30):** drag an audio file from Finder
-onto the island. As soon as an audio file starts being dragged, a drop area
-appears under the island ("Drop audio here"); it lights up when the file is
+**A meeting from an audio or video file (2026-11-30):** drag an audio or video file from Finder
+onto the island. As soon as such a file starts being dragged, a drop area
+appears under the island ("Drop the recording here"); it lights up when the file is
 over it, and the drop is answered with a check mark ("Added"). Then the
 island's right side shows a spinner and "Notes" while the file is transcribed and
 its notes are written, then a check mark and "Ready" for five seconds (click
@@ -752,9 +752,12 @@ Keys & models, with the same outcomes as a recording: transcript only without
 a notes model, "No speech detected" for silence, a failed meeting with its
 reason (and a retry from the staged copy for 24 hours) when the provider fails
 or none is chosen. The meeting is dated by the moment of the drop, so it is on top of the list; its row
-shows the file's name until the notes give it a title. Audio files only (WAV,
-AIFF, CAF, M4A, MP3, FLAC); a video or another file is not accepted, and a
-file Whytap cannot decode shows "No audio" and makes nothing. Several files
+shows the file's name until the notes give it a title. Audio (WAV, AIFF, CAF,
+M4A, MP3, FLAC) and video (MP4, MOV, M4V: what Zoom, Teams, Meet and screen
+recorders save) are accepted; from a video Whytap takes the sound itself, and
+only the sound is processed. For another kind of file no drop area appears. A
+file Whytap cannot decode, or a video without sound, shows "No audio" and
+makes nothing. Several files
 in one drop, or a drop while another file is in work, are made one after
 another. It works while a call is being recorded. The file is only read.
 See [the decision](../.project-docs/decisions/2026-11-30-meeting-from-audio-file.md).

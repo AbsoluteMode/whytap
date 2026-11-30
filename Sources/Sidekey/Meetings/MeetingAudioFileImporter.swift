@@ -4,11 +4,12 @@ import UniformTypeIdentifiers
 
 /// Why a dropped file did not become a meeting. Nothing was staged or sent.
 enum MeetingAudioImportError: Error, Equatable {
-    /// Not an audio file (a video, a document, a folder).
+    /// Neither an audio nor a video file (a document, a folder).
     case notAudio
-    /// An audio file that could not be opened or decoded.
+    /// A file that could not be opened or decoded (damaged, or a format or
+    /// codec AVFoundation does not read).
     case unreadable
-    /// Decoded, but holds no audio samples.
+    /// A video without a sound track, or a file that decodes to no samples.
     case noAudio
     /// Longer than one meeting upload can carry.
     case tooLong
@@ -16,7 +17,7 @@ enum MeetingAudioImportError: Error, Equatable {
     case unavailable
 }
 
-/// Turns an audio file into what `MeetingRecorder` leaves behind: 16 kHz mono
+/// Turns an audio file, or the sound of a video file, into what `MeetingRecorder` leaves behind: 16 kHz mono
 /// PCM16 WAV chunks in a staging directory. From there a dropped file is an
 /// ordinary finished recording for the meeting pipeline (manifest, speech
 /// provider, kept transcript, notes, retries, retention).
@@ -35,13 +36,15 @@ struct MeetingAudioFileImporter: Sendable {
     /// What `MeetingAudioUpload` can put behind one WAV header (about 37 hours).
     static let maxPCMBytes = Int(UInt32.max) - 36
 
-    /// Audio by its type, never by trying to decode it: a video with a sound
-    /// track is refused here.
-    static func isAudioFile(_ url: URL) -> Bool {
+    /// A recording by its type: an audio file, or a video (meetings are often
+    /// saved as .mp4 or .mov by Zoom, Teams, Meet or a screen recorder). Only a
+    /// video's sound is ever read; its picture is never decoded or copied.
+    static func isRecordingFile(_ url: URL) -> Bool {
         guard url.isFileURL else { return false }
         let type = (try? url.resourceValues(forKeys: [.contentTypeKey]))?.contentType
             ?? UTType(filenameExtension: url.pathExtension)
-        return type?.conforms(to: .audio) == true
+        guard let type else { return false }
+        return type.conforms(to: .audio) || type.conforms(to: .movie)
     }
 
     /// The file's name without its extension: the meeting's label until its
@@ -64,7 +67,8 @@ struct MeetingAudioFileImporter: Sendable {
         } catch {
             throw MeetingAudioImportError.unreadable
         }
-        guard !tracks.isEmpty else { throw MeetingAudioImportError.unreadable }
+        // A video without a sound track (a silent screen recording).
+        guard !tracks.isEmpty else { throw MeetingAudioImportError.noAudio }
         if duration.isNumeric,
            duration.seconds * Double(MeetingAudioUpload.bytesPerSecond) > Double(Self.maxPCMBytes) {
             throw MeetingAudioImportError.tooLong

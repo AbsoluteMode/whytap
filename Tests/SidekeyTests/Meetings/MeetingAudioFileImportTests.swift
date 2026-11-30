@@ -102,6 +102,96 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(transcript?.map(\.text), ["Hello team"])
     }
 
+    // MARK: - Video
+
+    /// A meeting saved as video (Zoom, Teams, Meet, a screen recording): the
+    /// sound becomes the meeting; the picture is never staged.
+    func testDroppedVideoBecomesAMeetingFromItsSound() async throws {
+        let video = root.appendingPathComponent("Zoom meeting.mp4")
+        try await VideoFixture.write(to: video, seconds: 2, audioTracks: 1)
+        let transcriber = UploadCheckingTranscriber(segments: [
+            TranscriptSegment(speaker: "Speaker 1", start: 0, end: 2, text: "Budget approved."),
+        ])
+        let llm = NoteLLMClient(note: "<!-- protocol:v1 -->\n# Budget review\n\nApproved.")
+        let coordinator = makeCoordinator(processor: makeRealProcessor(transcriber: transcriber, llm: llm))
+        let videoBytes = try XCTUnwrap(
+            FileManager.default.attributesOfItem(atPath: video.path)[.size] as? Int
+        )
+
+        let outcome = await coordinator.importAudioFile(at: video)
+
+        guard case .ready(let id) = outcome else { return XCTFail("expected a ready meeting, got \(outcome)") }
+        let row = try await store.list().first { $0.id == id }
+        XCTAssertEqual(row?.title, "Budget review")
+        let transcript = try await store.transcript(id: id)
+        XCTAssertEqual(transcript?.map(\.text), ["Budget approved."])
+        // What went to the provider is 16 kHz mono audio of the video's length.
+        XCTAssertEqual(Double(transcriber.uploads.first ?? 0) / 32_000, 2, accuracy: 0.25)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path), [])
+        XCTAssertEqual(
+            try FileManager.default.attributesOfItem(atPath: video.path)[.size] as? Int, videoBytes,
+            "the video itself is only read"
+        )
+    }
+
+    func testOnlyTheSoundOfAVideoIsStaged() async throws {
+        let video = root.appendingPathComponent("screen recording.mov")
+        try await VideoFixture.write(to: video, seconds: 2, audioTracks: 1)
+        let dir = root.appendingPathComponent("decoded")
+
+        let converted = try await MeetingAudioFileImporter().convert(video, into: dir)
+
+        XCTAssertEqual(converted.durationSeconds, 2, accuracy: 0.25)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["chunk-000.wav"])
+        let pcm = try MeetingPCM16WAVReader.readPCM16Data(from: converted.chunkURLs[0])
+        let peak = pcm.withUnsafeBytes { $0.bindMemory(to: Int16.self).map { abs(Int($0)) }.max() ?? 0 }
+        XCTAssertGreaterThan(peak, 3_000, "the tone of the sound track is there")
+    }
+
+    /// Recorders that keep each side on its own track (microphone and system
+    /// sound): every track is mixed into the one meeting.
+    func testVideoWithSeveralSoundTracksIsMixedIntoOneMeeting() async throws {
+        let video = root.appendingPathComponent("two tracks.mov")
+        try await VideoFixture.write(to: video, seconds: 2, audioTracks: 2)
+        let dir = root.appendingPathComponent("decoded")
+
+        let converted = try await MeetingAudioFileImporter().convert(video, into: dir)
+
+        XCTAssertEqual(converted.durationSeconds, 2, accuracy: 0.25, "mixed, not played one after another")
+        XCTAssertEqual(converted.chunkURLs.count, 1)
+    }
+
+    func testVideoWithoutSoundIsRefusedAndNothingIsStaged() async throws {
+        let video = root.appendingPathComponent("silent screen.mov")
+        try await VideoFixture.write(to: video, seconds: 1, audioTracks: 0)
+        let processor = ImportSpyProcessor()
+        let coordinator = makeCoordinator(processor: processor)
+
+        let outcome = await coordinator.importAudioFile(at: video)
+
+        XCTAssertEqual(outcome, .refused(.noAudio))
+        XCTAssertEqual(processor.calls.count, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path), [])
+    }
+
+    /// A container or codec AVFoundation does not read (a .webm, a damaged
+    /// .mp4) is refused like corrupt audio.
+    func testVideoThatCannotBeDecodedIsRefused() async throws {
+        let processor = ImportSpyProcessor()
+        let coordinator = makeCoordinator(processor: processor)
+        for name in ["meeting.mp4", "meeting.webm"] {
+            let file = root.appendingPathComponent(name)
+            try Data(repeating: 0x5A, count: 4_096).write(to: file)
+            guard MeetingAudioFileImporter.isRecordingFile(file) else { continue }
+
+            let outcome = await coordinator.importAudioFile(at: file)
+
+            XCTAssertEqual(outcome, .refused(.unreadable), name)
+        }
+        XCTAssertEqual(processor.calls.count, 0)
+        XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path), [])
+    }
+
     // MARK: - How the file reaches the pipeline
 
     func testFileIsStagedLikeAStoppedRecordingBeforeProcessingStarts() async throws {
@@ -148,7 +238,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
     func testAFileThatIsNotAudioIsRefusedAndNothingIsStaged() async throws {
         let processor = ImportSpyProcessor()
         let coordinator = makeCoordinator(processor: processor)
-        for name in ["notes.txt", "screen recording.mp4", "clip.mov", "report.pdf"] {
+        for name in ["notes.txt", "archive.zip", "report.pdf"] {
             let file = root.appendingPathComponent(name)
             try Data("not audio".utf8).write(to: file)
 
@@ -357,14 +447,14 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(converted.durationSeconds, 3, accuracy: 0.2)
     }
 
-    func testOnlyAudioTypesAreAudioFiles() throws {
-        for name in ["a.wav", "a.m4a", "a.mp3", "a.aiff", "a.caf", "a.flac"] {
-            XCTAssertTrue(MeetingAudioFileImporter.isAudioFile(root.appendingPathComponent(name)), name)
+    func testOnlyAudioAndVideoTypesAreRecordings() throws {
+        for name in ["a.wav", "a.m4a", "a.mp3", "a.aiff", "a.caf", "a.flac", "a.mp4", "a.mov", "a.m4v"] {
+            XCTAssertTrue(MeetingAudioFileImporter.isRecordingFile(root.appendingPathComponent(name)), name)
         }
-        for name in ["a.mp4", "a.mov", "a.txt", "a.pdf", "a.zip", "a"] {
-            XCTAssertFalse(MeetingAudioFileImporter.isAudioFile(root.appendingPathComponent(name)), name)
+        for name in ["a.txt", "a.pdf", "a.zip", "a.png", "a"] {
+            XCTAssertFalse(MeetingAudioFileImporter.isRecordingFile(root.appendingPathComponent(name)), name)
         }
-        XCTAssertFalse(MeetingAudioFileImporter.isAudioFile(URL(string: "https://example.com/a.mp3")!))
+        XCTAssertFalse(MeetingAudioFileImporter.isRecordingFile(URL(string: "https://example.com/a.mp3")!))
     }
 
     func testTitleIsTheFileNameWithoutItsExtension() {
@@ -472,6 +562,67 @@ enum AudioFixture {
             }
         }
         try file.write(from: buffer)
+    }
+}
+
+/// Writes a small H.264 movie (black frames) with 0, 1 or 2 sound tracks of
+/// a 440 Hz tone. Nothing is shown or played.
+enum VideoFixture {
+    static func write(to url: URL, seconds: Double, audioTracks: Int) async throws {
+        let writer = try AVAssetWriter(outputURL: url, fileType: url.pathExtension == "mp4" ? .mp4 : .mov)
+        let picture = AVAssetWriterInput(mediaType: .video, outputSettings: [
+            AVVideoCodecKey: AVVideoCodecType.h264, AVVideoWidthKey: 64, AVVideoHeightKey: 64,
+        ])
+        let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: picture, sourcePixelBufferAttributes: [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+            kCVPixelBufferWidthKey as String: 64, kCVPixelBufferHeightKey as String: 64,
+        ])
+        writer.add(picture)
+
+        // Each sound track: the compressed samples of a tone file, copied as they are.
+        var sounds: [(reader: AVAssetReader, output: AVAssetReaderTrackOutput, input: AVAssetWriterInput)] = []
+        var tones: [URL] = []
+        defer { tones.forEach { try? FileManager.default.removeItem(at: $0) } }
+        for _ in 0..<audioTracks {
+            let tone = url.deletingLastPathComponent().appendingPathComponent("tone-\(UUID().uuidString).m4a")
+            try AudioFixture.write(to: tone, seconds: seconds, format: .aac)
+            tones.append(tone)
+            let asset = AVURLAsset(url: tone)
+            let tracks = try await asset.loadTracks(withMediaType: .audio)
+            let track = try XCTUnwrap(tracks.first)
+            let formats = try await track.load(.formatDescriptions)
+            let reader = try AVAssetReader(asset: asset)
+            let output = AVAssetReaderTrackOutput(track: track, outputSettings: nil)
+            reader.add(output)
+            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: formats.first)
+            writer.add(input)
+            sounds.append((reader, output, input))
+        }
+
+        XCTAssertTrue(writer.startWriting(), String(describing: writer.error))
+        writer.startSession(atSourceTime: .zero)
+        let frames = max(2, Int(seconds * 5) + 1)
+        for frame in 0..<frames {
+            var buffer: CVPixelBuffer?
+            CVPixelBufferCreate(nil, 64, 64, kCVPixelFormatType_32BGRA, nil, &buffer)
+            let pixels = try XCTUnwrap(buffer)
+            CVPixelBufferLockBaseAddress(pixels, [])
+            memset(CVPixelBufferGetBaseAddress(pixels), 0, CVPixelBufferGetDataSize(pixels))
+            CVPixelBufferUnlockBaseAddress(pixels, [])
+            while !picture.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+            XCTAssertTrue(adaptor.append(pixels, withPresentationTime: CMTime(value: CMTimeValue(frame), timescale: 5)))
+        }
+        picture.markAsFinished()
+        for sound in sounds {
+            XCTAssertTrue(sound.reader.startReading())
+            while let sample = sound.output.copyNextSampleBuffer() {
+                while !sound.input.isReadyForMoreMediaData { try await Task.sleep(for: .milliseconds(5)) }
+                XCTAssertTrue(sound.input.append(sample), String(describing: writer.error))
+            }
+            sound.input.markAsFinished()
+        }
+        await writer.finishWriting()
+        XCTAssertEqual(writer.status, .completed, String(describing: writer.error))
     }
 }
 

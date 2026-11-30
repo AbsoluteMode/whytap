@@ -13,9 +13,14 @@ public struct LayoutReplacement: Equatable, Sendable {
     /// first undo then returns only the words that came along.
     public let anchorOriginal: String?
     public let anchorInsert: String?
+    /// The layout was not changed: only this token was retyped.
+    public let staysInLayout: Bool
+    /// The layout that was on before this replacement.
+    public var previousLayout: Int { staysInLayout ? layout : 1 - layout }
 
     public init(deleteCount: Int, insert: String, layout: Int, original: String = "",
-                anchorOriginal: String? = nil, anchorInsert: String? = nil) {
+                anchorOriginal: String? = nil, anchorInsert: String? = nil, staysInLayout: Bool = false) {
+        self.staysInLayout = staysInLayout
         self.deleteCount = deleteCount
         self.insert = insert
         self.layout = layout
@@ -105,6 +110,10 @@ public final class LayoutSwitcher {
     /// Words in a row that stayed and read as the active language better
     /// than as the other one: the layout is the person's real choice.
     private var confirmed = 0
+    /// "a или b": 1 after one Latin letter was left as typed, 2 when the
+    /// word after it was turned into the other language and took the layout
+    /// along. One letter typed then is the second label, not a word.
+    private var label = 0
     /// Set by `decide()` for a word that stays: it confirms the layout.
     private var confirming = false
     /// The layout the switcher left on its own, while its bonus still applies.
@@ -141,6 +150,7 @@ public final class LayoutSwitcher {
         // automatic switch.
         home = layout != active && streak >= 2 ? active : nil
         active = layout
+        label = 0
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -155,8 +165,9 @@ public final class LayoutSwitcher {
     /// The person took a replacement back: the layout it left is active
     /// again, and those words are not touched again until `forgetUndone()`.
     public func didUndo(_ replacement: LayoutReplacement) {
-        for token in replacement.original.split(separator: " ") { undone.insert(token.lowercased()) }
-        active = 1 - replacement.layout
+        remember(undone: replacement.original)
+        active = replacement.previousLayout
+        label = 0
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -166,10 +177,21 @@ public final class LayoutSwitcher {
         grace = 0
     }
 
+    /// Words taken back are not turned again here. One letter is not kept:
+    /// the same key is a word in one phrase and a label in the next, and a
+    /// remembered "b" would stay Latin in "b vyt yflj".
+    private func remember(undone words: String) {
+        for token in words.split(separator: " ")
+        where token.unicodeScalars.filter(\.properties.isAlphabetic).count > 1
+            || token.unicodeScalars.count > 1 {
+            undone.insert(token.lowercased())
+        }
+    }
+
     /// The first step of an undo: the words that only came along are back as
     /// typed, the last word stays replaced and typing goes on in its layout.
     public func didUndoDragged(_ words: String) {
-        for token in words.split(separator: " ") { undone.insert(token.lowercased()) }
+        remember(undone: words)
         lastWord = nil
         current.removeAll()
         run.removeAll()
@@ -186,7 +208,7 @@ public final class LayoutSwitcher {
             guard shown != other else { return nil }
             undone.insert(other.lowercased())
             active = 1 - active
-            return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
+            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown)
         }
         guard let word = lastWord else { return nil }
         lastWord = nil
@@ -195,7 +217,7 @@ public final class LayoutSwitcher {
         guard shown != other else { return nil }
         undone.insert(shown.lowercased())
         active = 1 - word.layout
-        return LayoutReplacement(deleteCount: shown.count + 1, insert: other + " ", layout: active,
+        return LayoutReplacement(deleteCount: shown.unicodeScalars.count + 1, insert: other + " ", layout: active,
                                  original: shown + " ")
     }
 
@@ -225,6 +247,7 @@ public final class LayoutSwitcher {
         streak = 0
         confirmed = 0
         home = nil
+        label = 0
     }
 
     /// Call for every key press before its character reaches the field.
@@ -251,7 +274,18 @@ public final class LayoutSwitcher {
 
     private func endWord() -> LayoutReplacement? {
         confirming = false
-        let replacement = decide()
+        let stage = label
+        label = 0
+        // One Latin letter typed in the Latin layout, nothing else in the token.
+        let latinLetter = current.count == 1 && models[active].script == .latin
+            && layouts[active].render(current).unicodeScalars.allSatisfy(LayoutScript.latin.isLetter)
+        let replacement = stage == 2 ? secondLabel() ?? decide() : decide()
+        if replacement == nil, latinLetter {
+            label = 1
+        } else if stage == 1, let replacement, !replacement.staysInLayout, !replacement.original.contains(" "),
+                  models[replacement.layout].script != .latin {
+            label = 2
+        }
         lastWord = replacement == nil && !current.isEmpty ? (current, active) : nil
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
@@ -261,6 +295,21 @@ public final class LayoutSwitcher {
         }
         current.removeAll()
         return replacement
+    }
+
+    /// The letter after "a или": the same key as a Latin letter, with the
+    /// layout left where it is, because the sentence goes on in it.
+    private func secondLabel() -> LayoutReplacement? {
+        guard current.count == 1, models[active].script != .latin, models[1 - active].script == .latin else { return nil }
+        let shown = layouts[active].render(current)
+        let other = layouts[1 - active].render(current)
+        guard shown.unicodeScalars.allSatisfy(models[active].script.isLetter),
+              !other.isEmpty, other.unicodeScalars.allSatisfy(LayoutScript.latin.isLetter),
+              !exceptions.contains(shown.lowercased()) else { return nil }
+        trace?("w1:REPLACED label")
+        run.removeAll()
+        return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown,
+                                 staysInLayout: true)
     }
 
     private func decide() -> LayoutReplacement? {
@@ -277,8 +326,11 @@ public final class LayoutSwitcher {
         let presses = current
         let shown = layouts[active].render(presses)
         let typed = shown.lowercased()
-        if exceptions.contains(typed) || undone.contains(typed) {
-            trace?("w\(presses.count):" + (exceptions.contains(typed) ? "exception" : "takenBack"))
+        // A word on a list is the same word with a comma or a bracket around it.
+        let bareTyped = typed.trimmingCharacters(in: .punctuationCharacters)
+        let excepted = exceptions.contains(typed) || exceptions.contains(bareTyped)
+        if excepted || undone.contains(typed) || undone.contains(bareTyped) {
+            trace?("w\(presses.count):" + (excepted ? "exception" : "takenBack"))
             run.removeAll()
             return nil
         }
@@ -290,9 +342,9 @@ public final class LayoutSwitcher {
             streak = 0
             confirmed = 0
             active = 1 - active
-            return LayoutReplacement(deleteCount: shown.count, insert: other, layout: active, original: shown)
+            return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown)
         }
-        // Kazakh and Thai letters sit on the digit row: "8i3y" is "үшін", so a
+        // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
         let numeric = Self.hasDigit(shown) && Self.hasDigit(other)
         if shown == other || numeric {
@@ -350,18 +402,24 @@ public final class LayoutSwitcher {
         let single = there.letters < 2
         let bar: Float = single ? config.singleThreshold
             : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && (!single || plain)
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && !single
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
         // "ща шт" stays, though "of in" is far more frequent.
         let established = words.filter(\.solid).count
+        // One letter is never turned alone ("f" is not "а" by itself), only
+        // next to another word that leans the same way ("f b" -> "а и").
+        // The neighbour is another key ("b b" is two labels as likely as two
+        // words), and nothing typed so far confirms the layout on screen.
+        let paired = single && plain && open && there.known && raw >= config.singleThreshold
+            && words.contains { $0.presses != presses }
         let alone = chosen
             ? certain && solo && advantage >= config.wordThreshold
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
-        let decided = alone || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
+        let decided = alone || (!chosen && paired) || (!chosen && words.count >= 2 && sum >= config.runThreshold && (open || established < words.count))
         guard decided else {
             trace?("w\(presses.count):waits adv\(Int((advantage * 10).rounded())) sum\(Int((sum * 10).rounded())) run\(words.count)"
                 + (chosen ? " chosen" : "") + (certain ? " certain" : "") + (solid ? " solid" : "") + (open ? " open" : "") + (returning ? " home" : ""))
@@ -373,7 +431,7 @@ public final class LayoutSwitcher {
         var converted = run.map { token in
             (shown: token.shown, text: token.neutral
                 ? Self.convertedSymbols(token.shown, to: token.other)
-                : Self.converted(token.shown, to: token.other, script: target))
+                : Self.converted(token.shown, to: token.other, script: target, model: models[1 - active]))
         }
         while let first = converted.first, first.shown == first.text { converted.removeFirst() }
         run.removeAll()
@@ -384,7 +442,9 @@ public final class LayoutSwitcher {
         confirmed = 0
         active = 1 - active
         // Every token but the last is followed by the space that ended it.
-        let deleteCount = converted.reduce(0) { $0 + $1.shown.count } + converted.count - 1
+        // One Backspace removes one code point, not one visible character:
+        // a letter with a combining mark is several presses and several Backspaces.
+        let deleteCount = converted.reduce(0) { $0 + $1.shown.unicodeScalars.count } + converted.count - 1
         let anchored = alone && converted.count >= 2
         return LayoutReplacement(
             deleteCount: deleteCount,
@@ -471,9 +531,30 @@ public final class LayoutSwitcher {
     /// character around the word keeps what was on screen when the other
     /// layout would put an unlikely symbol there. Someone who typed
     /// «"Сукуьщтн"» meant the quotes they saw, not "@Ceremony@".
-    static func converted(_ shown: String, to other: String, script: LayoutScript) -> String {
+    ///
+    /// A comma or a full stop typed after the word stays what it was unless
+    /// the word needs the letter: in "dcnhtxfv," the comma key is "б" in
+    /// Russian, and the person meant "встречам," not "встречамб". A token that
+    /// is punctuation only ("," before a word) is never turned into a letter.
+    static func converted(_ shown: String, to other: String, script: LayoutScript,
+                          model: LayoutLanguageModel? = nil) -> String {
         let from = Array(shown.unicodeScalars)
         var result = Array(other.unicodeScalars)
+        if from.allSatisfy(edgePunctuation.contains) { return shown }
+        if let model, from.count == result.count, result.count >= 2, let typed = from.last, typed == "," || typed == ".",
+           result.allSatisfy(script.isLetter) {
+            let full = other.lowercased()
+            let stripped = String(full.dropLast())
+            // Next to no Russian word the list does not know ends in "б", so a
+            // comma stays unless the word with the letter is the known one.
+            let keeps = typed == ","
+                ? !model.knows(full) || (model.knows(stripped) && model.score(word: stripped) > model.score(word: full))
+                : model.knows(stripped) && !model.knows(full)
+            if keeps {
+                result[result.count - 1] = typed
+                return String(String.UnicodeScalarView(result))
+            }
+        }
         guard from.count == result.count,
               let first = result.firstIndex(where: script.isLetter),
               let last = result.lastIndex(where: script.isLetter) else { return other }

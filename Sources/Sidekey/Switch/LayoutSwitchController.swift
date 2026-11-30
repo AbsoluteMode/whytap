@@ -87,6 +87,8 @@ final class LayoutSwitchController: ObservableObject {
     private var loading = false
     private var showStatus: (@MainActor (LayoutSwitchIslandStatus) -> Void)?
     private var statusToken = 0
+    /// The layout code on the island while its Backspace sign is shown.
+    private var statusLabel: String?
     private var observers: [NSObjectProtocol] = []
 
     init(defaults: UserDefaults = .standard,
@@ -191,8 +193,15 @@ final class LayoutSwitchController: ObservableObject {
     /// same in both layouts or cannot be typed in either.
     @discardableResult
     func addAlways(_ word: String) -> Bool {
-        let word = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !word.isEmpty, !word.contains(where: \.isWhitespace), counterpart(of: word) != nil else { return false }
+        var word = word.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !word.isEmpty, !word.contains(where: \.isWhitespace), let other = counterpart(of: word) else { return false }
+        // The person may enter the word they want ("crm") instead of how it
+        // comes out ("скь"): a known word whose other reading is not a word
+        // is the wanted one, and the list keeps what is typed by mistake.
+        if let models, models.contains(where: { $0.knows(word) }),
+           !models.contains(where: { $0.knows(other.lowercased()) }) {
+            word = other.lowercased()
+        }
         if !always.contains(word) { always.append(word) }
         exceptions.removeAll { $0 == word }
         saveExceptions()
@@ -294,7 +303,14 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { $0.exceptions = saved; $0.forced = forced }
     }
 
-    /// Where key presses ended, as counts, for the trial: "events 120 · keys 98 · spaces 17 · retyped 3".
+    /// `defaults write com.rootwise.sidekey sidekey.debug.layoutSwitchDiagnostics -bool true`
+    /// turns on the counts line on the Switch screen and its copy in the
+    /// defaults, for finding a miss. Off for everyone else: rule names and
+    /// numbers only, but nothing about typing is kept without being asked.
+    static let diagnosticsKey = "sidekey.debug.layoutSwitchDiagnostics"
+    var diagnosticsOn: Bool { defaults.bool(forKey: Self.diagnosticsKey) }
+
+    /// Where key presses ended, as counts: "events 120 · keys 98 · spaces 17 · retyped 3".
     func diagnostics() -> String {
         var counts: [String: Int] = [:]
         var active = -1
@@ -375,11 +391,15 @@ final class LayoutSwitchController: ObservableObject {
         tap.withSession { $0.syncSystemLayout(index) }
     }
 
-    /// Trial only: the counts are refreshed every few seconds.
+    /// With the debug switch on, the counts are refreshed every few seconds.
     private func startDiagnostics() {
         guard diagnosticsTimer == nil else { return }
+        if !diagnosticsOn {
+            defaults.removeObject(forKey: "sidekey.debug.layoutSwitchTrace")
+            defaults.removeObject(forKey: "sidekey.debug.layoutSwitch")
+        }
         diagnosticsTimer = Timer.scheduledTimer(withTimeInterval: 3, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { _ = self?.diagnostics() }
+            MainActor.assumeIsolated { if self?.diagnosticsOn == true { _ = self?.diagnostics() } }
         }
         // macOS is asked which layout is active a few times a second too: its
         // notification can be missed, and nothing else is a reliable source.
@@ -390,6 +410,11 @@ final class LayoutSwitchController: ObservableObject {
 
     private func stopListening() {
         tap.stop()
+        // Off means nothing runs: no tap and no timers.
+        diagnosticsTimer?.invalidate()
+        diagnosticsTimer = nil
+        layoutPoll?.invalidate()
+        layoutPoll = nil
     }
 
     private func select(_ index: Int) {
@@ -400,8 +425,17 @@ final class LayoutSwitchController: ObservableObject {
     private func applied(_ outcome: SwitchKeyOutcome) {
         if let answer = outcome.answer { answerSuggestion(answer) }
         if let asked = outcome.suggestion { ask(asked) }
+        // The Backspace sign is shown exactly as long as Backspace takes the
+        // change back: another key or a click ends it at once.
+        if outcome.undoEnded, outcome.edit == nil, let label = statusLabel {
+            statusLabel = nil
+            statusToken += 1
+            showStatus?(LayoutSwitchIslandStatus(label: label, undoable: false, token: statusToken))
+            return
+        }
         guard let edit = outcome.edit, pair.indices.contains(edit.layout) else { return }
         statusToken += 1
+        statusLabel = edit.undoable ? pair[edit.layout].language.uppercased() : nil
         showStatus?(LayoutSwitchIslandStatus(label: pair[edit.layout].language.uppercased(),
                                              undoable: edit.undoable, token: statusToken))
     }
@@ -425,6 +459,12 @@ final class LayoutSwitchController: ObservableObject {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.didLaunchApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
             observers.append(workspace.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.updatePause() }
+            })
+        }
+        // One of Whytap's own windows took or gave up the keyboard.
+        for name in [NSWindow.didBecomeKeyNotification, NSWindow.didResignKeyNotification] {
+            observers.append(NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.updatePause() }
             })
         }
@@ -455,7 +495,10 @@ final class LayoutSwitchController: ObservableObject {
             (bundleID: $0.bundleIdentifier, name: $0.localizedName)
         })
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        let quiet = front.map(Self.quietApps.contains) ?? false
+        // Whytap's own fields too (Settings, the island's inputs, the word
+        // lists of Switch itself): what is typed there is not for retyping.
+        let own = front != nil && front == Bundle.main.bundleIdentifier
+        let quiet = (front.map(Self.quietApps.contains) ?? false) || own || NSApplication.shared.keyWindow != nil
         state = other.map { .pausedBy($0) } ?? .working
         tap.withSession { session in
             session.paused = other != nil || quiet

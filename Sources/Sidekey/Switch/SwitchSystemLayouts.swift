@@ -20,8 +20,14 @@ enum SwitchSystemLayouts {
     static let keyCodes: [UInt16] = Array(0...50).filter { $0 != 36 && $0 != 48 }
 
     /// Languages Switch has a frequency table for, besides English. The
-    /// pair is always English and one of these.
-    nonisolated static let languages = ["ru", "uk", "be", "kk", "el", "he", "ar", "hy", "fa"]
+    /// pair is always English and one of these. Hindi and Thai have research
+    /// tables but are not offered: Thai has no spaces between words and Switch
+    /// decides at a space; a Hindi syllable is built from several keys.
+    nonisolated static let languages = ["ru", "uk", "be", "kk", "bg", "sr", "mk", "el", "he", "ar", "fa", "hy", "ka"]
+
+    /// The same list in words, for the screens that name it.
+    nonisolated static let languageNames = "Russian, Ukrainian, Belarusian, Kazakh, Bulgarian, Serbian, Macedonian, "
+        + "Greek, Hebrew, Arabic, Persian, Armenian or Georgian"
 
     /// The English layout and the layout of `language` (or of the first
     /// supported language the person has enabled), in that order; nil unless
@@ -29,16 +35,26 @@ enum SwitchSystemLayouts {
     static func pair(language: String? = nil) -> [SwitchInputSource]? {
         let sources = enabled()
         guard let english = sources.first(where: { $0.language == "en" }) else { return nil }
-        let native = language.flatMap { wanted in sources.first { $0.language == wanted } }
-            ?? sources.first { languages.contains($0.language) }
+        let native = language.flatMap { wanted in sources.first { $0.language == wanted && offers($0) } }
+            ?? sources.first(where: offers)
         guard let native, languages.contains(native.language) else { return nil }
         return [english, native]
+    }
+
+    /// A layout of a supported language that prints that language's own
+    /// script. Serbian has a Latin layout too: there is nothing to switch
+    /// between it and the English one.
+    static func offers(_ source: SwitchInputSource) -> Bool {
+        guard languages.contains(source.language) else { return false }
+        // The keys of A, S and D.
+        let sample = source.layout.render([0, 1, 2].map { LayoutKeyPress(key: $0, shift: false) })
+        return !sample.isEmpty && !sample.unicodeScalars.allSatisfy(\.isASCII)
     }
 
     /// The supported languages among the enabled layouts, in macOS's order.
     static func available() -> [String] {
         var seen: [String] = []
-        for source in enabled() where languages.contains(source.language) && !seen.contains(source.language) {
+        for source in enabled() where offers(source) && !seen.contains(source.language) {
             seen.append(source.language)
         }
         return seen

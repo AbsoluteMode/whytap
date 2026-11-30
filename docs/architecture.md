@@ -1771,17 +1771,15 @@ Case need nothing and read Ready. WHY:
 
 Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
 default; English and one more language at a time, chosen on its screen from
-the enabled layouts: `SwitchSystemLayouts.languages`, Russian, Ukrainian,
-Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian, Persian) retypes a word typed in the wrong keyboard
+the enabled layouts: `SwitchSystemLayouts.languages`, thirteen languages from Russian to Georgian; in beta, tuned on Russian) retypes a word typed in the wrong keyboard
 layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
 core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
 keys in both layouts and compares them with a word-frequency list and a
 character 4-gram model per language, from `Resources/Switch/*.tsv.deflate`;
 `tools/layout-switcher` builds those tables and measures the core on corpora,
 and links the same core by symlink). `SwitchSession` turns key presses into
-decisions: Backspace within 3 s of a replacement takes it back (text and
-layout; when earlier words only came along with the last one, the first Backspace returns those and the next one the rest), Option-Z (`SwitchShortcut`, recorded on the Switch screen) turns the last word by hand or takes the last
-change back at any time, the first word after a manual layout change is replaced only when it reads as
+decisions: Backspace right after a replacement, before any other key and within 10 s, takes it back (text and
+layout; the island's Backspace mark is shown exactly that long; when earlier words only came along with the last one, the first Backspace returns those and the next one the rest), Option-Z (`SwitchShortcut`, recorded on the Switch screen) turns the last word by hand (taking a change back is Backspace only), a debug switch in the defaults (`LayoutSwitchController.diagnosticsKey`, off) shows counts of key presses by step and the names of the last rules applied, never a key or a word, the island hover tool Switch (`IslandSwitchWordsPanel`) edits the Always replace and Never replace lists, the first word after a manual layout change is replaced only when it reads as
 nothing in the chosen layout, a word taken back stays as typed until the cursor moves, and a second
 undo of the same word asks under the island, in the look of the Case prompt
 (`SwitchExceptionPanel`): Option-Y saves the word as an exception, Option-N

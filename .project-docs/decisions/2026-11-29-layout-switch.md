@@ -44,10 +44,12 @@ breaking correct text.
 - **In the app**: `SwitchKeyTap` (tail session tap, only while on) feeds
   `SwitchSession`; the replacement is typed as tagged Backspaces and Unicode
   key events and the layout is selected with TIS. No clipboard.
-- **Taking it back**: Backspace within 3 s of a replacement (the island
-  shows the layout code and a Backspace mark for those 3 s) restores the
-  word and the layout; Option-Z (the owner found the first choice, Option-Shift-Space, too awkward; the shortcut is recorded on the Switch screen) does the same at any time and
-  otherwise turns the last word by hand. A word taken back stays as typed
+- **Taking it back**: Backspace right after a replacement, before any other
+  key and within 10 s, restores the word and the layout; the island shows the
+  layout code with a Backspace mark exactly while that holds. Option-Z (the
+  owner found the first choice, Option-Shift-Space, too awkward; the shortcut
+  is recorded on the Switch screen) only turns by hand the last word Switch
+  left alone. A word of two letters or more that was taken back stays as typed
   until the cursor moves; taken back twice, the Switch screen offers to
   leave it as typed for good.
 - **Where**: Settings -> Features -> Switch, a feature with a switch, off by
@@ -141,15 +143,86 @@ breaking correct text.
   on the Russian development set: 0.2 broken words per 10,000 of clean text,
   the same as before the change.
 
-- One bare letter is turned on the same evidence whatever was typed before
-  (`singleThreshold`): the owner expects "b" to become the Russian "and" at
-  once. Cost on clean English forum text: 0.7 broken words per 10,000 (0.1
-  before).
+- One bare letter is never turned alone, only next to another word that
+  leans the same way (`paired`, `singleThreshold`): the owner tried it turned
+  at once and found that a letter typed on purpose was changed. Cost on clean
+  English forum text: 0.4 broken words per 10,000 (0.1 before short words).
 - Undo goes in steps. When the last word was replaced on its own evidence and
   earlier words only came along, the first Backspace returns the words that
   came along and keeps the last one; the next Backspace returns the rest. The
   owner's case was a short English abbreviation followed by a mistyped Russian
   word: one undo used to return both.
+
+- The owner chose Backspace as the only way to take a change back: the
+  hand-flip shortcut no longer does it, and the Backspace window is 10 s.
+- A comma or a full stop typed after a word stays punctuation unless the word
+  needs the letter on that key; a token of punctuation only is never turned
+  into a letter. The owner typed the English comma key after a mistyped
+  Russian word and got the Russian letter of that key glued to it.
+- The island hover has a Switch tool with both word lists; the Always field
+  also takes the wanted word and stores how it comes out, because the owner
+  entered a pair with two letters swapped and the rule never matched.
+
+- A council of three models reviewed short words and undo (2026-11-29). Taken
+  from it: the Backspace mark ends with the first other key or click, as the
+  undo itself does (it used to stay for the whole window); one letter taken
+  back is neither remembered nor counted towards the exception question,
+  because the same key is a word in one phrase and a label in the next; one
+  letter is turned in a pair only with a different key and only while nothing
+  typed confirms the layout on screen, so the same key twice stays as typed.
+  Clean text is back to 0.2 broken words per 10,000 (Russian set) and 0.1
+  (English forum text). Rejected there: Backspace cycling through readings,
+  Backspace turning one more word per press, not switching the layout after
+  one word, and a stored per-person word count (it averages a key that is
+  both a word and a label, and it would write typed words to disk).
+
+- The second label. Typing two Latin labels with a Russian word between them
+  in the English layout, the owner got a Russian letter for the second one:
+  the word between was turned and took the layout along. After one Latin
+  letter left as typed and one word turned into the other language, one
+  letter typed next is retyped as the Latin letter of its key and the layout
+  stays (`secondLabel`, `staysInLayout`); one Backspace gives the letter back.
+  The council split on this; the owner chose to guess. Known limits: a first
+  label that is itself taken along with the turned word, and labels separated
+  by commas. Cost: mixed synthetic text 22.3 broken words per 10,000 (21.4
+  before); clean text unchanged.
+
+- Fifteen languages and a beta label. The owner asked for the remaining
+  non-Latin languages the research data covers (Bulgarian, Serbian,
+  Macedonian, Georgian, Hindi, Thai) and for the feature to be marked beta
+  and stay off by default. Latin-script languages are left out: their
+  layouts differ from the English one by a few keys or by none, so the wrong
+  layout is rare and the evidence weak. All rules were tuned on Russian; on
+  the development sets clean text loses 0.2 words per 10,000 in Russian, 0.7
+  to 3.9 in the nine languages added first, and 1.8 to 14.5 in these six
+  (Bulgarian 14.5, Hindi 12.9, Serbian 11.0), which is why the screen says
+  the other languages are less exact. None of them was typed live: the
+  owner's Mac has only the English and Russian layouts.
+
+- For the release the counts line and the trace are behind a debug switch
+  in the defaults, off by default; the stored copies are removed when it is
+  off.
+
+- The council review before the release (2026-11-29) and what was fixed from
+  it. The Case approval tap took a letter Switch typed (key code of "A", no
+  modifiers) as the person's answer and would have granted timed access to a
+  secret; it now skips keys Whytap typed itself. The key tap no longer waits
+  for the main thread without a limit (150 ms at most) and forgets its words
+  when macOS switches it off. Switch stays out of Whytap's own fields. Its
+  timers stop when it is turned off. The setting that turns it on and the
+  second language are not synced between Macs. A word on the Never list
+  stays with punctuation around it. Backspaces are counted in code points.
+  The release build fails without the word tables. Left open: a key pressed
+  while a replacement is being typed can land between its Backspaces (not
+  reproduced in the owner's trial), and the key tap and the controller have
+  no tests of their own.
+
+- Hindi and Thai were taken out before the release (2026-11-30), on the
+  council's advice and the owner's word: nobody typed them live, Thai has no
+  spaces between words while Switch decides at a space, and a Hindi syllable
+  is built from several keys. Thirteen languages are offered; the two tables
+  are no longer bundled (11 MB instead of 14) and stay in the research
+  tool's data.
 
 ## Open after the trial
 

@@ -20,7 +20,7 @@ struct LayoutSwitchSettings: View {
                     "Allow it above; Switch starts on its own.")
         case .needsLayouts:
             return ("Add an English layout and a second one",
-                    "System Settings → Keyboard → Input Sources. The second can be Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian.")
+                    "System Settings → Keyboard → Input Sources. The second can be \(SwitchSystemLayouts.languageNames).")
         case .pausedBy(let other):
             return ("Paused while \(other) is running",
                     "Two switchers would retype the same word twice. Quit \(other) to use Switch.")
@@ -51,7 +51,7 @@ struct LayoutSwitchSettings: View {
                     MacRowSeparator()
                 } else if let current = controller.currentLanguage {
                     MacRow(title: "English and \(LayoutSwitchController.languageName(current))",
-                           subtitle: "Add another layout in System Settings to choose between them: Russian, Ukrainian, Belarusian, Kazakh, Greek, Hebrew, Arabic, Armenian or Persian.") {
+                           subtitle: "Add another layout in System Settings to choose between them: \(SwitchSystemLayouts.languageNames).") {
                         EmptyView()
                     } trailing: { EmptyView() }
                     MacRowSeparator()
@@ -66,7 +66,7 @@ struct LayoutSwitchSettings: View {
                        subtitle: recording
                            ? "Press the new shortcut: a key with Option, Control or Command. Esc cancels."
                            : (refused ? "That one can't be used: it needs Option, Control or Command, and Option-Y and Option-N answer Switch's question."
-                              : "For a word Switch left alone. The same keys take a change back at any time.")) {
+                              : "For a word Switch left alone.")) {
                     EmptyView()
                 } trailing: {
                     HStack(spacing: 8) {
@@ -84,19 +84,21 @@ struct LayoutSwitchSettings: View {
                 } trailing: { EmptyView() }
             }
 
-            // Trial build: counts of key presses by step, no keys and no text.
-            TimelineView(.periodic(from: .now, by: 2)) { _ in
-                Text(controller.diagnostics())
-                    .font(.system(size: 11, design: .monospaced))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .textSelection(.enabled)
-                    .padding(.top, 8)
+            // Behind a debug switch: counts of key presses by step, no keys and no text.
+            if controller.diagnosticsOn {
+                TimelineView(.periodic(from: .now, by: 2)) { _ in
+                    Text(controller.diagnostics())
+                        .font(.system(size: 11, design: .monospaced))
+                        .foregroundStyle(MacSettingsTheme.text2)
+                        .textSelection(.enabled)
+                        .padding(.top, 8)
+                }
             }
 
             MacGroupTitle(title: "Always replace")
                 .padding(.top, 18)
             SwitchWordList(words: controller.always, placeholder: "ддь", example: "ддь → llm",
-                           hint: "Type the word the way it comes out wrong. Switch always turns it.",
+                           hint: "Type the word the way it comes out wrong, or the word you want. Switch always turns it.",
                            counterpart: controller.counterpart(of:),
                            add: { controller.addAlways($0) }, remove: controller.removeAlways)
 

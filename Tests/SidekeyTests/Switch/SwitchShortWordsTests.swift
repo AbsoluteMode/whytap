@@ -29,7 +29,7 @@ final class SwitchShortWordsTests: XCTestCase {
     }
 
     func testShortWordsAloneAreTurned() throws {
-        for phrase in ["да", "не", "на", "и", "в", "я", "а и б", "А и Б", "я не", "и да", "ну да", "у нас", "но", "за", "от", "по"] {
+        for phrase in ["да", "не", "на", "а и б", "А и Б", "я не", "и да", "в и", "и мне надо", "ну да", "у нас", "но", "за", "от", "по"] {
             XCTAssertEqual(try screen(phrase, intended: 1, active: 0), phrase + " ", phrase)
         }
         for phrase in ["to", "is", "it", "we", "no", "ok", "i am"] {
@@ -43,7 +43,7 @@ final class SwitchShortWordsTests: XCTestCase {
         for phrase in ["ща приду", "шт", "да", "не", "я", "и", "а", "ну ща", "т е", "мб да", "хз", "я ща", "у"] {
             XCTAssertEqual(try screen(phrase, intended: 1, active: 1), phrase + " ", phrase)
         }
-        for phrase in ["a", "i", "to", "of", "ok", "x", "c", "id", "vs", "js", "ui", "pr"] {
+        for phrase in ["a", "i", "to", "of", "ok", "x", "c", "b", "f", "z", "id", "vs", "js", "ui", "pr"] {
             XCTAssertEqual(try screen(phrase, intended: 0, active: 0), phrase + " ", phrase)
         }
     }
@@ -79,5 +79,23 @@ final class SwitchShortWordsTests: XCTestCase {
         XCTAssertEqual(session.activeLayout, 0)
         // Nothing more to take back: Backspace is the person's own again.
         XCTAssertNil(session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 3.5).edit)
+    }
+
+    /// The comma key is "б" in Russian: after a known word it stays a comma.
+    func testACommaAfterAWordStaysAComma() throws {
+        guard let pair = SwitchSystemLayouts.pair() else { throw XCTSkip("English and Russian layouts are not both enabled") }
+        let models = try XCTUnwrap(SwitchLiveLayoutsTests.repositoryModels())
+        let layouts = pair.map(\.layout)
+        func typed(_ keys: String) throws -> String? {
+            let switcher = LayoutSwitcher(layouts: layouts, models: models, active: 0)
+            for press in try XCTUnwrap(layouts[0].presses(typing: keys)) { _ = switcher.feed(press) }
+            return switcher.feed(LayoutKeyPress(key: LayoutKeyPress.spaceKey, shift: false))?.insert
+        }
+        XCTAssertEqual(try typed("dcnhtxfv,"), "встречам,")
+        XCTAssertEqual(try typed("ghbdtn."), "привет.")
+        // The letter is part of the word where the word needs it.
+        XCTAssertEqual(try typed("[kt,"), "хлеб")
+        XCTAssertEqual(try typed("levf."), "думаю")
+        XCTAssertEqual(try typed("k.,k."), "люблю")
     }
 }

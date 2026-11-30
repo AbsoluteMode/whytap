@@ -887,9 +887,11 @@ fi
 # Switch: the word-frequency tables it compares the two layouts with
 # (LayoutSwitchController.bundledModels). Without them Switch stays idle.
 SWITCH_MODELS_DIR="${PROJECT_DIR}/Resources/Switch"
-if [ -d "${SWITCH_MODELS_DIR}" ]; then
-    cp -R "${SWITCH_MODELS_DIR}" "${APP_BUNDLE}/Contents/Resources/Switch"
+if [ ! -f "${SWITCH_MODELS_DIR}/en.tsv.deflate" ]; then
+    echo "error: ${SWITCH_MODELS_DIR} has no word tables for Switch" >&2
+    exit 1
 fi
+cp -R "${SWITCH_MODELS_DIR}" "${APP_BUNDLE}/Contents/Resources/Switch"
 
 # Orb actions overlay icons (round 3) — Agent / Drop / Clipboard PDFs.
 # Mirror dev-run.sh so the production .app carries the same files.

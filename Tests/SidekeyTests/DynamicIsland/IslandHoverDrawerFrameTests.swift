@@ -196,7 +196,11 @@ final class IslandHoverDrawerFrameTests: XCTestCase {
         store.replaceEditableSlots(with: Array(liftable.prefix(11)))
         settle(0.5)
         XCTAssertEqual(store.slots.count, 12)
-        XCTAssertNil(Self.firstScrollView(in: hosting), "twelve tiles need no scrolling")
+        // The More list has its own scroll view once the tools left for it
+        // need more than its three rows; only then is one expected here.
+        if !IslandHoverMoreToolsLayout.requiresScrolling(toolCount: HoverLayoutStore.unpinnedTools(from: store.slots).count) {
+            XCTAssertNil(Self.firstScrollView(in: hosting), "twelve tiles need no scrolling")
+        }
         let added = liftable[11]
         XCTAssertTrue(store.pin(added))
         settle(0.8)

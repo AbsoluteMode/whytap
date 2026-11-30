@@ -24,7 +24,7 @@ final class SwitchLiveLayoutsTests: XCTestCase {
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
         let common = ["en": "the", "ru": "что", "uk": "що", "be": "што", "kk": "мен", "el": "και", "he": "של",
-                      "ar": "من", "hy": "եւ", "fa": "که"]
+                      "ar": "من", "hy": "եւ", "fa": "که", "bg": "на", "sr": "је", "mk": "на", "ka": "და"]
         for language in ["en"] + SwitchSystemLayouts.languages {
             let packed = try Data(contentsOf: root.appendingPathComponent("\(language).tsv.deflate"))
             let data = try (packed as NSData).decompressed(using: .zlib) as Data

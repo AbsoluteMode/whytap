@@ -174,8 +174,11 @@ Switch (Settings → Features → Switch, off by default) needs to know which
 keys you press to notice a word typed in the wrong keyboard layout. While it
 is on, it keeps the keys of the last few words in memory, compares them with
 word lists inside the app, and forgets them when you click, use a shortcut or
-change app. Nothing you type is written to a file or a log or sent anywhere;
-only the words you add under "Left as typed" are saved, in Whytap's settings.
+change app. A word you took back with Backspace is remembered, in memory only,
+until then too, so it is not changed again. Nothing you type is written to a
+file or a log or sent anywhere; only the words you add to "Always replace" and
+"Never replace" are saved, in Whytap's settings. The setting that turns Switch
+on stays on this Mac and is not part of settings sync.
 Switch stays out of password fields, terminals, code editors and password
 managers.
 

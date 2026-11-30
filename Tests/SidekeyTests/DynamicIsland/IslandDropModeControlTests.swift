@@ -295,7 +295,8 @@ final class IslandDropModeControlTests: XCTestCase {
             (.quit, "Quit", .quit),
             (.settings, "Settings", .openSettings),
             (.screenshot, "Shot", .openScreenshot),
-            (.help, "Help", .openHelpCenter)
+            (.help, "Help", .openHelpCenter),
+            (.layoutSwitch, "Switch", .openPanel(.switchWords))
         ]
         XCTAssertEqual(Set(expected.map(\.tool)), Set(HoverTool.allCases))
         for entry in expected {

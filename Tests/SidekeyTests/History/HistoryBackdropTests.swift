@@ -68,9 +68,12 @@ final class HistoryBackdropTests: XCTestCase {
                       "Every drawer mode gets the glass, which also reports the drag-out frame")
     }
 
-    func test_the_history_preview_uses_the_shared_backdrop_on_every_system() throws {
+    func test_the_history_preview_is_never_see_through() throws {
+        // Since 2026-11-30 a solid plate on every system; see
+        // HistoryPreviewSurfaceTests.
+        // WHY: .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
         let preview = try source("Sources/Sidekey/History/HistoryHoverPreview.swift")
-        XCTAssertTrue(preview.contains(".islandHoverGlassSurface(cornerRadius: 11)"))
+        XCTAssertTrue(preview.contains(".hoverPreviewPlate(cornerRadius: 11)"))
         XCTAssertFalse(preview.contains("Color.black.opacity(0.46)"))
     }
 

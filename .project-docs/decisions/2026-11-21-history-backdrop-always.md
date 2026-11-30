@@ -26,7 +26,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/History/HistoryBackdropTests.swift
     confirmed_at: 2026-11-21
-related: [2026-10-17-native-hover-glass.md, 2026-11-22-history-multi-paste.md]
+related: [2026-10-17-native-hover-glass.md, 2026-11-22-history-multi-paste.md, 2026-11-30-history-preview-solid-plate.md]
 ---
 
 # History always has a readable backdrop
@@ -55,7 +55,9 @@ display or first-launch state switches it off.
   History uses `.islandHoverGlassSurface()` like every other panel. On macOS
   14/15 that is the legacy material, on 26+ native glass.
 - The History preview bubble uses the same surface on every system instead of
-  a 46% black wash on macOS 14/15.
+  a 46% black wash on macOS 14/15. Replaced on 2026-11-30: the preview is a
+  solid dark plate ([decision](2026-11-30-history-preview-solid-plate.md)),
+  because the macOS 26+ glass turned light over a bright window.
 - `IslandHoverBackdropPolicy` chooses the backdrop: Reduce transparency →
   `opaque` (solid dark `#1C1C1F` with a thin rim) on every system; otherwise
   native glass when available, else the legacy material. The rule applies to

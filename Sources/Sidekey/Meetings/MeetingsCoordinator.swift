@@ -210,6 +210,7 @@ final class MeetingsCoordinator {
     private var pendingReconnect: PendingReconnect?
     private var pendingReconnectExpiryTask: Task<Void, Never>?
     private var activeReconnect: ActiveReconnect?
+    private var enablePromptMeetingId: UUID?
 
     /// Task draining the detector's `events` stream when the detector
     /// exposes one (Stage 2 real detector or any
@@ -222,22 +223,9 @@ final class MeetingsCoordinator {
     /// detector consumer above.
     private var pillEventConsumer: Task<Void, Never>?
 
-    /// Counts how many times a pill consumer Task has been spawned. Starts
-    /// at 0; incremented each time `start()` wires `pillEventConsumer`. Test-
-    /// visible (internal) so `MeetingsCoordinatorTests` can assert that
-    /// `stop()` + `start()` does NOT accumulate stale consumers — after an
-    /// off→on cycle the generation count is exactly N spawns with no leaks.
-    /// Production code never reads this value.
-    private(set) var pillConsumerGeneration: Int = 0
-
-    // MARK: - Task 5b: idempotency guard
-
-    /// Set to `true` by the first successful `start()` call. Guards
-    /// re-entry so `AppDelegate.startReady()` — which is invoked on every
-    /// full wake and on re-login — does not install a second pair of
-    /// detector/pill consumer Tasks. A second consumer would compete with
-    /// the first over the same unicast `AsyncStream`, delivering events
-    /// nondeterministically to either consumer after the first sleep/wake.
+    /// Whether automatic suggestions are enabled. Event consumers stay alive
+    /// across preference changes because cancelling a pending AsyncStream
+    /// read closes the producer's stream for good.
     private var started = false
 
     /// Serializes launch/wake recovery passes so two scans never process the
@@ -461,6 +449,8 @@ final class MeetingsCoordinator {
         eventsContinuation.finish()
         _editBridgeCancellables.forEach { $0.cancel() }
         launchRecoveryTask?.cancel()
+        detectorEventConsumer?.cancel()
+        pillEventConsumer?.cancel()
         pendingReconnectExpiryTask?.cancel()
         // `MeetingsEditBridge.finish()` is @MainActor — `deinit` is
         // nonisolated. The bridge's own `deinit` already cancels its
@@ -471,120 +461,55 @@ final class MeetingsCoordinator {
 
     // MARK: - Lifecycle
 
-    /// Idempotent entry point. Stage 1a: gate on feature flag, log result,
-    /// subscribe the detector when on. Stage 2 also drains the detector's
-    /// event stream into os_log. Stage 3 wires the pill + buffer when
-    /// both are injected.
-    ///
-    /// Re-entrant calls are safe and cheap: `guard !started` returns
-    /// immediately after the first successful wiring so `AppDelegate`
-    /// can call `start()` on every full wake and re-login without
-    /// doubling the consumer Tasks or stealing events from the original
-    /// consumer (both detector and pill expose unicast `AsyncStream`s —
-    /// two concurrent drainers would split events nondeterministically).
+    /// Arms suggestions and installs one consumer per long-lived event stream.
     func start() {
-        guard config.isEnabled, meetingsEnabled() else {
-            os_log(
-                "coordinator no-op (feature disabled or user opt-out)",
-                log: Self.log,
-                type: .info
-            )
-            return
-        }
-
-        // Idempotency guard: wiring is a one-shot operation. AppDelegate
-        // calls start() on every full wake via rearmRuntimeAfterWake(.full)
-        // → startReady(); without this guard each wake would spawn a new
-        // detectorEventConsumer + pillEventConsumer Task, both competing
-        // for the same unicast AsyncStream.
-        guard !started else {
-            os_log(
-                "coordinator start skipped (already started)",
-                log: Self.log,
-                type: .info
-            )
-            return
-        }
+        guard config.isEnabled, meetingsEnabled(), !started else { return }
         started = true
-
-        os_log(
-            "coordinator start (isEnabled: true)",
-            log: Self.log,
-            type: .info
-        )
         detector.subscribe()
 
-        // Stage 2/3: if the injected detector vends a real event stream,
-        // drain it. Stage 1a stubs do not conform — they remain a no-op
-        // so the wiring shell tests keep working untouched.
-        if let emitter = detector as? MeetingDetectorEventEmitting {
+        if detectorEventConsumer == nil, let emitter = detector as? MeetingDetectorEventEmitting {
             let events = emitter.events
             detectorEventConsumer = Task { [weak self] in
                 for await event in events {
-                    await self?.handleDetectorEvent(event)
+                    guard let self else { return }
+                    if self.started { await self.handleDetectorEvent(event) }
                 }
             }
         }
-
-        // Stage 3: drain the pill's events if a pill is wired. Stage 1a/2
-        // path leaves this nil and only logs detector triggers.
         ensurePillConsumer()
     }
 
-    /// One-shot spin-up of the pill event consumer, shared by `start()` and
-    /// the capability-off enable prompt in `toggleManualRecording()` (which
-    /// must drain Accept/Skip while the coordinator is otherwise not
-    /// started). The `pillEventConsumer == nil` gate keeps the unicast
-    /// `pill.events` stream single-drainer: a later full `start()` skips the
-    /// spin-up instead of racing a second Task; `stop()` cancels AND nils the
-    /// consumer, so the reactive off→on cycle re-arms as before.
+    /// Keep Stop/Pause/Play live for an existing recording. The same consumer
+    /// also handles the manual opt-in prompt when automatic suggestions are off.
     private func ensurePillConsumer() {
         guard pillEventConsumer == nil, let pill else { return }
         let pillEvents = pill.events
-        pillConsumerGeneration += 1
         pillEventConsumer = Task { [weak self] in
             for await event in pillEvents {
-                await self?.handlePillEvent(event)
+                guard let self else { return }
+                await self.handlePillEvent(event)
             }
         }
     }
 
-    /// Unsubscribes the detector and pill consumers so no NEW meeting is
-    /// detected or suggested. Does NOT abort an in-flight recording — an
-    /// active recorder finalizes on its own. Used by the capability-flag
-    /// reconcile path (E5) to tear the coordinator down when the user opts
-    /// out while the app is running.
-    ///
-    /// Cancels BOTH `detectorEventConsumer` AND `pillEventConsumer`. Without
-    /// cancelling the pill consumer a subsequent `start()` after a `stop()`
-    /// would spawn a second `pillEventConsumer` (#2) while #1 remains alive,
-    /// leaking #1 and causing two Tasks to race on the unicast `pill.events`
-    /// stream — "Take notes / Skip / Stop" taps would then be delivered
-    /// nondeterministically to one of the two consumers.
-    ///
-    /// Cancelling `pillEventConsumer` stops handling of NEW pill events after
-    /// opt-out — which is the intended semantics. An already-running recorder
-    /// finalizes on its own (recording is not driven off this consumer), so
-    /// this does NOT abort an in-flight recording.
-    ///
-    /// Resets `started` so a subsequent `start()` re-subscribes the detector
-    /// and pill. This does not break the wake idempotency contract: the wake
-    /// path (`rearmRuntimeAfterWake(.full) → startReady() → start()`) never
-    /// calls `stop()` between wakes, so `started` remains true across wakes
-    /// and the guard still prevents double-subscribe. `started` only resets
-    /// on an explicit `stop()` (reconcile disable), which is exactly when a
-    /// re-subscribe is needed.
+    /// Disarm new automatic suggestions while preserving control of any
+    /// recording that the user already started.
     func stop() {
-        detectorEventConsumer?.cancel()
-        detectorEventConsumer = nil
-        pillEventConsumer?.cancel()
-        pillEventConsumer = nil
-        started = false  // allow a later start() to re-subscribe (reactive on/off)
-        os_log(
-            "coordinator stopped (detector and pill consumers unsubscribed; in-flight recording unaffected)",
-            log: Self.log,
-            type: .info
-        )
+        guard started else { return }
+        started = false
+        enablePromptMeetingId = nil
+        clearPendingReconnect()
+        guard let pill else { return }
+        switch pill.state {
+        case .suggesting, .suggestingReconnect:
+            pill.hide()
+            Task { [weak self] in
+                guard let self, !self.started else { return }
+                await self.buffer?.gc()
+            }
+        default:
+            break
+        }
     }
 
     // MARK: - Detector events
@@ -593,6 +518,7 @@ final class MeetingsCoordinator {
     /// absent (Stage 1a/2 deployment) the method falls back to the
     /// Stage 2 log-only behaviour.
     func handleDetectorEvent(_ event: MeetingDetectorEvent) async {
+        guard config.isEnabled, meetingsEnabled() else { return }
         switch event {
         case .triggered(let meetingId):
             os_log(
@@ -618,6 +544,7 @@ final class MeetingsCoordinator {
             if let buffer {
                 await buffer.start()
             }
+            guard meetingsEnabled(), activeRecorder == nil, !recorderStartInFlight else { return }
             if let pill {
                 let deadline = Date().addingTimeInterval(
                     MeetingsConfig.pillDecisionTimeoutSeconds
@@ -678,6 +605,8 @@ final class MeetingsCoordinator {
     func handlePillEvent(_ event: MeetingPillEvent) async {
         switch event {
         case .dismiss(let reason):
+            guard started || enablePromptMeetingId != nil else { return }
+            enablePromptMeetingId = nil
             os_log(
                 "coordinator received pill dismiss (reason: %{public}@)",
                 log: Self.log, type: .info,
@@ -694,6 +623,9 @@ final class MeetingsCoordinator {
             }
 
         case .accept(let meetingId, let snapshot):
+            guard config.isEnabled,
+                  meetingsEnabled() || enablePromptMeetingId == meetingId else { return }
+            enablePromptMeetingId = nil
             os_log(
                 "coordinator received pill accept (meetingId: %{public}@, snapshot_bytes: %{public}d)",
                 log: Self.log, type: .info,
@@ -722,7 +654,7 @@ final class MeetingsCoordinator {
             await startRecorder(meetingId: meetingId, prerecordSnapshot: snapshot)
 
         case .reconnect(let previousMeetingId, let gapSeconds, let snapshot):
-            guard let pending = pendingReconnect,
+            guard meetingsEnabled(), let pending = pendingReconnect,
                   pending.meetingId == previousMeetingId,
                   now() <= pending.deadline else {
                 os_log(
@@ -957,6 +889,11 @@ final class MeetingsCoordinator {
     /// has no buffered lead-in) and engage the detector cooldown so the
     /// nudge does not fire on top of a recording the user already started.
     func toggleManualRecording() async {
+        if let recorder = activeRecorder {
+            os_log("manual record toggle → stop", log: Self.log, type: .info)
+            _ = await recorder.stop(reason: .user)
+            return
+        }
         guard config.isEnabled else {
             // Kill switch — stays silent by design; the capability branch
             // below is the one a real user can hit.
@@ -985,13 +922,10 @@ final class MeetingsCoordinator {
                 let deadline = Date().addingTimeInterval(
                     MeetingsConfig.pillDecisionTimeoutSeconds
                 )
-                pill.show(.suggesting(meetingId: UUID(), deadline: deadline))
+                let meetingId = UUID()
+                enablePromptMeetingId = meetingId
+                pill.show(.suggesting(meetingId: meetingId, deadline: deadline))
             }
-            return
-        }
-        if let recorder = activeRecorder {
-            os_log("manual record toggle → stop", log: Self.log, type: .info)
-            _ = await recorder.stop(reason: .user)
             return
         }
         if recorderStartInFlight {

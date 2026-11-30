@@ -819,6 +819,10 @@ Meeting Notes:
   Both use MeetingListModel and retain refresh, status and confirmed deletion.
   Load failures preserve existing rows and offer Retry.
   UI rationale and behavior: docs/DESIGN.md.
+  Turning Meeting Notes off hides automatic suggestions. An active recording
+  keeps its island and shortcut controls. The coordinator keeps one consumer
+  per event stream so turning the feature back on restores suggestions and
+  actions immediately.
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
   Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes

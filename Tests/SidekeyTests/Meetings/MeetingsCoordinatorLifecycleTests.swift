@@ -47,6 +47,23 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         super.tearDown()
     }
 
+    func test_islandStopStillFinalizesRecordingAfterTurningMeetingNotesOff() async throws {
+        var capabilityOn = true
+        let env = try await startActiveRecording(meetingsEnabled: { capabilityOn })
+        defer { env.teardown() }
+        // The accept event has been handled; the pill consumer is idle again.
+        try await Task.sleep(for: .milliseconds(50))
+
+        capabilityOn = false
+        env.coordinator.stop()
+        XCTAssertTrue(env.recorder.isRunning)
+        env.pill.stopRecording()
+        await waitFor(condition: { !env.coordinator.isRecording }, timeout: 1.0)
+        XCTAssertFalse(env.coordinator.isRecording)
+        XCTAssertFalse(env.recorder.isRunning)
+        XCTAssertEqual(env.mic.stopCalls, 1)
+    }
+
     // MARK: - (1) Pause on sleep during recording
 
     /// While `.recording` is active, calling `pauseRecordingIfActive()`
@@ -590,7 +607,8 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         throwingMicOnSecondStart: Bool = false,
         withStagingRoot: Bool = false,
         meetingsStore: MeetingsStore? = nil,
-        directProcessor: (any MeetingDirectProcessing)? = nil
+        directProcessor: (any MeetingDirectProcessing)? = nil,
+        meetingsEnabled: @escaping @MainActor () -> Bool = { true }
     ) async throws -> LifecycleTestEnv {
         let config = MeetingsConfig(defaults: testDefaults)
         config.isEnabled = true
@@ -628,7 +646,7 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
             stagingRoot: withStagingRoot ? { stagingRootCopy! } : nil,
             meetingsStore: meetingsStore,
             directProcessor: directProcessor,
-            meetingsEnabled: { true }
+            meetingsEnabled: meetingsEnabled
         )
         coordinator.start()
 

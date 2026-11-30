@@ -17,8 +17,10 @@ is a verifiable claim rather than a slogan.
 - An audio or video file you drag onto the island to make a meeting is only
   read. Its sound is decoded on this Mac into the same staged WAV chunks,
   which follow the rules above; that audio then goes to the provider chosen
-  for Meetings and the transcript to the Meeting notes model, exactly like a
-  recorded meeting. A video's picture is never decoded, copied or sent: only
+  for Meetings. A file put in the "Note" box also sends its transcript to
+  the Meeting notes model, exactly like a recorded meeting; a file put in
+  the "Transcribe" box sends nothing to the Meeting notes model (until you
+  click Make notes on that meeting). A video's picture is never decoded, copied or sent: only
   its sound is used. With Meetings set to On this Mac the audio does not
   leave the Mac. Nothing is sent for a file Whytap refuses (not a recording,
   unreadable, a video without sound). To show its drop area only for

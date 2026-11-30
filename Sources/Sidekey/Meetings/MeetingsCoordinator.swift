@@ -1326,6 +1326,7 @@ final class MeetingsCoordinator {
         manifest.reconnectMarkers = reconnectMarkers
         manifest.continuation = continuation
         manifest.sourceTitle = event.sourceTitle
+        manifest.transcriptOnly = event.transcriptOnly ? true : nil
         do {
             try manifestStore.write(manifest, to: recorderDir)
         } catch {
@@ -1359,6 +1360,7 @@ final class MeetingsCoordinator {
     // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
     func importAudioFile(
         at url: URL,
+        mode: MeetingFileImportMode = .notes,
         convert: @escaping @Sendable (URL, URL) async throws -> MeetingAudioFileImporter.Converted = {
             try await MeetingAudioFileImporter().convert($0, into: $1)
         }
@@ -1398,7 +1400,8 @@ final class MeetingsCoordinator {
             chunkURLs: converted.chunkURLs,
             totalDurationSeconds: converted.durationSeconds,
             reason: .user,
-            sourceTitle: MeetingAudioFileImporter.title(of: url)
+            sourceTitle: MeetingAudioFileImporter.title(of: url),
+            transcriptOnly: mode == .transcript
         )
         os_log(
             "audio file staged as a recording (recordingId: %{public}@, chunks: %{public}d, duration_s: %{public}d)",
@@ -1525,7 +1528,8 @@ final class MeetingsCoordinator {
             },
             reason: .user,
             interruptedBySleep: false,
-            sourceTitle: manifest.sourceTitle
+            sourceTitle: manifest.sourceTitle,
+            transcriptOnly: manifest.transcriptOnly ?? false
         )
     }
 

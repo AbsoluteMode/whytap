@@ -113,6 +113,10 @@ final class MeetingRecorder: MeetingRecording {
         /// a recorded call. Labels the meeting's row until its notes title it.
         // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
         var sourceTitle: String? = nil
+        /// The user asked for the transcript only (a file put in the
+        /// "Transcribe" box): the Meeting notes model is not asked.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        var transcriptOnly: Bool = false
     }
 
     // MARK: - Dependencies

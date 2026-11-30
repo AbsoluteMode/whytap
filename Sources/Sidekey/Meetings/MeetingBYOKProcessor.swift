@@ -225,8 +225,11 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
         // kept that is a notes failure like any other.
         // WHY: .project-docs/decisions/2026-11-28-meeting-transcript-without-notes-model.md
         var route: DirectLLMRoute?
+        // A file put in the "Transcribe" box: the notes route is not even
+        // resolved, so nothing can reach the Meeting notes model.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
         do {
-            route = try await notesRoute.routeIfEnabled()
+            route = event.transcriptOnly ? nil : try await notesRoute.routeIfEnabled()
         } catch let error as OpenRouterLLMError where error.meansNoNotesModel {
             route = nil
         } catch let error as OpenRouterLLMError where hasKept {
@@ -420,7 +423,9 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
     ) async throws -> UUID {
         let meetingId = try await meetingsStore.storeProcessedRecording(
             recordingId: event.meetingId, startedAt: startedAt, endedAt: endedAt,
-            duration: event.totalDurationSeconds, title: Self.transcriptOnlyTitle,
+            duration: event.totalDurationSeconds,
+            // A transcript the user asked for keeps its file's name.
+            title: event.transcriptOnly ? (event.sourceTitle ?? Self.transcriptOnlyTitle) : Self.transcriptOnlyTitle,
             markdown: Self.transcriptOnlyMarkdown, transcript: segments, continuation: continuation
         )
         cleanupStagingDirectory(for: event)

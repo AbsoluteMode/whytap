@@ -477,9 +477,9 @@ final class MeetingsContentController: NSViewController {
     }
 
     static let transcriptOnlyMessage =
-        "No notes yet: Meeting notes had no model when this meeting ended. The transcript is in the "
-        + "Transcript tab. To make notes, choose a Meeting notes model in Settings > Keys & models, "
-        + "then click Make notes."
+        "No notes yet: this meeting has its transcript only. The transcript is in the "
+        + "Transcript tab. To make notes, click Make notes (it needs a Meeting notes model in "
+        + "Settings > Keys & models)."
     static let transcriptOnlyRetryHint = "The transcript is in the Transcript tab."
 
     private func unavailableMessage(for id: UUID) -> String {

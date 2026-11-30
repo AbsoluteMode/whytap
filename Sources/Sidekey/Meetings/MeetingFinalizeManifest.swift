@@ -66,6 +66,9 @@ struct MeetingFinalizeManifest: Codable, Equatable, Sendable {
     /// The name of the audio file the recording was made from, so a recovered
     /// run labels the meeting the same way. Absent for recorded calls.
     var sourceTitle: String? = nil
+    /// The user asked for the transcript only, so a recovered run does not
+    /// write notes either. Absent for recorded calls and earlier manifests.
+    var transcriptOnly: Bool? = nil
 
     /// Canonical filename for the manifest inside the recorder's staging
     /// dir. Sits alongside the WAV chunks + sidecars.

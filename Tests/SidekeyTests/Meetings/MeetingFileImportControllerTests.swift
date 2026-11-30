@@ -7,6 +7,7 @@ import XCTest
 final class MeetingFileImportControllerTests: XCTestCase {
     private var statuses: [MeetingImportIslandStatus?] = []
     private var imported: [URL] = []
+    private var modes: [MeetingFileImportMode] = []
     private var gates: [CheckedContinuation<Void, Never>] = []
     private var outcomes: [URL: MeetingsCoordinator.AudioImportOutcome] = [:]
 
@@ -18,8 +19,9 @@ final class MeetingFileImportControllerTests: XCTestCase {
         gated: Bool = false, resultDuration: Duration = .seconds(60)
     ) -> MeetingFileImportController {
         MeetingFileImportController(
-            importFile: { [unowned self] url in
+            importFile: { [unowned self] url, mode in
                 self.imported.append(url)
+                self.modes.append(mode)
                 if gated { await withCheckedContinuation { self.gates.append($0) } }
                 return self.outcomes[url] ?? .ready(UUID())
             },
@@ -35,8 +37,9 @@ final class MeetingFileImportControllerTests: XCTestCase {
         }
     }
 
-    /// The owner's picture: drop → animation → check mark, then it goes.
-    func testADropShowsWorkThenTheCheckMarkThenClears() async {
+    /// The owner's picture: the work runs quietly (no spinner in the island),
+    /// then the check mark, then it goes.
+    func testADropWorksQuietlyThenShowsTheCheckMarkThenClears() async {
         let id = UUID()
         outcomes[first] = .ready(id)
         let controller = makeController(resultDuration: .milliseconds(40))
@@ -45,7 +48,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         await controller.waitUntilIdle()
         await waitFor { self.statuses.last == .some(nil) }
 
-        XCTAssertEqual(statuses, [.working(remaining: 1), .ready(id), nil])
+        XCTAssertEqual(statuses, [.ready(id), nil], "nothing in the island while the file is in work")
         XCTAssertEqual(imported, [first])
     }
 
@@ -55,10 +58,11 @@ final class MeetingFileImportControllerTests: XCTestCase {
         controller.accept([first, second, third])
         await waitFor { self.gates.count == 1 }
         XCTAssertEqual(imported, [first], "one file at the provider at a time")
-        XCTAssertEqual(controller.status, .working(remaining: 3))
+        XCTAssertNil(controller.status, "no sign of work in the island")
+        XCTAssertEqual(controller.remaining, 3)
         gates.removeFirst().resume()
         await waitFor { self.gates.count == 1 }
-        XCTAssertEqual(controller.status, .working(remaining: 2))
+        XCTAssertEqual(controller.remaining, 2)
         gates.removeFirst().resume()
         await waitFor { self.gates.count == 1 }
         gates.removeFirst().resume()
@@ -74,7 +78,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         controller.accept([first])
         await waitFor { self.gates.count == 1 }
         XCTAssertTrue(controller.accept([second]))
-        XCTAssertEqual(controller.status, .working(remaining: 2))
+        XCTAssertEqual(controller.remaining, 2)
         XCTAssertEqual(imported, [first], "the second file waits for the first")
         gates.removeFirst().resume()
         await waitFor { self.gates.count == 1 }
@@ -92,7 +96,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         guard case .ready = controller.status else { return XCTFail("\(String(describing: controller.status))") }
 
         controller.accept([second])
-        XCTAssertEqual(controller.status, .working(remaining: 1))
+        XCTAssertNil(controller.status, "the old check mark goes when new work starts")
         await controller.waitUntilIdle()
 
         XCTAssertEqual(imported, [first, second])
@@ -142,23 +146,22 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertNil(MeetingFileImportController.summary(of: []))
     }
 
-    func testDragHoverShowsTheDropHintAndGivesTheBandBack() async {
+    /// Each file keeps the box it was put in, across a queue.
+    func testEachFileIsMadeTheWayItsBoxSays() async {
         let controller = makeController(gated: true)
 
-        controller.setDragHovering(true)
-        XCTAssertEqual(controller.status, .dropTarget)
-        controller.setDragHovering(false)
-        XCTAssertNil(controller.status)
-
-        // Over a run in work the hint shows, then the work again.
-        controller.accept([first])
+        controller.accept([first], mode: .transcript)
         await waitFor { self.gates.count == 1 }
-        controller.setDragHovering(true)
-        XCTAssertEqual(controller.status, .dropTarget)
-        controller.setDragHovering(false)
-        XCTAssertEqual(controller.status, .working(remaining: 1))
+        controller.accept([second, third], mode: .notes)
+        gates.removeFirst().resume()
+        await waitFor { self.gates.count == 1 }
+        gates.removeFirst().resume()
+        await waitFor { self.gates.count == 1 }
         gates.removeFirst().resume()
         await controller.waitUntilIdle()
+
+        XCTAssertEqual(imported, [first, second, third])
+        XCTAssertEqual(modes, [.transcript, .notes, .notes])
     }
 
     func testAClickDismissesTheResult() async {
@@ -179,10 +182,6 @@ final class MeetingFileImportControllerTests: XCTestCase {
         func pill(_ status: MeetingImportIslandStatus) -> IslandMeetingImportPill {
             IslandMeetingImportPill(status: status, onOpen: { _ in })
         }
-        XCTAssertEqual(pill(.dropTarget).label, "Drop")
-        XCTAssertEqual(pill(.working(remaining: 1)).label, "Notes")
-        XCTAssertEqual(pill(.working(remaining: 3)).label, "Notes 3")
-        XCTAssertNil(pill(.working(remaining: 1)).systemImage, "the spinner stands in for the icon")
         XCTAssertEqual(pill(.ready(id)).label, "Ready")
         XCTAssertEqual(pill(.ready(id)).systemImage, "checkmark.circle.fill")
         XCTAssertEqual(pill(.failed(id)).label, "Failed")
@@ -191,9 +190,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(pill(.ready(id)).meetingToOpen, id)
         XCTAssertEqual(pill(.failed(id)).meetingToOpen, id)
         XCTAssertNil(pill(.refused).meetingToOpen)
-        XCTAssertTrue(pill(.refused).isResult)
-        XCTAssertFalse(pill(.working(remaining: 1)).isResult)
-        XCTAssertFalse(pill(.dropTarget).isResult)
+        XCTAssertEqual(pill(.failed(id)).systemImage, "exclamationmark.circle.fill")
     }
 
     func testImportSlotYieldsToLiveMeetingLayersAndTheAgent() {
@@ -267,27 +264,64 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(MeetingFileDropZone.audioFiles(on: pasteboard), [])
     }
 
-    /// The area is something to see in each of its states.
-    func testDropAreaDrawsItsStates() throws {
-        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in false }, onEnd: {})
+    private func makeArea(reduceMotion: Bool) -> MeetingFileDropAreaView {
+        let view = MeetingFileDropAreaView(onDrop: { _, _ in true }, onEnd: {})
+        view.reduceMotion = { reduceMotion }
         view.frame = NSRect(origin: .zero, size: MeetingFileDropZone.targetFrame(
             islandFrame: NSRect(x: 0, y: 0, width: 340, height: 32)).size)
+        return view
+    }
+
+    /// Two boxes side by side, each something to see in each state.
+    func testDropAreaDrawsItsTwoBoxesInEachState() throws {
+        let view = makeArea(reduceMotion: true)
         var renders: [Data] = []
-        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted, .accepted, .refused] {
+        let phases: [(String, MeetingFileDropAreaView.Phase)] = [
+            ("waiting", .waiting), ("transcribe", .targeted(.transcript)), ("note", .targeted(.notes)),
+            ("added", .accepted(.notes)), ("refused", .refused),
+        ]
+        for (name, phase) in phases {
             view.phase = phase
             let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
             view.cacheDisplay(in: view.bounds, to: rep)
             let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
             if let dir = ProcessInfo.processInfo.environment["WHYTAP_DROP_AREA_RENDER_DIR"] {
-                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("drop-area-\(phase).png"))
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("drop-area-\(name).png"))
             }
-            // The plate is opaque black in the area and clear over the island.
-            XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh * 3 / 4)).alphaComponent, 0.8)
-            XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: 4)).alphaComponent, 0, accuracy: 0.01)
+            // Each box is an opaque plate; between them and over the island it is clear.
+            for x in [rep.pixelsWide / 4, rep.pixelsWide * 3 / 4] {
+                XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: x, y: rep.pixelsHigh * 3 / 4)).alphaComponent, 0.25)
+            }
+            XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh * 3 / 4)).alphaComponent,
+                           0, accuracy: 0.01)
+            XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 4, y: 4)).alphaComponent, 0, accuracy: 0.01)
             renders.append(png)
         }
-        XCTAssertEqual(Set(renders).count, 4, "waiting, targeted, accepted and refused look different")
+        XCTAssertEqual(Set(renders).count, phases.count, "every state looks different")
         XCTAssertTrue(view.registeredDraggedTypes.contains(.fileURL))
+    }
+
+    /// The boxes carry the owner's words, and the word "Drop" (the name of
+    /// Whytap's dictation) appears nowhere in the area.
+    func testTheBoxesAreNamedTranscribeAndNoteAndNeverSayDrop() {
+        let view = makeArea(reduceMotion: true)
+        XCTAssertEqual(view.box(.transcript).title, "Transcribe")
+        XCTAssertEqual(view.box(.notes).title, "Note")
+        XCTAssertLessThan(view.box(.transcript).frame.maxX, view.box(.notes).frame.minX, "Transcribe is on the left")
+        XCTAssertEqual(view.mode(at: NSPoint(x: view.bounds.midX - 1, y: 40)), .transcript)
+        XCTAssertEqual(view.mode(at: NSPoint(x: view.bounds.midX + 1, y: 40)), .notes)
+        XCTAssertEqual(view.mode(at: NSPoint(x: 30, y: view.bounds.maxY - 4)), .transcript,
+                       "the island above a box counts for that box")
+        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted(.notes), .accepted(.transcript), .refused] {
+            view.phase = phase
+            for mode in MeetingFileImportMode.allCases {
+                let box = view.box(mode)
+                XCTAssertFalse((box.title + " " + box.detail).localizedCaseInsensitiveContains("drop"))
+            }
+        }
+        view.phase = .accepted(.transcript)
+        XCTAssertEqual(view.box(.transcript).title, "Added")
+        XCTAssertEqual(view.box(.notes).state, .dimmed)
     }
 
     /// macOS never offers a drag to a window above its own drag level, so the
@@ -298,40 +332,35 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertGreaterThan(MeetingFileDropZone.panelLevel.rawValue, NSWindow.Level.mainMenu.rawValue)
     }
 
-    /// A taken drop: the file chip travels to the island first, then the check mark.
+    /// A taken drop: the file chip travels to the island first, then the
+    /// check mark lands in the box the file was put in.
     func testATakenDropPlaysTheFileIntoTheIslandThenTheCheckMark() async throws {
-        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
-        view.reduceMotion = { false }
-        view.frame = NSRect(x: 0, y: 0, width: 364, height: 124)
+        let view = makeArea(reduceMotion: false)
 
-        view.playAccepted()
+        view.playAccepted(.transcript)
 
         XCTAssertNotNil(view.intakeLayer, "the file is on its way into the island")
         XCTAssertTrue(view.isSettled, "the end of the drag must not hide the area mid-flight")
-        XCTAssertNotEqual(view.phase, .accepted)
+        XCTAssertNotEqual(view.phase, .accepted(.transcript))
         try await Task.sleep(for: .milliseconds(Int(MeetingFileDropAreaView.intakeDuration * 1000) + 250))
-        XCTAssertEqual(view.phase, .accepted)
+        XCTAssertEqual(view.phase, .accepted(.transcript))
         XCTAssertNil(view.intakeLayer)
     }
 
     /// Reduce Motion: nothing travels, the check mark is there at once.
     func testReduceMotionShowsTheCheckMarkWithoutMovement() {
-        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
-        view.reduceMotion = { true }
-        view.frame = NSRect(x: 0, y: 0, width: 364, height: 124)
+        let view = makeArea(reduceMotion: true)
 
-        view.playAccepted()
+        view.playAccepted(.notes)
 
         XCTAssertNil(view.intakeLayer)
-        XCTAssertEqual(view.phase, .accepted)
+        XCTAssertEqual(view.phase, .accepted(.notes))
     }
 
     /// A new drag while an answer is leaving starts from a clean area.
     func testResetStopsMotionAndReturnsTheWaitingArea() {
-        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
-        view.reduceMotion = { false }
-        view.frame = NSRect(x: 0, y: 0, width: 364, height: 124)
-        view.playAccepted()
+        let view = makeArea(reduceMotion: false)
+        view.playAccepted(.notes)
 
         view.reset()
 
@@ -340,32 +369,35 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(view.phase, .waiting)
     }
 
-    /// "You can let go now" is its own motion: the ring breathes only while
-    /// a drop will be taken, and stops when the file leaves.
-    func testTheReleaseNowMotionRunsOnlyWhileTheFileIsOverTheArea() {
-        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
-        view.reduceMotion = { false }
-        view.frame = NSRect(x: 0, y: 0, width: 388, height: 136)
-        XCTAssertNil(view.readyRing, "the area merely shown does not pulse")
+    /// "You can let go now" is its own motion, on the box under the file
+    /// only; it moves with the file to the other box and stops when it leaves.
+    func testTheReleaseNowMotionRunsOnlyOnTheBoxUnderTheFile() {
+        let view = makeArea(reduceMotion: false)
+        XCTAssertNil(view.box(.notes).readyRing, "a box merely shown does not pulse")
 
-        view.phase = .targeted
-        XCTAssertNotNil(view.readyRing)
-        XCTAssertNotNil(view.layer?.animation(forKey: "ready"), "the area lifts toward the file")
+        view.phase = .targeted(.notes)
+        XCTAssertNotNil(view.box(.notes).readyRing)
+        XCTAssertTrue(view.box(.notes).isLifted, "the box lifts toward the file")
+        XCTAssertNil(view.box(.transcript).readyRing)
+
+        view.phase = .targeted(.transcript)
+        XCTAssertNil(view.box(.notes).readyRing)
+        XCTAssertFalse(view.box(.notes).isLifted)
+        XCTAssertTrue(view.box(.transcript).isLifted)
 
         view.phase = .waiting
-        XCTAssertNil(view.readyRing)
-        XCTAssertNil(view.layer?.animation(forKey: "ready"))
+        XCTAssertNil(view.box(.transcript).readyRing)
+        XCTAssertFalse(view.box(.transcript).isLifted)
     }
 
     func testReduceMotionKeepsTheReleaseNowStateStill() {
-        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
-        view.reduceMotion = { true }
-        view.frame = NSRect(x: 0, y: 0, width: 388, height: 136)
+        let view = makeArea(reduceMotion: true)
 
-        view.phase = .targeted
+        view.phase = .targeted(.notes)
 
-        XCTAssertNil(view.readyRing)
-        XCTAssertNil(view.layer?.animation(forKey: "ready"))
+        XCTAssertNil(view.box(.notes).readyRing)
+        XCTAssertFalse(view.box(.notes).isLifted)
+        XCTAssertEqual(view.box(.notes).state, .targeted)
     }
 
     /// The island's eye closed: a dragged recording brings no area up.

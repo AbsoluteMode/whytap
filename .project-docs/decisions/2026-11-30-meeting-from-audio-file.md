@@ -93,8 +93,9 @@ already one mixed mono channel there: speakers come from the provider.
   drag fall through (not established: that build logged nothing). The zone
   now logs its steps without content (`com.sidekey.meetings`, `file-drop`).
 - **What the island shows.** `AppState.meetingImportStatus` drives a
-  right-band slot: "Drop" while an audio file is over the area, a spinner and "Notes"
-  while it works, then a check mark and "Ready" (or "Failed" / "No audio") for
+  right-band slot. At first it showed "Drop" while a file was over the area
+  and a spinner with "Notes" while it worked; both were removed on 2026-11-30
+  (see "Two boxes, quiet work" below). Now: nothing while it works, then a check mark and "Ready" (or "Failed" / "No audio") for
   5 seconds; clicking a result opens that meeting. The slot yields to the
   agent flow, the Take notes countdown and a recording, and holds the island
   out of idle-hide. A finished meeting also raises the usual "Meeting notes
@@ -204,6 +205,42 @@ he wants two motions, one for "when you can let go" and one for the release.
 - **The release**: the file chip into the island, the check mark popping in
   with one green ring, then the area drawn up into the island.
 - Reduce Motion: no lift, no rings, no travel; the drawn states and a fade.
+
+## Two boxes, quiet work, no "Drop" (2026-11-30, after build 1857)
+
+The owner checked build 1857: "everything works, only remove this spinner
+while the progress goes, it distracts a lot + the word drop, I don't know,
+won't it conflict much with our feature? + I would add two buttons, or not
+even buttons but two boxes, transcribe and note".
+
+- **No sign of work in the island.** The spinner and "Notes" are gone; the
+  island shows only the result (check mark and "Ready", or "Failed" / "No
+  audio"). The work is still visible in Meeting Notes, where the row is in
+  progress, and a finished meeting raises its usual notification. A calm
+  sign of work in the island was not added; it can be proposed separately.
+- **The word "Drop" is not used** in the area or the island: Drop is the name
+  of Whytap's dictation. The boxes are named by what they make, so no other
+  label is needed.
+- **Two boxes: "Transcribe" and "Note".** Transcribe makes the meeting with
+  its transcript only; Note makes the transcript and the notes, as before.
+  The code already had the transcript-only meeting
+  (2026-11-28-meeting-transcript-without-notes-model.md): a ready meeting
+  with the fixed note, and Make notes that writes the notes later from the
+  stored transcript without the speech provider. Transcribe is that path
+  chosen by the user: `FinalizedEvent.transcriptOnly` (kept in the staged
+  manifest, so a recovered run keeps the choice) makes the processor not
+  resolve the Meeting notes route at all. What leaves the Mac: Transcribe
+  sends the sound to the Meetings provider and nothing to the Meeting notes
+  model; Note also sends the transcript to the Meeting notes model.
+- A transcript the user asked for is titled by the file's name, not
+  "Meeting transcript"; Make notes keeps that title (a title that is not the
+  fixed one stays, as for a title the user gave).
+- The transcript-only pane's text no longer says the notes model was
+  missing ("this meeting has its transcript only…"), since that is no longer
+  the only way to get such a meeting.
+- The left half of the panel, the island's strip above it included, is
+  Transcribe and the right half is Note. The lift, the ring and the check
+  mark play on the box under the file; the other box dims after a drop.
 
 ## Rejected
 

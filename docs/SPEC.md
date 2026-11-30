@@ -740,13 +740,18 @@ merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
 
 **A meeting from an audio or video file (2026-11-30):** drag an audio or video file from Finder
-onto the island. As soon as such a file starts being dragged, a drop area
-appears under the island ("Drop the recording here"); when the file is over it
-the area lifts and pulses ("Release to add": you can let go now); on the drop the file is drawn up into the island and a check mark
-("Added") answers (with Reduce Motion: the check mark only). Then the
-island's right side shows a spinner and "Notes" while the file is transcribed and
-its notes are written, then a check mark and "Ready" for five seconds (click
-it to open the meeting). The result is an ordinary meeting in Meeting Notes:
+to the island. As soon as such a file starts being dragged, two boxes appear
+under the island: "Transcribe" (transcript only) and "Note" (transcript and
+notes). The box under the file lifts and pulses (you can let go now); on the
+release the file is drawn up into the island and a check mark ("Added")
+answers in that box (with Reduce Motion: the check mark only). The file is
+then processed quietly: the island shows nothing while it works, then a check
+mark and "Ready" for five seconds (click it to open the meeting), or "Failed"
+/ "No audio". "Transcribe" sends the sound to the Meetings provider and
+nothing to the Meeting notes model; the meeting is stored with its transcript
+under the file's name, and Make notes in Meeting Notes writes the notes later
+from that transcript. "Note" also sends the transcript to the Meeting notes
+model. The result is an ordinary meeting in Meeting Notes:
 notes, transcript, the "Meeting notes are ready" notification, the MCP meeting
 tools. It uses the Meetings provider and the Meeting notes model chosen in
 Keys & models, with the same outcomes as a recording: transcript only without

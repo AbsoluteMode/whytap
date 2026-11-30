@@ -918,18 +918,23 @@ Meeting Notes:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
   A meeting from an audio file: dragging an audio file from Finder onto the
   island makes a meeting of it. MeetingFileDropZone shows a drop area under
-  the island ("Drop the recording here") as soon as an audio or video file starts being
-  dragged anywhere, lights it up while the file is over it ("Release to
-  add": the area lifts and a ring breathes out of it, so "you can let go
-  now" reads apart from the area merely being shown) and answers a drop: a file chip travels from the pointer up into the
-  island, a check mark ("Added") shows for 1.3 s, and the area is drawn up
-  into the island (with Reduce Motion: the check mark and a fade, nothing
+  the island as soon as an audio or video file starts being dragged
+  anywhere, with two boxes (MeetingFileImportMode): Transcribe on the left
+  (transcript only: FinalizedEvent.transcriptOnly, also kept in the staged
+  manifest, makes MeetingBYOKProcessor skip the Meeting notes route and
+  store the transcript-only meeting under the file's name; Make notes works
+  on it as on any transcript-only meeting) and Note on the right
+  (transcript and notes). The box under the file lifts and a ring breathes
+  out of it, so "you can let go now" reads apart from the area merely being
+  shown. A drop is answered: a file chip travels from the pointer up into
+  the island, a check mark ("Added") shows in that box for 1.3 s, and the
+  area is drawn up into the island (with Reduce Motion: the check mark and a fade, nothing
   travels). The area is a separate panel at the pop-up-menu level, below the
   level macOS drags at (a window above that level is never offered a drag,
   so a drop on it is lost) and below the island, on screen only during
   such a drag, and never while the island's eye is closed
   (DisplayPreferences.hideIslandHoverWidgets: no area, no drop taken); it also covers the compact island, so a drop on the island
-  itself is taken. A drag is noticed from a global mouse-down: while the
+  itself is taken for the box below that half. A drag is noticed from a global mouse-down: while the
   button stays down a 0.08 s timer watches the drag pasteboard's change
   count (mouse-dragged events are not relied on during another app's drag
   session), then reads the dragged file URLs once to tell a recording
@@ -937,8 +942,8 @@ Meeting Notes:
   mouse routing is untouched and the panel can never take
   a click. MeetingFileImportController queues the dropped audio files one at
   a time and publishes AppState.meetingImportStatus for the right-band slot
-  IslandMeetingImportPill: Drop while a file hovers, a spinner and Notes
-  (Notes N for a queue) while it works, then a check mark and Ready, or
+  IslandMeetingImportPill: nothing while a file is in work (the owner
+  found a spinner there distracting), then a check mark and Ready, or
   Failed / No audio, for 5 s; a click on a result opens that meeting. The
   slot yields to the agent flow, the Take notes countdown and a recording,
   and is an idle blocker (B15). MeetingsCoordinator.importAudioFile lets

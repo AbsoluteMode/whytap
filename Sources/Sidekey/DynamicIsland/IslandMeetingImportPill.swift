@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Right-band slot for an audio file dropped on the island: the drop hint
-/// while a file hovers, a spinner while it becomes a meeting, then a check
-/// mark (or a failure mark) for a few seconds. Driven by
+/// Right-band slot for a file put in the island's drop area: a check mark (or
+/// a failure mark) for a few seconds once it became a meeting. Nothing shows
+/// while it is in work. Driven by
 /// `AppState.meetingImportStatus`.
 ///
 /// Same shape as `IslandJustUpdatedPill`: an icon and one short word in the
@@ -18,19 +18,14 @@ struct IslandMeetingImportPill: View {
 
     var label: String {
         switch status {
-        case .dropTarget: return "Drop"
-        case .working(let remaining): return remaining > 1 ? "Notes \(remaining)" : "Notes"
         case .ready: return "Ready"
         case .failed: return "Failed"
         case .refused: return "No audio"
         }
     }
 
-    /// `nil` while working: the spinner takes the icon's place.
-    var systemImage: String? {
+    var systemImage: String {
         switch status {
-        case .dropTarget: return "arrow.down.circle.fill"
-        case .working: return nil
         case .ready: return "checkmark.circle.fill"
         case .failed, .refused: return "exclamationmark.circle.fill"
         }
@@ -38,11 +33,7 @@ struct IslandMeetingImportPill: View {
 
     var accessibilityLabelText: String {
         switch status {
-        case .dropTarget: return "Drop the recording to make meeting notes"
-        case .working(let remaining):
-            return remaining > 1 ? "Making meeting notes from \(remaining) recordings"
-                : "Making meeting notes from the recording"
-        case .ready: return "Meeting notes from the recording are ready"
+        case .ready: return "The meeting from the recording is ready"
         case .failed: return "The meeting from the recording failed. Open it to see why"
         case .refused: return "The file has no sound Whytap can read"
         }
@@ -52,27 +43,15 @@ struct IslandMeetingImportPill: View {
     var meetingToOpen: UUID? {
         switch status {
         case .ready(let id), .failed(let id): return id
-        case .dropTarget, .working, .refused: return nil
-        }
-    }
-
-    var isResult: Bool {
-        switch status {
-        case .ready, .failed, .refused: return true
-        case .dropTarget, .working: return false
+        case .refused: return nil
         }
     }
 
     var body: some View {
         HStack(spacing: 4) {
-            if let systemImage {
-                Image(systemName: systemImage)
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(.white)
-            } else {
-                IslandUpdateSpinner()
-                    .frame(width: 16, height: 16)
-            }
+            Image(systemName: systemImage)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
             Text(label)
                 .font(.system(size: 10, weight: .medium, design: .monospaced))
                 .foregroundStyle(.white.opacity(0.85))
@@ -80,11 +59,9 @@ struct IslandMeetingImportPill: View {
                 .fixedSize()
         }
         .contentShape(Capsule())
-        .onTapGesture {
-            if isResult { onOpen(meetingToOpen) }
-        }
+        .onTapGesture { onOpen(meetingToOpen) }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabelText)
-        .accessibilityAddTraits(isResult ? .isButton : [])
+        .accessibilityAddTraits(.isButton)
     }
 }

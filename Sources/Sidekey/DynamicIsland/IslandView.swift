@@ -1885,8 +1885,7 @@ enum IslandRightBandPriority {
         meetingRecordingNonNil && !agentFlowActive
     }
 
-    /// `true` iff a dropped audio file's slot should render: the drop hint,
-    /// the work, or its result. The agent flow and the live meeting layers
+    /// `true` iff a dropped file's slot should render: its result. The agent flow and the live meeting layers
     /// (the "Take notes" countdown, a recording) preempt it; the work goes on.
     static func showsMeetingImport(
         meetingImportNonNil: Bool,

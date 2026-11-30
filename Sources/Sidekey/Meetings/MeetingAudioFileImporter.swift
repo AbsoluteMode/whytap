@@ -17,6 +17,16 @@ enum MeetingAudioImportError: Error, Equatable {
     case unavailable
 }
 
+/// What the user asked for by the box the file was put in.
+// WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+enum MeetingFileImportMode: String, Sendable, CaseIterable {
+    /// "Transcribe": the meeting is stored with its transcript only. Nothing
+    /// goes to the Meeting notes model; Make notes can write the notes later.
+    case transcript
+    /// "Note": the transcript and the notes, like a recorded meeting.
+    case notes
+}
+
 /// Turns an audio file, or the sound of a video file, into what `MeetingRecorder` leaves behind: 16 kHz mono
 /// PCM16 WAV chunks in a staging directory. From there a dropped file is an
 /// ordinary finished recording for the meeting pipeline (manifest, speech

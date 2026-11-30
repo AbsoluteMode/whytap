@@ -4154,8 +4154,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // An audio file dropped on the island becomes a meeting.
         // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
         let fileImports = MeetingFileImportController(
-            importFile: { [weak coordinator] url in
-                await coordinator?.importAudioFile(at: url) ?? .refused(.unavailable)
+            importFile: { [weak coordinator] url, mode in
+                await coordinator?.importAudioFile(at: url, mode: mode) ?? .refused(.unavailable)
             },
             publish: { AppState.shared.meetingImportStatus = $0 }
         )
@@ -4163,8 +4163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
             // The island's eye: hidden hover and music also means no drop area.
             isEnabled: { !DisplayPreferences.shared.hideIslandHoverWidgets },
-            onHover: { [weak fileImports] in fileImports?.setDragHovering($0) },
-            onDrop: { [weak fileImports] in fileImports?.accept($0) ?? false }
+            onDrop: { [weak fileImports] in fileImports?.accept($0, mode: $1) ?? false }
         )
         dropZone.start()
         self.meetingFileImportController = fileImports

@@ -4,9 +4,11 @@ import os.log
 /// The island as a drop target for audio files.
 ///
 /// When an audio or video file starts being dragged anywhere, a drop area
-/// appears under the island ("Drop the recording here"); it lights up while the file is over
-/// it; on a drop the file is drawn up into the island, a check mark ("Added")
-/// answers, and the area follows the file into the island.
+/// with two boxes appears under the island: "Transcribe" (the transcript
+/// only) and "Note" (the transcript and the notes). The box under the file
+/// lifts and pulses; on a drop the file is drawn up into the island, a check
+/// mark ("Added") answers in that box, and the area follows the file into
+/// the island.
 /// The work itself then shows in the island's right band.
 ///
 /// The island window stays out of it: it ignores the mouse except over its
@@ -24,10 +26,12 @@ import os.log
 // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
 @MainActor
 final class MeetingFileDropZone {
-    private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "file-drop")
+    nonisolated private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "file-drop")
 
     /// The drop area under the island.
-    nonisolated static let areaMinWidth: CGFloat = 300
+    nonisolated static let areaMinWidth: CGFloat = 340
+    /// Between the two boxes.
+    nonisolated static let boxGap: CGFloat = 10
     nonisolated static let areaSidePadding: CGFloat = 12
     nonisolated static let areaHeight: CGFloat = 84
     nonisolated static let areaGap: CGFloat = 8
@@ -52,15 +56,13 @@ final class MeetingFileDropZone {
     /// `false` while the island's eye is closed ("Hide Hover and Music"): no
     /// area comes up for a drag and no drop is taken.
     private let isEnabled: @MainActor () -> Bool
-    private let onHover: @MainActor (Bool) -> Void
-    private let onDrop: @MainActor ([URL]) -> Bool
+    private let onDrop: @MainActor ([URL], MeetingFileImportMode) -> Bool
 
     /// The drag destination. Made once and hosted by the panel, so the whole
     /// drop path can be driven from its `NSDraggingDestination` entry points.
     private(set) lazy var areaView = MeetingFileDropAreaView(
         isEnabled: { [weak self] in self?.isEnabled() ?? false },
-        onHover: { [weak self] in self?.hoverChanged($0) },
-        onDrop: { [weak self] in self?.dropped($0) ?? false },
+        onDrop: { [weak self] in self?.dropped($0, mode: $1) ?? false },
         onEnd: { [weak self] in self?.dragSessionEnded() }
     )
 
@@ -75,12 +77,10 @@ final class MeetingFileDropZone {
     init(
         islandFrame: @escaping @MainActor () -> NSRect,
         isEnabled: @escaping @MainActor () -> Bool = { true },
-        onHover: @escaping @MainActor (Bool) -> Void,
-        onDrop: @escaping @MainActor ([URL]) -> Bool
+        onDrop: @escaping @MainActor ([URL], MeetingFileImportMode) -> Bool
     ) {
         self.islandFrame = islandFrame
         self.isEnabled = isEnabled
-        self.onHover = onHover
         self.onDrop = onDrop
     }
 
@@ -197,16 +197,12 @@ final class MeetingFileDropZone {
         os_log("drop area shown", log: Self.log, type: .info)
     }
 
-    private func hoverChanged(_ hovering: Bool) {
-        onHover(hovering)
-    }
-
-    private func dropped(_ urls: [URL]) -> Bool {
-        let accepted = isEnabled() && onDrop(urls)
-        os_log("drop (files: %{public}d, accepted: %{public}d)", log: Self.log, type: .info,
-               urls.count, accepted ? 1 : 0)
+    private func dropped(_ urls: [URL], mode: MeetingFileImportMode) -> Bool {
+        let accepted = isEnabled() && onDrop(urls, mode)
+        os_log("drop (files: %{public}d, box: %{public}@, accepted: %{public}d)", log: Self.log, type: .info,
+               urls.count, mode.rawValue, accepted ? 1 : 0)
         if accepted {
-            areaView.playAccepted()
+            areaView.playAccepted(mode)
             scheduleHide(after: Self.acceptedDuration, animated: true)
         } else {
             // Never silent: the area says the file was not taken.
@@ -234,7 +230,6 @@ final class MeetingFileDropZone {
         hideTask?.cancel()
         hideTask = nil
         guard let panel, panel.isVisible else { return }
-        onHover(false)
         guard animated else {
             panel.orderOut(nil)
             areaView.reset()
@@ -285,30 +280,41 @@ private final class DropPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// Draws the drop area and is the drag destination for the whole panel (the
-/// island's own rectangle above the area takes the drop too).
+/// The drag destination for the whole panel, with the two boxes in it: the
+/// left half takes a file for "Transcribe", the right half for "Note" (the
+/// island's own rectangle above each box counts for that box).
 ///
-/// Motion follows the island's springs (`IslandHoverReorderMotion`): on a
-/// drop a file chip is drawn from the pointer up into the island, the check
-/// mark pops in, and at the end the area itself is taken up into the island.
-/// With Reduce Motion nothing moves: the check mark replaces the hint and the
-/// area fades.
+/// Motion follows the island's springs (`IslandHoverReorderMotion`). "You
+/// can let go now": the box under the file lifts and a ring breathes out of
+/// it. The release: a file chip is drawn from the pointer up into the
+/// island, the check mark pops into the box with one green ring, and at the
+/// end the area itself is taken up into the island. With Reduce Motion
+/// nothing moves: the drawn states change and the area fades.
 final class MeetingFileDropAreaView: NSView {
-    enum Phase { case waiting, targeted, accepted, refused }
+    enum Phase: Equatable {
+        case waiting
+        case targeted(MeetingFileImportMode)
+        case accepted(MeetingFileImportMode)
+        case refused
+    }
 
     private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "file-drop")
 
     var phase: Phase = .waiting {
-        didSet {
-            guard phase != oldValue else { return }
-            needsDisplay = true
-            if phase == .targeted { startReadyMotion() } else if oldValue == .targeted { stopReadyMotion() }
-        }
+        didSet { if phase != oldValue { applyPhase() } }
     }
     /// A drop was answered (taken or not): the area stays for its answer and
     /// the end of the drag session must not hide it.
-    var isSettled: Bool { intakeInProgress || phase == .accepted || phase == .refused }
-    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    var isSettled: Bool {
+        if intakeInProgress { return true }
+        switch phase {
+        case .accepted, .refused: return true
+        case .waiting, .targeted: return false
+        }
+    }
+    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion } {
+        didSet { boxes.values.forEach { $0.reduceMotion = reduceMotion } }
+    }
 
     /// The file chip on its way into the island (`nil` when nothing moves).
     private(set) var intakeLayer: CALayer?
@@ -317,32 +323,76 @@ final class MeetingFileDropAreaView: NSView {
     /// Where the last drop landed, in view coordinates.
     private var dropPoint: NSPoint?
 
+    private let boxes: [MeetingFileImportMode: MeetingFileDropBoxView]
     private let isEnabled: @MainActor () -> Bool
-    private let onHover: @MainActor (Bool) -> Void
-    private let onDrop: @MainActor ([URL]) -> Bool
+    private let onDrop: @MainActor ([URL], MeetingFileImportMode) -> Bool
     private let onEnd: @MainActor () -> Void
 
     init(
         isEnabled: @escaping @MainActor () -> Bool = { true },
-        onHover: @escaping @MainActor (Bool) -> Void,
-        onDrop: @escaping @MainActor ([URL]) -> Bool,
+        onDrop: @escaping @MainActor ([URL], MeetingFileImportMode) -> Bool,
         onEnd: @escaping @MainActor () -> Void
     ) {
         self.isEnabled = isEnabled
-        self.onHover = onHover
         self.onDrop = onDrop
         self.onEnd = onEnd
+        boxes = [.transcript: MeetingFileDropBoxView(mode: .transcript), .notes: MeetingFileDropBoxView(mode: .notes)]
         super.init(frame: .zero)
         autoresizingMask = [.width, .height]
         wantsLayer = true
+        addSubview(box(.transcript))
+        addSubview(box(.notes))
         registerForDraggedTypes([.fileURL])
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
-        setAccessibilityLabel("Drop an audio or video file here to make meeting notes")
+        setAccessibilityLabel(
+            "Put an audio or video file in Transcribe for its transcript, or in Note for the transcript and notes")
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func box(_ mode: MeetingFileImportMode) -> MeetingFileDropBoxView { boxes[mode]! }
+
+    // MARK: Layout
+
+    /// The two boxes' rectangle: the bottom of the panel, inside its margin.
+    private var areaRect: NSRect {
+        let margin = MeetingFileDropZone.motionMargin
+        return NSRect(x: margin, y: margin, width: max(0, bounds.width - margin * 2),
+                      height: MeetingFileDropZone.areaHeight)
+    }
+
+    func boxFrame(_ mode: MeetingFileImportMode) -> NSRect {
+        let area = areaRect
+        let width = max(0, (area.width - MeetingFileDropZone.boxGap) / 2)
+        let x = mode == .transcript ? area.minX : area.maxX - width
+        return NSRect(x: x, y: area.minY, width: width, height: area.height)
+    }
+
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        for mode in MeetingFileImportMode.allCases { box(mode).frame = boxFrame(mode) }
+    }
+
+    /// The box a file at `point` (view coordinates) is for: the left half is
+    /// Transcribe, the right half is Note.
+    func mode(at point: NSPoint) -> MeetingFileImportMode {
+        point.x < bounds.midX ? .transcript : .notes
+    }
+
+    private func applyPhase() {
+        for mode in MeetingFileImportMode.allCases {
+            let state: MeetingFileDropBoxView.State
+            switch phase {
+            case .waiting: state = .waiting
+            case .targeted(let target): state = target == mode ? .targeted : .waiting
+            case .accepted(let taken): state = taken == mode ? .accepted : .dimmed
+            case .refused: state = .refused
+            }
+            box(mode).state = state
+        }
+    }
 
     // MARK: Motion
 
@@ -358,7 +408,7 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     /// A Core Animation spring from SwiftUI's `response` / `dampingFraction`.
-    private static func spring(_ keyPath: String, response: Double, dampingFraction: Double) -> CASpringAnimation {
+    static func spring(_ keyPath: String, response: Double, dampingFraction: Double) -> CASpringAnimation {
         let animation = CASpringAnimation(keyPath: keyPath)
         animation.mass = 1
         animation.stiffness = pow(2 * .pi / response, 2)
@@ -368,88 +418,10 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     /// `scale` around `point` (a layer-backed view's anchor is its origin).
-    private static func scale(_ scale: CGFloat, around point: NSPoint) -> CATransform3D {
+    static func scale(_ scale: CGFloat, around point: NSPoint) -> CATransform3D {
         var transform = CATransform3DMakeTranslation(point.x, point.y, 0)
         transform = CATransform3DScale(transform, scale, scale, 1)
         return CATransform3DTranslate(transform, -point.x, -point.y, 0)
-    }
-
-    /// The ring that breathes out of the area while a drop will be taken.
-    private(set) var readyRing: CAShapeLayer?
-
-    private var areaCenter: NSPoint { NSPoint(x: areaRect.midX, y: areaRect.midY) }
-
-    private func makeRing(color: NSColor) -> CAShapeLayer {
-        let ring = CAShapeLayer()
-        ring.bounds = CGRect(origin: .zero, size: areaRect.size)
-        ring.position = areaCenter
-        ring.path = CGPath(roundedRect: ring.bounds, cornerWidth: 18, cornerHeight: 18, transform: nil)
-        ring.fillColor = nil
-        ring.strokeColor = color.cgColor
-        ring.lineWidth = 2
-        ring.opacity = 0
-        return ring
-    }
-
-    /// "You can let go now": the area lifts toward the pointer on the
-    /// island's "lift" spring and a ring keeps breathing out of it. With
-    /// Reduce Motion only the drawn state changes (solid border, "Release to add").
-    private func startReadyMotion() {
-        guard !reduceMotion(), let layer, readyRing == nil else { return }
-        let lift = Self.spring("transform", response: 0.24, dampingFraction: 0.82)
-        lift.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
-        lift.toValue = NSValue(caTransform3D: Self.scale(1.035, around: areaCenter))
-        lift.fillMode = .forwards
-        lift.isRemovedOnCompletion = false
-        layer.add(lift, forKey: "ready")
-
-        let ring = makeRing(color: .white)
-        layer.addSublayer(ring)
-        readyRing = ring
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 1
-        grow.toValue = 1.07
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.75
-        fade.toValue = 0
-        let breath = CAAnimationGroup()
-        breath.animations = [grow, fade]
-        breath.duration = 1.1
-        breath.repeatCount = .infinity
-        breath.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        ring.add(breath, forKey: "breath")
-    }
-
-    private func stopReadyMotion() {
-        readyRing?.removeFromSuperlayer()
-        readyRing = nil
-        guard let layer, layer.animation(forKey: "ready") != nil else { return }
-        layer.removeAnimation(forKey: "ready")
-        guard !reduceMotion() else { return }
-        // Settles back on the island's "land" spring.
-        let land = Self.spring("transform", response: 0.34, dampingFraction: 0.9)
-        land.fromValue = NSValue(caTransform3D: Self.scale(1.035, around: areaCenter))
-        land.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-        layer.add(land, forKey: "land")
-    }
-
-    /// One ring going out as the check mark lands.
-    private func playBurst() {
-        guard let layer else { return }
-        let ring = makeRing(color: .systemGreen)
-        layer.addSublayer(ring)
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 1
-        grow.toValue = 1.09
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.9
-        fade.toValue = 0
-        let burst = CAAnimationGroup()
-        burst.animations = [grow, fade]
-        burst.duration = 0.55
-        burst.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        ring.add(burst, forKey: "burst")
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ring.removeFromSuperlayer() }
     }
 
     /// Back to the waiting area, with nothing in motion.
@@ -462,24 +434,27 @@ final class MeetingFileDropAreaView: NSView {
         layer?.removeAllAnimations()
         layer?.opacity = 1
         phase = .waiting
+        boxes.values.forEach { $0.resetMotion() }
     }
 
-    /// The drop was taken: the file goes into the island, then the check mark.
-    func playAccepted() {
+    /// The drop was taken: the file goes into the island, then the check
+    /// mark lands in the box it was put in.
+    func playAccepted(_ mode: MeetingFileImportMode) {
         guard !reduceMotion(), let layer else {
-            phase = .accepted
+            phase = .accepted(mode)
             return
         }
         motionGeneration += 1
         let generation = motionGeneration
         intakeInProgress = true
-        stopReadyMotion()
-        let from = dropPoint ?? NSPoint(x: areaRect.midX, y: areaRect.midY)
+        let frame = boxFrame(mode)
+        let from = dropPoint ?? NSPoint(x: frame.midX, y: frame.midY)
         let target = islandPoint
 
         let chip = CALayer()
         chip.bounds = CGRect(x: 0, y: 0, width: 36, height: 36)
         chip.position = target
+        chip.zPosition = 10
         chip.opacity = 0
         chip.contentsScale = window?.backingScaleFactor ?? 2
         chip.contents = Self.chipImage()
@@ -507,14 +482,8 @@ final class MeetingFileDropAreaView: NSView {
             self.intakeLayer?.removeFromSuperlayer()
             self.intakeLayer = nil
             self.intakeInProgress = false
-            self.phase = .accepted
-            // The check mark pops in on the island's "lift" spring.
-            let center = NSPoint(x: self.areaRect.midX, y: self.areaRect.midY)
-            let pop = Self.spring("transform", response: 0.24, dampingFraction: 0.62)
-            pop.fromValue = NSValue(caTransform3D: Self.scale(0.94, around: center))
-            pop.toValue = NSValue(caTransform3D: CATransform3DIdentity)
-            self.layer?.add(pop, forKey: "pop")
-            self.playBurst()
+            self.phase = .accepted(mode)
+            self.box(mode).playLanded()
         }
     }
 
@@ -558,81 +527,14 @@ final class MeetingFileDropAreaView: NSView {
         }
     }
 
-    // MARK: Drawing
-
-    private var areaRect: NSRect {
-        let margin = MeetingFileDropZone.motionMargin
-        return NSRect(x: margin, y: margin, width: bounds.width - margin * 2,
-                      height: MeetingFileDropZone.areaHeight).insetBy(dx: 2, dy: 2)
-    }
-
-    override func draw(_ dirtyRect: NSRect) {
-        let plate = NSBezierPath(roundedRect: areaRect, xRadius: 18, yRadius: 18)
-        NSColor.black.withAlphaComponent(0.9).setFill()
-        plate.fill()
-        switch phase {
-        case .waiting:
-            NSColor.white.withAlphaComponent(0.38).setStroke()
-            plate.lineWidth = 1.5
-            plate.setLineDash([6, 5], count: 2, phase: 0)
-        case .targeted:
-            NSColor.white.setStroke()
-            plate.lineWidth = 2
-        case .accepted:
-            NSColor.systemGreen.setStroke()
-            plate.lineWidth = 2
-        case .refused:
-            NSColor.systemOrange.setStroke()
-            plate.lineWidth = 2
-        }
-        plate.stroke()
-
-        let symbol: String, title: String, detail: String
-        switch phase {
-        case .waiting:
-            (symbol, title, detail) = ("waveform.badge.plus", "Drop the recording here", "Audio or video: Whytap makes meeting notes")
-        case .targeted:
-            (symbol, title, detail) = ("arrow.down.circle.fill", "Release to add", "Audio or video: Whytap makes meeting notes")
-        case .accepted:
-            (symbol, title, detail) = ("checkmark.circle.fill", "Added", "The notes will be in Meeting Notes")
-        case .refused:
-            (symbol, title, detail) = ("exclamationmark.circle.fill", "Not added", "Whytap takes audio and video files")
-        }
-        // Palette: the glyph inside a filled circle first, then the circle.
-        let palette: [NSColor]
-        switch phase {
-        case .waiting: palette = [.white]
-        case .targeted: palette = [.black, .white]
-        case .accepted: palette = [.white, .systemGreen]
-        case .refused: palette = [.black, .systemOrange]
-        }
-        let iconSide: CGFloat = 30
-        let iconRect = NSRect(x: areaRect.minX + 20, y: areaRect.midY - iconSide / 2, width: iconSide, height: iconSide)
-        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
-            .withSymbolConfiguration(.init(pointSize: 24, weight: .semibold).applying(.init(paletteColors: palette))) {
-            let fit = min(iconSide / image.size.width, iconSide / image.size.height)
-            let size = NSSize(width: image.size.width * fit, height: image.size.height * fit)
-            image.draw(in: NSRect(x: iconRect.midX - size.width / 2, y: iconRect.midY - size.height / 2,
-                                  width: size.width, height: size.height))
-        }
-        let textX = iconRect.maxX + 14
-        let textWidth = areaRect.maxX - textX - 14
-        let paragraph = NSMutableParagraphStyle()
-        paragraph.lineBreakMode = .byTruncatingTail
-        NSAttributedString(string: title, attributes: [
-            .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
-            .foregroundColor: NSColor.white, .paragraphStyle: paragraph,
-        ]).draw(in: NSRect(x: textX, y: areaRect.midY + 1, width: textWidth, height: 20))
-        NSAttributedString(string: detail, attributes: [
-            .font: NSFont.systemFont(ofSize: 11.5, weight: .regular),
-            .foregroundColor: NSColor.white.withAlphaComponent(0.62), .paragraphStyle: paragraph,
-        ]).draw(in: NSRect(x: textX, y: areaRect.midY - 18, width: textWidth, height: 16))
-    }
-
     // MARK: Drag destination
 
     private func audioFiles(_ sender: any NSDraggingInfo) -> [URL] {
         MeetingFileDropZone.audioFiles(on: sender.draggingPasteboard)
+    }
+
+    private func mode(of sender: any NSDraggingInfo) -> MeetingFileImportMode {
+        mode(at: convert(sender.draggingLocation, from: nil))
     }
 
     /// Every step is logged (counts only, never names or paths): a drop that
@@ -646,19 +548,20 @@ final class MeetingFileDropAreaView: NSView {
         let count = audioFiles(sender).count
         trace("drag entered the drop area (audio files: %{public}d)", count)
         guard count > 0 else { return [] }
-        if !isSettled { phase = .targeted }
-        onHover(true)
+        if !isSettled { phase = .targeted(mode(of: sender)) }
         return .copy
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        isEnabled() && !audioFiles(sender).isEmpty ? .copy : []
+        guard isEnabled(), !audioFiles(sender).isEmpty else { return [] }
+        // The file moved to the other box.
+        if !isSettled { phase = .targeted(mode(of: sender)) }
+        return .copy
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         trace("drag left the drop area (%{public}d)", 0)
-        if phase == .targeted { phase = .waiting }
-        onHover(false)
+        if case .targeted = phase { phase = .waiting }
     }
 
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
@@ -673,11 +576,206 @@ final class MeetingFileDropAreaView: NSView {
         dropPoint = convert(sender.draggingLocation, from: nil)
         let files = audioFiles(sender)
         trace("drop performed (audio files: %{public}d)", files.count)
-        return onDrop(files)
+        return onDrop(files, mode(of: sender))
     }
 
     override func draggingEnded(_ sender: any NSDraggingInfo) {
         trace("drag session ended (%{public}d)", 0)
         onEnd()
+    }
+}
+
+/// One box of the drop area: "Transcribe" or "Note". Draws itself and carries
+/// its own motion; the area above it is the drag destination.
+final class MeetingFileDropBoxView: NSView {
+    enum State { case waiting, targeted, accepted, dimmed, refused }
+
+    let mode: MeetingFileImportMode
+    var state: State = .waiting {
+        didSet {
+            guard state != oldValue else { return }
+            needsDisplay = true
+            alphaValue = state == .dimmed ? 0.35 : 1
+            if state == .targeted { startReadyMotion() } else if oldValue == .targeted { stopReadyMotion() }
+        }
+    }
+    var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The ring that breathes out of the box while a drop will be taken.
+    private(set) var readyRing: CAShapeLayer?
+    var isLifted: Bool { layer?.animation(forKey: "ready") != nil }
+
+    init(mode: MeetingFileImportMode) {
+        self.mode = mode
+        super.init(frame: .zero)
+        wantsLayer = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    var title: String {
+        switch state {
+        case .accepted: return "Added"
+        case .refused: return "Not added"
+        case .waiting, .targeted, .dimmed: return mode == .transcript ? "Transcribe" : "Note"
+        }
+    }
+
+    var detail: String {
+        switch state {
+        case .accepted: return "See Meeting Notes"
+        case .refused: return "Audio or video only"
+        case .waiting, .targeted, .dimmed: return mode == .transcript ? "Transcript only" : "Transcript + notes"
+        }
+    }
+
+    private var symbol: String {
+        switch state {
+        case .accepted: return "checkmark.circle.fill"
+        case .refused: return "exclamationmark.circle.fill"
+        case .waiting, .targeted, .dimmed: return mode == .transcript ? "text.quote" : "note.text"
+        }
+    }
+
+    // MARK: Motion
+
+    private var center: NSPoint { NSPoint(x: bounds.midX, y: bounds.midY) }
+    private var plateRect: NSRect { bounds.insetBy(dx: 2, dy: 2) }
+
+    private func makeRing(color: NSColor) -> CAShapeLayer {
+        let ring = CAShapeLayer()
+        ring.bounds = CGRect(origin: .zero, size: plateRect.size)
+        ring.position = center
+        ring.path = CGPath(roundedRect: ring.bounds, cornerWidth: 18, cornerHeight: 18, transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = color.cgColor
+        ring.lineWidth = 2
+        ring.opacity = 0
+        return ring
+    }
+
+    /// "You can let go now": the box lifts toward the pointer on the island's
+    /// "lift" spring and a ring keeps breathing out of it. With Reduce Motion
+    /// only the drawn state changes (solid border, bright title).
+    private func startReadyMotion() {
+        guard !reduceMotion(), let layer, readyRing == nil else { return }
+        let lift = MeetingFileDropAreaView.spring("transform", response: 0.24, dampingFraction: 0.82)
+        lift.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
+        lift.toValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(1.045, around: center))
+        lift.fillMode = .forwards
+        lift.isRemovedOnCompletion = false
+        layer.add(lift, forKey: "ready")
+
+        let ring = makeRing(color: .white)
+        layer.addSublayer(ring)
+        readyRing = ring
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 1
+        grow.toValue = 1.08
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.75
+        fade.toValue = 0
+        let breath = CAAnimationGroup()
+        breath.animations = [grow, fade]
+        breath.duration = 1.1
+        breath.repeatCount = .infinity
+        breath.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ring.add(breath, forKey: "breath")
+    }
+
+    private func stopReadyMotion() {
+        readyRing?.removeFromSuperlayer()
+        readyRing = nil
+        guard let layer, layer.animation(forKey: "ready") != nil else { return }
+        layer.removeAnimation(forKey: "ready")
+        guard !reduceMotion() else { return }
+        // Settles back on the island's "land" spring.
+        let land = MeetingFileDropAreaView.spring("transform", response: 0.34, dampingFraction: 0.9)
+        land.fromValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(1.045, around: center))
+        land.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        layer.add(land, forKey: "land")
+    }
+
+    /// The check mark lands: a pop and one green ring going out.
+    func playLanded() {
+        guard !reduceMotion(), let layer else { return }
+        let pop = MeetingFileDropAreaView.spring("transform", response: 0.24, dampingFraction: 0.62)
+        pop.fromValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(0.93, around: center))
+        pop.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        layer.add(pop, forKey: "pop")
+        let ring = makeRing(color: .systemGreen)
+        layer.addSublayer(ring)
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 1
+        grow.toValue = 1.1
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.9
+        fade.toValue = 0
+        let burst = CAAnimationGroup()
+        burst.animations = [grow, fade]
+        burst.duration = 0.55
+        burst.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ring.add(burst, forKey: "burst")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ring.removeFromSuperlayer() }
+    }
+
+    func resetMotion() {
+        readyRing?.removeFromSuperlayer()
+        readyRing = nil
+        layer?.removeAllAnimations()
+    }
+
+    // MARK: Drawing
+
+    override func draw(_ dirtyRect: NSRect) {
+        let rect = plateRect
+        let plate = NSBezierPath(roundedRect: rect, xRadius: 18, yRadius: 18)
+        NSColor.black.withAlphaComponent(0.9).setFill()
+        plate.fill()
+        // Palette: the glyph inside a filled circle first, then the circle.
+        let palette: [NSColor]
+        switch state {
+        case .waiting, .dimmed:
+            NSColor.white.withAlphaComponent(0.38).setStroke()
+            plate.lineWidth = 1.5
+            plate.setLineDash([6, 5], count: 2, phase: 0)
+            palette = [.white.withAlphaComponent(0.8)]
+        case .targeted:
+            NSColor.white.setStroke()
+            plate.lineWidth = 2
+            palette = [.white]
+        case .accepted:
+            NSColor.systemGreen.setStroke()
+            plate.lineWidth = 2
+            palette = [.white, .systemGreen]
+        case .refused:
+            NSColor.systemOrange.setStroke()
+            plate.lineWidth = 2
+            palette = [.black, .systemOrange]
+        }
+        plate.stroke()
+
+        let iconSide: CGFloat = 26
+        let iconRect = NSRect(x: rect.minX + 14, y: rect.midY - iconSide / 2, width: iconSide, height: iconSide)
+        if let image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?
+            .withSymbolConfiguration(.init(pointSize: 21, weight: .semibold).applying(.init(paletteColors: palette))) {
+            let fit = min(iconSide / image.size.width, iconSide / image.size.height)
+            let size = NSSize(width: image.size.width * fit, height: image.size.height * fit)
+            image.draw(in: NSRect(x: iconRect.midX - size.width / 2, y: iconRect.midY - size.height / 2,
+                                  width: size.width, height: size.height))
+        }
+        let textX = iconRect.maxX + 10
+        let textWidth = rect.maxX - textX - 8
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineBreakMode = .byTruncatingTail
+        NSAttributedString(string: title, attributes: [
+            .font: NSFont.systemFont(ofSize: 15, weight: .semibold),
+            .foregroundColor: NSColor.white.withAlphaComponent(state == .waiting || state == .dimmed ? 0.9 : 1),
+            .paragraphStyle: paragraph,
+        ]).draw(in: NSRect(x: textX, y: rect.midY + 1, width: textWidth, height: 20))
+        NSAttributedString(string: detail, attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .regular),
+            .foregroundColor: NSColor.white.withAlphaComponent(0.62), .paragraphStyle: paragraph,
+        ]).draw(in: NSRect(x: textX, y: rect.midY - 18, width: textWidth, height: 16))
     }
 }

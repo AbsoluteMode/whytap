@@ -67,6 +67,11 @@ public final class LayoutSwitcher {
             "ща", "щас", "шт", "чё", "че", "чо", "шо", "мб", "хз", "кст", "спс", "пж", "плз", "нзч",
             "тк", "тд", "тп", "др", "гг", "лс", "дз", "эт", "ага", "угу", "хм", "эх", "ох", "ах", "ух",
         ]
+        /// The opposite: keys whose other reading is an everyday one-word
+        /// answer, though what they print is a token of the layout on screen
+        /// ("jr" is the Russian "ок"). As typed, lowercased; turned alone
+        /// while nothing typed confirms the layout on screen.
+        public var favoured: Set<String> = ["jr"]
         /// The same for one letter ("b" -> "и"), where less can be known.
         public var singleThreshold: Float = 1.5
         /// Capitals of up to five letters turn into Latin only with this much.
@@ -146,7 +151,7 @@ public final class LayoutSwitcher {
 
     /// The person changed the layout by hand: that is their decision, forget
     /// everything that could still be rewritten.
-    public func layoutChanged(to layout: Int) {
+    public func layoutChanged(to layout: Int, keepingWord: Bool = false) {
         // Leaving a layout after a few words in it is most often a short
         // insert in the other language; forgetting to switch back is the
         // classic slip, so the way back gets the same help as after an
@@ -155,7 +160,13 @@ public final class LayoutSwitcher {
         active = layout
         label = 0
         lastWord = nil
-        current.removeAll()
+        // A change by hand in the middle of a token (a bracket, then the other
+        // layout) starts the word anew. A late notice does not: macOS switches
+        // the layout with the app and says so a moment after, so the keys
+        // typed meanwhile were already printed in the new layout. Dropping
+        // them left the first letter of the owner's word behind and turned
+        // the rest without it.
+        if !keepingWord { current.removeAll() }
         run.removeAll()
         streak = 0
         confirmed = 0
@@ -420,7 +431,8 @@ public final class LayoutSwitcher {
         let single = there.letters < 2
         let bar: Float = single ? config.singleThreshold
             : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && !single
+        let favoured = open && config.favoured.contains(typed)
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && (raw >= bar || favoured) && !single
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:

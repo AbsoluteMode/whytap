@@ -248,6 +248,22 @@ breaking correct text.
   one letter (0.5 words per 10,000 on forum text); with the narrow set clean
   text is unchanged (Russian 0.2, English forum text 0.1).
 
+- The late layout notice (2026-11-30). The owner typed a two-word Russian
+  phrase and got its first letter left Latin and the rest turned without it.
+  macOS switches the layout with the app and reports it a moment late; the
+  core then dropped the keys of the word being typed and read the rest as a
+  whole word. Keeping the keys always was tried and broke clean Russian text
+  (36 words per 10,000): a change by hand in the middle of a token, after a
+  bracket or a quote, is common. So the keys are kept only while no word has
+  been finished since the person arrived (`justArrived`: another app, a
+  click); the research tool keeps the old behaviour and its figures are
+  unchanged. Not covered: the Globe or Caps Lock key pressed inside the very
+  first word after arriving (the tap does not see those keys).
+- The Russian "ok" typed alone. Its keys print "jr", a token of English
+  text of about the same frequency, so it stayed. `Config.favoured` lists
+  such keys; they are turned alone only while nothing typed confirms the
+  layout on screen, so "jr" after English words stays. One entry so far.
+
 ## Open after the trial
 
 Backspace window length, the number of

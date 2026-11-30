@@ -294,6 +294,67 @@ final class SwitchSessionTests: XCTestCase {
         }
     }
 
+    /// The owner's case: macOS switched the layout with the app and said so
+    /// a moment late, after the first key of the next word. The key typed
+    /// before the notice belongs to the word: the owner got "jк норм", the
+    /// first letter left behind and the rest turned without it.
+    func testAKeyTypedBeforeTheLateLayoutNoticeStaysInItsWord() {
+        let desk = Desk(layout: 1)
+        desk.type("привет ", keysOf: 1)
+        // Another app comes to the front: the field already prints Latin,
+        // the session still believes Russian.
+        desk.session.forget()
+        desk.text = ""
+        desk.layout = 0
+        desk.type("о", keysOf: 1)
+        desk.session.systemLayoutChanged(to: 0)
+        desk.type("к норм ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ок норм ")
+        XCTAssertEqual(desk.layout, 1)
+
+        // The same with a word that is fine as typed: nothing is touched.
+        let calm = Desk(layout: 1)
+        calm.type("привет ", keysOf: 1)
+        calm.session.forget()
+        calm.text = ""
+        calm.layout = 0
+        calm.type("h", keysOf: 0)
+        calm.session.systemLayoutChanged(to: 0)
+        calm.type("ello there ", keysOf: 0)
+        XCTAssertEqual(calm.text, "hello there ")
+        XCTAssertEqual(calm.layout, 0)
+
+        // A change by hand in the middle of a token, after words typed here,
+        // starts the word anew: the Russian key before it is not read as Latin.
+        let byHand = Desk(layout: 1)
+        byHand.type("привет э", keysOf: 1)
+        byHand.layout = 0
+        byHand.session.systemLayoutChanged(to: 0)
+        byHand.type("hello there ", keysOf: 0)
+        XCTAssertEqual(byHand.text, "привет эhello there ")
+        XCTAssertEqual(byHand.layout, 0)
+    }
+
+    /// The owner: "ок" is often the whole message. Its keys print "jr", a
+    /// token of English text, so frequency alone leaves it.
+    func testTheRussianOkTypedAloneIsRetyped() {
+        let desk = Desk(layout: 0)
+        desk.type("ок ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ок ")
+        XCTAssertEqual(desk.layout, 1)
+
+        // After English words the same keys stay: a name and "jr".
+        let english = Desk(layout: 0)
+        english.type("john smith jr ", keysOf: 0)
+        XCTAssertEqual(english.text, "john smith jr ")
+        XCTAssertEqual(english.layout, 0)
+
+        // Backspace gives it back, and it is then left alone here.
+        desk.backspace()
+        XCTAssertEqual(desk.text, "jr ")
+        XCTAssertEqual(desk.layout, 0)
+    }
+
     func testAShortWordAloneIsRetyped() {
         let desk = Desk(layout: 0)
         desk.type("как ", keysOf: 1)

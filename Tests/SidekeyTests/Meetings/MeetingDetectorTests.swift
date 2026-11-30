@@ -236,6 +236,7 @@ final class MeetingDetectorTests: XCTestCase {
         func isMeetingAppFrontmost() -> Bool { true }
         func isMeetingURLOpenInBrowser() -> Bool { false }
         func isMeetingAppRunning() -> Bool { true }
+        func isInMeetingContext() async -> Bool { true }
     }
 
     // MARK: - 6 spec-mandated tests

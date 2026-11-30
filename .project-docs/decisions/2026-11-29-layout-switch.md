@@ -236,6 +236,18 @@ breaking correct text.
   the development sets, which have no layout changes; covered by a session
   test.
 
+- Letters on punctuation keys (2026-11-30). The owner typed two everyday
+  Russian short words whose keys print a bracket or a semicolon in the
+  English layout ("[p", ";t") and they stayed. Such a token was not a bare
+  word for the short-word rules, and one Latin letter beside the bracket was
+  scored as the frequent English one-letter word. Now a token whose only
+  non-letters are "[", "]", ";" or a backtick (`rareMarks`), and whose keys
+  are all letters in the other layout, is a bare word; when one letter is
+  left on screen it counts as no word at all. The first version took every
+  punctuation key and broke clean English with quotes and apostrophes beside
+  one letter (0.5 words per 10,000 on forum text); with the narrow set clean
+  text is unchanged (Russian 0.2, English forum text 0.1).
+
 ## Open after the trial
 
 Backspace window length, the number of

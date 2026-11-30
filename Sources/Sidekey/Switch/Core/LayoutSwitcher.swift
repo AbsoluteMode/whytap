@@ -368,12 +368,27 @@ public final class LayoutSwitcher {
             run.removeAll()
             return nil
         }
-        let raw = there.score - (here?.score ?? Self.noReading)
+        // One letter glued to a punctuation key ("[p") is no word on screen,
+        // however frequent the letter is by itself, when the same keys are all
+        // letters in the other layout.
+        // Only for keys that next to never touch a word in ordinary writing:
+        // a quote, an apostrophe, a comma or a colon beside one letter is
+        // plain English ("a, 'i, :l).
+        let screenScript = models[active].script
+        let onlyRareMarks = shown.unicodeScalars.contains(where: screenScript.isLetter)
+            && shown.unicodeScalars.contains { !screenScript.isLetter($0) }
+            && shown.unicodeScalars.allSatisfy { screenScript.isLetter($0) || Self.rareMarks.contains($0) }
+            && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
+        let glued = here?.letters == 1 && onlyRareMarks
+        let raw = there.score - (glued ? Self.noReading : (here?.score ?? Self.noReading))
         confirming = here?.known == true && raw < 0
         // Nothing typed here yet says the active layout is the intended one.
         // Only for a bare word: with a hyphen or punctuation in it ("Ш-ш-ш",
         // "D-A-N-B-Y.") a short token is too easy to read both ways.
-        let plain = shown.unicodeScalars.allSatisfy(models[active].script.isLetter)
+        // A bracket or semicolon on screen that is a letter of the other
+        // layout is still a bare word there: "[p" and ";t" are the keys of two
+        // everyday Russian words.
+        let plain = (shown.unicodeScalars.allSatisfy(screenScript.isLetter) || onlyRareMarks)
             && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
         let open = confirmed == 0 && plain && !config.kept.contains(typed)
         var advantage = raw
@@ -476,6 +491,9 @@ public final class LayoutSwitcher {
     }
 
     /// Score used when a rendering has no letters of its language at all.
+    /// Keys that print a letter in many layouts and, as punctuation, next to
+    /// never sit against a word.
+    static let rareMarks: Set<Unicode.Scalar> = ["[", "]", ";", "`"]
     static let noReading: Float = -14
     static let junkPenalty: Float = -3
     static let edgePenalty: Float = -2

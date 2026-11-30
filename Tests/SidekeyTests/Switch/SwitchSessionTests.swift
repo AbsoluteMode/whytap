@@ -275,6 +275,25 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(russian.text, "hello мир ")
     }
 
+    /// The owner's case: Russian letters that sit on punctuation keys. The
+    /// keys of "я хз" print "z [p" and those of "же" print ";t".
+    func testAShortWordWithALetterOnAPunctuationKeyIsRetyped() {
+        for keys in ["я хз ", "хз ", "же ", "я же "] {
+            let desk = Desk(layout: 0)
+            desk.type(keys, keysOf: 1)
+            XCTAssertEqual(desk.text, keys)
+            XCTAssertEqual(desk.layout, 1, keys)
+        }
+        // English with punctuation around a letter stays: a label and a comma,
+        // a word and a full stop.
+        for text in ["option c, then ", "plan b. ", "see p. "] {
+            let desk = Desk(layout: 0)
+            desk.type(text, keysOf: 0)
+            XCTAssertEqual(desk.text, text)
+            XCTAssertEqual(desk.layout, 0, text)
+        }
+    }
+
     func testAShortWordAloneIsRetyped() {
         let desk = Desk(layout: 0)
         desk.type("как ", keysOf: 1)

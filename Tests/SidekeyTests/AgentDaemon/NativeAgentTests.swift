@@ -988,8 +988,10 @@ final class NativeAgentTests: XCTestCase {
         let (directory, _, _) = try fixture()
         let (binary, ready) = try detachedCommandFixture(directory)
         defer { cleanDetachedFixture(binary, ready: ready) }
+        // Let the shell exit naturally. The measured bound checks how long
+        // the command waits on the detached child’s open output after that.
         let started = ContinuousClock.now
-        let result = await NativeAgentCommand().run(command: "printf 'before\\n'; '\(binary.path)' '\(ready.path)'; printf 'leader-done\\n'", directory: directory, helper: nil, timeout: .milliseconds(250))
+        let result = await NativeAgentCommand().run(command: "printf 'before\\n'; '\(binary.path)' '\(ready.path)'; printf 'leader-done\\n'", directory: directory, helper: nil, timeout: .seconds(5))
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
         XCTAssertTrue(result.hasPrefix("before\nleader-done\n"), "Preserve output even while a detached process holds the pipe open: \(result)")
         XCTAssertNotNil(result.range(of: "Detached child processes may still be running", options: .caseInsensitive), result)

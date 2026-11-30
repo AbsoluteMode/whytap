@@ -4105,6 +4105,8 @@ private struct IslandOrbSlot: View {
     let compactHeight: CGFloat
     let orbMode: VoiceOrbMode
     let orbLevels: [Float]
+    /// To-do tasks marked for the next Agent request show as a count on the orb.
+    @ObservedObject private var todoContext = TodoAgentContext.shared
 
     /// Visual canvas size for the orb inside the compact pill. Sized so
     /// the orb almost touches the top and bottom of the pill — `compactHeight
@@ -4135,6 +4137,19 @@ private struct IslandOrbSlot: View {
         // spring keeps surrounding layout coherent with the orb's
         // own crossfade.
         .animation(.spring(response: 0.5, dampingFraction: 0.8), value: orbMode)
+        .overlay(alignment: .bottomTrailing) {
+            if !todoContext.attached.isEmpty {
+                Text("\(todoContext.attached.count)")
+                    .font(.system(size: 9, weight: .bold)).monospacedDigit()
+                    .foregroundStyle(.black)
+                    .frame(minWidth: 13, minHeight: 13)
+                    .background(.white, in: Circle())
+                    .offset(x: 3, y: 1)
+                    .transition(.scale(scale: 0.3).combined(with: .opacity))
+                    .accessibilityLabel("\(todoContext.attached.count) To-do tasks go with the next Agent request")
+            }
+        }
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: todoContext.attached.count)
     }
 }
 

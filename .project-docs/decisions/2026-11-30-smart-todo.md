@@ -51,13 +51,17 @@ stopped it: the existing To-do should carry these items.
   it is not added again under another title and not after the user closed it.
 - `todo log` and `whytap_todo_log` append one history line. A full history
   refuses the line with `log_full`. What a task waits for stays in `status`.
-- Hover lists top-level tasks only, one line each. The status line starts
-  with the source's mark and the sender. A click on the title opens the task
+- Hover lists top-level tasks only. The source's mark and the sender sit on a
+  line above the title; the status and "N steps" below it (the owner asked for
+  this order and for a count that says what it counts, 2026-11-30). A click on the title opens the task
   in place (one at a time; closed again when the panel reopens): summary,
   history, Open in <source>, Add a step, then its subtasks as indented rows.
   The circle alone completes a task. The folder chevron is gone.
-- The hover slot of a top-level row (where Add Subtask was) marks the task
-  for the Agent. The next Agent request carries the marked open tasks as text
+- Ask agent on a hovered top-level row marks the task for the Agent and opens
+  the Agent's text field at once; the orb takes the Agent colours and shows the
+  count of marked tasks, the field's hint says "Ask + 1 task…" (the owner asked
+  for a plain button and a visible attachment on the orb, 2026-11-30). The
+  button is an overlay, so it takes no width from the title. The next Agent request carries the marked open tasks as text
   (title, id, status, source, link, summary, history, steps with ids), labelled
   as evidence rather than instructions, and the marks are cleared. Marks live in
   memory, at most five.

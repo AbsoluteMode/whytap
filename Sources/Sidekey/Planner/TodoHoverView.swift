@@ -305,10 +305,15 @@ private struct TodoHoverRow: View {
     private var task: PlannerTask { row.task }
     private var isOpen: Bool { !showingHistory && model.opened == task.id }
     private var attached: Bool { agent.contains(task.id) }
-    /// Who it is from, then what it waits for; the source alone when neither is known.
+    /// How many steps the closed row hides, in words: a bare number says nothing.
+    private var stepsLabel: String? {
+        guard row.childCount > 0, row.depth == 0, !isOpen, !showingHistory else { return nil }
+        return row.childCount == 1 ? "1 step" : "\(row.childCount) steps"
+    }
+    /// What the task waits for, then its steps.
     private var statusLine: String? {
-        let parts = [task.details?.from, task.status].compactMap { $0 }
-        return parts.isEmpty ? task.details?.source : parts.joined(separator: " · ")
+        let parts = [task.status, stepsLabel].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
     private func reportPreview() {
@@ -332,6 +337,19 @@ private struct TodoHoverRow: View {
             .accessibilityHint(row.childCount > 0 && !task.completed ? "Also completes its subtasks" : "")
 
             VStack(alignment: .leading, spacing: 3) {
+                // Where it came from and who from, above the task itself.
+                if let source = task.details?.source {
+                    HStack(spacing: 5) {
+                        TodoSourceIcon(source: source, size: 13)
+                        Text(task.details?.from ?? source)
+                            .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
+                    }
+                    .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.74))
+                    .frame(height: 18)
+                    .help(source)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(task.details?.from.map { "From \($0), \(source)" } ?? "From \(source)")
+                }
                 if editingTitle {
                     TodoInlineField(placeholder: "Task title", depth: 0, model: model, focused: editorFocused)
                 } else {
@@ -342,14 +360,6 @@ private struct TodoHoverRow: View {
                             .lineLimit(isOpen ? nil : 2).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(.white.opacity(task.completed ? 0.76 : 0.96))
-                        if row.childCount > 0, row.depth == 0, !isOpen, !showingHistory {
-                            Text("\(row.childCount)")
-                                .font(.system(size: 10, weight: .medium)).monospacedDigit()
-                                .padding(.horizontal, 5).frame(height: 15)
-                                .background(.white.opacity(0.12), in: Capsule())
-                                .foregroundStyle(.white.opacity(0.8))
-                                .accessibilityLabel("\(row.childCount) subtasks")
-                        }
                     }
                     .frame(minHeight: 18)
                     .contentShape(Rectangle())
@@ -363,11 +373,8 @@ private struct TodoHoverRow: View {
                 if editingStatus {
                     TodoInlineField(placeholder: "Status, press Enter (empty clears)", depth: 0, model: model, focused: editorFocused)
                 } else if let status = statusLine {
-                    HStack(alignment: task.details?.source == nil ? .firstTextBaseline : .center, spacing: 4) {
-                        // A task a connector found shows where it came from in place of the branch glyph.
-                        if let source = task.details?.source {
-                            TodoSourceIcon(source: source, size: 12).help(source)
-                        } else {
+                    HStack(alignment: .firstTextBaseline, spacing: 4) {
+                        if task.status != nil {
                             Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .semibold))
                         }
                         Text(status).font(.system(size: 10.5)).lineLimit(isOpen ? nil : 2).truncationMode(.tail)
@@ -376,8 +383,7 @@ private struct TodoHoverRow: View {
                     .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.68))
                     .help(status)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel([task.details?.source.map { "From \($0)" }, "Status: \(status)"]
-                        .compactMap { $0 }.joined(separator: ". "))
+                    .accessibilityLabel(task.status == nil ? status : "Status: \(status)")
                 }
                 if isOpen {
                     TodoDetailsBlock(task: task, model: model, editorFocused: editorFocused)
@@ -393,20 +399,7 @@ private struct TodoHoverRow: View {
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
 
             if !showingHistory, row.depth == 0 {
-                // The same fixed slot: the task goes with the next request to the Agent.
-                Button { agent.toggle(task.id) } label: {
-                    Image(systemName: attached ? "checkmark" : "sparkle").font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(attached ? Color.black : Color.white.opacity(0.96))
-                        .frame(width: TodoHoverModel.actionSlotWidth, height: 18)
-                        .background(.white.opacity(attached ? 0.92 : 0.12), in: Circle())
-                }
-                .buttonStyle(.plain)
-                .opacity(task.completed ? 0 : (attached || (hovering && model.editor == nil) ? 1 : 0))
-                .allowsHitTesting(!task.completed && (attached || hovering))
-                .help(attached ? "Remove from the next Agent request" : "Add to the next Agent request")
-                .accessibilityHidden(task.completed)
-                .accessibilityLabel(attached ? "Remove \(task.title) from the next Agent request"
-                                             : "Add \(task.title) to the next Agent request")
+                EmptyView()
             } else if !showingHistory {
                 // A fixed slot: showing the button on hover never reflows the title.
                 let eligibility = TodoHoverModel.subtaskEligibility(for: row)
@@ -428,6 +421,26 @@ private struct TodoHoverRow: View {
         .padding(.trailing, 8).padding(.vertical, 7)
         .frame(minHeight: showingHistory ? 46 : 32)
         .background(.white.opacity(isOpen ? 0.08 : (hovering ? 0.14 : 0.035)), in: RoundedRectangle(cornerRadius: 8))
+        // Ask agent: the task goes with the next request and the Agent's field opens at once.
+        // An overlay, so it takes no width from the title while the pointer is elsewhere.
+        .overlay(alignment: .topTrailing) {
+            if !showingHistory, row.depth == 0, !task.completed, model.editor == nil, hovering || attached {
+                Button { if attached { agent.toggle(task.id) } else { agent.ask(task.id) } } label: {
+                    Label(attached ? "Attached" : "Ask agent", systemImage: attached ? "checkmark" : "sparkle")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 8).frame(height: 20)
+                        .foregroundStyle(attached ? Color.black : Color.white)
+                        .background(attached ? Color.white.opacity(0.92) : Color(white: 0.3), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6).padding(.trailing, 6)
+                .help(attached ? "Remove from the next Agent request" : "Ask the Agent about this task")
+                .accessibilityLabel(attached ? "Remove \(task.title) from the next Agent request"
+                                             : "Ask the Agent about \(task.title)")
+                .transition(.opacity)
+            }
+        }
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: { rowFrame = $0 }
         .onHover { hovering = $0; reportPreview() }
@@ -444,7 +457,9 @@ private struct TodoHoverRow: View {
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
                 if row.depth == 0, !task.completed {
-                    Button(attached ? "Remove from Next Agent Request" : "Add to Next Agent Request") { agent.toggle(task.id) }
+                    Button(attached ? "Remove from Next Agent Request" : "Ask Agent") {
+                        if attached { agent.toggle(task.id) } else { agent.ask(task.id) }
+                    }
                 }
             }
             Button(task.completed ? "Reopen" : "Complete") { model.toggle(task.id) }

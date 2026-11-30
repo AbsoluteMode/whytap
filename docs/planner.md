@@ -82,8 +82,8 @@ IDs come from `todo list` (`id`, `parentID`, `depth`, `status`, `children`);
 a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
-nothing. In Hover the list shows top-level tasks, one line each, with a count of
-their subtasks. Click a task's title to open it in place: its subtasks appear
+nothing. In Hover the list shows top-level tasks, each with its status and the
+number of its steps. Click a task's title to open it in place: its subtasks appear
 under it, with Add a step. The circle completes a task. "+" on a subtask adds a
 deeper one; a row's context menu edits the status and title.
 
@@ -110,10 +110,10 @@ means the thread has grown into another task. What the task waits for belongs
 in its status. Errors `invalid_link`, `details_too_long` and `log_full` change
 nothing. `todo list` returns these fields under `details`.
 
-Hover a top-level task and press the spark button (or use its context menu) to
-send it with your next request to the Agent: the task with its history, steps
-and ids is added to that one request, then the mark is cleared. Up to five tasks
-can be marked. The text goes to your harness's model provider like the rest of
+Hover a top-level task and press **Ask agent** (or use its context menu): the
+Agent's field opens, the orb shows how many tasks are attached, and the task
+with its history, steps and ids goes with that one request. The button then
+reads Attached; click it to take the task off. Up to five tasks can be attached. The text goes to your harness's model provider like the rest of
 the request.
 
 MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list` / `whytap_todo_log`

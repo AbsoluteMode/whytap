@@ -11,6 +11,19 @@ final class TodoAgentContext: ObservableObject {
     static let maxTasks = 5
 
     @Published private(set) var attached: [UUID] = []
+    /// Opens the Agent's text field, as a Right Command tap does. Set by the app.
+    var openComposer: () -> Void = {}
+
+    /// Ask agent on a task: mark it and open the Agent's field for the question.
+    func ask(_ id: UUID) {
+        if !contains(id) { toggle(id) }
+        openComposer()
+    }
+
+    /// The composer's hint while tasks are marked; no longer than the usual one.
+    var composerPlaceholder: String? {
+        attached.isEmpty ? nil : (attached.count == 1 ? "Ask + 1 task…" : "Ask + \(attached.count) tasks…")
+    }
 
     func contains(_ id: UUID) -> Bool { attached.contains(id) }
 

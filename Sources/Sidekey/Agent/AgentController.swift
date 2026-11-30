@@ -1084,6 +1084,13 @@ final class AgentController: ObservableObject {
         state = .idle
     }
 
+    /// Opens the composing wing as a Right Command tap does, but never closes
+    /// one that is already open (To-do's Ask agent).
+    func openTextComposer() {
+        if state == .textInput, textInputActive { return }
+        handleTap()
+    }
+
     private func handleTap() {
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {

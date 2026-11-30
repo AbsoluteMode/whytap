@@ -2223,8 +2223,8 @@ CompleteUnlessOpen files on read, so agents reach To-do on a locked screen.
 WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 To-do is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
-those and reopens closed ancestors. Hover shows top-level tasks as one line each
-(title, status, a count of subtasks); a click on the title opens the task in
+those and reopens closed ancestors. Hover shows top-level tasks only
+(title, then status and "N steps" for its subtasks); a click on the title opens the task in
 place (TodoHoverModel.opened, one at a time, closed again on every opening) with
 its subtasks indented under it, statuses,
 a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
@@ -2239,9 +2239,13 @@ first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
 history refuses it (a longer thread is another task). The row shows the source's
 mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
-before "from · status"; the opened task shows summary, history, Open in
-<source> and Add a step. The hover slot of a top-level row marks the task for
-the Agent (TodoAgentContext, in memory, at most five): AgentController puts the
+and the sender on a line above the title; the opened task shows summary, history, Open in
+<source> and Add a step. Ask agent on a hovered top-level row marks the task for
+the Agent (TodoAgentContext, in memory, at most five) and opens the Agent's text
+field as a Right Command tap does (AgentController.openTextComposer; the orb
+takes the Agent colours, shows the count of marked tasks, and the field's hint
+reads "Ask + 1 task…"); the button then reads Attached and a click takes the
+mark off. AgentController puts the
 marked open tasks, with history, steps and ids, into the next request's prompt
 as evidence and clears the marks. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md

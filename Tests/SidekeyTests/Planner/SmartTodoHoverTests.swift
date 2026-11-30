@@ -94,6 +94,18 @@ final class SmartTodoHoverTests: XCTestCase {
         XCTAssertTrue(context.attached.isEmpty)
         XCTAssertNil(context.take { store.archive.tasks }, "the next request carries nothing")
 
+        // Ask agent marks the task and opens the Agent's field; a second Ask keeps the mark.
+        var opened = 0
+        context.openComposer = { opened += 1 }
+        XCTAssertNil(context.composerPlaceholder)
+        context.ask(invoice.id); context.ask(invoice.id)
+        XCTAssertEqual(context.attached, [invoice.id])
+        XCTAssertEqual(opened, 2)
+        XCTAssertEqual(context.composerPlaceholder, "Ask + 1 task…")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(context.composerPlaceholder).count, IslandAgentWingView.composerPlaceholder.count,
+                                 "the hint fits the field sized for the usual one")
+        context.toggle(invoice.id)
+
         for task in store.archive.tasks { context.toggle(task.id) }
         for _ in 0..<3 { context.toggle(UUID()) }
         XCTAssertEqual(context.attached.count, TodoAgentContext.maxTasks)

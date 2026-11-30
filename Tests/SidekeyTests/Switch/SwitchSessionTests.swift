@@ -240,6 +240,41 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(calm.text, "привет hello there my friend ")
     }
 
+    /// The owner's case: the layout had just changed (macOS switched it with
+    /// the app) and the keys of "мне" stayed Latin until a second word came.
+    func testAThreeLetterWordRightAfterTheLayoutChangedIsRetyped() {
+        let desk = Desk(layout: 1)
+        desk.type("привет ", keysOf: 1)
+        desk.layout = 0
+        desk.session.systemLayoutChanged(to: 0)
+        desk.type("мне ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет мне ")
+        XCTAssertEqual(desk.layout, 1)
+
+        // Two letters typed in the layout just chosen stay the person's own.
+        let short = Desk(layout: 1)
+        short.type("привет ", keysOf: 1)
+        short.layout = 0
+        short.session.systemLayoutChanged(to: 0)
+        short.type("gj ", keysOf: 0)
+        XCTAssertEqual(short.text, "привет gj ")
+        XCTAssertEqual(short.layout, 0)
+
+        // A real three-letter word of the layout just chosen stays.
+        let real = Desk(layout: 1)
+        real.type("привет ", keysOf: 1)
+        real.layout = 0
+        real.session.systemLayoutChanged(to: 0)
+        real.type("the ", keysOf: 0)
+        XCTAssertEqual(real.text, "привет the ")
+        let russian = Desk(layout: 0)
+        russian.type("hello ", keysOf: 0)
+        russian.layout = 1
+        russian.session.systemLayoutChanged(to: 1)
+        russian.type("мир ", keysOf: 1)
+        XCTAssertEqual(russian.text, "hello мир ")
+    }
+
     func testAShortWordAloneIsRetyped() {
         let desk = Desk(layout: 0)
         desk.type("как ", keysOf: 1)

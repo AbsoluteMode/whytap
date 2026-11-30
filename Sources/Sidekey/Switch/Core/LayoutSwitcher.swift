@@ -44,6 +44,9 @@ public final class LayoutSwitcher {
         public var joinThreshold: Float = 0.5
         /// Words with fewer letters never trigger alone, only inside a run...
         public var minSoloLetters = 4
+        /// Letters a known word needs to be turned right after the layout
+        /// changed, when what is on screen is no word.
+        public var minChosenLetters = 3
         /// ...unless the other reading is a known word and its advantage
         /// reaches this.
         public var shortThreshold: Float = 3.5
@@ -414,8 +417,13 @@ public final class LayoutSwitcher {
         // words), and nothing typed so far confirms the layout on screen.
         let paired = single && plain && open && there.known && raw >= config.singleThreshold
             && words.contains { $0.presses != presses }
+        // Right after the layout changed (by hand, or macOS switching it with
+        // the app) the word is the person's own unless nothing reads on screen
+        // and the other layout has a known word. Three letters are enough for
+        // that: the keys of the Russian "мне" are no English word at all.
+        let certainShort = certain && !there.acronym && there.letters >= config.minChosenLetters
         let alone = chosen
-            ? certain && solo && advantage >= config.wordThreshold
+            ? certain && (solo || certainShort) && advantage >= config.wordThreshold
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)

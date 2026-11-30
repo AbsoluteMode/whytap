@@ -224,6 +224,18 @@ breaking correct text.
   are no longer bundled (11 MB instead of 14) and stay in the research
   tool's data.
 
+- A three-letter word right after the layout changed (2026-11-30). The owner
+  typed the keys of a common Russian three-letter word in the English layout
+  and it stayed Latin until a second word came; his trace read "w3:waits
+  chosen certain". The layout had just changed (macOS switches it with the
+  app, and the core cannot tell that from a change by hand), and in that
+  state only a word of four letters or more was turned. Now three letters are
+  enough when nothing reads on screen and the other layout has a known word
+  that is not an abbreviation (`minChosenLetters`). Two letters and single
+  letters still wait: they are too often typed on purpose. Not measured on
+  the development sets, which have no layout changes; covered by a session
+  test.
+
 ## Open after the trial
 
 Backspace window length, the number of

@@ -155,6 +155,10 @@ that exists only during a drag cannot regress it.
   destination call at all; at 27, 101, 499 and 500 it got
   `draggingEntered`, `prepareForDragOperation` and `performDragOperation`,
   also at 101 under a mouse-taking window at level 1000.
+- The eye: closed, a drag brings no area up and the destination refuses
+  every call and makes nothing; opened again, the same drop is taken. The
+  "release now" motion runs only while the file is over the area and not at
+  all with Reduce Motion.
 - Not tested by a machine: a Finder drag onto the real island in the
   installed app, and how the drop motion looks. It needs the owner's
   acceptance in the installed app.
@@ -182,6 +186,24 @@ island (the island's "land" spring, 0.34 / 0.9), the check mark then pops in
 ("lift" spring), and after 1.3 s the area itself is drawn up into the island
 and fades. With Reduce Motion nothing travels: the check mark replaces the
 hint and the area fades.
+
+The same day the owner made it more precise: the area appearing as soon as
+the file is picked up is right; "with the eye hidden it must not work"; and
+he wants two motions, one for "when you can let go" and one for the release.
+
+- **The eye.** With the island's eye closed ("Hide Hover and Music",
+  `DisplayPreferences.hideIslandHoverWidgets`) the feature is off: a drag
+  brings no area up (the dragged files are not even counted in the log) and
+  the destination takes no drop. Before this change the eye was not looked at.
+- **"You can let go now"** is distinct from the area merely being shown:
+  while the file is over the area, the area lifts 3.5 % on the island's
+  "lift" spring (0.24 / 0.82) and a white ring keeps breathing out of it,
+  next to the drawn change (solid border, filled arrow, "Release to add").
+  It settles back on the "land" spring when the file leaves. The panel has a
+  12 pt clear margin around the area so the lift and the ring are not cut.
+- **The release**: the file chip into the island, the check mark popping in
+  with one green ring, then the area drawn up into the island.
+- Reduce Motion: no lift, no rings, no travel; the drawn states and a fade.
 
 ## Rejected
 

@@ -511,6 +511,48 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(statuses.compactMap { $0 }.last, rows.first.map { .ready($0.id) })
     }
 
+    /// The island's eye is closed ("Hide Hover and Music"): the destination
+    /// takes nothing, even if a drop reaches it, and no meeting is made. The
+    /// eye opened again, the same drop is taken.
+    func testWithTheEyeClosedADropIsNotTakenAndNothingIsMade() async throws {
+        let file = root.appendingPathComponent("Board call.wav")
+        try AudioFixture.write(to: file, seconds: 1, sampleRate: 16_000, channels: 1)
+        let spy = ImportSpyProcessor()
+        let coordinator = makeCoordinator(processor: spy)
+        var statuses: [MeetingImportIslandStatus?] = []
+        let controller = MeetingFileImportController(
+            importFile: { await coordinator.importAudioFile(at: $0) },
+            publish: { statuses.append($0) }
+        )
+        var eyeClosed = true
+        let zone = MeetingFileDropZone(
+            islandFrame: { NSRect(x: 600, y: 900, width: 340, height: 32) },
+            isEnabled: { !eyeClosed },
+            onHover: { controller.setDragHovering($0) },
+            onDrop: { controller.accept($0) }
+        )
+        let area = zone.areaView
+        area.reduceMotion = { true }
+        let drag = FakeDrag(files: [file])
+
+        XCTAssertEqual(area.draggingEntered(drag), [])
+        XCTAssertEqual(area.draggingUpdated(drag), [])
+        XCTAssertFalse(area.prepareForDragOperation(drag))
+        XCTAssertFalse(area.performDragOperation(drag))
+        await controller.waitUntilIdle()
+        XCTAssertEqual(area.phase, .waiting)
+        XCTAssertTrue(statuses.compactMap { $0 }.isEmpty, "the island shows nothing")
+        let none = try await store.list()
+        XCTAssertTrue(none.isEmpty)
+
+        eyeClosed = false
+        XCTAssertEqual(area.draggingEntered(drag), .copy)
+        XCTAssertTrue(area.performDragOperation(drag))
+        await controller.waitUntilIdle()
+        let made = try await store.list()
+        XCTAssertEqual(made.count, 1)
+    }
+
     /// A drag that carries no recording gets no drop offer, and nothing is made.
     func testADocumentOverTheAreaIsNotOfferedADrop() async throws {
         let file = root.appendingPathComponent("notes.txt")

@@ -741,8 +741,8 @@ See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-co
 
 **A meeting from an audio or video file (2026-11-30):** drag an audio or video file from Finder
 onto the island. As soon as such a file starts being dragged, a drop area
-appears under the island ("Drop the recording here"); it lights up when the file is
-over it; on the drop the file is drawn up into the island and a check mark
+appears under the island ("Drop the recording here"); when the file is over it
+the area lifts and pulses ("Release to add": you can let go now); on the drop the file is drawn up into the island and a check mark
 ("Added") answers (with Reduce Motion: the check mark only). Then the
 island's right side shows a spinner and "Notes" while the file is transcribed and
 its notes are written, then a check mark and "Ready" for five seconds (click
@@ -756,7 +756,9 @@ or none is chosen. The meeting is dated by the moment of the drop, so it is on t
 shows the file's name until the notes give it a title. Audio (WAV, AIFF, CAF,
 M4A, MP3, FLAC) and video (MP4, MOV, M4V: what Zoom, Teams, Meet and screen
 recorders save) are accepted; from a video Whytap takes the sound itself, and
-only the sound is processed. For another kind of file no drop area appears. A
+only the sound is processed. For another kind of file no drop area appears.
+While the island's eye is closed (Hide Hover and Music) the feature is off:
+no drop area appears and nothing is taken. A
 file Whytap cannot decode, or a video without sound, shows "No audio" and
 makes nothing. Several files
 in one drop, or a drop while another file is in work, are made one after

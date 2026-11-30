@@ -4161,6 +4161,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         let dropZone = MeetingFileDropZone(
             islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
+            // The island's eye: hidden hover and music also means no drop area.
+            isEnabled: { !DisplayPreferences.shared.hideIslandHoverWidgets },
             onHover: { [weak fileImports] in fileImports?.setDragHovering($0) },
             onDrop: { [weak fileImports] in fileImports?.accept($0) ?? false }
         )

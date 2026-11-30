@@ -31,6 +31,9 @@ final class MeetingFileDropZone {
     nonisolated static let areaSidePadding: CGFloat = 12
     nonisolated static let areaHeight: CGFloat = 84
     nonisolated static let areaGap: CGFloat = 8
+    /// Clear room around the area inside the panel, so the "release now" lift
+    /// and its ring are not cut off at the panel's edge.
+    nonisolated static let motionMargin: CGFloat = 12
     /// How long the check mark stays after a drop.
     nonisolated static let acceptedDuration: Duration = .milliseconds(1_300)
     /// How long "Not added" stays after a drop that was not taken.
@@ -46,12 +49,16 @@ final class MeetingFileDropZone {
     nonisolated static let panelLevel = NSWindow.Level.popUpMenu
 
     private let islandFrame: @MainActor () -> NSRect
+    /// `false` while the island's eye is closed ("Hide Hover and Music"): no
+    /// area comes up for a drag and no drop is taken.
+    private let isEnabled: @MainActor () -> Bool
     private let onHover: @MainActor (Bool) -> Void
     private let onDrop: @MainActor ([URL]) -> Bool
 
     /// The drag destination. Made once and hosted by the panel, so the whole
     /// drop path can be driven from its `NSDraggingDestination` entry points.
     private(set) lazy var areaView = MeetingFileDropAreaView(
+        isEnabled: { [weak self] in self?.isEnabled() ?? false },
         onHover: { [weak self] in self?.hoverChanged($0) },
         onDrop: { [weak self] in self?.dropped($0) ?? false },
         onEnd: { [weak self] in self?.dragSessionEnded() }
@@ -67,10 +74,12 @@ final class MeetingFileDropZone {
 
     init(
         islandFrame: @escaping @MainActor () -> NSRect,
+        isEnabled: @escaping @MainActor () -> Bool = { true },
         onHover: @escaping @MainActor (Bool) -> Void,
         onDrop: @escaping @MainActor ([URL]) -> Bool
     ) {
         self.islandFrame = islandFrame
+        self.isEnabled = isEnabled
         self.onHover = onHover
         self.onDrop = onDrop
     }
@@ -78,12 +87,12 @@ final class MeetingFileDropZone {
     /// The panel's screen rectangle: the compact island itself and the drop
     /// area below it, centred on the island.
     nonisolated static func targetFrame(islandFrame: NSRect) -> NSRect {
-        let width = max(areaMinWidth, islandFrame.width + areaSidePadding * 2)
+        let width = max(areaMinWidth, islandFrame.width + areaSidePadding * 2) + motionMargin * 2
         return NSRect(
             x: islandFrame.midX - width / 2,
-            y: islandFrame.minY - areaGap - areaHeight,
+            y: islandFrame.minY - areaGap - areaHeight - motionMargin,
             width: width,
-            height: islandFrame.height + areaGap + areaHeight
+            height: islandFrame.height + areaGap + areaHeight + motionMargin
         )
     }
 
@@ -138,9 +147,7 @@ final class MeetingFileDropZone {
                              baseline: baselineChangeCount) else { return }
         // One look per drag: this press is settled either way.
         baselineChangeCount = pasteboard.changeCount
-        let audio = Self.audioFiles(on: pasteboard)
-        os_log("drag noticed (audio files: %{public}d)", log: Self.log, type: .info, audio.count)
-        guard !audio.isEmpty else { return }
+        guard Self.showsArea(enabled: isEnabled(), audioFiles: Self.audioFiles(on: pasteboard).count) else { return }
         showPanel()
     }
 
@@ -151,6 +158,17 @@ final class MeetingFileDropZone {
         // Released over the area: the drop is delivered around now. If it
         // never arrives, do not leave the area up.
         scheduleHide(after: .milliseconds(800))
+    }
+
+    /// Whether a drag brings the area up. With the eye closed the dragged
+    /// files are not even counted in the log.
+    nonisolated static func showsArea(enabled: Bool, audioFiles: Int) -> Bool {
+        guard enabled else {
+            os_log("drag ignored: the island's eye is closed", log: log, type: .info)
+            return false
+        }
+        os_log("drag noticed (audio files: %{public}d)", log: log, type: .info, audioFiles)
+        return audioFiles > 0
     }
 
     nonisolated static func audioFiles(on pasteboard: NSPasteboard) -> [URL] {
@@ -184,7 +202,7 @@ final class MeetingFileDropZone {
     }
 
     private func dropped(_ urls: [URL]) -> Bool {
-        let accepted = onDrop(urls)
+        let accepted = isEnabled() && onDrop(urls)
         os_log("drop (files: %{public}d, accepted: %{public}d)", log: Self.log, type: .info,
                urls.count, accepted ? 1 : 0)
         if accepted {
@@ -281,7 +299,11 @@ final class MeetingFileDropAreaView: NSView {
     private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "file-drop")
 
     var phase: Phase = .waiting {
-        didSet { if phase != oldValue { needsDisplay = true } }
+        didSet {
+            guard phase != oldValue else { return }
+            needsDisplay = true
+            if phase == .targeted { startReadyMotion() } else if oldValue == .targeted { stopReadyMotion() }
+        }
     }
     /// A drop was answered (taken or not): the area stays for its answer and
     /// the end of the drag session must not hide it.
@@ -295,15 +317,18 @@ final class MeetingFileDropAreaView: NSView {
     /// Where the last drop landed, in view coordinates.
     private var dropPoint: NSPoint?
 
+    private let isEnabled: @MainActor () -> Bool
     private let onHover: @MainActor (Bool) -> Void
     private let onDrop: @MainActor ([URL]) -> Bool
     private let onEnd: @MainActor () -> Void
 
     init(
+        isEnabled: @escaping @MainActor () -> Bool = { true },
         onHover: @escaping @MainActor (Bool) -> Void,
         onDrop: @escaping @MainActor ([URL]) -> Bool,
         onEnd: @escaping @MainActor () -> Void
     ) {
+        self.isEnabled = isEnabled
         self.onHover = onHover
         self.onDrop = onDrop
         self.onEnd = onEnd
@@ -327,7 +352,8 @@ final class MeetingFileDropAreaView: NSView {
 
     /// The middle of the island's rectangle at the top of the panel.
     private var islandPoint: NSPoint {
-        let islandHeight = max(0, bounds.height - MeetingFileDropZone.areaHeight - MeetingFileDropZone.areaGap)
+        let islandHeight = max(0, bounds.height - MeetingFileDropZone.areaHeight - MeetingFileDropZone.areaGap
+            - MeetingFileDropZone.motionMargin)
         return NSPoint(x: bounds.midX, y: bounds.maxY - islandHeight / 2)
     }
 
@@ -346,6 +372,84 @@ final class MeetingFileDropAreaView: NSView {
         var transform = CATransform3DMakeTranslation(point.x, point.y, 0)
         transform = CATransform3DScale(transform, scale, scale, 1)
         return CATransform3DTranslate(transform, -point.x, -point.y, 0)
+    }
+
+    /// The ring that breathes out of the area while a drop will be taken.
+    private(set) var readyRing: CAShapeLayer?
+
+    private var areaCenter: NSPoint { NSPoint(x: areaRect.midX, y: areaRect.midY) }
+
+    private func makeRing(color: NSColor) -> CAShapeLayer {
+        let ring = CAShapeLayer()
+        ring.bounds = CGRect(origin: .zero, size: areaRect.size)
+        ring.position = areaCenter
+        ring.path = CGPath(roundedRect: ring.bounds, cornerWidth: 18, cornerHeight: 18, transform: nil)
+        ring.fillColor = nil
+        ring.strokeColor = color.cgColor
+        ring.lineWidth = 2
+        ring.opacity = 0
+        return ring
+    }
+
+    /// "You can let go now": the area lifts toward the pointer on the
+    /// island's "lift" spring and a ring keeps breathing out of it. With
+    /// Reduce Motion only the drawn state changes (solid border, "Release to add").
+    private func startReadyMotion() {
+        guard !reduceMotion(), let layer, readyRing == nil else { return }
+        let lift = Self.spring("transform", response: 0.24, dampingFraction: 0.82)
+        lift.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
+        lift.toValue = NSValue(caTransform3D: Self.scale(1.035, around: areaCenter))
+        lift.fillMode = .forwards
+        lift.isRemovedOnCompletion = false
+        layer.add(lift, forKey: "ready")
+
+        let ring = makeRing(color: .white)
+        layer.addSublayer(ring)
+        readyRing = ring
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 1
+        grow.toValue = 1.07
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.75
+        fade.toValue = 0
+        let breath = CAAnimationGroup()
+        breath.animations = [grow, fade]
+        breath.duration = 1.1
+        breath.repeatCount = .infinity
+        breath.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ring.add(breath, forKey: "breath")
+    }
+
+    private func stopReadyMotion() {
+        readyRing?.removeFromSuperlayer()
+        readyRing = nil
+        guard let layer, layer.animation(forKey: "ready") != nil else { return }
+        layer.removeAnimation(forKey: "ready")
+        guard !reduceMotion() else { return }
+        // Settles back on the island's "land" spring.
+        let land = Self.spring("transform", response: 0.34, dampingFraction: 0.9)
+        land.fromValue = NSValue(caTransform3D: Self.scale(1.035, around: areaCenter))
+        land.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        layer.add(land, forKey: "land")
+    }
+
+    /// One ring going out as the check mark lands.
+    private func playBurst() {
+        guard let layer else { return }
+        let ring = makeRing(color: .systemGreen)
+        layer.addSublayer(ring)
+        let grow = CABasicAnimation(keyPath: "transform.scale")
+        grow.fromValue = 1
+        grow.toValue = 1.09
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 0.9
+        fade.toValue = 0
+        let burst = CAAnimationGroup()
+        burst.animations = [grow, fade]
+        burst.duration = 0.55
+        burst.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        ring.add(burst, forKey: "burst")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ring.removeFromSuperlayer() }
     }
 
     /// Back to the waiting area, with nothing in motion.
@@ -369,6 +473,7 @@ final class MeetingFileDropAreaView: NSView {
         motionGeneration += 1
         let generation = motionGeneration
         intakeInProgress = true
+        stopReadyMotion()
         let from = dropPoint ?? NSPoint(x: areaRect.midX, y: areaRect.midY)
         let target = islandPoint
 
@@ -409,6 +514,7 @@ final class MeetingFileDropAreaView: NSView {
             pop.fromValue = NSValue(caTransform3D: Self.scale(0.94, around: center))
             pop.toValue = NSValue(caTransform3D: CATransform3DIdentity)
             self.layer?.add(pop, forKey: "pop")
+            self.playBurst()
         }
     }
 
@@ -455,7 +561,9 @@ final class MeetingFileDropAreaView: NSView {
     // MARK: Drawing
 
     private var areaRect: NSRect {
-        NSRect(x: 0, y: 0, width: bounds.width, height: MeetingFileDropZone.areaHeight).insetBy(dx: 2, dy: 2)
+        let margin = MeetingFileDropZone.motionMargin
+        return NSRect(x: margin, y: margin, width: bounds.width - margin * 2,
+                      height: MeetingFileDropZone.areaHeight).insetBy(dx: 2, dy: 2)
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -534,6 +642,7 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard isEnabled() else { return [] }
         let count = audioFiles(sender).count
         trace("drag entered the drop area (audio files: %{public}d)", count)
         guard count > 0 else { return [] }
@@ -543,7 +652,7 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        audioFiles(sender).isEmpty ? [] : .copy
+        isEnabled() && !audioFiles(sender).isEmpty ? .copy : []
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
@@ -553,12 +662,14 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard isEnabled() else { return false }
         let count = audioFiles(sender).count
         trace("drop offered (audio files: %{public}d)", count)
         return count > 0
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
+        guard isEnabled() else { return false }
         dropPoint = convert(sender.draggingLocation, from: nil)
         let files = audioFiles(sender)
         trace("drop performed (audio files: %{public}d)", files.count)

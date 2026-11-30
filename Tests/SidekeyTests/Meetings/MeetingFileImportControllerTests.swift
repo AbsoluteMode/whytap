@@ -235,10 +235,11 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(target.maxY, island.maxY, "flush with the top of the screen")
         XCTAssertTrue(target.contains(island), "a drop on the island itself is taken too")
         XCTAssertEqual(target.midX, island.midX)
-        XCTAssertEqual(target.height, island.height + MeetingFileDropZone.areaGap + MeetingFileDropZone.areaHeight)
+        XCTAssertEqual(target.height, island.height + MeetingFileDropZone.areaGap + MeetingFileDropZone.areaHeight
+            + MeetingFileDropZone.motionMargin)
         // A narrow island (no notch) still gets a readable area.
         let narrow = MeetingFileDropZone.targetFrame(islandFrame: NSRect(x: 700, y: 868, width: 180, height: 32))
-        XCTAssertEqual(narrow.width, MeetingFileDropZone.areaMinWidth)
+        XCTAssertEqual(narrow.width, MeetingFileDropZone.areaMinWidth + MeetingFileDropZone.motionMargin * 2)
         XCTAssertEqual(narrow.midX, 790)
     }
 
@@ -281,7 +282,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
                 try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("drop-area-\(phase).png"))
             }
             // The plate is opaque black in the area and clear over the island.
-            XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh - 20)).alphaComponent, 0.8)
+            XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh * 3 / 4)).alphaComponent, 0.8)
             XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: 4)).alphaComponent, 0, accuracy: 0.01)
             renders.append(png)
         }
@@ -337,5 +338,40 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertNil(view.intakeLayer)
         XCTAssertFalse(view.isSettled)
         XCTAssertEqual(view.phase, .waiting)
+    }
+
+    /// "You can let go now" is its own motion: the ring breathes only while
+    /// a drop will be taken, and stops when the file leaves.
+    func testTheReleaseNowMotionRunsOnlyWhileTheFileIsOverTheArea() {
+        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
+        view.reduceMotion = { false }
+        view.frame = NSRect(x: 0, y: 0, width: 388, height: 136)
+        XCTAssertNil(view.readyRing, "the area merely shown does not pulse")
+
+        view.phase = .targeted
+        XCTAssertNotNil(view.readyRing)
+        XCTAssertNotNil(view.layer?.animation(forKey: "ready"), "the area lifts toward the file")
+
+        view.phase = .waiting
+        XCTAssertNil(view.readyRing)
+        XCTAssertNil(view.layer?.animation(forKey: "ready"))
+    }
+
+    func testReduceMotionKeepsTheReleaseNowStateStill() {
+        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in true }, onEnd: {})
+        view.reduceMotion = { true }
+        view.frame = NSRect(x: 0, y: 0, width: 388, height: 136)
+
+        view.phase = .targeted
+
+        XCTAssertNil(view.readyRing)
+        XCTAssertNil(view.layer?.animation(forKey: "ready"))
+    }
+
+    /// The island's eye closed: a dragged recording brings no area up.
+    func testWithTheEyeClosedADragBringsNoAreaUp() {
+        XCTAssertTrue(MeetingFileDropZone.showsArea(enabled: true, audioFiles: 1))
+        XCTAssertFalse(MeetingFileDropZone.showsArea(enabled: false, audioFiles: 1))
+        XCTAssertFalse(MeetingFileDropZone.showsArea(enabled: true, audioFiles: 0))
     }
 }

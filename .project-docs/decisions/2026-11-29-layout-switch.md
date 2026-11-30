@@ -263,6 +263,18 @@ breaking correct text.
   text of about the same frequency, so it stayed. `Config.favoured` lists
   such keys; they are turned alone only while nothing typed confirms the
   layout on screen, so "jr" after English words stays. One entry so far.
+- Council review of the 2.2.31 batch (2026-11-30, Carbon, Fable, Astra).
+  Two findings in the short-word rules, both fixed. The "one letter beside a
+  bracket or semicolon is no word" rule replaced the on-screen score without
+  asking whether the layout was confirmed, so "throw e; " and "float f; "
+  after English words turned into Russian two-letter words; it now holds only
+  while nothing typed confirms the layout (`unconfirmed`: no confirmed word,
+  or the word right after a layout change). And a favoured or bracket word
+  did not act right after macOS changed the layout with the app, the moment
+  a lone Russian "ok" is typed: the word after a layout change needed three
+  letters. Both now act there too. Clean text is unchanged (Russian 0.2,
+  English forum text 0.1, Russian forum text 1.2). Left as recorded above:
+  the Globe or Caps Lock key inside the very first word after arriving.
 
 ## Open after the trial
 

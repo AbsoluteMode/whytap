@@ -335,6 +335,32 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(byHand.layout, 0)
     }
 
+    /// Review finding: one letter and a semicolon or a bracket end a statement
+    /// in English code and prose. After a word typed here confirmed the
+    /// layout, such a token is not a Russian word typed in the wrong layout.
+    func testALetterAndASemicolonAfterEnglishWordsStay() {
+        for text in ["throw e; ", "float f; ", "return a[i]; ", "set [f x] "] {
+            let desk = Desk(layout: 0)
+            desk.type(text, keysOf: 0)
+            XCTAssertEqual(desk.text, text)
+            XCTAssertEqual(desk.layout, 0, text)
+        }
+    }
+
+    /// Review finding: macOS switches the layout with the app, and the first
+    /// thing typed there is often a lone "ок" or "хз".
+    func testAShortRussianWordRightAfterTheLayoutNoticeIsRetyped() {
+        for keys in ["ок ", "хз ", "же "] {
+            let desk = Desk(layout: 1)
+            desk.type("привет ", keysOf: 1)
+            desk.layout = 0
+            desk.session.systemLayoutChanged(to: 0)
+            desk.type(keys, keysOf: 1)
+            XCTAssertEqual(desk.text, "привет " + keys)
+            XCTAssertEqual(desk.layout, 1, keys)
+        }
+    }
+
     /// The owner: "ок" is often the whole message. Its keys print "jr", a
     /// token of English text, so frequency alone leaves it.
     func testTheRussianOkTypedAloneIsRetyped() {

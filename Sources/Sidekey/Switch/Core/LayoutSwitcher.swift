@@ -390,7 +390,10 @@ public final class LayoutSwitcher {
             && shown.unicodeScalars.contains { !screenScript.isLetter($0) }
             && shown.unicodeScalars.allSatisfy { screenScript.isLetter($0) || Self.rareMarks.contains($0) }
             && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
-        let glued = here?.letters == 1 && onlyRareMarks
+        // Never once a word typed here has confirmed the layout on screen: in
+        // English prose and code "throw e;" and "float f;" end a statement.
+        let unconfirmed = confirmed == 0 || chosen
+        let glued = here?.letters == 1 && onlyRareMarks && unconfirmed
         let raw = there.score - (glued ? Self.noReading : (here?.score ?? Self.noReading))
         confirming = here?.known == true && raw < 0
         // Nothing typed here yet says the active layout is the intended one.
@@ -431,7 +434,9 @@ public final class LayoutSwitcher {
         let single = there.letters < 2
         let bar: Float = single ? config.singleThreshold
             : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
-        let favoured = open && config.favoured.contains(typed)
+        // A favoured word counts right after a layout change too: macOS
+        // switching the layout with the app is when a lone "ок" is typed.
+        let favoured = unconfirmed && plain && !config.kept.contains(typed) && config.favoured.contains(typed)
         let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && (raw >= bar || favoured) && !single
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
@@ -450,7 +455,8 @@ public final class LayoutSwitcher {
         // that: the keys of the Russian "мне" are no English word at all.
         let certainShort = certain && !there.acronym && there.letters >= config.minChosenLetters
         let alone = chosen
-            ? certain && (solo || certainShort) && advantage >= config.wordThreshold
+            ? (certain && (solo || certainShort) && advantage >= config.wordThreshold)
+                || (shortSolo && (glued || favoured))
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)

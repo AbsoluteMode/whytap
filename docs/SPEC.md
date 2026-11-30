@@ -736,7 +736,7 @@ tools. It uses the Meetings provider and the Meeting notes model chosen in
 Keys & models, with the same outcomes as a recording: transcript only without
 a notes model, "No speech detected" for silence, a failed meeting with its
 reason (and a retry from the staged copy for 24 hours) when the provider fails
-or none is chosen. The meeting is dated by the file's creation date; its row
+or none is chosen. The meeting is dated by the moment of the drop, so it is on top of the list; its row
 shows the file's name until the notes give it a title. Audio files only (WAV,
 AIFF, CAF, M4A, MP3, FLAC); a video or another file is not accepted, and a
 file Whytap cannot decode shows "No audio" and makes nothing. Several files

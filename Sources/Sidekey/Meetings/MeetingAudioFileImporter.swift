@@ -44,14 +44,6 @@ struct MeetingAudioFileImporter: Sendable {
         return type?.conforms(to: .audio) == true
     }
 
-    /// When the meeting happened, as far as the file tells: its creation date
-    /// (else its last change), never later than `duration` before now.
-    static func recordedAt(of url: URL, duration: TimeInterval, now: Date) -> Date {
-        let values = try? url.resourceValues(forKeys: [.creationDateKey, .contentModificationDateKey])
-        let date = values?.creationDate ?? values?.contentModificationDate ?? now
-        return min(date, now.addingTimeInterval(-max(0, duration)))
-    }
-
     /// The file's name without its extension: the meeting's label until its
     /// notes give it a title.
     static func title(of url: URL) -> String? {

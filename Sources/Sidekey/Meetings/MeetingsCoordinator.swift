@@ -1367,6 +1367,7 @@ final class MeetingsCoordinator {
         guard config.isEnabled, meetingsStore != nil, let stagingRoot = recorderStagingRoot else {
             return .refused(.unavailable)
         }
+        let droppedAt = now()
         let recordingId = UUID()
         let dir = stagingRoot.appendingPathComponent(recordingId.uuidString, isDirectory: true)
         importingRecordingIds.insert(recordingId)
@@ -1388,9 +1389,10 @@ final class MeetingsCoordinator {
             return .refused((error as? MeetingAudioImportError) ?? .unreadable)
         }
 
-        let startedAt = MeetingAudioFileImporter.recordedAt(
-            of: url, duration: converted.durationSeconds, now: now()
-        )
+        // Dated by the drop, not by the file: the list is sorted and grouped
+        // by this date, and a meeting the user just made belongs at its top.
+        // A file's own dates are often its download time anyway.
+        let startedAt = droppedAt
         let event = MeetingRecorder.FinalizedEvent(
             meetingId: recordingId,
             chunkURLs: converted.chunkURLs,

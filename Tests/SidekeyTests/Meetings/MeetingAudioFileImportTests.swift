@@ -36,15 +36,18 @@ final class MeetingAudioFileImportTests: XCTestCase {
     func testDroppedFileBecomesAMeetingWithNotesAndTranscript() async throws {
         let file = root.appendingPathComponent("Weekly sync.wav")
         try AudioFixture.write(to: file, seconds: 2, sampleRate: 44_100, channels: 2)
-        let recorded = Date(timeIntervalSince1970: 1_780_000_000)
-        try FileManager.default.setAttributes([.creationDate: recorded], ofItemAtPath: file.path)
+        let weekAgo = Date().addingTimeInterval(-7 * 86_400)
+        try FileManager.default.setAttributes([.creationDate: weekAgo], ofItemAtPath: file.path)
+        let dropped = Date(timeIntervalSince1970: 1_780_000_000)
 
         let transcriber = UploadCheckingTranscriber(segments: [
             TranscriptSegment(speaker: "Speaker 1", start: 0, end: 1, text: "Let us ship on Friday."),
             TranscriptSegment(speaker: "Speaker 2", start: 1, end: 2, text: "Agreed."),
         ])
         let llm = NoteLLMClient(note: "<!-- protocol:v1 -->\n# Release plan\n\nShip on Friday.\n\n## Tasks\n- None")
-        let coordinator = makeCoordinator(processor: makeRealProcessor(transcriber: transcriber, llm: llm))
+        let coordinator = makeCoordinator(
+            processor: makeRealProcessor(transcriber: transcriber, llm: llm), now: { dropped }
+        )
         var events: [MeetingsCoordinatorEvent] = []
         let listener = Task { for await event in coordinator.events { events.append(event) } }
         defer { listener.cancel() }
@@ -55,7 +58,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
         let row = try await store.list().first { $0.id == id }
         XCTAssertEqual(row?.progressStatus, .ready)
         XCTAssertEqual(row?.title, "Release plan", "the notes title the meeting, as for a recorded call")
-        XCTAssertEqual(row?.startedAt, recorded, "the meeting is dated by the file")
+        XCTAssertEqual(row?.startedAt, dropped, "dated by the drop, so it is on top of the list; not by the week-old file")
         XCTAssertEqual(row?.durationSeconds, 2)
         let markdown = try await store.markdown(id: id)
         XCTAssertTrue(markdown?.contains("Ship on Friday.") == true)
@@ -105,7 +108,6 @@ final class MeetingAudioFileImportTests: XCTestCase {
         let file = root.appendingPathComponent("Interview with Ana.m4a")
         try AudioFixture.write(to: file, seconds: 2, format: .aac)
         let recorded = Date(timeIntervalSince1970: 1_770_000_000)
-        try FileManager.default.setAttributes([.creationDate: recorded], ofItemAtPath: file.path)
         let processor = ImportSpyProcessor()
         var manifestAtStart: MeetingFinalizeManifest?
         var rowAtStart: MeetingMetaWithLocalState?
@@ -117,7 +119,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
                 .first { $0.dir.lastPathComponent == dir.lastPathComponent }?.manifest
             rowAtStart = try? await store.list().first { $0.id == event.meetingId }
         }
-        let coordinator = makeCoordinator(processor: processor)
+        let coordinator = makeCoordinator(processor: processor, now: { recorded })
 
         let outcome = await coordinator.importAudioFile(at: file)
 
@@ -139,20 +141,6 @@ final class MeetingAudioFileImportTests: XCTestCase {
         // The list already shows the file by its name while it is in work.
         XCTAssertEqual(rowAtStart?.progressStatus, .transcribing)
         XCTAssertEqual(rowAtStart?.title, "Interview with Ana")
-    }
-
-    func testAFileDatedInTheFutureIsMovedBackByItsLength() async throws {
-        let file = root.appendingPathComponent("fresh.wav")
-        try AudioFixture.write(to: file, seconds: 2)
-        let now = Date(timeIntervalSince1970: 1_780_000_000)
-        try FileManager.default.setAttributes([.creationDate: now.addingTimeInterval(600)], ofItemAtPath: file.path)
-        let processor = ImportSpyProcessor()
-        let coordinator = makeCoordinator(processor: processor, now: { now })
-
-        _ = await coordinator.importAudioFile(at: file)
-
-        let call = try XCTUnwrap(processor.calls.first)
-        XCTAssertEqual(call.startedAt.timeIntervalSince(now), -call.event.totalDurationSeconds, accuracy: 0.001)
     }
 
     // MARK: - Edge cases

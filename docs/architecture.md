@@ -940,7 +940,8 @@ Meeting Notes:
   video, a document or a folder is refused, and so are an undecodable or
   empty file and one longer than one upload can carry (about 37 hours);
   nothing is staged or sent for a refused file. The meeting is dated by the
-  file's creation date (never later than its own length before now); the
+  moment of the drop, not by the file, so it is on top of the list (the
+  list sorts and groups by that date); the
   file's name labels its row while it is in work or failed
   (FinalizedEvent.sourceTitle, also in the manifest), and the notes title it
   like any meeting. Speakers come from the provider as for a recording

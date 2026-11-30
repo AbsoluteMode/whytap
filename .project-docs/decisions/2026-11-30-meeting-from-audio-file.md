@@ -9,7 +9,7 @@ canonical_for: [meeting-from-audio-file, island-file-drop]
 verified_at: 2026-11-30
 sources:
   - type: user-confirmed
-    reference: On 2026-11-30 the owner asked for release 2.2.31, "People ask for transcription and minutes for meetings that already exist. How I see it, the user grabs an audio file and drags it onto the Dynamic Island; some animation appears there, then a check mark, and a meeting is made from the file, the same as a recorded one." The choices below that he did not state (date, title, formats, several files, a drop during a recording, no provider) were made by the implementing session from the code and are open for his correction at acceptance.
+    reference: On 2026-11-30 the owner asked for release 2.2.31, "People ask for transcription and minutes for meetings that already exist. How I see it, the user grabs an audio file and drags it onto the Dynamic Island; some animation appears there, then a check mark, and a meeting is made from the file, the same as a recorded one." He chose the meeting's date (the drop) the same day. The choices below that he did not state (title, formats, several files, a drop during a recording, no provider) were made by the implementing session from the code and are open for his correction at acceptance.
     confirmed_at: 2026-11-30
   - type: repository
     reference: Sources/Sidekey/Meetings/MeetingAudioFileImporter.swift
@@ -57,8 +57,11 @@ already one mixed mono channel there: speakers come from the provider.
   was not asked for. A file that does not decode, has no samples or is longer
   than one upload can carry (`MeetingAudioUpload`'s 4 GB WAV limit, about 37
   hours) is refused before anything is staged or sent.
-- **Date and title.** The meeting starts at the file's creation date (else
-  its modification date), never later than its own length before now. The
+- **Date and title.** The meeting is dated by the moment of the drop, not
+  by the file (the owner's choice on 2026-11-30): the list sorts and groups
+  by that one date, so a week-old file dated by its creation would land a
+  week down in History and out of the five newest, right after the user made
+  it; and a file's own dates are often its download time. The
   notes title the meeting, as for every meeting (the list re-derives the
   title from the note's first heading). The file's name is carried as
   `FinalizedEvent.sourceTitle` (and in the manifest, for recovery) and labels
@@ -113,7 +116,7 @@ that exists only during a drag cannot regress it.
   video, a document and a folder are refused with nothing staged.
 - End to end with the real `MeetingBYOKProcessor` (fake speech API and notes
   model): drop a file, a ready meeting with notes, speaker-labelled
-  transcript, the file's date and the ready event exists; without a notes
+  transcript, the drop's date (for a week-old file) and the ready event exists; without a notes
   model, the transcript-only meeting.
 - Provider failure keeps a failed row named after the file and its staged
   audio, and the next launch recovers it; no Meetings provider; the kill
@@ -131,6 +134,9 @@ that exists only during a drag cannot regress it.
   island's mouse routing and hit-testing.
 - Video files, a file picker in Settings or in Meeting Notes: not asked for;
   proposals for later.
+- The file's creation date as the meeting's date: see Date and title. A
+  separate "added" sort order for the list was the alternative; it changes
+  sorting and grouping for every meeting.
 - The file's name as the meeting's final title: the list derives titles from
   the note everywhere, and a recorded meeting is titled by its notes.
 - Refusing a drop when no Meetings provider is chosen: the failed row already

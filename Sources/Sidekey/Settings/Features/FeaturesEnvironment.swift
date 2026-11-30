@@ -196,6 +196,7 @@ extension FeatureSetupSnapshot {
             systemAudioHeard: SystemAudioAccess.heard(),
             dropShortcut: permissions.dropHotkeyStatus,
             agentOn: environment.agentOn(),
+            harnessReady: AgentProviderStore.shared.activeProvider != nil,
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
             switchOn: environment.switchOn(),

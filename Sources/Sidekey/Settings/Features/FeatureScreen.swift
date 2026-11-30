@@ -33,6 +33,8 @@ struct FeatureScreenContext {
             models.useOnDeviceModel(for: feature)
         case .chooseModel(let feature):
             selection.focus(feature)
+        case .chooseHarness:
+            selection.focus(.agent)
         case .addKey, .fixKey, .addOpenAIKey:
             selection.showAPIKeys()
         case .allow(.keyboard):
@@ -77,7 +79,7 @@ struct FeatureScreenContext {
         case .subtitlesKey:
             // Which key the chosen engine misses, as Keys & models says it.
             return models.audioTranslate.issue
-        case .permission:
+        case .permission, .harness:
             return nil
         }
     }

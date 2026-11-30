@@ -425,7 +425,7 @@ final class MeetingsCoordinator {
     /// recorder itself — the recorder may not exist yet).
     var isRecording: Bool { activeRecorder != nil }
 
-    var hasRecordingToFinishForQuit: Bool { isRecording || recorderStartInFlight }
+    var hasRecordingInProgress: Bool { isRecording || recorderStartInFlight }
 
     /// Checkpoint before stopping. If anything interrupts the final manifest
     /// write, recovery can still use the WAV chunks found beside this one.

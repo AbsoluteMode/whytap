@@ -215,13 +215,10 @@ final class AppState: ObservableObject {
     /// until the coordinator is installed.
     var nowPlayingSourceKind: NowPlayingSourceFactory.Kind?
 
-    /// Stage 4 convenience: read-only "is a meeting recorder live right
-    /// now?" used by `CarbonHotkeyMonitor`'s suppression gate so Option+/
-    /// is silently no-op'd while the meeting mic owns the input. Returns
-    /// `false` if no coordinator is wired (Stage 1a/2/3 deployment with
-    /// feature flag off — same outcome as no recording active).
+    /// True while Meeting Notes owns or is acquiring the microphone.
+    /// Dictation and automatic restarts wait until the recorder is done.
     var isMeetingRecording: Bool {
-        meetingsCoordinator?.isRecording ?? false
+        meetingsCoordinator?.hasRecordingInProgress ?? false
     }
 
     /// Push a new normalized [0..1] level. Keeps the buffer bounded.

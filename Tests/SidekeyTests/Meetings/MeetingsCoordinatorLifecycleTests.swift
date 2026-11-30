@@ -76,7 +76,7 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         guard case .recording(_, let level, _) = env.pill.state, level > 0 else {
             return XCTFail("The recorder must receive the fake mic samples before Quit")
         }
-        XCTAssertTrue(env.coordinator.hasRecordingToFinishForQuit)
+        XCTAssertTrue(env.coordinator.hasRecordingInProgress)
         XCTAssertFalse(MeetingFinalizeManifestStore().manifestExists(
             in: stagingRoot.appendingPathComponent(env.meetingId.uuidString)
         ))
@@ -581,6 +581,9 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         let accept = Task { await pill._testTapAccept() }
         await waitFor(condition: { mic.isWaiting }, timeout: 2.0)
         XCTAssertTrue(mic.isWaiting, "the microphone start is waiting for permission")
+        let state = AppState()
+        state.meetingsCoordinator = coordinator
+        XCTAssertNotNil(UpdateController.restartDeferralReason(state), "A restart must wait for microphone acquisition")
         let dirs = try FileManager.default.contentsOfDirectory(at: stagingRoot, includingPropertiesForKeys: nil)
         let dir = try XCTUnwrap(dirs.first, "the starting recording already has its directory")
         try FileManager.default.setAttributes(

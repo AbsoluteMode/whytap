@@ -624,7 +624,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if finishingMeetingForQuit { return .terminateLater }
-        if let meetingsCoordinator, meetingsCoordinator.hasRecordingToFinishForQuit {
+        if let meetingsCoordinator, meetingsCoordinator.hasRecordingInProgress {
             finishingMeetingForQuit = true
             Task {
                 let ready = await meetingsCoordinator.finishRecordingForQuit()

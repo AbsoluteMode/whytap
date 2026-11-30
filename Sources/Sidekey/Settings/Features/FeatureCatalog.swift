@@ -529,7 +529,7 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "History", kind: "Island tool",
                 line: "What you copied, dictated and asked the Agent, ready to paste again.",
-                video: nil, hotkeys: [.tool(.clipboard)],
+                video: .history, hotkeys: [.tool(.clipboard)],
                 activation: .islandTools([.clipboard]), place: .screen,
                 about: "Everything you copy, every dictation and the Agent’s answers, kept on this Mac. "
                     + "Open it in the island, find an item and paste it again. "
@@ -539,7 +539,7 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "Display", kind: "Island tool",
                 line: "Screen brightness from the island, with Extra above the usual maximum.",
-                video: nil, hotkeys: [.tool(.brightness)],
+                video: .display, hotkeys: [.tool(.brightness)],
                 activation: .islandTools([.brightness]), place: .screen,
                 about: "A brightness slider in the island. On a display that can go brighter, Extra goes past "
                     + "the usual maximum. Whytap can also hold the level you set and take over the brightness keys.",
@@ -548,11 +548,11 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "To-do", kind: "Island tool",
                 line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
-                video: nil, hotkeys: [.tool(.tasks)],
+                video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
                 about: "A short task list in the island. Type a task and press Return; click one to finish it. "
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
-                clipCaption: "To-do in the island, a task typed in, then ticked off.",
+                clipCaption: "Add a subtask, see its status, then finish the whole branch.",
                 examples: [
                     "Ask the Agent: “Add ‘renew the passport’ to my To-do”",
                     "Ask Claude Code or Codex: “Turn my last call into tasks”",
@@ -562,16 +562,16 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "Calendar", kind: "Island tool",
                 line: "Today’s events in the island, from the calendars of this Mac.",
-                video: nil, hotkeys: [.tool(.calendar)],
+                video: .calendar, hotkeys: [.tool(.calendar)],
                 activation: .islandTools([.calendar]), place: .screen,
                 about: "Today’s events in the island, from the calendars this Mac already has: iCloud, Google, "
                     + "Outlook and any account in Internet Accounts. Whytap only reads them.",
-                clipCaption: "Calendar in the island, today’s events, one opened for its details.")
+                clipCaption: "Open Calendar and scroll through today’s events.")
         case .caseVault:
             return FeatureInfo(
                 feature: feature, name: "Case", kind: "Secrets for coding agents",
                 line: "Keeps API keys on this Mac. Coding agents use them by name and never see the values.",
-                video: nil, hotkeys: [.tool(.caseVault)],
+                video: .caseVault, hotkeys: [.tool(.caseVault)],
                 activation: .islandTools([.caseVault]), place: .screen,
                 about: "A local vault for the API keys your coding agents need. They see key names only; "
                     + "a command started through Case gets the values, and the island can ask you before each one.",
@@ -586,8 +586,8 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "Hover", kind: "Island tools",
                 line: "Small tools that open when you hover the notch. Choose them and put them in order.",
-                video: nil, hotkeys: [], activation: .alwaysOn, place: .screen,
-                clipCaption: "Move a tool up the list and see it change places in the island.")
+                video: .hover, hotkeys: [], activation: .alwaysOn, place: .screen,
+                clipCaption: "Hold a tool in the island and drag it to change its place.")
         case .notify:
             return FeatureInfo(
                 feature: feature, name: "Notify", kind: "Your own notifications",

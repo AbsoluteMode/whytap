@@ -3,7 +3,7 @@ import SwiftUI
 
 /// Short silent clips that show a feature at work, bundled in the app under
 /// `Resources/FeatureVideos` (never fetched: Whytap contacts no Whytap
-/// service). They are the accepted motion videos published on whytap.ai.
+/// service).
 // WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md
 enum FeatureVideo: String, CaseIterable {
     case agent
@@ -25,6 +25,12 @@ enum FeatureVideo: String, CaseIterable {
     /// Switch: a word typed in the wrong layout is retyped; Backspace takes a change back.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     case layoutSwitch = "switch"
+    case history
+    case display = "brightness"
+    case todo
+    case calendar
+    case caseVault = "case-keys"
+    case hover
 
     static let subdirectory = "FeatureVideos"
     /// Where the clips are looked up. Offscreen render tests point it at a
@@ -46,6 +52,12 @@ enum FeatureVideo: String, CaseIterable {
         case .notify: return "Notify"
         case .monitor: return "Monitor"
         case .layoutSwitch: return "Switch"
+        case .history: return "History"
+        case .display: return "Display"
+        case .todo: return "To-do"
+        case .calendar: return "Calendar"
+        case .caseVault: return "Case"
+        case .hover: return "Hover"
         }
     }
 
@@ -67,6 +79,12 @@ enum FeatureVideo: String, CaseIterable {
         case .notify: return 16
         case .monitor: return 18
         case .layoutSwitch: return 3
+        case .history: return 5
+        case .display: return 8
+        case .todo: return 11
+        case .calendar: return 4
+        case .caseVault: return 26
+        case .hover: return 4.1
         }
     }
 

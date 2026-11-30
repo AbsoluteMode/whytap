@@ -1796,10 +1796,11 @@ feature screen is built from Features/FeatureScreen.swift: FeatureScreenContext
 notes), FeatureScreenHeader, FeatureSwitchCard (status in words), the Needs
 setup box, FeatureVideoStrip (a frame of the bundled clip at
 FeatureVideo.posterSeconds with a play mark, read once by FeatureVideoPoster;
-the clip plays in place on click; without one a "Video coming" row says what
-it will show), FeatureShortcutsGroup
-(one recording session shared by the shortcut rows), FeatureNeedsGroup, the
-feature's own settings and FeatureExamplesGroup. FeatureScreens maps each
+the clip plays in place on click). Every Features screen has a bundled
+clip, and Translate & Subtitles has one for each tool. If the bundle is
+missing a clip, the strip still shows its caption. The remaining sections are
+FeatureShortcutsGroup (one recording session shared by the shortcut rows),
+FeatureNeedsGroup, the feature's own settings and FeatureExamplesGroup. FeatureScreens maps each
 feature with place .screen to its screen. Drop keeps DropFeatureView around
 the same parts. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):

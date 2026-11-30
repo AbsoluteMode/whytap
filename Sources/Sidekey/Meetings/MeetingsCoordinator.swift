@@ -499,6 +499,7 @@ final class MeetingsCoordinator {
     func start() {
         guard config.isEnabled, meetingsEnabled(), !started else { return }
         started = true
+        detector.setSuggestionsEnabled(true)
         detector.subscribe()
 
         if detectorEventConsumer == nil, let emitter = detector as? MeetingDetectorEventEmitting {
@@ -531,6 +532,7 @@ final class MeetingsCoordinator {
     func stop() {
         guard started else { return }
         started = false
+        detector.setSuggestionsEnabled(false)
         enablePromptMeetingId = nil
         clearPendingReconnect()
         guard let pill else { return }
@@ -578,8 +580,11 @@ final class MeetingsCoordinator {
             if let buffer {
                 await buffer.start()
             }
-            guard meetingsEnabled(), !preparingToQuit,
-                  activeRecorder == nil, !recorderStartInFlight else { return }
+            guard config.isEnabled, meetingsEnabled(), !preparingToQuit,
+                  activeRecorder == nil, !recorderStartInFlight else {
+                await buffer?.gc()
+                return
+            }
             if let pill {
                 let deadline = Date().addingTimeInterval(
                     MeetingsConfig.pillDecisionTimeoutSeconds

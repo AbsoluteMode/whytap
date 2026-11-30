@@ -1255,8 +1255,13 @@ Hover tool search and pointer routing:
   checks passed. Do not claim a proved compositor cause.
   A translucent input lens/rim supplies the foreground surface without child
   native glass. History shares the drawer's Regular backdrop, uses translucent
-  rows/hints and a separate preview backdrop. On macOS 14/15 History and its
-  preview use the drawer's legacy material like every other panel (History
+  rows/hints. Its preview bubble left of the drawer is a solid dark plate with
+  a hairline rim on every system (HoverPreviewPlate, the To-do and Calendar
+  preview look): it lies over other apps' windows, and Regular glass turned a
+  card that small light over a bright one, hiding its white text. WHY:
+  .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
+  On macOS 14/15 History uses the drawer's legacy material like every other
+  panel (History
   used to opt out and showed other windows between its rows); Reduce
   transparency gives every drawer card an opaque dark backdrop
   (IslandHoverBackdropPolicy); the macOS 14/15 backdrop has an 80% dark

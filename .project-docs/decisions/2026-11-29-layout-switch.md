@@ -224,6 +224,58 @@ breaking correct text.
   are no longer bundled (11 MB instead of 14) and stay in the research
   tool's data.
 
+- A three-letter word right after the layout changed (2026-11-30). The owner
+  typed the keys of a common Russian three-letter word in the English layout
+  and it stayed Latin until a second word came; his trace read "w3:waits
+  chosen certain". The layout had just changed (macOS switches it with the
+  app, and the core cannot tell that from a change by hand), and in that
+  state only a word of four letters or more was turned. Now three letters are
+  enough when nothing reads on screen and the other layout has a known word
+  that is not an abbreviation (`minChosenLetters`). Two letters and single
+  letters still wait: they are too often typed on purpose. Not measured on
+  the development sets, which have no layout changes; covered by a session
+  test.
+
+- Letters on punctuation keys (2026-11-30). The owner typed two everyday
+  Russian short words whose keys print a bracket or a semicolon in the
+  English layout ("[p", ";t") and they stayed. Such a token was not a bare
+  word for the short-word rules, and one Latin letter beside the bracket was
+  scored as the frequent English one-letter word. Now a token whose only
+  non-letters are "[", "]", ";" or a backtick (`rareMarks`), and whose keys
+  are all letters in the other layout, is a bare word; when one letter is
+  left on screen it counts as no word at all. The first version took every
+  punctuation key and broke clean English with quotes and apostrophes beside
+  one letter (0.5 words per 10,000 on forum text); with the narrow set clean
+  text is unchanged (Russian 0.2, English forum text 0.1).
+
+- The late layout notice (2026-11-30). The owner typed a two-word Russian
+  phrase and got its first letter left Latin and the rest turned without it.
+  macOS switches the layout with the app and reports it a moment late; the
+  core then dropped the keys of the word being typed and read the rest as a
+  whole word. Keeping the keys always was tried and broke clean Russian text
+  (36 words per 10,000): a change by hand in the middle of a token, after a
+  bracket or a quote, is common. So the keys are kept only while no word has
+  been finished since the person arrived (`justArrived`: another app, a
+  click); the research tool keeps the old behaviour and its figures are
+  unchanged. Not covered: the Globe or Caps Lock key pressed inside the very
+  first word after arriving (the tap does not see those keys).
+- The Russian "ok" typed alone. Its keys print "jr", a token of English
+  text of about the same frequency, so it stayed. `Config.favoured` lists
+  such keys; they are turned alone only while nothing typed confirms the
+  layout on screen, so "jr" after English words stays. One entry so far.
+- Council review of the 2.2.31 batch (2026-11-30, Carbon, Fable, Astra).
+  Two findings in the short-word rules, both fixed. The "one letter beside a
+  bracket or semicolon is no word" rule replaced the on-screen score without
+  asking whether the layout was confirmed, so "throw e; " and "float f; "
+  after English words turned into Russian two-letter words; it now holds only
+  while nothing typed confirms the layout (`unconfirmed`: no confirmed word,
+  or the word right after a layout change). And a favoured or bracket word
+  did not act right after macOS changed the layout with the app, the moment
+  a lone Russian "ok" is typed: the word after a layout change needed three
+  letters. Both now act there too. Clean text is unchanged (Russian 0.2,
+  English forum text 0.1, Russian forum text 1.2). Left as recorded above:
+  the Globe or Caps Lock key inside the very first word after arriving.
+
 ## Open after the trial
 
 Backspace window length, the number of

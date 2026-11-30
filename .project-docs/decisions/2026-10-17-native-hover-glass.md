@@ -155,7 +155,7 @@ sources:
   - type: url
     reference: https://developer.apple.com/documentation/swiftui/applying-liquid-glass-to-custom-views
     confirmed_at: 2026-10-17
-related: [../project.md, 2026-10-17-hover-tool-search.md, 2026-10-18-brightness-tool.md, 2026-11-21-history-backdrop-always.md]
+related: [../project.md, 2026-10-17-hover-tool-search.md, 2026-10-18-brightness-tool.md, 2026-11-21-history-backdrop-always.md, 2026-11-30-history-preview-solid-plate.md]
 ---
 
 # Native hover glass
@@ -232,6 +232,9 @@ the common drawer backdrop, translucent row/hint lenses and an independent
 preview backdrop. Existing transparent Case/Vocab/Filler panels are retained.
 On macOS 14/15 History now also uses the drawer's legacy backdrop
 ([2026-11-21 decision](2026-11-21-history-backdrop-always.md)).
+Since 2026-11-30 the History preview is a solid dark plate instead of an
+independent glass backdrop: Regular glass turned the small card light over a
+bright window ([decision](2026-11-30-history-preview-solid-plate.md)).
 
 Add `IslandHoverGlassRim` as a thin specular edge and inner highlight, preserving
 the native backdrop. The overlay uses `allowsHitTesting(false)` and never routes

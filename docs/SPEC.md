@@ -739,6 +739,41 @@ drafts defer that refresh until Cancel or successful persistence after Done;
 merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
 
+**A meeting from an audio or video file (2026-11-30):** drag an audio or video file from Finder
+to the island. As soon as such a file starts being dragged, two boxes appear
+under the island: "Transcribe" (transcript only) and "Note" (transcript and
+notes). The box under the file lifts and pulses (you can let go now); on the
+release the file is drawn up into the island and a check mark ("Added")
+answers in that box (with Reduce Motion: the check mark only). The file is
+then processed quietly: the island shows nothing while it works, then a check
+mark and "Ready" for five seconds (click it to open the meeting), or "Failed"
+/ "No audio". "Transcribe" sends the sound to the Meetings provider and
+nothing to the Meeting notes model; the meeting is stored with its transcript
+under the file's name, and Make notes in Meeting Notes writes the notes later
+from that transcript. "Note" also sends the transcript to the Meeting notes
+model. The result is an ordinary meeting in Meeting Notes:
+notes, transcript, the "Meeting notes are ready" notification, the MCP meeting
+tools. It uses the Meetings provider and the Meeting notes model chosen in
+Keys & models, with the same outcomes as a recording: transcript only without
+a notes model, "No speech detected" for silence, a failed meeting with its
+reason (and a retry from the staged copy for 24 hours) when the provider fails
+or none is chosen. The meeting is dated by the moment of the drop, so it is on top of the list; its row
+shows the file's name until the notes give it a title. Audio (WAV, AIFF, CAF,
+M4A, MP3, FLAC) and video (MP4, MOV, M4V: what Zoom, Teams, Meet and screen
+recorders save) are accepted; from a video Whytap takes the sound itself, and
+only the sound is processed. For another kind of file no drop area appears.
+A file that cannot become a meeting is told so in the box ("Not added" and
+the reason) instead of "Added". A dropped file is saved for processing at
+once, so quitting Whytap or an update restart does not lose it: it becomes
+its meeting at the next launch.
+While the island's eye is closed (Hide Hover and Music) the feature is off:
+no drop area appears and nothing is taken. A
+file Whytap cannot decode, or a video without sound, shows "No audio" and
+makes nothing. Several files
+in one drop, or a drop while another file is in work, are made one after
+another. It works while a call is being recorded. The file is only read.
+See [the decision](../.project-docs/decisions/2026-11-30-meeting-from-audio-file.md).
+
 **Without a Meeting notes model (2026-11-28):** a speech model alone is enough.
 When the Meetings route can transcribe (Parakeet on this Mac or a speech
 provider) but Meeting notes has no model or its key is missing, the meeting is

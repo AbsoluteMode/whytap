@@ -44,6 +44,9 @@ public final class LayoutSwitcher {
         public var joinThreshold: Float = 0.5
         /// Words with fewer letters never trigger alone, only inside a run...
         public var minSoloLetters = 4
+        /// Letters a known word needs to be turned right after the layout
+        /// changed, when what is on screen is no word.
+        public var minChosenLetters = 3
         /// ...unless the other reading is a known word and its advantage
         /// reaches this.
         public var shortThreshold: Float = 3.5
@@ -64,6 +67,11 @@ public final class LayoutSwitcher {
             "ща", "щас", "шт", "чё", "че", "чо", "шо", "мб", "хз", "кст", "спс", "пж", "плз", "нзч",
             "тк", "тд", "тп", "др", "гг", "лс", "дз", "эт", "ага", "угу", "хм", "эх", "ох", "ах", "ух",
         ]
+        /// The opposite: keys whose other reading is an everyday one-word
+        /// answer, though what they print is a token of the layout on screen
+        /// ("jr" is the Russian "ок"). As typed, lowercased; turned alone
+        /// while nothing typed confirms the layout on screen.
+        public var favoured: Set<String> = ["jr"]
         /// The same for one letter ("b" -> "и"), where less can be known.
         public var singleThreshold: Float = 1.5
         /// Capitals of up to five letters turn into Latin only with this much.
@@ -143,7 +151,7 @@ public final class LayoutSwitcher {
 
     /// The person changed the layout by hand: that is their decision, forget
     /// everything that could still be rewritten.
-    public func layoutChanged(to layout: Int) {
+    public func layoutChanged(to layout: Int, keepingWord: Bool = false) {
         // Leaving a layout after a few words in it is most often a short
         // insert in the other language; forgetting to switch back is the
         // classic slip, so the way back gets the same help as after an
@@ -152,7 +160,13 @@ public final class LayoutSwitcher {
         active = layout
         label = 0
         lastWord = nil
-        current.removeAll()
+        // A change by hand in the middle of a token (a bracket, then the other
+        // layout) starts the word anew. A late notice does not: macOS switches
+        // the layout with the app and says so a moment after, so the keys
+        // typed meanwhile were already printed in the new layout. Dropping
+        // them left the first letter of the owner's word behind and turned
+        // the rest without it.
+        if !keepingWord { current.removeAll() }
         run.removeAll()
         streak = 0
         confirmed = 0
@@ -365,12 +379,30 @@ public final class LayoutSwitcher {
             run.removeAll()
             return nil
         }
-        let raw = there.score - (here?.score ?? Self.noReading)
+        // One letter glued to a punctuation key ("[p") is no word on screen,
+        // however frequent the letter is by itself, when the same keys are all
+        // letters in the other layout.
+        // Only for keys that next to never touch a word in ordinary writing:
+        // a quote, an apostrophe, a comma or a colon beside one letter is
+        // plain English ("a, 'i, :l).
+        let screenScript = models[active].script
+        let onlyRareMarks = shown.unicodeScalars.contains(where: screenScript.isLetter)
+            && shown.unicodeScalars.contains { !screenScript.isLetter($0) }
+            && shown.unicodeScalars.allSatisfy { screenScript.isLetter($0) || Self.rareMarks.contains($0) }
+            && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
+        // Never once a word typed here has confirmed the layout on screen: in
+        // English prose and code "throw e;" and "float f;" end a statement.
+        let unconfirmed = confirmed == 0 || chosen
+        let glued = here?.letters == 1 && onlyRareMarks && unconfirmed
+        let raw = there.score - (glued ? Self.noReading : (here?.score ?? Self.noReading))
         confirming = here?.known == true && raw < 0
         // Nothing typed here yet says the active layout is the intended one.
         // Only for a bare word: with a hyphen or punctuation in it ("Ш-ш-ш",
         // "D-A-N-B-Y.") a short token is too easy to read both ways.
-        let plain = shown.unicodeScalars.allSatisfy(models[active].script.isLetter)
+        // A bracket or semicolon on screen that is a letter of the other
+        // layout is still a bare word there: "[p" and ";t" are the keys of two
+        // everyday Russian words.
+        let plain = (shown.unicodeScalars.allSatisfy(screenScript.isLetter) || onlyRareMarks)
             && other.unicodeScalars.allSatisfy(models[1 - active].script.isLetter)
         let open = confirmed == 0 && plain && !config.kept.contains(typed)
         var advantage = raw
@@ -402,7 +434,10 @@ public final class LayoutSwitcher {
         let single = there.letters < 2
         let bar: Float = single ? config.singleThreshold
             : open ? config.openThreshold : (solid ? config.solidThreshold : config.shortThreshold)
-        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && raw >= bar && !single
+        // A favoured word counts right after a layout change too: macOS
+        // switching the layout with the app is when a lone "ок" is typed.
+        let favoured = unconfirmed && plain && !config.kept.contains(typed) && config.favoured.contains(typed)
+        let shortSolo = here != nil && there.known && (!there.acronym || toLatin) && (raw >= bar || favoured) && !single
         let words = run.filter { !$0.neutral }
         let sum = words.reduce(0) { $0 + $1.advantage }
         // Established words on screen are not outvoted as a group either:
@@ -414,8 +449,14 @@ public final class LayoutSwitcher {
         // words), and nothing typed so far confirms the layout on screen.
         let paired = single && plain && open && there.known && raw >= config.singleThreshold
             && words.contains { $0.presses != presses }
+        // Right after the layout changed (by hand, or macOS switching it with
+        // the app) the word is the person's own unless nothing reads on screen
+        // and the other layout has a known word. Three letters are enough for
+        // that: the keys of the Russian "мне" are no English word at all.
+        let certainShort = certain && !there.acronym && there.letters >= config.minChosenLetters
         let alone = chosen
-            ? certain && solo && advantage >= config.wordThreshold
+            ? (certain && (solo || certainShort) && advantage >= config.wordThreshold)
+                || (shortSolo && (glued || favoured))
             : roman || (solo && advantage >= config.wordThreshold)
             || shortSolo
             || (returning && there.known && !there.acronym && here != nil && raw >= config.homeThreshold)
@@ -468,6 +509,9 @@ public final class LayoutSwitcher {
     }
 
     /// Score used when a rendering has no letters of its language at all.
+    /// Keys that print a letter in many layouts and, as punctuation, next to
+    /// never sit against a word.
+    static let rareMarks: Set<Unicode.Scalar> = ["[", "]", ";", "`"]
     static let noReading: Float = -14
     static let junkPenalty: Float = -3
     static let edgePenalty: Float = -2

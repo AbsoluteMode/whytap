@@ -79,6 +79,21 @@ final class TodoConnectorsModel: ObservableObject {
         if harness == .codex { await settings.refreshCodexCatalog() } else { await settings.refreshClaudeCatalog() }
     }
 
+    /// How one switched-on service is watched, in a person's words.
+    func watchLine(_ name: String) -> (text: String, asksItself: Bool, isProblem: Bool) {
+        guard let connector = store.connector(name) else { return ("", false, false) }
+        if let recipe = connector.recipe {
+            if connector.pollFailed { return ("Whytap’s last ask with \(recipe.tool) failed; it tries again", true, true) }
+            return ("Whytap asks it itself with \(recipe.tool); a model only when something is new", true, false)
+        }
+        if let note = connector.pollNote { return (note, false, false) }
+        return ("Working out how to ask it…", false, false)
+    }
+
+    static func pollTitle(_ minutes: Int) -> String {
+        minutes == 1 ? "Every minute" : (minutes == 60 ? "Every hour" : "Every \(minutes) min")
+    }
+
     static func intervalTitle(_ minutes: Int) -> String {
         minutes == 60 ? "1 hour" : "\(minutes) minutes"
     }
@@ -112,7 +127,7 @@ struct TodoConnectorsSection: View {
     static let switchTitle = "Check my services"
     static let switchSubtitle = "Your Claude Code or Codex reads the services you switch on and adds what needs you to To-do. It can only read them."
     static func footnote(_ name: String) -> String {
-        "A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only, and To-do’s own. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
+        "Where Whytap can reach a service the way \(name) does, it asks the service itself for new items, with one read-only tool and no model, and \(name) is called only when something new came in. For that it reads how \(name) starts the server (its command, environment and headers) and keeps that in memory only. A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only, and To-do’s own. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
     }
     static let ownText = "Describe the service. Your coding agent connects it to your harness, so it appears in the list above, or writes a script that adds tasks on its own schedule."
     static let codexNote = "Codex runs a check without its plugins and apps: only servers from your Codex configuration can be read."
@@ -174,6 +189,10 @@ struct TodoConnectorsSection: View {
                 if index > 0 { MacRowSeparator() }
                 TodoConnectorRow(integration: integration, subtitle: TodoConnectorsModel.subtitle(integration),
                                  isOn: store.isOn(integration.name), canSwitch: true,
+                                 watch: model.watchLine(integration.name),
+                                 pollMinutes: store.connector(integration.name)?.pollMinutes ?? TodoPoll.defaultInterval,
+                                 setPollMinutes: { store.setPollMinutes($0, for: integration.name) },
+                                 learnAgain: { store.forgetRecipe(for: integration.name) },
                                  rule: Binding(get: { store.rule(for: integration.name) },
                                                set: { store.setRule($0, for: integration.name) }),
                                  set: { store.set($0, for: integration.name) })
@@ -231,7 +250,7 @@ struct TodoConnectorsSection: View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "Checking")
             MacCard {
-                MacRow(title: "Check every") {
+                MacRow(title: "Check every", subtitle: "For services only the harness can reach. The others have their own pace above.") {
                     MacMenu(title: TodoConnectorsModel.intervalTitle(store.intervalMinutes), minWidth: 110) {
                         ForEach(TodoConnectorsStore.intervals, id: \.self) { minutes in
                             Button(TodoConnectorsModel.intervalTitle(minutes)) { store.intervalMinutes = minutes }
@@ -267,7 +286,7 @@ struct TodoConnectorsSection: View {
                         .foregroundStyle(line.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 8)
-                    MacButton(title: "Check now") { Task { await model.runner.check(manual: true) } }
+                    MacButton(title: "Check now") { Task { await model.runner.pass(force: true) } }
                         .fixedSize()
                         .disabled(model.runner.running || store.chosen.isEmpty)
                 }
@@ -294,6 +313,10 @@ private struct TodoConnectorRow: View {
     let subtitle: String
     let isOn: Bool
     let canSwitch: Bool
+    var watch: (text: String, asksItself: Bool, isProblem: Bool) = ("", false, false)
+    var pollMinutes = TodoPoll.defaultInterval
+    var setPollMinutes: (Int) -> Void = { _ in }
+    var learnAgain: () -> Void = {}
     @Binding var rule: String
     let set: (Bool) -> Void
 
@@ -322,6 +345,29 @@ private struct TodoConnectorRow: View {
                 MacField(placeholder: TodoConnectorsSection.rulePlaceholder, text: $rule)
                     .padding(.leading, 31)
                     .accessibilityLabel("Rule for \(integration.title)")
+                HStack(spacing: 8) {
+                    Text(watch.text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(watch.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    if watch.asksItself {
+                        MacMenu(title: TodoConnectorsModel.pollTitle(pollMinutes), minWidth: 96) {
+                            ForEach(TodoPoll.intervals, id: \.self) { minutes in
+                                Button(TodoConnectorsModel.pollTitle(minutes)) { setPollMinutes(minutes) }
+                            }
+                            Divider()
+                            Button("Learn again how to ask it") { learnAgain() }
+                        }
+                        .fixedSize()
+                        .accessibilityLabel("How often Whytap asks \(integration.title)")
+                    } else if !watch.text.hasSuffix("…") {
+                        MacButton(title: "Try again") { learnAgain() }
+                            .fixedSize()
+                            .accessibilityHint("Works out again how to ask \(integration.title) without a model")
+                    }
+                }
+                .padding(.leading, 31)
             }
         }
         .padding(.horizontal, 14)

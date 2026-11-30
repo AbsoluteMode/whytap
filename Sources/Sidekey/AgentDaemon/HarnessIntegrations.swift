@@ -5,7 +5,8 @@ import os.log
 /// One MCP server the user's Claude Code or Codex already has: a plugin's
 /// server, a claude.ai connector, or one the user added. Whytap only lists
 /// them and lets the user keep one away from the Agent; it never installs,
-/// signs in or reads a server's configuration (commands, URLs, tokens).
+/// or signs in. A server's configuration (command, URL, tokens) is read only
+/// into `launch`, in memory, for To-do's poll.
 // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
 struct HarnessIntegration: Equatable, Identifiable, Sendable {
     enum State: Equatable, Sendable {
@@ -40,6 +41,10 @@ struct HarnessIntegration: Equatable, Identifiable, Sendable {
     /// unattended check may use these and nothing else of the server.
     // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
     var readOnlyTools: [String] = []
+    /// How the harness starts or reaches the server, when Whytap can do the
+    /// same and ask it directly (To-do's poll). In memory only.
+    // WHY: .project-docs/decisions/2026-11-30-todo-polling.md
+    var launch: MCPLaunch?
 
     var id: String { name }
 
@@ -126,7 +131,10 @@ enum HarnessIntegrationsError: Error, Equatable {
 /// requests over the stream-json protocol, repeated until no server is still
 /// starting or the deadline passes. No user message is written, so no model
 /// request is made. Each entry also carries the server's configuration
-/// (command, arguments, environment, URL); it is never decoded or logged.
+/// (command, arguments, environment, URL). It is never logged or stored; it
+/// is decoded only into `HarnessIntegration.launch`, kept in memory, so To-do's
+/// poll can ask the server itself (the owner allowed this on 2026-11-30).
+// WHY: .project-docs/decisions/2026-11-30-todo-polling.md
 // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
 struct ClaudeIntegrationsReader: Sendable {
     static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "agent.cli")
@@ -178,7 +186,10 @@ struct ClaudeIntegrationsReader: Sendable {
             }
             var integration = HarnessIntegration(name: name, state: state,
                                                  origin: origin(name: name, scope: entry["scope"] as? String))
-            if case .connected = state { integration.readOnlyTools = readOnlyTools(of: name, entry["tools"]) }
+            if case .connected = state {
+                integration.readOnlyTools = readOnlyTools(of: name, entry["tools"])
+                integration.launch = MCPLaunch.claude(config: entry["config"])
+            }
             return integration
         }
     }
@@ -319,7 +330,8 @@ struct CodexIntegrationsReader: Sendable {
         return list
     }
 
-    static func parse(_ text: String, configured: Set<String>) -> [HarnessIntegration]? {
+    static func parse(_ text: String, configured: Set<String>,
+                      environment: [String: String] = CodexProvider.childEnvironment()) -> [HarnessIntegration]? {
         guard let data = text.data(using: .utf8),
               let servers = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return nil }
         var seen = Set<String>()
@@ -336,8 +348,12 @@ struct CodexIntegrationsReader: Sendable {
                 state = .available
             }
             let inConfig = configured.contains(name)
-            return HarnessIntegration(name: name, state: state, origin: inConfig ? .user : .plugin(""),
-                                      canSwitchOff: inConfig && isOverridable(name))
+            var integration = HarnessIntegration(name: name, state: state, origin: inConfig ? .user : .plugin(""),
+                                                 canSwitchOff: inConfig && isOverridable(name))
+            if state == .available {
+                integration.launch = MCPLaunch.codex(transport: entry["transport"], environment: environment)
+            }
+            return integration
         }
     }
 

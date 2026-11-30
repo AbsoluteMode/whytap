@@ -153,6 +153,22 @@ read; the ones you did not choose are switched off for that run. Codex does not
 say in advance which tools a server marks read-only: it refuses the others at
 the moment of the call.
 
+**Watching without a model.** Where Whytap can reach a service the same way
+your harness does (a local MCP server, or a remote one with its own headers),
+it asks the service itself. The first time, the harness works out once which
+read-only tool lists new items and with which arguments; after that Whytap
+calls that one tool at the service's own pace (every 1, 5, 15, 30 or 60
+minutes, set in its row), compares the answer with what it saw before, and
+runs a model check only when an item is new or changed, for that service
+alone, handing the model what it found. The row says which tool is used; its
+menu also has "Learn again how to ask it". A service only the harness can
+reach (a claude.ai connector, or one the harness signs in to) says so in its
+row and is checked with a model at the "Check every" interval. To ask a
+service itself Whytap reads how the harness starts it (command, environment,
+headers, which may hold a token); it keeps that in memory only, never in its
+settings or logs. Whytap calls no tool that the server does not mark
+read-only.
+
 **Add your own** copies a prompt for your coding agent. It either connects one
 more service to your harness, so it appears in the list, or writes a script that
 adds tasks on its own schedule with `whytap todo add --json` and needs no model.

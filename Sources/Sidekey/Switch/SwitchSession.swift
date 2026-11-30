@@ -164,6 +164,7 @@ final class SwitchSession {
         // next time it is retyped elsewhere, a second undo offers an exception.
         switcher.forgetUndone()
         lastChange = nil
+        justArrived = true
     }
 
     /// macOS reports the layout now in use: an index of the pair, or nil for
@@ -178,9 +179,16 @@ final class SwitchSession {
         }
         layoutInPair = true
         guard index != switcher.active else { return }
-        switcher.layoutChanged(to: index)
+        // No word finished since the person arrived here (another app, a
+        // click): the notice is macOS's late word about the layout it chose
+        // with the app, and the keys typed meanwhile belong to the word.
+        // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+        switcher.layoutChanged(to: index, keepingWord: justArrived)
         lastChange = nil
     }
+
+    /// Nothing but the first word has been typed since the last `forget()`.
+    private var justArrived = true
 
     /// `printed` is the character the key event carries; it is compared with
     /// the core's layout for diagnostics only.
@@ -242,7 +250,7 @@ final class SwitchSession {
             return .pass
         }
         lastChange = nil
-        if switcher.isSeparator(press) { count("spaces") }
+        if switcher.isSeparator(press) { count("spaces"); justArrived = false }
         guard let replacement = switcher.feed(press) else { return .pass }
         count("retyped")
         lastChange = (replacement, now)

@@ -336,6 +336,7 @@ struct FeatureRequirementRow<Menu: View>: View {
         case .permission: return "Allowed"
         case .dropShortcut: return "Heard"
         case .model, .subtitlesKey: return "Set"
+        case .harness: return "Chosen"
         }
     }
 
@@ -345,7 +346,7 @@ struct FeatureRequirementRow<Menu: View>: View {
     static func hasModelMenu(_ kind: FeatureRequirement.Kind) -> Bool {
         switch kind {
         case .model, .subtitlesKey: return true
-        case .permission, .dropShortcut: return false
+        case .permission, .dropShortcut, .harness: return false
         }
     }
 

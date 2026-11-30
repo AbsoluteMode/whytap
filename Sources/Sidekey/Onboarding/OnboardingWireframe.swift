@@ -1672,6 +1672,9 @@ struct OnboardingKeyStage: View {
     /// "Need a Soniox key? Get one · $200 credit ↗", with the provider's real
     /// free offer if any.
     private func offerLine(_ provider: OnboardingKeyProvider) -> String {
+        if provider.kind == .tavily {
+            return "Need a Tavily key? Get one · \(OnboardingKeyOffer.tavilyMonthlyAllowance) free / mo ↗"
+        }
         let name = provider.kind.displayName
         let article = name.first.map { "AEIOU".contains($0) } == true ? "an" : "a"
         if let hint = APIHintsView.hints.first(where: { $0.provider == name && $0.access == .noCard }) {

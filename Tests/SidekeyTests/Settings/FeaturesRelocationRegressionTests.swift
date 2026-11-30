@@ -112,6 +112,8 @@ final class FeaturesRelocationRegressionTests: XCTestCase {
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let request = VNRecognizeTextRequest()
             request.recognitionLevel = .accurate
+            // Avoid accelerator state failures when test shards run Vision concurrently.
+            try ScreenshotTextDetector.useCPU(request)
             try VNImageRequestHandler(cgImage: XCTUnwrap(bitmap.cgImage)).perform([request])
             return (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " | ")
         }

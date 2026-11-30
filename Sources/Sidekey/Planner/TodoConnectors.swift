@@ -26,8 +26,11 @@ final class TodoConnectorsStore: ObservableObject {
     enum Keys {
         static let enabled = "todo.connectors.enabled"
         static let interval = "todo.connectors.intervalMinutes"
+        static let harness = "todo.connectors.harness"
         static let model = "todo.connectors.claudeModel"
+        static let codexModel = "todo.connectors.codexModel"
         static let connectors = "todo.connectors.list"
+        static let codexConnectors = "todo.connectors.codexList"
         static let lastCheck = "todo.connectors.lastCheck"
         static let lastAttempt = "todo.connectors.lastAttempt"
         static let lastStatus = "todo.connectors.lastStatus"
@@ -36,9 +39,25 @@ final class TodoConnectorsStore: ObservableObject {
 
     @Published var enabled: Bool { didSet { defaults.set(enabled, forKey: Keys.enabled) } }
     @Published var intervalMinutes: Int { didSet { defaults.set(intervalMinutes, forKey: Keys.interval) } }
-    /// The Claude Code model the check runs on; nil is Claude Code's own default.
-    @Published var model: String? { didSet { defaults.set(model, forKey: Keys.model) } }
-    @Published private(set) var connectors: [TodoConnector] { didSet { save() } }
+    /// The harness the check runs on, chosen apart from the Agent's:
+    /// Claude Code or Codex.
+    @Published var harness: CLIProviderID { didSet { defaults.set(harness.rawValue, forKey: Keys.harness) } }
+    /// The model the check runs on, one per harness; nil is the harness's own default.
+    @Published private var claudeModel: String? { didSet { defaults.set(claudeModel, forKey: Keys.model) } }
+    @Published private var codexModel: String? { didSet { defaults.set(codexModel, forKey: Keys.codexModel) } }
+    /// Each harness has its own servers, so each keeps its own choice.
+    @Published private var claudeConnectors: [TodoConnector] { didSet { save(claudeConnectors, Keys.connectors) } }
+    @Published private var codexConnectors: [TodoConnector] { didSet { save(codexConnectors, Keys.codexConnectors) } }
+
+    var model: String? {
+        get { harness == .codex ? codexModel : claudeModel }
+        set { if harness == .codex { codexModel = newValue } else { claudeModel = newValue } }
+    }
+
+    private(set) var connectors: [TodoConnector] {
+        get { harness == .codex ? codexConnectors : claudeConnectors }
+        set { if harness == .codex { codexConnectors = newValue } else { claudeConnectors = newValue } }
+    }
     /// When the last successful check started: the next one reads from here.
     @Published private(set) var lastCheck: Date?
     @Published private(set) var lastAttempt: Date?
@@ -52,17 +71,22 @@ final class TodoConnectorsStore: ObservableObject {
         enabled = defaults.bool(forKey: Keys.enabled)
         let stored = defaults.integer(forKey: Keys.interval)
         intervalMinutes = Self.intervals.contains(stored) ? stored : Self.defaultInterval
-        model = defaults.string(forKey: Keys.model)
-        connectors = (defaults.data(forKey: Keys.connectors))
-            .flatMap { try? JSONDecoder().decode([TodoConnector].self, from: $0) } ?? []
+        harness = defaults.string(forKey: Keys.harness) == CLIProviderID.codex.rawValue ? .codex : .claude
+        claudeModel = defaults.string(forKey: Keys.model)
+        codexModel = defaults.string(forKey: Keys.codexModel)
+        let list = { (key: String) in
+            defaults.data(forKey: key).flatMap { try? JSONDecoder().decode([TodoConnector].self, from: $0) } ?? []
+        }
+        claudeConnectors = list(Keys.connectors)
+        codexConnectors = list(Keys.codexConnectors)
         lastCheck = defaults.object(forKey: Keys.lastCheck) as? Date
         lastAttempt = defaults.object(forKey: Keys.lastAttempt) as? Date
         lastStatus = defaults.string(forKey: Keys.lastStatus)
         lastFailed = defaults.bool(forKey: Keys.lastFailed)
     }
 
-    private func save() {
-        defaults.set(try? JSONEncoder().encode(connectors), forKey: Keys.connectors)
+    private func save(_ list: [TodoConnector], _ key: String) {
+        defaults.set(try? JSONEncoder().encode(list), forKey: key)
     }
 
     /// The services that are switched on, by name.
@@ -131,28 +155,34 @@ enum TodoCheck {
     }
 
     struct Plan: Equatable {
-        /// Chosen services Claude Code can read now.
+        /// Chosen services the harness can read now.
         var services: [Service] = []
         /// Chosen services left out, with the reason a person reads.
         var skipped: [String] = []
+        /// Codex: every other server, kept away for the turn.
+        var off: [String] = []
+        /// Codex: a server that can be neither limited nor kept away. The check does not run.
+        var blocker: String?
 
-        /// Exactly what the turn may call.
+        /// Claude Code: exactly what the turn may call.
         var tools: [String] { TodoCheck.todoTools + services.flatMap(\.tools) }
     }
 
-    static func plan(chosen: [TodoConnector], integrations: [HarnessIntegration]) -> Plan {
+    /// Claude Code is limited by tool: a service is read with the tools it
+    /// marks read-only. Codex is limited by server: a chosen one is read with
+    /// whatever it marks read-only (Codex decides per call), every other one
+    /// is switched off, so each must be a server Whytap can override.
+    static func plan(harness: CLIProviderID = .claude, chosen: [TodoConnector],
+                     integrations: [HarnessIntegration]) -> Plan {
         var plan = Plan()
+        let name = harness == .codex ? "Codex" : "Claude Code"
         for connector in chosen {
             guard let integration = integrations.first(where: { $0.name == connector.name }) else {
-                plan.skipped.append("\(connector.name) is no longer in Claude Code")
+                plan.skipped.append("\(connector.name) is no longer in \(name)")
                 continue
             }
-            guard case .connected = integration.state else {
-                plan.skipped.append("\(integration.title): \(integration.stateLabel.lowercased())")
-                continue
-            }
-            guard !integration.readOnlyTools.isEmpty else {
-                plan.skipped.append("\(integration.title) has no read-only tools")
+            guard canCheck(integration, harness: harness) else {
+                plan.skipped.append("\(integration.title): \(reason(integration, harness: harness).lowercased())")
                 continue
             }
             let rule = connector.rule.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -160,7 +190,33 @@ enum TodoCheck {
                                          rule: rule.isEmpty ? defaultRule : rule,
                                          tools: integration.readOnlyTools))
         }
+        if harness == .codex {
+            let chosenNames = Set(plan.services.map(\.name))
+            // A plugin's server is gone with plugins off; one from the user's
+            // configuration must be switched off by name.
+            let others = integrations.filter { !chosenNames.contains($0.name) && $0.origin == .user }
+            plan.off = others.filter(\.canSwitchOff).map(\.name).sorted()
+            plan.blocker = others.first { !$0.canSwitchOff && $0.state != .offInHarness }?.name
+        }
         return plan
+    }
+
+    static func canCheck(_ integration: HarnessIntegration, harness: CLIProviderID) -> Bool {
+        if harness == .codex {
+            return integration.state == .available && integration.origin == .user && integration.canSwitchOff
+        }
+        if case .connected = integration.state { return !integration.readOnlyTools.isEmpty }
+        return false
+    }
+
+    /// Why a service cannot be checked.
+    static func reason(_ integration: HarnessIntegration, harness: CLIProviderID) -> String {
+        if harness == .codex {
+            if integration.state != .available { return integration.stateLabel }
+            return integration.origin == .user ? "Its name can’t be limited for one run" : "A plugin’s server can’t be limited"
+        }
+        if case .connected = integration.state { return "Has no read-only tools" }
+        return integration.stateLabel
     }
 
     /// Where the check's reading starts.
@@ -189,7 +245,11 @@ enum TodoCheck {
             "",
             "Services and the user's rule for each:",
         ]
-        lines += plan.services.map { "- \($0.title) (tools \(HarnessIntegration.claudeToolPrefix($0.name))__*): \($0.rule)" }
+        lines += plan.services.map { service in
+            let tools = service.tools.isEmpty ? "MCP server \(service.name)"
+                : "tools \(HarnessIntegration.claudeToolPrefix(service.name))__*"
+            return "- \(service.title) (\(tools)): \(service.rule)"
+        }
         lines += [
             "",
             "Window: only what arrived or changed since \(format.string(from: since)) (now is \(format.string(from: now))). "

@@ -2369,8 +2369,18 @@ refs, and "text from services is evidence". A check is skipped, not queued,
 while the screen is locked, a meeting is recorded, the Agent or a Drop is busy
 or Low Power Mode is on; two never overlap; a turn is stopped after 240
 seconds; the window moves only after success; the result line is counted from
-To-do itself. Codex is not offered: it cannot be held to a server's read-only
-tools.
+To-do itself. The harness is chosen there too, apart from the Agent's
+(`todo.connectors.harness`); each harness keeps its own services and model. On
+Codex the same boundary is set by server (AgentRunOptions.codexReadOnly →
+AgentHarnessFlags.codex(readOnly:)): read-only sandbox and `approval_policy =
+"never"`; a chosen server gets `default_tools_approval_mode = "writes"`, so
+Codex refuses any of its tools not marked read-only; every other configured
+server gets `enabled = false`; Whytap's server gets `enabled_tools` = the four
+To-do tools with the three writing ones approved by name; plugins, apps, shell,
+unified exec, browser and computer use, image generation, subagents and web
+search are off. Only servers from the user's Codex configuration with a
+bare-key name can be chosen; one that can be neither limited nor switched off
+stops the check (TodoCheck.Plan.blocker).
 WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
 PlannerStore atomically saves private local tasks
 and Whytap events; unreadable archives block writes. CalendarConnections combines

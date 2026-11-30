@@ -3,7 +3,7 @@ import Combine
 import Foundation
 import os.log
 
-/// Runs To-do's check of the chosen services on the user's Claude Code: one
+/// Runs To-do's check of the chosen services on the user's Claude Code or Codex: one
 /// turn for all of them, every N minutes, reading only.
 ///
 /// A check is skipped, not queued, while the screen is locked, a meeting is
@@ -29,23 +29,23 @@ final class TodoCheckRunner: ObservableObject {
 
     private let store: TodoConnectorsStore
     private let tasks: @MainActor () -> [PlannerTask]
-    private let readIntegrations: () async throws -> [HarnessIntegration]
+    private let readIntegrations: (CLIProviderID) async throws -> [HarnessIntegration]
     private let whytapMCPCommand: () -> [String]?
-    private let effort: @MainActor (String?) -> String?
-    private let turn: (String, AgentRunOptions) async -> Outcome
+    private let effort: @MainActor (CLIProviderID, String?) -> String?
+    private let turn: (CLIProviderID, String, AgentRunOptions) async -> Outcome
     /// A reason to wait, or nil when a check may start now.
     var busy: () -> String? = { nil }
     private let now: () -> Date
 
     private var timer: Timer?
-    private var cached: (at: Date, list: [HarnessIntegration])?
+    private var cached: (at: Date, harness: CLIProviderID, list: [HarnessIntegration])?
 
     init(store: TodoConnectorsStore = .shared,
          tasks: @escaping @MainActor () -> [PlannerTask] = { PlannerStore.shared.archive.tasks },
-         readIntegrations: @escaping () async throws -> [HarnessIntegration] = { try await ClaudeIntegrationsReader().read() },
+         readIntegrations: @escaping (CLIProviderID) async throws -> [HarnessIntegration] = HarnessIntegrationsModel.liveRead,
          whytapMCPCommand: @escaping () -> [String]? = { AgentHarnessFlags.bundledWhytapMCPCommand },
-         effort: @escaping @MainActor (String?) -> String? = { TodoCheckRunner.lowEffort(for: $0) },
-         turn: @escaping (String, AgentRunOptions) async -> Outcome = TodoCheckRunner.claudeTurn,
+         effort: @escaping @MainActor (CLIProviderID, String?) -> String? = { TodoCheckRunner.lowEffort(harness: $0, model: $1) },
+         turn: @escaping (CLIProviderID, String, AgentRunOptions) async -> Outcome = TodoCheckRunner.liveTurn,
          now: @escaping () -> Date = Date.init) {
         self.store = store
         self.tasks = tasks
@@ -105,17 +105,21 @@ final class TodoCheckRunner: ObservableObject {
         defer { running = false }
         let started = now()
         store.recordAttempt(at: started)
+        let harness = store.harness
 
         guard let command = whytapMCPCommand() else {
             return fail("To-do can’t be reached from this build of Whytap.")
         }
         let integrations: [HarnessIntegration]
         do {
-            integrations = try await integrationsList(fresh: manual, at: started)
+            integrations = try await integrationsList(harness, fresh: manual, at: started)
         } catch {
-            return fail(HarnessIntegrationsModel.message(error, harness: .claude))
+            return fail(HarnessIntegrationsModel.message(error, harness: harness))
         }
-        let plan = TodoCheck.plan(chosen: chosen, integrations: integrations)
+        let plan = TodoCheck.plan(harness: harness, chosen: chosen, integrations: integrations)
+        if let blocker = plan.blocker {
+            return fail("Codex has a server Whytap can’t keep away from a check: \(blocker). Rename it or switch it off in Codex.")
+        }
         guard !plan.services.isEmpty else {
             cached = nil
             return fail("Nothing to check: " + plan.skipped.joined(separator: "; "))
@@ -123,12 +127,16 @@ final class TodoCheckRunner: ObservableObject {
 
         let before = tasks()
         let since = TodoCheck.windowStart(lastCheck: store.lastCheck, now: started)
-        var options = AgentRunOptions(model: store.model, effort: effort(store.model),
+        var options = AgentRunOptions(model: store.model, effort: effort(harness, store.model),
                                       allowActions: false, whytapMCPCommand: command)
-        options.onlyTools = plan.tools
+        if harness == .codex {
+            options.codexReadOnly = CodexReadOnlyRun(chosen: plan.services.map(\.name), off: plan.off)
+        } else {
+            options.onlyTools = plan.tools
+        }
         os_log("todo check: services=%{public}d tools=%{public}d manual=%{public}d", log: Self.log, type: .default,
                plan.services.count, plan.tools.count, manual ? 1 : 0)
-        let outcome = await turn(TodoCheck.prompt(plan: plan, since: since, now: started, tasks: before), options)
+        let outcome = await turn(harness, TodoCheck.prompt(plan: plan, since: since, now: started, tasks: before), options)
         switch outcome {
         case .ok:
             let changes = TodoCheck.changes(before: before, after: tasks())
@@ -148,26 +156,32 @@ final class TodoCheckRunner: ObservableObject {
         return .failed(message)
     }
 
-    private func integrationsList(fresh: Bool, at date: Date) async throws -> [HarnessIntegration] {
-        if !fresh, let cached, date.timeIntervalSince(cached.at) < Self.integrationsLifetime { return cached.list }
-        let list = try await readIntegrations()
-        cached = (date, list)
+    private func integrationsList(_ harness: CLIProviderID, fresh: Bool, at date: Date) async throws -> [HarnessIntegration] {
+        if !fresh, let cached, cached.harness == harness,
+           date.timeIntervalSince(cached.at) < Self.integrationsLifetime { return cached.list }
+        let list = try await readIntegrations(harness)
+        cached = (date, harness, list)
         return list
     }
 
-    /// `low` for a model that says it takes it; otherwise Claude Code's own choice.
-    static func lowEffort(for model: String?) -> String? {
+    /// `low` for a model that says it takes it; otherwise the harness's own choice.
+    static func lowEffort(harness: CLIProviderID, model: String?) -> String? {
         let settings = AgentSettingsStore.shared
+        if harness == .codex {
+            guard let model, let option = settings.codexCatalog.first(where: { $0.model == model }) else { return nil }
+            return option.efforts.contains("low") ? "low" : nil
+        }
         let value = model ?? ClaudeModelCatalog.cliDefaultValue
         guard let option = settings.claudeCatalog.first(where: { $0.value == value }) else { return nil }
         return option.efforts.contains("low") ? "low" : nil
     }
 
-    /// One Claude Code turn of its own: a separate provider, so the Agent's
-    /// conversation and its session are untouched.
-    static func claudeTurn(prompt: String, options: AgentRunOptions) async -> Outcome {
-        let provider = ClaudeCodeProvider()
-        guard provider.discoverBinary() != nil else { return .failed("Claude Code isn’t on this Mac.") }
+    /// One turn of its own: a separate provider, so the Agent's conversation
+    /// and its session are untouched.
+    static func liveTurn(harness: CLIProviderID, prompt: String, options: AgentRunOptions) async -> Outcome {
+        let provider: CLIProvider = harness == .codex ? CodexProvider() : ClaudeCodeProvider()
+        let name = provider.displayName
+        guard provider.discoverBinary() != nil else { return .failed("\(name) isn’t on this Mac.") }
         let work = Task { () -> Outcome in
             var done = false
             var failure: String?
@@ -180,7 +194,7 @@ final class TodoCheckRunner: ObservableObject {
             }
             if Task.isCancelled { return .failed("The check took too long and was stopped.") }
             if let failure { return .failed(failure) }
-            return done ? .ok : .failed("Claude Code stopped before finishing the check.")
+            return done ? .ok : .failed("\(name) stopped before finishing the check.")
         }
         let watchdog = Task {
             try? await Task.sleep(nanoseconds: UInt64(timeout * 1_000_000_000))

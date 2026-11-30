@@ -76,7 +76,7 @@ final class TodoConnectorsTests: XCTestCase {
                            HarnessIntegration(name: "slack", state: .connected(tools: 5), origin: .user)])
         XCTAssertEqual(plan.services.map(\.title), ["Gmail"])
         XCTAssertEqual(plan.services.first?.rule, "Mail I must answer")
-        XCTAssertEqual(plan.skipped, ["jira: needs sign-in", "telegram has no read-only tools",
+        XCTAssertEqual(plan.skipped, ["jira: needs sign-in", "telegram: has no read-only tools",
                                       "gone is no longer in Claude Code"])
         XCTAssertEqual(plan.tools, TodoCheck.todoTools + gmail().readOnlyTools)
         XCTAssertFalse(plan.tools.contains { $0.contains("slack") }, "A service nobody switched on is never read")
@@ -167,7 +167,8 @@ final class TodoConnectorsTests: XCTestCase {
         var tasks: [PlannerTask] = []
         var integrations: Result<[HarnessIntegration], Error>
         var reads = 0
-        var turns: [(prompt: String, options: AgentRunOptions)] = []
+        var turns: [(harness: CLIProviderID, prompt: String, options: AgentRunOptions)] = []
+        var readFrom: [CLIProviderID] = []
         var outcome: TodoCheckRunner.Outcome = .ok
         var onTurn: () -> Void = {}
         var clock = Date(timeIntervalSince1970: 2_000_000)
@@ -182,11 +183,11 @@ final class TodoConnectorsTests: XCTestCase {
     private func runner(_ harness: Harness) -> TodoCheckRunner {
         TodoCheckRunner(store: harness.store,
                         tasks: { harness.tasks },
-                        readIntegrations: { harness.reads += 1; return try harness.integrations.get() },
+                        readIntegrations: { harness.reads += 1; harness.readFrom.append($0); return try harness.integrations.get() },
                         whytapMCPCommand: { harness.command },
-                        effort: { _ in "low" },
-                        turn: { prompt, options in
-                            harness.turns.append((prompt, options))
+                        effort: { _, _ in "low" },
+                        turn: { id, prompt, options in
+                            harness.turns.append((id, prompt, options))
                             harness.onTurn()
                             return harness.outcome
                         },
@@ -317,6 +318,104 @@ final class TodoConnectorsTests: XCTestCase {
         XCTAssertEqual(harness.reads, 0)
     }
 
+    // MARK: The same check on Codex
+
+    private func codexServers() -> [HarnessIntegration] {
+        [HarnessIntegration(name: "jira", state: .available, origin: .user),
+         HarnessIntegration(name: "datagrip", state: .available, origin: .user),
+         HarnessIntegration(name: "off-one", state: .offInHarness, origin: .user),
+         HarnessIntegration(name: "session-recall", state: .available, origin: .plugin(""), canSwitchOff: false)]
+    }
+
+    func testCodexFlagsLeaveOnlyReadingAndToDo() {
+        let flags = AgentHarnessFlags.codex(readOnly: CodexReadOnlyRun(chosen: ["jira", "bad name"], off: ["datagrip", "whytap", "x.y"]))
+        let overrides = stride(from: 0, to: flags.count, by: 2).map { (flags[$0], flags[$0 + 1]) }
+        XCTAssertTrue(overrides.allSatisfy { $0.0 == "-c" })
+        let values = Set(overrides.map(\.1))
+        for expected in [#"sandbox_mode="read-only""#, #"approval_policy="never""#, "features.plugins=false",
+                         "features.apps=false", "features.shell_tool=false", "agents.enabled=false", #"web_search="disabled""#,
+                         "mcp_servers.datagrip.enabled=false", #"mcp_servers.jira.default_tools_approval_mode="writes""#,
+                         #"mcp_servers.whytap.enabled_tools=["whytap_todo_list","whytap_todo_add","whytap_todo_update","whytap_todo_log"]"#,
+                         #"mcp_servers.whytap.default_tools_approval_mode="writes""#,
+                         #"mcp_servers.whytap.tools.whytap_todo_add.approval_mode="approve""#,
+                         #"mcp_servers.whytap.tools.whytap_todo_log.approval_mode="approve""#] {
+            XCTAssertTrue(values.contains(expected), expected)
+        }
+        XCTAssertFalse(values.contains { $0.contains("bad name") || $0.contains("x.y") || $0 == "mcp_servers.whytap.enabled=false" },
+                       "A name that is not a bare key is never written into an override, and Whytap stays")
+        XCTAssertFalse(values.contains { $0.contains("whytap_todo_list.approval_mode") }, "Reading needs no approval")
+    }
+
+    func testCodexPlanReadsChosenServersAndSwitchesEveryOtherOneOff() {
+        let plan = TodoCheck.plan(harness: .codex,
+                                  chosen: [TodoConnector(name: "jira", rule: "Issues assigned to me"),
+                                           TodoConnector(name: "session-recall"), TodoConnector(name: "off-one")],
+                                  integrations: codexServers())
+        XCTAssertEqual(plan.services.map(\.name), ["jira"])
+        XCTAssertEqual(plan.off, ["datagrip", "off-one"])
+        XCTAssertNil(plan.blocker, "A plugin's server is gone with plugins off")
+        XCTAssertEqual(plan.skipped, ["session-recall: a plugin’s server can’t be limited", "off-one: off"])
+        let prompt = TodoCheck.prompt(plan: plan, since: Date(timeIntervalSince1970: 0),
+                                      now: Date(timeIntervalSince1970: 60), tasks: [])
+        XCTAssertTrue(prompt.contains("- jira (MCP server jira): Issues assigned to me"))
+    }
+
+    func testACodexServerThatCannotBeKeptAwayStopsTheCheck() async {
+        let store = TodoConnectorsStore(defaults: defaults())
+        store.enabled = true
+        store.harness = .codex
+        store.set(true, for: "jira")
+        var odd = HarnessIntegration(name: "my server", state: .available, origin: .user)
+        odd.canSwitchOff = false
+        let harness = Harness(store: store, integrations: codexServers() + [odd])
+        let outcome = await runner(harness).check()
+        XCTAssertEqual(outcome, .failed("Codex has a server Whytap can’t keep away from a check: my server. Rename it or switch it off in Codex."))
+        XCTAssertTrue(harness.turns.isEmpty)
+    }
+
+    func testEachHarnessKeepsItsOwnServicesAndModelAndTheCheckFollowsTheChoice() async {
+        let defaults = defaults()
+        let store = TodoConnectorsStore(defaults: defaults)
+        store.enabled = true
+        store.model = "haiku"
+        store.set(true, for: "claude.ai Gmail")
+        store.harness = .codex
+        XCTAssertTrue(store.chosen.isEmpty, "Claude Code's services are not Codex's")
+        XCTAssertNil(store.model)
+        store.model = "gpt-mini"
+        store.set(true, for: "jira")
+
+        let harness = Harness(store: store, integrations: codexServers())
+        let outcome = await runner(harness).check()
+        XCTAssertEqual(outcome, .ok)
+        XCTAssertEqual(harness.readFrom, [.codex])
+        XCTAssertEqual(harness.turns.first?.harness, .codex)
+        let options = harness.turns.first?.options
+        XCTAssertEqual(options?.codexReadOnly, CodexReadOnlyRun(chosen: ["jira"], off: ["datagrip", "off-one"]))
+        XCTAssertNil(options?.onlyTools)
+        XCTAssertEqual(options?.model, "gpt-mini")
+        XCTAssertEqual(options?.allowActions, false)
+
+        let relaunched = TodoConnectorsStore(defaults: defaults)
+        XCTAssertEqual(relaunched.harness, .codex)
+        XCTAssertEqual(relaunched.chosen.map(\.name), ["jira"])
+        relaunched.harness = .claude
+        XCTAssertEqual(relaunched.chosen.map(\.name), ["claude.ai Gmail"])
+        XCTAssertEqual(relaunched.model, "haiku")
+    }
+
+    func testChangingTheHarnessReadsItsListAgain() async {
+        let harness = setUpGmail()
+        let runner = runner(harness)
+        await runner.check()
+        harness.store.harness = .codex
+        harness.store.set(true, for: "jira")
+        harness.integrations = .success(codexServers())
+        harness.clock = harness.clock.addingTimeInterval(60)
+        await runner.check()
+        XCTAssertEqual(harness.readFrom, [.claude, .codex], "A kept list of one harness is not used for the other")
+    }
+
     // MARK: The settings list
 
     func testSettingsOfferOnlyServicesThatCanBeRead() async {
@@ -326,12 +425,12 @@ final class TodoConnectorsTests: XCTestCase {
         writeOnly.readOnlyTools = []
         let model = TodoConnectorsModel(store: TodoConnectorsStore(defaults: defaults()),
                                         runner: TodoCheckRunner(store: TodoConnectorsStore(defaults: defaults())),
-                                        read: { [slack, writeOnly, HarnessIntegration(name: "jira", state: .failed, origin: .user)] })
+                                        read: { _ in [slack, writeOnly, HarnessIntegration(name: "jira", state: .failed, origin: .user)] })
         await model.load()
         XCTAssertEqual(model.checkable.map(\.name), ["slack"])
         XCTAssertEqual(model.others.map(\.name), ["poster", "jira"])
         XCTAssertEqual(TodoConnectorsModel.subtitle(slack), "design plugin · reads with 12 of 19 tools")
-        XCTAssertEqual(TodoConnectorsModel.reason(writeOnly), "No read-only tools")
+        XCTAssertEqual(model.reason(writeOnly), "Has no read-only tools")
         XCTAssertEqual(TodoConnectorsModel.intervalTitle(60), "1 hour")
         XCTAssertEqual(model.statusLine().text, "Not checked yet")
         XCTAssertTrue(CodingAgentPrompt.todoConnector().contains("readOnlyHint"))
@@ -357,7 +456,7 @@ final class TodoConnectorsTests: XCTestCase {
         store.record(status: "2 new tasks · 1 updated", failed: false, checkedFrom: Date())
         let model = TodoConnectorsModel(store: store, runner: TodoCheckRunner(store: store),
                                         settings: AgentSettingsStore(defaults: defaults(), codexConfig: .init(), whytapMCPCommand: { nil }),
-                                        read: { [self.gmail(), calendar, slack,
+                                        read: { _ in [self.gmail(), calendar, slack,
                                                  HarnessIntegration(name: "jira", state: .needsSignIn, origin: .user)] })
         await model.load()
         for scheme in [ColorScheme.dark, .light] {

@@ -77,6 +77,41 @@ enum AgentHarnessFlags {
             .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
     }
 
+    /// Whytap's To-do tools, the only ones of its server an unattended run gets.
+    static let todoToolNames = ["whytap_todo_list", "whytap_todo_add", "whytap_todo_update", "whytap_todo_log"]
+    /// Codex features an unattended run goes without: plugins and apps bring
+    /// servers Whytap cannot limit, the rest are ways to act or reach out.
+    static let codexUnattendedOff = ["features.plugins", "features.apps", "features.shell_tool", "features.unified_exec",
+                                     "features.browser_use", "features.computer_use", "features.image_generation",
+                                     "agents.enabled"]
+
+    /// An unattended Codex run that can only read. A chosen server's tools
+    /// that it does not mark read-only "need approval" and approvals are off,
+    /// so Codex refuses them itself; every other configured server is off for
+    /// the turn; of Whytap's own server only the To-do tools exist, and its
+    /// three writing ones are approved by name. No shell, web, plugins, apps
+    /// or subagents. Verified live with codex-cli 0.171.0.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    static func codex(readOnly run: CodexReadOnlyRun) -> [String] {
+        var args = codex(allowActions: false)
+        args += codexUnattendedOff.flatMap { ["-c", "\($0)=false"] }
+        args += ["-c", #"web_search="disabled""#]
+        let safe = { (name: String) in CodexIntegrationsReader.isOverridable(name) && !HarnessIntegration.isWhytap(name) }
+        for name in run.off.filter(safe).sorted() {
+            args += ["-c", "mcp_servers.\(name).enabled=false"]
+        }
+        for name in run.chosen.filter(safe).sorted() {
+            args += ["-c", "mcp_servers.\(name).default_tools_approval_mode=\"writes\""]
+        }
+        let server = "mcp_servers.\(whytapServerName)"
+        args += ["-c", "\(server).enabled_tools=[\(todoToolNames.map(tomlString).joined(separator: ","))]",
+                 "-c", "\(server).default_tools_approval_mode=\"writes\""]
+        for tool in todoToolNames.dropFirst() {
+            args += ["-c", "\(server).tools.\(tool).approval_mode=\"approve\""]
+        }
+        return args
+    }
+
     /// `-c` overrides: valid on both `codex exec` and `codex exec resume`
     /// (`resume` takes no `-s`/`--approve-for-me`), so every turn carries the
     /// current policy, including a resumed one.

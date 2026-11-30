@@ -2,7 +2,7 @@
 id: todo-connectors-2026-11-30
 type: decision
 title: To-do checks the user's services on a timer, reading only
-summary: Connectors live in To-do's settings - the user switches on integrations of their Claude Code, writes a rule for each, picks the interval and a model separate from the Agent's; one Claude Code turn checks them all and may call only tools the services mark read-only plus To-do's own.
+summary: Connectors live in To-do's settings - the user picks a harness (Claude Code or Codex) and a model apart from the Agent's, switches on its integrations, writes a rule for each and picks the interval; one turn checks them all and can only read the chosen services and write To-do.
 status: confirmed
 tags: [planner, todo, agents, connectors, harness, privacy, settings]
 canonical_for: [todo-connectors]
@@ -13,6 +13,12 @@ sources:
     confirmed_at: 2026-11-30
   - type: experiment
     reference: Claude Code 2.1.x, 2026-11-30 - with --permission-mode dontAsk, --allowedTools mcp__claude_ai_Gmail__list_labels and the built-in tools in --disallowedTools, list_labels reached the service, list_drafts (read-only but not listed) was denied by permissions, and Bash and WebFetch were absent from the session. mcp_status reports every tool with annotations (readOnly, destructive, openWorld).
+    confirmed_at: 2026-11-30
+  - type: user-confirmed
+    reference: Asked on 2026-11-30 whether the check stays on Claude Code only, the owner answered that Codex is needed too.
+    confirmed_at: 2026-11-30
+  - type: experiment
+    reference: codex-cli 0.171.0, 2026-11-30 - with approval_policy never, a write tool of the whytap server reached the server by default; with mcp_servers.whytap.default_tools_approval_mode writes it failed with 'MCP tool call requires approval, but approval policy is never' while a read-only tool worked; tools.<name>.approval_mode approve let one named write tool through; enabled_tools hid the rest; with features.plugins, apps, shell_tool, unified_exec and agents.enabled false and web_search disabled the model had no shell, web search or plugin servers, a server with enabled false was absent and a chosen server could be read.
     confirmed_at: 2026-11-30
   - type: repository
     reference: Sources/Sidekey/Planner/TodoConnectors.swift
@@ -71,7 +77,20 @@ message says.
   Mode is on, never overlaps itself, is stopped after 240 seconds and moves its
   window only after success. Claude Code's integration list is re-read at most
   every 30 minutes, and on Check now.
-- The harness is Claude Code only for now.
+- The harness is chosen in the same place, apart from the Agent's: Claude Code
+  or Codex (the owner asked for Codex, 2026-11-30). Each keeps its own
+  services and model.
+- Codex has no per-turn tool allow-list by name across servers, so the same
+  boundary is set by server (`AgentRunOptions.codexReadOnly`): a chosen server
+  gets `default_tools_approval_mode = "writes"` with approvals off, so Codex
+  itself refuses every tool the server does not mark read-only; every other
+  configured server is disabled for the turn; Whytap's server is cut to the
+  four To-do tools with the writing ones approved by name; plugins, apps,
+  shell, browser and computer use, image generation, subagents and web search
+  are switched off. Only servers written in the user's Codex configuration can
+  be chosen (a plugin's server cannot be overridden without breaking Codex,
+  so plugins are off for the run). A configured server that can be neither
+  limited nor switched off stops the check.
 
 ## Why
 
@@ -85,10 +104,10 @@ One turn for all services with a moving window keeps the cost of a check near
 the cost of one small request, and the model choice lets the user put it on a
 cheap model without touching the Agent.
 
-Codex can switch whole servers off for a turn but does not report tool
-annotations to Whytap and has no per-turn allow-list Whytap has verified, so a
-Codex check could not be held to reading. Offering it would mean an unattended
-turn that may act.
+Codex does not report tool annotations to Whytap, so the list cannot show how
+many tools a server reads with; the boundary still holds because Codex applies
+the servers' read-only marks itself at the call. A server whose tools carry no
+marks is simply not readable in a check.
 
 ## Tested
 
@@ -112,12 +131,14 @@ turn that may act.
 - One turn per service: several times the cost for the same result.
 - A new script runner for custom connectors: a user script can already run on
   its own schedule and call `whytap todo add --json`; the prompt card says so.
-- Offering Codex with whole-server switches: not read-only.
+- Codex with whole-server switches alone: not read-only, a chosen server's
+  writing tools would stay callable.
+- Keeping Codex plugins on during a check: their servers cannot be limited.
 
 ## Not covered yet
 
 - A real unattended check against a signed-in service on the owner's Mac.
-- A harness choice beyond Claude Code.
+- A real unattended check on Codex against one of the owner's services.
 - Showing check failures anywhere but the settings line.
 
 Date: 2026-11-30.

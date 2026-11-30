@@ -13,12 +13,13 @@ final class TodoConnectorsModel: ObservableObject {
     @Published private(set) var loaded = false
     @Published private(set) var error: String?
 
-    private let read: () async throws -> [HarnessIntegration]
+    private let read: (CLIProviderID) async throws -> [HarnessIntegration]
+    private var loadedFor: CLIProviderID?
     private var forwarding: [AnyCancellable] = []
 
     init(store: TodoConnectorsStore = .shared, runner: TodoCheckRunner = .shared,
          settings: AgentSettingsStore = .shared,
-         read: @escaping () async throws -> [HarnessIntegration] = { try await ClaudeIntegrationsReader().read() }) {
+         read: @escaping (CLIProviderID) async throws -> [HarnessIntegration] = HarnessIntegrationsModel.liveRead) {
         self.store = store
         self.runner = runner
         self.settings = settings
@@ -28,38 +29,54 @@ final class TodoConnectorsModel: ObservableObject {
                       settings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
     }
 
+    var harness: CLIProviderID { store.harness }
+    var harnessName: String { HarnessSettingsModel.name(harness) }
+
+    /// Reads the chosen harness's services; a list already read from it is kept.
     func load(force: Bool = false) async {
-        guard !loading, force || !loaded else { return }
+        let harness = self.harness
+        guard !loading, force || !loaded || loadedFor != harness else { return }
         loading = true
+        loaded = false
         defer { loading = false }
         do {
-            integrations = HarnessIntegrationsModel.sorted(try await read())
+            integrations = HarnessIntegrationsModel.sorted(try await read(harness))
             error = nil
         } catch {
             integrations = []
-            self.error = HarnessIntegrationsModel.message(error, harness: .claude)
+            self.error = HarnessIntegrationsModel.message(error, harness: harness)
         }
+        loadedFor = harness
         loaded = true
     }
 
-    /// To-do can check it: connected, and it marks at least one tool as read-only.
-    static func canCheck(_ integration: HarnessIntegration) -> Bool {
-        if case .connected = integration.state { return !integration.readOnlyTools.isEmpty }
-        return false
-    }
+    var checkable: [HarnessIntegration] { integrations.filter { TodoCheck.canCheck($0, harness: harness) } }
+    var others: [HarnessIntegration] { integrations.filter { !TodoCheck.canCheck($0, harness: harness) } }
 
-    var checkable: [HarnessIntegration] { integrations.filter(Self.canCheck) }
-    var others: [HarnessIntegration] { integrations.filter { !Self.canCheck($0) } }
-
-    /// Why a service cannot be switched on.
-    static func reason(_ integration: HarnessIntegration) -> String {
-        if case .connected = integration.state { return "No read-only tools" }
-        return integration.stateLabel
-    }
+    func reason(_ integration: HarnessIntegration) -> String { TodoCheck.reason(integration, harness: harness) }
 
     static func subtitle(_ integration: HarnessIntegration) -> String {
-        guard case .connected(let tools) = integration.state else { return integration.originLabel }
+        guard case .connected(let tools) = integration.state else {
+            return "\(integration.originLabel) · reads with its read-only tools"
+        }
         return "\(integration.originLabel) · reads with \(integration.readOnlyTools.count) of \(tools) tools"
+    }
+
+    struct ModelChoice: Identifiable, Equatable {
+        let id: String
+        let title: String
+    }
+
+    /// The chosen harness's models, without its "default" entry.
+    var models: [ModelChoice] {
+        if harness == .codex { return settings.codexCatalog.map { ModelChoice(id: $0.model, title: $0.label) } }
+        return settings.claudeCatalog.filter { !$0.isCLIDefault }.map { ModelChoice(id: $0.value, title: $0.displayName) }
+    }
+
+    var defaultModelTitle: String { "\(harnessName)’s default" }
+
+    func refreshModels() async {
+        if harness == .codex { await settings.refreshCodexCatalog() } else { await settings.refreshClaudeCatalog() }
     }
 
     static func intervalTitle(_ minutes: Int) -> String {
@@ -67,8 +84,8 @@ final class TodoConnectorsModel: ObservableObject {
     }
 
     var modelTitle: String {
-        guard let model = store.model else { return "Claude Code’s default" }
-        return settings.claudeCatalog.first { $0.value == model }?.displayName ?? model
+        guard let model = store.model else { return defaultModelTitle }
+        return models.first { $0.id == model }?.title ?? model
     }
 
     /// The line under the controls: what the last check did, and when.
@@ -93,9 +110,12 @@ struct TodoConnectorsSection: View {
     @State private var showsOthers = false
 
     static let switchTitle = "Check my services"
-    static let switchSubtitle = "Your Claude Code reads the services you switch on and adds what needs you to To-do. It can only read them."
-    static let footnote = "A check is one Claude Code request on your own plan: the text it reads goes to Claude Code and nowhere else. It may use only the tools a service marks as read-only, and To-do’s own. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use Claude Code."
-    static let ownText = "Describe the service. Your coding agent connects it to Claude Code, so it appears in the list above, or writes a script that adds tasks on its own schedule."
+    static let switchSubtitle = "Your Claude Code or Codex reads the services you switch on and adds what needs you to To-do. It can only read them."
+    static func footnote(_ name: String) -> String {
+        "A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only, and To-do’s own. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
+    }
+    static let ownText = "Describe the service. Your coding agent connects it to your harness, so it appears in the list above, or writes a script that adds tasks on its own schedule."
+    static let codexNote = "Codex runs a check without its plugins and apps: only servers from your Codex configuration can be read."
     static let rulePlaceholder = "Rule: what counts as a task here"
 
     private var store: TodoConnectorsStore { model.store }
@@ -114,7 +134,7 @@ struct TodoConnectorsSection: View {
                 }
             }
             if store.enabled {
-                Text(Self.footnote)
+                Text(Self.footnote(model.harnessName) + (model.harness == .codex ? " " + Self.codexNote : ""))
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -127,12 +147,17 @@ struct TodoConnectorsSection: View {
                 checking.padding(.top, 18)
             }
         }
-        .task(id: store.enabled) {
-            // Claude Code is started only once the user turns checking on.
+        .task(id: LoadKey(enabled: store.enabled, harness: model.harness)) {
+            // The harness is started only once the user turns checking on.
             guard store.enabled else { return }
             await model.load()
-            await model.settings.refreshClaudeCatalog()
+            await model.refreshModels()
         }
+    }
+
+    private struct LoadKey: Equatable {
+        let enabled: Bool
+        let harness: CLIProviderID
     }
 
     @ViewBuilder
@@ -140,9 +165,9 @@ struct TodoConnectorsSection: View {
         if let error = model.error {
             note(error, problem: true)
         } else if !model.loaded {
-            note("Reading Claude Code’s services…")
+            note("Reading \(model.harnessName)’s services…")
         } else if model.integrations.isEmpty {
-            note("Claude Code has no services yet.")
+            note("\(model.harnessName) has no services yet.")
         } else {
             if model.checkable.isEmpty { note("None of them can be checked right now.") }
             ForEach(Array(model.checkable.enumerated()), id: \.element.id) { index, integration in
@@ -160,7 +185,7 @@ struct TodoConnectorsSection: View {
                     ForEach(model.others) { integration in
                         MacRowSeparator()
                         TodoConnectorRow(integration: integration,
-                                         subtitle: "\(integration.originLabel) · \(TodoConnectorsModel.reason(integration))",
+                                         subtitle: "\(integration.originLabel) · \(model.reason(integration))",
                                          isOn: false, canSwitch: false, rule: .constant(""), set: { _ in })
                     }
                 }
@@ -173,7 +198,7 @@ struct TodoConnectorsSection: View {
             MacButton(title: "Refresh") { Task { await model.load(force: true) } }
                 .fixedSize()
                 .disabled(model.loading)
-                .accessibilityHint("Reads Claude Code’s services again")
+                .accessibilityHint("Reads the services again")
         }
         .padding(.horizontal, 14).padding(.vertical, 10)
     }
@@ -215,17 +240,20 @@ struct TodoConnectorsSection: View {
                     .fixedSize()
                 }
                 MacRowSeparator()
-                MacRow(title: "Harness", subtitle: "Only Claude Code can be held to reading.") {
-                    Text("Claude Code")
-                        .font(.system(size: 12, weight: .medium))
-                        .foregroundStyle(MacSettingsTheme.text2)
+                MacRow(title: "Harness", subtitle: "Separate from the Agent’s. Each keeps its own services.") {
+                    MacMenu(title: model.harnessName, minWidth: 110) {
+                        ForEach([CLIProviderID.claude, .codex], id: \.self) { id in
+                            Button(HarnessSettingsModel.name(id)) { store.harness = id }
+                        }
+                    }
+                    .fixedSize()
                 }
                 MacRowSeparator()
                 MacRow(title: "Model", subtitle: "Separate from the Agent’s model. A small fast one is enough.") {
                     MacMenu(title: model.modelTitle, minWidth: 150) {
-                        Button("Claude Code’s default") { store.model = nil }
-                        ForEach(model.settings.claudeCatalog.filter { !$0.isCLIDefault }) { option in
-                            Button(option.displayName) { store.model = option.value }
+                        Button(model.defaultModelTitle) { store.model = nil }
+                        ForEach(model.models) { option in
+                            Button(option.title) { store.model = option.id }
                         }
                     }
                     .fixedSize()

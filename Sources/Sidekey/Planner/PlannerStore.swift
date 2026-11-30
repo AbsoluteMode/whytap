@@ -12,21 +12,25 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
     /// Older builds ignore both and drop them when they save.
     var parentID: UUID?
     var status: String?
+    /// Source, sender, link, summary and history from connectors and agents.
+    /// Absent for plain tasks; older builds ignore it and drop it when they save.
+    // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+    var details: TodoDetails?
 
     var node: TodoNode {
         TodoNode(id: id, title: title, completed: completed, createdAt: createdAt,
-                 completedAt: completedAt, parentID: parentID, status: status)
+                 completedAt: completedAt, parentID: parentID, status: status, details: details)
     }
 
     init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
-         completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil) {
+         completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
-        self.completedAt = completedAt; self.parentID = parentID; self.status = status
+        self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 
     init(_ node: TodoNode) {
         self.init(id: node.id, title: node.title, completed: node.completed, createdAt: node.createdAt,
-                  completedAt: node.completedAt, parentID: node.parentID, status: node.status)
+                  completedAt: node.completedAt, parentID: node.parentID, status: node.status, details: node.details)
     }
 }
 

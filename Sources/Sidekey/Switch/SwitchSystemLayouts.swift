@@ -20,12 +20,14 @@ enum SwitchSystemLayouts {
     static let keyCodes: [UInt16] = Array(0...50).filter { $0 != 36 && $0 != 48 }
 
     /// Languages Switch has a frequency table for, besides English. The
-    /// pair is always English and one of these.
-    nonisolated static let languages = ["ru", "uk", "be", "kk", "bg", "sr", "mk", "el", "he", "ar", "fa", "hy", "ka", "hi", "th"]
+    /// pair is always English and one of these. Hindi and Thai have research
+    /// tables but are not offered: Thai has no spaces between words and Switch
+    /// decides at a space; a Hindi syllable is built from several keys.
+    nonisolated static let languages = ["ru", "uk", "be", "kk", "bg", "sr", "mk", "el", "he", "ar", "fa", "hy", "ka"]
 
     /// The same list in words, for the screens that name it.
     nonisolated static let languageNames = "Russian, Ukrainian, Belarusian, Kazakh, Bulgarian, Serbian, Macedonian, "
-        + "Greek, Hebrew, Arabic, Persian, Armenian, Georgian, Hindi or Thai"
+        + "Greek, Hebrew, Arabic, Persian, Armenian or Georgian"
 
     /// The English layout and the layout of `language` (or of the first
     /// supported language the person has enabled), in that order; nil unless

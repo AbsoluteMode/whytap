@@ -217,6 +217,13 @@ breaking correct text.
   reproduced in the owner's trial), and the key tap and the controller have
   no tests of their own.
 
+- Hindi and Thai were taken out before the release (2026-11-30), on the
+  council's advice and the owner's word: nobody typed them live, Thai has no
+  spaces between words while Switch decides at a space, and a Hindi syllable
+  is built from several keys. Thirteen languages are offered; the two tables
+  are no longer bundled (11 MB instead of 14) and stay in the research
+  tool's data.
+
 ## Open after the trial
 
 Backspace window length, the number of

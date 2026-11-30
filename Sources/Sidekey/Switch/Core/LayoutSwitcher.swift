@@ -344,7 +344,7 @@ public final class LayoutSwitcher {
             active = 1 - active
             return LayoutReplacement(deleteCount: shown.unicodeScalars.count, insert: other, layout: active, original: shown)
         }
-        // Kazakh and Thai letters sit on the digit row: "8i3y" is "үшін", so a
+        // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
         let numeric = Self.hasDigit(shown) && Self.hasDigit(other)
         if shown == other || numeric {
@@ -443,7 +443,7 @@ public final class LayoutSwitcher {
         active = 1 - active
         // Every token but the last is followed by the space that ended it.
         // One Backspace removes one code point, not one visible character:
-        // a Thai or Hindi syllable is several presses and several Backspaces.
+        // a letter with a combining mark is several presses and several Backspaces.
         let deleteCount = converted.reduce(0) { $0 + $1.shown.unicodeScalars.count } + converted.count - 1
         let anchored = alone && converted.count >= 2
         return LayoutReplacement(

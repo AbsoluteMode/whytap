@@ -15,17 +15,33 @@ final class MeetingFileImportControllerTests: XCTestCase {
     private let second = URL(fileURLWithPath: "/tmp/second.mp3")
     private let third = URL(fileURLWithPath: "/tmp/third.wav")
 
+    private var staged: [URL] = []
+    private var stagedIds: [UUID: URL] = [:]
+    private var stageRefusals: [URL: MeetingAudioImportError] = [:]
+    private var stagingFlags: [Bool] = []
+
+    /// `imported` lists the files that reached the provider step; `staged`
+    /// the ones decoded to disk. `gated` holds each file at the provider.
     private func makeController(
         gated: Bool = false, resultDuration: Duration = .seconds(60)
     ) -> MeetingFileImportController {
         MeetingFileImportController(
-            importFile: { [unowned self] url, mode in
-                self.imported.append(url)
+            stageFile: { [unowned self] url, mode in
+                self.staged.append(url)
                 self.modes.append(mode)
+                if let reason = self.stageRefusals[url] { return .failure(reason) }
+                let id = UUID()
+                self.stagedIds[id] = url
+                return .success(id)
+            },
+            processStaged: { [unowned self] id in
+                guard let url = self.stagedIds[id] else { return .refused(.unavailable) }
+                self.imported.append(url)
                 if gated { await withCheckedContinuation { self.gates.append($0) } }
                 return self.outcomes[url] ?? .ready(UUID())
             },
             publish: { [unowned self] in self.statuses.append($0) },
+            publishStaging: { [unowned self] in self.stagingFlags.append($0) },
             resultDuration: resultDuration
         )
     }
@@ -46,6 +62,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
 
         XCTAssertTrue(controller.accept([first]))
         await controller.waitUntilIdle()
+        controller.resultShown()
         await waitFor { self.statuses.last == .some(nil) }
 
         XCTAssertEqual(statuses, [.ready(id), nil], "nothing in the island while the file is in work")
@@ -118,7 +135,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
 
         XCTAssertFalse(controller.accept([URL(fileURLWithPath: "/tmp/slides.pdf")]))
 
-        XCTAssertEqual(controller.status, .refused)
+        XCTAssertEqual(controller.status, .refused(.notAudio))
         XCTAssertEqual(imported, [])
     }
 
@@ -138,7 +155,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
     func testSummaryPutsFailureBeforeRefusalBeforeSuccess() {
         let ready = UUID(), failed = UUID()
         XCTAssertEqual(MeetingFileImportController.summary(of: [.ready(ready)]), .ready(ready))
-        XCTAssertEqual(MeetingFileImportController.summary(of: [.ready(ready), .refused(.noAudio)]), .refused)
+        XCTAssertEqual(MeetingFileImportController.summary(of: [.ready(ready), .refused(.noAudio)]), .refused(.noAudio))
         XCTAssertEqual(
             MeetingFileImportController.summary(of: [.refused(.tooLong), .failed(failed), .ready(ready)]),
             .failed(failed)
@@ -164,6 +181,68 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(modes, [.transcript, .notes, .notes])
     }
 
+    /// The council's finding: files waiting behind the one at the provider
+    /// were only in memory, so a quit or a restart lost them after "Added".
+    /// Every file is staged (decoded, manifest on disk) at once.
+    func testEveryDroppedFileIsStagedAtOnceNotWhenItsTurnAtTheProviderComes() async {
+        let controller = makeController(gated: true)
+
+        controller.accept([first, second, third])
+        await waitFor { self.staged.count == 3 && !controller.isStaging }
+
+        XCTAssertEqual(staged, [first, second, third])
+        XCTAssertEqual(imported, [first], "still one file at the provider at a time")
+        XCTAssertEqual(stagingFlags, [true, false], "the app is told while files are only in memory")
+        XCTAssertTrue(controller.isWorking)
+        for _ in 0..<3 {
+            await waitFor { self.gates.count == 1 }
+            gates.removeFirst().resume()
+        }
+        await controller.waitUntilIdle()
+        XCTAssertEqual(imported, [first, second, third])
+    }
+
+    /// While dropped files are being staged the app does not restart on its
+    /// own for an update; once they are on disk it may.
+    func testAnAutomaticRestartWaitsWhileDroppedFilesAreOnlyInMemory() {
+        let state = AppState()
+        XCTAssertNil(UpdateController.restartDeferralReason(state))
+        state.meetingImportStaging = true
+        XCTAssertEqual(UpdateController.restartDeferralReason(state),
+                       "Ready. A dropped recording is being added; choose Restart in a moment.")
+        state.meetingImportStaging = false
+        XCTAssertNil(UpdateController.restartDeferralReason(state))
+    }
+
+    /// A file refused while it is decoded tells its own reason.
+    func testAFileRefusedWhileStagedShowsItsReason() async {
+        stageRefusals[first] = .unreadable
+        let controller = makeController()
+
+        controller.accept([first])
+        await controller.waitUntilIdle()
+
+        XCTAssertEqual(controller.status, .refused(.unreadable))
+        XCTAssertEqual(imported, [])
+    }
+
+    /// A result hidden behind a recording or the agent is not counted down
+    /// unseen: its seconds start when it comes on screen.
+    func testTheResultWaitsToBeSeenBeforeItsSecondsRun() async throws {
+        let id = UUID()
+        outcomes[first] = .ready(id)
+        let controller = makeController(resultDuration: .milliseconds(40))
+        controller.accept([first])
+        await controller.waitUntilIdle()
+
+        try await Task.sleep(for: .milliseconds(160))
+        XCTAssertEqual(controller.status, .ready(id), "not seen yet, so still there")
+
+        controller.resultShown()
+        await waitFor { controller.status == nil }
+        XCTAssertNil(controller.status)
+    }
+
     func testAClickDismissesTheResult() async {
         let controller = makeController()
         controller.accept([first])
@@ -185,11 +264,16 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(pill(.ready(id)).label, "Ready")
         XCTAssertEqual(pill(.ready(id)).systemImage, "checkmark.circle.fill")
         XCTAssertEqual(pill(.failed(id)).label, "Failed")
-        XCTAssertEqual(pill(.refused).label, "No audio")
+        // Each refusal has its own words: "No audio" is said only of a file without sound.
+        XCTAssertEqual(pill(.refused(.noAudio)).label, "No audio")
+        XCTAssertEqual(pill(.refused(.unreadable)).label, "Can't read")
+        XCTAssertEqual(pill(.refused(.notAudio)).label, "Can't read")
+        XCTAssertEqual(pill(.refused(.tooLong)).label, "Too long")
+        XCTAssertEqual(pill(.refused(.unavailable)).label, "Notes off")
         // A click opens the meeting behind a result, and only a result.
         XCTAssertEqual(pill(.ready(id)).meetingToOpen, id)
         XCTAssertEqual(pill(.failed(id)).meetingToOpen, id)
-        XCTAssertNil(pill(.refused).meetingToOpen)
+        XCTAssertNil(pill(.refused(.noAudio)).meetingToOpen)
         XCTAssertEqual(pill(.failed(id)).systemImage, "exclamationmark.circle.fill")
     }
 
@@ -278,7 +362,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         var renders: [Data] = []
         let phases: [(String, MeetingFileDropAreaView.Phase)] = [
             ("waiting", .waiting), ("transcribe", .targeted(.transcript)), ("note", .targeted(.notes)),
-            ("added", .accepted(.notes)), ("refused", .refused),
+            ("added", .accepted(.notes)), ("refused", .refused(.transcript, .noAudio)),
         ]
         for (name, phase) in phases {
             view.phase = phase
@@ -312,7 +396,8 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertEqual(view.mode(at: NSPoint(x: view.bounds.midX + 1, y: 40)), .notes)
         XCTAssertEqual(view.mode(at: NSPoint(x: 30, y: view.bounds.maxY - 4)), .transcript,
                        "the island above a box counts for that box")
-        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted(.notes), .accepted(.transcript), .refused] {
+        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted(.notes), .accepted(.transcript),
+                      .refused(.notes, .unreadable)] {
             view.phase = phase
             for mode in MeetingFileImportMode.allCases {
                 let box = view.box(mode)
@@ -322,6 +407,23 @@ final class MeetingFileImportControllerTests: XCTestCase {
         view.phase = .accepted(.transcript)
         XCTAssertEqual(view.box(.transcript).title, "Added")
         XCTAssertEqual(view.box(.notes).state, .dimmed)
+    }
+
+    /// A refusal is told in the box the file was put in, in its own words.
+    func testARefusalSaysWhyInTheBoxTheFileWasPutIn() {
+        let view = makeArea(reduceMotion: true)
+        let words: [(MeetingAudioImportError, String)] = [
+            (.noAudio, "File has no sound"), (.unreadable, "Can't read the file"),
+            (.notAudio, "Audio or video only"), (.tooLong, "File is too long"),
+            (.unavailable, "Meeting Notes is off"),
+        ]
+        for (reason, detail) in words {
+            view.phase = .refused(.transcript, reason)
+            XCTAssertEqual(view.box(.transcript).title, "Not added")
+            XCTAssertEqual(view.box(.transcript).detail, detail)
+            XCTAssertEqual(view.box(.notes).state, .dimmed)
+            XCTAssertTrue(view.isSettled)
+        }
     }
 
     /// macOS never offers a drag to a window above its own drag level, so the
@@ -420,6 +522,14 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertNil(view.box(.notes).readyRing)
         XCTAssertFalse(view.box(.notes).isLifted)
         XCTAssertEqual(view.box(.notes).state, .targeted)
+    }
+
+    /// A drag started while the area still shows "Added" for the last drop
+    /// is watched like any other (it used to get no area for about 1.5 s).
+    func testAnAreaShowingItsAnswerDoesNotBlockTheNextDrag() {
+        XCTAssertFalse(MeetingFileDropZone.areaBusyWithDrag(panelVisible: true, settled: true))
+        XCTAssertTrue(MeetingFileDropZone.areaBusyWithDrag(panelVisible: true, settled: false))
+        XCTAssertFalse(MeetingFileDropZone.areaBusyWithDrag(panelVisible: false, settled: false))
     }
 
     /// The island's eye closed: a dragged recording brings no area up.

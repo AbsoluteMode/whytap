@@ -20,7 +20,13 @@ struct IslandMeetingImportPill: View {
         switch status {
         case .ready: return "Ready"
         case .failed: return "Failed"
-        case .refused: return "No audio"
+        case .refused(let reason):
+            switch reason {
+            case .noAudio: return "No audio"
+            case .notAudio, .unreadable: return "Can't read"
+            case .tooLong: return "Too long"
+            case .unavailable: return "Notes off"
+            }
         }
     }
 
@@ -35,7 +41,13 @@ struct IslandMeetingImportPill: View {
         switch status {
         case .ready: return "The meeting from the recording is ready"
         case .failed: return "The meeting from the recording failed. Open it to see why"
-        case .refused: return "The file has no sound Whytap can read"
+        case .refused(let reason):
+            switch reason {
+            case .noAudio: return "The file has no sound, so no meeting was made"
+            case .notAudio, .unreadable: return "Whytap cannot read this file, so no meeting was made"
+            case .tooLong: return "The file is too long for one meeting"
+            case .unavailable: return "Meeting Notes cannot take files right now"
+            }
         }
     }
 

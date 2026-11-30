@@ -2238,6 +2238,7 @@ private struct IslandWrapRow: View {
                         status: meetingImport,
                         onOpen: actions.openImportedMeeting
                     )
+                    .onAppear { actions.importedMeetingShown() }
                     .transition(.opacity.combined(with: .scale(scale: 0.96)))
                     .contentShape(Capsule())
                 }

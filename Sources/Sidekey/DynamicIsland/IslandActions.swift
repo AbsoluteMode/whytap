@@ -95,6 +95,9 @@ struct IslandActions {
     /// The result mark of a dropped audio file was clicked: it goes, and with
     /// a meeting id that meeting's note opens.
     var openImportedMeeting: (UUID?) -> Void = { _ in }
+    /// That result mark came on screen: its few seconds start now, so a
+    /// result hidden behind a recording or the agent is not lost unseen.
+    var importedMeetingShown: () -> Void = {}
     /// Retry a total-offline Drop delivery (Task 7). Fired by the
     /// `.deliveryFailed` wing's Retry pill; mirrors
     /// `AppDelegate.retryPendingDelivery()`, which re-runs batch recovery from

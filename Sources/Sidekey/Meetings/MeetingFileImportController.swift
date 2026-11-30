@@ -9,40 +9,53 @@ enum MeetingImportIslandStatus: Equatable, Sendable {
     case ready(UUID)
     /// A meeting of the last batch failed; its row carries the reason.
     case failed(UUID)
-    /// A dropped file was not usable audio; nothing was made from it.
-    case refused
+    /// A dropped file did not become a meeting, and why.
+    case refused(MeetingAudioImportError)
 }
 
-/// Audio files dropped on the island, one at a time: each becomes a meeting
-/// through `MeetingsCoordinator.importAudioFile`, quietly; the island then
-/// shows the result for a few seconds. A second drop while one file is
-/// in work joins the queue.
+/// Audio and video files put in the drop area. Each is staged at once (decoded
+/// on this Mac, its manifest written) and then becomes a meeting through the
+/// recorded pipeline, one at the provider at a time, quietly; the island then
+/// shows the result for a few seconds.
+///
+/// Staging does not wait for the files ahead: a staged file survives a quit,
+/// a crash or a restart for an update (launch recovery), a file that only
+/// waits in memory would not.
 // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
 @MainActor
 final class MeetingFileImportController {
-    /// How long the check mark (or the failure) stays in the island.
+    /// How long the check mark (or the failure) stays in the island once it
+    /// is on screen.
     nonisolated static let resultDuration: Duration = .seconds(5)
 
-    private let importFile: @MainActor (URL, MeetingFileImportMode) async -> MeetingsCoordinator.AudioImportOutcome
+    private let stageFile: @MainActor (URL, MeetingFileImportMode) async -> Result<UUID, MeetingAudioImportError>
+    private let processStaged: @MainActor (UUID) async -> MeetingsCoordinator.AudioImportOutcome
     private let publish: @MainActor (MeetingImportIslandStatus?) -> Void
+    /// Tells the app whether dropped files are still only in memory.
+    private let publishStaging: @MainActor (Bool) -> Void
     private let resultDuration: Duration
 
-    private var queue: [(url: URL, mode: MeetingFileImportMode)] = []
+    private var toStage: [(url: URL, mode: MeetingFileImportMode)] = []
+    private var toProcess: [UUID] = []
     private var outcomes: [MeetingsCoordinator.AudioImportOutcome] = []
-    private var worker: Task<Void, Never>?
+    private var stager: Task<Void, Never>?
+    private var processor: Task<Void, Never>?
     private var clearTask: Task<Void, Never>?
-    /// A file is at `importFile` right now (it has left `queue`).
-    private var inFlight = false
     private var result: MeetingImportIslandStatus?
+    private var resultSeen = false
     private(set) var status: MeetingImportIslandStatus?
 
     init(
-        importFile: @escaping @MainActor (URL, MeetingFileImportMode) async -> MeetingsCoordinator.AudioImportOutcome,
+        stageFile: @escaping @MainActor (URL, MeetingFileImportMode) async -> Result<UUID, MeetingAudioImportError>,
+        processStaged: @escaping @MainActor (UUID) async -> MeetingsCoordinator.AudioImportOutcome,
         publish: @escaping @MainActor (MeetingImportIslandStatus?) -> Void,
+        publishStaging: @escaping @MainActor (Bool) -> Void = { _ in },
         resultDuration: Duration = MeetingFileImportController.resultDuration
     ) {
-        self.importFile = importFile
+        self.stageFile = stageFile
+        self.processStaged = processStaged
         self.publish = publish
+        self.publishStaging = publishStaging
         self.resultDuration = resultDuration
     }
 
@@ -51,27 +64,47 @@ final class MeetingFileImportController {
         urls.filter(MeetingAudioFileImporter.isRecordingFile)
     }
 
-    var isWorking: Bool { worker != nil }
-    /// Files still to be made into meetings, the one in work included.
-    var remaining: Int { queue.count + (inFlight ? 1 : 0) }
+    var isWorking: Bool { stager != nil || processor != nil }
+    /// Files not yet staged: they exist only in this process, so the app must
+    /// not restart on its own now.
+    var isStaging: Bool { stager != nil }
+    /// Files still to become meetings.
+    var remaining: Int { toStage.count + toProcess.count + inFlight }
+    private var inFlight = 0
 
     /// Takes a drop. Every audio file in it is queued; `false` when it held none.
     @discardableResult
     func accept(_ urls: [URL], mode: MeetingFileImportMode = .notes) -> Bool {
         let audio = Self.audioFiles(in: urls)
         guard !audio.isEmpty else {
-            if worker == nil { show(result: .refused) }
+            if !isWorking { show(result: .refused(.notAudio)) }
             refresh()
             return false
         }
         clearTask?.cancel()
         result = nil
-        queue.append(contentsOf: audio.map { (url: $0, mode: mode) })
-        if worker == nil {
-            worker = Task { [weak self] in await self?.drain() }
+        toStage.append(contentsOf: audio.map { (url: $0, mode: mode) })
+        if stager == nil {
+            stager = Task { [weak self] in await self?.stageAll() }
+            publishStaging(true)
         }
         refresh()
         return true
+    }
+
+    /// The result is on screen: it stays for `resultDuration` from now. A
+    /// result hidden behind a recording or the agent waits to be seen.
+    func resultShown() {
+        guard result != nil, !resultSeen else { return }
+        resultSeen = true
+        let duration = resultDuration
+        clearTask?.cancel()
+        clearTask = Task { [weak self] in
+            try? await Task.sleep(for: duration)
+            guard !Task.isCancelled else { return }
+            self?.result = nil
+            self?.refresh()
+        }
     }
 
     /// The user clicked the result: it goes at once.
@@ -81,22 +114,48 @@ final class MeetingFileImportController {
         refresh()
     }
 
-    /// Returns when the queue is empty and its result is shown.
+    /// Returns when every dropped file is a meeting (or refused) and the
+    /// result is published.
     func waitUntilIdle() async {
-        await worker?.value
+        while let task = stager ?? processor { await task.value }
     }
 
-    private func drain() async {
-        while !queue.isEmpty {
-            let next = queue.removeFirst()
-            inFlight = true
-            refresh()
-            outcomes.append(await importFile(next.url, next.mode))
-            inFlight = false
+    private func stageAll() async {
+        while !toStage.isEmpty {
+            let next = toStage.removeFirst()
+            inFlight += 1
+            let staged = await stageFile(next.url, next.mode)
+            inFlight -= 1
+            switch staged {
+            case .success(let id):
+                toProcess.append(id)
+                if processor == nil {
+                    processor = Task { [weak self] in await self?.processAll() }
+                }
+            case .failure(let reason):
+                outcomes.append(.refused(reason))
+            }
         }
+        stager = nil
+        publishStaging(false)
+        finishIfIdle()
+    }
+
+    private func processAll() async {
+        while !toProcess.isEmpty {
+            let id = toProcess.removeFirst()
+            inFlight += 1
+            outcomes.append(await processStaged(id))
+            inFlight -= 1
+        }
+        processor = nil
+        finishIfIdle()
+    }
+
+    private func finishIfIdle() {
+        guard !isWorking else { return }
         let finished = outcomes
         outcomes = []
-        worker = nil
         show(result: Self.summary(of: finished))
     }
 
@@ -108,36 +167,29 @@ final class MeetingFileImportController {
     ) -> MeetingImportIslandStatus? {
         var ready: UUID?
         var failed: UUID?
-        var refused = false
+        var refused: MeetingAudioImportError?
         for outcome in outcomes {
             switch outcome {
             case .ready(let id): ready = id
             case .failed(let id): failed = id
-            case .refused: refused = true
+            case .refused(let reason): refused = refused ?? reason
             }
         }
         if let failed { return .failed(failed) }
-        if refused { return .refused }
+        if let refused { return .refused(refused) }
         return ready.map(MeetingImportIslandStatus.ready)
     }
 
     private func show(result newResult: MeetingImportIslandStatus?) {
         clearTask?.cancel()
         result = newResult
+        resultSeen = false
         refresh()
-        guard newResult != nil else { return }
-        let duration = resultDuration
-        clearTask = Task { [weak self] in
-            try? await Task.sleep(for: duration)
-            guard !Task.isCancelled else { return }
-            self?.result = nil
-            self?.refresh()
-        }
     }
 
     private func refresh() {
         // Nothing while files are in work: the result alone is shown.
-        let next: MeetingImportIslandStatus? = worker != nil ? nil : result
+        let next: MeetingImportIslandStatus? = isWorking ? nil : result
         guard next != status else { return }
         status = next
         publish(next)

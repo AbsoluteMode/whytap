@@ -309,7 +309,8 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
                 language: language,
                 startedAt: startedAt,
                 endedAt: endedAt,
-                interruptedBySleep: event.interruptedBySleep
+                interruptedBySleep: event.interruptedBySleep,
+                fromFile: event.sourceTitle != nil
             )
         } catch let error where !(error is CancellationError) {
             throw MeetingNotesFailure(error, isLaterPart: continuation != nil)
@@ -536,9 +537,16 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
         language: String?,
         startedAt: Date,
         endedAt: Date,
-        interruptedBySleep: Bool
+        interruptedBySleep: Bool,
+        fromFile: Bool = false
     ) async throws -> String {
-        var context: [String] = [
+        // A recording added from a file is dated by the moment it was added
+        // (the owner's choice, for the list's order). The notes model must
+        // not take that for the time of the conversation.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        var context: [String] = fromFile ? [
+            Self.fileRecordingContext(length: endedAt.timeIntervalSince(startedAt)),
+        ] : [
             "Started at: \(ISO8601DateFormatter().string(from: startedAt))",
             "Ended at: \(ISO8601DateFormatter().string(from: endedAt))",
         ]
@@ -590,6 +598,12 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
             return trimmed
         }
         return "\(MeetingProtocolParser.marker)\n\(trimmed)"
+    }
+
+    nonisolated static func fileRecordingContext(length: TimeInterval) -> String {
+        "The recording was added from a file. When the conversation took place is unknown: "
+            + "do not state a date or time for it unless the transcript says one. "
+            + "Length: \(Int(max(0, length).rounded())) seconds."
     }
 
     nonisolated static let transcriptOnlyTitle = "Meeting transcript"

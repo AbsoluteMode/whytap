@@ -65,10 +65,10 @@ struct MeetingAudioFileImporter: Sendable {
         return name.isEmpty ? nil : String(name.prefix(120))
     }
 
-    /// Decodes `source` into `dir` (created here). Throws a
-    /// `MeetingAudioImportError`; the caller removes `dir` after a failure.
-    func convert(_ source: URL, into dir: URL) async throws -> Converted {
-        let asset = AVURLAsset(url: source)
+    /// The file's sound tracks, or why it cannot be taken: a container
+    /// AVFoundation does not open (webm, ogg), a video without sound, a file
+    /// longer than one upload carries. Reads the file's header only.
+    private static func soundTracks(of asset: AVURLAsset) async throws -> [AVAssetTrack] {
         let tracks: [AVAssetTrack]
         let duration: CMTime
         do {
@@ -83,6 +83,26 @@ struct MeetingAudioFileImporter: Sendable {
            duration.seconds * Double(MeetingAudioUpload.bytesPerSecond) > Double(Self.maxPCMBytes) {
             throw MeetingAudioImportError.tooLong
         }
+        return tracks
+    }
+
+    /// Why `url` will not become a meeting, without decoding it, or `nil`.
+    /// A file that passes can still fail while it is decoded (damaged data).
+    static func refusal(for url: URL) async -> MeetingAudioImportError? {
+        guard isRecordingFile(url) else { return .notAudio }
+        do {
+            _ = try await soundTracks(of: AVURLAsset(url: url))
+            return nil
+        } catch {
+            return (error as? MeetingAudioImportError) ?? .unreadable
+        }
+    }
+
+    /// Decodes `source` into `dir` (created here). Throws a
+    /// `MeetingAudioImportError`; the caller removes `dir` after a failure.
+    func convert(_ source: URL, into dir: URL) async throws -> Converted {
+        let asset = AVURLAsset(url: source)
+        let tracks = try await Self.soundTracks(of: asset)
         return try Self.decode(asset: asset, tracks: tracks, into: dir)
     }
 

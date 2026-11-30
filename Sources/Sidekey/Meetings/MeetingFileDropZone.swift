@@ -41,7 +41,7 @@ final class MeetingFileDropZone {
     /// How long the check mark stays after a drop.
     nonisolated static let acceptedDuration: Duration = .milliseconds(1_300)
     /// How long "Not added" stays after a drop that was not taken.
-    nonisolated static let refusedDuration: Duration = .milliseconds(1_800)
+    nonisolated static let refusedDuration: Duration = .milliseconds(2_600)
     /// Above app windows, the menu bar and the Dock, below the island.
     ///
     /// It must stay at or below the level macOS drags at
@@ -56,7 +56,11 @@ final class MeetingFileDropZone {
     /// `false` while the island's eye is closed ("Hide Hover and Music"): no
     /// area comes up for a drag and no drop is taken.
     private let isEnabled: @MainActor () -> Bool
+    /// Why none of the dropped files can become a meeting (asked from their
+    /// headers, without decoding), or `nil` when at least one can.
+    private let refusal: @MainActor ([URL]) async -> MeetingAudioImportError?
     private let onDrop: @MainActor ([URL], MeetingFileImportMode) -> Bool
+    private var answerTask: Task<Void, Never>?
 
     /// The drag destination. Made once and hosted by the panel, so the whole
     /// drop path can be driven from its `NSDraggingDestination` entry points.
@@ -77,10 +81,12 @@ final class MeetingFileDropZone {
     init(
         islandFrame: @escaping @MainActor () -> NSRect,
         isEnabled: @escaping @MainActor () -> Bool = { true },
+        refusal: @escaping @MainActor ([URL]) async -> MeetingAudioImportError? = { _ in nil },
         onDrop: @escaping @MainActor ([URL], MeetingFileImportMode) -> Bool
     ) {
         self.islandFrame = islandFrame
         self.isEnabled = isEnabled
+        self.refusal = refusal
         self.onDrop = onDrop
     }
 
@@ -118,8 +124,18 @@ final class MeetingFileDropZone {
 
     // MARK: - Watching one press
 
+    /// The area is up for a drag that is still going on. An area that only
+    /// shows its answer to the last drop does not block the next drag.
+    private var areaBusyWithDrag: Bool {
+        Self.areaBusyWithDrag(panelVisible: panel?.isVisible == true, settled: areaView.isSettled)
+    }
+
+    nonisolated static func areaBusyWithDrag(panelVisible: Bool, settled: Bool) -> Bool {
+        panelVisible && !settled
+    }
+
     private func mouseWentDown() {
-        guard panel?.isVisible != true else { return }
+        guard !areaBusyWithDrag else { return }
         baselineChangeCount = NSPasteboard(name: .drag).changeCount
         watchTimer?.invalidate()
         let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] _ in
@@ -141,7 +157,7 @@ final class MeetingFileDropZone {
             buttonReleased()
             return
         }
-        guard panel?.isVisible != true else { return }
+        guard !areaBusyWithDrag else { return }
         let pasteboard = NSPasteboard(name: .drag)
         guard Self.dragBegan(buttonDown: true, changeCount: pasteboard.changeCount,
                              baseline: baselineChangeCount) else { return }
@@ -197,19 +213,41 @@ final class MeetingFileDropZone {
         os_log("drop area shown", log: Self.log, type: .info)
     }
 
+    /// A drop on the area. The drop itself is taken at once; the area
+    /// answers "Added" only after the files' headers were looked at, so a
+    /// file that cannot become a meeting (no sound, a container macOS does
+    /// not read) is told so here and not five seconds later in the island.
     private func dropped(_ urls: [URL], mode: MeetingFileImportMode) -> Bool {
-        let accepted = isEnabled() && onDrop(urls, mode)
-        os_log("drop (files: %{public}d, box: %{public}@, accepted: %{public}d)", log: Self.log, type: .info,
-               urls.count, mode.rawValue, accepted ? 1 : 0)
-        if accepted {
-            areaView.playAccepted(mode)
-            scheduleHide(after: Self.acceptedDuration, animated: true)
-        } else {
-            // Never silent: the area says the file was not taken.
-            areaView.phase = .refused
-            scheduleHide(after: Self.refusedDuration, animated: false)
+        guard isEnabled(), !urls.isEmpty else {
+            os_log("drop not taken (files: %{public}d)", log: Self.log, type: .info, urls.count)
+            return false
         }
-        return accepted
+        areaView.beginAnswer()
+        let generation = showGeneration
+        answerTask = Task { [weak self] in
+            guard let self else { return }
+            let reason = await self.refusal(urls)
+            let accepted = reason == nil && self.onDrop(urls, mode)
+            os_log("drop (files: %{public}d, box: %{public}@, accepted: %{public}d, refusal: %{public}@)",
+                   log: Self.log, type: .info, urls.count, mode.rawValue, accepted ? 1 : 0,
+                   reason.map { String(describing: $0) } ?? "none")
+            // A new drag took the area meanwhile: its answer is not ours to draw.
+            guard self.showGeneration == generation else { return }
+            if accepted {
+                self.areaView.playAccepted(mode)
+                self.scheduleHide(after: Self.acceptedDuration, animated: true)
+            } else {
+                // Never silent: the area says the file was not taken, and why.
+                self.areaView.phase = .refused(mode, reason ?? .notAudio)
+                self.scheduleHide(after: Self.refusedDuration, animated: false)
+            }
+        }
+        return true
+    }
+
+    /// Returns when the last drop has its answer in the area.
+    func waitForAnswer() async {
+        await answerTask?.value
     }
 
     private func dragSessionEnded() {
@@ -295,7 +333,7 @@ final class MeetingFileDropAreaView: NSView {
         case waiting
         case targeted(MeetingFileImportMode)
         case accepted(MeetingFileImportMode)
-        case refused
+        case refused(MeetingFileImportMode, MeetingAudioImportError)
     }
 
     private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "file-drop")
@@ -306,7 +344,7 @@ final class MeetingFileDropAreaView: NSView {
     /// A drop was answered (taken or not): the area stays for its answer and
     /// the end of the drag session must not hide it.
     var isSettled: Bool {
-        if intakeInProgress { return true }
+        if intakeInProgress || answering { return true }
         switch phase {
         case .accepted, .refused: return true
         case .waiting, .targeted: return false
@@ -319,6 +357,11 @@ final class MeetingFileDropAreaView: NSView {
     /// The file chip on its way into the island (`nil` when nothing moves).
     private(set) var intakeLayer: CALayer?
     private var intakeInProgress = false
+    /// A drop was taken and its files are being looked at.
+    private var answering = false
+    /// The audio files of the drag in progress, counted once per drag: the
+    /// pasteboard and the files' types are not read again on every move.
+    private var counted: (sequence: Int, count: Int)?
     private var motionGeneration = 0
     /// Where the last drop landed, in view coordinates.
     private var dropPoint: NSPoint?
@@ -382,13 +425,16 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     private func applyPhase() {
+        if case .refused = phase { answering = false }
         for mode in MeetingFileImportMode.allCases {
             let state: MeetingFileDropBoxView.State
             switch phase {
             case .waiting: state = .waiting
             case .targeted(let target): state = target == mode ? .targeted : .waiting
             case .accepted(let taken): state = taken == mode ? .accepted : .dimmed
-            case .refused: state = .refused
+            case .refused(let dropped, let reason):
+                state = dropped == mode ? .refused : .dimmed
+                box(mode).refusal = reason
             }
             box(mode).state = state
         }
@@ -428,6 +474,8 @@ final class MeetingFileDropAreaView: NSView {
     func reset() {
         motionGeneration += 1
         intakeInProgress = false
+        answering = false
+        counted = nil
         dropPoint = nil
         intakeLayer?.removeFromSuperlayer()
         intakeLayer = nil
@@ -437,9 +485,14 @@ final class MeetingFileDropAreaView: NSView {
         boxes.values.forEach { $0.resetMotion() }
     }
 
+    /// A drop was taken and is being checked: the area stays as it is until
+    /// `playAccepted` or a refusal.
+    func beginAnswer() { answering = true }
+
     /// The drop was taken: the file goes into the island, then the check
     /// mark lands in the box it was put in.
     func playAccepted(_ mode: MeetingFileImportMode) {
+        answering = false
         guard !reduceMotion(), let layer else {
             phase = .accepted(mode)
             return
@@ -533,6 +586,14 @@ final class MeetingFileDropAreaView: NSView {
         MeetingFileDropZone.audioFiles(on: sender.draggingPasteboard)
     }
 
+    private func audioCount(_ sender: any NSDraggingInfo) -> Int {
+        let sequence = sender.draggingSequenceNumber
+        if let counted, counted.sequence == sequence { return counted.count }
+        let count = audioFiles(sender).count
+        counted = (sequence, count)
+        return count
+    }
+
     private func mode(of sender: any NSDraggingInfo) -> MeetingFileImportMode {
         mode(at: convert(sender.draggingLocation, from: nil))
     }
@@ -545,7 +606,7 @@ final class MeetingFileDropAreaView: NSView {
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
         guard isEnabled() else { return [] }
-        let count = audioFiles(sender).count
+        let count = audioCount(sender)
         trace("drag entered the drop area (audio files: %{public}d)", count)
         guard count > 0 else { return [] }
         if !isSettled { phase = .targeted(mode(of: sender)) }
@@ -553,7 +614,7 @@ final class MeetingFileDropAreaView: NSView {
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
-        guard isEnabled(), !audioFiles(sender).isEmpty else { return [] }
+        guard isEnabled(), audioCount(sender) > 0 else { return [] }
         // The file moved to the other box.
         if !isSettled { phase = .targeted(mode(of: sender)) }
         return .copy
@@ -561,12 +622,12 @@ final class MeetingFileDropAreaView: NSView {
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         trace("drag left the drop area (%{public}d)", 0)
-        if case .targeted = phase { phase = .waiting }
+        if case .targeted = phase, !isSettled { phase = .waiting }
     }
 
     override func prepareForDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         guard isEnabled() else { return false }
-        let count = audioFiles(sender).count
+        let count = audioCount(sender)
         trace("drop offered (audio files: %{public}d)", count)
         return count > 0
     }
@@ -600,6 +661,10 @@ final class MeetingFileDropBoxView: NSView {
         }
     }
     var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// Why the file put in this box was not taken (drawn in `.refused`).
+    var refusal: MeetingAudioImportError = .notAudio {
+        didSet { if refusal != oldValue { needsDisplay = true } }
+    }
     /// The lift of the box under the file: this many points on each side,
     /// whatever the box's width (a percent lift of a wide box reached the
     /// other box).
@@ -629,7 +694,14 @@ final class MeetingFileDropBoxView: NSView {
     var detail: String {
         switch state {
         case .accepted: return "See Meeting Notes"
-        case .refused: return "Audio or video only"
+        case .refused:
+            switch refusal {
+            case .notAudio: return "Audio or video only"
+            case .unreadable: return "Can't read the file"
+            case .noAudio: return "File has no sound"
+            case .tooLong: return "File is too long"
+            case .unavailable: return "Meeting Notes is off"
+            }
         case .waiting, .targeted, .dimmed: return mode == .transcript ? "Transcript only" : "Transcript + notes"
         }
     }

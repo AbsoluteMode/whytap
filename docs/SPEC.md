@@ -762,6 +762,10 @@ shows the file's name until the notes give it a title. Audio (WAV, AIFF, CAF,
 M4A, MP3, FLAC) and video (MP4, MOV, M4V: what Zoom, Teams, Meet and screen
 recorders save) are accepted; from a video Whytap takes the sound itself, and
 only the sound is processed. For another kind of file no drop area appears.
+A file that cannot become a meeting is told so in the box ("Not added" and
+the reason) instead of "Added". A dropped file is saved for processing at
+once, so quitting Whytap or an update restart does not lose it: it becomes
+its meeting at the next launch.
 While the island's eye is closed (Hide Hover and Music) the feature is off:
 no drop area appears and nothing is taken. A
 file Whytap cannot decode, or a video without sound, shows "No audio" and

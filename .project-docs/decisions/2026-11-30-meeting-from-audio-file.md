@@ -253,6 +253,57 @@ even buttons but two boxes, transcribe and note".
   test keeps the lifted box with its ring inside the panel and clear of the
   other box.
 
+## After the council review of the 2.2.31 batch (2026-11-30)
+
+Three models reviewed the batch once; these findings were checked against
+the code and fixed.
+
+- **Dropped files could be lost.** The queue was in memory and a file was
+  decoded only when its turn at the provider came, so a quit, a crash or the
+  restart for an update lost files that had already shown "Added". Now every
+  file is staged as soon as it is dropped (`stageAudioFile`: decoded, its
+  manifest written) and only the provider step waits its turn
+  (`processStagedAudioFile`). A staged file is found by launch recovery like
+  a stopped recording, with its box (`transcriptOnly`) and its name. While
+  files are still being decoded (`AppState.meetingImportStaging`, seconds)
+  an automatic restart waits (`UpdateController.restartDeferralReason`).
+  Quit during that window is not blocked: a file whose decoding had not
+  finished is not imported and has to be dropped again; the user's file is
+  never touched.
+- **"Added" was said by the file's type alone.** The area now answers after
+  the files' headers were read (`audioFilesRefusal`: type, sound tracks,
+  length, whether Meeting Notes can take files): the drop is taken at once,
+  the check mark comes when at least one file can become a meeting, and
+  otherwise the box says "Not added" with the reason ("File has no sound",
+  "Can't read the file", "File is too long", "Meeting Notes is off"). A file
+  that passes can still fail while decoded; that reason comes in the island.
+- **Refusals are told apart** in the island too: "No audio" only for a file
+  without sound, "Can't read", "Too long", "Notes off".
+- **A result is not lost unseen.** Its five seconds start when the pill comes
+  on screen (`resultShown`), not when the work ends, so a result hidden
+  behind a recording or the agent waits.
+- The area is not shown when files cannot be taken at all
+  (`canImportAudioFiles`: the kill switch, the store, the staging folder).
+- A drag started while the area still shows its answer is watched; the
+  dragged files are counted once per drag, not on every move.
+- The notes prompt of a file says the recording was added from a file and
+  that the time of the conversation is unknown, instead of "Started at" with
+  the moment of the drop. Make notes on a transcript-only meeting still
+  passes the stored dates.
+
+Left as they are, with the reason:
+
+- The whole panel takes a drop (the island's strip above a box counts for
+  that box): intended, so a drop on the island itself works.
+- The Meeting Notes detector switch does not gate files: a dropped file is
+  an explicit request and needs no detector.
+- No cancel for an import: a recorded meeting's processing has none either;
+  the meeting can be deleted.
+- The island's expanded panels (level 1000) can cover the area (101) if one
+  is open while a file is dragged; not seen in the owner's checks.
+- A movie that references another local file is read through AVFoundation
+  like any file the user chose.
+
 ## Rejected
 
 - Uploading the original file to the provider: a second pipeline per provider.

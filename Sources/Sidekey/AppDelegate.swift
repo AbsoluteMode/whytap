@@ -1255,6 +1255,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.meetingFileImportController?.dismissResult()
                 if let id { LocalNotificationHub.shared.openMeeting?(id) }
             },
+            importedMeetingShown: { [weak self] in
+                self?.meetingFileImportController?.resultShown()
+            },
             retryDelivery: { [weak self] in
                 self?.retryPendingDelivery()
             },
@@ -4154,15 +4157,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // An audio file dropped on the island becomes a meeting.
         // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
         let fileImports = MeetingFileImportController(
-            importFile: { [weak coordinator] url, mode in
-                await coordinator?.importAudioFile(at: url, mode: mode) ?? .refused(.unavailable)
+            stageFile: { [weak coordinator] url, mode in
+                await coordinator?.stageAudioFile(at: url, mode: mode) ?? .failure(.unavailable)
             },
-            publish: { AppState.shared.meetingImportStatus = $0 }
+            processStaged: { [weak coordinator] id in
+                await coordinator?.processStagedAudioFile(id) ?? .refused(.unavailable)
+            },
+            publish: { AppState.shared.meetingImportStatus = $0 },
+            publishStaging: { AppState.shared.meetingImportStaging = $0 }
         )
         let dropZone = MeetingFileDropZone(
             islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
             // The island's eye: hidden hover and music also means no drop area.
-            isEnabled: { !DisplayPreferences.shared.hideIslandHoverWidgets },
+            isEnabled: { [weak coordinator] in
+                !DisplayPreferences.shared.hideIslandHoverWidgets && coordinator?.canImportAudioFiles == true
+            },
+            // Asked before the area says "Added": the first reason none of
+            // the files can be taken, or nil when at least one can.
+            refusal: { [weak coordinator] urls in
+                guard let coordinator else { return .unavailable }
+                return await coordinator.audioFilesRefusal(urls)
+            },
             onDrop: { [weak fileImports] in fileImports?.accept($0, mode: $1) ?? false }
         )
         dropZone.start()

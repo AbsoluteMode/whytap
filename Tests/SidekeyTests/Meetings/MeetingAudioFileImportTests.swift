@@ -471,13 +471,15 @@ final class MeetingAudioFileImportTests: XCTestCase {
         coordinator: MeetingsCoordinator, eyeClosed: @escaping () -> Bool = { false }
     ) -> (area: MeetingFileDropAreaView, controller: MeetingFileImportController, zone: MeetingFileDropZone) {
         let controller = MeetingFileImportController(
-            importFile: { await coordinator.importAudioFile(at: $0, mode: $1) },
+            stageFile: { await coordinator.stageAudioFile(at: $0, mode: $1) },
+            processStaged: { await coordinator.processStagedAudioFile($0) },
             publish: { [weak self] in self?.islandStatuses.append($0) }
         )
         let island = NSRect(x: 600, y: 900, width: 340, height: 32)
         let zone = MeetingFileDropZone(
             islandFrame: { island },
-            isEnabled: { !eyeClosed() },
+            isEnabled: { !eyeClosed() && coordinator.canImportAudioFiles },
+            refusal: { await coordinator.audioFilesRefusal($0) },
             onDrop: { controller.accept($0, mode: $1) }
         )
         let area = zone.areaView
@@ -507,6 +509,8 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(area.draggingUpdated(drag), .copy)
         XCTAssertTrue(area.prepareForDragOperation(drag))
         XCTAssertTrue(area.performDragOperation(drag))
+        XCTAssertTrue(area.isSettled, "the area stays while the file is looked at")
+        await path.zone.waitForAnswer()
         XCTAssertEqual(area.phase, .accepted(.notes), "the check mark answers the drop in its box")
         area.draggingEnded(drag)
         XCTAssertEqual(area.phase, .accepted(.notes), "the end of the drag does not take the answer away")
@@ -542,6 +546,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(area.draggingEntered(drag), .copy)
         XCTAssertEqual(area.phase, .targeted(.transcript))
         XCTAssertTrue(area.performDragOperation(drag))
+        await path.zone.waitForAnswer()
         XCTAssertEqual(area.phase, .accepted(.transcript))
         await path.controller.waitUntilIdle()
 
@@ -618,9 +623,115 @@ final class MeetingAudioFileImportTests: XCTestCase {
         eyeClosed = false
         XCTAssertEqual(area.draggingEntered(drag), .copy)
         XCTAssertTrue(area.performDragOperation(drag))
+        await path.zone.waitForAnswer()
         await path.controller.waitUntilIdle()
         let made = try await store.list()
         XCTAssertEqual(made.count, 1)
+    }
+
+    /// The council's finding: the area said "Added" by the file's type alone.
+    /// A video without sound, or a file macOS cannot open, is told so in the
+    /// area, in its own words; nothing is queued and the island stays empty.
+    func testAFileThatCannotBecomeAMeetingIsToldSoInTheAreaNotAdded() async throws {
+        let silent = root.appendingPathComponent("Screen recording.mov")
+        try await VideoFixture.write(to: silent, seconds: 1, audioTracks: 0)
+        let broken = root.appendingPathComponent("Call.mp4")
+        try Data(repeating: 7, count: 4096).write(to: broken)
+        let coordinator = makeCoordinator(processor: ImportSpyProcessor())
+        let path = makeDropPath(coordinator: coordinator)
+
+        for (file, reason) in [(silent, MeetingAudioImportError.noAudio), (broken, .unreadable)] {
+            path.area.reset()
+            let drag = FakeDrag(files: [file], at: NSPoint(x: 60, y: 40))
+            XCTAssertEqual(path.area.draggingEntered(drag), .copy, "by its type it looks like a recording")
+            XCTAssertTrue(path.area.performDragOperation(drag))
+            await path.zone.waitForAnswer()
+            XCTAssertEqual(path.area.phase, .refused(.transcript, reason))
+            XCTAssertEqual(path.area.box(.transcript).title, "Not added")
+        }
+        XCTAssertFalse(path.controller.isWorking)
+        XCTAssertTrue(islandStatuses.isEmpty)
+        let rows = try await store.list()
+        XCTAssertTrue(rows.isEmpty)
+        let left = try FileManager.default.contentsOfDirectory(atPath: stagingRoot.path)
+        XCTAssertTrue(left.isEmpty, "nothing was staged")
+    }
+
+    /// One good file among bad ones: the drop is taken, the bad file's reason
+    /// comes in the island afterwards.
+    func testADropWithOneGoodFileIsTaken() async throws {
+        let good = root.appendingPathComponent("Call.wav")
+        try AudioFixture.write(to: good, seconds: 1, sampleRate: 16_000, channels: 1)
+        let silent = root.appendingPathComponent("Screen.mov")
+        try await VideoFixture.write(to: silent, seconds: 1, audioTracks: 0)
+        let coordinator = makeCoordinator(processor: ImportSpyProcessor())
+        let path = makeDropPath(coordinator: coordinator)
+        let drag = FakeDrag(files: [silent, good], at: NSPoint(x: path.area.bounds.maxX - 60, y: 40))
+
+        XCTAssertTrue(path.area.performDragOperation(drag))
+        await path.zone.waitForAnswer()
+        XCTAssertEqual(path.area.phase, .accepted(.notes))
+        await path.controller.waitUntilIdle()
+
+        XCTAssertEqual(islandStatuses.compactMap { $0 }.last, .refused(.noAudio))
+        let rows = try await store.list()
+        XCTAssertEqual(rows.count, 1)
+    }
+
+    /// Quit (or a restart for an update) right after "Added", before the
+    /// file's turn at the provider: the staged file is found at the next
+    /// launch and becomes the meeting it was asked to be.
+    func testAStagedFileSurvivesAQuitAndBecomesItsMeetingAtTheNextLaunch() async throws {
+        let file = root.appendingPathComponent("Quarterly review.wav")
+        try AudioFixture.write(to: file, seconds: 2, sampleRate: 16_000, channels: 1)
+        let before = makeCoordinator(processor: ImportSpyProcessor())
+        guard case .success(let recordingId) = await before.stageAudioFile(at: file, mode: .transcript) else {
+            return XCTFail("the file should be staged")
+        }
+        let none = try await store.list()
+        XCTAssertTrue(none.isEmpty, "nothing has reached the provider yet")
+
+        // The next launch: a new coordinator over the same staging folder.
+        let spy = ImportSpyProcessor()
+        let after = makeCoordinator(processor: spy)
+        await after.recoverFinalizeManifestsOnLaunch()
+        await waitFor { !spy.calls.isEmpty }
+
+        XCTAssertEqual(spy.calls.first?.event.meetingId, recordingId)
+        XCTAssertEqual(spy.calls.first?.event.transcriptOnly, true, "the box it was put in is remembered")
+        XCTAssertEqual(spy.calls.first?.event.sourceTitle, "Quarterly review")
+    }
+
+    /// The meeting is dated by the drop, but the notes model is not told that
+    /// the conversation happened then.
+    func testTheNotesPromptDoesNotPresentTheDropAsTheTimeOfTheConversation() async throws {
+        let file = root.appendingPathComponent("Old call.wav")
+        try AudioFixture.write(to: file, seconds: 2, sampleRate: 16_000, channels: 1)
+        let transcriber = UploadCheckingTranscriber(segments: [
+            TranscriptSegment(speaker: "Speaker 1", start: 0, end: 2, text: "Hello."),
+        ])
+        let llm = NoteLLMClient(note: "<!-- protocol:v1 -->\n# Old call\n\nHello.\n\n## Tasks\n- None")
+        let coordinator = makeCoordinator(processor: makeRealProcessor(transcriber: transcriber, llm: llm))
+
+        _ = await coordinator.importAudioFile(at: file)
+
+        let prompt = try XCTUnwrap(llm.prompts.first)
+        XCTAssertTrue(prompt.contains("added from a file"))
+        XCTAssertFalse(prompt.contains("Started at:"))
+        XCTAssertFalse(prompt.contains("Ended at:"))
+    }
+
+    /// The dragged files are counted once per drag, not on every move.
+    func testTheDraggedFilesAreReadOncePerDrag() throws {
+        let file = root.appendingPathComponent("Call.wav")
+        try AudioFixture.write(to: file, seconds: 1, sampleRate: 16_000, channels: 1)
+        let area = MeetingFileDropAreaView(onDrop: { _, _ in true }, onEnd: {})
+        let drag = FakeDrag(files: [file])
+
+        XCTAssertEqual(area.draggingEntered(drag), .copy)
+        for _ in 0..<20 { XCTAssertEqual(area.draggingUpdated(drag), .copy) }
+
+        XCTAssertEqual(drag.pasteboardReads, 1)
     }
 
     /// A drag that carries no recording gets no drop offer, and nothing is made.
@@ -884,25 +995,33 @@ private final class NoteLLMClient: OpenRouterLLMClienting, @unchecked Sendable {
 /// A drag as AppKit hands it to a destination: only the pasteboard and the
 /// pointer matter here.
 final class FakeDrag: NSObject, NSDraggingInfo {
-    let draggingPasteboard: NSPasteboard
 
     let draggingLocation: NSPoint
+    private let pasteboard: NSPasteboard
+    private(set) var pasteboardReads = 0
+    private static var nextSequence = 100
+    let draggingSequenceNumber: Int
+    var draggingPasteboard: NSPasteboard {
+        pasteboardReads += 1
+        return pasteboard
+    }
 
     init(files: [URL], at location: NSPoint = NSPoint(x: 150, y: 40)) {
         draggingLocation = location
-        draggingPasteboard = NSPasteboard(name: NSPasteboard.Name("whytap-test-drag-\(UUID().uuidString)"))
-        draggingPasteboard.clearContents()
-        draggingPasteboard.writeObjects(files.map { $0 as NSURL })
+        Self.nextSequence += 1
+        draggingSequenceNumber = Self.nextSequence
+        pasteboard = NSPasteboard(name: NSPasteboard.Name("whytap-test-drag-\(UUID().uuidString)"))
+        pasteboard.clearContents()
+        pasteboard.writeObjects(files.map { $0 as NSURL })
     }
 
-    deinit { draggingPasteboard.releaseGlobally() }
+    deinit { pasteboard.releaseGlobally() }
 
     var draggingDestinationWindow: NSWindow? { nil }
     var draggingSourceOperationMask: NSDragOperation { .copy }
     var draggedImageLocation: NSPoint { .zero }
     var draggedImage: NSImage? { nil }
     var draggingSource: Any? { nil }
-    var draggingSequenceNumber: Int { 1 }
     func slideDraggedImage(to screenPoint: NSPoint) {}
     var draggingFormation: NSDraggingFormation = .default
     var animatesToDestination = false

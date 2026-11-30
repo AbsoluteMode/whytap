@@ -940,8 +940,13 @@ Meeting Notes:
   session), then reads the dragged file URLs once to tell a recording
   from anything else; nothing shows for other drags. IslandPanel's own
   mouse routing is untouched and the panel can never take
-  a click. MeetingFileImportController queues the dropped audio files one at
-  a time and publishes AppState.meetingImportStatus for the right-band slot
+  a click. The area says "Added" only after the files' headers were
+  read (MeetingsCoordinator.audioFilesRefusal); otherwise the box says
+  "Not added" and why. MeetingFileImportController stages every dropped
+  file at once (stageAudioFile: decoded, manifest written, so a quit or a
+  restart leaves it to launch recovery; AppState.meetingImportStaging
+  defers an automatic restart meanwhile), sends them to the provider one at
+  a time (processStagedAudioFile) and publishes AppState.meetingImportStatus for the right-band slot
   IslandMeetingImportPill: nothing while a file is in work (the owner
   found a spinner there distracting), then a check mark and Ready, or
   Failed / No audio, for 5 s; a click on a result opens that meeting. The

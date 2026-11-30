@@ -168,24 +168,23 @@ final class SettingsSyncService: ObservableObject {
     /// interruption, when its plan was still readable: it is kept. Without a
     /// ledger there is no agreement to protect. A marker that cannot be
     /// written stops the restore before it applies, so it can be retried.
-    nonisolated static func restoreWillStart(sections: [ArtifactBackupSection],
+    nonisolated static func restoreWillStart(rejoining items: Set<String>,
                                              ledgerURL: URL = Dependencies.productionLedgerURL) throws {
-        let prefixes = rejoinPrefixes(sections)
         let marker = restoreMarker(ledgerURL)
-        guard !prefixes.isEmpty, !FileManager.default.fileExists(atPath: marker.path),
+        guard !items.isEmpty, !FileManager.default.fileExists(atPath: marker.path),
               FileManager.default.fileExists(atPath: ledgerURL.path) else { return }
-        try JSONEncoder.settingsSync.encode(prefixes).write(to: marker, options: [.atomic])
+        try JSONEncoder.settingsSync.encode(items.sorted()).write(to: marker, options: [.atomic])
     }
 
     nonisolated static func restoreFinished(applied: Bool, ledgerURL: URL = Dependencies.productionLedgerURL) {
         let marker = restoreMarker(ledgerURL)
         guard FileManager.default.fileExists(atPath: marker.path) else { return }
         if applied {
-            let prefixes = (try? Data(contentsOf: marker)).flatMap { try? JSONDecoder.settingsSync.decode([String].self, from: $0) }
+            let items = (try? Data(contentsOf: marker)).flatMap { try? JSONDecoder.settingsSync.decode([String].self, from: $0) }
                 ?? ["pref:", "key:"]
             if let data = try? Data(contentsOf: ledgerURL),
                var ledger = try? JSONDecoder.settingsSync.decode(SettingsSyncLedger.self, from: data) {
-                ledger.rejoin = Array(Set(ledger.rejoin ?? []).union(prefixes)).sorted()
+                ledger.rejoin = Array(Set(ledger.rejoin ?? []).union(items)).sorted()
                 if let updated = try? JSONEncoder.settingsSync.encode(ledger) {
                     guard (try? updated.write(to: ledgerURL, options: [.atomic])) != nil else {
                         forgetAgreement(ledgerURL: ledgerURL) // cannot mark: joining whole is the safe side
@@ -200,10 +199,6 @@ final class SettingsSyncService: ObservableObject {
 
     nonisolated static func resolveInterruptedRestore(ledgerURL: URL = Dependencies.productionLedgerURL) {
         restoreFinished(applied: true, ledgerURL: ledgerURL)
-    }
-
-    nonisolated static func rejoinPrefixes(_ sections: [ArtifactBackupSection]) -> [String] {
-        (sections.contains(.settings) ? ["pref:"] : []) + (sections.contains(.credentials) ? ["key:"] : [])
     }
 
     nonisolated private static func restoreMarker(_ ledgerURL: URL) -> URL {

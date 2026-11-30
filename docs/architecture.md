@@ -2765,16 +2765,19 @@ allowlist minus per-Mac ones (island display, calendar accounts and their
 rotating tokens, the routing repair copy) plus the backup's provider key
 accounts minus calendar.*. Each item merges alone: the later change wins, ties
 go to the greater device ID, a removal is recorded so a deleted key is deleted
-everywhere. The routing document is one item. A Mac that turns sync on, or
-restores a backup, joins: shared values replace its own, its extra items
+everywhere. The routing document is one item. A Mac that turns sync on
+joins: shared values replace its own, its extra items
 upload; the previous values stay in local settings history. A Mac has joined
 once it takes an existing shared document (the first Mac, once its upload
 succeeds); values it had before are stamped at the epoch and never replace a
 shared entry. A local ledger (Application Support/<bundle id>/
 settings-sync/ledger.json, hashes only, never backed up) records what this Mac
-agreed; turning sync off deletes it. An applied restore (marked before it
-starts; a rollback changes nothing) makes only the sections it replaced,
-settings or keys, join again; other items keep their agreement. While a round runs it alone writes the ledger; edits seen meanwhile
+agreed; turning sync off deletes it. Before a restore starts writing, it
+marks the individual preferences and provider keys it will write or reset.
+Those items join again after a successful restore. Other items keep their
+agreement and unsynced edits, including preferences an older archive could
+not contain. A rollback leaves the agreement intact. While a round runs
+it alone writes the ledger; edits seen meanwhile
 keep their time in memory for the next round. A round stamps
 local edits in the ledger before any request, reads local values again after
 the read, saves the agreement before applying (a refused Keychain write keeps

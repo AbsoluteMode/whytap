@@ -118,6 +118,40 @@ An attachment lives only for that question: closing the Agent's field without
 asking, starting a Drop, closing the task or two minutes passing removes it. The text goes to your harness's model provider like the rest of
 the request.
 
+### Checking your services
+
+Settings → Features → To-do → **Connectors** lets To-do look into your services
+by itself. It is off until you switch on **Check my services**. The list shows
+the integrations your Claude Code already has (the same ones as Features →
+Agent → Integrations); you switch on the ones To-do should read and may write a
+rule for each in plain words, for example "mail that asks me to answer or
+decide; skip receipts". A service added to Claude Code later is not read until
+you switch it on here.
+
+Under **Checking** you choose how often it runs (5, 15, 30 or 60 minutes) and
+the Claude Code model, separately from the Agent's model. One check is one
+Claude Code request for all the chosen services. It reads only what arrived
+since the last check that worked (the first one, the last 24 hours; never more
+than 72 hours back), adds a task with the service's mark, sender, link and gist,
+and adds a history line to a task that already exists instead of making a
+second one. **Check now** runs it at once; the line beside it says when the last
+check ran and what it did.
+
+A check can only read. It may call the tools a service marks as read-only and
+To-do's own four tools; sending, answering, changing, deleting, files, shell
+commands and the web are refused by Claude Code itself, and it never closes a
+task. A service with no read-only tools, one that needs sign-in or one that
+does not connect cannot be switched on (they sit behind "can’t be checked").
+Nothing runs while the screen is locked, a meeting is being recorded, the
+Agent or a dictation is busy or the Mac is in Low Power Mode; the check waits
+for the next minute. The text a check reads goes to Claude Code, on your own
+plan, and nowhere else. The check runs on Claude Code only: Codex cannot be
+limited to a service's read-only tools.
+
+**Add your own** copies a prompt for your coding agent. It either connects one
+more service to Claude Code, so it appears in the list, or writes a script that
+adds tasks on its own schedule with `whytap todo add --json` and needs no model.
+
 MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list` / `whytap_todo_log`
 from `whytap mcp` (see `docs/customization/app-control.md`), so an agent can
 split a meeting note into tasks on any Mac with Whytap installed. Meeting notes

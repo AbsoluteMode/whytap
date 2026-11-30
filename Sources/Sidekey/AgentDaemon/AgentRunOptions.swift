@@ -73,6 +73,11 @@ struct AgentRunOptions: Equatable {
     var whytapMCPCommand: [String]?
     /// MCP servers of the harness the user switched off for the Agent.
     var disabledIntegrations: [String] = []
+    /// Set for an unattended run (To-do's check): the turn may call exactly
+    /// these tools and nothing else, whatever `allowActions` says. Claude Code
+    /// only; a harness that cannot enforce it must not be given such a run.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    var onlyTools: [String]?
     var openCodeModelSpec: OpenCodeModelSpec?
     var openCodeProvider: OpenCodeModelProvider
     /// `<helper> case mcp` when the built-in agent is registered in Case.

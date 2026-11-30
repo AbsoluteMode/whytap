@@ -2156,6 +2156,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
         TodoAgentContext.shared.openComposer = { [weak agentController] in agentController?.openTextComposer() ?? false }
         TodoAgentContext.shared.observe(appState: .shared, store: .shared)
+        // To-do's check of the user's services: off until switched on in
+        // Settings → Features → To-do.
+        // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+        TodoCheckRunner.shared.busy = { TodoCheckRunner.liveBusy(appState: .shared) }
+        TodoCheckRunner.shared.start()
         // GoogleSearchController shares the same streaming session factory as
         // the agent. Retained on the delegate so it lives as long as
         // `agentController`.

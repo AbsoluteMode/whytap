@@ -35,6 +35,11 @@ struct HarnessIntegration: Equatable, Identifiable, Sendable {
     /// Whether Whytap can keep it away from one turn. False for a Codex
     /// plugin's server: overriding it breaks Codex's configuration.
     var canSwitchOff = true
+    /// Full names of the server's tools that the server itself marks as
+    /// read-only (Claude Code reports each tool's annotations). To-do's
+    /// unattended check may use these and nothing else of the server.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    var readOnlyTools: [String] = []
 
     var id: String { name }
 
@@ -171,7 +176,25 @@ struct ClaudeIntegrationsReader: Sendable {
             case "disabled": state = .offInHarness
             default: state = .starting
             }
-            return HarnessIntegration(name: name, state: state, origin: origin(name: name, scope: entry["scope"] as? String))
+            var integration = HarnessIntegration(name: name, state: state,
+                                                 origin: origin(name: name, scope: entry["scope"] as? String))
+            if case .connected = state { integration.readOnlyTools = readOnlyTools(of: name, entry["tools"]) }
+            return integration
+        }
+    }
+
+    /// The tools a server marks `readOnly`, as Claude Code names them
+    /// (`mcp__<server>__<tool>`). A tool with any other mark, with no mark or
+    /// with a name that could not sit in a comma-separated flag is left out.
+    static func readOnlyTools(of server: String, _ tools: Any?) -> [String] {
+        let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-")
+        let prefix = HarnessIntegration.claudeToolPrefix(server)
+        return ((tools as? [[String: Any]]) ?? []).prefix(500).compactMap { tool -> String? in
+            guard let name = tool["name"] as? String, !name.isEmpty, name.count <= 120,
+                  name.unicodeScalars.allSatisfy(allowed.contains),
+                  let marks = tool["annotations"] as? [String: Any],
+                  marks["readOnly"] as? Bool == true, marks["destructive"] as? Bool != true else { return nil }
+            return "\(prefix)__\(name)"
         }
     }
 

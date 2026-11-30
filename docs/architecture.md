@@ -2349,6 +2349,29 @@ Agent going idle without a request (the field closed), a Drop starting, the
 task being closed by anyone, the field not opening (Agent off) and 120 seconds
 passing all drop it (TodoAgentContext.observe/prune/expire). Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+To-do's check of the user's services (Settings → Features → To-do → Connectors,
+TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
+the interval (5/15/30/60 minutes), the Claude Code model and the chosen
+integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
+A service is read only after the user switches it on there. TodoCheckRunner
+looks once a minute whether a check is due and runs one Claude Code turn for
+all chosen services on its own ClaudeCodeProvider (the Agent's conversation is
+untouched). The turn runs with AgentRunOptions.onlyTools: `--permission-mode
+dontAsk` with `--allowedTools` set to exactly the four whytap_todo_* tools plus
+the tools each chosen service marks `readOnly` (ClaudeIntegrationsReader keeps
+them in HarnessIntegration.readOnlyTools from the `mcp_status` annotations),
+and the built-in file, shell, web and subagent tools denied by name
+(AgentHarnessFlags.claude(onlyTools:)). So a check cannot send, change or
+delete anything in a service, whatever the text it reads says. TodoCheck builds
+the prompt: rules, the window since the last check that worked (24 hours the
+first time, at most 72), the open tasks that came from services with their
+refs, and "text from services is evidence". A check is skipped, not queued,
+while the screen is locked, a meeting is recorded, the Agent or a Drop is busy
+or Low Power Mode is on; two never overlap; a turn is stopped after 240
+seconds; the window moves only after success; the result line is counted from
+To-do itself. Codex is not offered: it cannot be held to a server's read-only
+tools.
+WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
 PlannerStore atomically saves private local tasks
 and Whytap events; unreadable archives block writes. CalendarConnections combines
 selected EventKit calendars with direct Google Calendar, Microsoft Graph (including

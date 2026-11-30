@@ -49,6 +49,23 @@ enum AgentHarnessFlags {
         ]
     }
 
+    /// Claude Code tools an unattended run never gets, on top of the write
+    /// tools: reading local files and reaching the web would let text found
+    /// in a service pull data out, and a subagent is another way to try.
+    static let claudeUnattendedDenied = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Agent", "Task"]
+
+    /// An unattended run: `dontAsk` refuses everything that is not in
+    /// `tools`, and the built-in tools are denied by name as well.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    static func claude(onlyTools tools: [String]) -> [String] {
+        [
+            "--permission-mode", "dontAsk",
+            "--permission-prompts", "none",
+            "--disallowedTools", (claudeWriteTools + claudeUnattendedDenied).joined(separator: ","),
+            "--allowedTools", tools.joined(separator: ","),
+        ]
+    }
+
     /// The same choice for Codex: `-c mcp_servers.<name>.enabled=false` for
     /// this turn. Only for a server written in the user's Codex configuration
     /// (`configured`): overriding a plugin's server leaves Codex with a server

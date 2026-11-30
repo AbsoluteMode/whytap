@@ -916,6 +916,69 @@ Meeting Notes:
   while Cancel applies the deferred refresh. Speaker labels stay scoped to each
   part. Manual Stop is final; timeout/Skip never resume recording. WHY:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
+  A meeting from an audio file: dragging an audio file from Finder onto the
+  island makes a meeting of it. MeetingFileDropZone shows a drop area under
+  the island as soon as an audio or video file starts being dragged
+  anywhere, with two boxes (MeetingFileImportMode): Transcribe on the left
+  (transcript only: FinalizedEvent.transcriptOnly, also kept in the staged
+  manifest, makes MeetingBYOKProcessor skip the Meeting notes route and
+  store the transcript-only meeting under the file's name; Make notes works
+  on it as on any transcript-only meeting) and Note on the right
+  (transcript and notes). The box under the file lifts and a ring breathes
+  out of it, so "you can let go now" reads apart from the area merely being
+  shown. A drop is answered: a file chip travels from the pointer up into
+  the island, a check mark ("Added") shows in that box for 1.3 s, and the
+  area is drawn up into the island (with Reduce Motion: the check mark and a fade, nothing
+  travels). The area is a separate panel at the pop-up-menu level, below the
+  level macOS drags at (a window above that level is never offered a drag,
+  so a drop on it is lost) and below the island, on screen only during
+  such a drag, and never while the island's eye is closed
+  (DisplayPreferences.hideIslandHoverWidgets: no area, no drop taken); it also covers the compact island, so a drop on the island
+  itself is taken for the box below that half. A drag is noticed from a global mouse-down: while the
+  button stays down a 0.08 s timer watches the drag pasteboard's change
+  count (mouse-dragged events are not relied on during another app's drag
+  session), then reads the dragged file URLs once to tell a recording
+  from anything else; nothing shows for other drags. IslandPanel's own
+  mouse routing is untouched and the panel can never take
+  a click. The area says "Added" only after the files' headers were
+  read (MeetingsCoordinator.audioFilesRefusal); otherwise the box says
+  "Not added" and why. MeetingFileImportController stages every dropped
+  file at once (stageAudioFile: decoded, manifest written, so a quit or a
+  restart leaves it to launch recovery; AppState.meetingImportStaging
+  defers an automatic restart meanwhile), sends them to the provider one at
+  a time (processStagedAudioFile) and publishes AppState.meetingImportStatus for the right-band slot
+  IslandMeetingImportPill: nothing while a file is in work (the owner
+  found a spinner there distracting), then a check mark and Ready, or
+  Failed / No audio, for 5 s; a click on a result opens that meeting. The
+  slot yields to the agent flow, the Take notes countdown and a recording,
+  and is an idle blocker (B15). MeetingsCoordinator.importAudioFile lets
+  MeetingAudioFileImporter decode the file on this Mac (AVAssetReader) into
+  the recorder's own format, 16 kHz mono PCM16 chunk-NNN.wav files of 30 s
+  in meetings-staging/<new id>/, and then enqueues it exactly like a
+  recording the user stopped (enqueueFinalizedRecording): manifest, the
+  Meetings provider, kept transcript, Meeting notes model, events, the
+  ready notification, launch recovery and 24 h retention all apply
+  unchanged. Files whose type conforms to public.audio or public.movie
+  are taken: audio (WAV, AIFF, CAF, M4A/AAC, MP3, FLAC) and video (MP4,
+  MOV, M4V, what Zoom, Teams, Meet and screen recorders save), as far as
+  AVFoundation reads them. Of a video only the sound tracks are read (all of
+  them, mixed); its picture is never decoded, copied or sent. A document or
+  a folder is refused, and so are a file that does not decode (damaged, or
+  a container or codec AVFoundation does not read, such as WebM or MKV), a
+  video without sound, an empty file and one longer than one upload can
+  carry (about 37 hours);
+  nothing is staged or sent for a refused file. The meeting is dated by the
+  moment of the drop, not by the file, so it is on top of the list (the
+  list sorts and groups by that date); the
+  file's name labels its row while it is in work or failed
+  (FinalizedEvent.sourceTitle, also in the manifest), and the notes title it
+  like any meeting. Speakers come from the provider as for a recording
+  (which is one mixed mono channel too). It works during a recording and
+  with the detector switched off; the MeetingsConfig kill switch refuses it.
+  Without a Meetings route the meeting is listed as failed with
+  processorNotConfiguredMessage and retried from the staged copy, like a
+  recording. The file itself is only read. WHY:
+  .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
   A BYOK key read that fails with errSecInDarkWake (no Keychain prompt
   possible: dark wake or the lid closing) defers the meeting instead of
   failing it: no failure event, the earlier failure reason is restored and

@@ -998,6 +998,7 @@ struct IslandView: View {
                         ? appState.meetingSuggestionDeadline
                         : nil,
                     meetingRecording: meetingRecordingSnapshot,
+                    meetingImport: appState.meetingImportStatus,
                     updateAvailable: appState.updateAvailable,
                     updateHitBridge: hoverHitBridge,
                     justUpdatedVersion: appState.justUpdatedVersion,
@@ -1884,6 +1885,20 @@ enum IslandRightBandPriority {
         meetingRecordingNonNil && !agentFlowActive
     }
 
+    /// `true` iff a dropped file's slot should render: its result. The agent flow and the live meeting layers
+    /// (the "Take notes" countdown, a recording) preempt it; the work goes on.
+    static func showsMeetingImport(
+        meetingImportNonNil: Bool,
+        showsMeetingCountdown: Bool,
+        showsMeetingRecording: Bool,
+        agentFlowActive: Bool = false
+    ) -> Bool {
+        meetingImportNonNil
+            && !agentFlowActive
+            && !showsMeetingCountdown
+            && !showsMeetingRecording
+    }
+
     /// `true` iff the update pill itself should render. The agent flow
     /// (PA) and P0 meeting layers preempt the pill (`updateAvailable`
     /// value stays set on `AppState` but the pill is hidden); the pill
@@ -1991,6 +2006,7 @@ private struct IslandWrapRow: View {
     let showsTriggerOrbs: Bool
     let meetingSuggestionDeadline: Date?
     let meetingRecording: IslandMeetingRecordingSnapshot?
+    let meetingImport: MeetingImportIslandStatus?
     let updateAvailable: PendingUpdate?
     let updateHitBridge: IslandHoverHitBridge
     /// Display version of an update that just applied on the previous launch
@@ -2032,6 +2048,21 @@ private struct IslandWrapRow: View {
         )
     }
 
+    /// A dropped audio file's hint, work or result. It yields to the agent flow
+    /// and the live meeting layers; the slots below yield to it as they do to
+    /// a recording.
+    private var showsMeetingImport: Bool {
+        IslandRightBandPriority.showsMeetingImport(
+            meetingImportNonNil: meetingImport != nil,
+            showsMeetingCountdown: showsMeetingCountdown,
+            showsMeetingRecording: showsMeetingRecording,
+            agentFlowActive: agentFlowActive
+        )
+    }
+
+    /// What the lower slots treat as "a meeting owns the band".
+    private var meetingOwnsBand: Bool { showsMeetingRecording || showsMeetingImport }
+
     /// Update pill visibility — the agent flow and P0 meeting layers
     /// preempt P1 update, per `IslandRightBandPriority`. The
     /// `AppState.updateAvailable` value stays set; the pill simply hides
@@ -2040,7 +2071,7 @@ private struct IslandWrapRow: View {
         IslandRightBandPriority.showsUpdateAvailable(
             updateAvailableNonNil: updateAvailable != nil,
             showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingRecording: meetingOwnsBand,
             agentFlowActive: agentFlowActive
         )
     }
@@ -2054,7 +2085,7 @@ private struct IslandWrapRow: View {
         IslandRightBandPriority.showsUpdateAvailable(
             updateAvailableNonNil: justUpdatedVersion != nil,
             showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingRecording: meetingOwnsBand,
             agentFlowActive: agentFlowActive
         )
     }
@@ -2070,7 +2101,7 @@ private struct IslandWrapRow: View {
         IslandRightBandPriority.showsDropModeStatus(
             dropModeStatusNonNil: dropModeStatus != nil || layoutSwitchStatus != nil,
             showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingRecording: meetingOwnsBand,
             showsUpdateAvailable: updateSlotOccupied,
             agentFlowActive: agentFlowActive
         )
@@ -2083,7 +2114,7 @@ private struct IslandWrapRow: View {
         IslandRightBandPriority.showsMusic(
             musicActive: nowPlaying != nil,
             showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingRecording: meetingOwnsBand,
             showsUpdateAvailable: updateSlotOccupied,
             showsDropModeStatus: showsDropModeStatus,
             agentFlowActive: agentFlowActive
@@ -2093,7 +2124,7 @@ private struct IslandWrapRow: View {
     private var hasPriorityRightState: Bool {
         IslandRightBandPriority.hasPriorityRightState(
             showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingRecording: meetingOwnsBand,
             showsUpdateAvailable: updateSlotOccupied,
             showsDropModeStatus: showsDropModeStatus,
             agentFlowActive: agentFlowActive,
@@ -2202,6 +2233,16 @@ private struct IslandWrapRow: View {
                     .contentShape(Capsule())
                 }
 
+                if showsMeetingImport, let meetingImport {
+                    IslandMeetingImportPill(
+                        status: meetingImport,
+                        onOpen: actions.openImportedMeeting
+                    )
+                    .onAppear { actions.importedMeetingShown() }
+                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .contentShape(Capsule())
+                }
+
                 if showsUpdateAvailable, let updateAvailable {
                     IslandUpdateAvailablePill(
                         displayVersion: updateAvailable.displayVersion,
@@ -2259,6 +2300,7 @@ private struct IslandCompactRow: View {
     let showsTriggerOrbs: Bool
     let meetingSuggestionDeadline: Date?
     let meetingRecording: IslandMeetingRecordingSnapshot?
+    let meetingImport: MeetingImportIslandStatus?
     let updateAvailable: PendingUpdate?
     let updateHitBridge: IslandHoverHitBridge
     let justUpdatedVersion: String?
@@ -2282,6 +2324,7 @@ private struct IslandCompactRow: View {
             showsTriggerOrbs: showsTriggerOrbs,
             meetingSuggestionDeadline: meetingSuggestionDeadline,
             meetingRecording: meetingRecording,
+            meetingImport: meetingImport,
             updateAvailable: updateAvailable,
             updateHitBridge: updateHitBridge,
             justUpdatedVersion: justUpdatedVersion,

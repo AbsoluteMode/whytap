@@ -186,6 +186,9 @@ final class MeetingsCoordinator {
 
     private var processingTasks: [UUID: Task<Void, Never>] = [:]
     private var processingTails: [UUID: UUID] = [:]
+    /// Audio files being decoded into a staging directory that has no manifest
+    /// yet; the retention sweep must leave those directories alone.
+    private var importingRecordingIds: Set<UUID> = []
     /// Meetings whose notes are being written again from a kept transcript.
     private var notesRetries: Set<UUID> = []
 
@@ -1211,7 +1214,8 @@ final class MeetingsCoordinator {
                 startedAt: startedAt,
                 endedAt: endedAt,
                 durationSeconds: Self.roundedDurationSeconds(event.totalDurationSeconds),
-                status: .transcribing
+                status: .transcribing,
+                title: event.sourceTitle
             )
             try? await meetingsStore.upsertProgress(meta: meta, status: .transcribing)
             refreshOpenWindowIfNeeded()
@@ -1321,6 +1325,8 @@ final class MeetingsCoordinator {
         )
         manifest.reconnectMarkers = reconnectMarkers
         manifest.continuation = continuation
+        manifest.sourceTitle = event.sourceTitle
+        manifest.transcriptOnly = event.transcriptOnly ? true : nil
         do {
             try manifestStore.write(manifest, to: recorderDir)
         } catch {
@@ -1330,6 +1336,159 @@ final class MeetingsCoordinator {
                 event.meetingId.uuidString, String(describing: error)
             )
         }
+    }
+
+    // MARK: - A meeting from an audio file
+
+    /// What became of an audio file handed to `importAudioFile`.
+    enum AudioImportOutcome: Equatable, Sendable {
+        /// The meeting is stored (notes, transcript only, or "No speech detected").
+        case ready(UUID)
+        /// The meeting is listed as failed with its reason; its staged audio
+        /// is retried like a failed recording's.
+        case failed(UUID)
+        /// Nothing was made from the file.
+        case refused(MeetingAudioImportError)
+    }
+
+    /// Makes a meeting from an audio file. The file is decoded into a staging
+    /// directory in the recorder's format and then goes the way of a recording
+    /// the user stopped: manifest, the Meetings provider, kept transcript,
+    /// notes, events, retries. Returns when that run is over. The file itself
+    /// is only read. Works during a recording (no microphone is involved) and
+    /// with the detector switched off: dropping a file is the user's request.
+    // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+    func importAudioFile(
+        at url: URL,
+        mode: MeetingFileImportMode = .notes,
+        convert: @escaping @Sendable (URL, URL) async throws -> MeetingAudioFileImporter.Converted = {
+            try await MeetingAudioFileImporter().convert($0, into: $1)
+        }
+    ) async -> AudioImportOutcome {
+        switch await stageAudioFile(at: url, mode: mode, convert: convert) {
+        case .success(let recordingId): return await processStagedAudioFile(recordingId)
+        case .failure(let reason): return .refused(reason)
+        }
+    }
+
+    /// A file that is decoded and has its manifest on disk, waiting for its
+    /// turn at the provider.
+    private struct StagedAudioFile {
+        let event: MeetingRecorder.FinalizedEvent
+        let startedAt: Date
+        let endedAt: Date
+        let language: String?
+    }
+    private var stagedAudioFiles: [UUID: StagedAudioFile] = [:]
+
+    /// Whether a dropped file can be taken at all (the kill switch, the store,
+    /// the staging folder). The drop area is not shown otherwise.
+    var canImportAudioFiles: Bool {
+        config.isEnabled && meetingsStore != nil && recorderStagingRoot != nil
+    }
+
+    /// Why this file will not become a meeting, found without decoding it
+    /// (its type, its tracks, its length), or `nil`. The drop area asks
+    /// before it says "Added".
+    func audioFileRefusal(at url: URL) async -> MeetingAudioImportError? {
+        guard MeetingAudioFileImporter.isRecordingFile(url) else { return .notAudio }
+        guard canImportAudioFiles else { return .unavailable }
+        return await MeetingAudioFileImporter.refusal(for: url)
+    }
+
+    /// For a whole drop: `nil` when at least one file can be taken, else the
+    /// first file's reason.
+    func audioFilesRefusal(_ urls: [URL]) async -> MeetingAudioImportError? {
+        var first: MeetingAudioImportError?
+        for url in urls {
+            guard let reason = await audioFileRefusal(at: url) else { return nil }
+            first = first ?? reason
+        }
+        return first ?? .notAudio
+    }
+
+    /// First half of an import: decodes the file into the staging folder and
+    /// writes the recording's manifest. From here the file is as safe as a
+    /// stopped recording: quitting, a crash or a restart for an update leave
+    /// it to launch recovery. Files are staged as soon as they are dropped,
+    /// before the ones ahead of them finish at the provider, so a queue is
+    /// never only in memory for longer than its decoding takes.
+    // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+    func stageAudioFile(
+        at url: URL,
+        mode: MeetingFileImportMode = .notes,
+        convert: @escaping @Sendable (URL, URL) async throws -> MeetingAudioFileImporter.Converted = {
+            try await MeetingAudioFileImporter().convert($0, into: $1)
+        }
+    ) async -> Result<UUID, MeetingAudioImportError> {
+        guard MeetingAudioFileImporter.isRecordingFile(url) else { return .failure(.notAudio) }
+        guard canImportAudioFiles, let stagingRoot = recorderStagingRoot else {
+            return .failure(.unavailable)
+        }
+        let droppedAt = now()
+        let recordingId = UUID()
+        let dir = stagingRoot.appendingPathComponent(recordingId.uuidString, isDirectory: true)
+        importingRecordingIds.insert(recordingId)
+
+        let converted: MeetingAudioFileImporter.Converted
+        do {
+            converted = try await Task.detached(priority: .userInitiated) {
+                try await convert(url, dir)
+            }.value
+        } catch {
+            importingRecordingIds.remove(recordingId)
+            try? FileManager.default.removeItem(at: dir)
+            os_log(
+                "audio file import refused (recordingId: %{public}@, reason: %{public}@)",
+                log: Self.log, type: .info,
+                recordingId.uuidString,
+                String(describing: (error as? MeetingAudioImportError) ?? .unreadable)
+            )
+            return .failure((error as? MeetingAudioImportError) ?? .unreadable)
+        }
+
+        // Dated by the drop, not by the file: the list is sorted and grouped
+        // by this date, and a meeting the user just made belongs at its top.
+        // A file's own dates are often its download time anyway.
+        let startedAt = droppedAt
+        let event = MeetingRecorder.FinalizedEvent(
+            meetingId: recordingId,
+            chunkURLs: converted.chunkURLs,
+            totalDurationSeconds: converted.durationSeconds,
+            reason: .user,
+            sourceTitle: MeetingAudioFileImporter.title(of: url),
+            transcriptOnly: mode == .transcript
+        )
+        let staged = StagedAudioFile(
+            event: event, startedAt: startedAt,
+            endedAt: startedAt.addingTimeInterval(converted.durationSeconds),
+            language: config.preferredLanguage
+        )
+        persistFinalizeManifest(event: event, startedAt: staged.startedAt, endedAt: staged.endedAt,
+            language: staged.language, reconnectMarkers: [], continuation: nil)
+        stagedAudioFiles[recordingId] = staged
+        os_log(
+            "audio file staged as a recording (recordingId: %{public}@, chunks: %{public}d, duration_s: %{public}d)",
+            log: Self.log, type: .info,
+            recordingId.uuidString, converted.chunkURLs.count,
+            Self.roundedDurationSeconds(converted.durationSeconds)
+        )
+        return .success(recordingId)
+    }
+
+    /// Second half: the staged file goes through the recorded meeting's
+    /// pipeline; returns when its meeting is ready or failed.
+    func processStagedAudioFile(_ recordingId: UUID) async -> AudioImportOutcome {
+        defer { importingRecordingIds.remove(recordingId) }
+        guard let staged = stagedAudioFiles.removeValue(forKey: recordingId) else {
+            return .refused(.unavailable)
+        }
+        await enqueueFinalizedRecording(
+            event: staged.event, startedAt: staged.startedAt, endedAt: staged.endedAt,
+            reconnectMarkers: [], language: staged.language, continuation: nil
+        ).value
+        let status = try? await meetingsStore?.progressStatus(id: recordingId)
+        return status == .ready ? .ready(recordingId) : .failed(recordingId)
     }
 
     // MARK: - Launch recovery from staged manifests
@@ -1441,7 +1600,9 @@ final class MeetingsCoordinator {
                 $0 + Double((try? MeetingPCM16WAVReader.readPCM16Data(from: $1).count) ?? 0) / 32_000
             },
             reason: .user,
-            interruptedBySleep: false
+            interruptedBySleep: false,
+            sourceTitle: manifest.sourceTitle,
+            transcriptOnly: manifest.transcriptOnly ?? false
         )
     }
 
@@ -1775,6 +1936,7 @@ final class MeetingsCoordinator {
     private func isStagedRecordingInUse(_ id: UUID) -> Bool {
         id == activeRecorder?.meetingId || id == startingRecorderId
             || id == activeReconnect?.recordingId || processingTasks[id] != nil
+            || importingRecordingIds.contains(id)
     }
 
     /// UUID-named directories nothing can process any more (no decodable
@@ -2127,6 +2289,11 @@ final class MeetingsCoordinator {
     /// marker. Idempotent: a no-op when the title already matches.
     private func backfillLocalTitle(id: UUID, store: MeetingsStore) async {
         guard let markdown = (try? await store.markdown(id: id)) ?? nil else { return }
+        // The fixed "transcript only" text is not a note: its heading must not
+        // replace the title, which for a file put in "Transcribe" is the
+        // file's name (build 1859 lost that name as soon as the list was shown).
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        guard markdown != MeetingBYOKProcessor.transcriptOnlyMarkdown else { return }
         guard let extracted = Self.extractH1Title(from: markdown) else { return }
         let current = (try? await store.list())?.first(where: { $0.id == id })?.title
         if extracted != current {
@@ -2140,14 +2307,15 @@ final class MeetingsCoordinator {
         startedAt: Date,
         endedAt: Date,
         durationSeconds: Int,
-        status: MeetingProgressStatus
+        status: MeetingProgressStatus,
+        title: String? = nil
     ) -> MeetingMetaWithLocalState {
         MeetingMetaWithLocalState(
             id: id,
             startedAt: startedAt,
             endedAt: endedAt,
             durationSeconds: durationSeconds,
-            title: nil,
+            title: title,
             syncStatus: .new,
             serverVersion: 1,
             createdAt: endedAt,

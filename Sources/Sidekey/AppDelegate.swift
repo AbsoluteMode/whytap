@@ -207,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// task still expects it on the next detector trigger.
     private var meetingPillController: MeetingPillController?
     private var meetingPillPanel: MeetingPillPanel?
+    private var meetingFileImportController: MeetingFileImportController?
+    private var meetingFileDropZone: MeetingFileDropZone?
     private var meetingPrerecordBuffer: PrerecordBuffer?
     /// Stage 7: local cache for transcribed meetings. Held strongly so
     /// the actor's SQLite handle survives the lifetime of the app.
@@ -1248,6 +1250,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in
                     await AppState.shared.meetingsCoordinator?.toggleManualRecording()
                 }
+            },
+            openImportedMeeting: { [weak self] id in
+                self?.meetingFileImportController?.dismissResult()
+                if let id { LocalNotificationHub.shared.openMeeting?(id) }
+            },
+            importedMeetingShown: { [weak self] in
+                self?.meetingFileImportController?.resultShown()
             },
             retryDelivery: { [weak self] in
                 self?.retryPendingDelivery()
@@ -4145,6 +4154,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // the store.
         installMeetingsEventConsumer(coordinator: coordinator)
 
+        // An audio file dropped on the island becomes a meeting.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        let fileImports = MeetingFileImportController(
+            stageFile: { [weak coordinator] url, mode in
+                await coordinator?.stageAudioFile(at: url, mode: mode) ?? .failure(.unavailable)
+            },
+            processStaged: { [weak coordinator] id in
+                await coordinator?.processStagedAudioFile(id) ?? .refused(.unavailable)
+            },
+            publish: { AppState.shared.meetingImportStatus = $0 },
+            publishStaging: { AppState.shared.meetingImportStaging = $0 }
+        )
+        let dropZone = MeetingFileDropZone(
+            islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
+            // The island's eye: hidden hover and music also means no drop area.
+            isEnabled: { [weak coordinator] in
+                !DisplayPreferences.shared.hideIslandHoverWidgets && coordinator?.canImportAudioFiles == true
+            },
+            // Asked before the area says "Added": the first reason none of
+            // the files can be taken, or nil when at least one can.
+            refusal: { [weak coordinator] urls in
+                guard let coordinator else { return .unavailable }
+                return await coordinator.audioFilesRefusal(urls)
+            },
+            onDrop: { [weak fileImports] in fileImports?.accept($0, mode: $1) ?? false }
+        )
+        dropZone.start()
+        self.meetingFileImportController = fileImports
+        self.meetingFileDropZone = dropZone
+
         // Recover anything left in the staging dir by a previous run that
         // crashed or quit (a fully recorded meeting whose processing never
         // finished). Idempotent: noop once the staging dir is fully drained.
@@ -4487,6 +4526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentPanelVisible: IslandPanel.shared.agentFlow.isActive,
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
+            meetingImportVisible: appState.meetingImportStatus != nil,
             updateAvailable: appState.updateAvailable != nil,
             justUpdatedVisible: appState.justUpdatedVersion != nil,
             nowPlayingActive: appState.nowPlaying != nil,

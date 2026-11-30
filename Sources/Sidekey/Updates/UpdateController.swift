@@ -573,6 +573,10 @@ final class UpdateController: NSObject, ObservableObject {
         if appState.meetingRecordingActive || appState.isMeetingRecording {
             return "Ready. Finish the meeting recording, then choose Restart."
         }
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        if appState.meetingImportStaging {
+            return "Ready. A dropped recording is being added; choose Restart in a moment."
+        }
         if appState.phase != .idle {
             return "Ready. Finish dictation, then choose Restart."
         }

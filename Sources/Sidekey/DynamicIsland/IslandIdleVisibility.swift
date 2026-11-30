@@ -57,6 +57,9 @@ struct IslandIdleBlockers: Equatable {
     var meetingSuggestionActive: Bool
     /// B5 — Meeting recording active or paused (`meetingRecordingActive`).
     var meetingRecordingActive: Bool
+    /// B15 — A dropped audio file is becoming a meeting, or its drop hint or
+    /// result is in the right band (`meetingImportStatus != nil`).
+    var meetingImportVisible: Bool = false
     /// B7 — Update pill visible (`updateAvailable != nil`, invariant #4).
     var updateAvailable: Bool
     /// B13 — Post-relaunch "Updated" indicator visible
@@ -88,5 +91,6 @@ struct IslandIdleBlockers: Equatable {
             || programmaticHoverExpansion
             || notificationActive
             || caseApprovalActive
+            || meetingImportVisible
     }
 }

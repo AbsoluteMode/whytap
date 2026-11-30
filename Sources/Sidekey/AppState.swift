@@ -94,6 +94,12 @@ final class AppState: ObservableObject {
     /// prompt goes under it so both stay readable.
     @Published var agentAnswerCardHeight: CGFloat = 0
     @Published var meetingSuggestionDeadline: Date?
+    /// The result of files put in the island's drop area. Owned by
+    /// `MeetingFileImportController`.
+    @Published var meetingImportStatus: MeetingImportIslandStatus?
+    /// Dropped files are still being decoded: they exist only in this
+    /// process, so an automatic restart waits (UpdateController).
+    @Published var meetingImportStaging = false
 
     @Published private(set) var meetingRecordingActive: Bool = false
     @Published private(set) var meetingRecordingPaused: Bool = false

@@ -27,6 +27,17 @@ final class HelpWindowControllerTests: XCTestCase {
         XCTAssertTrue(rows.contains { $0.title == "Drop — voice" })
     }
 
+    func testHelpTellsThatAnAudioFileDroppedOnTheIslandBecomesAMeeting() {
+        let row = HelpWindowContent.hotkeyRows.first { $0.title == "Meeting from a file" }
+
+        XCTAssertEqual(
+            row?.detail, "Drag an audio or video file to the island: Transcribe makes its transcript, Note also writes the notes."
+        )
+        XCTAssertEqual(
+            row?.contents, [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the island")]
+        )
+    }
+
     func testHelpDoesNotAdvertiseOptionVForHistory() {
         let rows = HelpWindowContent.hotkeyRows
         XCTAssertFalse(rows.contains { $0.contents == [.text(HotkeyGlyph.option), .text("V")] })

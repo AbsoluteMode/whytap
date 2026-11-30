@@ -28,16 +28,36 @@ enum AgentHarnessFlags {
     /// Claude Code tools Off still allows without asking.
     static let claudeReadTools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "mcp__\(whytapServerName)"]
 
-    static func claude(allowActions: Bool) -> [String] {
+    /// `disabledIntegrations`: MCP servers of the user's Claude Code that the
+    /// user switched off for the Agent (Features → Agent → Integrations).
+    /// Their tools are denied for this turn only; Claude Code's own setup is
+    /// not changed. Whytap's own server is never denied.
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    static func claude(allowActions: Bool, disabledIntegrations: [String] = []) -> [String] {
+        let denied = disabledIntegrations
+            .filter { !HarnessIntegration.isWhytap($0) }
+            .map(HarnessIntegration.claudeToolPrefix)
         if allowActions {
-            return ["--permission-mode", "auto", "--permission-prompts", "none"]
+            let base = ["--permission-mode", "auto", "--permission-prompts", "none"]
+            return denied.isEmpty ? base : base + ["--disallowedTools", denied.joined(separator: ",")]
         }
         return [
             "--permission-mode", "dontAsk",
             "--permission-prompts", "none",
-            "--disallowedTools", claudeWriteTools.joined(separator: ","),
+            "--disallowedTools", (claudeWriteTools + denied).joined(separator: ","),
             "--allowedTools", claudeReadTools.joined(separator: ","),
         ]
+    }
+
+    /// The same choice for Codex: `-c mcp_servers.<name>.enabled=false` for
+    /// this turn. Only for a server written in the user's Codex configuration
+    /// (`configured`): overriding a plugin's server leaves Codex with a server
+    /// that has no transport, and it refuses to start.
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    static func codexDisabledIntegrations(_ names: [String], configured: Set<String>) -> [String] {
+        names.filter { configured.contains($0) && CodexIntegrationsReader.isOverridable($0) && !HarnessIntegration.isWhytap($0) }
+            .sorted()
+            .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
     }
 
     /// `-c` overrides: valid on both `codex exec` and `codex exec resume`

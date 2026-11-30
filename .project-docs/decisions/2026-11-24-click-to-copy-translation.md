@@ -60,6 +60,10 @@ click.
   block lightens on hover and further while a click is pressed. The user asked
   for the block on 2026-11-25 after seeing only the line light up. The focus
   ring also outlines the block; Return copies the whole focused result.
+  Since 2026-11-29 the ring shows only when the focus came from the keyboard
+  (Tab): the owner saw a blue frame around the translation after the click
+  that copies it and asked to remove it. The click still copies and shows
+  "Copied".
 - A long translation's scroller sits inside the block; a click on it scrolls
   and never copies (`SubtitleOverlayHitTargets.isOnScroller`, queue review 549).
 - Subtitles: no click-to-copy; their context menu is unchanged.

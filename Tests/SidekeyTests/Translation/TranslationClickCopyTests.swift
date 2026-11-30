@@ -277,4 +277,23 @@ final class TranslationClickCopyTests: XCTestCase {
         XCTAssertTrue(copier.copied)
         XCTAssertEqual(TranslationView.copiedShownFor, .seconds(1))
     }
+
+    /// The owner's report (2026-11-29): after the click that copies the
+    /// translation a blue frame stayed around it. The outline is for keyboard
+    /// focus only; a click copies without it.
+    func testACopyClickDrawsNoFocusOutlineAndTabStillDoes() {
+        XCTAssertFalse(TranslationView.showsResultFocusRing(focused: true, byKeyboard: false, canCopy: true),
+                       "focus from a click: no outline")
+        XCTAssertTrue(TranslationView.showsResultFocusRing(focused: true, byKeyboard: true, canCopy: true),
+                      "Tab to the result: the outline shows where Return will copy")
+        XCTAssertFalse(TranslationView.showsResultFocusRing(focused: false, byKeyboard: true, canCopy: true))
+        XCTAssertFalse(TranslationView.showsResultFocusRing(focused: true, byKeyboard: true, canCopy: false),
+                       "nothing to copy: nothing to outline")
+        XCTAssertTrue(TranslationView.isKeyboardEvent(.keyDown))
+        XCTAssertTrue(TranslationView.isKeyboardEvent(.keyUp))
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp, .leftMouseDragged, .mouseMoved, .scrollWheel] {
+            XCTAssertFalse(TranslationView.isKeyboardEvent(type))
+        }
+        XCTAssertFalse(TranslationView.isKeyboardEvent(nil), "no event (VoiceOver, a program): no outline")
+    }
 }

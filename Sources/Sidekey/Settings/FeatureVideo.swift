@@ -62,7 +62,7 @@ enum FeatureVideo: String, CaseIterable {
         case .autoHide: return 4
         case .dropFast: return 8
         case .screenshot: return 10
-        case .translate: return 8
+        case .translate: return 7
         case .subtitles: return 14
         case .notify: return 16
         case .monitor: return 18

@@ -22,6 +22,8 @@ struct TranslationView: View {
     @State private var latestHovered = false
     @FocusState private var inputFocused: Bool
     @FocusState private var resultFocused: Bool
+    /// The result took focus from the keyboard (Tab), not from the click that copies it.
+    @State private var resultFocusedByKeyboard = false
     @State private var inputHovered = false
     @State private var resultHovered = false
     /// The running overlay's controls: shown on hover and kept for
@@ -166,8 +168,16 @@ struct TranslationView: View {
             }
             .onHover { resultHovered = $0 }
             .onDisappear { resultHovered = false }
+            .onChange(of: resultFocused) { _, focused in
+                resultFocusedByKeyboard = focused && Self.isKeyboardEvent(NSApp.currentEvent?.type)
+            }
             .overlay {
-                if resultFocused && canCopyTranslation {
+                // The outline marks keyboard focus only: a click that copies the
+                // translation must not draw a blue frame around it (the owner
+                // asked to remove it, 2026-11-29).
+                // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
+                if Self.showsResultFocusRing(focused: resultFocused, byKeyboard: resultFocusedByKeyboard,
+                                             canCopy: canCopyTranslation) {
                     Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
                 }
             }
@@ -213,6 +223,15 @@ struct TranslationView: View {
 
     static let inputPrompt = "Type your text here"
 
+    /// The focus outline of the result: only for focus that came from a key.
+    static func showsResultFocusRing(focused: Bool, byKeyboard: Bool, canCopy: Bool) -> Bool {
+        focused && byKeyboard && canCopy
+    }
+
+    static func isKeyboardEvent(_ type: NSEvent.EventType?) -> Bool {
+        type == .keyDown || type == .keyUp
+    }
+
     /// The idle result row offers the target languages instead of a placeholder.
     // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
     static func showsTargetChips(result: String, hasIssue: Bool, isTranslating: Bool, inputTooLong: Bool) -> Bool {
@@ -244,24 +263,10 @@ struct TranslationView: View {
                         .id(code)
                 }
                 if !addable.isEmpty {
-                Menu {
-                    ForEach(addable, id: \.code) { language in
-                        // English names, as on the chips: the list is sorted by them and read
-                        // by people who may not know a language's own name (Maxim, 2026-11-29).
-                        Button(language.englishName) { text.choose(language.code); inputFocused = true }
+                    TranslationAddLanguageButton(compact: embedded, languages: addable) { code in
+                        text.choose(code)
+                        inputFocused = true
                     }
-                } label: {
-                    // The whole capsule opens the list, not only the glyph.
-                    Image(systemName: "plus").font(.system(size: embedded ? 11 : 12, weight: .semibold))
-                        .frame(width: embedded ? 26 : 30, height: embedded ? 24 : 28)
-                        .contentShape(Capsule())
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .background(Color.primary.opacity(0.10), in: Capsule())
-                .help("Add a language")
-                .accessibilityLabel("Add a language")
                 }
             }
         }
@@ -836,5 +841,100 @@ struct TranslationLoadingFill: View {
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// "+" after the chips: a circle of the chips' height that lights up under the
+/// pointer, like a chip (the owner asked for a circle and a hover highlight,
+/// 2026-11-29). It is a plain button, so its shape is ours: a SwiftUI `Menu`
+/// with the borderless style drew only its glyph and ignored the frame. The
+/// list opens under the button itself, so the keyboard and VoiceOver get it
+/// where the button is, not where the pointer was left.
+// WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+struct TranslationAddLanguageButton: View {
+    var compact = false
+    let languages: [AppLanguage]
+    let choose: (String) -> Void
+    @State private var hovered = false
+    @State private var anchor = TranslationMenuAnchor()
+
+    var body: some View {
+        let side: CGFloat = compact ? 24 : 28
+        Button {
+            TranslationLanguageMenu.pop(languages, under: anchor.view, choose: choose)
+            // Menu tracking swallows the pointer leaving: do not stay lit.
+            hovered = false
+        } label: {
+            Image(systemName: "plus")
+                .font(.system(size: compact ? 11 : 12, weight: .semibold))
+                .frame(width: side, height: side)
+                .background(Color.primary.opacity(hovered ? 0.18 : 0.10), in: Circle())
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        // The row's placeholder tint is dimmer; "+" reads like the chips.
+        .foregroundStyle(Color.primary)
+        .background(TranslationMenuAnchorView(anchor: anchor))
+        .onHover { hovered = $0 }
+        .help("Add a language")
+        .accessibilityLabel("Add a language")
+        .accessibilityHint("Opens the list of languages")
+    }
+}
+
+/// The AppKit view under "+", where its menu is placed.
+@MainActor
+final class TranslationMenuAnchor {
+    weak var view: NSView?
+}
+
+private struct TranslationMenuAnchorView: NSViewRepresentable {
+    let anchor: TranslationMenuAnchor
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        anchor.view = view
+        return view
+    }
+    func updateNSView(_ view: NSView, context: Context) { anchor.view = view }
+}
+
+/// The list "+" opens: a native menu under the button, languages by English
+/// name (as on the chips; the list is read by people who may not know a
+/// language's own name).
+@MainActor
+enum TranslationLanguageMenu {
+    private final class Target: NSObject {
+        let choose: (String) -> Void
+        init(_ choose: @escaping (String) -> Void) { self.choose = choose }
+        @objc func pick(_ item: NSMenuItem) {
+            if let code = item.representedObject as? String { choose(code) }
+        }
+    }
+
+    static func menu(_ languages: [AppLanguage], target: AnyObject, action: Selector) -> NSMenu {
+        let menu = NSMenu()
+        for language in languages {
+            let item = NSMenuItem(title: language.englishName, action: action, keyEquivalent: "")
+            item.target = target
+            item.representedObject = language.code
+            menu.addItem(item)
+        }
+        return menu
+    }
+
+    /// Where the menu's top-left corner goes in `anchor`: just under it. A
+    /// flipped view counts downwards.
+    static func origin(in bounds: NSRect, flipped: Bool, gap: CGFloat = 4) -> NSPoint {
+        NSPoint(x: bounds.minX, y: flipped ? bounds.maxY + gap : bounds.minY - gap)
+    }
+
+    static func pop(_ languages: [AppLanguage], under anchor: NSView?, choose: @escaping (String) -> Void) {
+        guard !languages.isEmpty, let anchor, anchor.window != nil else { return }
+        let target = Target(choose)
+        let menu = menu(languages, target: target, action: #selector(Target.pick(_:)))
+        // Tracking is synchronous; the target lives until the menu closes.
+        withExtendedLifetime(target) {
+            _ = menu.popUp(positioning: nil, at: origin(in: anchor.bounds, flipped: anchor.isFlipped), in: anchor)
+        }
     }
 }

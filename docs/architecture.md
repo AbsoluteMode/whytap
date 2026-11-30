@@ -1709,7 +1709,8 @@ carries the first action; the shortcut is recorded in place with the shared
 HotkeyRecordingSession and saved at once (FeatureShortcutEditor: a key another
 action uses is not saved and recording stays open; Space stays hold-only);
 "Try it here" is the onboarding's native text field; "What it needs" lists the
-catalog's checks with the Keys & models ModelMenu in place, Download free model
+catalog's checks with the Keys & models ModelMenu in place (on Translate &
+Subtitles also SubtitlesModelMenu, the same Subtitles engine choice), Download free model
 or Use the model on this Mac (APIAndModelsViewModel.useOnDeviceModel: that one
 feature, no Assign window; after a download only if the feature's route is
 still the one it had when the download began, so a model picked meanwhile

@@ -47,6 +47,79 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         super.tearDown()
     }
 
+    func test_islandStopStillFinalizesRecordingAfterTurningMeetingNotesOff() async throws {
+        var capabilityOn = true
+        let env = try await startActiveRecording(meetingsEnabled: { capabilityOn })
+        defer { env.teardown() }
+        // The accept event has been handled; the pill consumer is idle again.
+        try await Task.sleep(for: .milliseconds(50))
+
+        capabilityOn = false
+        env.coordinator.stop()
+        XCTAssertTrue(env.recorder.isRunning)
+        env.pill.stopRecording()
+        await waitFor(condition: { !env.coordinator.isRecording }, timeout: 1.0)
+        XCTAssertFalse(env.coordinator.isRecording)
+        XCTAssertFalse(env.recorder.isRunning)
+        XCTAssertEqual(env.mic.stopCalls, 1)
+    }
+
+    func test_quitFlushesFinalAudioAndLeavesProviderWorkForRecovery() async throws {
+        let processor = ImportSpyProcessor()
+        let env = try await startActiveRecording(withStagingRoot: true, directProcessor: processor)
+        defer { env.teardown() }
+        env.mic.feed(Array(repeating: Float(0.5), count: 1600))
+        await waitFor(condition: {
+            if case .recording(_, let level, _) = env.pill.state { return level > 0 }
+            return false
+        }, timeout: 1.0)
+        guard case .recording(_, let level, _) = env.pill.state, level > 0 else {
+            return XCTFail("The recorder must receive the fake mic samples before Quit")
+        }
+        XCTAssertTrue(env.coordinator.hasRecordingInProgress)
+        XCTAssertFalse(MeetingFinalizeManifestStore().manifestExists(
+            in: stagingRoot.appendingPathComponent(env.meetingId.uuidString)
+        ))
+
+        let canQuit = await env.coordinator.finishRecordingForQuit()
+
+        XCTAssertTrue(canQuit)
+        XCTAssertFalse(env.coordinator.isRecording)
+        XCTAssertFalse(env.recorder.isRunning)
+        XCTAssertEqual(processor.calls.count, 0, "Quit must finish local I/O without starting a provider")
+        let entry = try XCTUnwrap(MeetingFinalizeManifestStore().scan(stagingRoot: stagingRoot).first)
+        XCTAssertEqual(entry.manifest.recorderMeetingId, env.meetingId)
+        XCTAssertTrue(entry.manifest.isFinal)
+        let event = try XCTUnwrap(MeetingsCoordinator.finalizedEvent(from: entry.manifest, in: entry.dir))
+        let chunk = try XCTUnwrap(event.chunkURLs.first)
+        XCTAssertEqual(try MeetingPCM16WAVReader.readPCM16Data(from: chunk).count, 3200)
+
+        let root: URL = stagingRoot
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("notes"))
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: LifecycleStubDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor
+        )
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertEqual(processor.calls.count, 1)
+        XCTAssertEqual(processor.calls.first?.event.meetingId, env.meetingId)
+    }
+
+    func test_quitLeavesRecordingRunningIfCheckpointCannotBeWritten() async throws {
+        let env = try await startActiveRecording(withStagingRoot: true)
+        defer { env.teardown() }
+        let blockedManifest = stagingRoot.appendingPathComponent(env.meetingId.uuidString)
+            .appendingPathComponent(MeetingFinalizeManifest.fileName)
+        try FileManager.default.createDirectory(at: blockedManifest, withIntermediateDirectories: false)
+
+        let canQuit = await env.coordinator.finishRecordingForQuit()
+
+        XCTAssertFalse(canQuit)
+        XCTAssertTrue(env.recorder.isRunning)
+        XCTAssertTrue(env.coordinator.isRecording)
+        XCTAssertEqual(env.mic.stopCalls, 0)
+    }
+
     // MARK: - (1) Pause on sleep during recording
 
     /// While `.recording` is active, calling `pauseRecordingIfActive()`
@@ -508,6 +581,9 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         let accept = Task { await pill._testTapAccept() }
         await waitFor(condition: { mic.isWaiting }, timeout: 2.0)
         XCTAssertTrue(mic.isWaiting, "the microphone start is waiting for permission")
+        let state = AppState()
+        state.meetingsCoordinator = coordinator
+        XCTAssertNotNil(UpdateController.restartDeferralReason(state), "A restart must wait for microphone acquisition")
         let dirs = try FileManager.default.contentsOfDirectory(at: stagingRoot, includingPropertiesForKeys: nil)
         let dir = try XCTUnwrap(dirs.first, "the starting recording already has its directory")
         try FileManager.default.setAttributes(
@@ -590,7 +666,8 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         throwingMicOnSecondStart: Bool = false,
         withStagingRoot: Bool = false,
         meetingsStore: MeetingsStore? = nil,
-        directProcessor: (any MeetingDirectProcessing)? = nil
+        directProcessor: (any MeetingDirectProcessing)? = nil,
+        meetingsEnabled: @escaping @MainActor () -> Bool = { true }
     ) async throws -> LifecycleTestEnv {
         let config = MeetingsConfig(defaults: testDefaults)
         config.isEnabled = true
@@ -628,7 +705,7 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
             stagingRoot: withStagingRoot ? { stagingRootCopy! } : nil,
             meetingsStore: meetingsStore,
             directProcessor: directProcessor,
-            meetingsEnabled: { true }
+            meetingsEnabled: meetingsEnabled
         )
         coordinator.start()
 
@@ -780,6 +857,10 @@ private final class ThrowingMicSource: MicSourcing, @unchecked Sendable {
     func stop() async {
         lock.lock(); defer { lock.unlock() }
         _stopCalls += 1
+    }
+
+    nonisolated func feed(_ samples: [Float]) {
+        continuation.yield(samples)
     }
 
     nonisolated func finishStream() {

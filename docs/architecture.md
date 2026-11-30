@@ -40,7 +40,8 @@ Voice flow (Drop / dictation):
         swallow + Backspace the leaked spaces; release = graceful finish:
         post-release tail until ~140ms of silence / max 450ms
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
-        Escape = cancel without tail)
+        Escape cancels capture, including during session setup. Start, release
+        and cancel run on the main queue in detector order.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the
@@ -834,6 +835,15 @@ Meeting Notes:
   Both use MeetingListModel and retain refresh, status and confirmed deletion.
   Load failures preserve existing rows and offer Retry.
   UI rationale and behavior: docs/DESIGN.md.
+  Turning Meeting Notes off hides automatic suggestions. An active recording
+  keeps its island and shortcut controls. The coordinator keeps one consumer
+  per event stream so turning the feature back on restores suggestions and
+  actions immediately.
+  Ordinary Quit checkpoints the current recording, flushes captured audio and
+  waits for the local finalizer before exiting. Launch recovery resumes
+  transcription and notes from those chunks. A checkpoint write failure leaves
+  the active recording running and cancels Quit. A microphone still awaiting
+  permission cannot delay quitting.
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
   Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
@@ -2777,16 +2787,19 @@ allowlist minus per-Mac ones (island display, calendar accounts and their
 rotating tokens, the routing repair copy) plus the backup's provider key
 accounts minus calendar.*. Each item merges alone: the later change wins, ties
 go to the greater device ID, a removal is recorded so a deleted key is deleted
-everywhere. The routing document is one item. A Mac that turns sync on, or
-restores a backup, joins: shared values replace its own, its extra items
+everywhere. The routing document is one item. A Mac that turns sync on
+joins: shared values replace its own, its extra items
 upload; the previous values stay in local settings history. A Mac has joined
 once it takes an existing shared document (the first Mac, once its upload
 succeeds); values it had before are stamped at the epoch and never replace a
 shared entry. A local ledger (Application Support/<bundle id>/
 settings-sync/ledger.json, hashes only, never backed up) records what this Mac
-agreed; turning sync off deletes it. An applied restore (marked before it
-starts; a rollback changes nothing) makes only the sections it replaced,
-settings or keys, join again; other items keep their agreement. While a round runs it alone writes the ledger; edits seen meanwhile
+agreed; turning sync off deletes it. Before a restore starts writing, it
+marks the individual preferences and provider keys it will write or reset.
+Those items join again after a successful restore. Other items keep their
+agreement and unsynced edits, including preferences an older archive could
+not contain. A rollback leaves the agreement intact. While a round runs
+it alone writes the ledger; edits seen meanwhile
 keep their time in memory for the next round. A round stamps
 local edits in the ledger before any request, reads local values again after
 the read, saves the agreement before applying (a refused Keychain write keeps

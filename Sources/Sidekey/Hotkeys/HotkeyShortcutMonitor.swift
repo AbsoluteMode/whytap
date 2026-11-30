@@ -129,6 +129,15 @@ final class HotkeyShortcutMonitor: HotkeyShortcutMonitoring {
         monitor.stop()
     }
 
+    @MainActor
+    func stopDeliveringPendingEnd() {
+        if let holdMonitor = monitor as? SpaceHoldMonitor {
+            holdMonitor.stop(deliveringPendingEnd: true)
+        } else {
+            stop()
+        }
+    }
+
     #if DEBUG
     /// Test-only: the shortcut was routed to a Carbon `RegisterEventHotKey`
     /// monitor (`.combo`). Lets routing tests assert the dispatch without

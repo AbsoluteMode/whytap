@@ -247,7 +247,9 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
         default:
             return
         }
+        let actionGeneration = generation
         let snapshot = await buffer.snapshot()
+        guard generation == actionGeneration else { return }
         os_log(
             "pill accepted (meetingId: %{public}@, snapshot_bytes: %{public}d)",
             log: Self.log, type: .info,
@@ -262,7 +264,9 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
         guard case .suggestingReconnect(
             _, let previousMeetingId, let gapSeconds, _
         ) = state else { return }
+        let actionGeneration = generation
         let snapshot = await buffer.snapshot()
+        guard generation == actionGeneration else { return }
         eventsContinuation.yield(
             .reconnect(
                 previousMeetingId: previousMeetingId,

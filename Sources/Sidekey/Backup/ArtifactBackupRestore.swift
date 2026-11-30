@@ -414,8 +414,6 @@ struct ArtifactRestoreTransaction {
 
     var isArmed: Bool { FileManager.default.fileExists(atPath: planURL.path) }
     var hasApplyJournal: Bool { FileManager.default.fileExists(atPath: journalURL.path) }
-    /// The sections an armed restore will replace, when its plan is readable.
-    var plannedSections: [ArtifactBackupSection]? { try? readPlan().sections }
 
     func readOutcome() -> ArtifactRestoreOutcome? {
         guard let data = try? Data(contentsOf: outcomeURL) else { return nil }
@@ -583,7 +581,7 @@ struct ArtifactRestoreTransaction {
     // MARK: Applying
 
     @discardableResult
-    func applyIfPending() throws -> ArtifactRestoreOutcome? {
+    func applyIfPending(willApplySyncItems: (Set<String>) throws -> Void = { _ in }) throws -> ArtifactRestoreOutcome? {
         if hasApplyJournal { return try recoverInterruptedApply() }
         guard isArmed else { return nil }
         let plan = try readPlan()
@@ -603,7 +601,7 @@ struct ArtifactRestoreTransaction {
             throw ArtifactBackupError.keyUnavailable
         }
         do {
-            let outcome = try apply(plan: plan, key: key)
+            let outcome = try apply(plan: plan, key: key, willApplySyncItems: willApplySyncItems)
             write(outcome)
             return outcome
         } catch let interruption as ArtifactRestoreInterruption {
@@ -616,7 +614,8 @@ struct ArtifactRestoreTransaction {
         }
     }
 
-    private func apply(plan: ArtifactRestorePlan, key: Data) throws -> ArtifactRestoreOutcome {
+    private func apply(plan: ArtifactRestorePlan, key: Data,
+                       willApplySyncItems: (Set<String>) throws -> Void) throws -> ArtifactRestoreOutcome {
         let digest = try ArtifactBackupDigest.ofFile(archiveURL)
         guard digest.digest == plan.archiveSHA256, digest.bytes == plan.archiveBytes else {
             throw ArtifactBackupError.damaged
@@ -628,6 +627,14 @@ struct ArtifactRestoreTransaction {
         //    entries form the head of the archive, so this reads only its
         //    first frames.
         let head = try readInlinePayloads(key: key, plan: plan, sections: sections)
+        let settings = sections.contains(.settings)
+            ? try ArtifactArchiveVerifier.validateSettings(head.verification.inline[.settings]) : nil
+        let credentials = sections.contains(.credentials)
+            ? try ArtifactArchiveVerifier.validateCredentials(head.verification.inline[.credentials]) : nil
+        let preferenceKeys = settings.map {
+            ConfigBackupRegistry.restoreKeys($0.values, sections: $0.appliedSections,
+                                             preservingMissingKeys: $0.preservingMissingKeys)
+        } ?? []
         let manifest = head.manifest
         let destinations = try ArtifactRestoreDestination.resolvedEntries(manifest.entries, archiveID: manifest.id,
             sections: sections, locations: locations)
@@ -644,9 +651,11 @@ struct ArtifactRestoreTransaction {
         //    preferences are committed is recoverable only because this file
         //    exists before any of it happens.
         let beforeState = try captureBeforeState(
-            plan: plan, sections: sections,
-            incomingCredentials: head.verification.inline[.credentials],
+            plan: plan, sections: sections, preferenceKeys: preferenceKeys, incomingCredentials: credentials,
             mintsVaultKey: sections.contains(.caseVault) && targetCaseKey == nil)
+        let syncItems = preferenceKeys.map(SettingsSyncItem.preference)
+            + (credentials?.accounts.keys.map(SettingsSyncItem.secret) ?? [])
+        try willApplySyncItems(Set(syncItems.filter(SettingsSyncItem.isApplicable)))
         try writePrivate(try ArtifactBeforeStateBox.seal(beforeState, key: key), to: beforeStateURL)
         if faults.interruptAfter?(.beforeState) == true {
             throw ArtifactRestoreInterruption(stage: .beforeState)
@@ -743,8 +752,11 @@ struct ArtifactRestoreTransaction {
 
             // 5. Metadata last, in a fixed order, each with its before-state
             //    already on disk.
-            if sections.contains(.settings) { try applySettings(head.verification.inline[.settings]) }
-            if sections.contains(.credentials) { try applyCredentials(head.verification.inline[.credentials]) }
+            if let settings {
+                try ConfigBackupRegistry.apply(settings.values, sections: settings.appliedSections,
+                                               preservingMissingKeys: settings.preservingMissingKeys, to: defaults)
+            }
+            if let credentials { try applyCredentials(credentials) }
             if faults.interruptAfter?(.metadata) == true {
                 throw ArtifactRestoreInterruption(stage: .metadata)
             }
@@ -1158,10 +1170,6 @@ struct ArtifactRestoreTransaction {
             }
             inline[kind] = buffer
         }
-        if sections.contains(.settings) { try ArtifactArchiveVerifier.validateSettings(inline[.settings]) }
-        if sections.contains(.credentials) {
-            try ArtifactArchiveVerifier.validateCredentials(inline[.credentials])
-        }
         if sections.contains(.caseVault) {
             try ArtifactArchiveVerifier.validateCase(inline[.caseVault], key: inline[.caseKey])
         }
@@ -1187,14 +1195,12 @@ struct ArtifactRestoreTransaction {
     /// anything is written, because a key read as "absent" would be rolled
     /// back into deletion.
     private func captureBeforeState(plan: ArtifactRestorePlan, sections: Set<ArtifactBackupSection>,
-                                    incomingCredentials: Data?,
+                                    preferenceKeys: [String], incomingCredentials: ArtifactCredentialsPayload?,
                                     mintsVaultKey: Bool) throws -> ArtifactRestoreBeforeState {
         var preferences = Data()
-        var keys: [String] = []
         if sections.contains(.settings) {
-            keys = ConfigBackupRegistry.entries.keys.sorted()
             var values: [String: Any] = [:]
-            for key in keys {
+            for key in preferenceKeys {
                 if let value = defaults.object(forKey: key) { values[key] = value }
             }
             do {
@@ -1204,13 +1210,11 @@ struct ArtifactRestoreTransaction {
         }
         var credentials: [String: String] = [:]
         var absent: [String] = []
-        if sections.contains(.credentials) {
-            guard let incomingCredentials else { throw ArtifactBackupError.damaged }
-            let payload = try JSONDecoder.artifactBackup.decode(ArtifactCredentialsPayload.self, from: incomingCredentials)
+        if let incomingCredentials {
             // Capture every account about to be written, including server IDs
             // absent from this Mac. A crash must remove newly imported keys
             // and restore existing ones without reading unrelated credentials.
-            for account in payload.accounts.keys.sorted() {
+            for account in incomingCredentials.accounts.keys.sorted() {
                 let value: String?
                 do { value = try credentialStore(account).read() }
                 catch { throw ArtifactBackupError.keyUnavailable }
@@ -1220,30 +1224,11 @@ struct ArtifactRestoreTransaction {
         return ArtifactRestoreBeforeState(
             transactionID: plan.id, createdAt: Date(),
             sections: sections.sorted { $0.rawValue < $1.rawValue },
-            preferences: preferences, preferenceKeys: keys, credentials: credentials,
+            preferences: preferences, preferenceKeys: preferenceKeys, credentials: credentials,
             absentCredentials: absent, caseVaultKeyMintedByRestore: mintsVaultKey)
     }
 
-    private func applySettings(_ data: Data?) throws {
-        guard let data else { throw ArtifactBackupError.damaged }
-        let payload: ArtifactSettingsPayload
-        do { payload = try JSONDecoder.artifactBackup.decode(ArtifactSettingsPayload.self, from: data) }
-        catch { throw ArtifactBackupError.damaged }
-        try payload.validate()
-        // Only the blocks this payload restores are rewritten; everything else
-        // the user changed meanwhile stays as it is.
-        var preserve: Set<String> = payload.schema < 3 ? [ConfigBackupRegistry.aiRoutingKey, ConfigBackupRegistry.aiRoutingPreservedKey] : []
-        if payload.schema < 4 { preserve.formUnion(CalendarAccountSettings.keys) }
-        preserve.formUnion(payload.keysUnknownToWriter)
-        try ConfigBackupRegistry.apply(payload.values, sections: payload.appliedSections,
-                                       preservingMissingKeys: preserve, to: defaults)
-    }
-
-    private func applyCredentials(_ data: Data?) throws {
-        guard let data else { throw ArtifactBackupError.damaged }
-        let payload: ArtifactCredentialsPayload
-        do { payload = try JSONDecoder.artifactBackup.decode(ArtifactCredentialsPayload.self, from: data) }
-        catch { throw ArtifactBackupError.damaged }
+    private func applyCredentials(_ payload: ArtifactCredentialsPayload) throws {
         for (account, secret) in payload.accounts.sorted(by: { $0.key < $1.key }) {
             do { try credentialStore(account).save(secret) }
             catch { throw ArtifactBackupError.restoreFailed }
@@ -1461,6 +1446,13 @@ struct ArtifactSettingsPayload: Codable, Equatable {
             return Set(ConfigBackupSection.allCases)
         }
         return Set(selectedSections)
+    }
+
+    var preservingMissingKeys: Set<String> {
+        var preserve = keysUnknownToWriter
+        if schema < 3 { preserve.formUnion([ConfigBackupRegistry.aiRoutingKey, ConfigBackupRegistry.aiRoutingPreservedKey]) }
+        if schema < 4 { preserve.formUnion(CalendarAccountSettings.keys) }
+        return preserve
     }
 
     /// Every value must belong to a block this payload claims to restore,

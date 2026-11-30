@@ -600,6 +600,11 @@ final class MeetingFileDropBoxView: NSView {
         }
     }
     var reduceMotion: () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
+    /// The lift of the box under the file: this many points on each side,
+    /// whatever the box's width (a percent lift of a wide box reached the
+    /// other box).
+    static let liftPoints: CGFloat = 3
+    var liftScale: CGFloat { 1 + 2 * Self.liftPoints / max(bounds.width, 1) }
     /// The ring that breathes out of the box while a drop will be taken.
     private(set) var readyRing: CAShapeLayer?
     var isLifted: Bool { layer?.animation(forKey: "ready") != nil }
@@ -642,11 +647,37 @@ final class MeetingFileDropBoxView: NSView {
     private var center: NSPoint { NSPoint(x: bounds.midX, y: bounds.midY) }
     private var plateRect: NSRect { bounds.insetBy(dx: 2, dy: 2) }
 
+    /// How far a ring goes out of the box, the same on every side. A ring
+    /// scaled in percent grew far more in width than in height and was cut
+    /// off at the panel's edge (build 1857). With the lift it stays inside
+    /// `MeetingFileDropZone.motionMargin`.
+    static let ringSpread: CGFloat = 5
+
+    private func ringPath(spread: CGFloat) -> CGPath {
+        CGPath(roundedRect: plateRect.insetBy(dx: -spread, dy: -spread),
+               cornerWidth: 18 + spread, cornerHeight: 18 + spread, transform: nil)
+    }
+
+    /// A ring that goes out of the box by `ringSpread` and fades.
+    private func ringMotion(duration: TimeInterval, opacity: Float, repeats: Bool) -> CAAnimationGroup {
+        let grow = CABasicAnimation(keyPath: "path")
+        grow.fromValue = ringPath(spread: 0)
+        grow.toValue = ringPath(spread: Self.ringSpread)
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = opacity
+        fade.toValue = 0
+        let group = CAAnimationGroup()
+        group.animations = [grow, fade]
+        group.duration = duration
+        group.repeatCount = repeats ? .infinity : 0
+        group.timingFunction = CAMediaTimingFunction(name: .easeOut)
+        return group
+    }
+
     private func makeRing(color: NSColor) -> CAShapeLayer {
         let ring = CAShapeLayer()
-        ring.bounds = CGRect(origin: .zero, size: plateRect.size)
-        ring.position = center
-        ring.path = CGPath(roundedRect: ring.bounds, cornerWidth: 18, cornerHeight: 18, transform: nil)
+        ring.frame = bounds
+        ring.path = ringPath(spread: 0)
         ring.fillColor = nil
         ring.strokeColor = color.cgColor
         ring.lineWidth = 2
@@ -661,7 +692,7 @@ final class MeetingFileDropBoxView: NSView {
         guard !reduceMotion(), let layer, readyRing == nil else { return }
         let lift = MeetingFileDropAreaView.spring("transform", response: 0.24, dampingFraction: 0.82)
         lift.fromValue = NSValue(caTransform3D: CATransform3DIdentity)
-        lift.toValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(1.045, around: center))
+        lift.toValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(liftScale, around: center))
         lift.fillMode = .forwards
         lift.isRemovedOnCompletion = false
         layer.add(lift, forKey: "ready")
@@ -669,18 +700,8 @@ final class MeetingFileDropBoxView: NSView {
         let ring = makeRing(color: .white)
         layer.addSublayer(ring)
         readyRing = ring
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 1
-        grow.toValue = 1.08
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.75
-        fade.toValue = 0
-        let breath = CAAnimationGroup()
-        breath.animations = [grow, fade]
-        breath.duration = 1.1
-        breath.repeatCount = .infinity
-        breath.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        ring.add(breath, forKey: "breath")
+        // Slow and faint: a breath, not a flicker.
+        ring.add(ringMotion(duration: 1.6, opacity: 0.55, repeats: true), forKey: "breath")
     }
 
     private func stopReadyMotion() {
@@ -691,7 +712,7 @@ final class MeetingFileDropBoxView: NSView {
         guard !reduceMotion() else { return }
         // Settles back on the island's "land" spring.
         let land = MeetingFileDropAreaView.spring("transform", response: 0.34, dampingFraction: 0.9)
-        land.fromValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(1.045, around: center))
+        land.fromValue = NSValue(caTransform3D: MeetingFileDropAreaView.scale(liftScale, around: center))
         land.toValue = NSValue(caTransform3D: CATransform3DIdentity)
         layer.add(land, forKey: "land")
     }
@@ -705,17 +726,7 @@ final class MeetingFileDropBoxView: NSView {
         layer.add(pop, forKey: "pop")
         let ring = makeRing(color: .systemGreen)
         layer.addSublayer(ring)
-        let grow = CABasicAnimation(keyPath: "transform.scale")
-        grow.fromValue = 1
-        grow.toValue = 1.1
-        let fade = CABasicAnimation(keyPath: "opacity")
-        fade.fromValue = 0.9
-        fade.toValue = 0
-        let burst = CAAnimationGroup()
-        burst.animations = [grow, fade]
-        burst.duration = 0.55
-        burst.timingFunction = CAMediaTimingFunction(name: .easeOut)
-        ring.add(burst, forKey: "burst")
+        ring.add(ringMotion(duration: 0.55, opacity: 0.9, repeats: false), forKey: "burst")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { ring.removeFromSuperlayer() }
     }
 

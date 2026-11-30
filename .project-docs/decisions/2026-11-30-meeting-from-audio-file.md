@@ -242,6 +242,14 @@ even buttons but two boxes, transcribe and note".
   Transcribe and the right half is Note. The lift, the ring and the check
   mark play on the box under the file; the other box dims after a drop.
 
+- On build 1857 the owner showed the breathing ring cut off at the sides of
+  the area ("it vibrates and goes out of bounds in width"): the ring and the
+  lift were scaled in percent, so a wide area grew far more in width than in
+  height and left the panel. Both now move by fixed points (lift 3 pt, ring
+  5 pt on every side), the ring breathes slower and fainter (1.6 s), and a
+  test keeps the lifted box with its ring inside the panel and clear of the
+  other box.
+
 ## Rejected
 
 - Uploading the original file to the provider: a second pipeline per provider.

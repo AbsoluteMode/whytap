@@ -390,6 +390,28 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertFalse(view.box(.transcript).isLifted)
     }
 
+    /// Build 1857: the ring grew in percent, so it went out of the panel in
+    /// width and was cut off. Lifted box plus ring must stay inside the panel
+    /// and must not reach the other box.
+    func testTheLiftAndTheRingStayInsideThePanelAndClearOfTheOtherBox() {
+        for islandWidth in [180.0, 340.0, 520.0] {
+            let size = MeetingFileDropZone.targetFrame(
+                islandFrame: NSRect(x: 0, y: 0, width: islandWidth, height: 32)).size
+            let view = MeetingFileDropAreaView(onDrop: { _, _ in true }, onEnd: {})
+            view.frame = NSRect(origin: .zero, size: size)
+            let left = view.boxFrame(.transcript), right = view.boxFrame(.notes)
+            func reach(_ box: NSRect) -> NSRect {
+                let scale = view.box(.notes).liftScale
+                let spread = (MeetingFileDropBoxView.ringSpread + 1) * scale
+                return box.insetBy(dx: -box.width * (scale - 1) / 2 - spread, dy: -box.height * (scale - 1) / 2 - spread)
+            }
+            XCTAssertTrue(view.bounds.contains(reach(left)), "island \(islandWidth)")
+            XCTAssertTrue(view.bounds.contains(reach(right)), "island \(islandWidth)")
+            XCTAssertLessThanOrEqual(reach(left).maxX, right.minX)
+            XCTAssertGreaterThanOrEqual(reach(right).minX, left.maxX)
+        }
+    }
+
     func testReduceMotionKeepsTheReleaseNowStateStill() {
         let view = makeArea(reduceMotion: true)
 

@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "2.2.31",
+      "date": "2026-11-30",
+      "items": [
+        {
+          "title": "Switch (beta)",
+          "body": "Typed a word in the wrong keyboard layout? Whytap retypes it in the right one. Turn it on in Settings, Features.",
+          "symbol": "keyboard"
+        },
+        {
+          "title": "A meeting from a recording",
+          "body": "Drag an audio or video file to the island. Put it in Transcribe for a transcript, or in Note for notes too.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "History previews stay readable",
+          "body": "The preview next to History is a dark plate with clear text over any window.",
+          "symbol": "clock"
+        }
+      ]
+    },
+    {
       "version": "2.2.30",
       "date": "2026-11-29",
       "items": []

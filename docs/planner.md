@@ -113,7 +113,9 @@ nothing. `todo list` returns these fields under `details`.
 Hover a top-level task and press **Ask agent** (or use its context menu): the
 Agent's field opens, the orb shows how many tasks are attached, and the task
 with its history, steps and ids goes with that one request. The button then
-reads Attached; click it to take the task off. Up to five tasks can be attached. The text goes to your harness's model provider like the rest of
+reads Attached; click it to take the task off. Up to five tasks can be attached.
+An attachment lives only for that question: closing the Agent's field without
+asking, starting a Drop, closing the task or two minutes passing removes it. The text goes to your harness's model provider like the rest of
 the request.
 
 MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list` / `whytap_todo_log`

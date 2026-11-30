@@ -65,6 +65,11 @@ stopped it: the existing To-do should carry these items.
   (title, id, status, source, link, summary, history, steps with ids), labelled
   as evidence rather than instructions, and the marks are cleared. Marks live in
   memory, at most five.
+- A mark lives only for the question being asked (owner, 2026-11-30: a count
+  left on the orb after an accidental click, or after an agent closed the task,
+  would be forgotten there). It is dropped when the Agent goes idle without a
+  request (the field was closed), a Drop starts, the task is closed by the
+  user or an agent, the Agent's field does not open, or 120 seconds pass.
 
 ## Why
 
@@ -94,7 +99,9 @@ empty details, http links, multi-line fields and thirteen lines; in the app,
 one line per top-level task, opening and closing, a subtask not opening on its
 own, a history line arriving while the task is open, a fresh launch reading
 the same details; marks toggling, a closed task left out, the prompt's
-content, one-time use, the five-task limit and marks for deleted tasks;
+content, one-time use, the five-task limit and marks for deleted tasks; a mark
+dropped by closing the field, by a Drop, by an agent closing the task, by time
+and when the field does not open, and kept through a sent request;
 source mark names; offscreen renders of the list and an opened task at 322 pt.
 Not tested: the installed app, real pointer input, a real Agent turn with a
 marked task, brand glyphs from the app bundle (the test bundle has none, so

@@ -2247,7 +2247,10 @@ takes the Agent colours, shows the count of marked tasks, and the field's hint
 reads "Ask + 1 task…"); the button then reads Attached and a click takes the
 mark off. AgentController puts the
 marked open tasks, with history, steps and ids, into the next request's prompt
-as evidence and clears the marks. Older builds drop `details` when they save.
+as evidence and clears the marks. A mark lives only for that question: the
+Agent going idle without a request (the field closed), a Drop starting, the
+task being closed by anyone, the field not opening (Agent off) and 120 seconds
+passing all drop it (TodoAgentContext.observe/prune/expire). Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 PlannerStore atomically saves private local tasks
 and Whytap events; unreadable archives block writes. CalendarConnections combines

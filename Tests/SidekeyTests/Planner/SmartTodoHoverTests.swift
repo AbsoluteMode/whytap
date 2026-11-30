@@ -94,9 +94,9 @@ final class SmartTodoHoverTests: XCTestCase {
         XCTAssertTrue(context.attached.isEmpty)
         XCTAssertNil(context.take { store.archive.tasks }, "the next request carries nothing")
 
-        // Ask agent marks the task and opens the Agent's field; a second Ask keeps the mark.
+        // Ask agent attaches the task and opens the Agent's field; a second Ask keeps it.
         var opened = 0
-        context.openComposer = { opened += 1 }
+        context.openComposer = { opened += 1; return true }
         XCTAssertNil(context.composerPlaceholder)
         context.ask(invoice.id); context.ask(invoice.id)
         XCTAssertEqual(context.attached, [invoice.id])
@@ -111,6 +111,59 @@ final class SmartTodoHoverTests: XCTestCase {
         XCTAssertEqual(context.attached.count, TodoAgentContext.maxTasks)
         context.toggle(UUID())
         XCTAssertNil(context.take { [] }, "marks for tasks that no longer exist produce no prompt")
+    }
+
+    func testAnAttachmentLivesOnlyForTheQuestionBeingAsked() async throws {
+        let store = PlannerStore(url: url)
+        let controller = try await fill(store)
+        let invoice = try XCTUnwrap(store.archive.tasks.first { $0.title.hasPrefix("Ответить Свете") })
+        let state = AppState()
+        let context = TodoAgentContext()
+        context.observe(appState: state, store: store)
+        context.openComposer = { state.agentPhase = .textInputActive; return true }
+
+        // The user closes the Agent's field without asking: nothing stays on the orb.
+        context.ask(invoice.id)
+        XCTAssertEqual(context.attached, [invoice.id])
+        state.agentPhase = .idle
+        XCTAssertTrue(context.attached.isEmpty)
+
+        // A Drop starts while the field is still open.
+        context.ask(invoice.id)
+        state.phase = .recording
+        XCTAssertTrue(context.attached.isEmpty)
+        state.phase = .idle; state.agentPhase = .idle
+
+        // An agent closes the task meanwhile.
+        context.ask(invoice.id)
+        let done = await controller.handle(AppControlRequest("todo_update", arguments: [
+            "id": .string(invoice.id.uuidString), "completed": .bool(true)]))
+        XCTAssertTrue(done.ok, "\(done)")
+        XCTAssertTrue(context.attached.isEmpty, "a closed task leaves no count behind")
+        XCTAssertTrue(store.setCompleted(invoice.id, false))
+        state.agentPhase = .idle
+
+        // Time passes with the field left open.
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        context.ask(invoice.id, now: start)
+        context.expire(now: start.addingTimeInterval(TodoAgentContext.lifetime - 1))
+        XCTAssertEqual(context.attached, [invoice.id])
+        context.expire(now: start.addingTimeInterval(TodoAgentContext.lifetime))
+        XCTAssertTrue(context.attached.isEmpty)
+        state.agentPhase = .idle
+
+        // The Agent is off: its field does not open, so nothing is attached.
+        context.openComposer = { false }
+        context.ask(invoice.id)
+        XCTAssertTrue(context.attached.isEmpty)
+
+        // Asked: the request takes the task, and the Agent finishing later changes nothing.
+        context.openComposer = { state.agentPhase = .textInputActive; return true }
+        context.ask(invoice.id)
+        state.agentPhase = .executing
+        XCTAssertNotNil(context.take { store.archive.tasks })
+        state.agentPhase = .idle
+        XCTAssertTrue(context.attached.isEmpty)
     }
 
     func testSourceMarksUseBundledGlyphNamesAndFallBackToALetter() {

@@ -1,8 +1,11 @@
+import Combine
 import Foundation
 import WhytapCaseKit
 
-/// To-do tasks the user marked to go with the next request to the Agent. The
-/// marks live for the app session only; a request takes them once.
+/// To-do tasks attached to the question the user is about to ask the Agent.
+/// An attachment lives only for that question: asking takes it, and giving the
+/// question up (the Agent's field closes), starting a Drop, closing the task or
+/// two minutes passing drop it, so no forgotten count stays on the orb.
 // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 @MainActor
 final class TodoAgentContext: ObservableObject {
@@ -10,14 +13,53 @@ final class TodoAgentContext: ObservableObject {
     /// More tasks than this would crowd the request out of its own prompt.
     static let maxTasks = 5
 
-    @Published private(set) var attached: [UUID] = []
-    /// Opens the Agent's text field, as a Right Command tap does. Set by the app.
-    var openComposer: () -> Void = {}
+    /// An attachment nobody used is dropped after this long.
+    static let lifetime: TimeInterval = 120
 
-    /// Ask agent on a task: mark it and open the Agent's field for the question.
-    func ask(_ id: UUID) {
-        if !contains(id) { toggle(id) }
-        openComposer()
+    @Published private(set) var attached: [UUID] = []
+    /// Opens the Agent's text field, as a Right Command tap does, and says
+    /// whether it is open. Set by the app.
+    var openComposer: () -> Bool = { false }
+    private(set) var attachedAt: Date?
+    private var subscriptions: Set<AnyCancellable> = []
+
+    /// Ask agent on a task: attach it and open the Agent's field for the
+    /// question. With no field to ask in (the Agent is off) nothing stays attached.
+    func ask(_ id: UUID, now: Date = Date()) {
+        if !contains(id) { toggle(id, now: now) }
+        if !openComposer() { clear() }
+    }
+
+    func clear() {
+        if !attached.isEmpty { attached = [] }
+        attachedAt = nil
+    }
+
+    /// Drops attachments of tasks that were closed or removed, by the user or an agent.
+    func prune(_ tasks: [PlannerTask]) {
+        guard !attached.isEmpty else { return }
+        let open = Set(tasks.filter { !$0.completed }.map(\.id))
+        let kept = attached.filter(open.contains)
+        if kept.isEmpty { clear() } else if kept != attached { attached = kept }
+    }
+
+    /// Drops attachments older than `lifetime`.
+    func expire(now: Date = Date()) {
+        if let attachedAt, now.timeIntervalSince(attachedAt) >= Self.lifetime { clear() }
+    }
+
+    /// Ties attachments to what the user does: the Agent going idle without a
+    /// request, a Drop starting and tasks being closed all drop them.
+    func observe(appState: AppState, store: PlannerStore) {
+        appState.$agentPhase.removeDuplicates()
+            .sink { [weak self] phase in if phase == .idle { self?.clear() } }
+            .store(in: &subscriptions)
+        appState.$phase.removeDuplicates()
+            .sink { [weak self] phase in if phase == .recording { self?.clear() } }
+            .store(in: &subscriptions)
+        store.$archive
+            .sink { [weak self] archive in self?.prune(archive.tasks) }
+            .store(in: &subscriptions)
     }
 
     /// The composer's hint while tasks are marked; no longer than the usual one.
@@ -27,10 +69,16 @@ final class TodoAgentContext: ObservableObject {
 
     func contains(_ id: UUID) -> Bool { attached.contains(id) }
 
-    func toggle(_ id: UUID) {
-        if let index = attached.firstIndex(of: id) { attached.remove(at: index); return }
+    func toggle(_ id: UUID, now: Date = Date()) {
+        if let index = attached.firstIndex(of: id) {
+            attached.remove(at: index)
+            if attached.isEmpty { attachedAt = nil }
+            return
+        }
         attached.append(id)
         if attached.count > Self.maxTasks { attached.removeFirst(attached.count - Self.maxTasks) }
+        attachedAt = now
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.lifetime + 0.5) { [weak self] in self?.expire() }
     }
 
     /// The marked tasks as text for the Agent's prompt, then no marks. `tasks`
@@ -38,7 +86,7 @@ final class TodoAgentContext: ObservableObject {
     func take(_ tasks: () -> [PlannerTask]) -> String? {
         guard !attached.isEmpty else { return nil }
         let ids = attached
-        attached = []
+        clear()
         let all = tasks()
         let chosen = ids.compactMap { id in all.first { $0.id == id && !$0.completed } }
         return Self.prompt(for: chosen, in: all)

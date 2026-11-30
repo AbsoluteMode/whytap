@@ -1086,9 +1086,10 @@ final class AgentController: ObservableObject {
 
     /// Opens the composing wing as a Right Command tap does, but never closes
     /// one that is already open (To-do's Ask agent).
-    func openTextComposer() {
-        if state == .textInput, textInputActive { return }
-        handleTap()
+    @discardableResult
+    func openTextComposer() -> Bool {
+        if !(state == .textInput && textInputActive) { handleTap() }
+        return state == .textInput && textInputActive
     }
 
     private func handleTap() {

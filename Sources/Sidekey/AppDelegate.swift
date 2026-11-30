@@ -1561,6 +1561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAccessibilityLost: { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.dropMonitorGeneration == monitorGeneration else { return }
+                    self.hotkey?.stopDeliveringPendingEnd()
                     if AppState.shared.phase == .recording || self.streamingSetupInProgress {
                         // The lost hold tap can no longer receive keyUp. Finish
                         // the captured audio instead of leaving the mic open.
@@ -1571,7 +1572,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             isStreamingSetupInProgress: self.streamingSetupInProgress
                         ))
                     }
-                    self.hotkey?.stop()
                     self.hotkey = nil
                     self.refreshRuntimePermissions(forceRebuild: true)
                 }
@@ -1691,7 +1691,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shortcut: HotkeyShortcut? = nil,
         gesture: HotkeyGesture? = nil
     ) {
-        hotkey?.stop()
+        hotkey?.stopDeliveringPendingEnd()
+        // A retiring hold monitor may lose the key-up. Finish any remaining
+        // take while preferences still describe the binding that started it.
+        onDropHotkeyReleased()
         hotkey = nil
         dropMonitorGeneration = UUID()
         registerHotkey(dropShortcut: shortcut, dropGesture: gesture)
@@ -2477,14 +2480,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return hasStreamingSession ? .stopStreamingSession : .stopRecordingAndTranscribe
     }
 
-    /// Pure routing for an Escape-cancel of a hold-Space Drop. Only the
-    /// `.recording` phase has an in-flight take to discard; everything else is
-    /// a no-op. Whichever capture is live (streaming session vs recorder) is
-    /// torn down WITHOUT producing a transcript or paste.
+    /// Escape discards a pending or active hold-Space capture without
+    /// producing a transcript. A take already stopped is left to finish.
     static func dropHotkeyCancelRoute(
         phase: AppPhase,
-        hasStreamingSession: Bool
+        hasStreamingSession: Bool,
+        isStreamingSetupInProgress: Bool = false
     ) -> DropCancelRoute {
+        if phase == .transcribing, isStreamingSetupInProgress, !hasStreamingSession {
+            return .cancelStreamingSession
+        }
         guard phase == .recording else { return .noop }
         return hasStreamingSession ? .cancelStreamingSession : .cancelRecording
     }
@@ -2593,7 +2598,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func onDropHotkeyCancelled() {
         let route = AppDelegate.dropHotkeyCancelRoute(
             phase: AppState.shared.phase,
-            hasStreamingSession: streamingSession != nil
+            hasStreamingSession: streamingSession != nil,
+            isStreamingSetupInProgress: streamingSetupInProgress
         )
         switch route {
         case .cancelStreamingSession:
@@ -2613,16 +2619,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func cancelDropRecording(streaming: Bool) {
         os_log("drop gesture cancelled streaming=%{public}@", log: Self.log, type: .info, streaming ? "true" : "false")
         if streaming {
-            // Mirror `cancelStreamingSessionIfNeeded`: detach first so the
-            // `run()` continuation's `handleStreamingResult` sees no session,
-            // then signal cancellation so the receive loop unwinds.
-            if let session = streamingSession {
-                streamingSession = nil
-                streamingStopRequested = false
-                Task { @MainActor in
-                    await session.cancel()
-                }
-            }
+            streamingSetupGeneration &+= 1
+            cancelStreamingSessionIfNeeded()
         } else {
             recorder.cancel()
         }

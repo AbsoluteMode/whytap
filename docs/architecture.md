@@ -40,7 +40,8 @@ Voice flow (Drop / dictation):
         swallow + Backspace the leaked spaces; release = graceful finish:
         post-release tail until ~140ms of silence / max 450ms
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
-        Escape = cancel without tail)
+        Escape cancels capture, including during session setup. Start, release
+        and cancel run on the main queue in detector order.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the

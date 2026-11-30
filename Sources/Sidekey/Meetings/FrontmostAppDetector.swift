@@ -148,9 +148,14 @@ protocol FrontmostAppDetecting {
     /// (background-OK). Used so "Zoom call in another desktop / hidden
     /// window + mic active" still fires.
     func isMeetingAppRunning() -> Bool
+    func isInMeetingContext() async -> Bool
 }
 
 extension FrontmostAppDetecting {
+    func isInMeetingContext() async -> Bool {
+        await isInMeetingContext(scan: { AudioProcessProbe().bundleIDsCurrentlyRecording() })
+    }
+
     /// Combined check used by the detector. True = trigger immediately.
     /// Single source of truth: process-level CoreAudio HAL — answers
     /// "which bundle is currently recording from the mic?".
@@ -163,11 +168,7 @@ extension FrontmostAppDetecting {
     /// - Parameter scan: snapshot source for "who is recording right now".
     ///   Production default: the CoreAudio HAL process scan. Tests inject a
     ///   thread-observing / synthetic closure.
-    func isInMeetingContext(
-        scan: @escaping @Sendable () -> Set<String> = {
-            AudioProcessProbe().bundleIDsCurrentlyRecording()
-        }
-    ) async -> Bool {
+    func isInMeetingContext(scan: @escaping @Sendable () -> Set<String>) async -> Bool {
         // The detector's poll loop lives on the MainActor, so the HAL scan
         // (~50 synchronous Mach IPCs to coreaudiod, unbounded while a
         // meeting's audio devices are coming up) must hop off-main here or

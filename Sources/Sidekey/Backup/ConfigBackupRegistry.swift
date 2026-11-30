@@ -275,19 +275,25 @@ enum ConfigBackupRegistry {
         "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
     ]
 
+    static func restoreKeys(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,
+                            preservingMissingKeys: Set<String>) -> [String] {
+        entries.keys.filter { key in
+            guard let entry = entries[key], sections.contains(entry.section) else { return false }
+            return values[key] != nil || !preservingMissingKeys.contains(key)
+        }.sorted()
+    }
+
     static func apply(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,
                       preservingMissingKeys: Set<String> = [], to defaults: UserDefaults) throws {
         try validate(values)
-        for (key, entry) in entries where sections.contains(entry.section) {
+        for key in restoreKeys(values, sections: sections, preservingMissingKeys: preservingMissingKeys) {
             if let value = values[key] { defaults.set(try value.propertyListValue(), forKey: key) }
-            else if !preservingMissingKeys.contains(key) {
-                if key == aiRoutingKey {
-                    // A reset must stay Not set after launch; removing this
-                    // marker would re-run migration from the frozen old tab.
-                    let empty = AIRoutingState(routes: [:], migratedRoutes: [:], servers: [], migrationVersion: 1)
-                    defaults.set(try JSONEncoder().encode(empty), forKey: key)
-                } else { defaults.removeObject(forKey: key) }
-            }
+            else if key == aiRoutingKey {
+                // A reset must stay Not set after launch; removing this
+                // marker would re-run migration from the frozen old tab.
+                let empty = AIRoutingState(routes: [:], migratedRoutes: [:], servers: [], migrationVersion: 1)
+                defaults.set(try JSONEncoder().encode(empty), forKey: key)
+            } else { defaults.removeObject(forKey: key) }
         }
         guard defaults.synchronize() else { throw ConfigBackupError.restoreFailed }
     }

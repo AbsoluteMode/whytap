@@ -273,6 +273,7 @@ enum ConfigBackupRegistry {
         "hotkeys.googleSearchTextShortcut", "hotkeys.googleSearchVoiceShortcut", "hotkeys.googleSearchVoiceGesture",
         SubtitleAudioTranslate.Choice.defaultsKey,
         "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
+        AgentProviderStore.key,
     ]
 
     static func restoreKeys(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,

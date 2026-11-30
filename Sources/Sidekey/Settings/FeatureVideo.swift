@@ -22,6 +22,9 @@ enum FeatureVideo: String, CaseIterable {
     // WHY: .project-docs/decisions/2026-11-24-feature-screen-videos.md
     case notify
     case monitor
+    /// Switch: a word typed in the wrong layout is retyped; Backspace takes a change back.
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    case layoutSwitch = "switch"
 
     static let subdirectory = "FeatureVideos"
     /// Where the clips are looked up. Offscreen render tests point it at a
@@ -42,6 +45,7 @@ enum FeatureVideo: String, CaseIterable {
         case .subtitles: return "Subtitles"
         case .notify: return "Notify"
         case .monitor: return "Monitor"
+        case .layoutSwitch: return "Switch"
         }
     }
 
@@ -62,6 +66,7 @@ enum FeatureVideo: String, CaseIterable {
         case .subtitles: return 14
         case .notify: return 16
         case .monitor: return 18
+        case .layoutSwitch: return 3
         }
     }
 

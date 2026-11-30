@@ -226,6 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Case Approve prompts in the island (Y / N / A keys) and their panel.
     private var caseApprovalController: CaseApprovalController?
     private var caseApprovalPanel: CaseApprovalPanel?
+    private var layoutSwitchPanel: SwitchExceptionPanel?
     private var caseApprovalCancellable: AnyCancellable?
     private var caseCardCancellable: AnyCancellable?
     private var nowPlayingController: NowPlayingController?
@@ -635,6 +636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Give the display its own transfer table back; Extra never changes the backlight.
         ScreenBrightnessController.shared.shutdown()
         BrightnessKeys.shared.stop()
+        LayoutSwitchController.shared.stop()
         NotifyScriptSupervisor.shared.stop()
         stopPermissionRecoveryPolling()
         permissionCaptureEndObserver?.cancel()
@@ -1123,6 +1125,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toolHotkeys = []
         // The setting stays; registerHotkey installs the tap again.
         BrightnessKeys.shared.stop()
+        LayoutSwitchController.shared.stop()
     }
 
     /// Test seam for the rebuild teardown: stops each supplied monitor,
@@ -1483,6 +1486,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyInterceptionGuard.shared.start()
         // Brightness keys install their tap only when switched on in Settings -> Toolbox.
         BrightnessKeys.shared.start(showStrip: { [weak self] in self?.showBrightnessGlance() })
+        // Switch installs its tap only when switched on in Settings -> Features.
+        // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+        LayoutSwitchController.shared.start(showStatus: { AppState.shared.layoutSwitchStatus = $0 })
+        if layoutSwitchPanel == nil { layoutSwitchPanel = SwitchExceptionPanel(controller: .shared) }
         guard hotkey == nil else { return }
         // Keep Drop working during meetings. Meeting mic capture and the
         // Drop voice route can coexist, so configurable drop shortcuts
@@ -4451,7 +4458,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
             agentFlowActive: IslandPanel.shared.agentFlow.isActive,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         ) else { return }
         appState.programmaticHoverExpansion = true
         hoverPanelRequestToken += 1
@@ -4486,7 +4493,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         )
     }
 

@@ -135,6 +135,10 @@ enum SettingsSyncItem {
         CalendarAccountSettings.hiddenFeedsKey,
         CalendarAccountSettings.appleEnabledKey,
         ConfigBackupRegistry.aiRoutingPreservedKey,
+        // Switch reads every key press: each Mac turns it on for itself, and
+        // the second language depends on the layouts that Mac has.
+        "sidekey.preferences.layoutSwitch",
+        "sidekey.preferences.layoutSwitchLanguage",
     ]
 
     static func syncsPreference(_ key: String) -> Bool {

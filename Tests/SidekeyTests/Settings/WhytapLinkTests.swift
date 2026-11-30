@@ -102,7 +102,7 @@ final class WhytapLinkTests: XCTestCase {
     /// Each inline panel is reviewed for what it does when it appears.
     private func isShowOnly(_ panel: HoverInlinePanel) -> Bool {
         switch panel {
-        case .history, .tasks, .calendar, .notifications, .vocabularyEditor, .fillerEditor,
+        case .history, .tasks, .calendar, .notifications, .vocabularyEditor, .fillerEditor, .switchWords,
              .inputLanguagePicker, .outputLanguagePicker, .monitor, .brightness:
             // Show content; changes need a click or typing.
             return true

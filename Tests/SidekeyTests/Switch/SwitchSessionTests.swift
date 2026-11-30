@@ -1,0 +1,392 @@
+import XCTest
+@testable import Sidekey
+
+/// Switch as a person meets it: keys go in, the text field and the layout
+/// come out. Uses the frequency tables the app ships and the US and Russian
+/// key tables.
+// WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+final class SwitchSessionTests: XCTestCase {
+    private static let letters: [(key: UInt16, en: String, ru: String)] = [
+        (12, "q", "й"), (13, "w", "ц"), (14, "e", "у"), (15, "r", "к"), (17, "t", "е"), (16, "y", "н"),
+        (32, "u", "г"), (34, "i", "ш"), (31, "o", "щ"), (35, "p", "з"), (33, "[", "х"), (30, "]", "ъ"),
+        (0, "a", "ф"), (1, "s", "ы"), (2, "d", "в"), (3, "f", "а"), (5, "g", "п"), (4, "h", "р"),
+        (38, "j", "о"), (40, "k", "л"), (37, "l", "д"), (41, ";", "ж"), (39, "'", "э"),
+        (6, "z", "я"), (7, "x", "ч"), (8, "c", "с"), (9, "v", "м"), (11, "b", "и"), (45, "n", "т"),
+        (46, "m", "ь"), (43, ",", "б"), (47, ".", "ю"),
+    ]
+
+    private static let layouts: [KeyboardLayout] = {
+        var english: [LayoutKeyPress: String] = [:]
+        var russian: [LayoutKeyPress: String] = [:]
+        for letter in letters {
+            english[LayoutKeyPress(key: letter.key, shift: false)] = letter.en
+            russian[LayoutKeyPress(key: letter.key, shift: false)] = letter.ru
+            english[LayoutKeyPress(key: letter.key, shift: true)] = letter.en.uppercased()
+            russian[LayoutKeyPress(key: letter.key, shift: true)] = letter.ru.uppercased()
+        }
+        for shift in [false, true] {
+            english[LayoutKeyPress(key: 49, shift: shift)] = " "
+            russian[LayoutKeyPress(key: 49, shift: shift)] = " "
+        }
+        return [KeyboardLayout(name: "en", table: english, compositions: []),
+                KeyboardLayout(name: "ru", table: russian, compositions: [])]
+    }()
+
+    /// The shipped tables, read from the repository as the app reads them from its bundle.
+    private static let models: [LayoutLanguageModel] = {
+        let root = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
+        return ["en", "ru"].map { language in
+            let packed = try! Data(contentsOf: root.appendingPathComponent("\(language).tsv.deflate"))
+            let data = try! (packed as NSData).decompressed(using: .zlib) as Data
+            return LayoutLanguageModel(tsv: String(decoding: data, as: UTF8.self))
+        }
+    }()
+
+    /// A text field and a keyboard: applies what the key tap would.
+    private final class Desk {
+        let session: SwitchSession
+        var text = ""
+        var layout: Int
+        var now: TimeInterval = 100
+        var asked: [String] = []
+        var converted: [String] = []
+
+        init(layout: Int, exceptions: Set<String> = []) {
+            self.layout = layout
+            session = SwitchSession(switcher: LayoutSwitcher(
+                layouts: SwitchSessionTests.layouts, models: SwitchSessionTests.models, active: layout))
+            session.exceptions = exceptions
+        }
+
+        /// Types the characters on the keys that print them in `keysOf`
+        /// (0 English, 1 Russian), whatever layout is active.
+        func type(_ string: String, keysOf: Int) {
+            for character in string {
+                let press = SwitchSessionTests.press(for: character, layout: keysOf)
+                key(press.key, SwitchSession.Modifiers(shift: press.shift))
+            }
+        }
+
+        func key(_ keyCode: UInt16, _ modifiers: SwitchSession.Modifiers = .init()) {
+            now += 0.1
+            let outcome = session.keyDown(keyCode: keyCode, modifiers: modifiers, now: now)
+            if let asked = outcome.suggestion { self.asked.append(asked.typed); converted.append(asked.converted) }
+            if let edit = outcome.edit {
+                text.removeLast(edit.deleteCount)
+                text += edit.text
+                layout = edit.layout
+                session.systemLayoutChanged(to: layout)
+            }
+            guard !outcome.swallow else { return }
+            if keyCode == SwitchSession.backspaceKey {
+                if !text.isEmpty { text.removeLast() }
+            } else if !modifiers.command, !modifiers.control, !modifiers.option {
+                text += SwitchSessionTests.layouts[layout].render([LayoutKeyPress(key: keyCode, shift: modifiers.shift)])
+            }
+        }
+
+        func backspace() { key(SwitchSession.backspaceKey) }
+    }
+
+    private static func press(for character: Character, layout: Int) -> LayoutKeyPress {
+        if character == " " { return LayoutKeyPress(key: 49, shift: false) }
+        let lower = String(character).lowercased()
+        let letter = letters.first { (layout == 0 ? $0.en : $0.ru) == lower }!
+        return LayoutKeyPress(key: letter.key, shift: String(character) != lower)
+    }
+
+    func testRussianWordTypedInEnglishIsRetypedAndTheLayoutFollows() {
+        let desk = Desk(layout: 0)
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
+        // The next words are already Russian and stay untouched.
+        desk.type("как дела ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет как дела ")
+    }
+
+    func testEnglishPhraseTypedInRussianIsRetyped() {
+        let desk = Desk(layout: 1)
+        desk.type("next gen ", keysOf: 0)
+        XCTAssertEqual(desk.text, "next gen ")
+        XCTAssertEqual(desk.layout, 0)
+
+        let acronym = Desk(layout: 1)
+        acronym.type("это ", keysOf: 1)
+        acronym.type("llm ", keysOf: 0)
+        XCTAssertEqual(acronym.text, "это llm ")
+    }
+
+    func testTextInTheRightLayoutIsLeftAlone() {
+        let english = Desk(layout: 0)
+        english.type("the weather is nice today and we went for a walk ", keysOf: 0)
+        XCTAssertEqual(english.text, "the weather is nice today and we went for a walk ")
+        XCTAssertEqual(english.layout, 0)
+
+        let russian = Desk(layout: 1)
+        russian.type("сегодня хорошая погода и мы пошли гулять ща шт ", keysOf: 1)
+        XCTAssertEqual(russian.text, "сегодня хорошая погода и мы пошли гулять ща шт ")
+        XCTAssertEqual(russian.layout, 1)
+    }
+
+    func testBackspaceRightAfterTakesTheChangeBackAndTheWordThenStays() {
+        let desk = Desk(layout: 0)
+        desk.type("привет ", keysOf: 1)
+        desk.backspace()
+        XCTAssertEqual(desk.text, "ghbdtn ")
+        XCTAssertEqual(desk.layout, 0)
+        // Typed again in the same place it is the person's word.
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn ghbdtn ")
+        // And a Backspace now is an ordinary Backspace.
+        desk.backspace()
+        XCTAssertEqual(desk.text, "ghbdtn ghbdtn")
+    }
+
+    func testBackspaceLaterOnlyDeletes() {
+        let desk = Desk(layout: 0)
+        desk.type("привет ", keysOf: 1)
+        desk.now += SwitchSession.undoWindow + 1
+        desk.backspace()
+        XCTAssertEqual(desk.text, "привет")
+        XCTAssertEqual(desk.layout, 1)
+    }
+
+    func testAKeyAfterTheChangeMakesBackspaceOrdinary() {
+        let desk = Desk(layout: 0)
+        desk.type("привет ", keysOf: 1)
+        desk.type("к", keysOf: 1)
+        desk.backspace()
+        XCTAssertEqual(desk.text, "привет ")
+    }
+
+    func testTakingTheSameWordBackTwiceAsksAboutAnException() {
+        let desk = Desk(layout: 0)
+        desk.type("привет ", keysOf: 1)
+        desk.backspace()
+        XCTAssertEqual(desk.asked, [])
+        // Elsewhere (a click) the word is judged again.
+        desk.session.forget()
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn привет ")
+        desk.backspace()
+        XCTAssertEqual(desk.asked, ["ghbdtn"])
+        XCTAssertEqual(desk.converted, ["привет"])
+        // While the question is shown, Option-Y and Option-N are its answers and reach no app.
+        XCTAssertEqual(desk.session.keyDown(keyCode: 16, modifiers: .init(option: true), now: 500), .pass)
+        desk.session.asking = true
+        XCTAssertEqual(desk.session.keyDown(keyCode: 16, modifiers: .init(option: true), now: 500),
+                       SwitchKeyOutcome(swallow: true, answer: true))
+        XCTAssertEqual(desk.session.keyDown(keyCode: 45, modifiers: .init(option: true), now: 500),
+                       SwitchKeyOutcome(swallow: true, answer: false))
+        // A plain letter on those keys is still the person's text.
+        XCTAssertFalse(desk.session.keyDown(keyCode: 16, modifiers: .init(), now: 500).swallow)
+        XCTAssertEqual(desk.text, "ghbdtn ghbdtn ")
+    }
+
+    func testASavedExceptionIsNeverRetyped() {
+        let desk = Desk(layout: 0, exceptions: ["ghbdtn"])
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn ")
+        XCTAssertEqual(desk.layout, 0)
+    }
+
+    func testTheShortcutTurnsTheLastWordByHand() {
+        let desk = Desk(layout: 0, exceptions: ["ghbdtn"])
+        desk.type("привет ", keysOf: 1)
+        desk.key(6, SwitchSession.Modifiers(option: true))
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
+    }
+
+    /// Taking a change back is Backspace only: the shortcut leaves it alone.
+    func testTheShortcutDoesNotTakeAChangeBack() {
+        let desk = Desk(layout: 0)
+        desk.type("привет ", keysOf: 1)
+        desk.now += 1
+        desk.key(6, SwitchSession.Modifiers(option: true))
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
+    }
+
+    func testTheFirstWordAfterSwitchingByHandIsThePersonsOwn() {
+        let desk = Desk(layout: 0)
+        desk.type("hello ", keysOf: 0)
+        desk.layout = 1
+        desk.session.systemLayoutChanged(to: 1)
+        desk.type("ghbdtn ", keysOf: 0)
+        XCTAssertEqual(desk.text, "hello привет ", "typed on purpose in the layout just chosen")
+        XCTAssertEqual(desk.layout, 1)
+    }
+
+    /// The owner's first try: he switched to English by hand and typed Russian.
+    func testAWrongWordRightAfterSwitchingByHandIsStillRetyped() {
+        let desk = Desk(layout: 1)
+        desk.type("привет ", keysOf: 1)
+        desk.layout = 0
+        desk.session.systemLayoutChanged(to: 0)
+        desk.type("привет как дела ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет привет как дела ")
+        XCTAssertEqual(desk.layout, 1)
+
+        // A real English word after the manual switch stays.
+        let calm = Desk(layout: 1)
+        calm.type("привет ", keysOf: 1)
+        calm.layout = 0
+        calm.session.systemLayoutChanged(to: 0)
+        calm.type("hello there my friend ", keysOf: 0)
+        XCTAssertEqual(calm.text, "привет hello there my friend ")
+    }
+
+    func testAShortWordAloneIsRetyped() {
+        let desk = Desk(layout: 0)
+        desk.type("как ", keysOf: 1)
+        XCTAssertEqual(desk.text, "как ")
+    }
+
+    /// The owner's second report: macOS was on English, Switch still believed
+    /// Russian. The layout macOS reports when asked puts the core right; the
+    /// character inside a key event is not trusted (it lagged in his trial).
+    func testAskingMacOSCorrectsAStaleLayoutAndTheEventCharacterDoesNot() {
+        let desk = Desk(layout: 1)
+        desk.layout = 0 // macOS changed it; no notification came
+        desk.session.syncSystemLayout(0)
+        desk.type("я бы хотел что то сделать ", keysOf: 1)
+        XCTAssertEqual(desk.text, "я бы хотел что то сделать ")
+        XCTAssertEqual(desk.layout, 1)
+        // Agreeing answers change nothing: the word in progress survives the poll.
+        let steady = Desk(layout: 0)
+        steady.type("прив", keysOf: 1)
+        steady.session.syncSystemLayout(0)
+        steady.type("ет ", keysOf: 1)
+        XCTAssertEqual(steady.text, "привет ")
+
+        // A lagging character in the event must not move the core.
+        let lagging = Desk(layout: 0)
+        for character in "привет " {
+            let press = SwitchSessionTests.press(for: character, layout: 1)
+            let outcome = lagging.session.keyDown(keyCode: press.key, modifiers: .init(shift: press.shift),
+                                                  printed: SwitchSessionTests.layouts[1].render([press]), now: 1)
+            if let edit = outcome.edit { XCTAssertEqual(edit.text, "привет ") }
+        }
+        XCTAssertEqual(lagging.session.activeLayout, 1, "replaced as usual, by the core's own layout")
+    }
+
+    func testAWordFromAlwaysReplaceIsTurnedWhateverTheModelsSay() {
+        let desk = Desk(layout: 1)
+        desk.session.forced = ["ддь"]
+        desk.type("ддь ", keysOf: 1)
+        XCTAssertEqual(desk.text, "llm ")
+        XCTAssertEqual(desk.layout, 0)
+        // A real word of the layout is turned too if the person listed it.
+        let own = Desk(layout: 0)
+        own.session.forced = ["hello"]
+        own.type("hello ", keysOf: 0)
+        XCTAssertEqual(own.text, "руддщ ")
+    }
+
+    func testAnUnansweredQuestionIsAskedAgainAndANoIsFinal() {
+        func undoOnce(_ desk: Desk) {
+            desk.session.forget()
+            desk.type("привет ", keysOf: 1)
+            desk.backspace()
+        }
+        let silent = Desk(layout: 0)
+        undoOnce(silent); undoOnce(silent)
+        XCTAssertEqual(silent.asked, ["ghbdtn"])
+        silent.session.questionEnded(typed: "ghbdtn", declined: false)
+        undoOnce(silent)
+        XCTAssertEqual(silent.asked, ["ghbdtn", "ghbdtn"], "not seen: asked again at the next undo")
+        silent.session.questionEnded(typed: "ghbdtn", declined: false)
+        undoOnce(silent)
+        XCTAssertEqual(silent.asked.count, 2, "two unanswered questions are enough")
+
+        let refused = Desk(layout: 0)
+        undoOnce(refused); undoOnce(refused)
+        refused.session.questionEnded(typed: "ghbdtn", declined: true)
+        undoOnce(refused)
+        XCTAssertEqual(refused.asked, ["ghbdtn"], "a No is not asked about again")
+    }
+
+    func testAWordShowsWhatItBecomesInTheOtherLayout() {
+        let layouts = SwitchSessionTests.layouts
+        XCTAssertEqual(LayoutSwitchController.counterpart(of: "ддь", layouts: layouts), "llm")
+        XCTAssertEqual(LayoutSwitchController.counterpart(of: "ghbdtn", layouts: layouts), "привет")
+        XCTAssertEqual(LayoutSwitchController.counterpart(of: "Next", layouts: layouts), "Туче")
+        XCTAssertNil(LayoutSwitchController.counterpart(of: "   ", layouts: layouts))
+        XCTAssertNil(LayoutSwitchController.counterpart(of: "日本", layouts: layouts))
+    }
+
+    func testPausedOrOutsideThePairNothingHappens() {
+        let paused = Desk(layout: 0)
+        paused.session.paused = true
+        paused.type("привет ", keysOf: 1)
+        XCTAssertEqual(paused.text, "ghbdtn ")
+
+        let other = Desk(layout: 0)
+        other.session.systemLayoutChanged(to: nil)
+        other.type("привет ", keysOf: 1)
+        XCTAssertEqual(other.text, "ghbdtn ")
+    }
+
+    func testAShortcutOrAnArrowForgetsTheWordInProgress() {
+        let desk = Desk(layout: 0)
+        desk.type("прив", keysOf: 1)
+        desk.key(123) // left arrow: the cursor is elsewhere
+        desk.type("ет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn ", "the halves are not one word any more")
+
+        let shortcut = Desk(layout: 0)
+        shortcut.type("прив", keysOf: 1)
+        shortcut.key(0, SwitchSession.Modifiers(command: true))
+        shortcut.type("ет ", keysOf: 1)
+        XCTAssertEqual(shortcut.text, "ghbdtn ")
+    }
+
+    func testControllerWithoutLayoutsOrTapStaysOffAndKeepsExceptions() async {
+        let suite = "switch-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        await MainActor.run {
+            let controller = LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { _ in nil })
+            XCTAssertFalse(controller.isEnabled, "off until the person turns it on")
+            XCTAssertEqual(controller.state, .off)
+            controller.addException(" Ghbdtn  rfr ")
+            controller.addException("ghbdtn")
+            XCTAssertEqual(controller.exceptions, ["ghbdtn", "rfr"])
+            controller.removeException("rfr")
+            XCTAssertEqual(defaults.stringArray(forKey: LayoutSwitchController.exceptionsKey), ["ghbdtn"])
+            XCTAssertNil(LayoutSwitchSettings.problem(.working))
+            // The two lists: a word lives in one of them only (needs this Mac's two layouts).
+            if controller.addAlways("Ghbdtn") {
+                XCTAssertEqual(controller.always, ["ghbdtn"])
+                XCTAssertEqual(controller.exceptions, [])
+                controller.addException("ghbdtn")
+                XCTAssertEqual(controller.always, [])
+                XCTAssertEqual(controller.exceptions, ["ghbdtn"])
+            }
+            // The hand-flip shortcut: Option-Z by default, saved, never a bare key or the question's keys.
+            XCTAssertEqual(controller.flipShortcut, .standard)
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6)))
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 6, shift: true)))
+            XCTAssertFalse(controller.setFlipShortcut(SwitchShortcut(keyCode: 16, option: true)))
+            XCTAssertTrue(controller.setFlipShortcut(SwitchShortcut(keyCode: 49, shift: true, option: true)))
+            XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: NoTap(), loadModels: { _ in nil }).flipShortcut,
+                           SwitchShortcut(keyCode: 49, shift: true, option: true))
+            XCTAssertEqual(SwitchShortcut.standard.keycaps(key: "Z"), ["\u{2325}", "Z"])
+            XCTAssertNotNil(LayoutSwitchSettings.problem(.pausedBy("Punto Switcher")))
+        }
+    }
+}
+
+@MainActor
+private final class NoTap: SwitchKeyTapping {
+    func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
+               applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
+               onFailure: @escaping @MainActor () -> Void) -> Bool { false }
+    func stop() {}
+    func withSession(_ body: (SwitchSession) -> Void) {}
+    var eventCount: Int { -1 }
+}

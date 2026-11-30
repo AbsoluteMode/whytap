@@ -2216,6 +2216,11 @@ final class MeetingsCoordinator {
     /// marker. Idempotent: a no-op when the title already matches.
     private func backfillLocalTitle(id: UUID, store: MeetingsStore) async {
         guard let markdown = (try? await store.markdown(id: id)) ?? nil else { return }
+        // The fixed "transcript only" text is not a note: its heading must not
+        // replace the title, which for a file put in "Transcribe" is the
+        // file's name (build 1859 lost that name as soon as the list was shown).
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        guard markdown != MeetingBYOKProcessor.transcriptOnlyMarkdown else { return }
         guard let extracted = Self.extractH1Title(from: markdown) else { return }
         let current = (try? await store.list())?.first(where: { $0.id == id })?.title
         if extracted != current {

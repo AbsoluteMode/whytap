@@ -233,8 +233,11 @@ even buttons but two boxes, transcribe and note".
   sends the sound to the Meetings provider and nothing to the Meeting notes
   model; Note also sends the transcript to the Meeting notes model.
 - A transcript the user asked for is titled by the file's name, not
-  "Meeting transcript"; Make notes keeps that title (a title that is not the
-  fixed one stays, as for a title the user gave).
+  "Meeting transcript". Once Make notes writes the notes, their heading
+  titles the meeting, as for every note.
+- The title repair that runs when the list is shown or a meeting is selected
+  (`repairLocalTitle`) skips the fixed "transcript only" text: on build 1859
+  it replaced the file's name with that text's heading, "Meeting transcript".
 - The transcript-only pane's text no longer says the notes model was
   missing ("this meeting has its transcript only…"), since that is no longer
   the only way to get such a meeting.

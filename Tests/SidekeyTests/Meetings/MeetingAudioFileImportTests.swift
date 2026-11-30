@@ -549,6 +549,11 @@ final class MeetingAudioFileImportTests: XCTestCase {
         let row = try XCTUnwrap(listed.first)
         XCTAssertEqual(row.progressStatus, .ready)
         XCTAssertEqual(row.title, "Client interview", "a transcript keeps its file's name")
+        // Showing the list or selecting the meeting repairs titles from the
+        // note's heading; the fixed "transcript only" text is not a note.
+        await coordinator.repairLocalTitle(id: row.id)
+        let shown = try await store.list().first { $0.id == row.id }
+        XCTAssertEqual(shown?.title, "Client interview", "the name survives opening Meeting Notes")
         XCTAssertEqual(llm.prompts.count, 0, "nothing was sent to the Meeting notes model")
         XCTAssertEqual(transcriber.uploads.count, 1)
         let stored = try await store.markdown(id: row.id)

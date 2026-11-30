@@ -620,8 +620,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Set once the app agreed to quit, before AppKit takes its windows down.
     private(set) var isTerminating = false
+    private var finishingMeetingForQuit = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if finishingMeetingForQuit { return .terminateLater }
+        if let meetingsCoordinator, meetingsCoordinator.hasRecordingToFinishForQuit {
+            finishingMeetingForQuit = true
+            Task {
+                let ready = await meetingsCoordinator.finishRecordingForQuit()
+                finishingMeetingForQuit = false
+                isTerminating = ready
+                sender.reply(toApplicationShouldTerminate: ready)
+                if !ready {
+                    let alert = NSAlert()
+                    alert.messageText = "Whytap Couldn’t Save the Meeting"
+                    alert.informativeText = "Whytap is still open. Check that you have free disk space, then try quitting again."
+                    alert.runModal()
+                }
+            }
+            return .terminateLater
+        }
         isTerminating = true
         return .terminateNow
     }

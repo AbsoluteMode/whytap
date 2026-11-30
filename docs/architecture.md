@@ -823,6 +823,11 @@ Meeting Notes:
   keeps its island and shortcut controls. The coordinator keeps one consumer
   per event stream so turning the feature back on restores suggestions and
   actions immediately.
+  Ordinary Quit checkpoints the current recording, flushes captured audio and
+  waits for the local finalizer before exiting. Launch recovery resumes
+  transcription and notes from those chunks. A checkpoint write failure leaves
+  the active recording running and cancels Quit. A microphone still awaiting
+  permission cannot delay quitting.
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
   Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes

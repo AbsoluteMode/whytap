@@ -202,6 +202,7 @@ final class MeetingsCoordinator {
     /// silent reconnect) from slipping past the nil-`activeRecorder`
     /// guard in that window.
     private var recorderStartInFlight = false
+    private var preparingToQuit = false
     /// The recording whose recorder is still starting. Its staging directory
     /// exists before `activeRecorder` is set, while the microphone start may
     /// wait for the user's permission answer.
@@ -424,6 +425,39 @@ final class MeetingsCoordinator {
     /// recorder itself — the recorder may not exist yet).
     var isRecording: Bool { activeRecorder != nil }
 
+    var hasRecordingToFinishForQuit: Bool { isRecording || recorderStartInFlight }
+
+    /// Checkpoint before stopping. If anything interrupts the final manifest
+    /// write, recovery can still use the WAV chunks found beside this one.
+    /// A recorder still acquiring the microphone cannot hold up Quit.
+    func finishRecordingForQuit() async -> Bool {
+        let recorder = activeRecorder
+        guard let id = recorder?.meetingId ?? startingRecorderId else { return true }
+        guard let root = recorderStagingRoot else { return false }
+        let date = now()
+        var checkpoint = MeetingFinalizeManifest(
+            recorderMeetingId: id, startedAt: activeRecorderStartedAt ?? date,
+            endedAt: date, durationSeconds: 0, language: config.preferredLanguage,
+            chunkFileNames: [], isFinal: false
+        )
+        checkpoint.continuation = activeReconnect?.continuation
+        do {
+            try manifestStore.write(checkpoint, to: root.appendingPathComponent(id.uuidString))
+        } catch {
+            os_log("cannot checkpoint the meeting before Quit", log: Self.log, type: .error)
+            return false
+        }
+
+        preparingToQuit = true
+        if let recorder {
+            _ = await recorder.stop(reason: .user)
+            // Stop can return an empty event when an earlier Stop already
+            // owns finalization. Either way, wait for the real event handler.
+            await recorderFinalizedTask?.value
+        }
+        return true
+    }
+
     /// Launch-recovery hook. Called once from
     /// `AppDelegate.installMeetingsCoordinator()` at launch and again from
     /// `startReady()` (kept separate from `init` so tests can install the
@@ -518,7 +552,7 @@ final class MeetingsCoordinator {
     /// absent (Stage 1a/2 deployment) the method falls back to the
     /// Stage 2 log-only behaviour.
     func handleDetectorEvent(_ event: MeetingDetectorEvent) async {
-        guard config.isEnabled, meetingsEnabled() else { return }
+        guard config.isEnabled, meetingsEnabled(), !preparingToQuit else { return }
         switch event {
         case .triggered(let meetingId):
             os_log(
@@ -544,7 +578,8 @@ final class MeetingsCoordinator {
             if let buffer {
                 await buffer.start()
             }
-            guard meetingsEnabled(), activeRecorder == nil, !recorderStartInFlight else { return }
+            guard meetingsEnabled(), !preparingToQuit,
+                  activeRecorder == nil, !recorderStartInFlight else { return }
             if let pill {
                 let deadline = Date().addingTimeInterval(
                     MeetingsConfig.pillDecisionTimeoutSeconds
@@ -603,6 +638,7 @@ final class MeetingsCoordinator {
     /// - `.stop`   → Stage 4 (placeholder log here so we can observe
     ///   accidental Stage 4-only events in Stage 3 deployment).
     func handlePillEvent(_ event: MeetingPillEvent) async {
+        guard !preparingToQuit else { return }
         switch event {
         case .dismiss(let reason):
             guard started || enablePromptMeetingId != nil else { return }
@@ -746,7 +782,7 @@ final class MeetingsCoordinator {
     /// coordinator notices auto-end (mic released).
     @discardableResult
     private func startRecorder(meetingId: UUID, prerecordSnapshot: Data) async -> Bool {
-        guard activeRecorder == nil, !recorderStartInFlight else {
+        guard activeRecorder == nil, !recorderStartInFlight, !preparingToQuit else {
             os_log(
                 "startRecorder skipped — another recorder is already active or starting",
                 log: Self.log, type: .info
@@ -784,6 +820,11 @@ final class MeetingsCoordinator {
             return false
         }
 
+        // Quit may have begun while the microphone permission was pending.
+        guard !preparingToQuit else {
+            _ = await recorder.stop(reason: .user)
+            return false
+        }
         self.activeRecorder = recorder
         if self.activeRecorderStartedAt == nil {
             self.activeRecorderStartedAt = Date()
@@ -889,6 +930,7 @@ final class MeetingsCoordinator {
     /// has no buffered lead-in) and engage the detector cooldown so the
     /// nudge does not fire on top of a recording the user already started.
     func toggleManualRecording() async {
+        guard !preparingToQuit else { return }
         if let recorder = activeRecorder {
             os_log("manual record toggle → stop", log: Self.log, type: .info)
             _ = await recorder.stop(reason: .user)
@@ -1015,7 +1057,10 @@ final class MeetingsCoordinator {
             ))
         }
 
-        if config.isEnabled {
+        if preparingToQuit {
+            persistFinalizeManifest(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
+                language: language, reconnectMarkers: [], continuation: continuation)
+        } else if config.isEnabled {
             _ = enqueueFinalizedRecording(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
                 reconnectMarkers: [], language: language, continuation: continuation)
         }
@@ -1435,7 +1480,7 @@ final class MeetingsCoordinator {
     /// `internal` so the durability tests can await it directly. Wired
     /// into the launch flow by `resumePendingProcessingOnLaunch`.
     func recoverFinalizeManifestsOnLaunch() async {
-        guard let stagingRoot = recorderStagingRoot else { return }
+        guard !preparingToQuit, let stagingRoot = recorderStagingRoot else { return }
         await releaseUnneededStagedRecordings(in: stagingRoot)
         await failInterruptedNotesRetries(stagingRoot: stagingRoot)
         guard config.isEnabled else { return }
@@ -1449,11 +1494,13 @@ final class MeetingsCoordinator {
         )
 
         for scannedEntry in entries.sorted(by: { $0.manifest.startedAt < $1.manifest.startedAt }) {
+            guard !preparingToQuit else { return }
             var entry = scannedEntry
             let dir = entry.dir
             // Wake recovery must never consume or clean a live recorder's
             // partial continuation manifest, including its suspended start.
             if entry.manifest.recorderMeetingId == activeRecorder?.meetingId
+                || entry.manifest.recorderMeetingId == startingRecorderId
                 || entry.manifest.recorderMeetingId == activeReconnect?.recordingId { continue }
             if let task = processingTasks[entry.manifest.recorderMeetingId] { await task.value }
             // Earlier work can suspend this pass while Stop replaces a partial
@@ -1491,6 +1538,7 @@ final class MeetingsCoordinator {
                 log: Self.log, type: .info,
                 dir.lastPathComponent
             )
+            guard !preparingToQuit else { return }
             await dispatchFinalizedForProcessing(
                 event: event,
                 startedAt: entry.manifest.startedAt,

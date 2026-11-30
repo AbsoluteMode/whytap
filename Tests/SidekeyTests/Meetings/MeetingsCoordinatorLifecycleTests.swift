@@ -64,6 +64,62 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         XCTAssertEqual(env.mic.stopCalls, 1)
     }
 
+    func test_quitFlushesFinalAudioAndLeavesProviderWorkForRecovery() async throws {
+        let processor = ImportSpyProcessor()
+        let env = try await startActiveRecording(withStagingRoot: true, directProcessor: processor)
+        defer { env.teardown() }
+        env.mic.feed(Array(repeating: Float(0.5), count: 1600))
+        await waitFor(condition: {
+            if case .recording(_, let level, _) = env.pill.state { return level > 0 }
+            return false
+        }, timeout: 1.0)
+        guard case .recording(_, let level, _) = env.pill.state, level > 0 else {
+            return XCTFail("The recorder must receive the fake mic samples before Quit")
+        }
+        XCTAssertTrue(env.coordinator.hasRecordingToFinishForQuit)
+        XCTAssertFalse(MeetingFinalizeManifestStore().manifestExists(
+            in: stagingRoot.appendingPathComponent(env.meetingId.uuidString)
+        ))
+
+        let canQuit = await env.coordinator.finishRecordingForQuit()
+
+        XCTAssertTrue(canQuit)
+        XCTAssertFalse(env.coordinator.isRecording)
+        XCTAssertFalse(env.recorder.isRunning)
+        XCTAssertEqual(processor.calls.count, 0, "Quit must finish local I/O without starting a provider")
+        let entry = try XCTUnwrap(MeetingFinalizeManifestStore().scan(stagingRoot: stagingRoot).first)
+        XCTAssertEqual(entry.manifest.recorderMeetingId, env.meetingId)
+        XCTAssertTrue(entry.manifest.isFinal)
+        let event = try XCTUnwrap(MeetingsCoordinator.finalizedEvent(from: entry.manifest, in: entry.dir))
+        let chunk = try XCTUnwrap(event.chunkURLs.first)
+        XCTAssertEqual(try MeetingPCM16WAVReader.readPCM16Data(from: chunk).count, 3200)
+
+        let root: URL = stagingRoot
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("notes"))
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: LifecycleStubDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor
+        )
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertEqual(processor.calls.count, 1)
+        XCTAssertEqual(processor.calls.first?.event.meetingId, env.meetingId)
+    }
+
+    func test_quitLeavesRecordingRunningIfCheckpointCannotBeWritten() async throws {
+        let env = try await startActiveRecording(withStagingRoot: true)
+        defer { env.teardown() }
+        let blockedManifest = stagingRoot.appendingPathComponent(env.meetingId.uuidString)
+            .appendingPathComponent(MeetingFinalizeManifest.fileName)
+        try FileManager.default.createDirectory(at: blockedManifest, withIntermediateDirectories: false)
+
+        let canQuit = await env.coordinator.finishRecordingForQuit()
+
+        XCTAssertFalse(canQuit)
+        XCTAssertTrue(env.recorder.isRunning)
+        XCTAssertTrue(env.coordinator.isRecording)
+        XCTAssertEqual(env.mic.stopCalls, 0)
+    }
+
     // MARK: - (1) Pause on sleep during recording
 
     /// While `.recording` is active, calling `pauseRecordingIfActive()`
@@ -798,6 +854,10 @@ private final class ThrowingMicSource: MicSourcing, @unchecked Sendable {
     func stop() async {
         lock.lock(); defer { lock.unlock() }
         _stopCalls += 1
+    }
+
+    nonisolated func feed(_ samples: [Float]) {
+        continuation.yield(samples)
     }
 
     nonisolated func finishStream() {

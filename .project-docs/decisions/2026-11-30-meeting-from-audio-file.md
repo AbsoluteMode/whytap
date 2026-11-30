@@ -66,17 +66,27 @@ already one mixed mono channel there: speakers come from the provider.
   title from the note's first heading). The file's name is carried as
   `FinalizedEvent.sourceTitle` (and in the manifest, for recovery) and labels
   the row only while the meeting is in work or failed.
-- **The drop target is its own panel.** The island window ignores the mouse
-  except over its rendered surfaces and hit-tests them by hand
-  (docs/decisions/2026-06-16-island-mouse-dead-zone.md). `MeetingFileDropZone`
-  leaves that alone: a transparent panel one level above the island covers
-  the compact island and a small margin, and is on screen only while a system
-  drag is in progress. A global mouse monitor notices the drag by the drag
-  pasteboard's change count; what is dragged is read only in the panel's
-  `NSDraggingDestination` callbacks, so no pasteboard content is read for a
-  drag that never reaches the island.
+- **The drop target is its own panel, with a visible area.** The island
+  window ignores the mouse except over its rendered surfaces and hit-tests
+  them by hand (docs/decisions/2026-06-16-island-mouse-dead-zone.md).
+  `MeetingFileDropZone` leaves that alone: a panel one level above the island
+  shows a drop area under it ("Drop audio here") from the moment an audio
+  file starts being dragged anywhere, lights up under the file and answers
+  the drop with a check mark ("Added"). The owner asked for this on
+  2026-11-30 after the first build, where the only reaction was the word
+  "Drop" in the island once the file was already over an invisible target:
+  "the island does not react at all; let it react when I bring a file to it
+  and show an area, I put the file there and it just gives me a check mark".
+  A drag is noticed from a global mouse-down and a short timer on the drag
+  pasteboard's change count while the button is down; mouse-dragged events
+  during another app's drag session are not relied on. The dragged file URLs
+  are read once per drag to show the area for audio only; they are never
+  logged. The panel sets `ignoresMouseEvents = false` explicitly and draws an
+  opaque plate: the first build's fully transparent panel may have let the
+  drag fall through (not established: that build logged nothing). The zone
+  now logs its steps without content (`com.sidekey.meetings`, `file-drop`).
 - **What the island shows.** `AppState.meetingImportStatus` drives a
-  right-band slot: "Drop" while an audio file hovers, a spinner and "Notes"
+  right-band slot: "Drop" while an audio file is over the area, a spinner and "Notes"
   while it works, then a check mark and "Ready" (or "Failed" / "No audio") for
   5 seconds; clicking a result opens that meeting. The slot yields to the
   agent flow, the Take notes countdown and a recording, and holds the island

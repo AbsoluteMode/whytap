@@ -740,8 +740,10 @@ merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
 
 **A meeting from an audio file (2026-11-30):** drag an audio file from Finder
-onto the island. While the file is over the island the right side shows
-"Drop"; after the drop a spinner and "Notes" while the file is transcribed and
+onto the island. As soon as an audio file starts being dragged, a drop area
+appears under the island ("Drop audio here"); it lights up when the file is
+over it, and the drop is answered with a check mark ("Added"). Then the
+island's right side shows a spinner and "Notes" while the file is transcribed and
 its notes are written, then a check mark and "Ready" for five seconds (click
 it to open the meeting). The result is an ordinary meeting in Meeting Notes:
 notes, transcript, the "Meeting notes are ready" notification, the MCP meeting

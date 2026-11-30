@@ -227,14 +227,65 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertTrue(blockers.isBusy)
     }
 
-    func testDropTargetCoversTheIslandAndAMarginBelowIt() {
+    func testDropAreaSitsUnderTheIslandAndThePanelCoversBoth() {
         let island = NSRect(x: 600, y: 868, width: 340, height: 32)
 
         let target = MeetingFileDropZone.targetFrame(islandFrame: island)
 
         XCTAssertEqual(target.maxY, island.maxY, "flush with the top of the screen")
-        XCTAssertTrue(target.contains(island))
-        XCTAssertEqual(target.minY, island.minY - MeetingFileDropZone.bottomOutset)
-        XCTAssertEqual(target.width, island.width + MeetingFileDropZone.sideOutset * 2)
+        XCTAssertTrue(target.contains(island), "a drop on the island itself is taken too")
+        XCTAssertEqual(target.midX, island.midX)
+        XCTAssertEqual(target.height, island.height + MeetingFileDropZone.areaGap + MeetingFileDropZone.areaHeight)
+        // A narrow island (no notch) still gets a readable area.
+        let narrow = MeetingFileDropZone.targetFrame(islandFrame: NSRect(x: 700, y: 868, width: 180, height: 32))
+        XCTAssertEqual(narrow.width, MeetingFileDropZone.areaMinWidth)
+        XCTAssertEqual(narrow.midX, 790)
+    }
+
+    /// The area comes up only for a drag: the button is down and the drag
+    /// pasteboard was written since it went down. A plain click or a window
+    /// move never shows it.
+    func testOnlyADragBringsTheAreaUp() {
+        XCTAssertTrue(MeetingFileDropZone.dragBegan(buttonDown: true, changeCount: 8, baseline: 7))
+        XCTAssertFalse(MeetingFileDropZone.dragBegan(buttonDown: true, changeCount: 7, baseline: 7))
+        XCTAssertFalse(MeetingFileDropZone.dragBegan(buttonDown: false, changeCount: 8, baseline: 7))
+    }
+
+    func testOnlyAudioFilesOfADragCount() throws {
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("whytap.tests.\(UUID().uuidString)"))
+        defer { pasteboard.releaseGlobally() }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([
+            URL(fileURLWithPath: "/tmp/call.m4a") as NSURL,
+            URL(fileURLWithPath: "/tmp/screen.mp4") as NSURL,
+        ])
+        XCTAssertEqual(MeetingFileDropZone.audioFiles(on: pasteboard).map(\.lastPathComponent), ["call.m4a"])
+
+        pasteboard.clearContents()
+        pasteboard.setString("just text", forType: .string)
+        XCTAssertEqual(MeetingFileDropZone.audioFiles(on: pasteboard), [])
+    }
+
+    /// The area is something to see in each of its three states.
+    func testDropAreaDrawsItsThreeStates() throws {
+        let view = MeetingFileDropAreaView(onHover: { _ in }, onDrop: { _ in false }, onEnd: {})
+        view.frame = NSRect(origin: .zero, size: MeetingFileDropZone.targetFrame(
+            islandFrame: NSRect(x: 0, y: 0, width: 340, height: 32)).size)
+        var renders: [Data] = []
+        for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted, .accepted] {
+            view.phase = phase
+            let rep = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: rep)
+            let png = try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+            if let dir = ProcessInfo.processInfo.environment["WHYTAP_DROP_AREA_RENDER_DIR"] {
+                try png.write(to: URL(fileURLWithPath: dir).appendingPathComponent("drop-area-\(phase).png"))
+            }
+            // The plate is opaque black in the area and clear over the island.
+            XCTAssertGreaterThan(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: rep.pixelsHigh - 20)).alphaComponent, 0.8)
+            XCTAssertEqual(try XCTUnwrap(rep.colorAt(x: rep.pixelsWide / 2, y: 4)).alphaComponent, 0, accuracy: 0.01)
+            renders.append(png)
+        }
+        XCTAssertEqual(Set(renders).count, 3, "waiting, targeted and accepted look different")
+        XCTAssertTrue(view.registeredDraggedTypes.contains(.fileURL))
     }
 }

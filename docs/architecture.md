@@ -917,11 +917,18 @@ Meeting Notes:
   part. Manual Stop is final; timeout/Skip never resume recording. WHY:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
   A meeting from an audio file: dragging an audio file from Finder onto the
-  island makes a meeting of it. MeetingFileDropZone shows a transparent panel
-  over the compact island only while a system drag is in progress (a global
-  mouse monitor sees the drag pasteboard's change count move; the dragged
-  items are read only by the panel's NSDraggingDestination callbacks), so
-  IslandPanel's own mouse routing is untouched and the panel can never take
+  island makes a meeting of it. MeetingFileDropZone shows a drop area under
+  the island ("Drop audio here") as soon as an audio file starts being
+  dragged anywhere, lights it up while the file is over it ("Release to
+  add") and answers a drop with a check mark ("Added") for 1.3 s. The area
+  is a separate panel one level above the island, on screen only during
+  such a drag; it also covers the compact island, so a drop on the island
+  itself is taken. A drag is noticed from a global mouse-down: while the
+  button stays down a 0.08 s timer watches the drag pasteboard's change
+  count (mouse-dragged events are not relied on during another app's drag
+  session), then reads the dragged file URLs once to tell an audio file
+  from anything else; nothing shows for other drags. IslandPanel's own
+  mouse routing is untouched and the panel can never take
   a click. MeetingFileImportController queues the dropped audio files one at
   a time and publishes AppState.meetingImportStatus for the right-band slot
   IslandMeetingImportPill: Drop while a file hovers, a spinner and Notes

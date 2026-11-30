@@ -19,7 +19,9 @@ is a verifiable claim rather than a slogan.
   rules above; the audio then goes to the provider chosen for Meetings and
   the transcript to the Meeting notes model, exactly like a recorded meeting.
   With Meetings set to On this Mac the audio does not leave the Mac. Nothing
-  is sent for a file Whytap refuses (not audio, unreadable).
+  is sent for a file Whytap refuses (not audio, unreadable). To show its drop
+  area only for audio, Whytap looks at the names of files being dragged
+  anywhere on the Mac; they are not stored, logged or sent.
 - Transcripts, agent history, clipboard history and meeting notes live in
   SQLite databases under `~/Library/Application Support/`. Delete them from
   Settings, History, or by removing the files.

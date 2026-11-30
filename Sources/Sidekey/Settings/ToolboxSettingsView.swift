@@ -346,6 +346,10 @@ struct ToolboxSettingsView: View {
                 IslandFillerEditorPanel(viewModel: fillerVM)
                     .settingsIslandPreview()
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .layoutSwitch:
+                IslandSwitchWordsPanel(controller: LayoutSwitchController.shared)
+                    .settingsIslandPreview()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .caseVault:
                 IslandCaseVaultPanel(viewModel: caseVM)
                     .settingsIslandPreview()

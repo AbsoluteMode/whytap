@@ -11,6 +11,7 @@ struct FeaturesEnvironment {
     var agentOn: () -> Bool
     var meetingsOn: () -> Bool
     var googleOn: () -> Bool
+    var switchOn: () -> Bool
     /// False on an Intel Mac: the on-device model is never offered there.
     var supportsOnDevice: Bool
     var onDevice: OnDeviceSpeechModelController
@@ -32,6 +33,9 @@ struct FeaturesEnvironment {
     var setAgent: @MainActor (Bool) async -> String?
     var setMeetings: (Bool) -> Void
     var setGoogle: (Bool) -> Void
+    var setSwitch: (Bool) -> Void
+    /// Switch's state and exceptions, shown on its screen.
+    var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
@@ -63,9 +67,12 @@ struct FeaturesEnvironment {
          agentOn: @escaping () -> Bool = { false },
          meetingsOn: @escaping () -> Bool = { false },
          googleOn: @escaping () -> Bool = { false },
+         switchOn: @escaping () -> Bool = { false },
          setAgent: @escaping @MainActor (Bool) async -> String? = { _ in nil },
          setMeetings: @escaping (Bool) -> Void = { _ in },
          setGoogle: @escaping (Bool) -> Void = { _ in },
+         setSwitch: @escaping (Bool) -> Void = { _ in },
+         layoutSwitch: LayoutSwitchController? = nil,
          agentSettings: AgentSettingsStore? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
@@ -83,6 +90,7 @@ struct FeaturesEnvironment {
         self.agentOn = agentOn
         self.meetingsOn = meetingsOn
         self.googleOn = googleOn
+        self.switchOn = switchOn
         self.supportsOnDevice = supportsOnDevice
         self.onDevice = onDevice ?? .shared
         self.hotkeys = hotkeys ?? .shared
@@ -97,6 +105,8 @@ struct FeaturesEnvironment {
         self.setAgent = setAgent
         self.setMeetings = setMeetings
         self.setGoogle = setGoogle
+        self.setSwitch = setSwitch
+        self.layoutSwitch = layoutSwitch ?? .shared
         self.agentSettings = agentSettings ?? .shared
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
@@ -188,6 +198,7 @@ extension FeatureSetupSnapshot {
             agentOn: environment.agentOn(),
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
+            switchOn: environment.switchOn(),
             notifySources: environment.notifySupervisor.sources.count,
             monitorDashboards: environment.monitor.availableDashboardCount,
             calendarConnected: FeaturesEnvironment.calendarConnected(

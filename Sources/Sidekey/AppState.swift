@@ -85,6 +85,11 @@ final class AppState: ObservableObject {
     /// bottom edge). The confirmation takes no keys, so nothing that yields
     /// keys to the prompt may depend on this.
     @Published var caseCardAttached: Bool = false
+    /// Switch's exception question (or its confirmation) is attached under
+    /// the island: the island stays out of idle-hide, keeps its drawer closed
+    /// and squares its bottom edge, as for a Case prompt. It takes no Escape.
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    @Published var layoutSwitchCardAttached: Bool = false
     /// Height of the agent answer card below the island (0 when none); the Case
     /// prompt goes under it so both stay readable.
     @Published var agentAnswerCardHeight: CGFloat = 0
@@ -172,6 +177,10 @@ final class AppState: ObservableObject {
     @Published var dropModeHotkeyToggle: DropModeHotkeyToggle?
 
     private var dropModeHotkeyToggleToken = 0
+
+    /// Switch retyped a word and changed the layout; the island shows the
+    /// layout code for a moment. Each event has its own token.
+    @Published var layoutSwitchStatus: LayoutSwitchIslandStatus?
 
     func publishDropModeHotkeyToggle(_ mode: TranscriptionMode) {
         dropModeHotkeyToggleToken += 1

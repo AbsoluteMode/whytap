@@ -249,7 +249,9 @@ struct OnboardingToolboxStage: View {
     /// The whole Toolbox catalog, as Settings → Toolbox lists it: every tool
     /// but Settings (always on the island), tools not out yet included.
     // Help is not a ring tile: the last step already says where to ask.
-    static var tools: [HoverTool] { HoverTool.allCases.filter { $0 != .settings && $0 != .help } }
+    // Switch's word lists are a tool of a feature that is off until turned on,
+    // and the ring has room for the catalog as it was.
+    static var tools: [HoverTool] { HoverTool.allCases.filter { $0 != .settings && $0 != .help && $0 != .layoutSwitch } }
 
     /// What the card says: the tool's title and short description, or the
     /// line about Toolbox.

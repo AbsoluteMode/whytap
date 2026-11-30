@@ -1788,6 +1788,46 @@ Translate and Subtitles in their Toolbox panes, Shot's capture
 Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
 
+Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
+default; English and one more language at a time, chosen on its screen from
+the enabled layouts: `SwitchSystemLayouts.languages`, thirteen languages from Russian to Georgian; in beta, tuned on Russian) retypes a word typed in the wrong keyboard
+layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
+core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
+keys in both layouts and compares them with a word-frequency list and a
+character 4-gram model per language, from `Resources/Switch/*.tsv.deflate`;
+`tools/layout-switcher` builds those tables and measures the core on corpora,
+and links the same core by symlink). `SwitchSession` turns key presses into
+decisions: Backspace right after a replacement, before any other key and within 10 s, takes it back (text and
+layout; the island's Backspace mark is shown exactly that long; when earlier words only came along with the last one, the first Backspace returns those and the next one the rest), Option-Z (`SwitchShortcut`, recorded on the Switch screen) turns the last word by hand (taking a change back is Backspace only), a debug switch in the defaults (`LayoutSwitchController.diagnosticsKey`, off) shows counts of key presses by step and the names of the last rules applied, never a key or a word, the island hover tool Switch (`IslandSwitchWordsPanel`) edits the Always replace and Never replace lists, the first word after a manual layout change is replaced only when it reads as
+nothing in the chosen layout, a word taken back stays as typed until the cursor moves, and a second
+undo of the same word asks under the island, in the look of the Case prompt
+(`SwitchExceptionPanel`): Option-Y saves the word as an exception, Option-N
+or 7 s of silence keeps replacing it; the keys are taken only while the
+question shows, the panel never takes focus, and it does not show over a Case
+prompt. While it shows, `AppState.layoutSwitchCardAttached` keeps the island
+out of idle-hide, its drawer closed and its bottom edge square, so the card
+hangs from the island. The same question stays on the Switch screen.
+The active layout comes from macOS only: its change notification plus a
+0.2 s main-thread poll (`SwitchSession.syncSystemLayout`). The character
+inside a key event is counted for diagnostics and never trusted: in the
+owner's trial it sometimes came from the layout before the switch.
+Two lists on the Switch screen override the models: Always replace
+(`LayoutSwitcher.forced`) and Never replace (`exceptions`), each word as
+typed, shown with what it becomes in the other layout. A question left
+unanswered is asked again at the next undo of that word, twice at most;
+Option-N is final until Whytap restarts.
+`SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
+on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
+skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the
+replacement as tagged Backspaces and Unicode key events (no clipboard) and
+swallows the space that ended the word. `LayoutSwitchController` reads the
+enabled layouts (`SwitchSystemLayouts`, TIS and `UCKeyTranslate`), follows
+input-source changes, pauses while Punto Switcher or Caramba runs and in
+terminals, code editors, password managers and remote desktops
+(`quietApps`), and publishes the layout code the island shows in the Drop
+Mode status slot. Replacement happens only at a space, never on Return.
+WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+
 History (AppFeature.history, tool clipboard), Display (display, tool
 brightness) and Calendar (calendar, tool calendar) were island tiles only and
 are features with screens too: their Open shortcut and a "Use it" row that
@@ -2845,9 +2885,10 @@ is separate from the removed app-managed speech/LLM models. Guide:
   docs/decisions/2026-10-23-agent-answer-escape-consumption.md), the AX check
   of the focused field (`PasteTargetValidator`) and, empirically, the active
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
-  (`BrightnessKeyEventTap`) and the Case approval tap (`CaseApprovalKeyTap`,
+  (`BrightnessKeyEventTap`), the optional Switch tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
-- **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace
+- **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
+  and for the Backspaces and Unicode key events Switch retypes a word with
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC
   bucket from Accessibility since 10.15; Tahoe shows both in one panel).
 - **Input Monitoring** is only a lazy fallback: requested once if the tap
@@ -3053,7 +3094,10 @@ Details: `docs/hotkey.md` and
    independently saved recovery credential. `os_log` never receives
    transcripts, prompts, replies or keys (`LocalPathLoggingInvariantTests`).
    Key contents read by the hotkey tap or the Brightness keys tap are never
-   logged or persisted. Agent source secrets live in Keychain under
+   logged or persisted. Switch (off by default) follows the keys of the last
+   few words in memory only, to retype a word typed in the wrong layout; it
+   writes them to no log, file or network, and forgets them on a click, a
+   shortcut or another app. Only the exceptions the person saves are stored. Agent source secrets live in Keychain under
    integration.<source>.<NAME> and reach only that server's process
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.

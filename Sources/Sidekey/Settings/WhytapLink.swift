@@ -103,6 +103,7 @@ enum WhytapLink {
         // prompt. Toolbox lists Case in its catalog for the user to click.
         case .caseVault: return .settings(.tab(.toolbox))
         case .filler: return .hoverPanel(.fillerEditor)
+        case .layoutSwitch: return .hoverPanel(.switchWords)
         case .inputLang: return .hoverPanel(.inputLanguagePicker)
         case .outputLang: return .hoverPanel(.outputLanguagePicker)
         case .monitor: return .hoverPanel(.monitor)
@@ -142,7 +143,7 @@ enum WhytapLink {
             return false
         case .dropMode, .clipboard, .notifs, .vocab, .caseVault, .filler, .inputLang,
              .outputLang, .hotkeys, .notes, .meetingRecord, .monitor, .brightness, .tasks,
-             .calendar, .translate, .subtitles, .settings, .screenshot, .help:
+             .calendar, .translate, .subtitles, .settings, .screenshot, .help, .layoutSwitch:
             return true
         }
     }

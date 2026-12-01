@@ -326,7 +326,7 @@ enum NativeAgentAppControl {
         case "vocab_add": return "Updating Vocab"
         case "filler_add": return "Updating Filler"
         case "todo_list": return "Reading To-do"
-        case "todo_add", "todo_update": return "Updating To-do"
+        case "todo_add", "todo_update", "todo_log": return "Updating To-do"
         case "meetings_search": return "Searching meetings"
         case "meeting_open": return "Opening a meeting"
         default: return "Reading a meeting"

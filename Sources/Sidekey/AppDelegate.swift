@@ -2173,6 +2173,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentLinksSelection: IslandPanel.shared.agentLinksSelection
         )
         self.agentController = agentController
+        // To-do's Ask agent opens the same field a Right Command tap opens.
+        // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+        TodoAgentContext.shared.openComposer = { [weak agentController] in agentController?.openTextComposer() ?? false }
+        TodoAgentContext.shared.observe(appState: .shared, store: .shared)
         // GoogleSearchController shares the same streaming session factory as
         // the agent. Retained on the delegate so it lives as long as
         // `agentController`.

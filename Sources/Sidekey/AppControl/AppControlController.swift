@@ -102,7 +102,7 @@ final class AppControlController {
         // To-do is the one user-content surface here: titles the user's own
         // processes can already read in the planner file. WHY:
         // .project-docs/decisions/2026-11-03-todo-helper.md
-        case "todo_add", "todo_update", "todo_list":
+        case "todo_add", "todo_update", "todo_list", "todo_log":
             let store = planner()
             do {
                 let todo = try TodoRequest(request.operation, args)

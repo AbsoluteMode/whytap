@@ -1,6 +1,6 @@
 import Foundation
 
-/// `whytap todo add | set | done | reopen | list`. Delivers to the running app over the helper socket
+/// `whytap todo add | log | set | done | reopen | list`. Delivers to the running app over the helper socket
 /// without launching it; when nothing listens there, edits the planner file
 /// under the shared lock instead. Prints one JSON object.
 // WHY: .project-docs/decisions/2026-11-03-todo-helper.md
@@ -23,6 +23,8 @@ public final class TodoCommand {
                whytap todo add [--parent ID] -              (one task per stdin line; blank lines are skipped)
                whytap todo add [--parent ID] --json '<JSON>'   (or --json - for stdin)
                    JSON: [{"title": "...", "status": "...", "children": [ ... ]}, ...]
+                   A task may also carry "source", "from", "link" (https), "ref", "summary" and "note".
+               whytap todo log ID "<what came in or was done>" [--source NAME] [--from WHO]
                whytap todo set ID [--title TEXT] [--status TEXT | --no-status] [--parent ID | --top]
                whytap todo done ID      (closes the task and all its open subtasks)
                whytap todo reopen ID
@@ -116,6 +118,15 @@ public final class TodoCommand {
             if let parent { arguments["parentID"] = .string(parent) }
             if top { arguments["parentID"] = .null }
             return ("todo_update", arguments)
+        case "log":
+            guard let id = rest.first, !id.hasPrefix("--") else { return nil }
+            rest.removeFirst()
+            guard let source = take("--source"), let from = take("--from"), rest.count == 1,
+                  !rest[0].hasPrefix("--") else { return nil }
+            var arguments: [String: AppControlValue] = ["id": .string(id), "text": .string(rest[0])]
+            if let source { arguments["source"] = .string(source) }
+            if let from { arguments["from"] = .string(from) }
+            return ("todo_log", arguments)
         case "done", "reopen":
             guard rest.count == 1 else { return nil }
             return ("todo_update", ["id": .string(rest[0]), "completed": .bool(command == "done")])
@@ -129,7 +140,7 @@ public final class TodoCommand {
 
     /// Codes for a request that is wrong as given; nothing was sent or written.
     static let inputErrors: Set<String> = ["invalid_arguments", "empty_title", "title_too_long", "status_too_long",
-                                           "too_deep", "batch_too_large"]
+                                           "too_deep", "batch_too_large", "details_too_long", "invalid_link"]
 
     /// `todo_add`, `todo_update` or `todo_list`, shared by the CLI and the
     /// `whytap app mcp` tools: validated locally, delivered to the running app,

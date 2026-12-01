@@ -67,9 +67,10 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_filler_remove` | — | Coding tools only (not the built-in Agent): remove named Filler entries so Drop keeps them (needs the Yes) |
 | `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Toolbox |
 | `whytap_hotkey_set` | — | Assign, change or clear one tool's hotkey, as Settings → Hotkeys → Tools |
-| `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID); confirms what was saved, retry-safe |
+| `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
 | `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
-| `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`) |
+| `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`), with `details` where recorded |
+| `whytap_todo_log` | `whytap todo log` | Add one line to a task's short history (at most 12 lines; not retry-safe) |
 
 | `whytap_meetings_search` | — | Find meetings by words and dates; note snippet and best replies with speaker and time |
 | `whytap_meeting_get` | — | One meeting's note as Markdown |

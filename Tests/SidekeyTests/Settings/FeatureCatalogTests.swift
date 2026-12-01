@@ -493,6 +493,16 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(FeatureCatalog.info(for: .googleSearch).video, .googleSearch)
         XCTAssertEqual(FeatureCatalog.info(for: .notify).video, .notify)
         XCTAssertEqual(FeatureCatalog.info(for: .monitor).video, .monitor)
+        XCTAssertEqual(FeatureCatalog.info(for: .layoutSwitch).video, .layoutSwitch)
+        XCTAssertEqual(FeatureCatalog.info(for: .history).video, .history)
+        XCTAssertEqual(FeatureCatalog.info(for: .display).video, .display)
+        XCTAssertEqual(FeatureCatalog.info(for: .todo).video, .todo)
+        XCTAssertEqual(FeatureCatalog.info(for: .calendar).video, .calendar)
+        XCTAssertEqual(FeatureCatalog.info(for: .caseVault).video, .caseVault)
+        XCTAssertEqual(FeatureCatalog.info(for: .hover).video, .hover)
+        for info in FeatureCatalog.all {
+            XCTAssertTrue(info.clips.allSatisfy { $0.video != nil }, "\(info.feature) has an unassigned clip")
+        }
     }
 
     func testEveryFeatureHasItsOwnScreen() {

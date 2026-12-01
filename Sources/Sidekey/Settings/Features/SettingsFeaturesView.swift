@@ -27,18 +27,22 @@ struct SettingsFeaturesView: View {
 
     static let contentWidth: CGFloat = 760
 
-    private var snapshot: FeatureSetupSnapshot {
+    private func snapshot(includeModelPickerDetails: Bool) -> FeatureSetupSnapshot {
         _ = externalChange
-        return .live(models: models, permissions: permissions, environment: environment)
+        return .live(models: models, permissions: permissions, environment: environment,
+                     includeModelPickerDetails: includeModelPickerDetails)
     }
 
     var body: some View {
-        let snapshot = snapshot
+        let screen = selection.shownFeature.flatMap { feature in
+            FeatureCatalog.info(for: feature).place == .screen ? feature : nil
+        }
+        let snapshot = snapshot(includeModelPickerDetails: screen != nil)
         Group {
-            if selection.shownFeature == .drop {
+            if screen == .drop {
                 DropFeatureView(snapshot: snapshot, selection: selection, models: models,
                                 permissions: permissions, environment: environment)
-            } else if let feature = selection.shownFeature, FeatureCatalog.info(for: feature).place == .screen {
+            } else if let feature = screen {
                 FeatureScreens(feature: feature,
                                context: FeatureScreenContext(snapshot: snapshot, selection: selection, models: models,
                                                              permissions: permissions, environment: environment))

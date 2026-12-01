@@ -265,7 +265,7 @@ final class CodexProvider: CLIProvider {
     }
 
     static func defaultRunOneShot(binary: URL, args: [String]) -> ProcessResult? {
-        ProcessOneShot.run(binary: binary, args: args, environment: childEnvironment())
+        ProcessOneShot.run(binary: binary, args: args, environment: childEnvironment(for: binary))
     }
 
     /// Capabilities are validated by AgentSettingsStore. Preserve registry IDs;
@@ -296,6 +296,7 @@ final class CodexProvider: CLIProvider {
     /// In production all of these are absent; the scrub is correct hardening
     /// regardless and load-bearing under `doppler run`.
     static func childEnvironment(
+        for binary: URL? = nil,
         from parent: [String: String] = ProcessInfo.processInfo.environment
     ) -> [String: String] {
         // Start from Claude's shared Anthropic/Claude carve-out, then drop the
@@ -303,6 +304,12 @@ final class CodexProvider: CLIProvider {
         var env = ClaudeCodeProvider.scrubbingAnthropicAndClaudeVars(from: parent)
         for key in env.keys where key.hasPrefix("OPENAI_") || key.hasPrefix("DOPPLER_") {
             env.removeValue(forKey: key)
+        }
+        let path = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        if let binary, let nodeDirectory = CodexBinaryLocator.npmNodeDirectory(for: binary, searchPath: path, loginShellNode: {
+            LoginShellWhich.resolve("node", environment: env)
+        }) {
+            env["PATH"] = "\(nodeDirectory):\(path)"
         }
         return env
     }
@@ -336,7 +343,7 @@ final class CodexProvider: CLIProvider {
         // Scrub inherited credentials so codex always bills the user's ChatGPT
         // subscription, never an inherited OPENAI_API_KEY (critical under the
         // documented `doppler run` dev launcher). See `childEnvironment`.
-        process.environment = Self.childEnvironment()
+        process.environment = Self.childEnvironment(for: binary)
 
         // The prompt, then EOF: codex reads stdin to the end.
         let stdinPipe = Pipe()

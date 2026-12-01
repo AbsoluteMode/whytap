@@ -104,6 +104,16 @@ same encoding as the others; kit commit `dfb7a235`, scene files
 `motion/videos/notify.json` and `monitor.json`. They replace the earlier
 combined Notify + Monitor cut, which no longer matched the app.
 
+## Every Features screen has a clip (2026-11-30)
+
+History, Display, To-do, Calendar and Case reuse the silent Whytap site
+exports. Their catalog captions and poster times describe the footage.
+Hover has a separate clip that demonstrates holding and dragging a tile
+directly in the island, as implemented in
+[Island tool reorder](2026-11-25-island-hover-reorder.md). The app bundles the
+rendered MP4s and loads them locally. Catalog and poster tests cover every
+Features screen, including both Translate & Subtitles clips.
+
 ## What we tested
 
 - `check-videos.py --scenes`: the four scene files' quoted lines exist on main.

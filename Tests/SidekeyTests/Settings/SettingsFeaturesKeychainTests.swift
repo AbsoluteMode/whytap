@@ -30,7 +30,8 @@ final class SettingsFeaturesKeychainTests: XCTestCase {
         var keys: ProviderKeyStore { ProviderKeyStore(makeStore: { Store(owner: self, inner: InMemoryTokenStore(account: $0, box: self.box)) }) }
     }
 
-    private func mountFeatures(_ keychain: SlowKeychain) async throws -> (FeaturesFixture, NSView) {
+    private func mountFeatures(_ keychain: SlowKeychain, onReadMode: @escaping (TranscriptionMode) -> Void)
+        async throws -> (UserPreferencesCache, NSView) {
         let keys = keychain.keys
         let fixture = try await FeaturesFixture(.usual, keys: keys)
         addTeardownBlock { await MainActor.run { fixture.cleanUp() } }
@@ -39,8 +40,15 @@ final class SettingsFeaturesKeychainTests: XCTestCase {
         }
         fixture.routing.setRoute(FeatureRoute(account: .soniox, model: "stt-rt-v5"), for: .dropSmart)
         fixture.routing.setRoute(FeatureRoute(account: .openRouter, model: "google/gemini-3.8-flash"), for: .dropSmartCleanup)
+        let preferences = UserPreferencesCache(defaults: fixture.defaults)
+        var environment = fixture.environment
+        environment.dropMode = {
+            let mode = preferences.currentMode
+            onReadMode(mode)
+            return mode
+        }
         let view = SettingsFeaturesView(selection: SettingsWindowSelection(), models: fixture.models,
-                                        permissions: fixture.permissions, environment: fixture.environment)
+                                        permissions: fixture.permissions, environment: environment)
             .frame(width: 900, height: 700)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 700),
@@ -49,24 +57,21 @@ final class SettingsFeaturesKeychainTests: XCTestCase {
         window.contentView = host
         addTeardownBlock { await MainActor.run { window.close() } }
         Self.pump(host, seconds: 0.25)
-        return (fixture, host)
-    }
-
-    /// What the island's switch does in the app: the mode write (a defaults
-    /// change) and `sidekeyDropModeChanged`.
-    private func switchDropMode(_ fixture: FeaturesFixture) {
-        UserPreferencesCache(defaults: fixture.defaults).setMode(.smart)
+        return (preferences, host)
     }
 
     func testADropModeSwitchWithFeaturesOpenReadsFewKeysAndKeepsTheMainThreadFree() async throws {
         let keychain = SlowKeychain()
-        let (fixture, host) = try await mountFeatures(keychain)
+        var observedMode: TranscriptionMode?
+        let (preferences, host) = try await mountFeatures(keychain) { observedMode = $0 }
+        XCTAssertEqual(observedMode, .fast)
         keychain.reads = 0; keychain.readOnMain = 0
 
         let (longest, busy) = Self.measure(host) {
-            switchDropMode(fixture)
-            NotificationCenter.default.post(name: .sidekeyDropModeChanged, object: nil)
+            // The island's setter also posts the mode change notification.
+            preferences.setMode(.smart)
         }
+        XCTAssertEqual(observedMode, .smart)
         let report = String(format: "Features open, one Drop Mode switch: %d Keychain reads (%d on main), longest main-thread block %.0f ms, blocked %.0f ms in 600 ms",
                             keychain.reads, keychain.readOnMain, longest * 1000, busy * 1000)
         print(report)

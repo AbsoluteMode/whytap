@@ -152,15 +152,18 @@ enum ArtifactArchiveVerifier {
 
     // MARK: - Inline payloads
 
-    static func validateSettings(_ data: Data?) throws {
+    @discardableResult
+    static func validateSettings(_ data: Data?) throws -> ArtifactSettingsPayload {
         guard let data else { throw ArtifactBackupError.incompleteArchive("settings/preferences.json") }
         let payload: ArtifactSettingsPayload
         do { payload = try JSONDecoder.artifactBackup.decode(ArtifactSettingsPayload.self, from: data) }
         catch { throw ArtifactBackupError.invalidContent("settings") }
         try payload.validate()
+        return payload
     }
 
-    static func validateCredentials(_ data: Data?) throws {
+    @discardableResult
+    static func validateCredentials(_ data: Data?) throws -> ArtifactCredentialsPayload {
         guard let data else { throw ArtifactBackupError.incompleteArchive("credentials/providers.json") }
         let payload: ArtifactCredentialsPayload
         do { payload = try JSONDecoder.artifactBackup.decode(ArtifactCredentialsPayload.self, from: data) }
@@ -170,6 +173,7 @@ enum ArtifactArchiveVerifier {
         }
         do { try ConfigBackupRegistry.validate([:], credentials: payload.accounts) }
         catch { throw ArtifactBackupError.invalidContent("provider keys") }
+        return payload
     }
 
     static func validateCase(_ vault: Data?, key: Data?) throws {

@@ -68,7 +68,7 @@ struct CodexModelCatalogReader: Sendable {
         process.executableURL = binary
         process.arguments = ["app-server"]
         process.currentDirectoryURL = FileManager.default.homeDirectoryForCurrentUser
-        process.environment = CodexProvider.childEnvironment()
+        process.environment = CodexProvider.childEnvironment(for: binary)
         process.standardInput = input
         process.standardOutput = output
         process.standardError = FileHandle.nullDevice

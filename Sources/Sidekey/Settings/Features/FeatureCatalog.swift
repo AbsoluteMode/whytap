@@ -203,6 +203,9 @@ struct FeatureRequirement: Equatable, Identifiable {
         case permission(FeaturePermission)
         /// Drop's shortcut is installed and macOS delivers it.
         case dropShortcut
+        /// The Agent's harness: the user's Claude Code or Codex is chosen.
+        // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+        case harness
     }
 
     let kind: Kind
@@ -217,6 +220,7 @@ struct FeatureRequirement: Equatable, Identifiable {
         case .subtitlesKey: return "subtitlesKey"
         case .permission(let permission): return "permission.\(permission.rawValue)"
         case .dropShortcut: return "dropShortcut"
+        case .harness: return "harness"
         }
     }
 }
@@ -239,6 +243,8 @@ enum FeatureSetupAction: Equatable {
     case openInputMonitoring
     case restartWhytap
     case retryShortcut
+    /// Keys & models → Models → Harness, opened.
+    case chooseHarness
 
     var title: String {
         switch self {
@@ -253,6 +259,7 @@ enum FeatureSetupAction: Equatable {
         case .openInputMonitoring: return "Open Input Monitoring"
         case .restartWhytap: return "Restart Whytap"
         case .retryShortcut: return "Retry shortcut"
+        case .chooseHarness: return "Choose a harness"
         }
     }
 }
@@ -372,6 +379,8 @@ struct FeatureSetupSnapshot: Equatable {
     var systemAudioHeard = false
     var dropShortcut: DropHotkeyStatus = .ready
     var agentOn = false
+    /// Claude Code or Codex is chosen as the Agent's harness.
+    var harnessReady = false
     var meetingsOn = false
     var googleOn = false
     var switchOn = false
@@ -649,8 +658,8 @@ enum FeatureCatalog {
             ]
         case .agent:
             return [
-                FeatureRequirement(kind: .model(.agent), title: "Text model that can use tools",
-                                   detail: "The Agent thinks and answers with it. OpenAI, Anthropic and OpenRouter models can."),
+                FeatureRequirement(kind: .harness, title: "Claude Code or Codex",
+                                   detail: "The Agent runs on the coding tool you already use, with your sign-in."),
                 FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
                                    detail: "To hear the shortcut and paste the Agent's results."),
                 FeatureRequirement(kind: .model(.agentVoice), title: "Speech-to-text model",
@@ -730,6 +739,8 @@ enum FeatureCatalog {
             return permissionState(permission, snapshot: snapshot)
         case .dropShortcut:
             return dropShortcutState(snapshot)
+        case .harness:
+            return snapshot.harnessReady ? .met : .unmet(reason: "No harness chosen", action: .chooseHarness)
         }
     }
 
@@ -930,8 +941,8 @@ enum FeatureCatalog {
         case .model(.dropSmartCleanup):
             let tidy = "Smart mode can’t tidy your text until it has a text model."
             return isFastWorking(snapshot) ? tidy + " Fast mode has a working model: switch to it to dictate without tidying." : tidy
-        case .model(.agent):
-            return "The Agent can’t answer until it has a text model that can use tools."
+        case .harness:
+            return "The Agent can’t answer until you choose Claude Code or Codex as its harness."
         case .model(.agentVoice):
             return "Talking to the Agent needs a speech-to-text model. Typing to it works without one."
         case .model(.voiceSearch):

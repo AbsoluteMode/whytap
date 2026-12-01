@@ -127,6 +127,11 @@ keys with a 20 ms block. `SettingsFeaturesKeychainTests` keeps a budget of 20
 main-thread reads and a block under 100 ms; `ProviderKeyStoreLookupPassTests`
 covers the pass rules.
 
+In 2.2.33 the Features overview reads the existing model row statuses.
+Model-picker details are assembled when a feature screen is open. The
+performance test switches the live mode through the same preference setter
+as the island and checks both modes were read by the mounted view.
+
 Rejected: a cache of key answers that outlives one pass (a key changed by
 Settings Sync or the plugin would show stale), and moving the snapshot off the
 main thread (it reads main-actor view models).

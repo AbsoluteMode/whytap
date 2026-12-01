@@ -1,6 +1,33 @@
 {
   "releases": [
     {
+      "version": "2.2.33",
+      "date": "2026-11-30",
+      "items": [
+        {
+          "title": "Agent with Claude Code or Codex",
+          "body": "Use your existing Claude Code or Codex sign-in. Pick one under Keys & models → Models → Harness.",
+          "symbol": "terminal",
+          "link": { "title": "Open Models", "settings": "apiAndModels" }
+        },
+        {
+          "title": "Keep recordings when you quit",
+          "body": "If you quit during a meeting recording, Whytap recovers it when you reopen. Stop also works after turning Notes off.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "Drop stops on Space release",
+          "body": "Releasing Space just as dictation starts now stops recording reliably.",
+          "symbol": "mic"
+        },
+        {
+          "title": "Restore hotkeys on their own",
+          "body": "Restoring hotkeys preserves unrelated offline settings changes when your Macs sync again.",
+          "symbol": "keyboard"
+        }
+      ]
+    },
+    {
       "version": "2.2.32",
       "date": "2026-11-30",
       "items": []

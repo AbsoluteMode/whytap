@@ -90,9 +90,8 @@ struct SettingsWindowView: View {
             meetingsOn: otherMeetingsEnabled,
             googleOn: otherGoogleEnabled,
             switchOn: { LayoutSwitchController.shared.isEnabled },
-            setAgent: { [agentModeViewModel, onAgentToggle] on in
-                await AgentOtherSection.turn(on, viewModel: agentModeViewModel, settings: .shared,
-                                             store: .shared, onAgentToggle: onAgentToggle)?.message
+            setAgent: { [onAgentToggle] on in
+                AgentOtherSection.turn(on, store: .shared, onAgentToggle: onAgentToggle)?.message
             },
             setMeetings: otherOnMeetingsToggle,
             setGoogle: otherOnGoogleToggle,

@@ -85,11 +85,11 @@ enum ArtifactBackupStartup {
         try runAttempt(operation: {
             let transaction = ArtifactBackupEnvironment().transaction()
             // Restored settings or keys are older than the synced ones: an
-            // applied restore makes this Mac rejoin sync. A restore of other
-            // sections, or one rolled back, keeps this Mac's agreement.
+            // applied restore makes only the items it writes rejoin sync.
             // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
-            try SettingsSyncService.restoreWillStart(sections: transaction.plannedSections ?? [.settings, .credentials])
-            let outcome = try transaction.applyIfPending()
+            let outcome = try transaction.applyIfPending { items in
+                try SettingsSyncService.restoreWillStart(rejoining: items)
+            }
             SettingsSyncService.restoreFinished(applied: outcome?.state == .applied)
         }, pump: { _ = NSApplication.shared.runModal(for: panel) },
            completed: { NSApplication.shared.stopModal() })

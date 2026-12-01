@@ -123,35 +123,29 @@ changing this GitHub repository does not migrate those feeds.
 
 ## First launch
 
-The first launch on a Mac shows the island and opens a short setup window.
-Every page can be skipped, a page that is already done is hidden, and closing
-the window finishes it. It does not come back after updates.
+The first launch on a Mac shows the island and opens setup. Whytap skips
+steps you have already completed. You can set up permissions and keys later
+in Settings.
 
-1. **Speech:** choose how Drop recognizes speech. On Apple Silicon,
-   **Download and use for Drop** fetches the *On this Mac* model (about 470
-   MB) and needs no account or key. It recognizes 25 European languages
-   (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish,
-   French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese,
-   Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish, Russian
-   and Ukrainian); Chinese, Japanese, Arabic, Hindi and other languages need a
-   provider. Or paste a speech provider's key (Soniox,
-   Deepgram, ElevenLabs); Whytap checks it, stores it in macOS Keychain and uses
-   that provider for Drop. On Intel there is no On this Mac model, so Drop needs
-   a provider key or your own server. **Restore from another Mac** applies a
-   Whytap backup instead.
-2. **Permissions:** allow Microphone and Keyboard control (Accessibility).
-   macOS may open **System Settings → Privacy & Security**; reopen Whytap if
-   macOS asks you to quit after changing a permission.
-3. **Try Drop:** focus the field on the page, hold **Space**, speak, release.
-4. **Optional features:** turn on Google search, Meeting Notes or the Agent;
-   a feature whose model is not set offers **Add a model**.
-
-The next version (after 2.2.26) redesigns this window into five pages with
-Back on every page after the first: the
-speech page also lists language-model and Tavily keys with each provider's
-free offer and a searchable "I speak" language, Screen Recording (for Shot)
-becomes an optional row on the permissions page, a page introduces tool
-shortcuts and hover tools, and the last page can connect Claude Code and Codex.
+1. **Language and speech.** Choose the language you speak or use automatic
+   detection. On Apple Silicon, **On this Mac** downloads a speech model
+   (about 470 MB) that works offline after setup. It supports 25 European
+   languages (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian,
+   Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
+   Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish,
+   Russian and Ukrainian). **API keys** lets you use Soniox, Deepgram,
+   ElevenLabs, OpenAI or your own server. Choose a provider or server on
+   Intel or for a language outside the local model's list. Whytap stores
+   provider keys in macOS Keychain.
+2. **Language model.** You can set up a model for Drop Smart cleanup,
+   Meeting Notes and Translate, or skip this step.
+3. **Permissions.** Allow Keyboard control and Microphone for Drop. Reopen
+   Whytap if macOS asks you to after changing a permission. Screen Recording
+   is optional. Meeting recording also asks for System Audio Recording.
+4. **Try Drop and finish.** Focus the sample field, hold **Space**, speak,
+   then release. The Toolbox step shows the tools available when you hover
+   over the island. The last step offers help at whytap.ai and a **Finish**
+   button.
 
 Later you can change everything in **Settings → Keys & models** (keys, the On
 this Mac model, a model per feature) and **Settings → Permissions**. A feature
@@ -159,22 +153,31 @@ without a model opens Keys & models on its row when you use it; Whytap never
 picks another provider for you. If you used **Local** before October 2026,
 choose a speech model again: the old local models were removed.
 
-For the optional Agent, add an OpenRouter, OpenAI or Anthropic key, choose the
-Agent model in **Keys & models**, then turn on **Agent** in **Settings → Features → Agent**.
-Read [Whytap Agent](agent.md) first: once on, it can edit files and run
-commands. Meeting recording also asks for **System Audio Recording**.
+### Set up the optional Agent
+
+1. Install the CLI for [Claude Code](https://docs.claude.com/en/docs/claude-code/setup)
+   or [Codex](https://developers.openai.com/codex/cli/). In Terminal, run
+   `claude` or `codex login` and sign in.
+2. In **Settings → Keys & models → Models**, open **Harness** and select
+   the CLI you signed into. Whytap checks the sign-in. You can use the CLI's
+   default model or choose one in this row.
+3. In **Settings → Features → Agent**, turn on **Agent**. Tap **Right Command**
+   to ask by text. To ask by voice, set up speech and hold **Right Command**.
+
+The Agent uses your CLI sign-in and plan. **Allow file edits and commands**
+controls whether the harness can edit files and run commands. See the
+[Agent guide](agent.md#connect).
 
 ## What it costs
 
 Whytap is free (MIT) and has no plans, accounts or credits of its own. It is
 built for people and teams who already have one of these:
 
-- **Provider keys**, billed by the provider per use: Soniox, Deepgram or
-  ElevenLabs for speech; OpenRouter, OpenAI or Anthropic for language models.
-  They also run the Agent's web search: about $10 per 1,000 searches plus
-  result tokens on Anthropic and OpenAI, Exa at about $7 per 1,000 through
-  OpenRouter (Claude models there use Anthropic's search). Tavily is for an
-  Agent model without search, or when chosen in Models → Search.
+- **Provider keys**, billed by the provider per use. Speech providers include
+  Soniox, Deepgram, ElevenLabs and OpenAI. Language model providers include
+  OpenRouter, OpenAI and Anthropic.
+- **Claude Code or Codex** for the Agent. Usage follows the sign-in and plan
+  configured in your CLI.
 - **A ChatGPT or Claude plan with monthly API credits.** OpenAI gives ChatGPT
   Pro ($100, $200 or $500 a month, by tier) and Business seats API credit;
   Anthropic gives Claude Max ($100), Ultra ($200) and Team seats. Both must be
@@ -192,8 +195,9 @@ built for people and teams who already have one of these:
 | --- | --- | --- |
 | Drop Fast | On this Mac | a speech provider or server on Intel |
 | Drop Smart | speech only | a language model for the cleanup |
-| Agent (text) | no | a language model (OpenRouter, OpenAI or Anthropic), which also searches the web; Tavily for search with a model that cannot |
-| Agent voice, Voice search | On this Mac | a speech provider or server on Intel |
+| Agent (text) | yes | a signed-in Claude Code or Codex CLI |
+| Agent (voice) | On this Mac for speech | a signed-in CLI and a speech provider or server on Intel |
+| Voice search | On this Mac | a speech provider or server on Intel |
 | Meeting Notes | no: a meeting waits until both rows are set | a language model for the notes, plus speech (On this Mac gives no speaker labels; Soniox, Deepgram or ElevenLabs label speakers) |
 | Translate | no | a language model |
 | Subtitles | no | an OpenAI key, about $3 per hour of audio (from the version after 2.2.26; 2.2.26 uses a speech model plus a language model) |

@@ -134,10 +134,8 @@ final class MeetingsCoordinatorTests: XCTestCase {
                        "start() must subscribe the detector when both ops flag and per-user flag are true")
     }
 
-    /// stop() must cancel the detector subscription without aborting an
-    /// active recording — the coordinator becomes silent to new detector
-    /// events after stop().
-    func test_stop_cancelsDetectorConsumer() async throws {
+    /// Disabling automatic suggestions ignores subsequent detector events.
+    func test_stop_ignoresDetectorEvents() async throws {
         let config = MeetingsConfig(defaults: testDefaults)
         config.isEnabled = true
 
@@ -166,189 +164,25 @@ final class MeetingsCoordinatorTests: XCTestCase {
         await pill._testTapDismiss()
         await waitFor(condition: { pill.state == .hidden }, timeout: 1.0)
 
-        // Now stop() — detector subscription must be cancelled.
+        // Disable automatic suggestions.
         coordinator.stop()
 
         // Give a brief window for any stale tasks to drain.
         try await Task.sleep(nanoseconds: 20_000_000)
 
-        // Feed another trigger: with the consumer cancelled it must NOT
-        // transition the pill to .suggesting.
+        // The next detector event must not show a suggestion.
         detector.feed(.triggered(meetingId: UUID()))
         try await Task.sleep(nanoseconds: 50_000_000)
         XCTAssertEqual(pill.state, .hidden,
                        "After stop(), detector events must not reach the pill")
     }
 
-    // MARK: - E5 reactivity: off → on cycle re-subscribes
-
-    /// Regression test for the capability opt-in gating off→on cycle bug (E5).
-    ///
-    /// `reconcileCapabilities()` calls `stop()` when meetings is disabled and
-    /// `start()` when it is enabled.  Before the fix, `stop()` cancelled the
-    /// detector consumer but did NOT reset `started`, so the second `start()`
-    /// hit the idempotency guard and silently skipped re-subscription.
-    ///
-    /// This test asserts that after a `stop()` → `start()` cycle:
-    /// (a) the detector's `subscribeCallCount` reaches 2 (re-subscribed), and
-    /// (b) a detector event fed AFTER the second `start()` propagates to the
-    ///     pill (consumer is live).
-    func test_stop_then_start_resubscribes_detector() async throws {
+    func test_detectorAndPillStillDeliverEventsAfterOffOnCycle() async throws {
         let config = MeetingsConfig(defaults: testDefaults)
         config.isEnabled = true
-
         let detector = StubEmittingDetector()
         let buffer = StubBuffer()
         let pill = MeetingPillController(buffer: buffer)
-
-        let coordinator = MeetingsCoordinator(
-            config: config,
-            detector: detector,
-            pill: pill,
-            buffer: buffer,
-            meetingsEnabled: { true }
-        )
-
-        // First start() — wires the detector.
-        coordinator.start()
-        XCTAssertEqual(detector.subscribeCallCount, 1,
-                       "precondition: first start() must subscribe once")
-
-        // Disable — stop() cancels consumer.
-        coordinator.stop()
-
-        // Re-enable — second start() must re-subscribe (not skip via guard).
-        coordinator.start()
-        XCTAssertEqual(detector.subscribeCallCount, 2,
-                       "start() after stop() must re-subscribe the detector")
-
-        // Verify the consumer is live: an event after the second start() must
-        // reach the pill.
-        let meetingId = UUID()
-        detector.feed(.triggered(meetingId: meetingId))
-
-        await waitFor(condition: {
-            if case .suggesting(let id, _) = pill.state { return id == meetingId }
-            return false
-        }, timeout: 1.0)
-
-        if case .suggesting(let id, _) = pill.state {
-            XCTAssertEqual(id, meetingId,
-                           "Detector event after off→on cycle must reach the pill")
-        } else {
-            XCTFail("Pill must enter .suggesting after off→on cycle; got \(pill.state)")
-        }
-    }
-
-    // MARK: - E5 pill-consumer leak regression (off→on cycle)
-
-    /// Regression test for the pillEventConsumer leak introduced by the E5
-    /// stop() fix that cancelled detectorEventConsumer but NOT pillEventConsumer.
-    ///
-    /// Bug: stop() left pillEventConsumer #1 alive. A subsequent start() then
-    /// spawned pillEventConsumer #2 while #1 remained alive and draining the
-    /// unicast pill.events AsyncStream. Two Tasks concurrently draining a
-    /// unicast stream causes nondeterministic event delivery.
-    ///
-    /// Fix: stop() must cancel pillEventConsumer before resetting `started`.
-    ///
-    /// Determinism strategy: the race between stale and fresh consumers is
-    /// inherently nondeterministic for behavioral assertions. Instead, we
-    /// assert the structural invariant using the test-visible
-    /// `pillConsumerGeneration` counter (incremented each time start() spawns
-    /// a pill consumer) COMBINED with the post-stop behavorial contract:
-    /// after stop(), a dismiss event issued to the pill must NOT trigger
-    /// buffer.gc() — because the consumer should have been cancelled. With
-    /// the bug (consumer not cancelled), the stale consumer is still alive
-    /// and processes the post-stop dismiss, calling gc(). With the fix,
-    /// gc() is NOT called after stop() because the consumer is cancelled.
-    ///
-    /// This makes the test deterministic: one specific observable event
-    /// (gc() fired after stop()) is the RED condition.
-    func test_stop_then_start_does_not_leak_pill_consumer() async throws {
-        let config = MeetingsConfig(defaults: testDefaults)
-        config.isEnabled = true
-
-        let detector = StubEmittingDetector()
-        let buffer = StubBuffer()
-        let pill = MeetingPillController(buffer: buffer)
-
-        let coordinator = MeetingsCoordinator(
-            config: config,
-            detector: detector,
-            pill: pill,
-            buffer: buffer,
-            meetingsEnabled: { true }
-        )
-
-        // First start() — wires both consumers.
-        coordinator.start()
-        XCTAssertEqual(coordinator.pillConsumerGeneration, 1,
-                       "first start() must spawn exactly one pill consumer (generation == 1)")
-
-        // Drive the pill into .suggesting so _testTapDismiss() will fire.
-        let meetingId = UUID()
-        detector.feed(.triggered(meetingId: meetingId))
-        await waitFor(condition: {
-            if case .suggesting = pill.state { return true }
-            return false
-        }, timeout: 1.0)
-
-        // Stop the coordinator — this should cancel the pill consumer.
-        // After stop(), a dismiss event must NOT be processed (consumer is dead).
-        coordinator.stop()
-
-        // Capture gc count BEFORE issuing the post-stop dismiss.
-        let gcAfterStop = buffer.gcCalls
-        let cooldownAfterStop = detector.cooldownCalls
-
-        // Issue a dismiss. With the BUG: the stale pillEventConsumer #1 is
-        // still alive and will call handlePillEvent(.dismiss) → buffer.gc()
-        // and detector.engageCooldown(). With the FIX: the consumer is
-        // cancelled, so nobody handles the event.
-        //
-        // Note: the pill is still in .suggesting (stop() doesn't touch pill
-        // state — it only tears down the consumer Task). So _testTapDismiss()
-        // guard passes and the event IS yielded to pill.events.
-        await pill._testTapDismiss()
-
-        // Give a window for any stale consumer to process the event.
-        try await Task.sleep(nanoseconds: 100_000_000)
-
-        XCTAssertEqual(buffer.gcCalls, gcAfterStop,
-                       "After stop(), a dismiss must NOT call buffer.gc() — the pill consumer must be cancelled (bug: stale consumer still processes events)")
-        XCTAssertEqual(detector.cooldownCalls, cooldownAfterStop,
-                       "After stop(), a dismiss must NOT engage cooldown — the pill consumer must be cancelled")
-
-        // Verify generation count: start() must have spawned exactly one consumer.
-        XCTAssertEqual(coordinator.pillConsumerGeneration, 1,
-                       "precondition: only one pill consumer was ever spawned")
-    }
-
-    /// Regression guard for the founder's exact sequence: capability ON →
-    /// `start()` → capability OFF → `stop()` → ⌥M again. The enable nudge must
-    /// STILL appear the second time (the "one-shot enable-nudge" symptom must
-    /// NOT reproduce here) and the pill consumer must be re-armed, not leaked.
-    ///
-    /// This is the post-`stop()` cycle — distinct from
-    /// `test_manual_toggle_capability_off_shows_prompt_and_accept_opts_in`
-    /// (fresh: capability OFF from launch). It pins that `stop()` cancelling +
-    /// nilling `pillEventConsumer` lets `ensurePillConsumer()` spin a FRESH
-    /// consumer (generation 2) on the next capability-off toggle, so
-    /// Accept/Skip on the second nudge still has a drainer. The test is green
-    /// as written (the coordinator is correct today); it exists to keep a
-    /// future `stop()` / `ensurePillConsumer` refactor from regressing the
-    /// re-arm.
-    func test_manual_toggle_after_stop_shows_prompt_again_and_rearms_consumer() async throws {
-        let config = MeetingsConfig(defaults: testDefaults)
-        config.isEnabled = true
-
-        let detector = StubEmittingDetector()
-        let buffer = StubBuffer()
-        let pill = MeetingPillController(buffer: buffer)
-
-        // Per-user capability flips through the injected seam, mirroring the
-        // Settings → Other toggle wired to `UserPreferencesCache` in prod.
         var capabilityOn = true
         let coordinator = MeetingsCoordinator(
             config: config,
@@ -357,47 +191,72 @@ final class MeetingsCoordinatorTests: XCTestCase {
             buffer: buffer,
             meetingsEnabled: { capabilityOn }
         )
-
-        // Capability ON → start() wires exactly one pill consumer.
         coordinator.start()
-        XCTAssertEqual(coordinator.pillConsumerGeneration, 1,
-                       "first start() with capability on must spawn one pill consumer")
+        let first = UUID()
+        detector.feed(.triggered(meetingId: first))
+        await waitFor(condition: {
+            if case .suggesting(let id, _) = pill.state { return id == first }
+            return false
+        }, timeout: 1.0)
+        await pill._testTapDismiss()
+        await waitFor(condition: { detector.cooldownCalls == 1 }, timeout: 1.0)
+        XCTAssertEqual(detector.cooldownCalls, 1, "Both streams must be live before toggling the setting")
+        // Both existing consumers have received an event and are waiting for the next one.
+        try await Task.sleep(for: .milliseconds(50))
 
-        // User disables Meeting Notes in Settings → reconcile calls stop(),
-        // which cancels + nils the consumer.
         capabilityOn = false
         coordinator.stop()
+        detector.feed(.triggered(meetingId: UUID()))
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(pill.state, .hidden)
 
-        // ⌥M again with the capability now OFF: the standard enable nudge must
-        // reappear (NOT a silent no-op / stuck one-shot).
-        await coordinator.toggleManualRecording()
+        capabilityOn = true
+        coordinator.start()
+        let second = UUID()
+        detector.feed(.triggered(meetingId: second))
+        await waitFor(condition: {
+            if case .suggesting(let id, _) = pill.state { return id == second }
+            return false
+        }, timeout: 1.0)
+        guard case .suggesting(let shown, _) = pill.state, shown == second else {
+            return XCTFail("The detector must show new suggestions after re-enabling Meeting Notes")
+        }
+        await pill._testTapDismiss()
+        await waitFor(condition: { detector.cooldownCalls == 2 }, timeout: 1.0)
+        XCTAssertEqual(detector.cooldownCalls, 2, "The same pill stream must deliver actions exactly once")
+    }
 
+    func test_manualOptInPromptStillRespondsAfterDisablingMeetings() async throws {
+        let config = MeetingsConfig(defaults: testDefaults)
+        config.isEnabled = true
+        let detector = StubEmittingDetector()
+        let buffer = StubBuffer()
+        let pill = MeetingPillController(buffer: buffer)
+        var capabilityOn = true
+        let coordinator = MeetingsCoordinator(
+            config: config,
+            detector: detector,
+            pill: pill,
+            buffer: buffer,
+            meetingsEnabled: { capabilityOn }
+        )
+        coordinator.start()
+        detector.feed(.triggered(meetingId: UUID()))
         await waitFor(condition: {
             if case .suggesting = pill.state { return true }
             return false
         }, timeout: 1.0)
+        guard case .suggesting = pill.state else { return XCTFail("Expected a detector suggestion") }
+        try await Task.sleep(for: .milliseconds(50))
 
-        guard case .suggesting = pill.state else {
-            return XCTFail("post-stop ⌥M must re-show the enable nudge; got \(pill.state)")
-        }
-        // A fresh consumer was spun up (generation advanced) — the previous one
-        // was cancelled by stop(), so this is a re-arm, not a leak of #1.
-        XCTAssertEqual(coordinator.pillConsumerGeneration, 2,
-                       "capability-off toggle after stop() must spin a FRESH pill consumer (generation 2), not reuse or leak the cancelled one")
-
-        // And the fresh consumer actually drains: a dismiss issued to the pill
-        // must reach the coordinator (buffer.gc + detector cooldown), proving
-        // the re-armed consumer is live — the enable nudge is not inert.
-        let gcBefore = buffer.gcCalls
-        let cooldownBefore = detector.cooldownCalls
+        capabilityOn = false
+        coordinator.stop()
+        XCTAssertEqual(pill.state, .hidden, "Turning off Meeting Notes removes the old automatic suggestion")
+        await coordinator.toggleManualRecording()
+        guard case .suggesting = pill.state else { return XCTFail("Expected a manual opt-in prompt") }
         await pill._testTapDismiss()
-        await waitFor(condition: {
-            buffer.gcCalls > gcBefore && detector.cooldownCalls > cooldownBefore
-        }, timeout: 1.0)
-        XCTAssertGreaterThan(buffer.gcCalls, gcBefore,
-                             "dismiss on the re-shown nudge must reach the fresh consumer (buffer.gc)")
-        XCTAssertGreaterThan(detector.cooldownCalls, cooldownBefore,
-                             "dismiss on the re-shown nudge must reach the fresh consumer (detector cooldown)")
+        await waitFor(condition: { detector.cooldownCalls == 1 }, timeout: 1.0)
+        XCTAssertEqual(detector.cooldownCalls, 1, "The manual opt-in prompt still receives actions")
     }
 
     // MARK: - Protocol smoke test

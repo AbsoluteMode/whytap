@@ -509,9 +509,8 @@ enum OnboardingKeyTarget: Hashable {
     }
 }
 
-/// One tile of the key card: every provider Whytap takes a key for, with its
-/// offer from Settings -> Keys & models -> API hints (the one source for
-/// offers; a provider without one gets none).
+/// One tile of the key card. Model provider offers come from API hints.
+/// Tavily has an offer for the onboarding key flow.
 struct OnboardingKeyOffer: Equatable {
     enum Category: String { case speech = "SPEECH", ai = "AI", search = "SEARCH" }
 
@@ -522,6 +521,13 @@ struct OnboardingKeyOffer: Equatable {
     let needsPlan: Bool
     let url: URL?
     let detail: String?
+
+    static let tavilyMonthlyAllowance = "1,000"
+    private static let tavily = OnboardingKeyOffer(
+        target: .tavily, category: .search, short: "\(compact(tavilyMonthlyAllowance)) credits/mo",
+        needsPlan: false, url: URL(string: "https://www.tavily.com/pricing"),
+        detail: "Tavily: \(tavilyMonthlyAllowance) free search credits each month. No card required. One basic search uses one credit."
+    )
 
     /// Speech first (Drop needs one), then language models, then search.
     static let targets: [(OnboardingKeyTarget, Category)] =
@@ -540,6 +546,7 @@ struct OnboardingKeyOffer: Equatable {
 
     static var all: [OnboardingKeyOffer] {
         targets.map { target, category in
+            if target == .tavily { return tavily }
             let hint = APIHintsView.hints.first { Self.target(of: $0) == target }
             return OnboardingKeyOffer(
                 target: target, category: category, short: hint.map(short), needsPlan: hint?.access == .paidPlan,

@@ -620,8 +620,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Set once the app agreed to quit, before AppKit takes its windows down.
     private(set) var isTerminating = false
+    private var finishingMeetingForQuit = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if finishingMeetingForQuit { return .terminateLater }
+        if let meetingsCoordinator, meetingsCoordinator.hasRecordingInProgress {
+            finishingMeetingForQuit = true
+            Task {
+                let ready = await meetingsCoordinator.finishRecordingForQuit()
+                finishingMeetingForQuit = false
+                isTerminating = ready
+                sender.reply(toApplicationShouldTerminate: ready)
+                if !ready {
+                    let alert = NSAlert()
+                    alert.messageText = "Whytap Couldn’t Save the Meeting"
+                    alert.informativeText = "Whytap is still open. Check that you have free disk space, then try quitting again."
+                    alert.runModal()
+                }
+            }
+            return .terminateLater
+        }
         isTerminating = true
         return .terminateNow
     }
@@ -1543,6 +1561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAccessibilityLost: { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.dropMonitorGeneration == monitorGeneration else { return }
+                    self.hotkey?.stopDeliveringPendingEnd()
                     if AppState.shared.phase == .recording || self.streamingSetupInProgress {
                         // The lost hold tap can no longer receive keyUp. Finish
                         // the captured audio instead of leaving the mic open.
@@ -1553,7 +1572,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             isStreamingSetupInProgress: self.streamingSetupInProgress
                         ))
                     }
-                    self.hotkey?.stop()
                     self.hotkey = nil
                     self.refreshRuntimePermissions(forceRebuild: true)
                 }
@@ -1673,7 +1691,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shortcut: HotkeyShortcut? = nil,
         gesture: HotkeyGesture? = nil
     ) {
-        hotkey?.stop()
+        hotkey?.stopDeliveringPendingEnd()
+        // A retiring hold monitor may lose the key-up. Finish any remaining
+        // take while preferences still describe the binding that started it.
+        onDropHotkeyReleased()
         hotkey = nil
         dropMonitorGeneration = UUID()
         registerHotkey(dropShortcut: shortcut, dropGesture: gesture)
@@ -2106,7 +2127,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               agentController == nil else { return }
         let claudeProvider: any CLIProvider = ClaudeCodeProvider()
         let codexProvider: any CLIProvider = CodexProvider()
-        let nativeProvider: any CLIProvider = NativeAgentProvider()
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets
@@ -2116,13 +2136,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let islandFlow = IslandAgentFlowStore(responseStore: responseStore)
         let agentController = AgentController(
             resolveProvider: {
-                // nil when nothing is connected (full Disconnect) -> the agent
-                // refuses the turn instead of defaulting to Claude.
+                // nil when no harness is chosen -> the agent refuses the turn
+                // and asks to choose one; it never picks a harness itself.
+                // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
                 switch AgentProviderStore.shared.activeProvider {
                 case .claude: return claudeProvider
                 case .codex: return codexProvider
-                case .opencode, .native: return nativeProvider
-                case nil: return nil
+                case .opencode, .native, nil: return nil
                 }
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),
@@ -2132,7 +2152,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // changes in Settings take effect without restarting the controller.
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
-                self?.openSettingsWindow(tab: .agentMode)
+                // Without a harness the missing step is in Keys & models.
+                if AgentProviderStore.shared.activeProvider == nil {
+                    self?.openSettingsWindow(tab: .apiAndModels, feature: .agent)
+                } else {
+                    self?.openSettingsWindow(tab: .agentMode)
+                }
             },
             streamingVoiceEnabled: AgentFeatureGate.streamingVoiceEnabled,
             agentVoiceStreamFactory: { [weak self] in
@@ -2459,14 +2484,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return hasStreamingSession ? .stopStreamingSession : .stopRecordingAndTranscribe
     }
 
-    /// Pure routing for an Escape-cancel of a hold-Space Drop. Only the
-    /// `.recording` phase has an in-flight take to discard; everything else is
-    /// a no-op. Whichever capture is live (streaming session vs recorder) is
-    /// torn down WITHOUT producing a transcript or paste.
+    /// Escape discards a pending or active hold-Space capture without
+    /// producing a transcript. A take already stopped is left to finish.
     static func dropHotkeyCancelRoute(
         phase: AppPhase,
-        hasStreamingSession: Bool
+        hasStreamingSession: Bool,
+        isStreamingSetupInProgress: Bool = false
     ) -> DropCancelRoute {
+        if phase == .transcribing, isStreamingSetupInProgress, !hasStreamingSession {
+            return .cancelStreamingSession
+        }
         guard phase == .recording else { return .noop }
         return hasStreamingSession ? .cancelStreamingSession : .cancelRecording
     }
@@ -2575,7 +2602,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func onDropHotkeyCancelled() {
         let route = AppDelegate.dropHotkeyCancelRoute(
             phase: AppState.shared.phase,
-            hasStreamingSession: streamingSession != nil
+            hasStreamingSession: streamingSession != nil,
+            isStreamingSetupInProgress: streamingSetupInProgress
         )
         switch route {
         case .cancelStreamingSession:
@@ -2595,16 +2623,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func cancelDropRecording(streaming: Bool) {
         os_log("drop gesture cancelled streaming=%{public}@", log: Self.log, type: .info, streaming ? "true" : "false")
         if streaming {
-            // Mirror `cancelStreamingSessionIfNeeded`: detach first so the
-            // `run()` continuation's `handleStreamingResult` sees no session,
-            // then signal cancellation so the receive loop unwinds.
-            if let session = streamingSession {
-                streamingSession = nil
-                streamingStopRequested = false
-                Task { @MainActor in
-                    await session.cancel()
-                }
-            }
+            streamingSetupGeneration &+= 1
+            cancelStreamingSessionIfNeeded()
         } else {
             recorder.cancel()
         }

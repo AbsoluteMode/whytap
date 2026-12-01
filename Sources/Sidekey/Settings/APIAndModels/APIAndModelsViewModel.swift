@@ -137,17 +137,17 @@ struct FeatureGroup: Equatable, Identifiable {
         return rows.contains { $0.status == .notSet }
     }
 
-    /// Every feature exactly once (Costs groups usage by it too). Paired
-    /// functions keep their speech route beside the LLM route that processes
-    /// its text, speech first: the Agent's card holds its voice model and its
-    /// answer model, and there is no separate "Agent voice" card. Subtitles'
+    /// Every active feature exactly once. Paired functions keep their speech
+    /// route beside the LLM route that processes its text, speech first. The
+    /// Agent has no text model here: its harness (Claude Code or Codex) is the
+    /// Harness row; only its voice input is a Speech route. Subtitles'
     /// features are retired: the card shows the Audio translate slot instead
     /// of rows.
     static let layout: [(title: String, features: [AIFeature])] = [
         ("Drop Fast", [.dropFast]),
         ("Drop Smart", [.dropSmart, .dropSmartCleanup]),
         ("Meetings", [.meetings, .meetingNotes]),
-        ("Agent", [.agentVoice, .agent]),
+        ("Agent voice", [.agentVoice]),
         ("Voice search", [.voiceSearch]),
         ("Translation", [.translation]),
         ("Subtitles", [.subtitlesAudio, .subtitlesTranslation]),
@@ -219,8 +219,8 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Speech and LLM, read from the per-feature routes.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     @Published private(set) var sharedRows: [SharedModelRow] = []
-    /// The Agent's web search, shown under Speech and LLM.
-    @Published private(set) var searchRow = AgentSearchRow(options: AgentRunOptions(), tavilyConnected: false)
+    /// Harness: which of the user's coding tools runs the Agent, under Speech and LLM.
+    let harness: HarnessSettingsModel
     @Published private(set) var aliasGroups: [AliasGroupAction] = []
     @Published private(set) var unsetBanner: String?
     @Published var proposal: AssignProposal?
@@ -279,11 +279,13 @@ final class APIAndModelsViewModel: ObservableObject {
         inputLanguage: (@MainActor () -> String?)? = nil,
         onDevice: OnDeviceSpeechReadiness = .live,
         agentSettings: AgentSettingsStore? = nil,
+        harness: HarnessSettingsModel? = nil,
         subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()
     ) {
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
+        self.harness = harness ?? HarnessSettingsModel(store: .shared, settings: agentSettings ?? .shared)
         let routing = routing ?? .shared
         let catalogs = catalogs ?? .shared
         let checks = checks ?? .shared
@@ -328,12 +330,6 @@ final class APIAndModelsViewModel: ObservableObject {
         subtitleEngine.saved = engine
         recompute()
         return true
-    }
-
-    /// Keys & models → Models → Search: the Agent model's search (`.auto`) or Tavily.
-    func selectSearch(_ choice: AgentWebSearchChoice) {
-        agentSettings.webSearchChoice = choice
-        recompute()
     }
 
     /// Kinds the Add key menu offers: built-in providers without a key (an
@@ -1233,14 +1229,7 @@ final class APIAndModelsViewModel: ObservableObject {
             return row
         }
         if self.sharedRows != shared { self.sharedRows = shared }
-        let search = makeSearchRow()
-        if self.searchRow != search { self.searchRow = search }
         if self.unsetBanner != banner { self.unsetBanner = banner }
-    }
-
-    private func makeSearchRow() -> AgentSearchRow {
-        AgentSearchRow(options: agentSettings.options(for: .native),
-                       tavilyConnected: keys.read(account: TavilySearch.keychainAccount) != nil)
     }
 
     private func row(for feature: AIFeature) -> FeatureRow {

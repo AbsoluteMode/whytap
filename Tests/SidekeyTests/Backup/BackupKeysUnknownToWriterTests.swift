@@ -84,6 +84,24 @@ final class BackupKeysUnknownToWriterTests: XCTestCase {
         XCTAssertNil(target.defaults.string(forKey: engine), "a writer that knew it and had none restores none")
     }
 
+    func testRestoringAgentPreferencesFromA2_2_27ArchiveKeepsTheHarness() async throws {
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        let harness = AgentProviderStore.key
+        let allowActions = "agent.opencode.allowActions"
+        target.defaults.set(CLIProviderID.codex.rawValue, forKey: harness)
+        target.defaults.set(true, forKey: allowActions)
+
+        let legacy = ArtifactSettingsPayload(values: [allowActions: .bool(false)], selectedSections: [.agents])
+        try await restore(legacy, into: target)
+        XCTAssertEqual(target.defaults.string(forKey: harness), CLIProviderID.codex.rawValue)
+        XCTAssertEqual(target.defaults.object(forKey: allowActions) as? Bool, false)
+
+        let current = ArtifactSettingsPayload(values: [:], selectedSections: [.agents], knownKeys: [harness])
+        try await restore(current, into: target)
+        XCTAssertNil(target.defaults.string(forKey: harness))
+    }
+
     /// The class, not one instance: any key missing from the writer's list
     /// keeps its value, so later additions need no new exception.
     func testAnyKeyTheWriterDidNotKnowKeepsItsValue() async throws {

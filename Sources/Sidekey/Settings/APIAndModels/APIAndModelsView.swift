@@ -225,7 +225,6 @@ struct APIAndModelsView: View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "API keys")
             ProviderKeyTiles(viewModel: viewModel,
-                onRemoveFailure: { keyNotice = KeyNotice(accepted: false, failureText: "Couldn’t remove key") },
                 onSaveResult: { keyNotice = KeyNotice(accepted: $0) },
                 // The reason replaces the bare "Key not accepted".
                 onSaveFailure: { keyNotice = KeyNotice(accepted: false, failureText: $0) })
@@ -255,10 +254,11 @@ struct APIAndModelsView: View {
                     }
                     .id("shared.\(row.kind.rawValue)")
                 }
-                MacCard(needsSetup: viewModel.searchRow.needsSetup) {
-                    searchRow(viewModel.searchRow)
-                }
-                .id("shared.search")
+                HarnessModelsCard(model: viewModel.harness,
+                                  expanded: Binding(get: { expandedGroup == HarnessModelsCard.groupID },
+                                                    set: { expandedGroup = $0 ? HarnessModelsCard.groupID : nil }),
+                                  focused: $focusedGroup)
+                    .id(HarnessModelsCard.groupID)
                 ForEach(viewModel.groups.filter { $0.audioTranslate != nil }) { group in
                     MacCard(needsSetup: group.needsSetup) {
                         groupRow(group)
@@ -337,74 +337,10 @@ struct APIAndModelsView: View {
         .accessibilityValue(row.needsSetup ? "\(row.label), Needs setup" : row.label)
     }
 
-    // MARK: - Search
-
-    /// The Agent's web search, laid out like Speech and LLM: what it searches
-    /// with now, a menu of what it can use, and what that costs.
-    // WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
-    private func searchRow(_ row: AgentSearchRow) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            GeometryReader { geometry in
-                let menuWidth = max(120, geometry.size.width - 28 - 116 - 12)
-                HStack(spacing: 12) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(Self.searchTitle)
-                            .font(.system(size: 13))
-                            .foregroundStyle(MacSettingsTheme.text)
-                        Text(Self.searchCaption)
-                            .font(.system(size: 10.5))
-                            .foregroundStyle(MacSettingsTheme.text3)
-                            .lineLimit(1)
-                    }
-                    .frame(width: 116, alignment: .leading)
-                    MacMenu(title: row.current.label, minWidth: menuWidth, maxWidth: menuWidth) {
-                        if let builtIn = row.builtIn {
-                            Button { viewModel.selectSearch(.auto) } label: {
-                                if row.current == builtIn { Label(builtIn.label, systemImage: "checkmark") } else { Text(builtIn.label) }
-                            }
-                        }
-                        if row.tavilyConnected {
-                            Button { viewModel.selectSearch(.tavily) } label: {
-                                if row.current == .tavily { Label("Tavily", systemImage: "checkmark") } else { Text("Tavily") }
-                            }
-                        } else {
-                            if row.builtIn != nil { Divider() }
-                            Button("Add a Tavily key…", action: showKeySetup)
-                        }
-                    }
-                }
-                .padding(.horizontal, 14)
-                .frame(height: geometry.size.height)
-            }
-            .frame(height: 54)
-            if let agentLine = row.agentLine {
-                Text(agentLine)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text3)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .padding(.horizontal, 14)
-                    .padding(.bottom, 2)
-            }
-            Text(row.current.priceNote)
-                .font(.system(size: 11.5))
-                .foregroundStyle(row.needsSetup ? MacSettingsTheme.orange : MacSettingsTheme.text2)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, 14)
-                .padding(.bottom, 9)
-        }
-        .accessibilityElement(children: .contain)
-        .accessibilityLabel(Self.searchTitle)
-        .accessibilityValue(row.needsSetup ? "\(row.current.label), Needs setup" : row.current.label)
-    }
-
-    static let searchTitle = "Search"
-    static let searchCaption = "Agent web search"
-
     static func sharedCaption(_ kind: SharedModelKind) -> String {
         switch kind {
         case .speech: return "Drop, voice, Meetings"
-        case .llm: return "Cleanup, notes, Agent"
+        case .llm: return "Text features"
         }
     }
 
@@ -628,7 +564,7 @@ struct APIAndModelsView: View {
         GeometryReader { geometry in
             let modelWidth = max(90, geometry.size.width - 52 - 20 - Self.providerSlotWidth)
             HStack(spacing: 10) {
-                Text("Model")
+                Text("Engine")
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text2)
                     .frame(width: 52, alignment: .leading)
@@ -788,6 +724,15 @@ struct APIAndModelsView: View {
         Task { @MainActor in
             await Task.yield()
             focusedFeature = nil
+            // The Agent's engine is the Harness row: a link to the Agent
+            // (its setup card, the island's "Choose a harness") opens it.
+            if feature == .agent {
+                expandedGroup = HarnessModelsCard.groupID
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
+                    scroller.scrollTo(HarnessModelsCard.groupID, anchor: .center)
+                }
+                return
+            }
             highlight([feature], scrollTo: feature, scroller: scroller, seconds: 1)
         }
     }

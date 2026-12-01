@@ -633,43 +633,48 @@ final class SettingsSyncTests: XCTestCase {
         }
 
         try reset()
-        try SettingsSyncService.restoreWillStart(sections: [.settings, .credentials], ledgerURL: ledgerURL)
+        try SettingsSyncService.restoreWillStart(rejoining: ["pref:", "key:"], ledgerURL: ledgerURL)
         SettingsSyncService.restoreFinished(applied: false, ledgerURL: ledgerURL)
         SettingsSyncService.resolveInterruptedRestore(ledgerURL: ledgerURL)
         XCTAssertNil(try rejoin(), "a rolled back restore changes nothing")
 
-        try SettingsSyncService.restoreWillStart(sections: [.settings, .meetings], ledgerURL: ledgerURL)
+        try SettingsSyncService.restoreWillStart(rejoining: ["pref:"], ledgerURL: ledgerURL)
         SettingsSyncService.restoreFinished(applied: true, ledgerURL: ledgerURL)
         XCTAssertEqual(try rejoin(), ["pref:"], "only the replaced section joins again")
 
         try reset()
-        try SettingsSyncService.restoreWillStart(sections: [.meetings], ledgerURL: ledgerURL)
+        try SettingsSyncService.restoreWillStart(rejoining: [], ledgerURL: ledgerURL)
         SettingsSyncService.restoreFinished(applied: true, ledgerURL: ledgerURL)
         XCTAssertNil(try rejoin(), "a restore without settings or keys leaves sync alone")
 
-        try SettingsSyncService.restoreWillStart(sections: [.credentials], ledgerURL: ledgerURL)  // the app stopped mid-restore
+        try SettingsSyncService.restoreWillStart(rejoining: ["key:"], ledgerURL: ledgerURL)  // the app stopped mid-restore
         SettingsSyncService.resolveInterruptedRestore(ledgerURL: ledgerURL)
         XCTAssertEqual(try rejoin(), ["key:"], "a finished restore whose marker survived counts as applied")
+        let legacy = try JSONDecoder.settingsSync.decode(SettingsSyncLedger.self, from: Data(contentsOf: ledgerURL))
+        XCTAssertTrue(legacy.rejoins(SettingsSyncItem.secret(soniox)))
+        XCTAssertFalse(legacy.rejoins(SettingsSyncItem.preference(mode)))
     }
 
-    func testARestoreResumedWithoutItsPlanKeepsItsOwnSections() throws {
+    func testARestoreResumedWithoutItsPlanKeepsItsOwnItems() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("sync-restore-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let ledgerURL = directory.appendingPathComponent("ledger.json")
         let marker = directory.appendingPathComponent("restore-in-progress")
 
-        try SettingsSyncService.restoreWillStart(sections: [.settings], ledgerURL: ledgerURL)
+        let item = SettingsSyncItem.preference(meetingKey)
+        try SettingsSyncService.restoreWillStart(rejoining: [item], ledgerURL: ledgerURL)
         XCTAssertFalse(FileManager.default.fileExists(atPath: marker.path), "no ledger, nothing to protect")
 
         var ledger = SettingsSyncLedger(device: "A"); ledger.joined = true
         try JSONEncoder.settingsSync.encode(ledger).write(to: ledgerURL)
-        try SettingsSyncService.restoreWillStart(sections: [.settings], ledgerURL: ledgerURL)
-        // Relaunched after a crash past the plan's removal: startup no longer knows the sections.
-        try SettingsSyncService.restoreWillStart(sections: [.settings, .credentials], ledgerURL: ledgerURL)
-        SettingsSyncService.restoreFinished(applied: true, ledgerURL: ledgerURL)
-        let rejoin = try JSONDecoder.settingsSync.decode(SettingsSyncLedger.self, from: Data(contentsOf: ledgerURL)).rejoin
-        XCTAssertEqual(rejoin, ["pref:"])
+        try SettingsSyncService.restoreWillStart(rejoining: [item], ledgerURL: ledgerURL)
+        // Relaunched after a crash past the plan's removal: use the durable marker.
+        SettingsSyncService.resolveInterruptedRestore(ledgerURL: ledgerURL)
+        let resumed = try JSONDecoder.settingsSync.decode(SettingsSyncLedger.self, from: Data(contentsOf: ledgerURL))
+        XCTAssertEqual(resumed.rejoin, [item])
+        XCTAssertTrue(resumed.rejoins(item))
+        XCTAssertFalse(resumed.rejoins(item + "Suffix"))
     }
 
     func testAMarkerThatCannotBeWrittenStopsTheRestore() throws {
@@ -682,7 +687,8 @@ final class SettingsSyncTests: XCTestCase {
         let ledgerURL = directory.appendingPathComponent("ledger.json")
         try JSONEncoder.settingsSync.encode(SettingsSyncLedger(device: "A")).write(to: ledgerURL)
         try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: directory.path)
-        XCTAssertThrowsError(try SettingsSyncService.restoreWillStart(sections: [.credentials], ledgerURL: ledgerURL))
+        XCTAssertThrowsError(try SettingsSyncService.restoreWillStart(
+            rejoining: [SettingsSyncItem.secret(soniox)], ledgerURL: ledgerURL))
     }
 
     func testARestoredValueEqualToAnUnsyncedEditTakesTheSharedValue() async throws {
@@ -696,7 +702,7 @@ final class SettingsSyncTests: XCTestCase {
         await remote.setOffline(true)
         second.defaults.set("x", forKey: meetingKey)      // back to x while offline: a late edit time
         await second.sync(after: 100)
-        try SettingsSyncService.restoreWillStart(sections: [.settings], ledgerURL: second.ledgerURL)
+        try SettingsSyncService.restoreWillStart(rejoining: [SettingsSyncItem.preference(meetingKey)], ledgerURL: second.ledgerURL)
         second.defaults.set("x", forKey: meetingKey)      // the backup holds x too
         SettingsSyncService.restoreFinished(applied: true, ledgerURL: second.ledgerURL)
         await remote.setOffline(false)
@@ -721,7 +727,7 @@ final class SettingsSyncTests: XCTestCase {
         await first.sync(after: 10)
 
         // A settings-only restore on the second Mac puts back an old mode.
-        try SettingsSyncService.restoreWillStart(sections: [.settings], ledgerURL: second.ledgerURL)
+        try SettingsSyncService.restoreWillStart(rejoining: [SettingsSyncItem.preference(mode)], ledgerURL: second.ledgerURL)
         second.defaults.set("fast", forKey: mode)
         SettingsSyncService.restoreFinished(applied: true, ledgerURL: second.ledgerURL)
         await second.sync(after: 1000)
@@ -732,6 +738,45 @@ final class SettingsSyncTests: XCTestCase {
         XCTAssertNil(first.secrets.values[soniox])
         let document = try await shared()
         XCTAssertNil(document.entries[SettingsSyncItem.secret(soniox)]?.value)
+    }
+
+    func testHotkeysRestorePreservesOfflineEditsOutsideTheArchive() async throws {
+        let first = mac(), second = mac()
+        let newHotkey = "hotkeys.googleSearchTextShortcut"
+        first.defaults.set("fast", forKey: mode)
+        first.defaults.set("shared-shortcut", forKey: meetingKey)
+        first.defaults.set("shared-search", forKey: newHotkey)
+        await first.turnOn(); await second.turnOn()
+
+        await remote.setOffline(true)
+        second.defaults.set("smart", forKey: mode)
+        second.defaults.set("local-search", forKey: newHotkey)
+        await second.sync(after: 10)
+
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        var environment = target.environment()
+        environment.defaults = second.defaults
+        let oldSnapshot = ConfigBackupSnapshot(reason: "Old hotkeys", preferences: [:], knownKeys: [meetingKey])
+        let (archive, group) = try BackupSettingsBlockRestore.archive(oldSnapshot, section: .hotkeys, key: key, directory: target.root)
+        try await ArtifactBackupEngine(environment: environment).stageRestore(from: archive, key: key, sections: [group])
+        let outcome = try environment.transaction().applyIfPending { items in
+            XCTAssertEqual(items, [SettingsSyncItem.preference(meetingKey)])
+            try SettingsSyncService.restoreWillStart(rejoining: items, ledgerURL: second.ledgerURL)
+        }
+        XCTAssertEqual(outcome?.state, .applied)
+        XCTAssertNil(second.defaults.object(forKey: meetingKey), "a known but absent hotkey is reset")
+        SettingsSyncService.resolveInterruptedRestore(ledgerURL: second.ledgerURL)
+
+        await remote.setOffline(false)
+        await second.sync()
+        await first.sync()
+
+        XCTAssertEqual(second.defaults.string(forKey: meetingKey), "shared-shortcut")
+        XCTAssertEqual(first.defaults.string(forKey: mode), "smart")
+        XCTAssertEqual(first.defaults.string(forKey: newHotkey), "local-search")
+        XCTAssertEqual(second.defaults.string(forKey: mode), "smart")
+        XCTAssertEqual(second.defaults.string(forKey: newHotkey), "local-search")
     }
 
     func testTurningSyncOffAndOnQuicklyStillSyncs() async throws {
@@ -829,14 +874,14 @@ final class SettingsSyncLiveReloadTests: XCTestCase {
 
     func testRoutingStoreReadsAnotherMacsRoutes() throws {
         let store = AIRoutingStore(defaults: defaults)
-        XCTAssertNil(store.route(for: .agent))
+        XCTAssertNil(store.route(for: .translation))
         let route = FeatureRoute(account: .anthropic, model: "claude-opus-5-5")
-        let state = AIRoutingState(routes: [AIFeature.agent.rawValue: route], migratedRoutes: [:], servers: [], migrationVersion: 4)
+        let state = AIRoutingState(routes: [AIFeature.translation.rawValue: route], migratedRoutes: [:], servers: [], migrationVersion: 4)
         defaults.set(try JSONEncoder().encode(state), forKey: AIRoutingStore.defaultsKey)
 
         store.reloadFromDefaults()
 
-        XCTAssertEqual(store.route(for: .agent), route)
+        XCTAssertEqual(store.route(for: .translation), route)
     }
 
     func testHotkeysPublishOnlyWhatChanged() {

@@ -30,6 +30,29 @@ struct CodexBinaryLocator {
         return nil
     }
 
+    /// An npm launcher uses `/usr/bin/env node`. Give only that launcher
+    /// access to Node's directory, without importing the login shell's environment.
+    static func npmNodeDirectory(for binary: URL, searchPath: String, loginShellNode: () -> String?) -> String? {
+        guard ClaudeBinaryLocator.isExecutableFile(binary.path),
+              let file = try? FileHandle(forReadingFrom: binary) else { return nil }
+        defer { try? file.close() }
+        guard let prefix = try? file.read(upToCount: 128) else { return nil }
+        let shebang = String(decoding: prefix, as: UTF8.self).prefix { !$0.isNewline }
+        guard shebang.split(whereSeparator: \.isWhitespace) == ["#!/usr/bin/env", "node"] else { return nil }
+
+        let alreadyHasNode = searchPath.split(separator: ":").contains { directory in
+            directory.hasPrefix("/") && ClaudeBinaryLocator.isExecutableFile("\(directory)/node")
+        }
+        guard !alreadyHasNode else { return nil }
+
+        let sibling = binary.deletingLastPathComponent().appendingPathComponent("node").path
+        let paths = [sibling] + DevToolDetector.nodePaths
+        guard let node = paths.first(where: ClaudeBinaryLocator.isExecutableFile) ?? loginShellNode(),
+              node.hasPrefix("/"), !node.contains(":"),
+              ClaudeBinaryLocator.isExecutableFile(node) else { return nil }
+        return URL(fileURLWithPath: node).deletingLastPathComponent().path
+    }
+
     static func defaultLoginShellWhich() -> String? {
         LoginShellWhich.resolve("codex")
     }

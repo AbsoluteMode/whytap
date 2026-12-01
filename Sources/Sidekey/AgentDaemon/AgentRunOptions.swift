@@ -55,6 +55,15 @@ struct OpenCodeModelSpec: Equatable, Sendable {
     let outputLimit: Int
 }
 
+/// An unattended, reading-only Codex turn (To-do's check).
+// WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+struct CodexReadOnlyRun: Equatable {
+    /// Servers of the user's Codex configuration the turn may read.
+    var chosen: [String]
+    /// Every other server of that configuration.
+    var off: [String]
+}
+
 /// Per-turn agent overrides chosen in Settings. A `nil` field means "send no
 /// flag" (the CLI uses its own default). Codex controls are validated against
 /// its model registry; absent capabilities leave controls to Codex.
@@ -71,6 +80,16 @@ struct AgentRunOptions: Equatable {
     /// turn so Whytap's tools (app control, screen capture) work without the
     /// Coding tools switch. `nil` outside a packaged app.
     var whytapMCPCommand: [String]?
+    /// MCP servers of the harness the user switched off for the Agent.
+    var disabledIntegrations: [String] = []
+    /// Set for an unattended run (To-do's check): the turn may call exactly
+    /// these tools and nothing else, whatever `allowActions` says. Claude Code
+    /// only; a harness that cannot enforce it must not be given such a run.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    var onlyTools: [String]?
+    /// The same unattended run on Codex, which is limited by server and not
+    /// by tool name: `chosen` may be read, `off` are kept away for the turn.
+    var codexReadOnly: CodexReadOnlyRun?
     var openCodeModelSpec: OpenCodeModelSpec?
     var openCodeProvider: OpenCodeModelProvider
     /// `<helper> case mcp` when the built-in agent is registered in Case.
@@ -98,6 +117,7 @@ struct AgentRunOptions: Equatable {
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
          workingDirectory: URL? = nil, allowActions: Bool = true,
          whytapMCPCommand: [String]? = nil,
+         disabledIntegrations: [String] = [],
          openCodeModelSpec: OpenCodeModelSpec? = nil,
          openCodeProvider: OpenCodeModelProvider = .openRouter,
          caseMCPCommand: [String]? = nil,
@@ -114,6 +134,7 @@ struct AgentRunOptions: Equatable {
         self.workingDirectory = workingDirectory
         self.allowActions = allowActions
         self.whytapMCPCommand = whytapMCPCommand
+        self.disabledIntegrations = disabledIntegrations
         self.openCodeModelSpec = openCodeModelSpec
         self.openCodeProvider = openCodeProvider
         self.caseMCPCommand = caseMCPCommand

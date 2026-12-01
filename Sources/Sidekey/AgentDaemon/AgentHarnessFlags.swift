@@ -28,16 +28,88 @@ enum AgentHarnessFlags {
     /// Claude Code tools Off still allows without asking.
     static let claudeReadTools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "mcp__\(whytapServerName)"]
 
-    static func claude(allowActions: Bool) -> [String] {
+    /// `disabledIntegrations`: MCP servers of the user's Claude Code that the
+    /// user switched off for the Agent (Features → Agent → Integrations).
+    /// Their tools are denied for this turn only; Claude Code's own setup is
+    /// not changed. Whytap's own server is never denied.
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    static func claude(allowActions: Bool, disabledIntegrations: [String] = []) -> [String] {
+        let denied = disabledIntegrations
+            .filter { !HarnessIntegration.isWhytap($0) }
+            .map(HarnessIntegration.claudeToolPrefix)
         if allowActions {
-            return ["--permission-mode", "auto", "--permission-prompts", "none"]
+            let base = ["--permission-mode", "auto", "--permission-prompts", "none"]
+            return denied.isEmpty ? base : base + ["--disallowedTools", denied.joined(separator: ",")]
         }
         return [
             "--permission-mode", "dontAsk",
             "--permission-prompts", "none",
-            "--disallowedTools", claudeWriteTools.joined(separator: ","),
+            "--disallowedTools", (claudeWriteTools + denied).joined(separator: ","),
             "--allowedTools", claudeReadTools.joined(separator: ","),
         ]
+    }
+
+    /// Claude Code tools an unattended run never gets, on top of the write
+    /// tools: reading local files and reaching the web would let text found
+    /// in a service pull data out, and a subagent is another way to try.
+    static let claudeUnattendedDenied = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "Agent", "Task"]
+
+    /// An unattended run: `dontAsk` refuses everything that is not in
+    /// `tools`, and the built-in tools are denied by name as well.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    static func claude(onlyTools tools: [String]) -> [String] {
+        [
+            "--permission-mode", "dontAsk",
+            "--permission-prompts", "none",
+            "--disallowedTools", (claudeWriteTools + claudeUnattendedDenied).joined(separator: ","),
+            "--allowedTools", tools.joined(separator: ","),
+        ]
+    }
+
+    /// The same choice for Codex: `-c mcp_servers.<name>.enabled=false` for
+    /// this turn. Only for a server written in the user's Codex configuration
+    /// (`configured`): overriding a plugin's server leaves Codex with a server
+    /// that has no transport, and it refuses to start.
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    static func codexDisabledIntegrations(_ names: [String], configured: Set<String>) -> [String] {
+        names.filter { configured.contains($0) && CodexIntegrationsReader.isOverridable($0) && !HarnessIntegration.isWhytap($0) }
+            .sorted()
+            .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
+    }
+
+    /// Whytap's To-do tools, the only ones of its server an unattended run gets.
+    static let todoToolNames = ["whytap_todo_list", "whytap_todo_add", "whytap_todo_update", "whytap_todo_log"]
+    /// Codex features an unattended run goes without: plugins and apps bring
+    /// servers Whytap cannot limit, the rest are ways to act or reach out.
+    static let codexUnattendedOff = ["features.plugins", "features.apps", "features.shell_tool", "features.unified_exec",
+                                     "features.browser_use", "features.computer_use", "features.image_generation",
+                                     "agents.enabled"]
+
+    /// An unattended Codex run that can only read. A chosen server's tools
+    /// that it does not mark read-only "need approval" and approvals are off,
+    /// so Codex refuses them itself; every other configured server is off for
+    /// the turn; of Whytap's own server only the To-do tools exist, and its
+    /// three writing ones are approved by name. No shell, web, plugins, apps
+    /// or subagents. Verified live with codex-cli 0.171.0.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    static func codex(readOnly run: CodexReadOnlyRun) -> [String] {
+        var args = codex(allowActions: false)
+        args += codexUnattendedOff.flatMap { ["-c", "\($0)=false"] }
+        args += ["-c", #"web_search="disabled""#]
+        let safe = { (name: String) in CodexIntegrationsReader.isOverridable(name) && !HarnessIntegration.isWhytap(name) }
+        for name in run.off.filter(safe).sorted() {
+            args += ["-c", "mcp_servers.\(name).enabled=false"]
+        }
+        for name in run.chosen.filter(safe).sorted() {
+            args += ["-c", "mcp_servers.\(name).default_tools_approval_mode=\"writes\""]
+        }
+        let server = "mcp_servers.\(whytapServerName)"
+        args += ["-c", "\(server).enabled_tools=[\(todoToolNames.map(tomlString).joined(separator: ","))]",
+                 "-c", "\(server).default_tools_approval_mode=\"writes\""]
+        for tool in todoToolNames.dropFirst() {
+            args += ["-c", "\(server).tools.\(tool).approval_mode=\"approve\""]
+        }
+        return args
     }
 
     /// `-c` overrides: valid on both `codex exec` and `codex exec resume`

@@ -1216,7 +1216,7 @@ final class IslandPanel: NSPanel {
         } else {
             let placeholder = agentFlow.activeSourceIsGoogle
                 ? IslandAgentWingView.googleComposerPlaceholder
-                : IslandAgentWingView.composerPlaceholder
+                : (TodoAgentContext.shared.composerPlaceholder ?? IslandAgentWingView.composerPlaceholder)
             agentComposerPanel.show(
                 frame: frame,
                 placeholder: placeholder,

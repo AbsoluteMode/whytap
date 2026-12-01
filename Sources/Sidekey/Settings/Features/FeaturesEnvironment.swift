@@ -38,6 +38,10 @@ struct FeaturesEnvironment {
     var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
+    /// The chosen harness's MCP servers and the Agent's choice among them.
+    var integrations: HarnessIntegrationsModel
+    /// To-do's connectors: the services its check reads.
+    var todoConnectors: TodoConnectorsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
     /// sources and their sounds, Monitor's dashboard files (read locally), where agents put their files, and the clipboard a prompt is
     /// copied to. Tests pass temporary ones; nothing touches the user's own.
@@ -74,6 +78,8 @@ struct FeaturesEnvironment {
          setSwitch: @escaping (Bool) -> Void = { _ in },
          layoutSwitch: LayoutSwitchController? = nil,
          agentSettings: AgentSettingsStore? = nil,
+         integrations: HarnessIntegrationsModel? = nil,
+         todoConnectors: TodoConnectorsModel? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
          supportsOnDevice: Bool = OnDeviceSpeechModelStore.isSupportedHost,
@@ -108,6 +114,8 @@ struct FeaturesEnvironment {
         self.setSwitch = setSwitch
         self.layoutSwitch = layoutSwitch ?? .shared
         self.agentSettings = agentSettings ?? .shared
+        self.integrations = integrations ?? HarnessIntegrationsModel(settings: agentSettings ?? .shared)
+        self.todoConnectors = todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
         self.meetingNotifications = meetingNotifications ?? .shared
@@ -118,6 +126,9 @@ struct FeaturesEnvironment {
         self.notifyRoot = notifyRoot
         self.copyText = copyText
     }
+
+    /// One list of To-do's connectors for every Settings window.
+    static let sharedTodoConnectors = TodoConnectorsModel()
 
     /// One reader of Monitor's files for every Settings window. It is never
     /// started, so Settings does not connect to servers.

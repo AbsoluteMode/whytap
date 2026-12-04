@@ -7,6 +7,10 @@ extension ProviderAccount {
     /// The Anthropic key's Keychain account. New with Anthropic, so it was
     /// never written to a `.token` file and needs no credential migration.
     static let anthropicKeychainAccount = "byok.anthropic.api_key"
+    /// The Gemini (Google AI Studio) key's Keychain account, named like the
+    /// other `byok.<provider>.api_key` accounts. New, so nothing migrates.
+    // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+    static let googleKeychainAccount = "byok.google.api_key"
 
     /// The Keychain account this provider account's API key is stored under, or
     /// `nil` for a server that has been removed. The built-in providers keep
@@ -21,6 +25,7 @@ extension ProviderAccount {
         case .openRouter: return OpenRouterLLMKeyStore.account
         case .openAI: return Self.openAIKeychainAccount
         case .anthropic: return Self.anthropicKeychainAccount
+        case .google: return Self.googleKeychainAccount
         // No key exists for it; readiness is the model's files.
         case .thisMac: return nil
         case .server(let id): return routing.server(id)?.keyAccount

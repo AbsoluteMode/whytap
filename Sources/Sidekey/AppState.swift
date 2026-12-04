@@ -39,6 +39,12 @@ final class AppState: ObservableObject {
     @Published var agentPhase: AgentPhase = .idle
     /// Visible translation work (including unsent input) or an active session.
     @Published var translationActive = false
+    /// A Voice translation session: the call hears Whytap Microphone, so a
+    /// restart would cut the user off mid-sentence.
+    @Published var voiceTranslationActive = false
+    /// A call reads Whytap Microphone: Whytap carries the user's voice into
+    /// it, so a restart would cut them off even without translation.
+    @Published var voiceCallActive = false
     /// A screenshot selection/editor, including in-flight local OCR and unsaved edits.
     @Published var screenshotActive = false
     /// Hold the existing hover state only until explicit capture has frozen its pixels.

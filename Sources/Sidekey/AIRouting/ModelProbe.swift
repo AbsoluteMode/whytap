@@ -44,7 +44,7 @@ struct ModelProbe: ModelProbing {
                 let task = URLSession.shared.webSocketTask(with: SonioxBYOKAdapter.handshakeRequest(apiKey: key))
                 return URLSessionWebSocketTransport(task: task)
             })
-        case .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .server, .thisMac:
+        case .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .server, .thisMac:
             return try RealtimeAdapterFactory.make(route)
         }
     }
@@ -148,7 +148,7 @@ struct ModelProbe: ModelProbing {
         // The model a recording would be sent with, never a streaming one.
         case .elevenLabs: batchRoute = .elevenLabs(apiKey: key, model: ModelRegistry.elevenLabsRecordedModel(for: model))
         case .deepgram: batchRoute = .deepgram(apiKey: key, model: model)
-        case .server, .thisMac, .openRouter, .openAI, .anthropic: return .inconclusive(reason: "Not supported yet")
+        case .server, .thisMac, .openRouter, .openAI, .anthropic, .google: return .inconclusive(reason: "Not supported yet")
         }
         let session = session
         let outcome: ProbeOutcome? = await withTimeout {
@@ -234,7 +234,7 @@ struct ModelProbe: ModelProbing {
             if withTools { return await probeOpenAIResponses(route, key: key) }
             url = URL(string: "https://api.openai.com/v1")!
             isOpenRouter = false
-        case .soniox, .deepgram, .elevenLabs, .thisMac:
+        case .soniox, .deepgram, .elevenLabs, .google, .thisMac:
             return .inconclusive(reason: "Not supported yet")
         }
 

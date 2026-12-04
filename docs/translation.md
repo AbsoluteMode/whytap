@@ -141,6 +141,50 @@ keep up, capture stops with an actionable error instead of accumulating delay
 or silently dropping speech. Start again when the connection is stable.
 Starting a new subtitle session clears the previous lines.
 
+## Voice
+
+Voice translation speaks your own words into a call in another language.
+Open it from the Translate palette's context menu (**Voice translation…**),
+or press **Translate my voice** in the meeting suggestion under the island
+(shown when Meeting Notes is on, a Gemini key is saved and Whytap Microphone
+is installed; Return there still takes notes).
+
+1. Add a Gemini key in **Keys & models** (Google AI Studio).
+2. **Install Whytap Microphone** once. macOS asks for an administrator
+   password, and all sound pauses for a moment while Core Audio reloads. If
+   the device does not appear, restart the Mac.
+3. In Zoom, Meet, Teams or Telegram choose **Whytap Microphone** as the
+   microphone once and keep it: without translation it carries your own
+   voice unchanged, as long as Whytap is running.
+4. During a call a small pill appears under the island: turn on
+   **Translate my voice** there and pick the language; the slider button
+   opens the Voice window. Or, in the Voice window, pick the language to
+   translate to and the voice that speaks it (**Male**
+   by default, **Female**, or **Like mine**, a copy of your own voice that
+   starts a little later), press **Start**, then speak.
+
+The people in the call hear the translation at normal volume and your own
+voice quietly underneath; **Your own voice in the call** sets how quietly
+(Off to 0 dB, −24 dB by default). The translation starts while you are still
+talking. After your last sentence it starts about 1.5–2 seconds after you
+stop and then takes as long as the sentence itself: wait until the window no
+longer says **The call is hearing the translation** before you go on or
+expect an answer. Wear headphones, so the call's audio does not reach your
+microphone.
+
+Voice opens the microphone and sends it to Google's Gemini Live Translate
+with your key while it runs, nothing else. No audio or text is saved; the
+window shows the latest few lines while the session runs. **Stop** lets the
+last phrase play out. Ten minutes without speech stop the session, because
+Google bills the time a session is open (about $2.2 per hour); Keys &
+models -> Costs shows each session's estimate under Translation. A reconnect
+every few minutes is normal: your own voice plays at full level for about a
+second meanwhile. Plugging in or removing a headset during a session is fine:
+Voice switches to the new default microphone in under a second. If Whytap
+Microphone itself is the default input, Voice uses the built-in microphone.
+To remove Whytap Microphone, use **⋯ → Remove Whytap Microphone…** in the
+Voice window.
+
 ## Verification
 
 Automated checks use fake speech, fake system audio and fake translation; they

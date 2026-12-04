@@ -3,6 +3,8 @@ import SwiftUI
 enum MeetingNudgeAction: Equatable {
     case takeNotes
     case reconnect
+    /// Voice translation: the user's own speech, translated, into the call.
+    case translateVoice
     case skip
     case timedOut
 }
@@ -19,6 +21,9 @@ struct MeetingNudgeView: View {
     var height: CGFloat = 32
     var split: CGFloat = 0.60
     var reconnectGapSeconds: TimeInterval?
+    /// Offers Translate between Notes and Skip; only when Voice is ready
+    /// (a Gemini key and Whytap Microphone), so the nudge is unchanged otherwise.
+    var showsTranslate = false
     var onAction: (MeetingNudgeAction) -> Void
 
     private let bgLight = Color.white
@@ -41,6 +46,7 @@ struct MeetingNudgeView: View {
         height: CGFloat = 32,
         split: CGFloat = 0.60,
         reconnectGapSeconds: TimeInterval? = nil,
+        showsTranslate: Bool = false,
         onAction: @escaping (MeetingNudgeAction) -> Void
     ) {
         self.duration = duration
@@ -48,6 +54,7 @@ struct MeetingNudgeView: View {
         self.height = height
         self.split = split
         self.reconnectGapSeconds = reconnectGapSeconds
+        self.showsTranslate = showsTranslate
         self.onAction = onAction
     }
 
@@ -55,6 +62,8 @@ struct MeetingNudgeView: View {
         Group {
             if let reconnectGapSeconds {
                 reconnectContent(gapSeconds: reconnectGapSeconds)
+            } else if showsTranslate {
+                translateContent
             } else {
                 standardContent
             }
@@ -154,7 +163,7 @@ struct MeetingNudgeView: View {
     }
 
     private func reconnectContent(gapSeconds: TimeInterval) -> some View {
-        HStack(spacing: 0) {
+        threeButtonContent(label: "Meeting detected, notes, reconnect, or skip", returnAction: .reconnect) {
             reconnectButton(
                 title: "Notes",
                 subtitle: nil,
@@ -180,6 +189,32 @@ struct MeetingNudgeView: View {
                 width: width * 0.22
             )
         }
+    }
+
+    /// Notes / Translate / Skip, drawn like the reconnect variant. Return
+    /// still takes notes: Translate is offered, never the default.
+    // WHY: .project-docs/decisions/2026-12-01-voice-translation-gemini-session.md
+    private var translateContent: some View {
+        threeButtonContent(label: "Meeting detected, take notes, translate your voice, or skip",
+                           returnAction: .takeNotes) {
+            reconnectButton(title: "Take notes", subtitle: nil, foreground: inkLight, background: bgLight,
+                            action: .takeNotes, width: width * 0.38)
+            reconnectButton(title: "Translate", subtitle: "my voice", foreground: .white,
+                            background: Color(red: 0.18, green: 0.43, blue: 0.96),
+                            action: .translateVoice, width: width * 0.36)
+            reconnectButton(title: "Skip", subtitle: nil, foreground: inkDark, background: bgDark,
+                            action: .skip, width: width * 0.26)
+        }
+    }
+
+    /// The three-button nudge: shape, leave animation, Return / Escape and
+    /// the timeout are shared; Escape always skips.
+    private func threeButtonContent<Buttons: View>(
+        label: String,
+        returnAction: MeetingNudgeAction,
+        @ViewBuilder buttons: () -> Buttons
+    ) -> some View {
+        HStack(spacing: 0) { buttons() }
         .frame(width: width, height: height)
         .clipShape(
             UnevenRoundedRectangle(
@@ -195,10 +230,10 @@ struct MeetingNudgeView: View {
         .opacity(leaving ? 0 : 1)
         .animation(.spring(response: 0.30, dampingFraction: 0.85), value: leaving)
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Meeting detected, notes, reconnect, or skip")
+        .accessibilityLabel(label)
         .background(KeyEventHandler { key in
             switch key {
-            case .return: dismiss(.reconnect)
+            case .return: dismiss(returnAction)
             case .escape: dismiss(.skip)
             }
         })
@@ -273,6 +308,7 @@ struct MeetingNudgeHostView: View {
     let meetingId: UUID
     let duration: TimeInterval
     var reconnectGapSeconds: TimeInterval? = nil
+    var showsTranslate = false
     let onAction: (MeetingNudgeAction) -> Void
 
     var body: some View {
@@ -283,6 +319,7 @@ struct MeetingNudgeHostView: View {
                     width: proxy.size.width,
                     height: MeetingPillPanel.suggestionNudgeHeight,
                     reconnectGapSeconds: reconnectGapSeconds,
+                    showsTranslate: showsTranslate,
                     onAction: onAction
                 )
                 .id(meetingId)

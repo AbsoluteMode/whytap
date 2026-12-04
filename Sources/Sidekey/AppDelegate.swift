@@ -57,6 +57,14 @@ enum DropCancelRoute: Equatable {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var translationWindowController: TranslationWindowController?
+    private var voiceTranslationController: VoiceTranslationWindowController?
+    /// One Voice session for the window, the call pill and the meeting nudge.
+    private lazy var voiceModel: VoiceTranslationModel = {
+        let model = VoiceTranslationModel()
+        model.activityChanged = { AppState.shared.voiceTranslationActive = $0 }
+        return model
+    }()
+    private var voiceCallCoordinator: VoiceCallCoordinator?
     private var screenshotCoordinator: ScreenshotCoordinator?
     private let recorder = AudioRecorder()
     /// Batch transcriber for the Drop recorder fallback, the resilient-delivery
@@ -567,6 +575,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchModelPreparation.start(speech: OnDeviceSpeechWarmup.shared.launchPreparation) {
             await ScreenshotTextDetector.warmUp().value
         }
+        startVoiceCalls()
+    }
+
+    /// Whytap Microphone carries the user's own voice whenever a call reads
+    /// it, and the Translate pill appears under the island during the call.
+    // WHY: .project-docs/decisions/2026-12-04-voice-always-on-microphone.md
+    private func startVoiceCalls() {
+        guard voiceCallCoordinator == nil else { return }
+        let callState = VoiceCallState()
+        let pill = VoiceCallPillController(model: voiceModel, callState: callState) { [weak self] in
+            self?.openVoiceTranslation()
+        }
+        let coordinator = VoiceCallCoordinator(model: voiceModel, pill: pill, callState: callState)
+        coordinator.callChanged = { AppState.shared.voiceCallActive = $0 }
+        voiceCallCoordinator = coordinator
+        coordinator.start()
     }
 
     private func presentOnboarding() {
@@ -651,6 +675,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         autoPasteEngine.flushPendingRestore()
         screenshotCoordinator?.cancel(restoreFocus: false)
         translationWindowController?.cancel()
+        voiceCallCoordinator?.stop()
         BackupViewModel.shared.stop()
         SettingsSyncService.shared.stop()
         // Give the display its own transfer table back; Extra never changes the backlight.
@@ -1929,8 +1954,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 openSettings: { [weak self] feature in self?.openSettingsWindow(tab: .apiAndModels, feature: feature) },
                 activityChanged: { AppState.shared.translationActive = $0 }
             )
+            translationWindowController?.openVoice = { [weak self] in self?.openVoiceTranslation() }
         }
         return translationWindowController!
+    }
+
+    func openVoiceTranslation() {
+        if voiceTranslationController == nil {
+            voiceTranslationController = VoiceTranslationWindowController(model: voiceModel, openKeys: { [weak self] in
+                self?.openSettingsWindow(tab: .apiAndModels)
+            }, callIsOn: { [weak self] in self?.voiceCallCoordinator?.callIsOn ?? false })
+        }
+        voiceTranslationController?.show()
+    }
+
+    /// The meeting nudge's Translate: open Voice and start it.
+    func startVoiceTranslation() {
+        openVoiceTranslation()
+        voiceModel.start()
     }
 
     private func openScreenshot() {
@@ -4119,6 +4160,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             capacitySeconds: MeetingsConfig.prerecordBufferCapacitySeconds
         )
         let pill = MeetingPillController(buffer: buffer)
+        // The nudge offers Translate only when Voice can start at once.
+        pill.checkVoiceTranslation = {
+            VoiceAudioDevices.deviceID(uid: WhytapMicrophoneIdentity.feedUID) != nil
+                && ProviderKeyStore().hasKey(account: ProviderAccount.googleKeychainAccount)
+        }
+        pill.onTranslateVoice = { [weak self] in self?.startVoiceTranslation() }
         let pillPanel = MeetingPillPanel(controller: pill)
         // Recorder factory. Builds a real `MeetingRecorder` wired to
         // audio-only mic capture and the CoreAudio system-audio fan-out.

@@ -205,7 +205,7 @@ extension ModelRegistry {
         switch kind {
         case .deepgram, .soniox: return true
         case .openAI: return use == .realtimeSTT || use == .asyncSTT
-        case .elevenLabs, .openRouter, .anthropic, .openAICompatible, .onDevice: return false
+        case .elevenLabs, .openRouter, .anthropic, .google, .openAICompatible, .onDevice: return false
         }
     }
 
@@ -268,6 +268,10 @@ extension ModelRegistry {
             }
         case .openAICompatible:
             return nil
+        // Key only: Gemini serves no feature route.
+        // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+        case .google:
+            return nil
         case .onDevice:
             return feature.modelUse(on: .onDevice) == nil ? nil : onDeviceSpeechModel
         }
@@ -294,7 +298,7 @@ extension ModelRegistry {
         switch kind {
         case .deepgram:
             return id.hasPrefix("flux-") ? "needs Deepgram's v2 streaming API" : nil
-        case .soniox, .elevenLabs, .openRouter, .openAI, .anthropic, .openAICompatible, .onDevice:
+        case .soniox, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .openAICompatible, .onDevice:
             return nil
         }
     }

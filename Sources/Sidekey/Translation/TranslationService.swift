@@ -70,14 +70,15 @@ extension TranslationIssue {
     /// Live speech translation (OpenAI) failures, from status codes and error
     /// codes only. Setup problems open Keys & models on Subtitles audio.
     // WHY: .project-docs/decisions/2026-11-21-subtitle-speech-translation.md
-    /// `provider` names the engine the session ran on (Soniox or OpenAI).
+    /// `provider` names the engine the session ran on (Soniox or OpenAI);
+    /// `featureName` the feature the message speaks of (Voice reuses these).
     static func speechTranslation(_ failure: SpeechTranslationFailure, target: String?,
-                                  provider: String = "OpenAI") -> Self {
+                                  provider: String = "OpenAI", featureName: String = "Subtitles") -> Self {
         switch failure {
         case .refusedKey:
             return Self(message: "\(provider) refused the API key. Check it in Keys & models.", feature: .subtitlesAudio)
         case .noCredit:
-            return Self(message: "Your \(provider) account is out of credit. Add credit to use Subtitles.",
+            return Self(message: "Your \(provider) account is out of credit. Add credit to use \(featureName).",
                         feature: .subtitlesAudio)
         case .busy:
             return Self(message: "\(provider) is busy or its limit was reached. Try again shortly.")

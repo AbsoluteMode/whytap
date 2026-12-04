@@ -136,7 +136,8 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent (native, off by default) | the provider chosen for the Agent row (OpenRouter, OpenAI or Anthropic) and its selected model, using your API key: your request, its recent context, and whatever its tools read for it (file contents, web pages, a screenshot). Tool actions may access destinations needed by your request; with Allow file edits and commands on (the default once the Agent is on) it can also write files and run commands as your user ([Whytap Agent](agent.md)) | when you submit an agent request |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
-| Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now | when you save a key, press Check now, or open Keys & models and the last result is a day old |
+| Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now. The Gemini key is checked with Google's model list (`generativelanguage.googleapis.com/v1beta/models`), the key in a request header, never in the URL | when you save a key, press Check now, or open Keys & models and the last result is a day old |
+| Gemini key (Google AI Studio) | key only: stored in the Keychain and used by Voice translation alone, which sends your microphone audio to Google's Gemini Live API with this key while it runs. No Speech, LLM or other feature can be set to Gemini, so nothing else is sent to Google | when you save the key (its check) and while Voice translation runs |
 | Model catalogs | the public model lists of OpenRouter and Deepgram (no key), and the model lists of Soniox and Anthropic (your key); a custom server's `/models` list. Only the request itself is sent, no audio or text | when you open Keys & models and the cache is a day old, save a key, or press Refresh models |
 | OpenRouter providers | OpenRouter, with your key: the list of providers serving the model selected for an OpenRouter feature, with their latency and throughput. Only the request itself is sent, no audio or text. A pinned provider then receives that feature's requests alone, with no fallback | when an OpenRouter row is shown in Keys & models (reused for 5 minutes) |
 | Model probes | the provider of the feature you are choosing a model for: 1 second of digital silence for speech models, the prompt "Reply with OK." (plus one fictitious tool for agent models) for text models. Never your audio, transcripts, prompts or notes. Costs a fraction of a cent | only when you pick a model that is not in the built-in list, or press Check now |
@@ -198,6 +199,23 @@ The hold-Space detector reads keyboard events only to recognise the trigger
 key and Escape. The Brightness keys tap receives only system-defined events,
 such as the brightness, volume and media keys, and acts only on the
 brightness keys. Key contents are never logged or stored.
+
+## Voice translation
+
+Voice translation is the one feature that sends your microphone to a
+translation provider. While a session runs, Whytap captures the physical
+microphone and streams it to Google's Gemini Live API
+(`gemini-4-live-translate`) with your Gemini key, which travels in
+a request header, never in the URL. The translated speech is played into
+Whytap Microphone, the local virtual microphone your call app reads; the
+call app, not Whytap, sends it to the other people in the call. The model
+speaks the translation in one of Google's prebuilt voices (Male by default,
+or Female), or, if you choose **Like mine**, in a replica of your voice built
+on the fly from the audio it hears. Google marks that speech with an
+inaudible SynthID watermark. No audio or transcript is saved; the window keeps the latest few lines in memory until
+the session ends. Without translation, Whytap Microphone carries your own
+microphone straight through to the call app that reads it; that audio stays
+on the Mac and goes to no provider. Subtitles still never open the microphone.
 
 ## Case and AI assistants
 

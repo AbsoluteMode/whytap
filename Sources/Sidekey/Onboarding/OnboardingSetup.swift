@@ -90,7 +90,8 @@ struct OnboardingDropSpeech {
         case .deepgram: return .deepgram
         case .elevenLabs: return .elevenLabs
         case .onDevice: return .thisMac
-        case .openRouter, .openAI, .anthropic, .openAICompatible: return nil
+        // Gemini is key only, never a speech step's provider.
+        case .openRouter, .openAI, .anthropic, .google, .openAICompatible: return nil
         }
     }
 }

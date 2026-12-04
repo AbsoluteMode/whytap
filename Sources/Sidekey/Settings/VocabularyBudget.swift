@@ -25,7 +25,7 @@ enum VocabularyTransport: Equatable, Sendable {
         case .elevenLabs: return .elevenLabsRealtime
         case .soniox: return .soniox
         case .openAI, .server: return .openAIPrompt
-        case .thisMac, .openRouter, .anthropic: return .none
+        case .thisMac, .openRouter, .anthropic, .google: return .none
         }
     }
 }

@@ -46,7 +46,7 @@ enum ProviderBatchRoute: Equatable, Sendable {
             // is not served by the file endpoint.
             guard let key else { return nil }
             return .openAI(apiKey: key, model: ModelRegistry.openAIRecordedModel)
-        case .openRouter, .anthropic:
+        case .openRouter, .anthropic, .google:
             return nil
         }
     }

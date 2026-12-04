@@ -786,7 +786,7 @@ struct ProviderKindIcon: View {
     static func systemName(for kind: AIProviderKind) -> String {
         switch kind {
         case .onDevice: return "laptopcomputer"
-        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .openAICompatible: return "server.rack"
+        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .openAICompatible: return "server.rack"
         }
     }
 
@@ -798,6 +798,7 @@ struct ProviderKindIcon: View {
         case .openRouter: return "openrouter"
         case .openAI: return TranscriptionProviderBrand.openAI.assetName
         case .anthropic: return TranscriptionProviderBrand.anthropic.assetName
+        case .google: return TranscriptionProviderBrand.gemini.assetName
         case .openAICompatible, .onDevice: return nil
         }
     }

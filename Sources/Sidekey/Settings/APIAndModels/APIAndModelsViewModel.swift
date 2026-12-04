@@ -228,7 +228,10 @@ final class APIAndModelsViewModel: ObservableObject {
     @Published private(set) var providerLists: [String: ProviderList] = [:]
 
     /// Built-in providers in the order the tab lists them and Set up picks them.
-    private static let builtInAccounts: [ProviderAccount] = [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .thisMac]
+    /// Gemini is here for its key tile and daily key check only: it serves no
+    /// feature, so no picker section or proposal ever offers it.
+    // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+    private static let builtInAccounts: [ProviderAccount] = [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .thisMac]
 
     private let routing: AIRoutingStore
     private let keys: ProviderKeyStore
@@ -658,7 +661,7 @@ final class APIAndModelsViewModel: ObservableObject {
         }
         switch account {
         case .server(let id): routing.removeServer(id)
-        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .thisMac: routing.clearRoutes(using: account)
+        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .thisMac: routing.clearRoutes(using: account)
         }
         catalogs.forget(account)
         keyStatuses.forget(account)
@@ -1038,7 +1041,7 @@ final class APIAndModelsViewModel: ObservableObject {
             server = endpoint
         case .thisMac:
             return KeyStoreFailure("On this Mac needs no key")
-        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
+        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google:
             guard !key.isEmpty else { return KeyStoreFailure("Enter a key") }
             server = nil
         }
@@ -1212,8 +1215,13 @@ final class APIAndModelsViewModel: ObservableObject {
         let groups = resolver.aliasGroups()
         // Subtitles whose engine has no readable key count as a feature without a model.
         let unset = rows.filter { $0.status == .notSet }.count + (slot.isActive ? 0 : 1)
+        // A key no feature can use (Gemini, which only Voice reads) sets up
+        // no feature model.
+        let hasModelKey = chips.contains { chip in
+            AIFeature.activeCases.contains { $0.modelUse(on: chip.account.kind) != nil }
+        }
         let banner: String?
-        if chips.isEmpty || unset == 0 {
+        if !hasModelKey || unset == 0 {
             banner = nil
         } else {
             banner = unset == 1 ? "1 feature has no model" : "\(unset) features have no model"
@@ -1265,7 +1273,7 @@ final class APIAndModelsViewModel: ObservableObject {
         case .deepgram:
             return DeepgramLanguagePolicy.configurationError(model: route.model, language: inputLanguage())?
                 .localizedDescription
-        case .soniox, .elevenLabs, .openRouter, .openAI, .anthropic, .server, .thisMac:
+        case .soniox, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .server, .thisMac:
             return nil
         }
     }
@@ -1297,7 +1305,7 @@ final class APIAndModelsViewModel: ObservableObject {
         case .rejected(.invalidKey):
             switch account {
             case .soniox, .elevenLabs: return "Key not accepted. Regional keys aren't supported yet."
-            case .deepgram, .openRouter, .openAI, .anthropic, .server, .thisMac: return "Key not accepted"
+            case .deepgram, .openRouter, .openAI, .anthropic, .google, .server, .thisMac: return "Key not accepted"
             }
         }
     }
@@ -1338,7 +1346,7 @@ final class APIAndModelsViewModel: ObservableObject {
             }
         case .thisMac:
             return onDevice.isReady() ? Access(apiKey: nil, server: nil) : nil
-        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
+        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google:
             guard case .key(let key) = lookup(account) else { return nil }
             return Access(apiKey: key, server: nil)
         }
@@ -1357,6 +1365,7 @@ final class APIAndModelsViewModel: ObservableObject {
         case .openRouter: return .openRouter
         case .openAI: return .openAI
         case .anthropic: return .anthropic
+        case .google: return .google
         case .onDevice: return .thisMac
         case .openAICompatible: return nil
         }

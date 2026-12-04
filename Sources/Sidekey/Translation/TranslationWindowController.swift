@@ -64,6 +64,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     private var applyingLayout = false
 
     var window: NSWindow { panel }
+    /// Opens the Voice translation window (set by the app delegate).
+    var openVoice: (() -> Void)?
 
     init(textModel: TextTranslationModel? = nil, subtitleModel: LiveSubtitleModel? = nil,
          defaults: UserDefaults = .standard,
@@ -108,6 +110,13 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
                 openSettings(feature)
             },
             close: { [weak self] in self?.dismiss() },
+            openVoice: { [weak self] in
+                guard let self else { return }
+                // Subtitles of the other side may run while Voice translates
+                // the user: closing the palette would end them.
+                if !self.subtitles.phase.isActive { self.dismiss() }
+                self.openVoice?()
+            },
             hitTargets: hitTargets,
             copier: copier,
             scroll: scroll

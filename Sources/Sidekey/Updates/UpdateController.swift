@@ -583,6 +583,13 @@ final class UpdateController: NSObject, ObservableObject {
         if appState.translationActive {
             return "Ready. Close the translation window, then choose Restart."
         }
+        if appState.voiceTranslationActive {
+            return "Ready. Stop Voice translation, then choose Restart."
+        }
+        // WHY: .project-docs/decisions/2026-12-04-voice-always-on-microphone.md
+        if appState.voiceCallActive {
+            return "Ready. A call is using Whytap Microphone; choose Restart after the call."
+        }
         if appState.screenshotActive {
             return "Ready. Finish the screenshot, then choose Restart."
         }

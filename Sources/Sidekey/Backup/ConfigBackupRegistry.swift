@@ -82,9 +82,13 @@ enum ConfigBackupRegistry {
         return result
     }()
 
+    /// Restore writes only the accounts an archive holds and deletes none, so
+    /// an older archive without the Gemini key leaves this Mac's key in place.
+    // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
     static let credentialAccounts: Set<String> = Set(
         ["openAI", "selfHosted", "deepgram", "soniox", "elevenLabs"].map { "byok." + $0 + ".api_key" }
-        + ["byok.openrouter.llm_api_key", "byok.custom_llm.api_key", "byok.anthropic.api_key", "byok.openai.llm_api_key", TavilySearch.keychainAccount])
+        + ["byok.openrouter.llm_api_key", "byok.custom_llm.api_key", "byok.anthropic.api_key", "byok.openai.llm_api_key", TavilySearch.keychainAccount,
+           ProviderAccount.googleKeychainAccount])
 
     /// No Keychain enumeration or caller-controlled account names. Only server
     /// IDs registered in the routing document add accounts to the export.

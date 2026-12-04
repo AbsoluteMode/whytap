@@ -30,6 +30,7 @@ struct MeetingPillView: View {
             MeetingNudgeHostView(
                 meetingId: meetingId,
                 duration: max(1, deadline.timeIntervalSinceNow),
+                showsTranslate: controller.voiceTranslationReady,
                 onAction: handleNudgeAction
             )
             .transition(.opacity.combined(with: .move(edge: .top)))
@@ -74,6 +75,8 @@ struct MeetingPillView: View {
             Task { await controller._testTapAccept() }
         case .reconnect:
             Task { await controller._testTapReconnect() }
+        case .translateVoice:
+            Task { await controller.tapTranslateVoice() }
         case .skip:
             Task { await controller._testTapDismiss() }
         case .timedOut:

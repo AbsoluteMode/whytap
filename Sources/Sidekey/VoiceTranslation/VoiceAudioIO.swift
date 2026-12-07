@@ -37,9 +37,18 @@ enum VoiceAudioDevices {
         return value as String
     }
 
-    static func defaultInput() -> AudioDeviceID? {
+    static func defaultInput() -> AudioDeviceID? { defaultDevice(kAudioHardwarePropertyDefaultInputDevice) }
+
+    /// Where the user listens (headphones or speakers): Test plays there.
+    /// Never Whytap's own feed.
+    static func listeningDevice() -> AudioDeviceID? {
+        guard let device = defaultDevice(kAudioHardwarePropertyDefaultOutputDevice), !isWhytap(device) else { return nil }
+        return device
+    }
+
+    private static func defaultDevice(_ selector: AudioObjectPropertySelector) -> AudioDeviceID? {
         var address = AudioObjectPropertyAddress(
-            mSelector: kAudioHardwarePropertyDefaultInputDevice,
+            mSelector: selector,
             mScope: kAudioObjectPropertyScopeGlobal,
             mElement: kAudioObjectPropertyElementMain)
         var device = AudioDeviceID(kAudioObjectUnknown)

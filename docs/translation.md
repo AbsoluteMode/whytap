@@ -163,6 +163,12 @@ is installed; Return there still takes notes).
    by default, **Female**, or **Like mine**, a copy of your own voice that
    starts a little later), press **Start**, then speak.
 
+To hear yourself the way the call will, press **Test** instead of Start
+(no Whytap Microphone needed). The same translation plays in your own
+headphones, with your voice underneath at the level you set; nothing goes to
+a call. Use headphones: from speakers the sound reaches the microphone again.
+A test is a real Gemini session and costs the same.
+
 The people in the call hear the translation at normal volume and your own
 voice quietly underneath; **Your own voice in the call** sets how quietly
 (Off to 0 dB, −24 dB by default). The translation starts while you are still

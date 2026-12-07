@@ -1,5 +1,7 @@
+import AppKit
 import AVFoundation
 import CoreAudio
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -70,6 +72,7 @@ final class VoiceCallCoordinatorTests: XCTestCase {
         )
         environment.playoutLimit = .milliseconds(20)
         environment.playingPoll = .milliseconds(10)
+        environment.testOutput = { 3 }
         return VoiceTranslationModel(defaults: defaults, environment: environment)
     }
 
@@ -80,6 +83,42 @@ final class VoiceCallCoordinatorTests: XCTestCase {
             if Date() > deadline { XCTFail("timed out", file: file, line: line); return }
             try? await Task.sleep(for: .milliseconds(5))
         }
+    }
+
+    // MARK: Drawing
+
+    /// The meeting nudge with Translate and the pill in its states draw
+    /// offscreen at a usable size. With WHYTAP_VOICE_RENDER_DIR set the
+    /// images are written there for review (no window is shown).
+    func testTheNudgeAndThePillDraw() async throws {
+        let output = ProcessInfo.processInfo.environment["WHYTAP_VOICE_RENDER_DIR"]
+        func draw<V: View>(_ view: V, _ name: String) throws {
+            for (suffix, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
+                let host = NSHostingView(rootView: view.padding(12))
+                host.appearance = NSAppearance(named: appearance)
+                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                host.layoutSubtreeIfNeeded()
+                XCTAssertGreaterThan(host.bounds.width, 100, name)
+                XCTAssertGreaterThan(host.bounds.height, 20, name)
+                guard let output else { continue }
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                let png: Data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                try png.write(to: URL(fileURLWithPath: output).appendingPathComponent("\(name)-\(suffix).png"))
+            }
+        }
+        try draw(MeetingNudgeView(duration: 60, showsTranslate: true) { _ in }, "nudge-translate")
+        let model = makeModel()
+        let callState = VoiceCallState()
+        let pill = VoiceCallPillView(model: model, callState: callState) {}
+        try draw(pill, "pill-off")
+        callState.microphoneBlocked = true
+        try draw(pill, "pill-blocked")
+        callState.microphoneBlocked = false
+        model.start()
+        await waitUntil { model.phase == .live }
+        try draw(pill, "pill-on")
+        model.cancel()
     }
 
     // MARK: Plan
@@ -143,6 +182,34 @@ final class VoiceCallCoordinatorTests: XCTestCase {
         coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
         XCTAssertFalse(pill.shown)
         XCTAssertFalse(relay.running)
+        coordinator.stop()
+    }
+
+    /// A Test plays to the user's headphones: for a call it is as if no
+    /// session ran, so the call keeps the relay and the pill stays away.
+    func testATestLeavesTheCallToTheRelay() {
+        let reading = State(installed: true, anyReading: true, callReading: false)
+        XCTAssertEqual(VoiceCallPlan.make(monitor: reading, phase: .live, microphoneAuthorized: true, testing: true),
+                       VoiceCallPlan(relay: true, pill: false))
+        let call = State(installed: true, anyReading: true, callReading: true)
+        XCTAssertEqual(VoiceCallPlan.make(monitor: call, phase: .live, microphoneAuthorized: true, testing: true),
+                       VoiceCallPlan(relay: true, pill: true))
+    }
+
+    func testHangingUpDoesNotStopATest() async {
+        let model = makeModel()
+        let relay = FakeRelay()
+        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: relay, pill: FakePill(),
+                                               microphoneStatus: { .authorized }, callEndGrace: .milliseconds(20))
+        coordinator.start()
+        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
+        model.test()
+        await waitUntil { model.phase == .live }
+        XCTAssertTrue(relay.running)
+        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
+        try? await Task.sleep(for: .milliseconds(80))
+        XCTAssertEqual(model.phase, .live)
+        model.cancel()
         coordinator.stop()
     }
 

@@ -902,6 +902,11 @@ Voice translation:
   from touching the next one's audio. Nothing is saved.
   AppState.voiceTranslationActive, and AppState.voiceCallActive while a call
   reads Whytap Microphone, defer app-initiated update restarts.
+  Test (VoiceTranslationModel.test, isTesting) runs the same session but
+  plays the mix on VoiceAudioDevices.listeningDevice() (the default output,
+  never Whytap's feed), needs no driver, and counts as no session for
+  VoiceCallPlan: the relay keeps the call, no pill, no hang-up stop. WHY:
+  .project-docs/decisions/2026-12-07-voice-test-mode.md
   Whytap Microphone is always usable: WhytapMicrophoneMonitor watches off the
   main thread whether any process reads it (IsRunningSomewhere) and whether
   another app does (kAudioProcessPropertyDevices + IsRunningInput, polled

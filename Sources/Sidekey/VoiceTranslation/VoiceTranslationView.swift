@@ -65,10 +65,13 @@ struct VoiceTranslationView: View {
             HStack {
                 Spacer()
                 if model.phase.isActive {
-                    Button(model.phase == .finishing ? "Finishing…" : "Stop", systemImage: "stop.fill") { model.stop() }
+                    Button(stopTitle, systemImage: "stop.fill") { model.stop() }
                         .disabled(model.phase == .finishing)
                         .keyboardShortcut(.defaultAction)
                 } else {
+                    Button("Test", systemImage: "headphones") { model.test() }
+                        .disabled(setup.busy)
+                        .help("Hear what the call would hear, in your own headphones. Nothing goes to the call.")
                     Button("Start", systemImage: "play.fill") { model.start() }
                         .keyboardShortcut(.defaultAction)
                         .disabled(setup.busy)
@@ -120,8 +123,7 @@ struct VoiceTranslationView: View {
         if model.phase.speaksIntoCall {
             HStack(spacing: 6) {
                 Image(systemName: model.translationPlaying ? "speaker.wave.2.fill" : "mic.fill")
-                Text(model.translationPlaying ? "The call is hearing the translation. Wait for it to finish."
-                                              : "Your turn: speak, then pause.")
+                Text(playingText)
             }
             .font(.callout.weight(model.translationPlaying ? .semibold : .regular))
             .foregroundStyle(model.translationPlaying ? Color.accentColor : Color.secondary)
@@ -135,6 +137,20 @@ struct VoiceTranslationView: View {
         }
     }
 
+    private var playingText: String {
+        switch (model.isTesting, model.translationPlaying) {
+        case (true, true): return "Test: you hear what the call would hear."
+        case (true, false): return "Test: speak, then pause. Use headphones, or the speakers feed the microphone."
+        case (false, true): return "The call is hearing the translation. Wait for it to finish."
+        case (false, false): return "Your turn: speak, then pause."
+        }
+    }
+
+    private var stopTitle: String {
+        if model.phase == .finishing { return "Finishing…" }
+        return model.isTesting ? "Stop test" : "Stop"
+    }
+
     private var levelLabel: String {
         guard let decibels = VoiceTranslationModel.decibels(model.originalLevel) else { return "Off" }
         return "\(Int(decibels)) dB"
@@ -144,7 +160,7 @@ struct VoiceTranslationView: View {
         let (text, color): (String, Color) = switch model.phase {
         case .idle: ("Off", .secondary)
         case .connecting: ("Connecting…", .orange)
-        case .live: ("Live", .green)
+        case .live: (model.isTesting ? "Testing" : "Live", .green)
         case .reconnecting: ("Reconnecting…", .orange)
         case .finishing: ("Finishing…", .orange)
         case .failed: ("Stopped", .red)
@@ -157,8 +173,10 @@ struct VoiceTranslationView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
                 if model.heard.isEmpty && model.translated.isEmpty {
-                    Text(model.phase.isActive ? "Speak: the translation appears here and is spoken into the call."
-                                              : "Start, then speak. Calls hear you through Whytap Microphone.")
+                    Text(model.phase.isActive
+                         ? (model.isTesting ? "Speak: the translation appears here and plays in your headphones."
+                                            : "Speak: the translation appears here and is spoken into the call.")
+                         : "Start, then speak. Calls hear you through Whytap Microphone. Test plays it to you instead.")
                         .foregroundStyle(.secondary)
                 } else {
                     Text(model.heard).foregroundStyle(.secondary).textSelection(.enabled)
@@ -222,6 +240,7 @@ final class VoiceTranslationWindowController: NSObject, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
-        if !callIsOn() { model.stop() }
+        // During a call the window is only settings; a Test belongs to it.
+        if !callIsOn() || model.isTesting { model.stop() }
     }
 }

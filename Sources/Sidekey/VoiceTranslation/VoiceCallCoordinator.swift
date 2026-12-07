@@ -21,12 +21,14 @@ struct VoiceCallPlan: Equatable {
 
     /// The relay runs whenever something reads the device and no Voice
     /// session is speaking into it; the pill shows while another app (a
-    /// call) reads it, or while a session is on.
+    /// call) reads it, or while a session is on. A Test session plays to
+    /// the user's headphones, so for the call it is as if none ran.
     static func make(monitor: WhytapMicrophoneMonitor.State, phase: VoicePhase,
-                     microphoneAuthorized: Bool) -> VoiceCallPlan {
-        VoiceCallPlan(
-            relay: monitor.installed && monitor.anyReading && !phase.speaksIntoCall && microphoneAuthorized,
-            pill: monitor.installed && (monitor.callReading || phase.isActive)
+                     microphoneAuthorized: Bool, testing: Bool = false) -> VoiceCallPlan {
+        let session = testing ? VoicePhase.idle : phase
+        return VoiceCallPlan(
+            relay: monitor.installed && monitor.anyReading && !session.speaksIntoCall && microphoneAuthorized,
+            pill: monitor.installed && (monitor.callReading || session.isActive)
         )
     }
 }
@@ -111,7 +113,7 @@ final class VoiceCallCoordinator {
         let wasOn = callIsOn
         state = next
         if callIsOn != wasOn { callChanged?(callIsOn) }
-        if phase.isActive && next.callReading { callSeenThisSession = true }
+        if phase.isActive && next.callReading && !model.isTesting { callSeenThisSession = true }
         if phase.isActive && callSeenThisSession && !next.anyReading {
             scheduleCallEndStop()
         } else {
@@ -122,7 +124,7 @@ final class VoiceCallCoordinator {
     }
 
     private func phaseChanged(_ next: VoicePhase) {
-        if !phase.isActive && next.isActive { callSeenThisSession = state.callReading }
+        if !phase.isActive && next.isActive { callSeenThisSession = state.callReading && !model.isTesting }
         if !next.isActive {
             callSeenThisSession = false
             callEndTask?.cancel()
@@ -134,11 +136,14 @@ final class VoiceCallCoordinator {
 
     private func apply() {
         let status = microphoneStatus()
-        let plan = VoiceCallPlan.make(monitor: state, phase: phase, microphoneAuthorized: status == .authorized)
+        let testing = model.isTesting
+        let plan = VoiceCallPlan.make(monitor: state, phase: phase, microphoneAuthorized: status == .authorized,
+                                      testing: testing)
         relay.set(running: plan.relay)
         if plan.pill { pill.show() } else { pill.hide() }
         // A call is waiting for the user's voice: ask once, at that moment.
-        let wantsRelay = VoiceCallPlan.make(monitor: state, phase: phase, microphoneAuthorized: true).relay
+        let wantsRelay = VoiceCallPlan.make(monitor: state, phase: phase, microphoneAuthorized: true,
+                                            testing: testing).relay
         if wantsRelay && status == .notDetermined && !requestingMicrophone {
             requestingMicrophone = true
             Task { [weak self] in
@@ -222,6 +227,31 @@ final class VoiceCallPillController: VoiceCallPillPresenting {
     }
 }
 
+/// A switch that stays in color when on. The pill never activates Whytap,
+/// and AppKit draws a standard switch in an inactive window gray in both
+/// states, so on and off looked alike during a call.
+struct PillSwitchStyle: ToggleStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        Button { configuration.isOn.toggle() } label: {
+            HStack(spacing: 8) {
+                configuration.label
+                Capsule()
+                    .fill(configuration.isOn ? Color.accentColor : Color.primary.opacity(0.18))
+                    .frame(width: 30, height: 18)
+                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
+                        Circle().fill(.white).shadow(radius: 0.5).padding(2)
+                    }
+                    .animation(.easeOut(duration: 0.15), value: configuration.isOn)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityRepresentation {
+            Toggle(isOn: configuration.$isOn) { configuration.label }
+        }
+    }
+}
+
 struct VoiceCallPillView: View {
     @ObservedObject var model: VoiceTranslationModel
     @ObservedObject var callState: VoiceCallState
@@ -230,12 +260,11 @@ struct VoiceCallPillView: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Toggle(isOn: Binding(get: { model.phase.isActive },
+            Toggle(isOn: Binding(get: { model.phase.isActive && !model.isTesting },
                                  set: { $0 ? model.start() : model.stop() })) {
                 Text("Translate my voice").font(.callout.weight(.medium))
             }
-            .toggleStyle(.switch)
-            .controlSize(.small)
+            .toggleStyle(PillSwitchStyle())
             .disabled(model.phase == .finishing)
 
             Menu {

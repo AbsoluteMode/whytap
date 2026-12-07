@@ -16,6 +16,8 @@ enum VoiceStartError: Error, Equatable {
     case missingKey
     case unreadableKey
     case noOutputDevice
+    /// Test found no headphones or speakers to play to.
+    case noListeningDevice
     case noMicrophone
     case microphoneDenied
 }
@@ -65,6 +67,8 @@ enum VoiceTranslatorVoice: String, CaseIterable, Identifiable {
 struct VoiceEnvironment {
     /// The physical microphone and the output the call reads; nil when absent.
     var devices: () -> (input: AudioDeviceID?, output: AudioDeviceID?)
+    /// Where Test plays: the user's own headphones or speakers.
+    var testOutput: () -> AudioDeviceID? = { VoiceAudioDevices.listeningDevice() }
     /// Throws `VoiceStartError` when the key is missing or unreadable. Runs
     /// before the microphone prompt: no key, no prompt.
     var checkKey: () throws -> Void
@@ -142,6 +146,9 @@ final class VoiceTranslationModel: ObservableObject {
         didSet { defaults.set(translatorVoice.rawValue, forKey: Self.translatorVoiceKey) }
     }
     @Published private(set) var phase: VoicePhase = .idle
+    /// The session plays to the user's own headphones instead of the call
+    /// (Test): they hear exactly what the call would hear.
+    @Published private(set) var isTesting = false
     /// The call is still hearing translated speech: the user waits for it
     /// to finish before going on.
     @Published private(set) var translationPlaying = false
@@ -209,8 +216,16 @@ final class VoiceTranslationModel: ObservableObject {
 
     var canStart: Bool { !phase.isActive }
 
-    func start() {
+    func start() { begin(testing: false) }
+
+    /// Test: a real session, played to the user's headphones instead of
+    /// Whytap Microphone. Works without the driver.
+    // WHY: .project-docs/decisions/2026-12-07-voice-test-mode.md
+    func test() { begin(testing: true) }
+
+    private func begin(testing: Bool) {
         guard canStart else { return }
+        isTesting = testing
         phase = .connecting
         issue = nil
         issueNeedsKey = false
@@ -258,6 +273,7 @@ final class VoiceTranslationModel: ObservableObject {
         teardownAudio()
         if phase.isActive { phase = .idle }
         stopRequested = false
+        isTesting = false
         setActive(false)
     }
 
@@ -283,7 +299,7 @@ final class VoiceTranslationModel: ObservableObject {
         do {
             let devices = await lookUpDevices()
             mark("devices")
-            guard let output = devices.output else { throw VoiceStartError.noOutputDevice }
+            guard let output = devices.output else { throw outputMissing }
             guard let input = devices.input else { throw VoiceStartError.noMicrophone }
             try environment.checkKey()
             mark("key")
@@ -356,6 +372,7 @@ final class VoiceTranslationModel: ObservableObject {
         guard current == generation else { return }
         session = nil
         stopRequested = false
+        isTesting = false
         setActive(false)
     }
 
@@ -423,7 +440,7 @@ final class VoiceTranslationModel: ObservableObject {
         let devices = await lookUpDevices()
         guard current == generation, phase.isRunning else { return }
         guard let output = devices.output else {
-            abort(Self.message(for: VoiceStartError.noOutputDevice))
+            abort(Self.message(for: outputMissing))
             return
         }
         guard let input = devices.input else {
@@ -443,10 +460,17 @@ final class VoiceTranslationModel: ObservableObject {
     // WHY: docs/decisions/2026-07-08-meeting-audio-hal-scan-off-main.md
     private func lookUpDevices() async -> (input: AudioDeviceID?, output: AudioDeviceID?) {
         let devices = environment.devices
+        let testOutput = isTesting ? environment.testOutput : nil
         return await withCheckedContinuation { done in
-            audioQueue.async { done.resume(returning: devices()) }
+            audioQueue.async {
+                var found = devices()
+                if let testOutput { found.output = testOutput() }
+                done.resume(returning: found)
+            }
         }
     }
+
+    private var outputMissing: VoiceStartError { isTesting ? .noListeningDevice : .noOutputDevice }
 
     /// Ends a live session from inside; `run` shows the message when it ends.
     private func abort(_ message: String) {
@@ -555,6 +579,8 @@ final class VoiceTranslationModel: ObservableObject {
             return "Whytap couldn't read the Gemini key from the Keychain. Unlock it or add the key again in Keys & models."
         case .noOutputDevice:
             return "Install Whytap Microphone first: calls hear your translation through it."
+        case .noListeningDevice:
+            return "No headphones or speakers to play the test to. Connect headphones and try again."
         case .noMicrophone:
             return "No microphone found. Connect one or choose it in System Settings -> Sound."
         case .microphoneDenied:

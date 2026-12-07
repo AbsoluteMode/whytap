@@ -49,6 +49,7 @@ final class VoiceTranslationModelTests: XCTestCase {
         var onConfigurationChange: (@Sendable () -> Void)?
         var failStart = false
         private var _starts = 0, _stops = 0, _micStops = 0
+        private var _outputs: [AudioDeviceID] = []
         private var _played: [Data] = []
         private var micSink: (@Sendable (Data) -> Void)?
 
@@ -56,12 +57,13 @@ final class VoiceTranslationModelTests: XCTestCase {
         var stops: Int { lock.withLock { _stops } }
         var micStops: Int { lock.withLock { _micStops } }
         var played: [Data] { lock.withLock { _played } }
+        var outputs: [AudioDeviceID] { lock.withLock { _outputs } }
 
         func start(input: AudioDeviceID, output: AudioDeviceID, providerRate: Double,
                    onProviderAudio: (@Sendable (Data) -> Void)?) throws -> VoiceMixCore {
             if failStart { throw VoiceAudioError.badFormat }
             let mix = VoiceMixCore(sampleRate: 1_000)
-            lock.withLock { _starts += 1; micSink = onProviderAudio; self.mix = mix }
+            lock.withLock { _starts += 1; _outputs.append(output); micSink = onProviderAudio; self.mix = mix }
             return mix
         }
         func speak(_ data: Data) { lock.withLock { micSink }?(data) }
@@ -96,6 +98,8 @@ final class VoiceTranslationModelTests: XCTestCase {
     private var opened: [(target: String, voice: String?)] = []
     /// Open seconds of every session recorded for Costs.
     private var usage: [Double] = []
+    /// The user's headphones, where Test plays.
+    private var listening: AudioDeviceID? = 9
 
     override func setUp() {
         suite = "voice-model-tests-\(UUID().uuidString)"
@@ -111,6 +115,7 @@ final class VoiceTranslationModelTests: XCTestCase {
         holdOpen = false
         opened = []
         usage = []
+        listening = 9
     }
 
     override func tearDown() {
@@ -138,6 +143,7 @@ final class VoiceTranslationModelTests: XCTestCase {
         environment.playoutLimit = .milliseconds(50)
         environment.playingPoll = .milliseconds(10)
         environment.recordUsage = { [unowned self] in self.usage.append($0) }
+        environment.testOutput = { [unowned self] in self.listening }
         let model = VoiceTranslationModel(defaults: defaults, environment: environment)
         model.activityChanged = { [unowned self] in self.activity.append($0) }
         return model
@@ -251,6 +257,46 @@ final class VoiceTranslationModelTests: XCTestCase {
         XCTAssertTrue(model.issueNeedsKey)
         XCTAssertTrue(audios.isEmpty)
         XCTAssertEqual(activity, [true, false])
+    }
+
+    // MARK: Test
+
+    /// Test plays the real session to the user's headphones, never to
+    /// Whytap Microphone, and needs no driver.
+    func testTestPlaysToTheHeadphonesWithoutTheDriver() async {
+        devices = (1, nil)
+        let model = makeModel()
+        model.test()
+        XCTAssertTrue(model.isTesting)
+        await waitUntil { model.phase == .live }
+        XCTAssertEqual(audios.first?.outputs, [9])
+        XCTAssertEqual(opened.count, 1)
+        model.stop()
+        await waitUntil { model.phase == .idle }
+        XCTAssertFalse(model.isTesting)
+        XCTAssertEqual(usage.count, 1)
+    }
+
+    func testTestWithoutHeadphonesOrSpeakersSaysSo() async {
+        listening = nil
+        let model = makeModel()
+        model.test()
+        await waitUntil { model.phase == .failed }
+        XCTAssertEqual(model.issue, VoiceTranslationModel.message(for: VoiceStartError.noListeningDevice))
+        XCTAssertFalse(model.isTesting)
+        XCTAssertTrue(opened.isEmpty)
+    }
+
+    func testStartAfterATestGoesToTheCallAgain() async {
+        let model = makeModel()
+        model.test()
+        await waitUntil { model.phase == .live }
+        model.cancel()
+        XCTAssertFalse(model.isTesting)
+        model.start()
+        await waitUntil { model.phase == .live }
+        XCTAssertEqual(audios.last?.outputs, [2])
+        model.cancel()
     }
 
     func testMissingWhytapMicrophoneIsReportedFirst() async {

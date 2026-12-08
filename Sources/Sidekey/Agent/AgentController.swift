@@ -358,6 +358,10 @@ final class AgentController: ObservableObject {
         static let noOp = GoogleCallbacks()
     }
 
+    // WHY: with the agent off, the Right Command gesture (tap and hold) is a
+    // silent no-op: the key behaves like a plain Command. The gesture closures
+    // in `start` check `agentEnabled()` before routing; island-button triggers
+    // (`triggerTextAgent` / `triggerVoiceAgent`) keep the setup prompt.
     func start(googleCallbacks: GoogleCallbacks = .noOp) {
         onGoogleTextSubmit = googleCallbacks.onTextSubmit
         bindHotkeyPreferencesIfSupported()
@@ -371,16 +375,19 @@ final class AgentController: ObservableObject {
                 },
                 onTextTap: { [weak self] in
                     Task { @MainActor in
+                        guard self?.agentEnabled() == true else { return }
                         self?.handleTap()
                     }
                 },
                 onVoiceTap: { [weak self] in
                     Task { @MainActor in
+                        guard self?.agentEnabled() == true else { return }
                         await self?.handleVoiceTap()
                     }
                 },
                 onVoiceHoldStart: { [weak self] in
                     Task { @MainActor in
+                        guard self?.agentEnabled() == true else { return }
                         self?.handleHoldStart()
                     }
                 },
@@ -411,11 +418,13 @@ final class AgentController: ObservableObject {
             },
             onTap: { [weak self] in
                 Task { @MainActor in
+                    guard self?.agentEnabled() == true else { return }
                     self?.handleTap()
                 }
             },
             onHoldStart: { [weak self] in
                 Task { @MainActor in
+                    guard self?.agentEnabled() == true else { return }
                     self?.handleHoldStart()
                 }
             },

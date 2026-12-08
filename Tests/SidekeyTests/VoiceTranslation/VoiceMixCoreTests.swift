@@ -94,7 +94,7 @@ final class VoiceMixCoreTests: XCTestCase {
         XCTAssertEqual(VoiceTranslationModel.decibels(-24), -24)
         let long = String(repeating: "a", count: VoiceTranslationModel.textLimit + 10)
         XCTAssertEqual(VoiceTranslationModel.tail(long).count, VoiceTranslationModel.textLimit)
-        XCTAssertTrue(VoiceTranslationModel.message(for: VoiceStartError.missingKey).contains("Gemini"))
-        XCTAssertTrue(VoiceTranslationModel.message(for: SpeechTranslationFailure.refusedKey).contains("Gemini"))
+        XCTAssertTrue(VoiceTranslationModel.message(for: VoiceStartError.missingKey).contains("Google"))
+        XCTAssertTrue(VoiceTranslationModel.message(for: SpeechTranslationFailure.refusedKey).contains("Google"))
     }
 }

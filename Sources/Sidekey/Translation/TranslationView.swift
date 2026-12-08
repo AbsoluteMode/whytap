@@ -9,8 +9,6 @@ struct TranslationView: View {
     var embedded = false
     /// Closes the floating window; the embedded Toolbox pane has no close control.
     var close: () -> Void = {}
-    /// Opens Voice translation (the user's own speech into a call); nil hides it.
-    var openVoice: (() -> Void)? = nil
     /// The floating panel's click dispatch. The Toolbox pane watches
     /// the copy target through a local event monitor.
     @ObservedObject var hitTargets = SubtitleOverlayHitTargets()
@@ -203,9 +201,6 @@ struct TranslationView: View {
             }
             if !embedded {
                 Button(subtitles.phase.isActive ? "Show active subtitles" : "Subtitles") { presentation.mode = .subtitles }
-            }
-            if let openVoice {
-                Button("Voice translation…") { openVoice() }
             }
         }
     }

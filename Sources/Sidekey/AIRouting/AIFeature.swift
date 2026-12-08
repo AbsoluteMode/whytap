@@ -204,7 +204,9 @@ enum AIProviderKind: String, CaseIterable, Codable, Sendable {
         case .openRouter: return "OpenRouter"
         case .openAI: return "OpenAI"
         case .anthropic: return "Anthropic"
-        case .google: return "Gemini"
+        // The company, as on the other tiles; its models keep their names.
+        // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+        case .google: return "Google"
         case .openAICompatible: return "OpenAI-compatible server"
         case .onDevice: return "On this Mac"
         }

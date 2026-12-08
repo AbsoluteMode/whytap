@@ -5,11 +5,13 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// Whytap Microphone always usable: the relay, the Translate pill, and the
-/// session ending with the call. No devices, windows or network.
+/// Whytap Microphone always usable: the relay, "Translate my voice" for the
+/// call, the island's indicator, and translation ending with the call. No
+/// devices, windows or network.
 @MainActor
 final class VoiceCallCoordinatorTests: XCTestCase {
     typealias State = WhytapMicrophoneMonitor.State
+    typealias Activity = VoiceIslandIndicator.Activity
 
     final class FakeRelay: VoiceRelaying {
         var running = false
@@ -20,17 +22,12 @@ final class VoiceCallCoordinatorTests: XCTestCase {
         }
     }
 
-    final class FakePill: VoiceCallPillPresenting {
-        var shown = false
-        func show() { shown = true }
-        func hide() { shown = false }
-    }
-
     final class FakeSession: SpeechToSpeechSession, @unchecked Sendable {
         let events: AsyncStream<SpeechToSpeechEvent>
         private let continuation: AsyncStream<SpeechToSpeechEvent>.Continuation
         var inputSampleRate: Int { 16_000 }
         init() { (events, continuation) = AsyncStream.makeStream(of: SpeechToSpeechEvent.self) }
+        func emit(_ event: SpeechToSpeechEvent) { continuation.yield(event) }
         func sendAudio(_ pcm: Data) async {}
         func endInput() async { continuation.yield(.closed); continuation.finish() }
         func close() async { continuation.yield(.closed); continuation.finish() }
@@ -52,10 +49,16 @@ final class VoiceCallCoordinatorTests: XCTestCase {
 
     private var defaults: UserDefaults!
     private var suite = ""
+    private var opens = 0
+    private var openFails = false
+    private var sessions: [FakeSession] = []
 
     override func setUp() {
         suite = "voice-call-tests-\(UUID().uuidString)"
         defaults = UserDefaults(suiteName: suite)
+        opens = 0
+        openFails = false
+        sessions = []
     }
 
     override func tearDown() {
@@ -67,7 +70,13 @@ final class VoiceCallCoordinatorTests: XCTestCase {
             devices: { (1, 2) },
             checkKey: {},
             microphoneAllowed: { true },
-            openSession: { _, _ in FakeSession() },
+            openSession: { [unowned self] _, _ in
+                self.opens += 1
+                if self.openFails { throw SpeechTranslationFailure.busy }
+                let session = FakeSession()
+                self.sessions.append(session)
+                return session
+            },
             makeAudio: { SilentAudio() }
         )
         environment.playoutLimit = .milliseconds(20)
@@ -75,6 +84,15 @@ final class VoiceCallCoordinatorTests: XCTestCase {
         environment.testOutput = { 3 }
         return VoiceTranslationModel(defaults: defaults, environment: environment)
     }
+
+    private func makeCoordinator(_ model: VoiceTranslationModel, relay: FakeRelay? = nil,
+                                 grace: Duration = .milliseconds(30)) -> VoiceCallCoordinator {
+        VoiceCallCoordinator(model: model, monitor: nil, relay: relay ?? FakeRelay(),
+                             microphoneStatus: { .authorized }, callEndGrace: grace)
+    }
+
+    private let call = State(installed: true, anyReading: true, callReading: true)
+    private let noCall = State(installed: true, anyReading: false, callReading: false)
 
     private func waitUntil(_ timeout: TimeInterval = 2, _ condition: () -> Bool,
                            file: StaticString = #filePath, line: UInt = #line) async {
@@ -87,18 +105,23 @@ final class VoiceCallCoordinatorTests: XCTestCase {
 
     // MARK: Drawing
 
-    /// The meeting nudge with Translate and the pill in its states draw
-    /// offscreen at a usable size. With WHYTAP_VOICE_RENDER_DIR set the
-    /// images are written there for review (no window is shown).
-    func testTheNudgeAndThePillDraw() async throws {
+    /// The island's Voice slot in each state, the meeting recording with
+    /// Voice on, and Voice's Settings screen draw offscreen at a usable size.
+    /// With WHYTAP_VOICE_RENDER_DIR set the images are written there for
+    /// review (no window is shown).
+    func testTheIslandSlotsAndTheSettingsScreenDraw() async throws {
         let output = ProcessInfo.processInfo.environment["WHYTAP_VOICE_RENDER_DIR"]
-        func draw<V: View>(_ view: V, _ name: String) throws {
-            for (suffix, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
-                let host = NSHostingView(rootView: view.padding(12))
+        func draw<V: View>(_ view: V, _ name: String, minWidth: CGFloat = 60, appearances: [String] = ["dark", "light"],
+                           width: CGFloat? = nil) throws {
+            for suffix in appearances {
+                let appearance: NSAppearance.Name = suffix == "dark" ? .darkAqua : .aqua
+                let host = NSHostingView(rootView: view)
                 host.appearance = NSAppearance(named: appearance)
-                host.frame = NSRect(origin: .zero, size: host.fittingSize)
+                var size = host.fittingSize
+                if let width { size.width = width; host.frame = NSRect(origin: .zero, size: size); size = host.fittingSize; size.width = width }
+                host.frame = NSRect(origin: .zero, size: size)
                 host.layoutSubtreeIfNeeded()
-                XCTAssertGreaterThan(host.bounds.width, 100, name)
+                XCTAssertGreaterThan(host.bounds.width, minWidth, name)
                 XCTAssertGreaterThan(host.bounds.height, 20, name)
                 guard let output else { continue }
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
@@ -107,154 +130,259 @@ final class VoiceCallCoordinatorTests: XCTestCase {
                 try png.write(to: URL(fileURLWithPath: output).appendingPathComponent("\(name)-\(suffix).png"))
             }
         }
-        try draw(MeetingNudgeView(duration: 60, showsTranslate: true) { _ in }, "nudge-translate")
-        let model = makeModel()
-        let callState = VoiceCallState()
-        let pill = VoiceCallPillView(model: model, callState: callState) {}
-        try draw(pill, "pill-off")
-        callState.microphoneBlocked = true
-        try draw(pill, "pill-blocked")
-        callState.microphoneBlocked = false
-        model.start()
-        await waitUntil { model.phase == .live }
-        try draw(pill, "pill-on")
-        model.cancel()
+        let speech = (0..<12).map { 0.2 + 0.7 * abs(sin(Double($0) * 0.9)) }
+        func island<V: View>(_ slot: V) -> some View {
+            HStack(spacing: 0) {
+                Spacer().frame(width: 120)
+                slot.frame(width: IslandFrameLayout.rightSideWidth, height: 32)
+            }
+            .padding(.horizontal, 10)
+            .background(Capsule().fill(.black))
+            .padding(10)
+        }
+        for activity in [Activity.waitingForCall, .connecting, .released, .listening, .translating, .failed] {
+            let snapshot = IslandVoiceSnapshot(indicator: VoiceIslandIndicator(activity: activity, targetCode: "EN"),
+                                               levels: activity == .listening ? speech : [])
+            try draw(island(IslandVoiceTranslationSlotView(snapshot: snapshot)), "island-voice-\(activity)",
+                     appearances: ["dark"])
+        }
+        for voice in [nil, Activity.listening, .translating] {
+            let meeting = IslandMeetingRecordingSnapshot(duration: 754, levels: speech, isPaused: false, voice: voice)
+            try draw(island(IslandMeetingRecordingSlotView(snapshot: meeting, onStop: {})),
+                     "island-meeting-\(voice.map { "\($0)" } ?? "plain")", appearances: ["dark"])
+        }
+        let hub = VoiceTranslationHub(model: makeModel(), missing: { nil })
+        try draw(VoiceFeatureSettings(hub: hub, openKeys: {}).padding(20).frame(width: 620)
+                    .background(MacSettingsTheme.bgContent), "settings-voice", minWidth: 400)
     }
 
     // MARK: Plan
 
     func testThePlanPassesTheMicrophoneThroughUntilASessionSpeaks() {
-        let reading = State(installed: true, anyReading: true, callReading: true)
-        XCTAssertEqual(VoiceCallPlan.make(monitor: reading, phase: .idle, microphoneAuthorized: true),
-                       VoiceCallPlan(relay: true, pill: true))
+        XCTAssertTrue(VoiceCallPlan.make(monitor: call, phase: .idle, microphoneAuthorized: true).relay)
         // Connecting: the call keeps hearing the user until translation is live.
-        XCTAssertEqual(VoiceCallPlan.make(monitor: reading, phase: .connecting, microphoneAuthorized: true),
-                       VoiceCallPlan(relay: true, pill: true))
+        XCTAssertTrue(VoiceCallPlan.make(monitor: call, phase: .connecting, microphoneAuthorized: true).relay)
         for phase in [VoicePhase.live, .reconnecting, .finishing] {
-            XCTAssertEqual(VoiceCallPlan.make(monitor: reading, phase: phase, microphoneAuthorized: true),
-                           VoiceCallPlan(relay: false, pill: true), "\(phase)")
+            XCTAssertFalse(VoiceCallPlan.make(monitor: call, phase: phase, microphoneAuthorized: true).relay, "\(phase)")
         }
-        XCTAssertEqual(VoiceCallPlan.make(monitor: reading, phase: .failed, microphoneAuthorized: true),
-                       VoiceCallPlan(relay: true, pill: true))
+        XCTAssertTrue(VoiceCallPlan.make(monitor: call, phase: .failed, microphoneAuthorized: true).relay)
     }
 
     func testThePlanKeepsTheMicrophoneClosedWithoutAReaderOrPermission() {
-        let idle = State(installed: true, anyReading: false, callReading: false)
-        XCTAssertEqual(VoiceCallPlan.make(monitor: idle, phase: .idle, microphoneAuthorized: true),
-                       VoiceCallPlan(relay: false, pill: false))
-        let reading = State(installed: true, anyReading: true, callReading: true)
-        XCTAssertFalse(VoiceCallPlan.make(monitor: reading, phase: .idle, microphoneAuthorized: false).relay)
+        XCTAssertEqual(VoiceCallPlan.make(monitor: noCall, phase: .idle, microphoneAuthorized: true),
+                       VoiceCallPlan(relay: false, translate: false))
+        XCTAssertFalse(VoiceCallPlan.make(monitor: call, phase: .idle, microphoneAuthorized: false).relay)
         XCTAssertFalse(VoiceCallPlan.make(monitor: State(), phase: .idle, microphoneAuthorized: true).relay)
     }
 
-    /// Whytap's own Drop reading Whytap Microphone (it is the system input)
-    /// gets the relay but no pill.
-    func testWhytapsOwnReadingGetsTheRelayButNoPill() {
-        let own = State(installed: true, anyReading: true, callReading: false)
-        XCTAssertEqual(VoiceCallPlan.make(monitor: own, phase: .idle, microphoneAuthorized: true),
-                       VoiceCallPlan(relay: true, pill: false))
-        // A session started from the window still shows the pill.
-        XCTAssertTrue(VoiceCallPlan.make(monitor: State(installed: true), phase: .live,
-                                         microphoneAuthorized: true).pill)
+    func testThePlanTranslatesOnlyACallTheUserTurnedItOnFor() {
+        func translate(_ monitor: State, _ phase: VoicePhase = .idle, testing: Bool = false, armed: Bool = true,
+                       failed: Bool = false) -> Bool {
+            VoiceCallPlan.make(monitor: monitor, phase: phase, microphoneAuthorized: true, testing: testing,
+                               armed: armed, failedWhileArmed: failed).translate
+        }
+        XCTAssertTrue(translate(call))
+        XCTAssertFalse(translate(call, armed: false), "off by default")
+        XCTAssertFalse(translate(noCall), "waits for a call")
+        XCTAssertFalse(translate(State(installed: true, anyReading: true, callReading: false)),
+                       "Whytap's own Drop reading the device is not a call")
+        XCTAssertFalse(translate(call, testing: true), "the Test ends first")
+        XCTAssertFalse(translate(call, .live), "already translating")
+        XCTAssertFalse(translate(call, .failed, failed: true), "a failure waits for the user")
+    }
+
+    /// A Test plays to the user's headphones: for a call it is as if no
+    /// session ran, so the call keeps the relay.
+    func testATestLeavesTheCallToTheRelay() {
+        XCTAssertTrue(VoiceCallPlan.make(monitor: call, phase: .live, microphoneAuthorized: true, testing: true).relay)
+    }
+
+    // MARK: Indicator
+
+    func testTheIndicatorFollowsTheSession() {
+        func activity(armed: Bool = true, call: Bool = true, _ phase: VoicePhase, testing: Bool = false,
+                      link: VoiceProviderLink = .connected, playing: Bool = false) -> Activity? {
+            VoiceIslandIndicator.make(armed: armed, callIsOn: call, phase: phase, testing: testing, link: link,
+                                      translationPlaying: playing, targetCode: "en")?.activity
+        }
+        XCTAssertNil(activity(armed: false, .idle), "off: nothing in the island")
+        XCTAssertNil(activity(armed: false, .live, testing: true), "a Test is not shown in the island")
+        XCTAssertEqual(activity(call: false, .idle), .waitingForCall)
+        XCTAssertEqual(activity(.idle), .connecting)
+        XCTAssertEqual(activity(.connecting), .connecting)
+        XCTAssertEqual(activity(.live), .listening)
+        XCTAssertEqual(activity(.live, playing: true), .translating)
+        XCTAssertEqual(activity(.live, link: .released), .released)
+        XCTAssertEqual(activity(.live, link: .connecting), .connecting)
+        XCTAssertEqual(activity(.reconnecting), .connecting)
+        XCTAssertEqual(activity(.failed), .failed)
+        XCTAssertEqual(activity(.idle, testing: true), .waitingForCall, "a Test holds the call's session back")
+        XCTAssertEqual(VoiceIslandIndicator.make(armed: false, callIsOn: true, phase: .idle, testing: false,
+                                                 link: .connected, translationPlaying: false, targetCode: "en",
+                                                 microphoneBlocked: true)?.activity, .microphoneBlocked,
+                       "a call that hears silence is shown even with translation off")
+        XCTAssertNil(VoiceIslandIndicator.make(armed: false, callIsOn: false, phase: .idle, testing: false,
+                                               link: .connected, translationPlaying: false, targetCode: "en",
+                                               microphoneBlocked: true))
+        XCTAssertEqual(VoiceIslandIndicator.make(armed: true, callIsOn: true, phase: .live, testing: false,
+                                                 link: .connected, translationPlaying: false,
+                                                 targetCode: "de")?.targetCode, "DE")
+    }
+
+    func testTheToolShowsOnOffAndTheLanguage() {
+        func status(_ indicator: VoiceIslandIndicator?) -> String? {
+            HoverToolPresentation.resolve(tool: .voiceTranslation, mode: .fast, inputLanguage: nil, outputLanguage: nil,
+                                          meetingRecordingActive: false, voiceTranslation: indicator).status
+        }
+        XCTAssertEqual(status(nil), "Off")
+        XCTAssertEqual(status(VoiceIslandIndicator(activity: .listening, targetCode: "EN")), "On · EN")
+        XCTAssertEqual(status(VoiceIslandIndicator(activity: .failed, targetCode: "EN")), "Stopped")
+        XCTAssertEqual(HoverSlotRouter.effect(for: .voiceTranslation), .toggleVoiceTranslation)
+    }
+
+    /// Voice yields to the agent and the meeting layers; a recording shows
+    /// Voice in its own waveform.
+    func testVoiceSitsBelowTheMeetingLayers() {
+        func shows(countdown: Bool = false, recording: Bool = false, importing: Bool = false, agent: Bool = false) -> Bool {
+            IslandRightBandPriority.showsVoiceTranslation(voiceNonNil: true, showsMeetingCountdown: countdown,
+                                                          showsMeetingRecording: recording,
+                                                          showsMeetingImport: importing, agentFlowActive: agent)
+        }
+        XCTAssertTrue(shows())
+        XCTAssertFalse(shows(countdown: true))
+        XCTAssertFalse(shows(recording: true))
+        XCTAssertFalse(shows(importing: true))
+        XCTAssertFalse(shows(agent: true))
+        XCTAssertFalse(IslandRightBandPriority.showsVoiceTranslation(
+            voiceNonNil: false, showsMeetingCountdown: false, showsMeetingRecording: false, showsMeetingImport: false))
     }
 
     // MARK: Coordinator
 
-    func testACallShowsThePillAndRelaysUntilTranslationIsLive() async {
+    func testTurningTranslationOnDuringACallTranslatesUntilTurnedOff() async {
         let model = makeModel()
-        let relay = FakeRelay(), pill = FakePill()
-        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: relay, pill: pill,
-                                               microphoneStatus: { .authorized })
+        let relay = FakeRelay()
+        let coordinator = makeCoordinator(model, relay: relay)
+        var shown: [Activity?] = []
+        coordinator.indicatorChanged = { shown.append($0?.activity) }
         coordinator.start()
-        XCTAssertFalse(pill.shown)
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        XCTAssertTrue(pill.shown)
+        coordinator.monitorChanged(call)
         XCTAssertTrue(relay.running)
-        XCTAssertTrue(coordinator.callIsOn)
+        XCTAssertTrue(coordinator.callState.callIsOn)
 
-        model.start()
+        coordinator.setTranslating(true)
         await waitUntil { model.phase == .live }
         XCTAssertFalse(relay.running, "the session's own audio replaces the relay")
-        model.stop()
+        await waitUntil { shown.last == .listening }
+
+        coordinator.setTranslating(false)
         await waitUntil { !model.phase.isActive }
         XCTAssertTrue(relay.running, "back to the user's own voice")
-
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
-        XCTAssertFalse(pill.shown)
-        XCTAssertFalse(relay.running)
+        XCTAssertFalse(coordinator.callState.armed)
+        await waitUntil { shown.last == .some(nil) }
         coordinator.stop()
     }
 
-    /// A Test plays to the user's headphones: for a call it is as if no
-    /// session ran, so the call keeps the relay and the pill stays away.
-    func testATestLeavesTheCallToTheRelay() {
-        let reading = State(installed: true, anyReading: true, callReading: false)
-        XCTAssertEqual(VoiceCallPlan.make(monitor: reading, phase: .live, microphoneAuthorized: true, testing: true),
-                       VoiceCallPlan(relay: true, pill: false))
-        let call = State(installed: true, anyReading: true, callReading: true)
-        XCTAssertEqual(VoiceCallPlan.make(monitor: call, phase: .live, microphoneAuthorized: true, testing: true),
-                       VoiceCallPlan(relay: true, pill: true))
+    func testTranslationTurnedOnBeforeTheCallWaitsForIt() async {
+        let model = makeModel()
+        let coordinator = makeCoordinator(model)
+        var shown: [Activity?] = []
+        coordinator.indicatorChanged = { shown.append($0?.activity) }
+        coordinator.start()
+        coordinator.setTranslating(true)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(model.phase, .idle, "nobody to hear it yet")
+        XCTAssertEqual(opens, 0)
+        XCTAssertEqual(shown.last, .waitingForCall)
+        coordinator.monitorChanged(call)
+        await waitUntil { model.phase == .live }
+        model.cancel()
+        coordinator.stop()
+    }
+
+    func testHangingUpStopsTranslationAndTurnsItOff() async {
+        let model = makeModel()
+        let coordinator = makeCoordinator(model)
+        var shown: [Activity?] = []
+        coordinator.indicatorChanged = { shown.append($0?.activity) }
+        coordinator.start()
+        coordinator.monitorChanged(call)
+        coordinator.setTranslating(true)
+        await waitUntil { model.phase == .live }
+        coordinator.monitorChanged(noCall)
+        await waitUntil { !model.phase.isActive }
+        XCTAssertFalse(coordinator.callState.armed, "the next call starts untranslated")
+        await waitUntil { shown.last == .some(nil) }
+        coordinator.monitorChanged(call)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(model.phase, .idle)
+        coordinator.stop()
+    }
+
+    func testACallThatComesBackWithinTheGraceKeepsTranslating() async {
+        let model = makeModel()
+        let coordinator = makeCoordinator(model, grace: .milliseconds(80))
+        coordinator.start()
+        coordinator.monitorChanged(call)
+        coordinator.setTranslating(true)
+        await waitUntil { model.phase == .live }
+        coordinator.monitorChanged(noCall)
+        coordinator.monitorChanged(call)
+        try? await Task.sleep(for: .milliseconds(150))
+        XCTAssertEqual(model.phase, .live)
+        XCTAssertTrue(coordinator.callState.armed)
+        model.cancel()
+        coordinator.stop()
+    }
+
+    func testAFailedSessionWaitsForTheUserToTurnItOnAgain() async {
+        let model = makeModel()
+        let coordinator = makeCoordinator(model)
+        var shown: [Activity?] = []
+        coordinator.indicatorChanged = { shown.append($0?.activity) }
+        openFails = true
+        coordinator.start()
+        coordinator.monitorChanged(call)
+        coordinator.setTranslating(true)
+        await waitUntil { model.phase == .failed }
+        await waitUntil { shown.last == .failed }
+        coordinator.monitorChanged(call)
+        try? await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(opens, 1, "no retry loop")
+        openFails = false
+        coordinator.setTranslating(true)
+        await waitUntil { model.phase == .live }
+        XCTAssertEqual(opens, 2)
+        model.cancel()
+        coordinator.stop()
     }
 
     func testHangingUpDoesNotStopATest() async {
         let model = makeModel()
         let relay = FakeRelay()
-        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: relay, pill: FakePill(),
-                                               microphoneStatus: { .authorized }, callEndGrace: .milliseconds(20))
+        let coordinator = makeCoordinator(model, relay: relay, grace: .milliseconds(20))
         coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
+        coordinator.monitorChanged(call)
         model.test()
         await waitUntil { model.phase == .live }
         XCTAssertTrue(relay.running)
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
+        coordinator.monitorChanged(noCall)
         try? await Task.sleep(for: .milliseconds(80))
         XCTAssertEqual(model.phase, .live)
         model.cancel()
         coordinator.stop()
     }
 
-    func testHangingUpStopsTheSessionAfterTheGrace() async {
+    func testTurningTranslationOnEndsATestFirst() async {
         let model = makeModel()
-        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: FakeRelay(), pill: FakePill(),
-                                               microphoneStatus: { .authorized }, callEndGrace: .milliseconds(30))
+        let coordinator = makeCoordinator(model)
         coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        model.start()
-        await waitUntil { model.phase == .live }
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
-        await waitUntil { !model.phase.isActive }
-        coordinator.stop()
-    }
-
-    func testACallThatComesBackWithinTheGraceKeepsTheSession() async {
-        let model = makeModel()
-        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: FakeRelay(), pill: FakePill(),
-                                               microphoneStatus: { .authorized }, callEndGrace: .milliseconds(80))
-        coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        model.start()
-        await waitUntil { model.phase == .live }
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        try? await Task.sleep(for: .milliseconds(150))
-        XCTAssertEqual(model.phase, .live)
-        model.cancel()
-        coordinator.stop()
-    }
-
-    /// A session started from the window with no call is never stopped by
-    /// the coordinator: there was no call to hang up.
-    func testASessionWithoutACallIsLeftAlone() async {
-        let model = makeModel()
-        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: FakeRelay(), pill: FakePill(),
-                                               microphoneStatus: { .authorized }, callEndGrace: .milliseconds(20))
-        coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
-        model.start()
-        await waitUntil { model.phase == .live }
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
-        try? await Task.sleep(for: .milliseconds(100))
-        XCTAssertEqual(model.phase, .live)
+        coordinator.monitorChanged(call)
+        model.test()
+        await waitUntil { model.phase == .live && model.isTesting }
+        coordinator.setTranslating(true)
+        await waitUntil { model.phase == .live && !model.isTesting }
+        XCTAssertEqual(opens, 2)
         model.cancel()
         coordinator.stop()
     }
@@ -265,32 +393,73 @@ final class VoiceCallCoordinatorTests: XCTestCase {
         var status = AVAuthorizationStatus.notDetermined
         var requests = 0
         let relay = FakeRelay()
-        let coordinator = VoiceCallCoordinator(model: makeModel(), monitor: nil, relay: relay, pill: FakePill(),
+        let coordinator = VoiceCallCoordinator(model: makeModel(), monitor: nil, relay: relay,
                                                microphoneStatus: { status },
                                                requestMicrophone: { requests += 1; status = .authorized; return true })
         coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
+        coordinator.monitorChanged(call)
+        coordinator.monitorChanged(call)
         await waitUntil { relay.running }
         XCTAssertEqual(requests, 1)
         XCTAssertFalse(coordinator.callState.microphoneBlocked)
         coordinator.stop()
     }
 
+    func testADeniedMicrophoneShowsInTheIsland() async {
+        let coordinator = VoiceCallCoordinator(model: makeModel(), monitor: nil, relay: FakeRelay(),
+                                               microphoneStatus: { .denied })
+        var shown: [Activity?] = []
+        coordinator.indicatorChanged = { shown.append($0?.activity) }
+        coordinator.start()
+        coordinator.monitorChanged(call)
+        await waitUntil { shown.last == .microphoneBlocked }
+        coordinator.monitorChanged(noCall)
+        await waitUntil { shown.last == .some(nil) }
+        coordinator.stop()
+    }
+
     func testADeniedMicrophoneShowsTheHintAndNeverRelays() {
         var requests = 0
         let relay = FakeRelay()
-        let coordinator = VoiceCallCoordinator(model: makeModel(), monitor: nil, relay: relay, pill: FakePill(),
+        let coordinator = VoiceCallCoordinator(model: makeModel(), monitor: nil, relay: relay,
                                                microphoneStatus: { .denied },
                                                requestMicrophone: { requests += 1; return false })
         coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
+        coordinator.monitorChanged(call)
         XCTAssertTrue(coordinator.callState.microphoneBlocked)
         XCTAssertFalse(relay.running)
-        XCTAssertEqual(requests, 0, "macOS never asks twice; the hint opens Settings")
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
+        XCTAssertEqual(requests, 0, "macOS never asks twice; Settings explains")
+        coordinator.monitorChanged(noCall)
         XCTAssertFalse(coordinator.callState.microphoneBlocked)
         coordinator.stop()
+    }
+
+    func testCallChangesAreReported() {
+        let coordinator = makeCoordinator(makeModel())
+        var reported: [Bool] = []
+        coordinator.callChanged = { reported.append($0) }
+        coordinator.start()
+        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: false))
+        coordinator.monitorChanged(call)
+        coordinator.monitorChanged(call)
+        coordinator.monitorChanged(noCall)
+        XCTAssertEqual(reported, [true, false])
+        coordinator.stop()
+    }
+
+    // MARK: Hub
+
+    func testTheHubSaysWhatIsMissingAndStaysOff() async {
+        let model = makeModel()
+        let hub = VoiceTranslationHub(model: model, missing: { .microphone })
+        hub.startCalls(makeCoordinator(model))
+        let missing = await hub.setTranslating(true)
+        XCTAssertEqual(missing, .microphone)
+        XCTAssertEqual(hub.missing, .microphone, "Voice's screen says why, also after the island's tool")
+        XCTAssertFalse(hub.translating)
+        await hub.setTranslating(false)
+        XCTAssertNil(hub.missing)
+        hub.stopCalls()
     }
 
     // MARK: Relay
@@ -357,21 +526,6 @@ final class VoiceCallCoordinatorTests: XCTestCase {
         await waitUntil { relay.isRunning }
         XCTAssertEqual(audio.starts, 1)
         relay.set(running: false)
-    }
-
-    func testCallChangesAreReported() {
-        let model = makeModel()
-        let coordinator = VoiceCallCoordinator(model: model, monitor: nil, relay: FakeRelay(), pill: FakePill(),
-                                               microphoneStatus: { .authorized })
-        var reported: [Bool] = []
-        coordinator.callChanged = { reported.append($0) }
-        coordinator.start()
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: false))
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        coordinator.monitorChanged(State(installed: true, anyReading: true, callReading: true))
-        coordinator.monitorChanged(State(installed: true, anyReading: false, callReading: false))
-        XCTAssertEqual(reported, [true, false])
-        coordinator.stop()
     }
 
     func testAStopBeforeTheStartFinishesLeavesNothingRunning() async {

@@ -14,6 +14,9 @@ enum AppFeature: String, CaseIterable, Identifiable {
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     case layoutSwitch
     case translateSubtitles
+    /// Voice translation: the user's own speech, translated into calls.
+    // WHY: .project-docs/decisions/2026-12-07-voice-in-settings-and-island.md
+    case voiceTranslation
     case screenshots
     /// History: what you copied, dictated and asked the Agent (island tool History).
     // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
@@ -38,6 +41,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
     var islandTool: HoverTool? {
         switch self {
         case .translateSubtitles: return .translate
+        case .voiceTranslation: return .voiceTranslation
         case .screenshots: return .screenshot
         case .todo: return .tasks
         case .history: return .clipboard
@@ -63,7 +67,8 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .googleSearch: return "magnifyingglass"
         case .layoutSwitch: return "arrow.left.arrow.right"
         case .hover: return "square.grid.2x2"
-        case .translateSubtitles, .screenshots, .history, .display, .todo, .calendar, .caseVault, .notify, .monitor:
+        case .translateSubtitles, .voiceTranslation, .screenshots, .history, .display, .todo, .calendar, .caseVault,
+             .notify, .monitor:
             return "questionmark"
         }
     }
@@ -524,6 +529,17 @@ enum FeatureCatalog {
                 // WHY: .project-docs/decisions/2026-11-24-feature-screen-videos.md
                 moreClips: [FeatureClip(name: "Subtitles", video: .subtitles,
                                         caption: "A lecture plays, and each line appears with its translation.")])
+        case .voiceTranslation:
+            return FeatureInfo(
+                feature: feature, name: "Voice translation", kind: "Island tool Voice",
+                line: "Speak your language in a call; the other side hears theirs.",
+                video: nil, hotkeys: [], activation: .islandTools([.voiceTranslation]), place: .screen,
+                about: "Choose Whytap Microphone in Zoom, Meet, Teams or Telegram once: without translation it is "
+                    + "just your microphone. Turn on Voice in the island during a call, and Gemini 4 Live Translate "
+                    + "speaks your words into the call in its language, with your own voice quiet underneath. "
+                    + "It uses your Google key. The connection opens when you speak and closes after 30 seconds "
+                    + "of silence, so you pay for the time you talk.",
+                clipCaption: "Voice on in the island: you speak Russian, the call hears English.")
         case .screenshots:
             return FeatureInfo(
                 feature: feature, name: "Screenshots", kind: "Island tool Shot",
@@ -679,6 +695,12 @@ enum FeatureCatalog {
                                    detail: "To hear your side of the call."),
                 FeatureRequirement(kind: .permission(.systemAudio), title: FeaturePermission.systemAudio.title,
                                    detail: "To hear the other side of a call."),
+            ]
+        case .voiceTranslation:
+            // The Google key and Whytap Microphone are set up on its screen.
+            return [
+                FeatureRequirement(kind: .permission(.microphone), title: FeaturePermission.microphone.title,
+                                   detail: "To hear you while Voice translates a call or a Test."),
             ]
         case .googleSearch:
             return [
@@ -843,8 +865,8 @@ enum FeatureCatalog {
 
     static func isOn(_ feature: AppFeature, snapshot: FeatureSetupSnapshot) -> Bool {
         switch feature {
-        case .drop, .translateSubtitles, .screenshots, .history, .display, .todo, .calendar, .caseVault,
-             .hover, .notify, .monitor:
+        case .drop, .translateSubtitles, .voiceTranslation, .screenshots, .history, .display, .todo, .calendar,
+             .caseVault, .hover, .notify, .monitor:
             return true
         case .agent: return snapshot.agentOn
         case .meetings: return snapshot.meetingsOn

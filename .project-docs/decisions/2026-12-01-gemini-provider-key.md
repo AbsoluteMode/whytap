@@ -77,7 +77,9 @@ shape: a key with its own tile and no model routing.
   every provider. The body is parsed for that one field and never logged.
   The check runs when the key is saved and when Keys & models opens and the
   last result is a day old.
-- **Tile.** API keys shows a Gemini tile (use line "Voice translation") among
+- **Tile.** API keys shows a Google tile (use line "Voice translation"; it
+  was titled "Gemini" until the user's review on 2026-12-07: tiles name the
+  company, as OpenAI and Anthropic do, and models keep their own names) among
   the built-in providers, with the Save/Remove-only form of
   [provider key tiles](2026-10-21-provider-key-tiles.md): the owner asked for
   no extra text there, so the tile's use line is the only explanation. An `AIza…` key is

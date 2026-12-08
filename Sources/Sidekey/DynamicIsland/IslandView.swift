@@ -673,8 +673,14 @@ struct IslandView: View {
         return IslandMeetingRecordingSnapshot(
             duration: appState.meetingRecordingDuration,
             levels: appState.meetingRecordingLevels,
-            isPaused: appState.meetingRecordingPaused
+            isPaused: appState.meetingRecordingPaused,
+            voice: appState.voiceIndicator.map(\.activity)
+                .flatMap { IslandVoiceTranslationSlotView.isProblem($0) ? nil : $0 }
         )
+    }
+
+    private var voiceSnapshot: IslandVoiceSnapshot? {
+        appState.voiceIndicator.map { IslandVoiceSnapshot(indicator: $0, levels: appState.voiceLevels) }
     }
 
     /// Total width the island occupies including the left morph slot. The
@@ -999,6 +1005,7 @@ struct IslandView: View {
                         : nil,
                     meetingRecording: meetingRecordingSnapshot,
                     meetingImport: appState.meetingImportStatus,
+                    voiceTranslation: voiceSnapshot,
                     updateAvailable: appState.updateAvailable,
                     updateHitBridge: hoverHitBridge,
                     justUpdatedVersion: appState.justUpdatedVersion,
@@ -1223,6 +1230,7 @@ struct IslandView: View {
                             selectedLanguage: selectedLanguage,
                             targetLanguage: targetLanguage,
                             meetingRecordingActive: appState.meetingRecordingActive,
+                            voiceTranslation: appState.voiceIndicator,
                             panelMode: $hoverPanelMode,
                             moreToolsExpanded: $hoverMoreToolsExpanded,
                             hoverHitBridge: hoverHitBridge,
@@ -1289,6 +1297,7 @@ struct IslandView: View {
                             onOpenHelp: actions.openHelp,
                             onQuit: actions.quitApplication,
                             onToggleMeetingRecord: actions.toggleMeetingRecord,
+                            onToggleVoiceTranslation: actions.toggleVoiceTranslation,
                             onSelectLanguage: { language in
                                 selectedLanguage = language
                                 actions.setLanguage(language)
@@ -1885,6 +1894,24 @@ enum IslandRightBandPriority {
         meetingRecordingNonNil && !agentFlowActive
     }
 
+    /// `true` iff Voice translation's slot should render. The agent flow and
+    /// the meeting layers preempt it; during a recording the recording's
+    /// waveform shows Voice instead.
+    // WHY: .project-docs/decisions/2026-12-07-voice-in-settings-and-island.md
+    static func showsVoiceTranslation(
+        voiceNonNil: Bool,
+        showsMeetingCountdown: Bool,
+        showsMeetingRecording: Bool,
+        showsMeetingImport: Bool,
+        agentFlowActive: Bool = false
+    ) -> Bool {
+        voiceNonNil
+            && !agentFlowActive
+            && !showsMeetingCountdown
+            && !showsMeetingRecording
+            && !showsMeetingImport
+    }
+
     /// `true` iff a dropped file's slot should render: its result. The agent flow and the live meeting layers
     /// (the "Take notes" countdown, a recording) preempt it; the work goes on.
     static func showsMeetingImport(
@@ -2007,6 +2034,8 @@ private struct IslandWrapRow: View {
     let meetingSuggestionDeadline: Date?
     let meetingRecording: IslandMeetingRecordingSnapshot?
     let meetingImport: MeetingImportIslandStatus?
+    /// Voice translation for a call; nil when off.
+    let voiceTranslation: IslandVoiceSnapshot?
     let updateAvailable: PendingUpdate?
     let updateHitBridge: IslandHoverHitBridge
     /// Display version of an update that just applied on the previous launch
@@ -2060,8 +2089,20 @@ private struct IslandWrapRow: View {
         )
     }
 
-    /// What the lower slots treat as "a meeting owns the band".
-    private var meetingOwnsBand: Bool { showsMeetingRecording || showsMeetingImport }
+    /// Voice translation's slot: below the agent flow and the meeting layers
+    /// (a recording shows Voice in its own waveform), above the rest.
+    private var showsVoiceTranslation: Bool {
+        IslandRightBandPriority.showsVoiceTranslation(
+            voiceNonNil: voiceTranslation != nil,
+            showsMeetingCountdown: showsMeetingCountdown,
+            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingImport: showsMeetingImport,
+            agentFlowActive: agentFlowActive
+        )
+    }
+
+    /// What the lower slots treat as "a meeting (or Voice) owns the band".
+    private var meetingOwnsBand: Bool { showsMeetingRecording || showsMeetingImport || showsVoiceTranslation }
 
     /// Update pill visibility — the agent flow and P0 meeting layers
     /// preempt P1 update, per `IslandRightBandPriority`. The
@@ -2243,6 +2284,13 @@ private struct IslandWrapRow: View {
                     .contentShape(Capsule())
                 }
 
+                if showsVoiceTranslation, let voiceTranslation {
+                    IslandVoiceTranslationSlotView(snapshot: voiceTranslation)
+                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        // Nothing to click: hover passes through to the island.
+                        .allowsHitTesting(false)
+                }
+
                 if showsUpdateAvailable, let updateAvailable {
                     IslandUpdateAvailablePill(
                         displayVersion: updateAvailable.displayVersion,
@@ -2301,6 +2349,8 @@ private struct IslandCompactRow: View {
     let meetingSuggestionDeadline: Date?
     let meetingRecording: IslandMeetingRecordingSnapshot?
     let meetingImport: MeetingImportIslandStatus?
+    /// Voice translation for a call; nil when off.
+    let voiceTranslation: IslandVoiceSnapshot?
     let updateAvailable: PendingUpdate?
     let updateHitBridge: IslandHoverHitBridge
     let justUpdatedVersion: String?
@@ -2325,6 +2375,7 @@ private struct IslandCompactRow: View {
             meetingSuggestionDeadline: meetingSuggestionDeadline,
             meetingRecording: meetingRecording,
             meetingImport: meetingImport,
+            voiceTranslation: voiceTranslation,
             updateAvailable: updateAvailable,
             updateHitBridge: updateHitBridge,
             justUpdatedVersion: justUpdatedVersion,
@@ -2508,7 +2559,8 @@ struct IslandMeetingRecordingSlotView: View {
 
             IslandMeetingRecordingWaveform(
                 levels: snapshot.levels,
-                isPaused: snapshot.isPaused
+                isPaused: snapshot.isPaused,
+                voice: snapshot.voice
             )
             .frame(
                 width: IslandMeetingRecordingSlot.width,
@@ -2523,9 +2575,10 @@ struct IslandMeetingRecordingSlotView: View {
         .offset(y: IslandMeetingRecordingSlot.verticalOffset)
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
-            snapshot.isPaused
+            (snapshot.isPaused
                 ? "Meeting recording paused, \(IslandMeetingRecordingSlot.formattedElapsed(snapshot.duration))"
-                : "Meeting recording, \(IslandMeetingRecordingSlot.formattedElapsed(snapshot.duration))"
+                : "Meeting recording, \(IslandMeetingRecordingSlot.formattedElapsed(snapshot.duration))")
+                + (snapshot.voice == nil ? "" : ", Voice translation on")
         )
     }
 }
@@ -2587,40 +2640,53 @@ private struct IslandMeetingRecordingStopButton: View {
 struct IslandMeetingRecordingWaveform: View {
     let levels: [Double]
     let isPaused: Bool
+    /// Voice translation runs too: the bars take its gradient, which flows
+    /// while the call hears the translation.
+    // WHY: .project-docs/decisions/2026-12-07-voice-in-settings-and-island.md
+    var voice: VoiceIslandIndicator.Activity? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Canvas { context, size in
-            let displayLevels = IslandMeetingRecordingSlot.displayLevels(levels)
-            let count = displayLevels.count
-            guard count > 0 else { return }
-            let barWidth = IslandMeetingRecordingSlot.barWidth
-            let gap = count > 1
-                ? max(1, (size.width - barWidth * CGFloat(count)) / CGFloat(count - 1))
-                : 0
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: reduceMotion || voice != .translating)) { context in
+            let t = reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate
+            Canvas { context, size in
+                let displayLevels = IslandMeetingRecordingSlot.displayLevels(levels)
+                let count = displayLevels.count
+                guard count > 0 else { return }
+                let barWidth = IslandMeetingRecordingSlot.barWidth
+                let gap = count > 1
+                    ? max(1, (size.width - barWidth * CGFloat(count)) / CGFloat(count - 1))
+                    : 0
+                let shift = voice == .translating ? t * 0.35 : 0
 
-            for index in 0..<count {
-                let rawLevel = displayLevels[index]
-                let level = IslandMeetingRecordingSlot.normalizedLevel(rawLevel)
-                let height = max(barWidth, CGFloat(level) * size.height)
-                let x = CGFloat(index) * (barWidth + gap)
-                let y = (size.height - height) / 2
+                for index in 0..<count {
+                    let rawLevel = displayLevels[index]
+                    let level = IslandMeetingRecordingSlot.normalizedLevel(rawLevel)
+                    let height = max(barWidth, CGFloat(level) * size.height)
+                    let x = CGFloat(index) * (barWidth + gap)
+                    let y = (size.height - height) / 2
 
-                let center = CGFloat(count - 1) / 2
-                let distance = center == 0 ? 0 : abs(CGFloat(index) - center) / center
-                let alpha = (isPaused ? 0.3 : 0.52) + (1 - distance) * (isPaused ? 0.18 : 0.4)
-                let color = level > 0.82
-                    ? Color(red: 1.0, green: 0.42, blue: 0.37)
-                    : Color.white
+                    let center = CGFloat(count - 1) / 2
+                    let distance = center == 0 ? 0 : abs(CGFloat(index) - center) / center
+                    let alpha = (isPaused ? 0.3 : 0.52) + (1 - distance) * (isPaused ? 0.18 : 0.4)
+                    let fraction = count > 1 ? Double(index) / Double(count - 1) : 0
+                    let color: Color
+                    if voice != nil {
+                        color = IslandVoiceStyle.color(at: fraction * 0.75, shift: shift)
+                    } else {
+                        color = level > 0.82 ? Color(red: 1.0, green: 0.42, blue: 0.37) : Color.white
+                    }
 
-                context.fill(
-                    Path(roundedRect: CGRect(
-                        x: x,
-                        y: y,
-                        width: barWidth,
-                        height: height
-                    ), cornerRadius: barWidth / 2),
-                    with: .color(color.opacity(alpha))
-                )
+                    context.fill(
+                        Path(roundedRect: CGRect(
+                            x: x,
+                            y: y,
+                            width: barWidth,
+                            height: height
+                        ), cornerRadius: barWidth / 2),
+                        with: .color(color.opacity(alpha))
+                    )
+                }
             }
         }
         .accessibilityHidden(true)
@@ -2781,6 +2847,8 @@ struct IslandDropModeHoverPanel: View {
     let selectedLanguage: AppLanguage?
     let targetLanguage: AppLanguage?
     let meetingRecordingActive: Bool
+    /// Voice translation's state for its tile; nil when off.
+    var voiceTranslation: VoiceIslandIndicator? = nil
     @Binding var panelMode: IslandHoverPanelMode
     /// The More tools section below the footer (owned by IslandView, whose
     /// drawer height and hover band grow with it).
@@ -2823,6 +2891,8 @@ struct IslandDropModeHoverPanel: View {
     /// Manual meeting-record toggle (the "Record" tile). Defaults to a
     /// no-op so previews/tests don't need to wire it.
     var onToggleMeetingRecord: () -> Void = {}
+    /// The "Voice" tile: translation of the user's voice for the call.
+    var onToggleVoiceTranslation: () -> Void = {}
     let onSelectLanguage: (AppLanguage?) -> Void
     let onSelectOutputLanguage: (AppLanguage?) -> Void
 
@@ -3321,6 +3391,7 @@ struct IslandDropModeHoverPanel: View {
         case .openHotkeys: onOpenHotkeys()
         case .openNotes: onOpenNotes()
         case .toggleMeetingRecord: onToggleMeetingRecord()
+        case .toggleVoiceTranslation: onToggleVoiceTranslation()
         case .openMonitor: onOpenMonitor()
         case .openCalendar: onOpenCalendar()
         case .openTranslate: onOpenTranslate()
@@ -3462,7 +3533,8 @@ struct IslandDropModeHoverPanel: View {
             tool: tool, mode: mode,
             inputLanguage: selectedLanguage, outputLanguage: targetLanguage,
             meetingRecordingActive: meetingRecordingActive,
-            brightness: brightnessStatus
+            brightness: brightnessStatus,
+            voiceTranslation: voiceTranslation
         )
         let info = HoverToolRegistry.info(for: tool)
         return IslandHoverPanelControl(
@@ -3475,6 +3547,9 @@ struct IslandDropModeHoverPanel: View {
             accessibilityLabel: presentation.title,
             isDimmed: (tool == .outputLang && mode == .fast) || tool.isComingSoon,
             isRecording: tool == .meetingRecord && meetingRecordingActive,
+            activeColor: tool == .voiceTranslation
+                ? voiceTranslation.map { IslandVoiceTranslationSlotView.isProblem($0.activity)
+                    ? IslandVoiceStyle.failed : IslandVoiceStyle.accent } : nil,
             showsDot: tool == .notifs && notificationHub.unreadCount > 0,
             badge: tool.comingSoonBadge,
             width: IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth),

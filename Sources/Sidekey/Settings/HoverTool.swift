@@ -27,6 +27,8 @@ enum HoverTool: String, CaseIterable, Hashable {
     case screenshot
     case help
     case layoutSwitch
+    /// Voice translation for the call that reads Whytap Microphone.
+    case voiceTranslation
 }
 
 /// Where a `.navigate` tool takes the user.
@@ -123,6 +125,9 @@ enum HoverToolRegistry {
         case .layoutSwitch:
             return HoverToolInfo(title: "Switch", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
                                  description: "Words Switch always or never replaces")
+        case .voiceTranslation:
+            return HoverToolInfo(title: "Voice", sfSymbol: "person.wave.2", kind: .action,
+                                 description: "Translate your voice into the call")
         case .settings:
             return HoverToolInfo(title: "Settings", sfSymbol: "slider.horizontal.3",
                                  kind: .action,

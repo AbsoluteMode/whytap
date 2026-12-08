@@ -15,6 +15,14 @@ enum SpeechToSpeechEvent: Equatable {
     /// dropped); audio is held until `.reconnected`.
     case reconnecting
     case reconnected
+    /// The user has been quiet a while, so the provider connection was let
+    /// go: nothing is sent or billed until they speak again.
+    case released
+    /// Speech after a release: a new connection is opening. The audio is
+    /// held and goes out first once it is open.
+    case resuming
+    /// The new connection is open.
+    case resumed
     /// The provider played out the last translation and the session ended.
     case closed
     case failed(SpeechTranslationFailure)
@@ -35,6 +43,29 @@ protocol SpeechToSpeechSession: AnyObject, Sendable {
 }
 
 enum PCM16 {
+    /// Samples as Float in -1...1.
+    static func floats(_ data: Data) -> [Float] {
+        data.withUnsafeBytes { raw -> [Float] in
+            (0..<raw.count / 2).map { index in
+                Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: index * 2, as: Int16.self))) / 32_768
+            }
+        }
+    }
+
+    /// Root mean square in 0...1.
+    static func rms(_ data: Data) -> Float {
+        data.withUnsafeBytes { raw -> Float in
+            let count = raw.count / 2
+            guard count > 0 else { return 0 }
+            var sum: Float = 0
+            for index in 0..<count {
+                let sample = Float(Int16(littleEndian: raw.loadUnaligned(fromByteOffset: index * 2, as: Int16.self))) / 32_768
+                sum += sample * sample
+            }
+            return (sum / Float(count)).squareRoot()
+        }
+    }
+
     /// True when every sample is within `threshold` of zero (about -78 dBFS
     /// for 4): the provider's padding, not speech.
     static func isDigitalSilence(_ data: Data, threshold: Int16 = 4) -> Bool {

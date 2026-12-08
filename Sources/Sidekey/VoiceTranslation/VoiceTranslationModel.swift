@@ -12,6 +12,12 @@ enum VoicePhase: Equatable {
     var speaksIntoCall: Bool { isRunning || self == .finishing }
 }
 
+/// Whether the provider connection is up. It is let go while the user is
+/// quiet (`SpeechGatedSession`).
+enum VoiceProviderLink: Equatable {
+    case connected, connecting, released
+}
+
 enum VoiceStartError: Error, Equatable {
     case missingKey
     case unreadableKey
@@ -77,16 +83,13 @@ struct VoiceEnvironment {
     /// Target language code and prebuilt voice name (nil: the replica).
     var openSession: (String, String?) async throws -> SpeechToSpeechSession
     var makeAudio: () -> VoiceAudioIOing
-    /// No speech heard for this long ends the session: Gemini bills open time.
-    var idleLimit: Duration = .seconds(600)
-    var watchdogInterval: Duration = .seconds(15)
     /// Device changes come in bursts; rebuild once they settle.
     var restartDebounce: Duration = .milliseconds(400)
     var playoutLimit: Duration = .seconds(10)
-    /// How often the window's "translation playing" state is refreshed.
-    var playingPoll: Duration = .milliseconds(100)
-    /// Records a finished session's open seconds in Costs: Gemini bills the
-    /// time a session is open, both ways, silence included.
+    /// How often "translation playing" and the microphone level are refreshed.
+    var playingPoll: Duration = .milliseconds(50)
+    /// Records each provider connection's open seconds in Costs: Gemini bills
+    /// the audio a connection carries, both ways, silence included.
     var recordUsage: (Double) -> Void = { seconds in
         AIUsageRecorder.record(.speech(VoiceTranslationModel.usageContext, seconds: seconds))
     }
@@ -99,7 +102,13 @@ struct VoiceEnvironment {
                 if PermissionsHelper.microphoneStatus() == .authorized { return true }
                 return await PermissionsHelper.requestMicrophone()
             },
-            openSession: VoiceTranslationModel.gemini(keys: keys),
+            openSession: { target, voice in
+                // The connection is up only while the user speaks.
+                // WHY: .project-docs/decisions/2026-12-07-voice-speech-gated-session.md
+                try await SpeechGatedSession.open(detector: SileroSpeechDetector()) {
+                    try await VoiceTranslationModel.gemini(keys: keys)(target, voice)
+                }
+            },
             makeAudio: { VoiceAudioIO() }
         )
     }
@@ -123,7 +132,7 @@ final class VoiceTranslationModel: ObservableObject {
     /// Off is stored as this value; the slider's lowest stop.
     static let originalOff = -60.0
     static let defaultOriginalLevel = -24.0
-    /// The Gemini key's Keychain account (see `ProviderAccount.google`).
+    /// The Google key's Keychain account (see `ProviderAccount.google`).
     nonisolated static let geminiKeyAccount = ProviderAccount.googleKeychainAccount
     /// Costs lists Voice under Translation, priced by `GeminiLiveTranslatePrice`.
     nonisolated static let usageContext = AIUsageContext(feature: .translation, account: .google,
@@ -146,6 +155,8 @@ final class VoiceTranslationModel: ObservableObject {
         didSet { defaults.set(translatorVoice.rawValue, forKey: Self.translatorVoiceKey) }
     }
     @Published private(set) var phase: VoicePhase = .idle
+    /// The provider connection while a session runs.
+    @Published private(set) var link: VoiceProviderLink = .connected
     /// The session plays to the user's own headphones instead of the call
     /// (Test): they hear exactly what the call would hear.
     @Published private(set) var isTesting = false
@@ -155,12 +166,15 @@ final class VoiceTranslationModel: ObservableObject {
     @Published private(set) var heard = ""
     @Published private(set) var translated = ""
     @Published private(set) var issue: String?
-    /// The issue is about the Gemini key, so the window offers Keys & models.
+    /// The issue is about the Google key, so Settings offers Keys & models.
     @Published private(set) var issueNeedsKey = false
 
     /// Called with true when a session starts and false when it is over
     /// (app-initiated update restarts wait for it).
     var activityChanged: ((Bool) -> Void)?
+    /// The microphone's level (0...1) while a session runs, every
+    /// `playingPoll`: the island draws it.
+    var onLevel: ((Double) -> Void)?
 
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "voice-translation")
     private let defaults: UserDefaults
@@ -172,7 +186,7 @@ final class VoiceTranslationModel: ObservableObject {
     private var micContinuation: AsyncStream<Data>.Continuation?
     /// Sends the microphone's chunks in order; Stop waits for it to drain.
     private var sender: Task<Void, Never>?
-    private var lastHeard = ContinuousClock.now
+    private let meter = VoiceLevelMeter()
     private var lastTranslationAudio: ContinuousClock.Instant?
     private var stopRequested = false
     private var providerRate = 16_000.0
@@ -197,7 +211,7 @@ final class VoiceTranslationModel: ObservableObject {
 
     static func decibels(_ level: Double) -> Double? { level <= originalOff ? nil : level }
 
-    /// Reads the Gemini key only when a session starts; it goes to the
+    /// Reads the Google key only when a connection opens; it goes to the
     /// adapter and nowhere else.
     nonisolated static func gemini(keys: ProviderKeyStore) -> (String, String?) async throws -> SpeechToSpeechSession {
         { target, voice in
@@ -205,7 +219,7 @@ final class VoiceTranslationModel: ObservableObject {
         }
     }
 
-    /// The Gemini key, or why there is none.
+    /// The Google key, or why there is none.
     nonisolated static func geminiKey(_ keys: ProviderKeyStore) throws -> String {
         switch keys.lookup(account: geminiKeyAccount) {
         case .key(let key): return key
@@ -227,6 +241,7 @@ final class VoiceTranslationModel: ObservableObject {
         guard canStart else { return }
         isTesting = testing
         phase = .connecting
+        link = .connecting
         issue = nil
         issueNeedsKey = false
         heard = ""
@@ -281,14 +296,8 @@ final class VoiceTranslationModel: ObservableObject {
 
     private func run(_ current: Int) async {
         var owned: SpeechToSpeechSession?
-        var openedAt: ContinuousClock.Instant?
-        defer {
-            if let openedAt {
-                let open = ContinuousClock.now - openedAt
-                environment.recordUsage(Double(open.components.seconds)
-                    + Double(open.components.attoseconds) / 1e18)
-            }
-        }
+        var connection = VoiceUsageClock(record: environment.recordUsage)
+        defer { connection.stop() }
         // How long each step of Start takes (names and milliseconds only).
         let began = ContinuousClock.now
         func mark(_ step: String) {
@@ -311,7 +320,8 @@ final class VoiceTranslationModel: ObservableObject {
             let session = try await environment.openSession(targetCode, translatorVoice.voiceName)
             mark("session")
             owned = session
-            openedAt = .now
+            connection.start()
+            link = .connected
             guard current == generation, !Task.isCancelled else { await session.close(); return }
             self.session = session
 
@@ -322,7 +332,6 @@ final class VoiceTranslationModel: ObservableObject {
             try await startAudio(input: input, output: output, generation: current)
             mark("audio")
             phase = .live
-            lastHeard = .now
             os_log("voice live", log: Self.log, type: .info)
 
             // One sender keeps the microphone's chunks in order.
@@ -330,26 +339,17 @@ final class VoiceTranslationModel: ObservableObject {
                 for await chunk in micAudio { await session.sendAudio(chunk) }
             }
             self.sender = sender
-            let watchdog = Task { [weak self] in
-                while !Task.isCancelled {
-                    try? await Task.sleep(for: self?.environment.watchdogInterval ?? .seconds(15))
-                    guard let self, !Task.isCancelled else { return }
-                    if self.phase == .live, ContinuousClock.now - self.lastHeard > self.environment.idleLimit {
-                        os_log("voice idle stop", log: Self.log, type: .info)
-                        self.stop()
-                    }
-                }
-            }
             let playing = Task { [weak self] in
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: self?.environment.playingPoll ?? .milliseconds(100))
+                    try? await Task.sleep(for: self?.environment.playingPoll ?? .milliseconds(50))
                     guard let self, !Task.isCancelled else { return }
                     self.refreshTranslationPlaying()
+                    self.onLevel?(Double(AudioMeter.normalize(dB: 20 * log10(max(self.meter.take(), 1e-6)))))
                 }
             }
-            defer { sender.cancel(); self.sender = nil; watchdog.cancel(); playing.cancel() }
+            defer { sender.cancel(); self.sender = nil; playing.cancel() }
 
-            let ending = await consume(session.events, generation: current)
+            let ending = await consume(session.events, generation: current, connection: &connection)
             guard current == generation else { await session.close(); return }
             restartTask?.cancel()
             await waitForPlayout()
@@ -383,6 +383,7 @@ final class VoiceTranslationModel: ObservableObject {
         let io = environment.makeAudio()
         let rate = providerRate
         let level = phase == .reconnecting ? 0 : Self.decibels(originalLevel)
+        let meter = meter
         io.onConfigurationChange = { [weak self] in
             Task { @MainActor in self?.audioChanged() }
         }
@@ -390,6 +391,7 @@ final class VoiceTranslationModel: ObservableObject {
             audioQueue.async {
                 do {
                     let mix = try io.start(input: input, output: output, providerRate: rate) { chunk in
+                        meter.note(chunk)
                         micContinuation.yield(chunk)
                     }
                     mix.setOriginalLevel(decibels: level)
@@ -480,8 +482,10 @@ final class VoiceTranslationModel: ObservableObject {
     }
 
     /// Plays audio as it arrives and publishes text; returns how it ended.
-    private func consume(_ events: AsyncStream<SpeechToSpeechEvent>, generation current: Int) async -> SpeechToSpeechEvent {
+    private func consume(_ events: AsyncStream<SpeechToSpeechEvent>, generation current: Int,
+                         connection: inout VoiceUsageClock) async -> SpeechToSpeechEvent {
         var ending = SpeechToSpeechEvent.closed
+        var resumingSince: ContinuousClock.Instant?
         for await event in events {
             // A cancelled session's late events change nothing on screen.
             guard current == generation else { continue }
@@ -494,7 +498,6 @@ final class VoiceTranslationModel: ObservableObject {
                 if !translationPlaying { translationPlaying = true }
             case .heard(let text):
                 heard = Self.tail(heard + text)
-                lastHeard = .now
             case .translated(let text):
                 translated = Self.tail(translated + text)
             case .reconnecting:
@@ -505,11 +508,36 @@ final class VoiceTranslationModel: ObservableObject {
             case .reconnected:
                 if phase == .reconnecting { phase = .live }
                 io?.mix?.setOriginalLevel(decibels: Self.decibels(originalLevel))
+            case .released:
+                // Costs counts each connection's own time.
+                let open = connection.stop()
+                os_log("voice released after %.1f s open", log: Self.log, type: .info, open ?? 0)
+                link = .released
+                // A connection let go mid-reconnect never says `.reconnected`.
+                endReconnecting()
+            case .resuming:
+                resumingSince = .now
+                link = .connecting
+            case .resumed:
+                if let since = resumingSince {
+                    let ms = Int(VoiceUsageClock.seconds(.now - since) * 1000)
+                    os_log("voice resumed in %d ms", log: Self.log, type: .info, ms)
+                    resumingSince = nil
+                }
+                connection.start()
+                link = .connected
+                endReconnecting()
             case .closed, .failed:
                 ending = event
             }
         }
         return ending
+    }
+
+    private func endReconnecting() {
+        guard phase == .reconnecting else { return }
+        phase = .live
+        io?.mix?.setOriginalLevel(decibels: Self.decibels(originalLevel))
     }
 
     private func waitForPlayout() async {
@@ -546,7 +574,7 @@ final class VoiceTranslationModel: ObservableObject {
     }
 
     /// Errors the user fixes in Keys & models: a missing, unreadable or
-    /// refused Gemini key, or one without access to live translation.
+    /// refused Google key, or one without access to live translation.
     static func needsKey(_ error: Error) -> Bool {
         if let failure = error as? SpeechTranslationFailure { return needsKey(failure) }
         switch error as? VoiceStartError {
@@ -574,9 +602,9 @@ final class VoiceTranslationModel: ObservableObject {
         if let failure = error as? SpeechTranslationFailure { return message(for: failure, target: nil) }
         switch error as? VoiceStartError {
         case .missingKey:
-            return "Voice uses Gemini and needs its API key. Add it in Keys & models."
+            return "Voice needs a Google API key. Add it in Keys & models."
         case .unreadableKey:
-            return "Whytap couldn't read the Gemini key from the Keychain. Unlock it or add the key again in Keys & models."
+            return "Whytap couldn't read the Google key from the Keychain. Unlock it or add the key again in Keys & models."
         case .noOutputDevice:
             return "Install Whytap Microphone first: calls hear your translation through it."
         case .noListeningDevice:
@@ -595,6 +623,55 @@ final class VoiceTranslationModel: ObservableObject {
     }
 
     private static func issue(for failure: SpeechTranslationFailure, target: String?) -> TranslationIssue {
-        TranslationIssue.speechTranslation(failure, target: target, provider: "Gemini", featureName: "Voice")
+        TranslationIssue.speechTranslation(failure, target: target, provider: "Google", featureName: "Voice")
+    }
+}
+
+/// The time a provider connection is open, recorded in Costs when it ends.
+struct VoiceUsageClock {
+    let record: (Double) -> Void
+    private var since: ContinuousClock.Instant?
+
+    init(record: @escaping (Double) -> Void) {
+        self.record = record
+    }
+
+    mutating func start(at now: ContinuousClock.Instant = .now) {
+        if since == nil { since = now }
+    }
+
+    /// Records the open time and returns it in seconds (nil if not open).
+    @discardableResult
+    mutating func stop(at now: ContinuousClock.Instant = .now) -> Double? {
+        guard let since else { return nil }
+        self.since = nil
+        let open = Self.seconds(now - since)
+        record(open)
+        return open
+    }
+
+    static func seconds(_ duration: Duration) -> Double {
+        Double(duration.components.seconds) + Double(duration.components.attoseconds) / 1e18
+    }
+}
+
+/// The microphone's loudest chunk since the island last asked. Written on
+/// the audio thread, read on the main thread.
+final class VoiceLevelMeter: @unchecked Sendable {
+    private let lock = NSLock()
+    private var peak: Float = 0
+
+    func note(_ pcm: Data) {
+        let rms = PCM16.rms(pcm)
+        lock.lock()
+        peak = max(peak, rms)
+        lock.unlock()
+    }
+
+    /// The peak RMS since the last call, then starts over.
+    func take() -> Float {
+        lock.lock()
+        defer { peak = 0; lock.unlock() }
+        return peak
     }
 }

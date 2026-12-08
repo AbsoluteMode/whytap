@@ -133,6 +133,11 @@ struct FeatureScreens: View {
                           button: "Try Subtitles") { context.selection.focus(.subtitles) },
                 ])
             }
+        case .voiceTranslation:
+            FeatureScreenView(feature: feature, context: context) {
+                VoiceFeatureSettings(hub: context.environment.voice,
+                                     openKeys: { context.selection.select(.apiAndModels) })
+            }
         case .screenshots:
             FeatureScreenView(feature: feature, context: context) {
                 IslandToolActions(rows: [

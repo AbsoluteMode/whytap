@@ -117,6 +117,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         Task { await loadIfNeeded(tab: selection.selectedTab) }
     }
 
+    /// Opens one feature's screen in Features.
+    func show(screen: AppFeature) {
+        show(tab: .features)
+        selection.open(screen)
+    }
+
     func windowWillClose(_ notification: Notification) {
         toolboxDeps.endToolSessions()
         // WHY: .project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md

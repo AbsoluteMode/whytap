@@ -22,7 +22,7 @@ final class GeminiProviderKeyTests: XCTestCase {
         XCTAssertNil(ProviderAccount(storageID: "gemini"))
         XCTAssertEqual(ProviderAccount.google.kind, .google)
         XCTAssertEqual(AIProviderKind.google.rawValue, "google")
-        XCTAssertEqual(AIProviderKind.google.displayName, "Gemini")
+        XCTAssertEqual(AIProviderKind.google.displayName, "Google", "the company, like the other tiles")
 
         let encoded = try JSONEncoder().encode(FeatureRoute(account: .google, model: GeminiLiveTranslatePrice.model))
         XCTAssertTrue(String(decoding: encoded, as: UTF8.self).contains("\"account\":\"google\""))
@@ -151,7 +151,7 @@ final class GeminiProviderKeyTests: XCTestCase {
 
         // The API keys tile knows the key; nothing else changes.
         let chip = try XCTUnwrap(model.chips.first { $0.account == .google })
-        XCTAssertEqual(chip.title, "Gemini")
+        XCTAssertEqual(chip.title, "Google")
         XCTAssertEqual(chip.statusText, "Key works")
         XCTAssertNil(model.proposal, "no \"Use Gemini for\" offer")
         XCTAssertNil(model.unsetBanner, "a Gemini key alone sets up no feature model")

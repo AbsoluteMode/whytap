@@ -45,6 +45,14 @@ final class AppState: ObservableObject {
     /// A call reads Whytap Microphone: Whytap carries the user's voice into
     /// it, so a restart would cut them off even without translation.
     @Published var voiceCallActive = false
+    /// What the island's right side shows while Voice translates for a call;
+    /// nil hides it.
+    // WHY: .project-docs/decisions/2026-12-07-voice-in-settings-and-island.md
+    @Published var voiceIndicator: VoiceIslandIndicator? {
+        didSet { if voiceIndicator == nil { voiceLevels = [] } }
+    }
+    /// The microphone's recent levels for the indicator's bars.
+    @Published private(set) var voiceLevels: [Double] = []
     /// A screenshot selection/editor, including in-flight local OCR and unsaved edits.
     @Published var screenshotActive = false
     /// Hold the existing hover state only until explicit capture has frozen its pixels.
@@ -254,6 +262,11 @@ final class AppState: ObservableObject {
             to: meetingRecordingLevels,
             level: paused ? 0 : audioLevel
         )
+    }
+
+    func appendVoiceLevel(_ level: Double) {
+        guard voiceIndicator != nil else { return }
+        voiceLevels = IslandMeetingRecordingSlot.appendingLevel(to: voiceLevels, level: level)
     }
 
     func clearMeetingRecordingState() {

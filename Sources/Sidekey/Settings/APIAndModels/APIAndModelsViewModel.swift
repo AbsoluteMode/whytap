@@ -228,7 +228,7 @@ final class APIAndModelsViewModel: ObservableObject {
     @Published private(set) var providerLists: [String: ProviderList] = [:]
 
     /// Built-in providers in the order the tab lists them and Set up picks them.
-    /// Gemini is here for its key tile and daily key check only: it serves no
+    /// Google is here for its key tile and daily key check only: it serves no
     /// feature, so no picker section or proposal ever offers it.
     // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
     private static let builtInAccounts: [ProviderAccount] = [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .thisMac]
@@ -1215,7 +1215,7 @@ final class APIAndModelsViewModel: ObservableObject {
         let groups = resolver.aliasGroups()
         // Subtitles whose engine has no readable key count as a feature without a model.
         let unset = rows.filter { $0.status == .notSet }.count + (slot.isActive ? 0 : 1)
-        // A key no feature can use (Gemini, which only Voice reads) sets up
+        // A key no feature can use (Google, which only Voice reads) sets up
         // no feature model.
         let hasModelKey = chips.contains { chip in
             AIFeature.activeCases.contains { $0.modelUse(on: chip.account.kind) != nil }

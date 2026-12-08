@@ -1189,8 +1189,8 @@ struct OnboardingKeyProvider: Equatable {
 
     /// The prefixes keys really start with, for every provider Whytap knows,
     /// longest first. Soniox keys have none; Deepgram's are 40 hexadecimal
-    /// characters. Google AI Studio (Gemini) keys start with "AIza"; no step
-    /// offers Gemini, so such a key names nobody here, never another provider.
+    /// characters. Google AI Studio keys start with "AIza"; no step offers
+    /// Google, so such a key names nobody here, never another provider.
     // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
     static let prefixes: [(prefix: String, kind: OnboardingKeyVendor)] = [
         ("sk-svcacct-", .provider(.openAI)), ("sk-proj-", .provider(.openAI)), ("sk-ant-", .provider(.anthropic)),

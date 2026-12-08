@@ -2,7 +2,7 @@
 id: voice-translation-gemini-session-2026-12-01
 type: decision
 title: Voice translation speaks the user's words into calls through Gemini Live Translate
-summary: Voice sends the physical microphone to Gemini 4 Live Translate (gemini-4-live-translate since 2026-12-03; 3.5 before) and writes a mix of the quiet original (−24 dB by default, adjustable, Off) and the translated speech (0 dB) into Whytap Microphone's hidden feed. The session asks for context-window compression (audio sessions otherwise end at 15 minutes), resumes with the latest handle on GoAway or a drop, opens the new connection before closing the old one and lets the old one drain for 5 s, drops digital-silence chunks, and ends after endInput once only silence arrives. The key travels only in the x-goog-api-key header. Nothing is saved. Ten minutes without heard speech end the session, because Gemini bills open time.
+summary: Voice sends the physical microphone to Gemini 4 Live Translate (gemini-4-live-translate since 2026-12-03; 3.5 before) and writes a mix of the quiet original (−24 dB by default, adjustable, Off) and the translated speech (0 dB) into Whytap Microphone's hidden feed. The session asks for context-window compression (audio sessions otherwise end at 15 minutes), resumes with the latest handle on GoAway or a drop, opens the new connection before closing the old one and lets the old one drain for 5 s, drops digital-silence chunks, and ends after endInput once only silence arrives. The key travels only in the x-goog-api-key header. Nothing is saved. Since 2026-12-07 the connection is open only while the user speaks (see 2026-12-07-voice-speech-gated-session.md), which replaced the ten-minute idle stop.
 status: proposed
 tags: [translation, voice, gemini, realtime, audio, privacy, costs]
 canonical_for: [voice-translation-session]
@@ -98,7 +98,10 @@ A Python prototype streamed nine of the contributor's own recordings and an
   played at the user's level (default −24 dB, Off allowed). Translated
   speech is queued at 0 dB. While reconnecting the original plays at 0 dB so
   the call still hears the user.
-- **Cost guard.** Ten minutes without heard speech stop the session.
+- **Cost guard.** Until 2026-12-07, ten minutes without heard speech
+  stopped the session. That ended translation in the middle of a call while
+  the other side talked; the speech-gated connection
+  ([2026-12-07](2026-12-07-voice-speech-gated-session.md)) replaced it.
 - **Order at Start.** Whytap Microphone and a physical input, then the key,
   then microphone access, then the provider: a missing key never triggers
   the microphone prompt, and a refused key never opens the microphone.

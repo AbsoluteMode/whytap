@@ -54,6 +54,8 @@ struct FeaturesEnvironment {
     /// Calendar's sources, shown and changed on its screen.
     // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
     var calendarConnections: CalendarConnections
+    /// Voice translation's session, call state and Whytap Microphone.
+    var voice: VoiceTranslationHub
 
     init(dropMode: @escaping () -> TranscriptionMode = { .fast },
          setDropMode: @escaping (TranscriptionMode) -> Void = { _ in },
@@ -76,6 +78,7 @@ struct FeaturesEnvironment {
          agentSettings: AgentSettingsStore? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
+         voice: VoiceTranslationHub? = nil,
          supportsOnDevice: Bool = OnDeviceSpeechModelStore.isSupportedHost,
          onDevice: OnDeviceSpeechModelController? = nil,
          hotkeys: HotkeyPreferences? = nil,
@@ -113,6 +116,7 @@ struct FeaturesEnvironment {
         self.meetingNotifications = meetingNotifications ?? .shared
         self.openScreenshot = openScreenshot
         self.calendarConnections = calendarConnections ?? .shared
+        self.voice = voice ?? .shared
         self.notificationSounds = notificationSounds ?? .shared
         self.monitor = monitor ?? FeaturesEnvironment.sharedMonitor
         self.notifyRoot = notifyRoot

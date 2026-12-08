@@ -1,16 +1,19 @@
 ---
 id: voice-always-on-microphone-2026-12-04
 type: decision
-title: Whytap Microphone carries the user's own voice whenever something reads it, and a pill under the island turns translation on and off
-summary: While any process records from Whytap Microphone and no Voice session is speaking into it, Whytap relays the physical microphone into the Feed at full level (no provider, nothing leaves the Mac), so a call app can keep Whytap Microphone selected for good. While another app (a call) reads it, a non-activating pill under the island offers Translate my voice, the target language, the status and the Voice settings. A session that served a call stops 5 s after the call stops reading. Apple's voice processing is not used against the call's own sound leaking into the microphone.
+title: Whytap Microphone carries the user's own voice whenever something reads it; translation is turned on for the call and ends with it
+summary: While any process records from Whytap Microphone and no Voice session is speaking into it, Whytap relays the physical microphone into the Feed at full level (no provider, nothing leaves the Mac), so a call app can keep Whytap Microphone selected for good. Translate my voice (the island's Voice tool or Voice's Settings screen) translates the call that reads the device, or waits for the next one, and turns itself off 5 s after that call stops reading. Apple's voice processing is not used against the call's own sound leaking into the microphone.
 status: proposed
 tags: [audio, translation, calls, voice, virtual-device, ux, privacy]
-canonical_for: [voice-relay, voice-call-pill]
-verified_at: 2026-12-04
+canonical_for: [voice-relay, voice-call-translation-switch]
+verified_at: 2026-12-07
 sources:
   - type: user-confirmed
     reference: After the first live call through Whytap Microphone on 2026-12-03, the contributor found switching the call app's microphone between Whytap Microphone and the real one too much work and asked for Whytap Microphone to be always selected with a button that turns translation on and off; on 2026-12-04 they chose a pill under the island over a control inside the island or a hotkey. The relay is option B of the task's spec (2026-11-30). Open for the maintainer's review.
     confirmed_at: 2026-12-04
+  - type: user-confirmed
+    reference: On 2026-12-07 the maintainer reviewed the pill and asked for Voice to live in Settings with an indicator in the island instead; the contributor chose the island's Voice tool as the switch and that the switch lasts until the call ends. See 2026-12-07-voice-in-settings-and-island.md.
+    confirmed_at: 2026-12-07
   - type: repository
     reference: Sources/Sidekey/VoiceTranslation/VoiceRelay.swift
     confirmed_at: 2026-12-04
@@ -49,24 +52,20 @@ from the Translate palette's context menu.
   the HAL still moving devices) is retried every second up to five times;
   more than five device-change rebuilds a minute are ignored, so a flapping
   device cannot chop the voice all call long.
-- **Pill.** While another app reads Whytap Microphone, or a session is on,
-  `VoiceCallPillController` shows a borderless, non-activating panel under
-  the island's notch (on the island's screen) on all spaces, full-screen
-  ones included: a Translate my voice
-  switch, the target language, the status (your own voice, Connecting,
-  your turn, the call hears the translation, Stopped) and a button for the
-  Voice window. Whytap's own reading (Drop, when Whytap Microphone is the
-  system input) gets the relay but no pill.
-- **The call ends the session.** A session during which a call read Whytap
-  Microphone stops 5 s after nothing reads it any more (call apps reopen
-  the device when switching speakers). A session started from the window
-  with no call is left to Stop and the idle limit.
+- **Translate my voice.** The island's Voice tool and Voice's Settings
+  screen set `VoiceCallState.armed` (2026-12-07; until then a pill under the
+  island did). While it is on and another app (a call) reads Whytap
+  Microphone, `VoiceCallCoordinator` starts the call's session; turned on
+  with no call, it waits for one. Whytap's own reading (Drop, when Whytap
+  Microphone is the system input) is not a call. A session that failed
+  starts again only when the user turns translation on again, so a refused
+  key never loops.
+- **The call ends it.** 5 s after nothing reads Whytap Microphone any more
+  (call apps reopen the device when switching speakers), the session stops
+  and Translate my voice turns off: the next call starts untranslated.
 - **Microphone access when the call needs it.** If access was never
   decided, Whytap asks once when a call first reads Whytap Microphone; if
-  it was denied, the pill says the call hears silence and opens Privacy &
-  Security -> Microphone.
-- **The window is settings during a call.** Closing the Voice window stops
-  the session only when no call reads Whytap Microphone.
+  it was denied, the relay stays off and Voice's screen says why.
 - **No update restart during a call.** While a call reads Whytap Microphone
   (`AppState.voiceCallActive`), an app-initiated update restart waits: a
   quit would cut the user's voice even without translation.
@@ -84,9 +83,9 @@ from the Translate palette's context menu.
 - **Making Whytap Microphone the system default at Start** (the spec's
   option A): it changes a system setting behind the user's back and every
   failure path has to restore it.
-- **A control inside the island or a hotkey:** the island's design and the
-  hotkey set are the maintainer's; the pill is a separate panel that can
-  move into the island later.
+- **A pill under the island** (2026-12-04 to 2026-12-07): a second surface
+  next to the island, rejected at the maintainer's review in favour of the
+  island's own tool and indicator.
 - **Apple voice processing (`kAudioUnitSubType_VoiceProcessingIO`) against
   the far side leaking into the microphone.** In a test on 2026-12-04 the
   AVAudioEngine variant failed to initialize (-10875) with explicit and with

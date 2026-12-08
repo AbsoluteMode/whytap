@@ -278,43 +278,6 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
         setState(.hidden)
     }
 
-    /// Whether the nudge offers Translate (Voice has its key and device).
-    /// A cached answer: the check asks the HAL and the Keychain, which stall
-    /// exactly as a meeting starts, so it runs off the main thread whenever
-    /// the pill hides or suggests.
-    // WHY: docs/decisions/2026-07-08-meeting-audio-hal-scan-off-main.md
-    @Published private(set) var voiceTranslationReady = false
-    /// The check behind `voiceTranslationReady`; runs on a background queue.
-    var checkVoiceTranslation: (@Sendable () -> Bool)? {
-        didSet { refreshVoiceTranslationReady() }
-    }
-
-    func refreshVoiceTranslationReady() {
-        guard let check = checkVoiceTranslation else { return }
-        DispatchQueue.global(qos: .utility).async {
-            let ready = check()
-            Task { @MainActor [weak self] in
-                guard let self, self.voiceTranslationReady != ready else { return }
-                self.voiceTranslationReady = ready
-            }
-        }
-    }
-    /// Opens Voice translation and starts it.
-    var onTranslateVoice: (() -> Void)?
-
-    /// Translate: the user wants their voice translated, not notes. The
-    /// nudge leaves like Skip (no recording), then Voice starts.
-    func tapTranslateVoice() async {
-        switch state {
-        case .suggesting, .suggestingReconnect:
-            break
-        default:
-            return
-        }
-        fireDismiss(reason: .user)
-        onTranslateVoice?()
-    }
-
     /// No-button code path. Emits `.dismiss(reason: .user)` and hides.
     /// Sync because the dismiss path does not need to touch the actor
     /// — the coordinator will call `buffer.gc()` on its own when it
@@ -373,7 +336,6 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
             AppState.shared.meetingSuggestionActive = true
             AppState.shared.meetingSuggestionDeadline = deadline
             AppState.shared.clearMeetingRecordingState()
-            refreshVoiceTranslationReady()
 
         case .suggestingReconnect(_, _, _, let deadline):
             AppState.shared.meetingSuggestionActive = true
@@ -402,7 +364,6 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
             AppState.shared.meetingSuggestionActive = false
             AppState.shared.meetingSuggestionDeadline = nil
             AppState.shared.clearMeetingRecordingState()
-            refreshVoiceTranslationReady()
         }
     }
 }

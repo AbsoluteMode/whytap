@@ -37,7 +37,7 @@ final class AIFeatureTests: XCTestCase {
         XCTAssertEqual(AIProviderKind.allCases, [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .openAICompatible, .onDevice])
         XCTAssertEqual(
             AIProviderKind.allCases.map(\.displayName),
-            ["Soniox", "Deepgram", "ElevenLabs", "OpenRouter", "OpenAI", "Anthropic", "Gemini", "OpenAI-compatible server", "On this Mac"]
+            ["Soniox", "Deepgram", "ElevenLabs", "OpenRouter", "OpenAI", "Anthropic", "Google", "OpenAI-compatible server", "On this Mac"]
         )
     }
 

@@ -122,7 +122,7 @@ final class VoiceTranslationModelTests: XCTestCase {
         defaults.removePersistentDomain(forName: suite)
     }
 
-    private func makeModel(idleLimit: Duration = .seconds(600)) -> VoiceTranslationModel {
+    private func makeModel() -> VoiceTranslationModel {
         var environment = VoiceEnvironment(
             devices: { [unowned self] in self.calls.add("devices"); return self.devices },
             checkKey: { [unowned self] in
@@ -137,8 +137,6 @@ final class VoiceTranslationModelTests: XCTestCase {
                 return audio
             }
         )
-        environment.idleLimit = idleLimit
-        environment.watchdogInterval = .milliseconds(20)
         environment.restartDebounce = .milliseconds(10)
         environment.playoutLimit = .milliseconds(50)
         environment.playingPoll = .milliseconds(10)
@@ -253,7 +251,7 @@ final class VoiceTranslationModelTests: XCTestCase {
         model.start()
         await waitUntil { model.phase == .failed }
         XCTAssertEqual(calls.all, ["devices", "key"])
-        XCTAssertTrue(model.issue?.contains("Gemini") ?? false)
+        XCTAssertTrue(model.issue?.contains("Google API key") ?? false)
         XCTAssertTrue(model.issueNeedsKey)
         XCTAssertTrue(audios.isEmpty)
         XCTAssertEqual(activity, [true, false])
@@ -335,7 +333,7 @@ final class VoiceTranslationModelTests: XCTestCase {
         model.start()
         await waitUntil { model.phase == .failed }
         XCTAssertTrue(audios.isEmpty)
-        XCTAssertTrue(model.issue?.contains("Gemini refused the API key") ?? false)
+        XCTAssertTrue(model.issue?.contains("Google refused the API key") ?? false)
         XCTAssertTrue(model.issueNeedsKey)
         XCTAssertEqual(activity, [true, false])
     }
@@ -493,21 +491,60 @@ final class VoiceTranslationModelTests: XCTestCase {
         XCTAssertEqual(activity, [true, false])
     }
 
-    func testSilenceForTheIdleLimitStopsTheSession() async {
-        let model = makeModel(idleLimit: .milliseconds(60))
+    /// The provider connection rests while the user is quiet: each open
+    /// stretch is its own Costs entry, and the link state follows it.
+    func testAReleasedConnectionIsRecordedAndResumesOnSpeech() async {
+        let model = makeModel()
         await startLive(model)
-        await waitUntil { self.sessions[0].ended }
+        XCTAssertEqual(model.link, .connected)
+        try? await Task.sleep(for: .milliseconds(40))
+        sessions[0].emit(.released)
+        await waitUntil { model.link == .released }
+        XCTAssertEqual(usage.count, 1, "the first connection's time is billed when it is let go")
+        sessions[0].emit(.resuming)
+        await waitUntil { model.link == .connecting }
+        XCTAssertEqual(usage.count, 1, "opening is not billed")
+        sessions[0].emit(.resumed)
+        await waitUntil { model.link == .connected }
+        XCTAssertEqual(model.phase, .live, "resting is not the end of the session")
+        model.stop()
         await waitUntil { model.phase == .idle }
+        XCTAssertEqual(usage.count, 2)
     }
 
-    func testSpeechKeepsTheIdleWatchdogAway() async {
-        let model = makeModel(idleLimit: .milliseconds(150))
+    /// A connection let go in the middle of a reconnect never says
+    /// `.reconnected`: the session goes back to live and the user's own voice
+    /// back to its level.
+    func testAReleaseDuringAReconnectEndsTheReconnect() async {
+        let model = makeModel()
         await startLive(model)
-        for _ in 0..<6 {
-            sessions[0].emit(.heard("…"))
-            try? await Task.sleep(for: .milliseconds(50))
-        }
-        XCTAssertFalse(sessions[0].ended)
+        sessions[0].emit(.reconnecting)
+        await waitUntil { model.phase == .reconnecting }
+        sessions[0].emit(.released)
+        await waitUntil { model.phase == .live }
+        XCTAssertEqual(model.link, .released)
+        model.cancel()
+    }
+
+    /// Resting through the end costs nothing more.
+    func testASessionThatEndsWhileReleasedRecordsOnlyItsOpenTime() async {
+        let model = makeModel()
+        await startLive(model)
+        sessions[0].emit(.released)
+        await waitUntil { model.link == .released }
+        model.stop()
+        await waitUntil { model.phase == .idle }
+        XCTAssertEqual(usage.count, 1)
+    }
+
+    func testTheMicrophoneLevelReachesTheIsland() async {
+        let model = makeModel()
+        var levels: [Double] = []
+        model.onLevel = { levels.append($0) }
+        await startLive(model)
+        let loud = Data((0..<320).flatMap { _ -> [UInt8] in [0x00, 0x40] })
+        audios[0].speak(loud)
+        await waitUntil { levels.contains { $0 > 0.5 } }
         model.cancel()
     }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// Whytap Microphone as the Voice window shows it: installed or not, in use
+/// Whytap Microphone as Voice's Settings screen shows it: installed or not, in use
 /// by a call or not, and the install / update / remove actions.
 // WHY: .project-docs/decisions/2026-12-01-whytap-microphone-driver.md
 @MainActor
@@ -8,7 +8,7 @@ final class VoiceMicrophoneSetup: ObservableObject {
     @Published private(set) var status = WhytapMicrophoneStatus.unknown
     @Published private(set) var busy = false
     @Published private(set) var message: String?
-    /// The developer override's note (`VoiceTranslationView.developerOutput`),
+    /// The developer override's note (`VoiceFeatureSettings.developerOutput`),
     /// read with the status rather than on every redraw: it asks the HAL.
     @Published private(set) var developerOutput: String?
 
@@ -28,7 +28,7 @@ final class VoiceMicrophoneSetup: ObservableObject {
 
     private func refresh() {
         status = device.refresh()
-        developerOutput = VoiceTranslationView.developerOutput
+        developerOutput = VoiceFeatureSettings.developerOutput
     }
 
     func disappear() {
@@ -55,6 +55,15 @@ final class VoiceMicrophoneSetup: ObservableObject {
         busy = false
         refresh()
         message = Self.text(for: outcome)
+    }
+
+    var statusTitle: String {
+        switch status.installation {
+        case .notInstalled: return "Not installed"
+        case .installed: return status.isMicrophoneInUse ? "In use by a call" : "Installed"
+        case .outdated: return "Update available"
+        case .restartNeeded: return "Restart needed"
+        }
     }
 
     var summary: String {

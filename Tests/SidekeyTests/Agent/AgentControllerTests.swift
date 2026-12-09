@@ -58,6 +58,36 @@ final class AgentControllerTests: XCTestCase {
         XCTAssertEqual(AppState.shared.agentPhase, .textInputActive)
     }
 
+    func testAgentOffTapAndHoldAreSilentNoOps() async {
+        let snapshot = makeSnapshot()
+        let monitor = MockRightCmdGestureMonitor()
+        let store = AskResponseStore()
+        let islandFlow = IslandAgentFlowStore(responseStore: store)
+        var setupRequests = 0
+        let controller = AgentController(
+            gestureMonitor: monitor,
+            snapshotProvider: { snapshot },
+            responseStore: store,
+            agentEnabled: { false },
+            onAgentSetupRequired: { setupRequests += 1 },
+            islandAgentFlow: islandFlow,
+        )
+
+        controller.start()
+        monitor.onSnapshot?(snapshot)
+        monitor.onTap?()
+        monitor.onHoldStart?()
+        monitor.onHoldEnd?()
+        // Let any (wrongly) scheduled main-actor work run.
+        for _ in 0..<5 { await Task.yield() }
+        try? await Task.sleep(nanoseconds: 100_000_000)
+
+        XCTAssertEqual(setupRequests, 0, "agent off must not open Settings")
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertEqual(islandFlow.wing, .hidden)
+        XCTAssertEqual(AppState.shared.agentPhase, .idle)
+    }
+
     func testSecondTapTogglesAgentPhaseBackToIdle() async {
         let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()
@@ -1731,9 +1761,9 @@ final class AgentControllerTests: XCTestCase {
 
     // MARK: - Capability gating (E2)
 
-    func test_handleTap_requestsSetup_whenAgentDisabled() async {
-        // Agent flag off: R-Cmd tap opens setup while leaving the agent flow
-        // idle (no composer or snapshot-driven turn starts).
+    func test_rightCmdTap_isSilentNoOp_whenAgentDisabled() async {
+        // Agent flag off: R-Cmd tap does nothing (no Settings, no composer, no
+        // snapshot-driven turn).
         let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()
         let store = AskResponseStore()
@@ -1751,9 +1781,10 @@ final class AgentControllerTests: XCTestCase {
         controller.start()
         monitor.onSnapshot?(snapshot)
         monitor.onTap?()
-        await waitUntil { setupRequests == 1 }
+        for _ in 0..<5 { await Task.yield() }
+        try? await Task.sleep(nanoseconds: 100_000_000)
 
-        XCTAssertEqual(setupRequests, 1)
+        XCTAssertEqual(setupRequests, 0, "agent off must not open Settings")
         XCTAssertEqual(controller.state, .idle, "disabled tap must not open composer")
         XCTAssertEqual(AppState.shared.agentPhase, .idle)
         XCTAssertEqual(islandFlow.wing, .hidden)
@@ -1808,8 +1839,8 @@ final class AgentControllerTests: XCTestCase {
         XCTAssertEqual(islandFlow.wing, .hidden)
     }
 
-    func test_handleHoldStart_requestsSetup_whenAgentDisabled() async {
-        // Agent flag off: R-Cmd hold opens setup without starting recording.
+    func test_rightCmdHold_isSilentNoOp_whenAgentDisabled() async {
+        // Agent flag off: R-Cmd hold does nothing (no Settings, no recording).
         let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()
         let store = AskResponseStore()
@@ -1834,7 +1865,7 @@ final class AgentControllerTests: XCTestCase {
         // synchronously when allowed.
         for _ in 0..<5 { await Task.yield() }
 
-        XCTAssertEqual(setupRequests, 1)
+        XCTAssertEqual(setupRequests, 0, "agent off must not open Settings")
         XCTAssertEqual(controller.state, .idle, "disabled hold must not start recording")
         XCTAssertEqual(voiceSession.startCalls, 0, "voice session must not start when agent is disabled")
         XCTAssertEqual(AppState.shared.agentPhase, .idle)

@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "2.2.34",
+      "date": "2026-12-08",
+      "items": [
+        {
+          "title": "Right Command with the agent off",
+          "body": "Right Command no longer opens Settings when the agent is turned off. With the agent off the key does nothing.",
+          "symbol": "command"
+        }
+      ]
+    },
+    {
       "version": "2.2.33",
       "date": "2026-11-30",
       "items": [

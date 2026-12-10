@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "2.2.35",
+      "date": "2026-12-10",
+      "items": [
+        {
+          "title": "Agent screen",
+          "body": "Pick the harness, switch its integrations on or off, and write your own prompt for the Agent.",
+          "symbol": "sparkles"
+        },
+        {
+          "title": "To-do from your services",
+          "body": "Tasks found in your services open in place and can go to the Agent. Turn on Check my services to try it.",
+          "symbol": "checklist"
+        },
+        {
+          "title": "Copies from your other Mac",
+          "body": "A copy made on another Mac no longer freezes Whytap and stays out of History.",
+          "symbol": "doc.on.clipboard"
+        },
+        {
+          "title": "Case confirms a copied key",
+          "body": "The copy button turns into a checkmark, and a copied key stays out of clipboard History.",
+          "symbol": "checkmark.circle"
+        },
+        {
+          "title": "Connect GitHub finds GitHub CLI",
+          "body": "Backup now finds GitHub CLI installed in your home folder's .local/bin.",
+          "symbol": "externaldrive.badge.checkmark"
+        }
+      ]
+    },
+    {
       "version": "2.2.34",
       "date": "2026-12-08",
       "items": [

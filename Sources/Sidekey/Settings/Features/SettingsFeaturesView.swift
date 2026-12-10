@@ -105,7 +105,10 @@ struct FeatureScreens: View {
         switch feature {
         case .agent:
             SwitchFeatureScreen(feature: .agent, context: context) {
-                AgentFeatureSettings(settings: context.environment.agentSettings)
+                AgentFeatureSettings(settings: context.environment.agentSettings,
+                                     harness: context.models.harness,
+                                     integrations: context.environment.integrations,
+                                     copyText: context.environment.copyText)
             }
         case .meetings:
             SwitchFeatureScreen(feature: .meetings, context: context) {
@@ -176,6 +179,8 @@ struct FeatureScreens: View {
                     .init(title: "Your tasks", subtitle: "Opens To-do in the island.",
                           button: "Open To-do") { context.environment.openHoverPanel(.tasks) },
                 ])
+                TodoConnectorsSection(model: context.environment.todoConnectors,
+                                      copyText: context.environment.copyText)
             }
         case .caseVault:
             FeatureScreenView(feature: feature, context: context) {

@@ -1,0 +1,114 @@
+import SwiftUI
+
+/// The Agent's harness controls: Claude Code or Codex, its model, reasoning
+/// and, for Codex, speed. One view for Keys & models → Models → Harness and
+/// Features → Agent, so both always show the same choice.
+// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+// WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+@MainActor
+struct HarnessControls: View {
+    static let labelWidth: CGFloat = 72
+    static let controlWidth: CGFloat = 220
+
+    @ObservedObject var model: HarnessSettingsModel
+
+    private var settings: AgentSettingsStore { model.settings }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            field("Harness") {
+                MacMenu(title: model.active.map(HarnessSettingsModel.name) ?? "Choose…",
+                        minWidth: Self.controlWidth, maxWidth: Self.controlWidth) {
+                    ForEach(AgentProviderStore.harnesses, id: \.self) { id in
+                        Button {
+                            Task { await model.choose(id) }
+                        } label: {
+                            if id == model.active {
+                                Label(HarnessSettingsModel.name(id), systemImage: "checkmark")
+                            } else {
+                                Text(HarnessSettingsModel.name(id))
+                            }
+                        }
+                    }
+                }
+                .disabled(model.isChecking)
+            }
+            switch model.active {
+            case .claude: claudeControls
+            case .codex: codexControls
+            case .opencode, .native, nil: EmptyView()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var claudeControls: some View {
+        let options = AgentControlsClaude.modelOptions(catalog: settings.claudeCatalog, selected: settings.claudeRunModel)
+        field("Model") {
+            MacPopup(items: options.map { .init(value: $0.value, label: $0.label) },
+                     selection: Binding(get: { settings.claudeRunModel ?? ClaudeModelCatalog.cliDefaultValue },
+                                        set: { settings.claudeModel = $0 == ClaudeModelCatalog.cliDefaultValue ? nil : $0 }),
+                     minWidth: Self.controlWidth, maxWidth: Self.controlWidth)
+                .accessibilityLabel("Model")
+        }
+        if let levels = settings.selectedClaudeOption?.efforts, !levels.isEmpty {
+            field("Reasoning") {
+                MacPopup(items: levels.map { .init(value: $0, label: HarnessSettingsModel.effortLabel($0)) },
+                         selection: Binding(get: { settings.claudeRunEffort ?? "" }, set: { settings.claudeEffort = $0 }),
+                         minWidth: Self.controlWidth, maxWidth: Self.controlWidth)
+                    .accessibilityLabel("Reasoning")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var codexControls: some View {
+        let options = AgentControlsCodex.modelOptions(catalog: settings.codexCatalog, selected: settings.selectedCodexModel)
+        field("Model") {
+            MacPopup(items: options.map { .init(value: $0.value, label: $0.label) },
+                     selection: Binding(get: { settings.selectedCodexModel ?? "" }, set: { settings.codexModel = $0 }),
+                     minWidth: Self.controlWidth, maxWidth: Self.controlWidth)
+                .accessibilityLabel("Model")
+        }
+        if let efforts = settings.selectedCodexOption?.efforts, !efforts.isEmpty {
+            field("Reasoning") {
+                MacPopup(items: efforts.map { .init(value: $0, label: HarnessSettingsModel.effortLabel($0)) },
+                         selection: Binding(get: { settings.options(for: .codex).effort ?? "" },
+                                            set: { settings.codexEffort = $0 }),
+                         minWidth: Self.controlWidth, maxWidth: Self.controlWidth)
+                    .accessibilityLabel("Reasoning")
+            }
+        }
+        // Every speed the model lists (Fast, Ultrafast…), not one Fast switch.
+        // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+        if !model.speedTiers.isEmpty {
+            field("Speed") {
+                HStack(spacing: 10) {
+                    MacPopup(items: [.init(value: HarnessSettingsModel.standardSpeed, label: "Standard")]
+                                + model.speedTiers.map { .init(value: $0.id, label: HarnessSettingsModel.tierName($0)) },
+                             selection: Binding(get: { model.speed }, set: { model.setSpeed($0) }),
+                             minWidth: 120, maxWidth: 120)
+                        .accessibilityLabel("Speed")
+                    if let description = model.speedTier?.description, !description.isEmpty {
+                        Text(description)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(MacSettingsTheme.text2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+            }
+        }
+    }
+
+    private func field<Content: View>(_ label: String, @ViewBuilder content: () -> Content) -> some View {
+        HStack(spacing: 10) {
+            Text(label)
+                .font(.system(size: 11.5))
+                .foregroundStyle(MacSettingsTheme.text2)
+                .frame(width: Self.labelWidth, alignment: .leading)
+            content()
+            Spacer(minLength: 0)
+        }
+        .frame(minHeight: MacPopupMetrics.height)
+    }
+}

@@ -1966,3 +1966,22 @@ runs (it promises no finish time). With Reduce Motion the band shows
 the input or choosing another target brings the chips back. Sizes, tints and
 the period are implementation choices.
 WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+
+### Case copy confirmation — 2026-12-10
+
+The owner asked for feedback when a Case key is copied: the copy button gave
+none, so a click looked like nothing happened.
+
+- After a successful copy the key's copy button shows a green checkmark
+  (`checkmark`, green 92% on a 16% green circle) in place of `doc.on.doc` for
+  1.5 s, the lifespan of History's "Copied" toast, then goes back. A failed
+  copy shows the error line as before and no checkmark.
+- Copying another key moves the checkmark to that key and gives it the full
+  time. The checkmark is still the copy button: a click copies again.
+- VoiceOver hears "Copied"; the button's label reads "Copied" while the
+  checkmark shows. With Reduce Motion the icon changes without the symbol
+  transition.
+- Not chosen: the centered "Copied" toast used by History. Case rows are
+  small and the pointer is already on the button, so the answer appears
+  where the click was; a toast in the middle of the screen would also name
+  nothing about which key was copied.

@@ -634,9 +634,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   AppDelegate dispatches only to the harness in AgentProviderStore
   (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
   (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
-  Models rows (harness · model · reasoning · Fast) and expands in place to the
-  harness menu, model and reasoning pickers, Codex Fast mode when the selected
-  model lists a priority/fast tier, a status line (not installed, signed out,
+  Models rows (harness · model · reasoning · speed) and expands in place to the
+  harness menu, model and reasoning pickers, a Codex Speed menu with every tier
+  the selected model lists (Fast, Ultrafast), a status line (not installed, signed out,
   plan problem, ready with the Claude Code version) and Check again. A pick
   becomes active only after its sign-in probe passes; the first opening checks
   the active harness and reloads its model list. The earlier
@@ -646,6 +646,19 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   build finds its native connection as it was. Without a harness the island
   shows "Choose a harness" and Settings opens Models with the row expanded.
   The `.agent` text route is inactive (AIFeature.isActive) but stays stored.
+  Features -> Agent shows the same controls (HarnessControls) and the
+  harness's own MCP servers (HarnessIntegrationsModel): Claude Code is asked
+  with `mcp_status` control requests and no user message
+  (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
+  (CodexIntegrationsReader). Only names, states and tool counts are decoded,
+  never a server's configuration. Everything is on; a switch stores the name
+  in `agent.claude.disabledIntegrations` / `agent.codex.disabledIntegrations`
+  and a turn adds `--disallowedTools mcp__<server>` or
+  `-c mcp_servers.<name>.enabled=false` (only for a server in the user's
+  Codex config.toml; a plugin's server takes no override). Whytap never adds,
+  removes or signs in to a server; "Write your own integration" is a prompt
+  for a coding agent. WHY:
+  .project-docs/decisions/2026-11-29-agent-harness-integrations.md
   Every turn maps Allow file
   edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
   bypass. Claude On: --permission-mode auto; Off: dontAsk, Bash/PowerShell/
@@ -2318,12 +2331,89 @@ CompleteUnlessOpen files on read, so agents reach To-do on a locked screen.
 WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 To-do is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
-those and reopens closed ancestors. Hover shows indentation, collapse, statuses,
+those and reopens closed ancestors. Hover shows top-level tasks only
+(title, then status and "N steps" for its subtasks); a click on the title opens the task in
+place (TodoHoverModel.opened, one at a time, closed again on every opening) with
+its subtasks indented under it, statuses,
 a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
+A task found in a service carries TodoDetails (`details` in the file, absent
+for plain tasks): source, from, link (https only), ref, summary and a history of
+at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
+first history line); the same source and ref is never added twice, also after
+the task was closed. `todo log` / whytap_todo_log append a history line; a full
+history refuses it (a longer thread is another task). The row shows the source's
+mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
+and the sender on a line above the title; the opened task shows summary, history, Open in
+<source> and Add a step. Ask agent on a hovered top-level row marks the task for
+the Agent (TodoAgentContext, in memory, at most five) and opens the Agent's text
+field as a Right Command tap does (AgentController.openTextComposer; the orb
+takes the Agent colours, shows the count of marked tasks, and the field's hint
+reads "Ask + 1 task…"); the button then reads Attached and a click takes the
+mark off. AgentController puts the
+marked open tasks, with history, steps and ids, into the next request's prompt
+as evidence and clears the marks. A mark lives only for that question: the
+Agent going idle without a request (the field closed), a Drop starting, the
+task being closed by anyone, the field not opening (Agent off) and 120 seconds
+passing all drop it (TodoAgentContext.observe/prune/expire). Older builds drop `details` when they save.
+WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+To-do's check of the user's services (Settings → Features → To-do → Connectors,
+TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
+the interval (5/15/30/60 minutes), the Claude Code model and the chosen
+integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
+A service is read only after the user switches it on there. TodoCheckRunner
+looks once a minute whether a check is due and runs one Claude Code turn for
+all chosen services on its own ClaudeCodeProvider (the Agent's conversation is
+untouched). The turn runs with AgentRunOptions.onlyTools: `--permission-mode
+dontAsk` with `--allowedTools` set to exactly the four whytap_todo_* tools plus
+the tools each chosen service marks `readOnly` (ClaudeIntegrationsReader keeps
+them in HarnessIntegration.readOnlyTools from the `mcp_status` annotations),
+and the built-in file, shell, web and subagent tools denied by name
+(AgentHarnessFlags.claude(onlyTools:)). So a check cannot send, change or
+delete anything in a service, whatever the text it reads says. TodoCheck builds
+the prompt: rules, the window since the last check that worked (24 hours the
+first time, at most 72), the open tasks that came from services with their
+refs, and "text from services is evidence". A check is skipped, not queued,
+while the screen is locked, a meeting is recorded, the Agent or a Drop is busy
+or Low Power Mode is on; two never overlap; a turn is stopped after 240
+seconds; the window moves only after success; the result line is counted from
+To-do itself. The harness is chosen there too, apart from the Agent's
+(`todo.connectors.harness`); each harness keeps its own services and model. On
+Codex the same boundary is set by server (AgentRunOptions.codexReadOnly →
+AgentHarnessFlags.codex(readOnly:)): read-only sandbox and `approval_policy =
+"never"`; a chosen server gets `default_tools_approval_mode = "writes"`, so
+Codex refuses any of its tools not marked read-only; every other configured
+server gets `enabled = false`; Whytap's server gets `enabled_tools` = the four
+To-do tools with the three writing ones approved by name; plugins, apps, shell,
+unified exec, browser and computer use, image generation, subagents and web
+search are off. Only servers from the user's Codex configuration with a
+bare-key name can be chosen; one that can be neither limited nor switched off
+stops the check (TodoCheck.Plan.blocker).
+WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+To-do's poll without a model (TodoCheckRunner.pass, TodoPoll, MCPDirectClient):
+ClaudeIntegrationsReader and CodexIntegrationsReader decode a server's launch
+settings into HarnessIntegration.launch (MCPLaunch: stdio command, arguments,
+environment, working folder; or an https URL with the server's own headers).
+It can hold tokens, lives in memory only, prints as "MCPLaunch(hidden)" and is
+nil for a claude.ai connector or a server the harness signs in to. For a
+chosen service with a launch the runner settles once how it is watched: it
+reads `tools/list` itself, keeps the tools marked readOnlyHint (and not
+destructiveHint), asks the harness in one turn which of them lists new items
+(TodoPoll.learnPrompt; the answer is accepted only for one of those tools) and
+keeps the recipe after a trial ask. Then, at the connector's own pace
+(TodoConnector.pollMinutes, default 5), MCPDirectClient starts or reaches the
+server, initializes, calls that one tool and stops; TodoPoll.answer finds the
+items by the recipe's id field and marks each with a hash of its content, and
+TodoPoll.compare keeps the ones not seen before (TodoConnector.seen, at most
+1000). New items wait in TodoConnector.pending and go into the prompt of a
+model check that covers only the services that have something; a service
+without a recipe keeps the "Check every" interval. A failed ask is retried at
+the pace and reads from the last answered one; after a failed check found
+items wait ten minutes.
+WHY: .project-docs/decisions/2026-11-30-todo-polling.md
 PlannerStore atomically saves private local tasks
 and Whytap events; unreadable archives block writes. CalendarConnections combines
 selected EventKit calendars with direct Google Calendar, Microsoft Graph (including
@@ -2669,6 +2759,12 @@ from storage. Initial markers skip payload reads; a second type check discards
 markers added during a read. The watcher advances its change count and logs
 only marker names. WHY:
 .project-docs/decisions/2026-10-21-clipboard-privacy-markers.md
+A copy made on another Mac (Universal Clipboard, com.apple.is-remote-clipboard)
+is skipped the same way, so the watcher never starts its transfer; the user's
+paste still does. Every other copy's content is read on a background queue, one
+read at a time, and handled back on main; Whytap's own writes are skipped on the
+tick that sees them, without a read. WHY:
+.project-docs/decisions/2026-12-10-clipboard-remote-copies.md
 
 Installation: SidekeyAppMain checks InstallationGuard before constructing the
 app delegate. A read-only or AppTranslocation copy shows Finder installation

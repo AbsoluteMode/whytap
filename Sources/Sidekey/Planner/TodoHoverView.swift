@@ -3,6 +3,7 @@ import WhytapCaseKit
 
 // WHY: .project-docs/decisions/2026-10-20-todo-hover.md
 // WHY: .project-docs/decisions/2026-11-03-todo-tree.md
+// WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 /// Retains only the draft across openings. Completed rows survive the current
 /// opening so an accidental click can be undone; History is their durable home.
 @MainActor
@@ -20,8 +21,9 @@ final class TodoHoverModel: ObservableObject {
     @Published private(set) var completedThisOpening: Set<UUID> = []
     @Published private(set) var validationMessage: String?
     @Published private(set) var lastAddedID: UUID?
-    /// Collapsed folders, kept for the app session.
-    @Published private(set) var collapsed: Set<UUID> = []
+    /// The one top-level task shown with its details and subtasks; every other
+    /// task is a single line.
+    @Published private(set) var opened: UUID?
     /// One inline editor at a time: a new subtask, a status or a title.
     @Published var editor: TodoInlineEditor? {
         didSet { if editor?.text != oldValue?.text { validationMessage = nil }; publishActivity() }
@@ -43,6 +45,7 @@ final class TodoHoverModel: ObservableObject {
         validationMessage = nil
         lastAddedID = nil
         editor = nil
+        opened = nil
         TodoHoverPreviewState.shared.anchor = nil
         visible = true
         publishActivity()
@@ -52,9 +55,9 @@ final class TodoHoverModel: ObservableObject {
 
     var tasks: [PlannerTask] { rows.map(\.task) }
 
-    /// Active view: the tree in folder order, open tasks before ones closed in
-    /// this opening, collapsed folders hiding their subtasks. History: closed
-    /// tasks, newest first, each with its parent's title.
+    /// Active view: top-level tasks, open ones before those closed in this
+    /// opening; the opened task is followed by its whole subtree. History:
+    /// closed tasks, newest first, each with its parent's title.
     var rows: [TodoHoverRowModel] {
         let tasks = store.archive.tasks
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -66,7 +69,8 @@ final class TodoHoverModel: ObservableObject {
         }
         let shown: (TodoNode) -> Bool = { !$0.completed || self.completedThisOpening.contains($0.id) }
         let nodes = tasks.map(\.node)
-        return TodoTree.ordered(nodes, include: shown, descend: { !self.collapsed.contains($0.id) },
+        let unfolded = opened.map { Set(TodoTree.descendants(of: $0, in: nodes) + [$0]) } ?? []
+        return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) },
                                 before: { $0.completed != $1.completed ? !$0.completed : nil }).compactMap { entry in
             byID[entry.node.id].map {
                 TodoHoverRowModel(task: $0, depth: entry.depth,
@@ -85,8 +89,18 @@ final class TodoHoverModel: ObservableObject {
         return row.depth + 1 < TodoTree.maxDepth ? .allowed : .tooDeep
     }
 
-    func toggleCollapsed(_ id: UUID) {
-        if collapsed.contains(id) { collapsed.remove(id) } else { collapsed.insert(id) }
+    /// Opens a top-level task (details, history, subtasks) or closes the open one.
+    func toggleOpened(_ id: UUID) {
+        guard store.archive.tasks.contains(where: { $0.id == id && $0.parentID == nil }) else { return }
+        opened = opened == id ? nil : id
+    }
+
+    private func root(of id: UUID) -> UUID {
+        let parents = Dictionary(store.archive.tasks.map { ($0.id, $0.parentID) }, uniquingKeysWith: { first, _ in first })
+        var current = id
+        // A valid archive has no cycles and at most TodoTree.maxDepth levels.
+        for _ in 0..<TodoTree.maxDepth { guard let parent = parents[current] ?? nil else { break }; current = parent }
+        return current
     }
 
     func beginEditing(_ kind: TodoInlineEditor.Kind) {
@@ -94,7 +108,7 @@ final class TodoHoverModel: ObservableObject {
         switch kind {
         case .subtask:
             guard !task.completed, TodoTree.depth(of: task.id, in: store.archive.tasks.map(\.node)) < TodoTree.maxDepth else { return }
-            editor = TodoInlineEditor(kind: kind, text: ""); collapsed.remove(task.id)
+            editor = TodoInlineEditor(kind: kind, text: ""); opened = root(of: task.id)
         case .status: editor = TodoInlineEditor(kind: kind, text: task.status ?? "")
         case .title: editor = TodoInlineEditor(kind: kind, text: task.title)
         }
@@ -286,10 +300,24 @@ private struct TodoHoverRow: View {
     @State private var rowFrame: CGRect = .zero
     @State private var textWidth: CGFloat = 0
 
+    @ObservedObject private var agent = TodoAgentContext.shared
+
     private var task: PlannerTask { row.task }
+    private var isOpen: Bool { !showingHistory && model.opened == task.id }
+    private var attached: Bool { agent.contains(task.id) }
+    /// How many steps the closed row hides, in words: a bare number says nothing.
+    private var stepsLabel: String? {
+        guard row.childCount > 0, row.depth == 0, !isOpen, !showingHistory else { return nil }
+        return row.childCount == 1 ? "1 step" : "\(row.childCount) steps"
+    }
+    /// What the task waits for, then its steps.
+    private var statusLine: String? {
+        let parts = [task.status, stepsLabel].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
 
     private func reportPreview() {
-        let show = hovering && model.editor == nil
+        let show = hovering && model.editor == nil && !isOpen
             && TodoHoverPreviewPolicy.needsPreview(title: task.title, status: task.status, textWidth: textWidth)
         TodoHoverPreviewState.shared.set(task.id, show ? rowFrame : nil)
     }
@@ -298,19 +326,6 @@ private struct TodoHoverRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
-            if !showingHistory {
-                // Folder disclosure; leaves keep the same column so titles align.
-                Button { model.toggleCollapsed(task.id) } label: {
-                    Image(systemName: model.collapsed.contains(task.id) ? "chevron.right" : "chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .frame(width: 12, height: 18)
-                        .opacity(row.childCount > 0 ? 0.75 : 0)
-                }
-                .buttonStyle(.plain)
-                .disabled(row.childCount == 0)
-                .accessibilityHidden(row.childCount == 0)
-                .accessibilityLabel(model.collapsed.contains(task.id) ? "Expand \(task.title)" : "Collapse \(task.title)")
-            }
             Button { model.toggle(task.id) } label: {
                 Image(systemName: task.completed ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 14))
@@ -322,6 +337,19 @@ private struct TodoHoverRow: View {
             .accessibilityHint(row.childCount > 0 && !task.completed ? "Also completes its subtasks" : "")
 
             VStack(alignment: .leading, spacing: 3) {
+                // Where it came from and who from, above the task itself.
+                if let source = task.details?.source {
+                    HStack(spacing: 5) {
+                        TodoSourceIcon(source: source, size: 13)
+                        Text(task.details?.from ?? source)
+                            .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
+                    }
+                    .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.74))
+                    .frame(height: 18)
+                    .help(source)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityLabel(task.details?.from.map { "From \($0), \(source)" } ?? "From \(source)")
+                }
                 if editingTitle {
                     TodoInlineField(placeholder: "Task title", depth: 0, model: model, focused: editorFocused)
                 } else {
@@ -329,33 +357,36 @@ private struct TodoHoverRow: View {
                         Text(task.title)
                             .strikethrough(task.completed)
                             .font(.system(size: 12, weight: row.childCount > 0 ? .medium : .regular))
-                            .lineLimit(2).truncationMode(.tail)
+                            .lineLimit(isOpen ? nil : 2).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
                             .foregroundStyle(.white.opacity(task.completed ? 0.76 : 0.96))
-                        if row.childCount > 0, model.collapsed.contains(task.id) {
-                            Text("\(row.childCount)")
-                                .font(.system(size: 10, weight: .medium)).monospacedDigit()
-                                .padding(.horizontal, 5).frame(height: 15)
-                                .background(.white.opacity(0.12), in: Capsule())
-                                .foregroundStyle(.white.opacity(0.8))
-                                .accessibilityLabel("\(row.childCount) subtasks")
-                        }
                     }
                     .frame(minHeight: 18)
                     .contentShape(Rectangle())
-                    .onTapGesture { model.toggle(task.id) }
+                    // A top-level task opens its details; its circle completes it.
+                    .onTapGesture {
+                        if row.depth == 0, !showingHistory { model.toggleOpened(task.id) } else { model.toggle(task.id) }
+                    }
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityHint(row.depth == 0 && !showingHistory ? (isOpen ? "Hides details" : "Shows details") : "")
                 }
                 if editingStatus {
                     TodoInlineField(placeholder: "Status, press Enter (empty clears)", depth: 0, model: model, focused: editorFocused)
-                } else if let status = task.status {
+                } else if let status = statusLine {
                     HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .semibold))
-                        Text(status).font(.system(size: 10.5)).lineLimit(2).truncationMode(.tail)
+                        if task.status != nil {
+                            Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .semibold))
+                        }
+                        Text(status).font(.system(size: 10.5)).lineLimit(isOpen ? nil : 2).truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
                     }
                     .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.68))
                     .help(status)
                     .accessibilityElement(children: .combine)
-                    .accessibilityLabel("Status: \(status)")
+                    .accessibilityLabel(task.status == nil ? status : "Status: \(status)")
+                }
+                if isOpen {
+                    TodoDetailsBlock(task: task, model: model, editorFocused: editorFocused)
                 }
                 if showingHistory {
                     Text([task.completedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Completion time unknown",
@@ -367,7 +398,9 @@ private struct TodoHoverRow: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
 
-            if !showingHistory {
+            if !showingHistory, row.depth == 0 {
+                EmptyView()
+            } else if !showingHistory {
                 // A fixed slot: showing the button on hover never reflows the title.
                 let eligibility = TodoHoverModel.subtaskEligibility(for: row)
                 Button { model.beginEditing(.subtask(parent: task.id)); editorFocused.wrappedValue = true } label: {
@@ -384,10 +417,30 @@ private struct TodoHoverRow: View {
                 .accessibilityLabel("Add subtask to \(task.title)")
             }
         }
-        .padding(.leading, CGFloat(row.depth) * todoIndent + (showingHistory ? 8 : 4))
+        .padding(.leading, CGFloat(row.depth) * todoIndent + 8)
         .padding(.trailing, 8).padding(.vertical, 7)
         .frame(minHeight: showingHistory ? 46 : 32)
-        .background(.white.opacity(hovering ? 0.14 : 0.035), in: RoundedRectangle(cornerRadius: 8))
+        .background(.white.opacity(isOpen ? 0.08 : (hovering ? 0.14 : 0.035)), in: RoundedRectangle(cornerRadius: 8))
+        // Ask agent: the task goes with the next request and the Agent's field opens at once.
+        // An overlay, so it takes no width from the title while the pointer is elsewhere.
+        .overlay(alignment: .topTrailing) {
+            if !showingHistory, row.depth == 0, !task.completed, model.editor == nil, hovering || attached {
+                Button { if attached { agent.toggle(task.id) } else { agent.ask(task.id) } } label: {
+                    Label(attached ? "Attached" : "Ask agent", systemImage: attached ? "checkmark" : "sparkle")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 8).frame(height: 20)
+                        .foregroundStyle(attached ? Color.black : Color.white)
+                        .background(attached ? Color.white.opacity(0.92) : Color(white: 0.3), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.plain)
+                .padding(.top, 6).padding(.trailing, 6)
+                .help(attached ? "Remove from the next Agent request" : "Ask the Agent about this task")
+                .accessibilityLabel(attached ? "Remove \(task.title) from the next Agent request"
+                                             : "Ask the Agent about \(task.title)")
+                .transition(.opacity)
+            }
+        }
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: { rowFrame = $0 }
         .onHover { hovering = $0; reportPreview() }
@@ -403,6 +456,11 @@ private struct TodoHoverRow: View {
                     model.beginEditing(.status(task.id)); editorFocused.wrappedValue = true
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
+                if row.depth == 0, !task.completed {
+                    Button(attached ? "Remove from Next Agent Request" : "Ask Agent") {
+                        if attached { agent.toggle(task.id) } else { agent.ask(task.id) }
+                    }
+                }
             }
             Button(task.completed ? "Reopen" : "Complete") { model.toggle(task.id) }
         }
@@ -434,7 +492,136 @@ private struct TodoInlineField: View {
             .focused(focused)
             .onSubmit { if model.commitEditor() { focused.wrappedValue = false } }
             .onExitCommand { model.editor = nil }
-            .padding(.leading, depth > 0 ? CGFloat(depth) * todoIndent + 34 : 0)
+            .padding(.leading, depth > 0 ? CGFloat(depth) * todoIndent + 22 : 0)
             .accessibilityLabel(placeholder)
+    }
+}
+
+/// What opens under a top-level task: the gist, the short history, the way to
+/// the original and a way to add a step. Its subtasks follow as rows.
+private struct TodoDetailsBlock: View {
+    let task: PlannerTask
+    @ObservedObject var model: TodoHoverModel
+    var editorFocused: FocusState<Bool>.Binding
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            if let summary = task.details?.summary {
+                Text(summary)
+                    .font(.system(size: 11.5)).lineSpacing(2)
+                    .foregroundStyle(.white.opacity(0.82))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let log = task.details?.log, !log.isEmpty {
+                VStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(log.enumerated()), id: \.offset) { index, entry in
+                        TodoLogRow(entry: entry, last: index == log.count - 1)
+                    }
+                }
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel("History")
+            }
+            HStack(spacing: 6) {
+                if let link = PlannerTodoFile.safeMeetingURL(task.details?.link) {
+                    Button { NSWorkspace.shared.open(link) } label: {
+                        Label(task.details?.source.map { "Open in \($0)" } ?? "Open", systemImage: "arrow.up.right")
+                    }
+                    .help(link.absoluteString)
+                }
+                if !task.completed {
+                    Button {
+                        model.beginEditing(.subtask(parent: task.id)); editorFocused.wrappedValue = true
+                    } label: { Label("Add a step", systemImage: "plus") }
+                }
+            }
+            .buttonStyle(TodoDetailsButtonStyle())
+        }
+        .padding(.top, 5).padding(.bottom, 2)
+    }
+}
+
+private struct TodoDetailsButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 10.5, weight: .medium))
+            .lineLimit(1)
+            .padding(.horizontal, 8).frame(height: 22)
+            .foregroundStyle(.white.opacity(0.92))
+            .background(.white.opacity(configuration.isPressed ? 0.2 : 0.09), in: Capsule())
+            .contentShape(Capsule())
+    }
+}
+
+/// One line of a task's history on a thin vertical line.
+private struct TodoLogRow: View {
+    let entry: TodoLogEntry
+    let last: Bool
+
+    private var caption: String {
+        let time = Calendar.current.isDateInToday(entry.at)
+            ? entry.at.formatted(date: .omitted, time: .shortened)
+            : entry.at.formatted(date: .abbreviated, time: .shortened)
+        return [entry.from ?? entry.source, time].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 7) {
+            VStack(spacing: 2) {
+                Group {
+                    if let source = entry.source {
+                        TodoSourceIcon(source: source, size: 12)
+                    } else {
+                        Circle().fill(.white.opacity(0.4)).frame(width: 5, height: 5)
+                    }
+                }
+                .frame(width: 12, height: 14)
+                if !last { Rectangle().fill(.white.opacity(0.14)).frame(width: 1).frame(maxHeight: .infinity) }
+            }
+            VStack(alignment: .leading, spacing: 1) {
+                Text(entry.text).font(.system(size: 11)).lineSpacing(1.5)
+                    .foregroundStyle(.white.opacity(0.86))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(caption).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.52))
+            }
+            .padding(.bottom, last ? 0 : 7)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The mark of the service a task came from: a bundled brand glyph when
+/// Whytap has one, the user's own logo file, else the first letter.
+struct TodoSourceIcon: View {
+    let source: String
+    var size: CGFloat = 12
+
+    var body: some View {
+        NotificationSourceIcon(glyph: NotifyLogoStore.resolve(logo: Self.logoName(source), source: source),
+                               tint: Self.tint(source), size: size)
+            .accessibilityHidden(true)
+    }
+
+    private static func key(_ source: String) -> String {
+        source.lowercased().split(whereSeparator: { !$0.isLetter && !$0.isNumber }).joined(separator: "-")
+    }
+
+    /// Names differ between services and the bundled glyph files.
+    static func logoName(_ source: String) -> String {
+        let key = key(source)
+        return ["calendar": "gcalendar", "google-calendar": "gcalendar", "telegram": "paperplane.fill",
+                "mail": "envelope.fill", "drive": "google", "google-drive": "google"][key] ?? key
+    }
+
+    static func tint(_ source: String) -> Color {
+        switch key(source) {
+        case "gmail": Color(red: 0.86, green: 0.27, blue: 0.22)
+        case "telegram": Color(red: 0.16, green: 0.62, blue: 0.87)
+        case "jira", "confluence", "trello": Color(red: 0.15, green: 0.40, blue: 0.90)
+        case "calendar", "google-calendar": Color(red: 0.25, green: 0.52, blue: 0.96)
+        case "slack": Color(red: 0.45, green: 0.22, blue: 0.55)
+        default: Color(white: 0.42)
+        }
     }
 }

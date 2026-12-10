@@ -102,6 +102,26 @@ final class BackupKeysUnknownToWriterTests: XCTestCase {
         XCTAssertNil(target.defaults.string(forKey: harness))
     }
 
+    /// Integrations the user switched off for the Agent stay off after
+    /// restoring Agent preferences from an archive that predates the switches.
+    func testRestoringAgentPreferencesFromA2_2_27ArchiveKeepsIntegrationsSwitchedOff() async throws {
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        let claude = "agent.claude.disabledIntegrations", codex = "agent.codex.disabledIntegrations"
+        target.defaults.set(["gmail"], forKey: claude)
+        target.defaults.set(["linear", "slack"], forKey: codex)
+
+        let legacy = ArtifactSettingsPayload(values: [:], selectedSections: [.agents])
+        try await restore(legacy, into: target)
+        XCTAssertEqual(target.defaults.stringArray(forKey: claude), ["gmail"])
+        XCTAssertEqual(target.defaults.stringArray(forKey: codex), ["linear", "slack"])
+
+        let current = ArtifactSettingsPayload(values: [:], selectedSections: [.agents], knownKeys: [claude, codex])
+        try await restore(current, into: target)
+        XCTAssertNil(target.defaults.stringArray(forKey: claude), "a writer that knew the switches and had none restores none")
+        XCTAssertNil(target.defaults.stringArray(forKey: codex))
+    }
+
     /// The class, not one instance: any key missing from the writer's list
     /// keeps its value, so later additions need no new exception.
     func testAnyKeyTheWriterDidNotKnowKeepsItsValue() async throws {

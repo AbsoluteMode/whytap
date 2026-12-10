@@ -16,12 +16,23 @@ struct IslandCaseSecretRow: View {
     static let edit = IslandCaseRowAction(systemImage: "pencil", accessibilityIdentifier: "case.secret.edit", accessibilityLabel: "Edit key")
     static let copy = IslandCaseRowAction(systemImage: "doc.on.doc", accessibilityIdentifier: "case.secret.copy", accessibilityLabel: "Copy key")
     static let delete = IslandCaseRowAction(systemImage: "trash", accessibilityIdentifier: "case.secret.delete", accessibilityLabel: "Delete key")
+    /// The copy button for a moment after its key was copied: a checkmark in
+    /// the same place, still the copy button (same identifier, same action).
+    static let copied = IslandCaseRowAction(systemImage: "checkmark", accessibilityIdentifier: copy.accessibilityIdentifier, accessibilityLabel: "Copied")
     static let actions = [edit, copy, delete]
+
+    /// The row's buttons, left to right; the copy button reads `copied`
+    /// while `isCopied`.
+    static func actions(isCopied: Bool) -> [IslandCaseRowAction] {
+        isCopied ? [edit, copied, delete] : actions
+    }
     /// Under a key whose value is too short for `whytap case run` to mask.
     static let notMaskedHint = "Not masked in output"
 
     let row: CaseDisplayRow
     var isDropTargeted = false
+    /// This key was copied a moment ago: its copy button shows a checkmark.
+    var isCopied = false
     let onEdit: () -> Void
     let onCopy: () -> Void
     let onDelete: () -> Void
@@ -60,8 +71,8 @@ struct IslandCaseSecretRow: View {
             Spacer(minLength: 4)
 
             HStack(spacing: 4) {
-                ForEach(Self.actions) { action in
-                    IslandCaseIconButton(action: action, perform: perform(action))
+                ForEach(Self.actions(isCopied: isCopied)) { action in
+                    IslandCaseIconButton(action: action, isConfirmation: action == Self.copied, perform: perform(action))
                 }
             }
             .fixedSize()
@@ -77,11 +88,14 @@ struct IslandCaseSecretRow: View {
         .contentShape(Rectangle())
     }
 
-    private func perform(_ action: IslandCaseRowAction) -> () -> Void {
-        switch action {
-        case Self.edit: return onEdit
-        case Self.copy: return onCopy
-        default: return onDelete
+    /// What a button does, by its identifier, so the checkmark shown after
+    /// a copy is still the copy button and never falls through to delete.
+    func perform(_ action: IslandCaseRowAction) -> () -> Void {
+        switch action.accessibilityIdentifier {
+        case Self.edit.accessibilityIdentifier: return onEdit
+        case Self.copy.accessibilityIdentifier: return onCopy
+        case Self.delete.accessibilityIdentifier: return onDelete
+        default: return {}
         }
     }
 }
@@ -115,16 +129,22 @@ struct IslandCaseAddKeyRow: View {
 
 struct IslandCaseIconButton: View {
     let action: IslandCaseRowAction
+    /// Draws the icon as a confirmation (green), for the checkmark after a copy.
+    var isConfirmation = false
     let perform: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button(action: perform) {
             Image(systemName: action.systemImage)
                 .font(.system(size: 8.5, weight: .bold))
-                .foregroundStyle(.white.opacity(0.74))
+                .foregroundStyle(isConfirmation ? Color.green.opacity(0.92) : Color.white.opacity(0.74))
+                .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: IslandCaseVaultStyle.iconButtonSize, height: IslandCaseVaultStyle.iconButtonSize)
-                .background(Circle().fill(Color.white.opacity(0.08)))
+                .background(Circle().fill(isConfirmation ? Color.green.opacity(0.16) : Color.white.opacity(0.08)))
                 .contentShape(Circle())
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isConfirmation)
         }
         .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.iconButtonSize / 2))
         .help(action.accessibilityLabel)

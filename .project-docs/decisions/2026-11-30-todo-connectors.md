@@ -11,13 +11,13 @@ sources:
   - type: user-confirmed
     reference: On 2026-11-30 the owner asked that all connectors sit in To-do's settings, that a user with Claude Code or Codex can write custom ones and rules, that the model and harness for To-do are chosen separately, that the user picks the check frequency and that the agent polls efficiently. He approved a settings mock with a connectors list, a rule field per connector, a "write your own" prompt and a Checking group.
     confirmed_at: 2026-11-30
-  - type: experiment
+  - type: trace
     reference: Claude Code 2.1.x, 2026-11-30 - with --permission-mode dontAsk, --allowedTools mcp__claude_ai_Gmail__list_labels and the built-in tools in --disallowedTools, list_labels reached the service, list_drafts (read-only but not listed) was denied by permissions, and Bash and WebFetch were absent from the session. mcp_status reports every tool with annotations (readOnly, destructive, openWorld).
     confirmed_at: 2026-11-30
   - type: user-confirmed
     reference: Asked on 2026-11-30 whether the check stays on Claude Code only, the owner answered that Codex is needed too.
     confirmed_at: 2026-11-30
-  - type: experiment
+  - type: trace
     reference: codex-cli 0.171.0, 2026-11-30 - with approval_policy never, a write tool of the whytap server reached the server by default; with mcp_servers.whytap.default_tools_approval_mode writes it failed with 'MCP tool call requires approval, but approval policy is never' while a read-only tool worked; tools.<name>.approval_mode approve let one named write tool through; enabled_tools hid the rest; with features.plugins, apps, shell_tool, unified_exec and agents.enabled false and web_search disabled the model had no shell, web search or plugin servers, a server with enabled false was absent and a chosen server could be read.
     confirmed_at: 2026-11-30
   - type: repository
@@ -32,7 +32,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Planner/TodoConnectorsTests.swift
     confirmed_at: 2026-11-30
-related: [2026-11-30-smart-todo.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md, 2026-10-19-script-notifications.md]
+related: [2026-11-30-smart-todo.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md, 2026-10-19-script-notifications.md, 2026-11-30-todo-polling.md]
 ---
 
 # To-do checks the user's services on a timer

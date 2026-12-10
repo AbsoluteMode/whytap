@@ -11,7 +11,7 @@ sources:
   - type: user-confirmed
     reference: On 2026-11-30 the owner asked for "observability" - each connector has its own polling frequency and tools that report changes, and for most connectors events are pulled without an LLM by asking their MCP server whether anything changed. Told that this needs Whytap to read server commands and environment (possibly tokens) from the harness configuration, he answered "Yes, read".
     confirmed_at: 2026-11-30
-  - type: experiment
+  - type: trace
     reference: 2026-11-30 on the owner's Mac - MCPDirectClient read tools/list from telegram (stdio, 3 read-only tools) and mvs-atlassian (streamable HTTP with headers, 58); with Claude Code one learning turn chose list_chats {limit 20, unread_only true} with id field id for telegram and jira_search with a JQL using {since_minutes} and id field key for mvs-atlassian, and the trial asks answered.
     confirmed_at: 2026-11-30
   - type: repository

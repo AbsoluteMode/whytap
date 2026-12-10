@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentHarnessIntegrationTests.swift
     confirmed_at: 2026-11-27
-related: [2026-10-22-native-agent.md, 2026-11-20-harness-access.md, 2026-11-21-one-whytap-mcp-server.md, 2026-11-29-agent-harness-integrations.md]
+related: [2026-10-22-native-agent.md, 2026-11-20-harness-access.md, 2026-11-21-one-whytap-mcp-server.md, 2026-11-29-agent-harness-integrations.md, 2026-11-30-todo-connectors.md]
 ---
 
 # The Agent runs on the user's own Claude Code or Codex

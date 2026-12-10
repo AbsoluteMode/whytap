@@ -26,7 +26,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Planner/SmartTodoHoverTests.swift
     confirmed_at: 2026-11-30
-related: [2026-11-03-todo-tree.md, 2026-11-03-todo-helper.md, 2026-10-20-todo-hover.md, 2026-10-19-script-notifications.md]
+related: [2026-11-03-todo-tree.md, 2026-11-03-todo-helper.md, 2026-10-20-todo-hover.md, 2026-10-19-script-notifications.md, 2026-11-30-todo-connectors.md, 2026-11-30-todo-polling.md]
 ---
 
 # To-do tasks from the user's services

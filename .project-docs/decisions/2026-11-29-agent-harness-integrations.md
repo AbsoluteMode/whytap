@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Settings/HarnessIntegrationsTests.swift
     confirmed_at: 2026-11-29
-related: [2026-11-27-agent-harness-cli.md]
+related: [2026-11-27-agent-harness-cli.md, 2026-11-30-todo-connectors.md, 2026-11-30-todo-polling.md]
 ---
 
 # The Agent's screen holds its harness, the harness's integrations and a way to write one

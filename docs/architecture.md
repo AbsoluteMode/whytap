@@ -2669,6 +2669,12 @@ from storage. Initial markers skip payload reads; a second type check discards
 markers added during a read. The watcher advances its change count and logs
 only marker names. WHY:
 .project-docs/decisions/2026-10-21-clipboard-privacy-markers.md
+A copy made on another Mac (Universal Clipboard, com.apple.is-remote-clipboard)
+is skipped the same way, so the watcher never starts its transfer; the user's
+paste still does. Every other copy's content is read on a background queue, one
+read at a time, and handled back on main; Whytap's own writes are skipped on the
+tick that sees them, without a read. WHY:
+.project-docs/decisions/2026-12-10-clipboard-remote-copies.md
 
 Installation: SidekeyAppMain checks InstallationGuard before constructing the
 app delegate. A read-only or AppTranslocation copy shows Finder installation

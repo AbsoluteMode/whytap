@@ -609,19 +609,36 @@ extension GitHubBackupTransport: SettingsSyncRemote {
 /// Uses an explicit existing GitHub CLI login only when the user chooses it.
 /// The credential is returned over a pipe and later stored in the local Keychain.
 enum BackupGitHubLogin {
+    /// Folders where GitHub CLI is looked for, in order: Homebrew on Apple
+    /// silicon and Intel, then the user's own `~/.local/bin`, where an
+    /// install without administrator rights puts it.
+    static func cliDirectories(home: String) -> [String] {
+        ["/opt/homebrew/bin", "/usr/local/bin", home + "/.local/bin"]
+    }
+
+    /// The first `gh` that can be run, or `nil` when none is installed in
+    /// the known folders.
+    static func cliPath(
+        home: String = FileManager.default.homeDirectoryForCurrentUser.path,
+        isExecutable: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    ) -> String? {
+        cliDirectories(home: home).map { $0 + "/gh" }.first(where: isExecutable)
+    }
+
     static func existingToken() async throws -> String {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 do {
-                    let paths = ["/opt/homebrew/bin/gh", "/usr/local/bin/gh"]
-                    guard let path = paths.first(where: { FileManager.default.isExecutableFile(atPath: $0) }) else {
+                    let home = FileManager.default.homeDirectoryForCurrentUser.path
+                    guard let path = cliPath(home: home) else {
                         throw GitHubBackupTransport.Failure.noCLI
                     }
                     let process = Process(); let output = Pipe()
                     process.executableURL = URL(fileURLWithPath: path)
                     process.arguments = ["auth", "token", "--hostname", "github.com"]
-                    process.environment = ["HOME": FileManager.default.homeDirectoryForCurrentUser.path,
-                        "PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin", "GH_PROMPT_DISABLED": "1"]
+                    process.environment = ["HOME": home,
+                        "PATH": (cliDirectories(home: home) + ["/usr/bin", "/bin"]).joined(separator: ":"),
+                        "GH_PROMPT_DISABLED": "1"]
                     process.standardOutput = output; process.standardError = FileHandle.nullDevice
                     try process.run()
                     let timeout = DispatchWorkItem { if process.isRunning { process.terminate() } }

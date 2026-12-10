@@ -38,6 +38,8 @@ struct FeaturesEnvironment {
     var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
+    /// The chosen harness's MCP servers and the Agent's choice among them.
+    var integrations: HarnessIntegrationsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
     /// sources and their sounds, Monitor's dashboard files (read locally), where agents put their files, and the clipboard a prompt is
     /// copied to. Tests pass temporary ones; nothing touches the user's own.
@@ -74,6 +76,7 @@ struct FeaturesEnvironment {
          setSwitch: @escaping (Bool) -> Void = { _ in },
          layoutSwitch: LayoutSwitchController? = nil,
          agentSettings: AgentSettingsStore? = nil,
+         integrations: HarnessIntegrationsModel? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
          supportsOnDevice: Bool = OnDeviceSpeechModelStore.isSupportedHost,
@@ -108,6 +111,7 @@ struct FeaturesEnvironment {
         self.setSwitch = setSwitch
         self.layoutSwitch = layoutSwitch ?? .shared
         self.agentSettings = agentSettings ?? .shared
+        self.integrations = integrations ?? HarnessIntegrationsModel(settings: agentSettings ?? .shared)
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
         self.meetingNotifications = meetingNotifications ?? .shared

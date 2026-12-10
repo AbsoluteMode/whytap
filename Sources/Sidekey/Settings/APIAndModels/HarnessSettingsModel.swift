@@ -155,7 +155,7 @@ final class HarnessSettingsModel: ObservableObject {
         case .codex:
             parts.append(settings.selectedCodexOption?.label ?? settings.selectedCodexModel ?? "Default model")
             if let effort = settings.options(for: .codex).effort { parts.append(Self.effortLabel(effort)) }
-            if fastModeOn { parts.append("Fast") }
+            if let tier = speedTier { parts.append(Self.tierName(tier)) }
         case .opencode, .native: break
         }
         return parts
@@ -199,6 +199,30 @@ final class HarnessSettingsModel: ObservableObject {
     /// The setup contour: the Agent is on (or was before) and has no harness.
     func needsSetup(agentEnabled: Bool) -> Bool {
         active == nil && (agentEnabled || store.needsHarnessChoice)
+    }
+
+    // MARK: Codex speed
+
+    /// Codex's own name for normal speed in a `service_tier` override.
+    static let standardSpeed = "default"
+
+    /// The speeds the selected Codex model offers besides Standard (Fast,
+    /// Ultrafast…), as Codex lists them. They run on the user's Codex plan.
+    var speedTiers: [CodexModelOption.ServiceTier] { settings.selectedCodexOption?.tiers ?? [] }
+
+    /// The speed a turn runs with: a tier's id, or `standardSpeed`.
+    var speed: String { settings.options(for: .codex).serviceTier ?? Self.standardSpeed }
+
+    /// The chosen tier, nil at Standard.
+    var speedTier: CodexModelOption.ServiceTier? { speedTiers.first { $0.id == speed } }
+
+    func setSpeed(_ id: String) {
+        guard id == Self.standardSpeed || speedTiers.contains(where: { $0.id == id }) else { return }
+        settings.codexServiceTier = id
+    }
+
+    static func tierName(_ tier: CodexModelOption.ServiceTier) -> String {
+        tier.name.flatMap { $0.isEmpty ? nil : $0 } ?? tier.id.capitalized
     }
 
     // MARK: Codex Fast mode

@@ -161,6 +161,10 @@ final class CodexProvider: CLIProvider {
             if resumeSessionID != nil { args.append("resume") }
             args += ["--json", "--skip-git-repo-check"]
             args += AgentHarnessFlags.codex(allowActions: options.allowActions)
+            if !options.disabledIntegrations.isEmpty {
+                args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations,
+                                                                    configured: CodexIntegrationsReader.configuredServers())
+            }
             if let command = options.whytapMCPCommand {
                 args += AgentHarnessFlags.codexMCPConfig(command: command)
             }

@@ -634,9 +634,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   AppDelegate dispatches only to the harness in AgentProviderStore
   (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
   (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
-  Models rows (harness · model · reasoning · Fast) and expands in place to the
-  harness menu, model and reasoning pickers, Codex Fast mode when the selected
-  model lists a priority/fast tier, a status line (not installed, signed out,
+  Models rows (harness · model · reasoning · speed) and expands in place to the
+  harness menu, model and reasoning pickers, a Codex Speed menu with every tier
+  the selected model lists (Fast, Ultrafast), a status line (not installed, signed out,
   plan problem, ready with the Claude Code version) and Check again. A pick
   becomes active only after its sign-in probe passes; the first opening checks
   the active harness and reloads its model list. The earlier
@@ -646,6 +646,19 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   build finds its native connection as it was. Without a harness the island
   shows "Choose a harness" and Settings opens Models with the row expanded.
   The `.agent` text route is inactive (AIFeature.isActive) but stays stored.
+  Features -> Agent shows the same controls (HarnessControls) and the
+  harness's own MCP servers (HarnessIntegrationsModel): Claude Code is asked
+  with `mcp_status` control requests and no user message
+  (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
+  (CodexIntegrationsReader). Only names, states and tool counts are decoded,
+  never a server's configuration. Everything is on; a switch stores the name
+  in `agent.claude.disabledIntegrations` / `agent.codex.disabledIntegrations`
+  and a turn adds `--disallowedTools mcp__<server>` or
+  `-c mcp_servers.<name>.enabled=false` (only for a server in the user's
+  Codex config.toml; a plugin's server takes no override). Whytap never adds,
+  removes or signs in to a server; "Write your own integration" is a prompt
+  for a coding agent. WHY:
+  .project-docs/decisions/2026-11-29-agent-harness-integrations.md
   Every turn maps Allow file
   edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
   bypass. Claude On: --permission-mode auto; Off: dontAsk, Bash/PowerShell/

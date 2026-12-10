@@ -71,6 +71,8 @@ struct AgentRunOptions: Equatable {
     /// turn so Whytap's tools (app control, screen capture) work without the
     /// Coding tools switch. `nil` outside a packaged app.
     var whytapMCPCommand: [String]?
+    /// MCP servers of the harness the user switched off for the Agent.
+    var disabledIntegrations: [String] = []
     var openCodeModelSpec: OpenCodeModelSpec?
     var openCodeProvider: OpenCodeModelProvider
     /// `<helper> case mcp` when the built-in agent is registered in Case.
@@ -98,6 +100,7 @@ struct AgentRunOptions: Equatable {
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
          workingDirectory: URL? = nil, allowActions: Bool = true,
          whytapMCPCommand: [String]? = nil,
+         disabledIntegrations: [String] = [],
          openCodeModelSpec: OpenCodeModelSpec? = nil,
          openCodeProvider: OpenCodeModelProvider = .openRouter,
          caseMCPCommand: [String]? = nil,
@@ -114,6 +117,7 @@ struct AgentRunOptions: Equatable {
         self.workingDirectory = workingDirectory
         self.allowActions = allowActions
         self.whytapMCPCommand = whytapMCPCommand
+        self.disabledIntegrations = disabledIntegrations
         self.openCodeModelSpec = openCodeModelSpec
         self.openCodeProvider = openCodeProvider
         self.caseMCPCommand = caseMCPCommand

@@ -82,10 +82,43 @@ IDs come from `todo list` (`id`, `parentID`, `depth`, `status`, `children`);
 a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
-nothing. In Hover, "+" on a row adds a subtask; the row's context menu edits the
-status and title; the chevron collapses a folder.
+nothing. In Hover the list shows top-level tasks, each with its status and the
+number of its steps. Click a task's title to open it in place: its subtasks appear
+under it, with Add a step. The circle completes a task. "+" on a subtask adds a
+deeper one; a row's context menu edits the status and title.
 
-MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list`
+### Tasks from your services
+
+An agent can record where a task came from, so the row shows the service's mark
+and who it is from, and the opened task shows the gist, a short history and a
+link to the original:
+
+```sh
+$W todo add --json '[{"title": "Answer Sveta about invoice 214", "status": "Draft ready, waits for your OK",
+  "source": "Gmail", "from": "Sveta", "link": "https://mail.google.com/mail/u/0/#inbox/18c2",
+  "ref": "thread-18c2", "summary": "Sveta asks whether invoice 214 is paid.",
+  "note": "Asks whether invoice 214 is paid."}]'
+$W todo log 1A2B3C4D "Found payment order 4471" --source Drive    # --from WHO for a person
+```
+
+`source` is the service's name (up to 60 characters), `from` a person (120),
+`link` an https address, `ref` the service's own id for the thread or issue
+(200), `summary` up to 1000 characters, `note` the first history line. A task
+with the same `source` and `ref` is never added twice, even after you closed
+it. The history holds at most 12 lines of up to 300 characters; `log_full`
+means the thread has grown into another task. What the task waits for belongs
+in its status. Errors `invalid_link`, `details_too_long` and `log_full` change
+nothing. `todo list` returns these fields under `details`.
+
+Hover a top-level task and press **Ask agent** (or use its context menu): the
+Agent's field opens, the orb shows how many tasks are attached, and the task
+with its history, steps and ids goes with that one request. The button then
+reads Attached; click it to take the task off. Up to five tasks can be attached.
+An attachment lives only for that question: closing the Agent's field without
+asking, starting a Drop, closing the task or two minutes passing removes it. The text goes to your harness's model provider like the rest of
+the request.
+
+MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list` / `whytap_todo_log`
 from `whytap mcp` (see `docs/customization/app-control.md`), so an agent can
 split a meeting note into tasks on any Mac with Whytap installed. Meeting notes
 are local Markdown files in Application Support/Sidekey/Meetings.

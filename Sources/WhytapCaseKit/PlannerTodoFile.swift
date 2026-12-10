@@ -97,11 +97,34 @@ public enum PlannerTodoFile {
     }
 
     private static func taskValue(_ node: TodoNode) -> [String: AppControlValue] {
-        [
+        var row: [String: AppControlValue] = [
             "id": .string(node.id.uuidString), "title": .string(node.title), "completed": .bool(node.completed),
             "createdAt": .string(ISO8601DateFormatter().string(from: node.createdAt)),
             "parentID": node.parentID.map { .string($0.uuidString) } ?? .null
         ]
+        // Only tasks that have details carry the key, so plain tasks read as before.
+        if let details = node.details { row["details"] = detailsValue(details) }
+        return row
+    }
+
+    private static func detailsValue(_ details: TodoDetails) -> AppControlValue {
+        var object: [String: AppControlValue] = [:]
+        if let value = details.source { object["source"] = .string(value) }
+        if let value = details.from { object["from"] = .string(value) }
+        if let value = details.link { object["link"] = .string(value) }
+        if let value = details.ref { object["ref"] = .string(value) }
+        if let value = details.summary { object["summary"] = .string(value) }
+        if !details.log.isEmpty {
+            object["log"] = .array(details.log.map { entry in
+                var line: [String: AppControlValue] = [
+                    "at": .string(ISO8601DateFormatter().string(from: entry.at)), "text": .string(entry.text)
+                ]
+                if let value = entry.source { line["source"] = .string(value) }
+                if let value = entry.from { line["from"] = .string(value) }
+                return .object(line)
+            })
+        }
+        return .object(object)
     }
 
     /// Exclusive advisory lock on `<archive>.lock` beside the archive.
@@ -191,7 +214,12 @@ public enum PlannerTodoFile {
             return TodoNode(id: id, title: title, completed: completed, createdAt: Date(timeIntervalSinceReferenceDate: created),
                             completedAt: (row["completedAt"] as? Double).map(Date.init(timeIntervalSinceReferenceDate:)),
                             parentID: (row["parentID"] as? String).flatMap(UUID.init(uuidString:)),
-                            status: row["status"] as? String)
+                            status: row["status"] as? String,
+                            details: (row["details"] as? [String: Any]).flatMap { object in
+                                (try? JSONSerialization.data(withJSONObject: object)).flatMap {
+                                    try? JSONDecoder().decode(TodoDetails.self, from: $0)
+                                }
+                            })
         }
     }
 
@@ -208,6 +236,13 @@ public enum PlannerTodoFile {
         else if previous?.completedAt != node.completedAt { row["completedAt"] = node.completedAt!.timeIntervalSinceReferenceDate }
         if let parent = node.parentID { row["parentID"] = parent.uuidString } else { row.removeValue(forKey: "parentID") }
         if let status = node.status { row["status"] = status } else { row.removeValue(forKey: "status") }
+        // Unchanged details keep their stored object, with its exact numbers.
+        if previous?.details != node.details {
+            if let details = node.details, let data = try? JSONEncoder().encode(details),
+               let object = try? JSONSerialization.jsonObject(with: data) {
+                row["details"] = object
+            } else { row.removeValue(forKey: "details") }
+        }
         return row
     }
 
@@ -242,6 +277,7 @@ public enum PlannerTodoFile {
             var completedAt: Date?
             var parentID: UUID?
             var status: String?
+            var details: TodoDetails?
         }
         struct Event: Decodable {
             var id: UUID
@@ -266,7 +302,7 @@ public enum PlannerTodoFile {
               Set(archive.events.map(\.id)).count == archive.events.count else { return false }
         let nodes = archive.tasks.map {
             TodoNode(id: $0.id, title: $0.title, completed: $0.completed, createdAt: $0.createdAt,
-                     completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status)
+                     completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details)
         }
         guard TodoTree.isValid(nodes) else { return false }
         return archive.tasks.allSatisfy {

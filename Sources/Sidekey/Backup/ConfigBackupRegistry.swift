@@ -276,6 +276,7 @@ enum ConfigBackupRegistry {
         SubtitleAudioTranslate.Choice.defaultsKey,
         "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
         AgentProviderStore.key,
+        "agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations",
     ]
 
     static func restoreKeys(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,

@@ -313,7 +313,7 @@ private final class IntegrationsPollState: @unchecked Sendable {
 struct CodexIntegrationsReader: Sendable {
     var locate: @Sendable () -> URL? = { CodexBinaryLocator().locate() }
     var runOneShot: @Sendable (URL, [String]) -> ProcessResult? = {
-        ProcessOneShot.run(binary: $0, args: $1, environment: CodexProvider.childEnvironment(), timeout: 20)
+        ProcessOneShot.run(binary: $0, args: $1, environment: CodexProvider.childEnvironment(for: $0), timeout: 20)
     }
     /// Servers written in the user's Codex configuration; only those take a
     /// per-turn override.

@@ -160,10 +160,15 @@ final class CodexProvider: CLIProvider {
             var args = ["exec"]
             if resumeSessionID != nil { args.append("resume") }
             args += ["--json", "--skip-git-repo-check"]
-            args += AgentHarnessFlags.codex(allowActions: options.allowActions)
-            if !options.disabledIntegrations.isEmpty {
-                args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations,
-                                                                    configured: CodexIntegrationsReader.configuredServers())
+            if let readOnly = options.codexReadOnly {
+                // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+                args += AgentHarnessFlags.codex(readOnly: readOnly)
+            } else {
+                args += AgentHarnessFlags.codex(allowActions: options.allowActions)
+                if !options.disabledIntegrations.isEmpty {
+                    args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations,
+                                                                        configured: CodexIntegrationsReader.configuredServers())
+                }
             }
             if let command = options.whytapMCPCommand {
                 args += AgentHarnessFlags.codexMCPConfig(command: command)

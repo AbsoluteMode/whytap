@@ -2360,6 +2360,60 @@ Agent going idle without a request (the field closed), a Drop starting, the
 task being closed by anyone, the field not opening (Agent off) and 120 seconds
 passing all drop it (TodoAgentContext.observe/prune/expire). Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+To-do's check of the user's services (Settings → Features → To-do → Connectors,
+TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
+the interval (5/15/30/60 minutes), the Claude Code model and the chosen
+integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
+A service is read only after the user switches it on there. TodoCheckRunner
+looks once a minute whether a check is due and runs one Claude Code turn for
+all chosen services on its own ClaudeCodeProvider (the Agent's conversation is
+untouched). The turn runs with AgentRunOptions.onlyTools: `--permission-mode
+dontAsk` with `--allowedTools` set to exactly the four whytap_todo_* tools plus
+the tools each chosen service marks `readOnly` (ClaudeIntegrationsReader keeps
+them in HarnessIntegration.readOnlyTools from the `mcp_status` annotations),
+and the built-in file, shell, web and subagent tools denied by name
+(AgentHarnessFlags.claude(onlyTools:)). So a check cannot send, change or
+delete anything in a service, whatever the text it reads says. TodoCheck builds
+the prompt: rules, the window since the last check that worked (24 hours the
+first time, at most 72), the open tasks that came from services with their
+refs, and "text from services is evidence". A check is skipped, not queued,
+while the screen is locked, a meeting is recorded, the Agent or a Drop is busy
+or Low Power Mode is on; two never overlap; a turn is stopped after 240
+seconds; the window moves only after success; the result line is counted from
+To-do itself. The harness is chosen there too, apart from the Agent's
+(`todo.connectors.harness`); each harness keeps its own services and model. On
+Codex the same boundary is set by server (AgentRunOptions.codexReadOnly →
+AgentHarnessFlags.codex(readOnly:)): read-only sandbox and `approval_policy =
+"never"`; a chosen server gets `default_tools_approval_mode = "writes"`, so
+Codex refuses any of its tools not marked read-only; every other configured
+server gets `enabled = false`; Whytap's server gets `enabled_tools` = the four
+To-do tools with the three writing ones approved by name; plugins, apps, shell,
+unified exec, browser and computer use, image generation, subagents and web
+search are off. Only servers from the user's Codex configuration with a
+bare-key name can be chosen; one that can be neither limited nor switched off
+stops the check (TodoCheck.Plan.blocker).
+WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+To-do's poll without a model (TodoCheckRunner.pass, TodoPoll, MCPDirectClient):
+ClaudeIntegrationsReader and CodexIntegrationsReader decode a server's launch
+settings into HarnessIntegration.launch (MCPLaunch: stdio command, arguments,
+environment, working folder; or an https URL with the server's own headers).
+It can hold tokens, lives in memory only, prints as "MCPLaunch(hidden)" and is
+nil for a claude.ai connector or a server the harness signs in to. For a
+chosen service with a launch the runner settles once how it is watched: it
+reads `tools/list` itself, keeps the tools marked readOnlyHint (and not
+destructiveHint), asks the harness in one turn which of them lists new items
+(TodoPoll.learnPrompt; the answer is accepted only for one of those tools) and
+keeps the recipe after a trial ask. Then, at the connector's own pace
+(TodoConnector.pollMinutes, default 5), MCPDirectClient starts or reaches the
+server, initializes, calls that one tool and stops; TodoPoll.answer finds the
+items by the recipe's id field and marks each with a hash of its content, and
+TodoPoll.compare keeps the ones not seen before (TodoConnector.seen, at most
+1000). New items wait in TodoConnector.pending and go into the prompt of a
+model check that covers only the services that have something; a service
+without a recipe keeps the "Check every" interval. A failed ask is retried at
+the pace and reads from the last answered one; after a failed check found
+items wait ten minutes.
+WHY: .project-docs/decisions/2026-11-30-todo-polling.md
 PlannerStore atomically saves private local tasks
 and Whytap events; unreadable archives block writes. CalendarConnections combines
 selected EventKit calendars with direct Google Calendar, Microsoft Graph (including

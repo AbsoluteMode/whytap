@@ -118,6 +118,61 @@ An attachment lives only for that question: closing the Agent's field without
 asking, starting a Drop, closing the task or two minutes passing removes it. The text goes to your harness's model provider like the rest of
 the request.
 
+### Checking your services
+
+Settings → Features → To-do → **Connectors** lets To-do look into your services
+by itself. It is off until you switch on **Check my services**. The list shows
+the integrations of the harness you pick under Checking, Claude Code or Codex
+(the same ones Features → Agent → Integrations shows for it); you switch on the ones To-do should read and may write a
+rule for each in plain words, for example "mail that asks me to answer or
+decide; skip receipts". A service added to the harness later is not read until
+you switch it on here. Each harness keeps its own list and model.
+
+Under **Checking** you choose how often it runs (5, 15, 30 or 60 minutes) and
+the harness and its model, separately from the Agent's. One check is one
+request to that harness for all the chosen services. It reads only what arrived
+since the last check that worked (the first one, the last 24 hours; never more
+than 72 hours back), adds a task with the service's mark, sender, link and gist,
+and adds a history line to a task that already exists instead of making a
+second one. **Check now** runs it at once; the line beside it says when the last
+check ran and what it did.
+
+A check can only read. It may call the tools a service marks as read-only and
+To-do's own four tools; sending, answering, changing, deleting, files, shell
+commands and the web are refused by the harness itself, and it never closes a
+task. A service with no read-only tools, one that needs sign-in or one that
+does not connect cannot be switched on (they sit behind "can’t be checked").
+Nothing runs while the screen is locked, a meeting is being recorded, the
+Agent or a dictation is busy or the Mac is in Low Power Mode; the check waits
+for the next minute. The text a check reads goes to the harness you chose, on
+your own plan, and nowhere else.
+
+On Codex a check runs without Codex's plugins, apps, shell and web search, so
+only servers written in your Codex configuration (`[mcp_servers.<name>]`) can be
+read; the ones you did not choose are switched off for that run. Codex does not
+say in advance which tools a server marks read-only: it refuses the others at
+the moment of the call.
+
+**Watching without a model.** Where Whytap can reach a service the same way
+your harness does (a local MCP server, or a remote one with its own headers),
+it asks the service itself. The first time, the harness works out once which
+read-only tool lists new items and with which arguments; after that Whytap
+calls that one tool at the service's own pace (every 1, 5, 15, 30 or 60
+minutes, set in its row), compares the answer with what it saw before, and
+runs a model check only when an item is new or changed, for that service
+alone, handing the model what it found. The row says which tool is used; its
+menu also has "Learn again how to ask it". A service only the harness can
+reach (a claude.ai connector, or one the harness signs in to) says so in its
+row and is checked with a model at the "Check every" interval. To ask a
+service itself Whytap reads how the harness starts it (command, environment,
+headers, which may hold a token); it keeps that in memory only, never in its
+settings or logs. Whytap calls no tool that the server does not mark
+read-only.
+
+**Add your own** copies a prompt for your coding agent. It either connects one
+more service to your harness, so it appears in the list, or writes a script that
+adds tasks on its own schedule with `whytap todo add --json` and needs no model.
+
 MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list` / `whytap_todo_log`
 from `whytap mcp` (see `docs/customization/app-control.md`), so an agent can
 split a meeting note into tasks on any Mac with Whytap installed. Meeting notes

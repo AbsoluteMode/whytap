@@ -77,6 +77,35 @@ enum CodingAgentPrompt {
         """
     }
 
+    /// Settings → Features → To-do → Add your own: a service for To-do's
+    /// check, or a script that adds tasks by itself.
+    // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+    static func todoConnector() -> String {
+        """
+        I use Whytap, a macOS app that lives in the notch. I want its To-do to pick up tasks from one more service.
+
+        The service: <say which service and what should become a task, for example "Linear: issues assigned to me that changed">
+
+        There are two ways. Choose the one that fits and tell me why.
+
+        A. A service for To-do's own check. Whytap asks my Claude Code every few minutes to read the services I switched on and add what needs me. A service is an MCP server that Claude Code has.
+        1. Check first whether an official or well-maintained MCP server for this service exists. If it does, propose installing it instead of writing one, and say who maintains it.
+        2. Otherwise write a small local MCP server (stdio) in `~/whytap-integrations/<name>/` with a README that lists its tools.
+        3. The check may call only tools the server marks as read-only. Give every reading tool the MCP annotation `readOnlyHint: true`, and never give it to a tool that sends, posts, creates, changes or deletes. Make the reading tools take a "since" time and a small limit, and return a stable id and an https link for each item.
+        4. Register it for Claude Code at user level with `claude mcp add --scope user <name> -- <command> [args]` and check it with `claude mcp list`.
+        5. Tell me the server's name. In Whytap, Settings → Features → To-do → Connectors → Refresh shows it; I switch it on there and write its rule.
+
+        B. A script that adds tasks by itself, with no model. Good when the rule is exact (for example "every issue assigned to me").
+        1. Write the script in `~/whytap-integrations/<name>/` and schedule it with a LaunchAgent at the interval I name.
+        2. For each item it runs `/Applications/Whytap.app/Contents/Helpers/whytap todo add --json '[{"title": "<what to do>", "source": "<service>", "from": "<who>", "link": "<https link>", "ref": "<the service's stable id>", "summary": "<what is asked>"}]'`. The same source and ref never make a second task, so the script may run again safely. Run `whytap todo` with no arguments first and follow the usage it prints.
+        3. When something new comes in on an item that already has a task, it runs `whytap todo log <task id> "<what came in>"`.
+
+        In both cases: secrets (tokens, passwords, session files) never go in the code, in command-line arguments, in a repository or in this chat. Read them from the macOS Keychain or with `whytap case run` if I use Whytap Case, and tell me exactly which one to set and where to get it.
+
+        Ask me before installing packages, signing in anywhere or sending anything. Finish with one harmless read to prove it works and show me the result.
+        """
+    }
+
     static func notify(root: URL) -> String {
         let sources = root.appendingPathComponent("sources", isDirectory: true).path
         let logos = root.appendingPathComponent("logos", isDirectory: true).path

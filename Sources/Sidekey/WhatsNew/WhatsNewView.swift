@@ -25,7 +25,7 @@ struct WhatsNewView: View {
         VStack(alignment: .leading, spacing: 0) {
             header
                 .padding(.horizontal, 24)
-                .padding(.top, 28)
+                .padding(.top, 32)
                 .padding(.bottom, 14)
             if scrolls {
                 ScrollView { list.padding(.horizontal, 24).padding(.bottom, 14) }
@@ -40,10 +40,15 @@ struct WhatsNewView: View {
             }
             .padding(.horizontal, 24)
             .padding(.top, 14)
-            .padding(.bottom, 18)
+            .padding(.bottom, 24)
         }
         .frame(width: Self.width)
         .background(MacSettingsTheme.bgContent)
+        // The window's content runs under its transparent title bar. Left to
+        // the title bar's safe area, the view got less height than the window
+        // was sized for and slid down: Got it sat 4 pt from the bottom edge.
+        // The paddings above are measured from the window's own edges.
+        .ignoresSafeArea()
     }
 
     private var header: some View {

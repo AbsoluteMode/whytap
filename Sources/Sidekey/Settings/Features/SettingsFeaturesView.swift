@@ -179,6 +179,7 @@ struct FeatureScreens: View {
                     .init(title: "Your tasks", subtitle: "Opens To-do in the island.",
                           button: "Open To-do") { context.environment.openHoverPanel(.tasks) },
                 ])
+                CodingSessionsSettingsSection(store: .shared)
                 TodoConnectorsSection(model: context.environment.todoConnectors,
                                       copyText: context.environment.copyText)
             }

@@ -127,6 +127,14 @@ open and stop on quit; Whytap does not send notification content to a model or a
 Whytap server. Script output is not logged and stderr is discarded. History and
 source controls are in Notify. [Script contract](customization/notifications.md).
 
+Coding sessions in To-do (off by default) read, on this Mac only, what Claude
+Desktop and Codex already keep about your sessions: the name, folder, whether a
+turn is running, the one-line outcome of the last turn and, for Codex, the last
+line of its answer. Whytap does not read the conversation, writes nothing to
+those apps and sends none of it anywhere. It is shown in To-do and in the
+notice of a finished turn (kept in Notify history like any notice) and is
+never logged; preferences keep only which finished turns you hid.
+
 ## What can leave the device, and only when you choose it
 
 | Route | Where data goes | When |

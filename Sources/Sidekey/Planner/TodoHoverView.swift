@@ -4,6 +4,7 @@ import WhytapCaseKit
 // WHY: .project-docs/decisions/2026-10-20-todo-hover.md
 // WHY: .project-docs/decisions/2026-11-03-todo-tree.md
 // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+// WHY: .project-docs/decisions/2026-12-11-coding-sessions-in-todo.md
 /// Retains only the draft across openings. Completed rows survive the current
 /// opening so an accidental click can be undone; History is their durable home.
 @MainActor
@@ -194,6 +195,7 @@ struct TodoHoverView: View {
     static let contentHeight: CGFloat = 290
     @ObservedObject var model: TodoHoverModel
     @ObservedObject private var store: PlannerStore
+    @ObservedObject private var sessions = CodingSessionStore.shared
     let onBack: () -> Void
     @FocusState private var inputFocused: Bool
     @FocusState private var editorFocused: Bool
@@ -255,6 +257,8 @@ struct TodoHoverView: View {
                 ScrollView {
                     LazyVStack(spacing: 3) {
                         let rows = model.rows
+                        // The user's coding sessions, above their own tasks.
+                        if !model.showingHistory { CodingSessionRows(store: sessions) }
                         if rows.isEmpty {
                             Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))

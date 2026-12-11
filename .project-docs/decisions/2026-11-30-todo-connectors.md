@@ -32,7 +32,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Planner/TodoConnectorsTests.swift
     confirmed_at: 2026-11-30
-related: [2026-11-30-smart-todo.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md, 2026-10-19-script-notifications.md, 2026-11-30-todo-polling.md]
+related: [2026-11-30-smart-todo.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md, 2026-10-19-script-notifications.md, 2026-11-30-todo-polling.md, 2026-12-11-coding-sessions-in-todo.md]
 ---
 
 # To-do checks the user's services on a timer

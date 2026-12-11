@@ -2414,6 +2414,29 @@ without a recipe keeps the "Check every" interval. A failed ask is retried at
 the pace and reads from the last answered one; after a failed check found
 items wait ten minutes.
 WHY: .project-docs/decisions/2026-11-30-todo-polling.md
+Coding sessions in To-do (Sources/Sidekey/CodingSessions, off by default,
+Settings → Features → To-do → Show my coding sessions): CodingSessionStore
+reads, every five seconds and off the main thread, what Claude Desktop and
+Codex keep on this Mac about sessions and shows the ones the user started as
+rows above the tasks (CodingSessionRows): tool and folder, the session's own
+name and a state — Working, Needs you, Ready for review, Finished.
+ClaudeDesktopSessions parses `claude-code-sessions/…/local_<uuid>.json`
+(open turn, the outcome and category of the last turn, the question it ended
+with, last focus) and skips archived records, scheduled runs and sessions
+another session started. CodexSessions reads the newest `state_<n>.sqlite`
+read-only (threads the user started from the app or CLI, without a parent,
+agent path or programmatic originator; unread mark from thread_read_receipts)
+and the last turn boundary in the end of the thread's event file, which must
+lie under `~/.codex/sessions`. A turn that ended since the previous pass is
+announced once through LocalNotificationHub with the tool's logo and the
+session's link (`claude://code/continue?session=local_…`,
+`codex://threads/<id>`); the first pass, a turn already read in the tool and
+the session in front announce nothing. A click opens the session; a finished
+row leaves the list until the next turn, an open question stays. Sessions are
+never written to the task file or logged; preferences keep only the switch and
+the dismissed turn per session. No hooks are installed and nothing is answered
+from Whytap yet.
+WHY: .project-docs/decisions/2026-12-11-coding-sessions-in-todo.md
 PlannerStore atomically saves private local tasks
 and Whytap events; unreadable archives block writes. CalendarConnections combines
 selected EventKit calendars with direct Google Calendar, Microsoft Graph (including

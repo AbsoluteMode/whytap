@@ -17,7 +17,7 @@ sources:
   - type: repository
     reference: Sources/Sidekey/DynamicIsland/IslandNotificationPill.swift
     confirmed_at: 2026-10-19
-related: [../project.md, 2026-10-19-icon-notifications.md, 2026-10-19-notify-parent-death-guard.md, 2026-10-20-meeting-ready-notifications.md, 2026-11-30-smart-todo.md, 2026-11-30-todo-connectors.md]
+related: [../project.md, 2026-10-19-icon-notifications.md, 2026-10-19-notify-parent-death-guard.md, 2026-10-20-meeting-ready-notifications.md, 2026-11-30-smart-todo.md, 2026-11-30-todo-connectors.md, 2026-12-11-coding-sessions-in-todo.md]
 ---
 
 # Local script notifications

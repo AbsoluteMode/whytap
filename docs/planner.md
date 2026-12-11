@@ -198,6 +198,32 @@ or been replaced by the provider.
 Restore keeps the previous local archive for rollback. Archives from before
 Planner support preserve connections already configured on the target Mac.
 
+### Your coding sessions
+
+Settings → Features → To-do → **Show my coding sessions** (off by default)
+puts the sessions you started in Claude Code (the desktop app) and Codex above
+your tasks. Each row shows the tool and folder, the session's own name and
+what it waits for:
+
+| State | Meaning |
+| --- | --- |
+| Working | a turn is running |
+| Needs you | the turn ended with a question or a blocker (Claude Code only) |
+| Ready for review | the turn ended with a result to look at |
+| Finished | the turn ended and nothing is asked |
+
+When a turn ends, the island shows one notice with the session's name; a click
+on the notice or on the row opens exactly that session. A finished row then
+leaves the list until the session's next turn, or hide it with the cross. A
+question stays until you answer it in the tool. Sessions older than a day,
+subagents, scheduled runs and sessions another session started are not listed.
+
+Whytap only reads what the two apps already keep on this Mac (name, folder,
+whether a turn is running, the one-line outcome); it does not read the
+conversation, changes nothing in the tools and cannot answer for you yet.
+Antigravity and terminal-only Claude Code sessions are not listed.
+[Decision](../.project-docs/decisions/2026-12-11-coding-sessions-in-todo.md).
+
 ## Unified calendar
 
 Calendar opens on **today** inside Hover. The header’s **Connect** (or

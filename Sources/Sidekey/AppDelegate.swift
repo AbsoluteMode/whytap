@@ -398,6 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self.ensureSettingsWindowController().selectNoteMeeting(id: id)
         }
         NotifyScriptSupervisor.shared.start()
+        CodingSessionStore.shared.start()
         // WHY: .project-docs/decisions/2026-11-23-drop-learning-shelved.md
         ShelvedDropLearningData().expireCalibration()
         shelvedDropLearningTimer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { _ in

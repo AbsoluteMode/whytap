@@ -130,8 +130,9 @@ struct AIRoutingMigration {
         switch account {
         case .server:
             return true
-        case .thisMac:
-            // Never a migration target: the old settings had no such choice.
+        case .thisMac, .google:
+            // Never a migration target: the old settings had no such choice
+            // (and Gemini serves no feature route).
             return false
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
             guard let keyAccount = account.keychainAccount(in: routing) else { return false }

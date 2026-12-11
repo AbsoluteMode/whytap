@@ -146,7 +146,7 @@ struct SharedModelPlanner {
         case .elevenLabs: return ModelRegistry.elevenLabsRecordedModel(for: choice.model)
         case .soniox, .deepgram, .onDevice:
             return ModelRegistry.recommended(for: .meetings, kind: choice.account.kind)
-        case .openRouter, .openAI, .anthropic, .openAICompatible:
+        case .openRouter, .openAI, .anthropic, .google, .openAICompatible:
             return nil
         }
     }

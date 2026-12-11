@@ -230,6 +230,9 @@ extension AIProviderKind {
         // One OpenAI key serves its speech and its language models.
         case .openAI: return "Speech and LLMs"
         case .openRouter, .anthropic: return "Language models"
+        // Key only: its one consumer is Voice translation, not a model row.
+        // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+        case .google: return "Voice translation"
         case .openAICompatible: return "Your own endpoint"
         }
     }

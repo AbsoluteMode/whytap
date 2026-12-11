@@ -298,6 +298,13 @@ if [ -d "${BLOCKNOTE_BUNDLE_DIR}" ]; then
     cp -R "${BLOCKNOTE_BUNDLE_DIR}" "${APP_BUNDLE}/Contents/Resources/blocknote"
 fi
 
+# Whytap Microphone HAL plug-in, built with clang and signed with the same
+# identity (SIDEKEY_DEV_CODE_SIGN_IDENTITY) before the app seals it. The app
+# copies it into /Library/Audio/Plug-Ins/HAL only when the user installs it.
+# WHY: .project-docs/decisions/2026-12-01-whytap-microphone-driver.md
+"${PROJECT_DIR}/scripts/build-hal-driver.sh"
+ditto "${PROJECT_DIR}/build/WhytapMicrophone.driver" "${APP_BUNDLE}/Contents/Resources/WhytapMicrophone.driver"
+
 # --- Bundle the MediaRemote adapter (prompt-free Now Playing source) --------
 # Mirror build-dmg.sh: copy run.pl into Contents/Resources/MediaRemoteAdapter/
 # and the framework into Contents/Frameworks/. Guarded so a dev tree without

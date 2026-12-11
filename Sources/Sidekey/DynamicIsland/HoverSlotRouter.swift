@@ -53,6 +53,7 @@ enum HoverSlotEffect: Equatable {
     case openHotkeys
     case openNotes
     case toggleMeetingRecord
+    case toggleVoiceTranslation
     case openMonitor
     case openCalendar
     case openTranslate
@@ -72,7 +73,7 @@ enum HoverSlotEffect: Equatable {
         case .openPanel:
             return true
         case .toggleDropMode, .openSettings, .openHotkeys, .openNotes,
-             .toggleMeetingRecord, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit,
+             .toggleMeetingRecord, .toggleVoiceTranslation, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit,
              .comingSoon:
             return false
         }
@@ -109,6 +110,8 @@ enum HoverSlotEffect: Equatable {
             actions.openMeetings()
         case .toggleMeetingRecord:
             actions.toggleMeetingRecord()
+        case .toggleVoiceTranslation:
+            actions.toggleVoiceTranslation()
         case .openMonitor:
             actions.openMonitor()
         case .openCalendar:
@@ -153,6 +156,8 @@ enum HoverSlotRouter {
             return .openNotes
         case .meetingRecord:
             return .toggleMeetingRecord
+        case .voiceTranslation:
+            return .toggleVoiceTranslation
         case .monitor:
             return .openPanel(.monitor)
         case .brightness:

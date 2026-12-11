@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="54" viewBox="0 0 860 54">
+  <rect x="0.5" y="0.5" width="859" height="53" rx="12" fill="#f6f8fa" stroke="#d1d9e0"/>
+  <circle cx="30" cy="27.0" r="17" fill="#ece9ff"/>
+  <g transform="translate(21.0 18.0) scale(0.7500)" fill="none" stroke="#5b4bd6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8.8 20v-4.1l1.9.2a2.3 2.3 0 0 0 2.164-2.1V8.3A5.37 5.37 0 0 0 2 8.25c0 2.8.656 3.054 1 4.55a5.77 5.77 0 0 1 .029 2.758L2 20" />
+  <path d="M19.8 17.8a7.5 7.5 0 0 0 .003-10.603" />
+  <path d="M17 15a3.5 3.5 0 0 0-.025-4.975" /></g>
+  <text x="60" y="23" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" xml:space="preserve"><tspan font-size="16" font-weight="600" fill="#1f2328">Voice translation</tspan><tspan dx="14" font-size="12.5" font-weight="500" fill="#5b4bd6"><tspan>Pick the mic</tspan><tspan fill="#b3aae8">  ·  </tspan><tspan>Click Voice</tspan><tspan fill="#b3aae8">  ·  </tspan><tspan>Speak</tspan></tspan></text>
+  <text x="60" y="42" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" fill="#59636e">Zoom, Meet, Teams or Telegram hear you in their language. Gemini 4 Live Translate, billed only while you speak.</text>
+  <rect x="780" y="15.0" width="64" height="24" rx="12.0" fill="#6c5ce7"/>
+  <text x="812.0" y="31.3" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', 'Noto Sans', Helvetica, Arial, sans-serif" font-size="12" font-weight="600" fill="#ffffff">Click</text>
+</svg>

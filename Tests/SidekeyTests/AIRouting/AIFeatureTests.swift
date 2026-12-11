@@ -34,10 +34,10 @@ final class AIFeatureTests: XCTestCase {
     }
 
     func test_provider_kinds_carry_their_ui_names() {
-        XCTAssertEqual(AIProviderKind.allCases, [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .openAICompatible, .onDevice])
+        XCTAssertEqual(AIProviderKind.allCases, [.soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .openAICompatible, .onDevice])
         XCTAssertEqual(
             AIProviderKind.allCases.map(\.displayName),
-            ["Soniox", "Deepgram", "ElevenLabs", "OpenRouter", "OpenAI", "Anthropic", "OpenAI-compatible server", "On this Mac"]
+            ["Soniox", "Deepgram", "ElevenLabs", "OpenRouter", "OpenAI", "Anthropic", "Google", "OpenAI-compatible server", "On this Mac"]
         )
     }
 
@@ -62,6 +62,9 @@ final class AIFeatureTests: XCTestCase {
                 let live: Set<AIFeature> = [.dropFast, .dropSmart, .agentVoice, .voiceSearch]
                 return features.allSatisfy(live.contains) ? .realtimeSTT : openRouter
             case .anthropic: return anthropic
+            // Key only (Voice translation): no feature, every row.
+            // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+            case .google: return nil
             case .openAICompatible: return openAICompatible
             // Every speech feature, meetings and subtitles included; no text.
             case .onDevice:
@@ -108,7 +111,8 @@ final class AIFeatureTests: XCTestCase {
                 }
             }
         }
-        XCTAssertEqual(visited, 64)
+        // 8 table features x 9 provider kinds (Gemini included).
+        XCTAssertEqual(visited, 72)
     }
 
     func test_direct_llm_providers_serve_text_modes_and_openai_also_live_speech() {

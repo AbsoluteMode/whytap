@@ -45,6 +45,7 @@ final class APIKeysFitTests: XCTestCase {
     static let worstKeys: [(ProviderAccount, KeyStatus)] = [
         (.soniox, .rejected(.invalidKey)), (.deepgram, .rejected(.missingSpeechPermission)),
         (.elevenLabs, .rejected(.outOfCredit)), (.openRouter, .unreachable), (.openAI, .limited), (.anthropic, .valid),
+        (.google, .rejected(.invalidKey)),
     ]
 
     private func makeViewModel(_ keyed: [(ProviderAccount, KeyStatus)]) throws -> APIAndModelsViewModel {

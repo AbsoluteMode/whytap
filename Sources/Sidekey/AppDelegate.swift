@@ -567,6 +567,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         LaunchModelPreparation.start(speech: OnDeviceSpeechWarmup.shared.launchPreparation) {
             await ScreenshotTextDetector.warmUp().value
         }
+        startVoiceCalls()
+    }
+
+    /// Whytap Microphone carries the user's own voice whenever a call reads
+    /// it; with translation on, the call hears the translation and the island
+    /// shows it.
+    // WHY: .project-docs/decisions/2026-12-04-voice-always-on-microphone.md
+    private func startVoiceCalls() {
+        let hub = VoiceTranslationHub.shared
+        guard hub.coordinator == nil else { return }
+        hub.model.activityChanged = { AppState.shared.voiceTranslationActive = $0 }
+        hub.model.onLevel = { AppState.shared.appendVoiceLevel($0) }
+        let coordinator = VoiceCallCoordinator(model: hub.model, callState: hub.callState)
+        coordinator.callChanged = { AppState.shared.voiceCallActive = $0 }
+        coordinator.indicatorChanged = { AppState.shared.voiceIndicator = $0 }
+        hub.startCalls(coordinator)
+    }
+
+    /// The Voice tool: turns translation on or off. When something is
+    /// missing (a Google key, Whytap Microphone), Voice's screen says what.
+    func toggleVoiceTranslation() {
+        let hub = VoiceTranslationHub.shared
+        Task { [weak self] in
+            if await hub.setTranslating(!hub.translating) != nil {
+                self?.ensureSettingsWindowController().show(screen: .voiceTranslation)
+            }
+        }
     }
 
     private func presentOnboarding() {
@@ -651,6 +678,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         autoPasteEngine.flushPendingRestore()
         screenshotCoordinator?.cancel(restoreFocus: false)
         translationWindowController?.cancel()
+        VoiceTranslationHub.shared.stopCalls()
         BackupViewModel.shared.stop()
         SettingsSyncService.shared.stop()
         // Give the display its own transfer table back; Extra never changes the backlight.
@@ -1269,6 +1297,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     await AppState.shared.meetingsCoordinator?.toggleManualRecording()
                 }
             },
+            toggleVoiceTranslation: { [weak self] in self?.toggleVoiceTranslation() },
             openImportedMeeting: { [weak self] id in
                 self?.meetingFileImportController?.dismissResult()
                 if let id { LocalNotificationHub.shared.openMeeting?(id) }
@@ -1806,7 +1835,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .comingSoon:
             // A tool listed with a "Soon" badge has no effect.
             break
-        case .openSettings, .openHotkeys, .openNotes, .toggleMeetingRecord, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit:
+        case .openSettings, .openHotkeys, .openNotes, .toggleMeetingRecord, .toggleVoiceTranslation, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit:
             // Action/navigate tools open their own surfaces (window / toggle)
             // instantly — forcing the drawer open here would flash an empty
             // Hover for ~4s (Stage 3 review fix). Run the effect directly
@@ -4562,7 +4591,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached,
+            voiceTranslationVisible: appState.voiceIndicator != nil
         )
     }
 

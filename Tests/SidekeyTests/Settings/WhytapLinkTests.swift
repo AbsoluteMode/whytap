@@ -88,9 +88,10 @@ final class WhytapLinkTests: XCTestCase {
         case .hoverPanel(let panel):
             return isShowOnly(panel)
         case .toolboxTool(let tool):
-            // Toolbox panes whose action is an explicit button. Case's pane
-            // requests Touch ID on appear and is excluded.
-            return [.dropMode, .meetingRecord, .screenshot, .help].contains(tool)
+            // Toolbox panes whose action is an explicit button (Voice's opens
+            // its Settings screen). Case's pane requests Touch ID on appear
+            // and is excluded.
+            return [.dropMode, .meetingRecord, .screenshot, .help, .voiceTranslation].contains(tool)
         case .settings, .translation, .island:
             return true
         case .meeting:

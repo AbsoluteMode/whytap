@@ -111,6 +111,10 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
     // WHY: .project-docs/decisions/2026-11-21-recorded-meeting-models.md
     func modelUse(on kind: AIProviderKind) -> ModelUse? {
         guard isActive else { return nil }
+        // Gemini (`.google`) is nil in every cell: its key serves Voice
+        // translation alone, which has no feature route, so no picker,
+        // proposal or resolver may offer it.
+        // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
         switch mode {
         case .realtime:
             switch kind {
@@ -123,7 +127,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
             // slot (`SubtitleAudioTranslate`), which is no feature route.
             // WHY: .project-docs/decisions/2026-11-22-openai-speech-provider.md
             case .soniox, .deepgram, .elevenLabs, .openAI, .openAICompatible, .onDevice: return .realtimeSTT
-            case .openRouter, .anthropic: return nil
+            case .openRouter, .anthropic, .google: return nil
             }
         case .recorded:
             switch kind {
@@ -136,22 +140,22 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
             // No OpenAI model labels speakers (the diarizing one is retired by
             // OpenAI) and its file endpoint takes 25 MB, under 15 minutes.
             // WHY: .project-docs/decisions/2026-11-22-openai-speech-provider.md
-            case .openRouter, .openAI, .anthropic: return nil
+            case .openRouter, .openAI, .anthropic, .google: return nil
             }
         case .llm:
             switch kind {
             case .openRouter, .openAI, .anthropic, .openAICompatible: return .chat
-            case .soniox, .deepgram, .elevenLabs, .onDevice: return nil
+            case .soniox, .deepgram, .elevenLabs, .onDevice, .google: return nil
             }
         case .decision:
             switch kind {
             case .openRouter, .openAI: return .decision
-            case .soniox, .deepgram, .elevenLabs, .anthropic, .openAICompatible, .onDevice: return nil
+            case .soniox, .deepgram, .elevenLabs, .anthropic, .openAICompatible, .onDevice, .google: return nil
             }
         case .llmWithTools:
             switch kind {
             case .openRouter, .openAI, .anthropic: return .chatWithTools
-            case .soniox, .deepgram, .elevenLabs, .openAICompatible, .onDevice: return nil
+            case .soniox, .deepgram, .elevenLabs, .openAICompatible, .onDevice, .google: return nil
             }
         }
     }
@@ -183,6 +187,11 @@ enum AIProviderKind: String, CaseIterable, Codable, Sendable {
     case openAI
     /// Anthropic's own Messages API and OpenCode's `anthropic` provider.
     case anthropic
+    /// Google AI Studio (Gemini API). Key only: `modelUse` offers it for no
+    /// feature, so no route, picker or onboarding step can choose it; Voice
+    /// translation reads its key directly.
+    // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+    case google
     case openAICompatible
     /// Speech recognition by a model downloaded to this Mac: no key, no network.
     case onDevice
@@ -195,6 +204,9 @@ enum AIProviderKind: String, CaseIterable, Codable, Sendable {
         case .openRouter: return "OpenRouter"
         case .openAI: return "OpenAI"
         case .anthropic: return "Anthropic"
+        // The company, as on the other tiles; its models keep their names.
+        // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+        case .google: return "Google"
         case .openAICompatible: return "OpenAI-compatible server"
         case .onDevice: return "On this Mac"
         }

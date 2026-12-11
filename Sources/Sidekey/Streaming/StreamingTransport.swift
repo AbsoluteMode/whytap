@@ -18,6 +18,12 @@ protocol StreamingTransporting: AnyObject, Sendable {
     var responseRequestID: String? { get }
     /// The handshake's HTTP status: a refused upgrade (401, 429) has no frame.
     var responseStatusCode: Int? { get }
+    /// The WebSocket close code the server sent, once the connection is
+    /// closed. Gemini Live accepts the upgrade and refuses a bad key with
+    /// close code 1007, so its status is the only signal.
+    var closeCode: Int? { get }
+    /// The reason text that came with `closeCode`, if any.
+    var closeReason: String? { get }
     func resume()
     func cancel(reason: String?)
     func send(_ frame: StreamingFrame) async throws
@@ -30,6 +36,8 @@ protocol StreamingTransporting: AnyObject, Sendable {
 extension StreamingTransporting {
     var responseRequestID: String? { nil }
     var responseStatusCode: Int? { nil }
+    var closeCode: Int? { nil }
+    var closeReason: String? { nil }
     /// Transports without a ping (test stubs) answer at once.
     func sendPing() async throws {}
 }
@@ -51,6 +59,10 @@ final class URLSessionWebSocketTransport: StreamingTransporting, @unchecked Send
     }
 
     var responseStatusCode: Int? { (task.response as? HTTPURLResponse)?.statusCode }
+
+    var closeCode: Int? { task.closeCode == .invalid ? nil : task.closeCode.rawValue }
+
+    var closeReason: String? { task.closeReason.flatMap { String(data: $0, encoding: .utf8) } }
 
     func resume() {
         task.resume()

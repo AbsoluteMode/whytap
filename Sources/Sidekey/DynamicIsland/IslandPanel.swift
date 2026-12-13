@@ -603,6 +603,9 @@ final class IslandPanel: NSPanel {
     /// compact/expanded hit-test sizes on screen changes.
     private var host: ClickThroughHostingView<IslandView>!
     private var acceptsKeyboardFocus = false
+    private var permissionObservation: AnyCancellable?
+    private let approvalKeys = AgentApprovalKeys()
+    private var approvalID: String?
     private let hoverHitBridge = IslandHoverHitBridge()
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
@@ -935,6 +938,17 @@ final class IslandPanel: NSPanel {
     /// streamed answer text dispatch through the responder chain here while
     /// the panel is on screen.
     private func subscribeToAgentAnswerEditingMonitor() {
+        permissionObservation = agentFlow.responseStoreForViews.$pendingPermission
+            .combineLatest(agentFlow.$answerPanelVisible)
+            .map { prompt, visible in visible ? prompt?.id : nil }
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] id in
+                guard let self, self.approvalID != id else { return }
+                self.approvalID = id
+                self.approvalKeys.reset()
+                self.setKeyboardFocusRequested(id != nil)
+            }
         agentAnswerVisibleCancellable = agentFlow.$answerPanelVisible
             .removeDuplicates()
             .receive(on: RunLoop.main)
@@ -1027,6 +1041,19 @@ final class IslandPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if isKeyWindow, allowsAnswerPointerDispatch,
+           let prompt = agentFlow.responseStoreForViews.pendingPermission, prompt.id == approvalID {
+            if event.type == .flagsChanged { approvalKeys.reset() }
+            if event.type == .keyDown {
+                let key = CaseApprovalKeyFilter.key(forKeyCode: Int64(event.keyCode))
+                let modified = !event.modifierFlags.intersection([.command, .control, .option, .shift, .function]).isEmpty
+                if approvalKeys.handle(key, modified: modified, repeating: event.isARepeat, decide: { [weak self] yes in
+                    guard let self, self.isKeyWindow, self.allowsAnswerPointerDispatch,
+                          self.approvalID == prompt.id else { return }
+                    self.agentFlow.responseStoreForViews.respond(to: prompt, allow: yes)
+                }) { return }
+            }
+        }
         // Use measured control frames instead of the inactive SwiftUI first-
         // mouse bridge. One owned down/drag/up sequence invokes at most once.
         switch event.type {
@@ -1596,8 +1623,8 @@ final class IslandPanel: NSPanel {
     }
 
     private func setKeyboardFocusRequested(_ wantsFocus: Bool) {
-        acceptsKeyboardFocus = wantsFocus
-        if wantsFocus {
+        acceptsKeyboardFocus = wantsFocus || approvalID != nil
+        if acceptsKeyboardFocus {
             makeKey()
         } else if isKeyWindow {
             resignKey()

@@ -137,7 +137,14 @@ struct AgentFeatureSettings: View {
             }
             MacGroupTitle(title: "Settings")
             MacCard {
-                MacRow(title: AgentOtherSection.actionsTitle, subtitle: AgentOtherSection.actionsSubtitle) {
+                MacRow(title: "Accept mode", subtitle: "Check the recipient and message before sending. Y confirms once, N cancels. No shell or file edits in this mode.") {
+                    MacSwitch(isOn: $settings.acceptMode, label: "Accept mode")
+                }
+                MacRowSeparator()
+                MacRow(title: AgentOtherSection.actionsTitle,
+                       subtitle: settings.acceptMode
+                         ? "Only enabled integrations can run in Accept mode. This switch also allows commands and edits when you leave Accept mode."
+                         : AgentOtherSection.actionsSubtitle) {
                     MacSwitch(isOn: $settings.allowActions, label: AgentOtherSection.actionsTitle)
                 }
             }

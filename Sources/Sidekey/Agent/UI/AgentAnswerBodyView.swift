@@ -39,7 +39,7 @@ struct AgentAnswerBodyView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             }
-            if let pillText = toolLabelPillText {
+            if store.pendingPermission == nil, let pillText = toolLabelPillText {
                 ToolLabelPill(
                     text: pillText,
                     shimmer: toolLabelPillShimmer,
@@ -48,7 +48,7 @@ struct AgentAnswerBodyView: View {
                     maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
                 )
             }
-            if !blocks.isEmpty {
+            if store.pendingPermission == nil, !blocks.isEmpty {
                 renderedBlocks(blocks)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
@@ -79,9 +79,9 @@ struct AgentAnswerBodyView: View {
             if let p = store.pendingPermission {
                 PermissionPromptView(
                     prompt: p,
-                    onAllow: { store.decide(.allow(inputJSON: p.inputJSON)) },
-                    onDeny: { store.decide(.deny(message: "User declined in Whytap")) }
-                )
+                    onAllow: { store.respond(to: p, allow: true) },
+                    onDeny: { store.respond(to: p, allow: false) }
+                ).id(p.id)
             }
 
             // Pill 1: chat title from Nano. Surfaces as soon as a
@@ -93,7 +93,7 @@ struct AgentAnswerBodyView: View {
             // Lives at the TOP of the VStack so that, with the stack
             // bottom-anchored inside a bottom-anchored window, Pill 1
             // sits visually ABOVE Pill 2 (i.e. further from the orb).
-            if shouldShowChatTitlePill {
+            if store.pendingPermission == nil && shouldShowChatTitlePill {
                 ChatTitlePill(
                     text: chatTitlePillText,
                     shimmer: chatTitlePillShimmer,

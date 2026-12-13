@@ -113,6 +113,17 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         return captured
     }
 
+    func testClaudeAcceptProposalHasNoDirectTools() async {
+        var options = AgentRunOptions(whytapMCPCommand: ["helper"])
+        options.proposalOnly = true
+        let args = await claudeArgs(options)
+        XCTAssertTrue(args.contains("--restricted"))
+        XCTAssertTrue(args.contains("--strict-mcp-config"))
+        XCTAssertTrue(hasFlag(args, "--tools", ""))
+        XCTAssertFalse(args.contains("--mcp-config"))
+        XCTAssertFalse(args.contains("--resume"))
+    }
+
     func testClaudeActionsOnUsesAutoModeNeverBypass() async {
         for resume in [nil, "s-1"] as [String?] {
             let args = await claudeArgs(AgentRunOptions(allowActions: true), resume: resume)

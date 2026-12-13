@@ -160,7 +160,9 @@ final class CodexProvider: CLIProvider {
             var args = ["exec"]
             if resumeSessionID != nil { args.append("resume") }
             args += ["--json", "--skip-git-repo-check"]
-            if let readOnly = options.codexReadOnly {
+            if options.proposalOnly {
+                args += AgentHarnessFlags.codexProposal
+            } else if let readOnly = options.codexReadOnly {
                 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
                 args += AgentHarnessFlags.codex(readOnly: readOnly)
             } else {
@@ -170,7 +172,7 @@ final class CodexProvider: CLIProvider {
                                                                         configured: CodexIntegrationsReader.configuredServers())
                 }
             }
-            if let command = options.whytapMCPCommand {
+            if !options.proposalOnly, let command = options.whytapMCPCommand {
                 args += AgentHarnessFlags.codexMCPConfig(command: command)
             }
             if let model = options.model { args += ["-m", model] }
@@ -202,7 +204,7 @@ final class CodexProvider: CLIProvider {
             let handle = runStreaming(binary, args, workingDir, Data(prompt.utf8), { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
                 guard let event = CodexStreamJSONParser.parse(line: line) else { return }
-                if case .threadStarted(let tid) = event {
+                if !options.proposalOnly, case .threadStarted(let tid) = event {
                     self?.sessionQueue.async { self?._lastSessionID = tid }
                 }
                 if case .turnCompleted = event { turnCompleted = true }

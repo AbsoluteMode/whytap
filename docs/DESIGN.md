@@ -914,7 +914,20 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
   movements; Reduce Transparency uses an opaque white thumb. Native glass is
   guarded for macOS 26, with a simple highlighted thumb on macOS 14/15.
 
-### Agent permissions wording
+### Agent confirmation in the island — 2026-12-13
+
+The user checks who will receive a message, reads the exact text, then decides.
+The answer slot shows one dark card with a 12 pt service label, a 16 pt
+recipient and 14 pt literal text. Only the body scrolls so long messages never
+push the buttons offscreen. Telegram uses a paper plane. Other tools show the
+full arguments in 12 pt monospaced text. No clickable links in a draft.
+
+Cancel (N) sits left, Send or Accept (Y) right. Both use the island hit bridge,
+a 34 pt target, hover, pressed and focus feedback. The primary action waits
+half a second. Only an isolated physical Y in the focused card confirms.
+No animation is needed. The settings switch is off by default.
+
+### Earlier OpenCode permission wording
 
 - The existing action switch is named **Bypass mode**. The person comes to
   let the agent work without interruptions; the label matches that intent

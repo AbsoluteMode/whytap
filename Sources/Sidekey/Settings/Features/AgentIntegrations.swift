@@ -129,10 +129,14 @@ final class HarnessIntegrationsModel: ObservableObject {
 
     /// The servers the harness can use now. The closed section and the open
     /// list show these; the rest wait behind "Show".
-    var working: [HarnessIntegration] { integrations.filter(Self.isWorking) }
+    private func available(_ server: HarnessIntegration) -> Bool {
+        Self.isWorking(server) && (!settings.acceptMode || server.launch != nil)
+    }
+
+    var working: [HarnessIntegration] { integrations.filter(available) }
     /// Not usable until the user fixes them in the harness: no sign-in, no
     /// connection (a plugin's server without an address), or off there.
-    var notWorking: [HarnessIntegration] { integrations.filter { !Self.isWorking($0) } }
+    var notWorking: [HarnessIntegration] { integrations.filter { !available($0) } }
 
     static func isWorking(_ integration: HarnessIntegration) -> Bool {
         switch integration.state {
@@ -154,6 +158,7 @@ final class HarnessIntegrationsModel: ObservableObject {
             if working.isEmpty { return "None working in \(name)" }
             return off == 0 ? "\(on) on" : "\(on) on · \(off) off for the Agent"
         }
+        if settings.acceptMode { return "Show integrations available for review" }
         return switchedOffCount == 0 ? "Everything \(name) has" : "\(switchedOffCount) off for the Agent"
     }
 }
@@ -222,6 +227,8 @@ struct AgentIntegrationsSection: View {
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
     @State private var expanded: Bool
     @State private var showsNotWorking: Bool
+    @FocusState private var headerFocused: Bool
+    @FocusState private var showFocused: Bool
 
     init(model: HarnessIntegrationsModel, initiallyExpanded: Bool = false, initiallyShowsNotWorking: Bool = false) {
         self.model = model
@@ -240,7 +247,11 @@ struct AgentIntegrationsSection: View {
                 }
             }
             if expanded {
-                Text(Self.footnote(model.active, allowActions: model.settings.allowActions))
+                Text(model.settings.acceptMode
+                     ? (model.settings.allowActions
+                         ? "Accept mode uses directly reachable MCP servers. Telegram may look up a chat name before confirmation."
+                         : "Integrations are off. See Allow file edits and commands below.")
+                     : Self.footnote(model.active, allowActions: model.settings.allowActions))
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text3)
                     .fixedSize(horizontal: false, vertical: true)
@@ -282,7 +293,8 @@ struct AgentIntegrationsSection: View {
             .padding(.vertical, 10)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MacButtonInteractionStyle(focused: headerFocused))
+        .focused($headerFocused)
         .accessibilityLabel("Integrations")
         .accessibilityValue("\(expanded ? "Expanded" : "Collapsed"), \(model.summary)")
         .accessibilityHint(expanded ? "Hide the integrations" : "Show the integrations")
@@ -326,8 +338,9 @@ struct AgentIntegrationsSection: View {
     private func rows(_ integrations: [HarnessIntegration]) -> some View {
         ForEach(Array(integrations.enumerated()), id: \.element.id) { index, integration in
             if index > 0 { MacRowSeparator() }
-            IntegrationRow(integration: integration, isOn: model.isOn(integration),
-                           canSwitch: model.canSwitch(integration),
+            let unavailable = model.settings.acceptMode && integration.launch == nil
+            IntegrationRow(integration: integration, unavailable: unavailable, isOn: !unavailable && model.isOn(integration),
+                           canSwitch: !unavailable && model.canSwitch(integration),
                            set: { model.set($0, for: integration) })
         }
     }
@@ -340,7 +353,8 @@ struct AgentIntegrationsSection: View {
     private var notWorkingToggle: some View {
         Button { showsNotWorking.toggle() } label: {
             HStack(spacing: 8) {
-                Text(Self.notWorkingLine(model.notWorking.count, harness: model.active))
+                Text(model.settings.acceptMode ? "\(model.notWorking.count) unavailable in Accept mode"
+                     : Self.notWorkingLine(model.notWorking.count, harness: model.active))
                     .font(.system(size: 11.5))
                     .foregroundStyle(MacSettingsTheme.text2)
                 Spacer(minLength: 8)
@@ -352,7 +366,8 @@ struct AgentIntegrationsSection: View {
             .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MacButtonInteractionStyle(focused: showFocused))
+        .focused($showFocused)
         .accessibilityLabel(Self.notWorkingLine(model.notWorking.count, harness: model.active))
         .accessibilityHint(showsNotWorking ? "Hide them" : "Show them")
     }
@@ -371,11 +386,13 @@ struct AgentIntegrationsSection: View {
 @MainActor
 private struct IntegrationRow: View {
     let integration: HarnessIntegration
+    let unavailable: Bool
     let isOn: Bool
     let canSwitch: Bool
     let set: (Bool) -> Void
 
     private var subtitle: String {
+        if unavailable { return "\(integration.originLabel) · Unavailable in Accept mode" }
         if !canSwitch, integration.state != .offInHarness {
             return "\(integration.originLabel) · \(integration.stateLabel) · always on with this harness"
         }

@@ -19,6 +19,8 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
+| Approve the focused Agent action once | <kbd>Y</kbd> |
+| Decline the focused Agent action | <kbd>N</kbd> or <kbd>Esc</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |

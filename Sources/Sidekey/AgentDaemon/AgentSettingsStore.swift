@@ -34,6 +34,7 @@ final class AgentSettingsStore: ObservableObject {
     /// "Allow file edits and commands". Stored under the key the earlier
     /// agents used, so the user's choice carries over unchanged.
     /// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+    @Published var acceptMode: Bool { didSet { defaults.set(acceptMode, forKey: Keys.acceptMode) } }
     @Published var allowActions: Bool { didSet { defaults.set(allowActions, forKey: Keys.allowActions) } }
     /// Keys & models → Models → Search. `.auto` (default): the Agent model's
     /// built-in search, else Tavily. WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
@@ -47,6 +48,7 @@ final class AgentSettingsStore: ObservableObject {
         static let codexServiceTier = "agent.codex.serviceTier"
         static let claudeDisabledIntegrations = "agent.claude.disabledIntegrations"
         static let codexDisabledIntegrations = "agent.codex.disabledIntegrations"
+        static let acceptMode = "agent.acceptMode"
         static let allowActions = "agent.opencode.allowActions"
         static let webSearchChoice = AgentSettingsStore.webSearchChoiceKey
     }
@@ -78,6 +80,7 @@ final class AgentSettingsStore: ObservableObject {
         self.injectedRouting = routing
         self.injectedCatalogs = catalogs
         self.whytapMCPCommand = whytapMCPCommand
+        self.acceptMode = defaults.bool(forKey: Keys.acceptMode)
         self.allowActions = defaults.object(forKey: Keys.allowActions) as? Bool ?? true
         self.claudeDisabledIntegrations = defaults.stringArray(forKey: Keys.claudeDisabledIntegrations) ?? []
         self.codexDisabledIntegrations = defaults.stringArray(forKey: Keys.codexDisabledIntegrations) ?? []
@@ -108,7 +111,7 @@ final class AgentSettingsStore: ObservableObject {
                 effort: claudeRunEffort,
                 allowActions: allowActions,
                 whytapMCPCommand: whytapMCPCommand(),
-                disabledIntegrations: claudeDisabledIntegrations
+                disabledIntegrations: claudeDisabledIntegrations, acceptMode: acceptMode
             )
         case .codex:
             return AgentRunOptions(
@@ -117,7 +120,7 @@ final class AgentSettingsStore: ObservableObject {
                 serviceTier: selectedCodexOption?.resolvedTier(codexServiceTier ?? codexConfig.serviceTier),
                 allowActions: allowActions,
                 whytapMCPCommand: whytapMCPCommand(),
-                disabledIntegrations: codexDisabledIntegrations
+                disabledIntegrations: codexDisabledIntegrations, acceptMode: acceptMode
             )
         case .native:
             return AgentRunOptions(model: selectedOpenCodeModel, allowActions: allowActions,

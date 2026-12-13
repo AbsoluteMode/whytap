@@ -250,6 +250,11 @@ final class AskResponseStore: ObservableObject {
     /// Writing the decision back through `onPermissionDecision` is what frees
     /// the CLI: it forwards to the active provider's `respondToPermission`,
     /// which writes the `control_response` line to the child's stdin.
+    func respond(to prompt: PermissionPrompt, allow: Bool) {
+        guard permissionQueue.first == prompt else { return }
+        decide(allow ? .allow(inputJSON: prompt.inputJSON) : .deny(message: "User declined in Whytap"))
+    }
+
     func decide(_ decision: PermissionDecision) {
         guard !permissionQueue.isEmpty else { return }
         let head = permissionQueue.removeFirst()

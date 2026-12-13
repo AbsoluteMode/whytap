@@ -76,6 +76,9 @@ struct AgentRunOptions: Equatable {
     /// "Allow file edits and commands" (Features → Agent), mapped to each
     /// CLI's own permission flags by `AgentHarnessFlags`.
     var allowActions: Bool
+    var acceptMode = false
+    /// Only AcceptTurn sets this for its isolated, proposal-only model call.
+    var proposalOnly = false
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
     /// turn so Whytap's tools (app control, screen capture) work without the
     /// Coding tools switch. `nil` outside a packaged app.
@@ -117,7 +120,7 @@ struct AgentRunOptions: Equatable {
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
          workingDirectory: URL? = nil, allowActions: Bool = true,
          whytapMCPCommand: [String]? = nil,
-         disabledIntegrations: [String] = [],
+         disabledIntegrations: [String] = [], acceptMode: Bool = false,
          openCodeModelSpec: OpenCodeModelSpec? = nil,
          openCodeProvider: OpenCodeModelProvider = .openRouter,
          caseMCPCommand: [String]? = nil,
@@ -133,6 +136,7 @@ struct AgentRunOptions: Equatable {
         self.serviceTier = serviceTier
         self.workingDirectory = workingDirectory
         self.allowActions = allowActions
+        self.acceptMode = acceptMode
         self.whytapMCPCommand = whytapMCPCommand
         self.disabledIntegrations = disabledIntegrations
         self.openCodeModelSpec = openCodeModelSpec

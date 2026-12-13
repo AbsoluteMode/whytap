@@ -9,8 +9,7 @@ import Foundation
 /// - On: the harness's own reviewed autonomy. Claude Code `auto` mode decides
 ///   each action with its classifier; Codex runs in its workspace-write sandbox
 ///   and its `auto_review` reviewer answers escalation requests. An action
-///   neither approves is refused, not asked: Whytap has no approval prompt,
-///   and an unanswered prompt would stall the turn.
+///   neither approves is refused. Accept mode runs a separate draft first.
 /// - Off: reading, web search and Whytap's own tools only. Claude Code drops
 ///   its file-writing and command tools and refuses anything not pre-approved;
 ///   Codex runs read-only with no approvals.
@@ -75,6 +74,17 @@ enum AgentHarnessFlags {
         names.filter { configured.contains($0) && CodexIntegrationsReader.isOverridable($0) && !HarnessIntegration.isWhytap($0) }
             .sorted()
             .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
+    }
+
+    // A proposal cannot call the integration behind the card, even when the
+    // normal harness has pre-approved it. Never resume a regular conversation.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    static let claudeProposal = ["--restricted", "--strict-mcp-config", "--tools", "",
+                                 "--permission-mode", "dontAsk", "--no-session-persistence"]
+    static var codexProposal: [String] {
+        ["--ignore-user-config", "--ephemeral"] + codex(allowActions: false)
+            + codexUnattendedOff.flatMap { ["-c", "\($0)=false"] }
+            + ["-c", #"web_search="disabled""#, "-c", "mcp_servers={}"]
     }
 
     /// Whytap's To-do tools, the only ones of its server an unattended run gets.

@@ -650,8 +650,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   harness's own MCP servers (HarnessIntegrationsModel): Claude Code is asked
   with `mcp_status` control requests and no user message
   (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
-  (CodexIntegrationsReader). Only names, states and tool counts are decoded,
-  never a server's configuration. Everything is on; a switch stores the name
+  (CodexIntegrationsReader). Direct launch metadata stays in memory for
+  Accept mode and To-do. Everything is on; a switch stores the name
   in `agent.claude.disabledIntegrations` / `agent.codex.disabledIntegrations`
   and a turn adds `--disallowedTools mcp__<server>` or
   `-c mcp_servers.<name>.enabled=false` (only for a server in the user's
@@ -659,7 +659,13 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   removes or signs in to a server; "Write your own integration" is a prompt
   for a coding agent. WHY:
   .project-docs/decisions/2026-11-29-agent-harness-integrations.md
-  Every turn maps Allow file
+  Accept mode (off by default) routes text and voice through AcceptTurn.
+  A fresh CLI call drafts without direct MCP access. Whytap resolves one
+  enabled server, validates the tool, shows its arguments and commits that
+  request once through MCPDirectClient after explicit approval. The card uses
+  the answer hit bridge and focused panel keys. No normal session ID changes.
+  WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+  Each normal turn maps Allow file
   edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
   bypass. Claude On: --permission-mode auto; Off: dontAsk, Bash/PowerShell/
   Monitor/Edit/Write/NotebookEdit removed, Read/Grep/Glob/WebSearch/WebFetch and

@@ -261,17 +261,18 @@ final class ClaudeCodeProvider: CLIProvider {
                 "--verbose",
                 "--include-partial-messages",
             ]
-            // The user's "Allow file edits and commands", never a blanket
-            // bypass. Nothing is left to ask: the island has no approval bar,
-            // and the parser + respondToPermission stay for one later.
+            // Normal turns follow the user's action setting. In Accept mode
+            // only Whytap can submit the action after the CLI has finished.
             // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-            if let only = options.onlyTools {
+            if options.proposalOnly {
+                args += AgentHarnessFlags.claudeProposal
+            } else if let only = options.onlyTools {
                 args += AgentHarnessFlags.claude(onlyTools: only)
             } else {
                 args += AgentHarnessFlags.claude(allowActions: options.allowActions,
                                                  disabledIntegrations: options.disabledIntegrations)
             }
-            if let command = options.whytapMCPCommand {
+            if !options.proposalOnly, let command = options.whytapMCPCommand {
                 args += AgentHarnessFlags.claudeMCPConfig(command: command)
             }
             if let sid = resumeSessionID {
@@ -311,10 +312,10 @@ final class ClaudeCodeProvider: CLIProvider {
             let handle = runStreaming(binary, args, workingDir, { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
                 for event in StreamJSONParser.parse(line: line) {
-                    if case .initSession(let sid) = event {
+                    if !options.proposalOnly, case .initSession(let sid) = event {
                         self?.sessionQueue.async { self?._lastSessionID = sid }
                     }
-                    if case .result(let sid?, _, _, _) = event {
+                    if !options.proposalOnly, case .result(let sid?, _, _, _) = event {
                         self?.sessionQueue.async { self?._lastSessionID = sid }
                     }
                     if case .result = event {

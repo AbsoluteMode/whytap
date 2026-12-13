@@ -19,6 +19,7 @@ struct IslandHoverHitTargetID: Hashable {
     private enum Control: Hashable {
         case tool(HoverTool), back(String), update(UpdateAction), display(DisplayAction)
         case deliveryFailure(DeliveryFailureAction), tableDisclosure(UUID), modal(ModalAction)
+        case approval(String, Bool)
         case moreToolsToggle
     }
     let surface: Surface
@@ -28,6 +29,7 @@ struct IslandHoverHitTargetID: Hashable {
     init(surface: Surface, tool: HoverTool) { self.surface = surface; control = .tool(tool) }
     init(update action: UpdateAction) { surface = .update; control = .update(action) }
     init(deliveryFailure action: DeliveryFailureAction) { surface = .deliveryFailure; control = .deliveryFailure(action) }
+    init(approval request: String, affirmative: Bool) { surface = .agentAnswer; control = .approval(request, affirmative) }
     init(tableDisclosure id: UUID) { surface = .agentAnswer; control = .tableDisclosure(id) }
     init(back destination: String) { surface = .navigation; control = .back(destination) }
     init(display action: DisplayAction) { surface = .navigation; control = .display(action) }

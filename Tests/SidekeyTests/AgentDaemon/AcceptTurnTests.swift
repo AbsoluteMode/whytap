@@ -7,7 +7,7 @@ final class AcceptTurnTests: XCTestCase {
     let server = HarnessIntegration(name: "telegram", state: .available, origin: .user,
                                     launch: .stdioFixture)
     let intent = #"{"server":"telegram","chat":"Ирина","text":"Встреча в 15:00.\n**До встречи!**"}"#
-    let catalog = Data(#"{"tools":[{"name":"send_message"},{"name":"list_chats","annotations":{"readOnlyHint":true}}]}"#.utf8)
+    let catalog = Data(#"{"tools":[{"name":"send_message"},{"name":"send_file"},{"name":"read_messages"},{"name":"list_chats","annotations":{"readOnlyHint":true}}]}"#.utf8)
     let lookup = Data(#"{"structuredContent":{"result":[{"name":"Ирина","username":"@irina","type":"user","id":12345,"last_message":"private"}]}}"#.utf8)
 
     func testOneDecisionOnlyForExactPayloadAndResolvedRecipient() async throws {
@@ -31,7 +31,7 @@ final class AcceptTurnTests: XCTestCase {
                     XCTAssertTrue(sends.isEmpty)
                     let prompt = PermissionPrompt(id: id, toolName: name, summary: summary, inputJSON: json)
                     XCTAssertEqual(prompt.detail, "Встреча в 15:00.\n**До встречи!**")
-                    XCTAssertEqual(summary, "Ирина\n@irina · ID 12345")
+                    XCTAssertEqual(summary, "Ирина\n@irina")
                     XCTAssertFalse(json.contains("private"))
                     XCTAssertEqual((try AcceptTurn.object(Data(json.utf8))["arguments"] as? [String: String])?["chat"], "12345")
                     turn.decide("wrong", .allow(inputJSON: json))
@@ -52,6 +52,67 @@ final class AcceptTurnTests: XCTestCase {
             XCTAssertEqual(sends.count, ["yes", "timeout"].contains(outcome) ? 1 : 0, outcome)
             XCTAssertEqual(answer.hasPrefix("Sent to"), outcome == "yes")
             if outcome == "timeout" { XCTAssertTrue(answer.contains("Check the service")) }
+        }
+    }
+
+    func testFileAndChatRequireApprovalAndHideRoutingMetadata() async throws {
+        for reading in [true, false] {
+            for allow in [true, false] {
+                let tool = reading ? "read_messages" : "send_file"
+                let path = "/srv/team/Макет.pdf"
+                let args: AcceptTurn.Object = reading ? ["chat": "Ирина"] :
+                    ["chat": "Ирина", "path": path, "caption": "Макет"]
+                let draft = try AcceptTurn.json(["server": "telegram", "tool": tool, "arguments": args] as AcceptTurn.Object)
+                var calls = [Data]()
+                let turn = AcceptTurn(read: { _ in [self.server] }, call: { _, method, params in
+                    if method == "tools/list" { return self.catalog }
+                    if try AcceptTurn.object(params)["name"] as? String == "list_chats" { return self.lookup }
+                    calls.append(params)
+                    if reading {
+                        return Data(#"{"structuredContent":{"messages":[{"id":777,"from":"Ирина","text":"Привет"}],"older_before_id":777}}"#.utf8)
+                    }
+                    return Data(#"{"structuredContent":{"sent":true}}"#.utf8)
+                }, allowed: { true })
+                var proposals = 0
+                let stream = turn.run("request " + path, harness: .codex, options: .init(acceptMode: true)) { _ in
+                    proposals += 1
+                    return draft
+                }
+                var answer = ""
+                var approved: Data?
+                for await event in stream {
+                    if case let .permissionRequest(id, name, summary, json) = event {
+                        XCTAssertTrue(calls.isEmpty)
+                        let prompt = PermissionPrompt(id: id, toolName: name, summary: summary, inputJSON: json)
+                        XCTAssertEqual(summary, "Ирина\n@irina")
+                        XCTAssertEqual(prompt.detail, reading ? "Read the last 20 messages" : "Макет")
+                        XCTAssertEqual(prompt.attachmentPath, reading ? nil : path)
+                        var expected = args
+                        expected["chat"] = "12345"
+                        if reading { expected["limit"] = 20 }
+                        XCTAssertEqual(json, try AcceptTurn.json(["name": tool, "arguments": expected] as AcceptTurn.Object))
+                        approved = Data(json.utf8)
+                        turn.decide(id, allow ? .allow(inputJSON: json) : .deny(message: "no"))
+                    }
+                    if case let .finalAnswer(text) = event { answer = text }
+                }
+                XCTAssertEqual(proposals, 1)
+                let reviewed = try XCTUnwrap(approved)
+                XCTAssertEqual(calls, allow ? [reviewed] : [])
+                XCTAssertEqual(answer, allow ? (reading ? "Ирина\nПривет" : "Sent to Ирина.") : "Cancelled.")
+            }
+        }
+    }
+
+    func testTelegramLimitsAndHiddenArguments() throws {
+        let message = String(repeating: "а", count: 4096)
+        XCTAssertNoThrow(try AcceptTurn.telegramArguments("send_message", ["chat": "A", "text": message]))
+        XCTAssertThrowsError(try AcceptTurn.telegramArguments("send_message", ["chat": "A", "text": message + "а"]))
+        XCTAssertThrowsError(try AcceptTurn.telegramArguments("send_file", ["chat": "A", "path": "relative"]))
+        XCTAssertThrowsError(try AcceptTurn.telegramArguments("send_file", ["chat": "A", "path": "/x", "extra": 1]))
+        XCTAssertThrowsError(try AcceptTurn.telegramArguments("read_messages", ["chat": "A", "before_id": 123]))
+        for limit: Any in [true, 0, 201, 1.5, "20"] {
+            XCTAssertThrowsError(try AcceptTurn.telegramArguments("read_messages", ["chat": "A", "limit": limit]))
         }
     }
 
@@ -178,10 +239,30 @@ final class AcceptTurnTests: XCTestCase {
     }
 
     func testCardLayout() async throws {
-        for width in [260, 336, 400] {
-            let text = width == 260 ? String(repeating: "Длинное сообщение без обрезки. ", count: 40) : "Привет! Встречаемся в 15:00 у главного входа. Тебе удобно?"
-            let json = try AcceptTurn.json(["name": "send_message", "arguments": ["chat": "@irina", "text": text]] as [String: Any])
-            let prompt = PermissionPrompt(id: "fixture", toolName: "telegram", summary: "Ирина\n@irina · ID 12345", inputJSON: json)
+        let text = """
+        Привет! Собрал в одном месте всё, о чём договорились на встрече. Проверь, пожалуйста, ничего ли я не упустил.
+
+        В среду к 11:00 жду от тебя финальный текст для главной страницы. Я подберу фотографии и соберу первый вариант макета. Если успеем до обеда, в тот же день покажем его ребятам из редакции.
+
+        В четверг предлагаю созвониться на полчаса и пройтись по замечаниям. Давай отдельно обсудим обложку и подписи к иллюстрациям.
+
+        В пятницу с утра отправлю готовую версию на согласование. Если сроки изменятся, напиши мне, пожалуйста, до вторника.
+        """
+        let user = "Ирина\n@irina"
+        let examples: [(String, Int, String, String, [String: Any])] = [
+            ("short", 336, "send_message", user, ["text": "Привет! Встречаемся в 15:00?"]),
+            ("file", 336, "send_file", user, ["path": "/srv/team/Макет.pdf", "caption": "Ира, отправляю финальный макет."]),
+            ("read", 336, "read_messages", "Редакция\nGroup", ["limit": 20]),
+            ("long", 336, "send_message", user, ["text": text]),
+            ("narrow", 260, "send_message", user, ["text": String(repeating: "а", count: 4096)]),
+            ("wide", 400, "send_message", user, ["text": text])
+        ]
+        for (key, width, tool, title, payload) in examples {
+            var args = payload
+            args["chat"] = "12345"
+            let json = try AcceptTurn.json(["name": tool, "arguments": args] as [String: Any])
+            let prompt = PermissionPrompt(id: "fixture", toolName: "telegram", summary: title, inputJSON: json)
+            XCTAssertFalse(prompt.detail.contains("12345"))
             let view = PermissionPromptView(prompt: prompt, onAllow: {}, onDeny: {})
                 .frame(width: CGFloat(width)).padding(12)
             let host = NSHostingView(rootView: view)
@@ -198,7 +279,7 @@ final class AcceptTurnTests: XCTestCase {
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: bitmap)
                 let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                try png.write(to: URL(fileURLWithPath: output).appendingPathComponent("accept-\(width).png"))
+                try png.write(to: URL(fileURLWithPath: output).appendingPathComponent("accept-\(key).png"))
             }
         }
     }

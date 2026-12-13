@@ -36,12 +36,19 @@ per request. Keep **Allow file edits and commands** on for integrations. In
 Accept mode the harness drafts with its shell and file edits disabled.
 Turning Accept mode off restores normal harness behavior.
 
-Ask by voice or text. For Telegram, include the recipient and message in one
-request. Whytap checks recent chats and shows the name, chat ID and full text.
-If several names match, repeat the request with the exact handle. Press **Y**
-or click **Send** once. **N**, **Cancel** or closing the card declines the
-pending request. After confirmation, check the service before repeating a
-request whose outcome is unknown.
+Ask by voice or text. Whytap looks up recent Telegram chats and shows the
+name and handle when available. If several names match, use the exact handle.
+
+- **Message** — scroll through the full draft. Whytap rejects drafts longer
+  than 4,096 UTF-16 units without splitting them.
+- **File** — include one absolute path available to the Telegram server and
+  an optional caption. The card shows the file name, server folder and caption.
+  A remote server cannot automatically access files on your Mac.
+- **Read chat** — check the requested number of recent messages (default 20,
+  up to 200). Whytap displays the messages locally after approval.
+
+Press or click **Y** to confirm once. **N** or closing the card declines the
+pending request. If the result is unknown, check the service before repeating it.
 
 Other tools show their name and arguments. Only directly reachable MCP servers
 are available. A connector signed in solely inside the harness cannot be used.

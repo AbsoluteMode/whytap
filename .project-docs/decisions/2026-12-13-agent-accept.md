@@ -31,8 +31,10 @@ requires the harness's private login is unavailable. The regular Agent session
 and the background To-do check keep their existing routes.
 
 A read-only Telegram chat lookup resolves a name or recent handle to one ID
-before review. The model never receives chat previews. The card displays the
-resolved recipient, ID and literal message. Other operations show their tool
+before review. The ID stays internal. The model never receives chat previews
+or the contents of the approved read. The card shows a name, optional handle
+and either literal text, a server file with optional caption or a read count.
+Other operations show their tool
 and complete arguments. Only the matching request can release the frozen call.
 Cancellation consumes it. An uncertain reply is never retried automatically.
 

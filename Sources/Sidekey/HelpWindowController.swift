@@ -88,9 +88,9 @@ enum HelpWindowContent {
                 contents: configuration.agentCloseShortcut.contents
             ),
             HelpHotkeyRowSpec(title: "Agent — accept", detail: "Confirm the action shown in Accept mode.",
-                              iconName: "checkmark.circle", prefix: nil, contents: [.text("Y")]),
+                              iconName: "checkmark.circle", prefix: nil, contents: HotkeyConfiguration.agentAccept.contents),
             HelpHotkeyRowSpec(title: "Agent — cancel", detail: "Decline the action shown in Accept mode.",
-                              iconName: "xmark.circle", prefix: nil, contents: [.text("N")]),
+                              iconName: "xmark.circle", prefix: nil, contents: HotkeyConfiguration.agentDecline.contents),
             // Bare Escape is a fixed (non-configurable) close for the agent
             // answer window. While the window is up, Whytap registers a
             // scoped Escape interceptor, so the first press closes the answer

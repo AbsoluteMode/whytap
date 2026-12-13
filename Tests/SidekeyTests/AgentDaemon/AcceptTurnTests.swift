@@ -1,3 +1,4 @@
+import Carbon.HIToolbox
 import SwiftUI
 import XCTest
 @testable import Sidekey
@@ -116,21 +117,32 @@ final class AcceptTurnTests: XCTestCase {
         }
     }
 
-    func testPhysicalYWhileTypingDoesNotSend() async throws {
+    func testOnlyOptionChordsDecideAndHeldKeysDoNotSend() async throws {
         let keys = AgentApprovalKeys()
         var replies = [Bool]()
-        let answer: (Bool) -> Void = { replies.append($0) }
-        XCTAssertTrue(keys.handle(.yes, modified: false, repeating: false, decide: answer))
+        func press(_ code: Int, _ flags: NSEvent.ModifierFlags, repeatKey: Bool = false) -> Bool {
+            keys.handle(keyCode: UInt32(code), flags: flags, repeating: repeatKey) { replies.append($0) }
+        }
+        XCTAssertEqual(HotkeyConfiguration.agentAccept.contents, [.text(HotkeyGlyph.option), .text("Y")])
+        XCTAssertEqual(HotkeyConfiguration.agentDecline.contents, [.text(HotkeyGlyph.option), .text("N")])
+        XCTAssertTrue(press(kVK_ANSI_Y, .option))
         try await Task.sleep(for: .milliseconds(550))
+        for code in [kVK_ANSI_Y, kVK_ANSI_N] {
+            XCTAssertFalse(press(code, []))
+            XCTAssertFalse(press(code, .command))
+            XCTAssertFalse(press(code, [.option, .shift]))
+            XCTAssertFalse(press(code, [.option, .command]))
+            XCTAssertFalse(press(code, [.option, .control]))
+            XCTAssertFalse(press(code, [.option, .function]))
+            XCTAssertTrue(press(code, .option, repeatKey: true))
+        }
         XCTAssertTrue(replies.isEmpty)
-        XCTAssertTrue(keys.handle(.yes, modified: false, repeating: false, decide: answer))
-        XCTAssertFalse(keys.handle(nil, modified: false, repeating: false, decide: answer))
-        try await Task.sleep(for: .milliseconds(550))
-        XCTAssertTrue(replies.isEmpty)
-        XCTAssertTrue(keys.handle(.yes, modified: false, repeating: false, decide: answer))
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertTrue(keys.handle(.no, modified: false, repeating: false, decide: answer))
-        XCTAssertEqual(replies, [true, false])
+        XCTAssertTrue(press(kVK_ANSI_Y, .option))
+        keys.reset()
+        XCTAssertTrue(press(kVK_ANSI_Y, .option))
+        XCTAssertTrue(press(kVK_ANSI_N, .option))
+        XCTAssertTrue(press(kVK_Escape, []))
+        XCTAssertEqual(replies, [true, false, false])
     }
 
     func testHandleAndNumericIDMustResolveToOneActualRecipient() throws {

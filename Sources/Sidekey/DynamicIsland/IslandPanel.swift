@@ -1043,16 +1043,11 @@ final class IslandPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         if isKeyWindow, allowsAnswerPointerDispatch,
            let prompt = agentFlow.responseStoreForViews.pendingPermission, prompt.id == approvalID {
-            if event.type == .flagsChanged { approvalKeys.reset() }
-            if event.type == .keyDown {
-                let key = CaseApprovalKeyFilter.key(forKeyCode: Int64(event.keyCode))
-                let modified = !event.modifierFlags.intersection([.command, .control, .option, .shift, .function]).isEmpty
-                if approvalKeys.handle(key, modified: modified, repeating: event.isARepeat, decide: { [weak self] yes in
-                    guard let self, self.isKeyWindow, self.allowsAnswerPointerDispatch,
-                          self.approvalID == prompt.id else { return }
-                    self.agentFlow.responseStoreForViews.respond(to: prompt, allow: yes)
-                }) { return }
-            }
+            if event.type == .keyDown,
+               approvalKeys.handle(keyCode: UInt32(event.keyCode), flags: event.modifierFlags,
+                                   repeating: event.isARepeat, decide: { yes in
+                   agentFlow.responseStoreForViews.respond(to: prompt, allow: yes)
+               }) { return }
         }
         // Use measured control frames instead of the inactive SwiftUI first-
         // mouse bridge. One owned down/drag/up sequence invokes at most once.

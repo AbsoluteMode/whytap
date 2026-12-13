@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 
 struct PermissionPrompt: Equatable, Identifiable {
     let id: String          // == control_request request_id
@@ -40,32 +40,19 @@ struct PermissionPrompt: Equatable, Identifiable {
     }
 }
 
-/// A physical Y can be the first letter of a word in another layout. Require
-/// quiet on both sides of the keystroke. A second press cancels the first.
+/// Arm on presentation. Pressing or releasing Option is part of the chord
+/// and must not restart the delay or cancel a valid decision.
 @MainActor
 final class AgentApprovalKeys {
-    private var lastInput = ContinuousClock.now
-    private var confirmation: Task<Void, Never>?
+    private var presented = ContinuousClock.now
 
-    func reset() {
-        confirmation?.cancel()
-        confirmation = nil
-        lastInput = .now
-    }
+    func reset() { presented = .now }
 
-    func handle(_ key: CaseApprovalKey?, modified: Bool, repeating: Bool,
-                decide: @escaping (Bool) -> Void) -> Bool {
-        let ready = lastInput.duration(to: .now) >= .milliseconds(500)
-        reset()
-        guard !modified, key == .yes || key == .no || key == .escape else { return false }
-        guard !repeating else { return true }
-        if key != .yes { decide(false) }
-        else if ready {
-            confirmation = Task {
-                do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
-                decide(true)
-            }
-        }
+    func handle(keyCode: UInt32, flags: NSEvent.ModifierFlags, repeating: Bool,
+                decide: (Bool) -> Void) -> Bool {
+        guard let allow = HotkeyConfiguration.agentDecision(keyCode: keyCode, flags: flags) else { return false }
+        guard !repeating, !allow || presented.duration(to: .now) >= .milliseconds(500) else { return true }
+        decide(allow)
         return true
     }
 }

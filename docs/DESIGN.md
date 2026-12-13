@@ -922,12 +922,12 @@ recipient and 14 pt literal text. Only the body scrolls so long messages never
 push the buttons offscreen. Telegram uses a paper plane. Other tools show the
 full arguments in 12 pt monospaced text. No clickable links in a draft.
 
-The header keeps Y and N visible at the right edge. Each keycap uses the island
-hit bridge, a 30 pt target, hover, pressed and focus feedback. The chat name
-and handle stay visible unless the name itself needs to scroll. A file row
-shows the server folder and name. Chat reads show the message count. Long
+The header keeps ⌥Y and ⌥N visible at the right edge. Each pair uses the island
+hit bridge, a 46 × 30 pt target, hover, pressed and focus feedback. The chat name
+and handle stay visible unless the name itself needs to scroll. An inline path
+shows the server folder in gray and the file name in semibold. Chat reads show the message count. Long
 drafts have a scroll hint and character count. The primary action waits
-half a second. Only an isolated physical Y in the focused card confirms.
+half a second. Only a fresh ⌥Y press in the focused card confirms by keyboard.
 No animation is needed. The settings switch is off by default.
 
 ### Earlier OpenCode permission wording

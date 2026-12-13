@@ -663,7 +663,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   A fresh CLI call drafts without direct MCP access. Whytap resolves one
   enabled server, validates the tool, shows its arguments and commits that
   request once through MCPDirectClient after explicit approval. The card uses
-  the answer hit bridge and focused panel keys. No normal session ID changes.
+  the answer hit bridge and focused panel shortcuts ⌥Y and ⌥N. No normal session ID changes.
   WHY: .project-docs/decisions/2026-12-13-agent-accept.md
   Each normal turn maps Allow file
   edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket

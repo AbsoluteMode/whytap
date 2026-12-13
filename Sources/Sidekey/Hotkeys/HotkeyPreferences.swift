@@ -965,6 +965,19 @@ struct HotkeyShortcutRecorder {
 }
 
 struct HotkeyConfiguration: Equatable {
+    // Fixed shortcuts active only in the focused Agent approval card.
+    static let agentAccept = HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_Y), modifiers: UInt32(optionKey), keyTitle: "Y")
+    static let agentDecline = HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(optionKey), keyTitle: "N")
+
+    static func agentDecision(keyCode: UInt32, flags: NSEvent.ModifierFlags) -> Bool? {
+        guard !flags.contains(.function) else { return nil }
+        let modifiers = HotkeyTapCombo.carbonModifiers(from: flags)
+        if keyCode == kVK_Escape && modifiers == 0 { return false }
+        if keyCode == agentAccept.keyCode && modifiers == agentAccept.modifiers { return true }
+        if keyCode == agentDecline.keyCode && modifiers == agentDecline.modifiers { return false }
+        return nil
+    }
+
     var screenshotArrowBindings: ScreenshotArrowBindings = .defaults
     var agentTextShortcut: HotkeyShortcut
     var agentVoiceShortcut: HotkeyShortcut

@@ -47,7 +47,7 @@ name and handle when available. If several names match, use the exact handle.
 - **Read chat** — check the requested number of recent messages (default 20,
   up to 200). Whytap displays the messages locally after approval.
 
-Press or click **Y** to confirm once. **N** or closing the card declines the
+Press **⌥Y** or click its keycaps to confirm once. **⌥N** or closing the card declines the
 pending request. If the result is unknown, check the service before repeating it.
 
 Other tools show their name and arguments. Only directly reachable MCP servers

@@ -66,19 +66,12 @@ struct PermissionPromptView: View {
                 VStack(alignment: .leading, spacing: 10) {
                     if !pinned { destination }
                     if let path = prompt.attachmentPath {
-                        HStack(spacing: 9) {
-                            Image(systemName: "paperclip").font(.system(size: 17))
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text(verbatim: (path as NSString).lastPathComponent)
-                                    .font(.system(size: 13, weight: .semibold))
-                                Text(verbatim: "Server · " + (path as NSString).deletingLastPathComponent)
-                                    .font(.system(size: 12))
-                                    .foregroundStyle(Color(white: 0.76))
-                            }
-                        }
-                        .padding(10)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+                        let file = (path as NSString).lastPathComponent
+                        let folder = String(path.dropLast(file.count))
+                        (Text(verbatim: folder).foregroundColor(Color(white: 0.72))
+                         + Text(verbatim: file).fontWeight(.semibold))
+                            .font(.system(size: 13))
+                            .lineSpacing(2)
                     }
                     if !prompt.detail.isEmpty {
                         Text(verbatim: prompt.detail)
@@ -133,13 +126,14 @@ private struct DecisionButton: View {
 
     private var button: some View {
         Button(action: action) {
-            HotkeyHintView(keys: [affirmative ? "Y" : "N"], style: .keycaps, size: .regular)
-                .frame(width: 30, height: 30)
+            HotkeyHintView(contents: (affirmative ? HotkeyConfiguration.agentAccept : HotkeyConfiguration.agentDecline).contents,
+                           style: .keycaps, size: .compact)
+                .frame(width: 46, height: 30)
                 .contentShape(Rectangle())
         }
         .buttonStyle(DecisionStyle(affirmative: affirmative, focused: focused))
         .focused($focused)
-        .accessibilityLabel(affirmative ? "\(title), Y" : "Cancel, N")
+        .accessibilityLabel(affirmative ? "\(title), Option Y" : "Cancel, Option N")
     }
 }
 

@@ -2,7 +2,7 @@
 id: agent-accept-2026-12-13
 type: decision
 title: Review a single integration call in the island
-summary: Accept mode separates drafting from execution and binds a single Y or N to the displayed request.
+summary: Accept mode separates drafting from execution and binds a single ⌥Y or ⌥N to the displayed request.
 status: confirmed
 tags: [agent, integrations, permissions, telegram]
 canonical_for: [agent-accept-mode]
@@ -20,7 +20,7 @@ related: [2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli
 # Accept mode
 
 The owner asked to see the recipient and text before sending a Telegram message,
-with Y and N in Whytap. A prompt asking a normally configured agent to wait
+with ⌥Y and ⌥N in Whytap. A prompt asking a normally configured agent to wait
 cannot enforce this. A harness may already have permission to send.
 
 Accept mode uses a fresh proposal with the chosen harness and model. The CLI

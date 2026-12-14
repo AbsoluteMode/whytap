@@ -190,6 +190,49 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         XCTAssertFalse(bareCodex.contains(where: { $0.hasPrefix("mcp_servers.") }))
     }
 
+    func testInteractiveScreenServerSurvivesResumeAndActionsOff() async throws {
+        let helper = "/Test App/Helpers/whytap"
+        for actions in [false, true] {
+            let options = AgentRunOptions(allowActions: actions, whytapMCPCommand: [helper, "mcp"])
+            for resume in [nil, "session"] as [String?] {
+                let claude = await claudeArgs(options, resume: resume)
+                let index = try XCTUnwrap(claude.firstIndex(of: "--mcp-config"))
+                let json = try JSONSerialization.jsonObject(with: Data(claude[index + 1].utf8))
+                let servers = try XCTUnwrap((json as? [String: Any])?["mcpServers"] as? [String: [String: Any]])
+                XCTAssertEqual(servers["whytap"]?["args"] as? [String], ["mcp"])
+                XCTAssertEqual(servers["whytap_screen"]?["command"] as? String, helper)
+                XCTAssertEqual(servers["whytap_screen"]?["args"] as? [String], ["app", "screen-mcp"])
+                if !actions {
+                    let allowed = try XCTUnwrap(claude.firstIndex(of: "--allowedTools"))
+                    XCTAssertTrue(claude[allowed + 1].split(separator: ",").contains("mcp__whytap_screen__whytap_capture_screen"))
+                }
+
+                let codex = await codexArgs(options, resume: resume)
+                XCTAssertTrue(codex.contains(#"mcp_servers.whytap_screen.command="/Test App/Helpers/whytap""#))
+                XCTAssertTrue(codex.contains(#"mcp_servers.whytap_screen.args=["app","screen-mcp"]"#))
+                XCTAssertTrue(codex.contains(#"mcp_servers.whytap.args=["mcp"]"#))
+            }
+        }
+    }
+
+    func testScreenServerStaysOutOfBackgroundAndProposalTurns() async {
+        var options = AgentRunOptions(allowActions: false, whytapMCPCommand: ["helper", "mcp"])
+        options.onlyTools = ["mcp__whytap__whytap_todo_list"]
+        let claude = await claudeArgs(options)
+        options.onlyTools = nil
+        options.codexReadOnly = .init(chosen: [], off: [])
+        let codex = await codexArgs(options)
+        XCTAssertTrue(claude.contains("--mcp-config"))
+        XCTAssertTrue(codex.contains(#"mcp_servers.whytap.args=["mcp"]"#))
+        options.codexReadOnly = nil
+        options.proposalOnly = true
+        let proposal = await codexArgs(options)
+        XCTAssertTrue(proposal.contains("mcp_servers={}"))
+        for args in [claude, codex, proposal] {
+            XCTAssertFalse(args.contains { $0.contains("whytap_screen") || $0.contains("screen-mcp") })
+        }
+    }
+
     func testTOMLStringEscapesQuotesBackslashesAndControls() {
         XCTAssertEqual(AgentHarnessFlags.tomlString(#"/Users/a "b"/c\d"#), #""/Users/a \"b\"/c\\d""#)
         XCTAssertEqual(AgentHarnessFlags.tomlString("a\nb\u{1}"), #""a\nb\u0001""#)

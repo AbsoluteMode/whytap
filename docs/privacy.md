@@ -261,12 +261,12 @@ Exports contain flattened edited pixels. Clipboard copies may enter ordinary
 clipboard history. OCR and blur do not guarantee irreversible anonymization;
 check the visible result. See [screenshots](screenshots.md).
 
-The built-in agent has a requested screen tool. The signed Whytap app captures
-one display under its Screen Recording permission and sends the bounded JPEG
-to the selected model in the current tool loop. Capture creates no file or
-clipboard copy, and the native conversation file stores no pixels, tool output
-or provider reasoning. Providers may retain supplied content under their own
-policies. OpenAI agent requests explicitly use `store: false`.
+When a Right Command request needs screen context, Claude Code or Codex can
+ask Whytap for a single frame of one display. Whytap uses its Screen Recording
+permission and returns a JPEG to the selected model. Whytap saves no screenshot
+file and leaves the clipboard alone. The harness and provider may retain the
+image in their history. Whytap omits the screen tool from background To-do
+checks, Accept proposals and the shared MCP server for external clients.
 
 The dedicated `Application Support/whytap/agent` folder retains AGENTS.md memory,
 session IDs and at most six completed text pairs (12,000 characters) in

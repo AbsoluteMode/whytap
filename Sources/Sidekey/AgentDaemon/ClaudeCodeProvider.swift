@@ -270,10 +270,11 @@ final class ClaudeCodeProvider: CLIProvider {
                 args += AgentHarnessFlags.claude(onlyTools: only)
             } else {
                 args += AgentHarnessFlags.claude(allowActions: options.allowActions,
-                                                 disabledIntegrations: options.disabledIntegrations)
+                                                 disabledIntegrations: options.disabledIntegrations,
+                                                 includeScreen: options.includeScreenTool)
             }
             if !options.proposalOnly, let command = options.whytapMCPCommand {
-                args += AgentHarnessFlags.claudeMCPConfig(command: command)
+                args += AgentHarnessFlags.claudeMCPConfig(command: command, includeScreen: options.includeScreenTool)
             }
             if let sid = resumeSessionID {
                 args += ["--resume", sid]

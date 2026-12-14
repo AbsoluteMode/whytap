@@ -675,7 +675,11 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   -c overrides that exec resume also takes. Each turn adds the running app's
   `whytap mcp` helper as the `whytap` server (--mcp-config / -c mcp_servers),
   replacing the Coding tools entry for that turn; the user's own servers, hooks
-  and skills load as in their terminal. Codex reads the prompt from stdin (`-`),
+  and skills load as in their terminal. Normal requests, including resumed
+  sessions with edits off, also get `whytap app screen-mcp` as `whytap_screen`.
+  It exposes only `whytap_capture_screen`. Claude Code with edits off allows
+  that exact tool. Accept proposals and To-do checks omit the server.
+  Codex reads the prompt from stdin (`-`),
   never argv. The Claude model list is Claude Code's own `initialize` answer
   (ClaudeModelCatalogReader: no model request, no user message, account fields
   not decoded); a saved model is sent verbatim, none means the CLI default, and
@@ -3019,7 +3023,7 @@ is separate from the removed app-managed speech/LLM models. Guide:
 
 ## Permissions
 
-- **Screen Recording** for explicit screenshot capture (Screenshot tool only).
+- **Screen Recording** for Shot and requested Agent screen context.
   Settings -> Permissions shows a green circled checkmark when granted, or
   the same Allow button used by the other permissions when missing, without
   status chips or an action on a granted row. Only explicit capture or Allow

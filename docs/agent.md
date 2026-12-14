@@ -29,6 +29,12 @@ its own permission settings: On lets it edit and run commands under its own
 review, Off limits it to reading, searching and answering. Whytap never turns
 on a blanket bypass.
 
+To ask about the screen, press **Right Command** and ask “What does this
+message say?” Mention the screen if the context is unclear. Whytap may ask
+for **Screen Recording** permission. The selected model receives one image
+of the display with the island per capture. This works with file edits and
+commands off. Accept mode and background To-do checks omit this tool.
+
 ## Accept mode
 
 Turn on **Settings → Features → Agent → Accept mode** to review one operation

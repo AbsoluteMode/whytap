@@ -173,7 +173,7 @@ final class CodexProvider: CLIProvider {
                 }
             }
             if !options.proposalOnly, let command = options.whytapMCPCommand {
-                args += AgentHarnessFlags.codexMCPConfig(command: command)
+                args += AgentHarnessFlags.codexMCPConfig(command: command, includeScreen: options.includeScreenTool)
             }
             if let model = options.model { args += ["-m", model] }
             if let effort = options.effort { args += ["-c", "model_reasoning_effort=\(effort)"] }

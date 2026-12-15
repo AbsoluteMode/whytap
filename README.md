@@ -16,6 +16,10 @@
   <sub><b>macOS 14.2+</b> &nbsp;·&nbsp; <b>Apple Silicon &amp; Intel</b> &nbsp;·&nbsp; <a href="docs/install.md#download-and-open"><b>Developer ID Signed &amp; Notarized</b></a> &nbsp;·&nbsp; <a href="docs/privacy.md"><b>No Account &amp; Zero Telemetry</b></a> &nbsp;·&nbsp; <a href="LICENSE"><b>MIT License</b></a></sub>
 </p>
 
+<p align="center">
+  ⭐ <b>Star this repo</b> to help more people discover Whytap.
+</p>
+
 </div>
 
 ## Tools
@@ -194,7 +198,5 @@ codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 <a href="https://github.com/AbsoluteMode/harness-link"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/project-harness-link-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/project-harness-link-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/project-harness-link-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/project-harness-link-wide-light.svg"><img alt="Harness Link: Claude Code · Codex · Antigravity. Connects their sessions: shared rooms, addressed messages to running sessions and persistent Claude consultations." src="docs/assets/readme/project-harness-link-wide-dark.svg" width="49%"></picture></a>
 <a href="https://github.com/AbsoluteMode/whycode"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/project-whycode-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/project-whycode-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/project-whycode-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/project-whycode-wide-light.svg"><img alt="Whycode: macOS app · Claude Code · Codex · Antigravity. One window: Claude Code orchestrates agents and tasks, and writes to you only when something needs you." src="docs/assets/readme/project-whycode-wide-dark.svg" width="49%"></picture></a>
 </p>
-
-<p align="center"><sub>If you like Whytap, a ⭐ helps others find it.</sub></p>
 
 <p align="center"><sub><a href="docs/install.md">Install</a> &nbsp;·&nbsp; <a href="docs/privacy.md">Privacy</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md#building">Build from source</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a> &nbsp;·&nbsp; <a href="SECURITY.md">Security</a></sub></p>

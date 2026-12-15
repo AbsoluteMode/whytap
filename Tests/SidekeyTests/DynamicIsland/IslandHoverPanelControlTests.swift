@@ -264,43 +264,20 @@ final class IslandHoverPanelControlTests: XCTestCase {
         )
     }
 
-    func test_hoverSlotHint_visibleOnlyForHoveredTile() throws {
-        // A5: the ⌥N keycap hint shows only above the tile under the cursor.
-        // Hidden via opacity — NOT removed from layout — so the layout slot
-        // above every tile stays reserved and tiles don't jump when hover moves;
-        // the fade rides the same `hoveredTool` value that animates the
-        // description strip. A silent revert to always-visible hints keeps
-        // every data-level test green, so pin the callsite gate itself.
+    func testNamedHintsStayAboveTheirTileAfterThePointerLeaves() throws {
         let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let body = try Self.gridTileBody(in: source)
-        XCTAssertTrue(
-            body.contains(".opacity(hoveredTool == tool && !hoverHitBridge.isReordering ? 1 : 0)"),
-            "Hover-slot hints must be visible only for the hovered tile, hidden via opacity so the layout slot stays reserved."
-        )
-        XCTAssertTrue(
-            body.contains(".animation(.easeInOut(duration: 0.15), value: hoveredTool)"),
-            "Hint fade must ride hoveredTool with the same 0.15s easeInOut as the description strip."
-        )
+        let tile = try Self.gridTileBody(in: source)
+        let hint = try XCTUnwrap(Self.funcBody(named: "toolHotkeyHint", in: source))
+        XCTAssertTrue(tile.contains(".overlay(alignment: .top)"))
+        XCTAssertTrue(tile.contains(".opacity(!hoverHitBridge.isReordering ? 1 : 0)"))
+        XCTAssertTrue(hint.contains("if let shortcut = hotkeys.toolShortcuts[tool]"))
+        XCTAssertTrue(hint.contains("else if tool == .meetingRecord && hoveredTool == tool"))
     }
 
-    func test_hoverSlotHint_rendersKeycapsPairAtTinySize() throws {
-        // A3 (вариант 3): the ⌥N hint above each Hover tile is a pair of mini
-        // keycaps `[⌥][N]` — `.keycaps` style (per-cap chips, no outer capsule)
-        // at the `.tiny` tier. A silent revert to `.bare` (loose glyphs) keeps
-        // every data-level test green, so pin the callsite itself.
-        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let hintBody = try XCTUnwrap(
-            Self.funcBody(named: "toolHotkeyHint", in: source),
-            "IslandView must keep the hoverSlotHint(for:) builder."
-        )
-        XCTAssertTrue(
-            hintBody.contains("style: .keycaps"),
-            "Hover-slot hints must render each glyph in its own mini keycap (style: .keycaps)."
-        )
-        XCTAssertTrue(
-            hintBody.contains("size: .tiny"),
-            "Hover-slot hints stay at the .tiny cap tier."
-        )
+    func testHoverKeycapsUseTheSharedHintForSavedAndDraftKeys() throws {
+        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandHoverHotkeyCell.swift")
+        let hint = try XCTUnwrap(Self.structBody(named: "IslandHoverHotkeyHint", in: source))
+        XCTAssertTrue(hint.contains("HotkeyHintView(contents: caps, style: .keycaps, size: .compact)"))
     }
 
     private static func source(_ path: String) throws -> String {

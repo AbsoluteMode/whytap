@@ -51,6 +51,7 @@ struct IslandHoverEditHold: Equatable {
 /// What a right-click or Control-click on a tool offers.
 enum IslandHoverToolMenu {
     enum Item: Equatable {
+        case setHotkey(HoverTool)
         case remove(HoverTool)
         case add(HoverTool)
         /// Settings is the way back to every tool; shown disabled.
@@ -58,6 +59,7 @@ enum IslandHoverToolMenu {
 
         var title: String {
             switch self {
+            case .setHotkey: return "Set Hotkey"
             case .remove: return "Remove from Hover"
             case .add: return "Add to Hover"
             case .settingsStays: return "Settings always stays in Hover"
@@ -72,7 +74,7 @@ enum IslandHoverToolMenu {
         switch target.surface {
         case .tile:
             guard slots.contains(tool) else { return [] }
-            return HoverLayoutStore.canUnpin(tool) ? [.remove(tool)] : [.settingsStays]
+            return [.setHotkey(tool), HoverLayoutStore.canUnpin(tool) ? .remove(tool) : .settingsStays]
         case .moreTools:
             return HoverLayoutStore.canUnpin(tool) && !slots.contains(tool) ? [.add(tool)] : []
         default:
@@ -84,6 +86,7 @@ enum IslandHoverToolMenu {
     @discardableResult
     static func perform(_ item: Item, bridge: IslandHoverHitBridge) -> Bool {
         switch item {
+        case .setHotkey(let tool): return bridge.editHotkey(for: tool)
         case .remove(let tool): return bridge.unpin(tool)
         case .add(let tool): return bridge.pin(tool)
         case .settingsStays: return false

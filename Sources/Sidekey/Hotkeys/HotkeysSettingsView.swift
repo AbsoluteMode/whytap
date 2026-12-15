@@ -258,15 +258,25 @@ struct HotkeysSettingsView: View {
                 )
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        // A change saved elsewhere (a confirmed whytap:// hotkey link) shows
-        // here unless the user has unsaved edits, which stay theirs.
         .onChange(of: preferences.configuration) { old, new in
-            if draft == old { draft = new }
-            else { draft.screenshotArrowBindings = new.screenshotArrowBindings }
+            draft = Self.reconciledDraft(draft, old: old, new: new)
         }
         .onDisappear {
             stopRecording()
         }
+    }
+
+    /// Saving an unrelated draft must not undo an assignment just made
+    /// in Hover or over MCP. Keep edits the user made to the same row.
+    static func reconciledDraft(_ draft: HotkeyConfiguration, old: HotkeyConfiguration,
+                                new: HotkeyConfiguration) -> HotkeyConfiguration {
+        if draft == old { return new }
+        var result = draft
+        result.screenshotArrowBindings = new.screenshotArrowBindings
+        for tool in HoverTool.allCases where draft.toolShortcuts[tool] == old.toolShortcuts[tool] {
+            result.toolShortcuts[tool] = new.toolShortcuts[tool]
+        }
+        return result
     }
 
     private var headerBlock: some View {

@@ -147,7 +147,11 @@ final class AppControlMCPServerTests: XCTestCase {
         XCTAssertTrue(set["description"]?.string?.contains("{hotkey: dropVoice, keys: space, mode: hold}") == true)
         XCTAssertTrue(set["description"]?.string?.contains(#"{hotkey: dropVoice, keys: "`"}"#) == true)
         XCTAssertFalse(set["description"]?.string?.contains("bare typing keys are refused") == true)
-        XCTAssertTrue(AppControlMCPServer.appInstructions.contains("bare keys such as ` and Command shortcuts included"))
+        let hello = try XCTUnwrap(server.handle(line: #"{"jsonrpc":"2.0","id":2,"method":"initialize"}"#))
+        let guide = try JSONDecoder().decode(AppControlValue.self, from: Data(hello.utf8))
+            .object?["result"]?.object?["instructions"]?.string
+        XCTAssertTrue(guide?.contains("bare keys such as ` and Command shortcuts included") == true)
+        XCTAssertTrue(guide?.contains("whytap_todo_log") == true)
         let arguments: AppControlValue = .object(["tool": .string("screenshot"), "keys": .string("option+s"), "expected": .null])
         XCTAssertEqual(try toolCall(server, "whytap_hotkey_set", arguments)["isError"], .bool(false))
         XCTAssertEqual(sent, [AppControlRequest("hotkey_set", arguments: arguments.object!)])

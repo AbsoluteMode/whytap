@@ -1312,7 +1312,10 @@ struct IslandView: View {
                         .background(IslandHoverMenuDismissObserver(
                             enabled: hoverHitBridge.editHold.holdsDrawer && !hoverHitBridge.showsToolMenu,
                             consumesEscapeElsewhere: false,
-                            ignores: { hoverHitBridge.escapeBelongsToDrag($0) },
+                            ignores: { event in
+                                (event.type == .keyDown && hoverHitBridge.hotkeyEditor != nil)
+                                    || hoverHitBridge.escapeBelongsToDrag(event)
+                            },
                             onDismiss: { hoverHitBridge.dismissAfterEdit() }
                         ))
                         .onReceive(hoverHitBridge.dismissals) { dismissHoverMenu() }
@@ -2790,10 +2793,7 @@ struct IslandDropModeHoverPanel: View {
     let onVocabularyFocusChange: (Bool) -> Void
     let onSearchWillActivate: (HoverTool) -> Void
     @ObservedObject var hoverStore: HoverLayoutStore
-    /// Live hotkey config so the per-tile keycap hints render the CURRENT
-    /// positional shortcut (⌥1..⌥5 by default) and update after a Save in
-    /// Settings — `HotkeyPreferences` is an `ObservableObject` whose
-    /// `@Published configuration` drives the redraw.
+    /// Saved shortcuts follow tool IDs across reorders and external changes.
     @ObservedObject var hotkeys: HotkeyPreferences
     @ObservedObject var vocabularyViewModel: IslandVocabularyViewModel
     @ObservedObject var fillerViewModel: IslandFillerViewModel
@@ -2935,7 +2935,7 @@ struct IslandDropModeHoverPanel: View {
             IslandHoverNavigationContext(bridge: hoverHitBridge, context: hitTargetContext))
         .islandHoverHitRegion(bridge: hoverHitBridge, surface: .navigation)
         .overlay(alignment: .bottom) {
-            if outputFastNoticeVisible {
+            if outputFastNoticeVisible && hoverHitBridge.hotkeyEditor == nil {
                 Text(IslandOutputLanguageControl.smartOnlyNotice)
                     .font(.system(size: 10, weight: .medium))
                     .foregroundStyle(.white.opacity(0.9))
@@ -2987,6 +2987,7 @@ struct IslandDropModeHoverPanel: View {
             hoverHitBridge.setSurface(hitTargetSurface)
             hoverHitBridge.setContext(hitTargetContext)
             hoverHitBridge.layoutStore = hoverStore
+            hoverHitBridge.hotkeys = hotkeys
             // Brightness keys may have changed the level since the last hover.
             if hoverStore.slots.contains(.brightness) { brightness.refresh() }
         }
@@ -2995,6 +2996,8 @@ struct IslandDropModeHoverPanel: View {
             setSearchFocus(false)
         }
         .onChange(of: hoverStore.slots) { old, new in
+            // An external layout edit can move the cell out of the viewport.
+            hoverHitBridge.hotkeyEditor?.cancel()
             hoverHitBridge.setContext(hitTargetContext)
             if let added = new.first(where: { !old.contains($0) }) { revealedTool = added }
             // A removed tile or an added row leaves no stale description.
@@ -3045,6 +3048,8 @@ struct IslandDropModeHoverPanel: View {
                 onCommand: handleSearchCommand
             )
             .frame(height: IslandHoverToolSearch.fieldHeight)
+            .disabled(hoverHitBridge.hotkeyEditor != nil)
+            .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
             .padding(.horizontal, IslandHoverGlass.usesNativeLiquidGlass ? 8 : 0)
             .islandHoverInputLens(cornerRadius: IslandHoverToolSearch.fieldHeight / 2)
             .padding(.horizontal, 10)
@@ -3072,7 +3077,20 @@ struct IslandDropModeHoverPanel: View {
             // Description strip. With tools to add it is one full-width
             // More tools button (WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md).
             Group {
-                if showsMoreToolsToggle {
+                if let editor = hoverHitBridge.hotkeyEditor {
+                    IslandHoverHotkeyFooter(editor: editor)
+                } else if let notice = hoverHitBridge.hotkeyNotice {
+                    Text(notice)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .task(id: notice) {
+                            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                            hoverHitBridge.clearHotkeyNotice()
+                        }
+                } else if showsMoreToolsToggle {
                     IslandHoverMoreToolsStrip(
                         expanded: moreToolsExpanded,
                         description: descriptionText,
@@ -3115,8 +3133,9 @@ struct IslandDropModeHoverPanel: View {
                        alignment: .top)
                 .clipped()
                 .opacity(showsMoreToolsSection ? 1 : 0)
-                .allowsHitTesting(showsMoreToolsSection)
-                .accessibilityHidden(!showsMoreToolsSection)
+                .disabled(hoverHitBridge.hotkeyEditor != nil)
+                .allowsHitTesting(showsMoreToolsSection && hoverHitBridge.hotkeyEditor == nil)
+                .accessibilityHidden(!showsMoreToolsSection || hoverHitBridge.hotkeyEditor != nil)
             }
         }
     }
@@ -3156,6 +3175,10 @@ struct IslandDropModeHoverPanel: View {
             if IslandHoverControlsLayout.requiresScrolling(toolCount: count) {
                 ScrollViewReader { gridScroll in
                     ScrollView(.vertical) { tiles }
+                        .scrollDisabled(hoverHitBridge.hotkeyEditor != nil)
+                        .onChange(of: hoverHitBridge.hotkeyEditor?.tool) { _, tool in
+                            if let tool { gridScroll.scrollTo(tool) }
+                        }
                         .onChange(of: revealedTool) { _, tool in
                             guard let tool else { return }
                             withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
@@ -3175,38 +3198,44 @@ struct IslandDropModeHoverPanel: View {
     }
 
     private func gridTile(_ tool: HoverTool) -> some View {
-        tileView(for: tool, circleSize: IslandHoverPanelControl.iconSize)
-            // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
-            // The lifted tool is drawn by the floating layer; its cell
-            // stays as an empty place that slides with the others.
+        let editing = hoverHitBridge.hotkeyEditor?.tool == tool
+        let width = IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth)
+        return ZStack {
+            if let editor = hoverHitBridge.hotkeyEditor, editing {
+                IslandHoverHotkeyCell(editor: editor, bridge: hoverHitBridge, context: hitTargetContext, width: width)
+                    .transition(.opacity)
+            } else {
+                tileView(for: tool, circleSize: IslandHoverPanelControl.iconSize)
+                    .islandHoverHitTarget(
+                        bridge: hoverHitBridge,
+                        id: IslandHoverHitTargetID(surface: .tile, tool: tool),
+                        context: hitTargetContext,
+                        action: { activateTool(tool) }
+                    )
+                    .disabled(tool.isComingSoon || hoverHitBridge.hotkeyEditor != nil)
+                    .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
+                    .overlay(alignment: .top) {
+                        toolHotkeyHint(for: tool)
+                            .opacity(!hoverHitBridge.isReordering ? 1 : 0)
+                            .offset(y: -IslandHoverHotkeyHint.savedOffset)
+                            .allowsHitTesting(false)
+                    }
+                    .accessibilityActions {
+                        Button("Set Hotkey") { hoverHitBridge.editHotkey(for: tool) }
+                        if HoverLayoutStore.canUnpin(tool) {
+                            Button("Remove from Hover") { hoverHitBridge.unpin(tool) }
+                        }
+                    }
+                    .transition(.opacity)
+            }
+        }
+            .animation(IslandHoverHotkeyCell.transitionAnimation(reduceMotion: reduceMotion), value: editing)
             .background(IslandHoverTileFrameReporter(tool: tool, space: IslandView.hoverZoneSpace))
             .opacity(hoverHitBridge.reorderingTool == tool || hoverHitBridge.settlingTool == tool ? 0 : 1)
-            .islandHoverHitTarget(
-                bridge: hoverHitBridge,
-                id: IslandHoverHitTargetID(surface: .tile, tool: tool),
-                context: hitTargetContext,
-                action: { activateTool(tool) }
-            )
-            .disabled(tool.isComingSoon)
-            .overlay(alignment: .top) {
-                toolHotkeyHint(for: tool)
-                    .opacity(hoveredTool == tool && !hoverHitBridge.isReordering ? 1 : 0)
-                    .offset(y: -IslandHoverControlsLayout.hintOffset)
-                    .animation(.easeInOut(duration: 0.15), value: hoveredTool)
-                    .allowsHitTesting(false)
-            }
             .frame(height: IslandHoverControlsLayout.rowHeight, alignment: .center)
             .onHover { isHovering in
                 if isHovering, !tool.isComingSoon { hoveredTool = tool }
                 else if hoveredTool == tool { hoveredTool = nil }
-            }
-            // Right-click / Control-click opens the same choice
-            // (IslandPanel.sendEvent); VoiceOver gets it here.
-            // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
-            .accessibilityActions {
-                if HoverLayoutStore.canUnpin(tool) {
-                    Button("Remove from Hover") { hoverHitBridge.unpin(tool) }
-                }
             }
             // Inserted and removed tiles scale and fade; a reorder moves
             // them (same identity) without a transition.
@@ -3375,10 +3404,12 @@ struct IslandDropModeHoverPanel: View {
     /// Show only this tool's saved shortcut, including tools beyond the first row.
     @ViewBuilder
     private func toolHotkeyHint(for tool: HoverTool) -> some View {
-        let shortcut = hotkeys.configuration.toolShortcuts[tool]
-            ?? (tool == .meetingRecord ? hotkeys.configuration.meetingRecordShortcut : nil)
-        if let shortcut {
-            HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .tiny)
+        let width = IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth)
+        if let shortcut = hotkeys.toolShortcuts[tool] {
+            IslandHoverHotkeyHint(contents: shortcut.contents, width: width, saved: true)
+        } else if tool == .meetingRecord && hoveredTool == tool {
+            // Record keeps its primary shortcut even without an extra tool binding.
+            IslandHoverHotkeyHint(contents: hotkeys.meetingRecordShortcut.contents, width: width, saved: true)
         }
     }
 

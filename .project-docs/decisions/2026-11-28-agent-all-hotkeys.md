@@ -9,7 +9,7 @@ canonical_for: [agent-all-hotkeys]
 verified_at: 2026-11-28
 sources:
   - type: user-confirmed
-    reference: "On 2026-11-28 the maintainer asked that the agent can change every hotkey to available keys and switch hotkey modes through the Whytap MCP server, after Codex could not put dictation back on hold Space (orchestrator task 114)."
+    reference: "On 2026-11-28 the maintainer asked that the agent can change every hotkey to available keys and switch hotkey modes through the Whytap MCP server, after Codex could not put dictation back on hold Space."
     confirmed_at: 2026-11-28
   - type: repository
     reference: Sources/Sidekey/AppControl/AppControlHotkeys.swift

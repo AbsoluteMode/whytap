@@ -320,6 +320,13 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
+In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
+Press the shortcut and release all keys to preview it. Click the checkmark
+to save. The ×, Escape or a click elsewhere cancels. To use the keyboard,
+press Tab after recording to focus a review button, then Return to activate
+it. A conflict names the other action and keeps recording open for another
+try. Choose **Set Hotkey** again to replace an assignment.
+
 Bindings use stable tool IDs in `HotkeyConfiguration.toolShortcuts` and
 `hotkeys.toolShortcuts.v1`. Moving or removing a tile never changes its shortcut;
 a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
@@ -486,9 +493,8 @@ HotkeyHintView(label: "Help", keys: [HotkeyGlyph.option, "H"])  // floating Keyb
 HotkeyHintView(keys: ["Space"])                                 // Drop = hold Space (Help row; title column already labels it)
 HotkeyHintView(label: "Hold", keys: [HotkeyGlyph.command])      // Help window row needing tap/hold disambiguation
 // Tool hotkey hints above the tiles:
-HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .tiny)
-// Each glyph renders in its own mini rounded keycap (KeycapChrome.chip),
-// no outer capsule. Reads as [⌥][1] — two distinct tiny keys.
+HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .compact)
+// IslandHoverHotkeyHint fits these caps to the tool's column.
 // .bare remains for overline glyphs without per-cap chips.
 ```
 

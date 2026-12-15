@@ -73,12 +73,21 @@ final class HotkeyRecordingSession<Target: Equatable>: ObservableObject {
             return nil
         }
         guard event.type == .keyDown || event.type == .keyUp || event.type == .flagsChanged else { return nil }
-        if let shortcut = recorder.record(event) {
-            onRecord?(shortcut, target)
-        }
+        update(recorder.record(event), for: target)
+        return nil
+    }
+
+    func handleRegistered(code: UInt32, modifiers: UInt32, down: Bool) {
+        guard let target else { return }
+        update(recorder.recordKey(code: code, modifiers: modifiers, down: down), for: target)
+    }
+
+    var isBuilding: Bool { recorder.isBuilding }
+
+    private func update(_ shortcut: HotkeyShortcut?, for target: Target) {
+        if let shortcut { onRecord?(shortcut, target) }
         // `onRecord` may have stopped the session.
         if self.target != nil { contents = recorder.contents }
-        return nil
     }
 
     func isRecording(_ candidate: Target) -> Bool { target == candidate }

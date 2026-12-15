@@ -84,6 +84,18 @@ final class SpaceHoldMonitorTests: XCTestCase {
         (.keyUp, CGKeyCode(keyCode), false)
     }
 
+    @MainActor
+    func testHoverRecorderOwnsSpaceWithoutStartingDropOrDeletingText() {
+        let post = PostEventRecorder()
+        let monitor = makeMonitor(post: post, onHotkey: { XCTFail("Drop fired during recording") })
+        HotkeyRecordingCapture.setReceiver { _, _, _ in }
+        defer { HotkeyRecordingCapture.setReceiver(nil) }
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Space), isRepeat: false), .passThrough)
+        monitor.fireThreshold()
+        XCTAssertEqual(monitor.handleTapEvent(type: .keyUp, keyCode: CGKeyCode(kVK_Space), isRepeat: false), .passThrough)
+        XCTAssertTrue(post.events.isEmpty)
+    }
+
     // MARK: - Hold → editable → arm + delete leaked spaces + start recording
 
     func test_hold_editable_with_three_leaks_deletes_three_and_starts_recording() {

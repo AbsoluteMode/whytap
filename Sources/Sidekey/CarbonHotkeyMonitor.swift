@@ -119,6 +119,7 @@ final class CarbonHotkeyMonitor {
 
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
+    private var recordingOwnsPress = false
 
     convenience init(
         onHotkey: @escaping Callback,
@@ -219,18 +220,17 @@ final class CarbonHotkeyMonitor {
     func start() throws {
         stop()
 
+        // The inline recorder needs both edges even for a tap action.
         var eventTypes = [
             EventTypeSpec(
                 eventClass: OSType(kEventClassKeyboard),
                 eventKind: UInt32(kEventHotKeyPressed)
-            )
-        ]
-        if onHotkeyReleased != nil {
-            eventTypes.append(EventTypeSpec(
+            ),
+            EventTypeSpec(
                 eventClass: OSType(kEventClassKeyboard),
                 eventKind: UInt32(kEventHotKeyReleased)
-            ))
-        }
+            )
+        ]
 
         let userInfo = Unmanaged.passUnretained(self).toOpaque()
 
@@ -301,6 +301,8 @@ final class CarbonHotkeyMonitor {
     /// coordinator's `isMeetingRecording` flag so Option+/ cannot start
     /// dictation while a meeting recorder owns the mic.
     func handleHotKeyEvent() {
+        recordingOwnsPress = HotkeyRecordingCapture.redirect(code: keyCode, modifiers: modifiers, down: true)
+        guard !recordingOwnsPress else { return }
         // The key arrived, so the Secure Input indicator must not blame
         // anyone for this press, even when the gate drops it.
         // WHY: .project-docs/decisions/2026-11-26-secure-input-holder.md
@@ -316,6 +318,11 @@ final class CarbonHotkeyMonitor {
     }
 
     func handleHotKeyReleaseEvent() {
+        if recordingOwnsPress {
+            recordingOwnsPress = false
+            _ = HotkeyRecordingCapture.redirect(code: keyCode, modifiers: modifiers, down: false)
+            return
+        }
         guard let callback = onHotkeyReleased else { return }
         dispatchOnMain {
             callback()

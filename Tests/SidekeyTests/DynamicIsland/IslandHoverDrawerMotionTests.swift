@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CryptoKit
 import SwiftUI
 import XCTest
@@ -21,6 +22,9 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
         @ObservedObject var store: HoverLayoutStore
         let bridge: IslandHoverHitBridge
         let deps: Deps
+        var width: CGFloat = 312
+        var hostHeight: CGFloat = 640
+        var onNotes: () -> Void = {}
 
         var body: some View {
             let height = IslandView.hoverPanelHeight(
@@ -29,7 +33,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
             ) - IslandDropModeControl.detachedPanelGap
             VStack(spacing: 0) {
                 IslandDropModeHoverPanel(
-                    panelWidth: 312, mode: .fast, selectedLanguage: nil, targetLanguage: nil,
+                    panelWidth: width, mode: .fast, selectedLanguage: nil, targetLanguage: nil,
                     meetingRecordingActive: false,
                     panelMode: $harness.panelMode, moreToolsExpanded: $harness.moreExpanded,
                     hoverHitBridge: bridge,
@@ -39,14 +43,14 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
                     onToggle: {}, onOpenSettings: {}, onOpenHotkeys: {}, onOpenHistory: { .clipboard },
                     historyCards: { _ in [] }, onSelectHistoryMode: { _ in }, onCopyHistoryCards: { _ in },
                     onHistoryPreviewAnchorChange: { _, _ in }, onPasteHistoryCards: { _ in },
-                    historyPasteTargetName: { nil }, onOpenNotes: {}, onOpenHelp: {}, onQuit: {},
+                    historyPasteTargetName: { nil }, onOpenNotes: onNotes, onOpenHelp: {}, onQuit: {},
                     onSelectLanguage: { _ in }, onSelectOutputLanguage: { _ in }
                 )
-                .frame(width: 312, height: height)
+                .frame(width: width, height: height)
                 .modifier(GlassIfWanted())
                 Spacer(minLength: 0)
             }
-            .frame(width: 312, height: 640, alignment: .top)
+            .frame(width: width, height: hostHeight, alignment: .top)
             .coordinateSpace(name: IslandView.hoverZoneSpace)
             .overlay(alignment: .topLeading) {
                 IslandHoverFloatingLayer(stage: bridge.stage, motion: bridge.motion)
@@ -274,5 +278,117 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
         }
         NSGraphicsContext.restoreGraphicsState()
         try XCTUnwrap(strip.representation(using: .png, properties: [:])).write(to: url)
+    }
+}
+
+extension IslandHoverDrawerMotionTests {
+    /// Real drawer and hit targets, backed by temporary stores. The test
+    /// panel never orders front, claims focus or registers a key.
+    func testSetHotkeyInTheRealDrawer() throws {
+        suiteName = "IslandHoverHotkeyDrawer.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: [.inputLang, .notes, .screenshot, .tasks, .meetingRecord])
+        let deps = Deps(hotkeys: HotkeyPreferences(defaults: defaults),
+                        vocab: IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: defaults)),
+                        filler: IslandFillerViewModel(store: FillerTermsStore(defaults: defaults)),
+                        caseVM: CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
+                                              authenticator: NoAuth()))
+        let output = ProcessInfo.processInfo.environment["WHYTAP_HOVER_HOTKEY_RENDER_DIR"]
+        let widths: [CGFloat] = output == nil ? [310] : [310, 312, 390]
+        for width in widths {
+            deps.hotkeys.assignToolShortcut(nil, to: .notes)
+            let bridge = IslandHoverHitBridge()
+            bridge.setEnabled(true)
+            bridge.monitorsHotkeyEvents = false
+            bridge.requestHotkeyFocus = { $0 }
+            let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count)
+                - IslandDropModeControl.detachedPanelGap
+            var opened = 0
+            let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
+                                width: width, hostHeight: height, onNotes: { opened += 1 })
+            let host = NSHostingView(rootView: drawer)
+            let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            defer {
+                bridge.setEnabled(false)
+                window.contentView = nil
+                window.close()
+            }
+            func snapshot(_ name: String) throws {
+                pump(host, seconds: output == nil ? 0.02 : 0.25)
+                XCTAssertFalse(window.isVisible || window.isKeyWindow)
+                guard let output else { return }
+                let folder = URL(fileURLWithPath: output)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                    .write(to: folder.appendingPathComponent("hover-\(Int(width))-\(name).png"))
+            }
+            func click(_ point: NSPoint) {
+                XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+                bridge.mouseUp(at: point, in: window, allowed: true)
+            }
+            func key(_ code: Int, _ modifiers: UInt32, down: Bool) {
+                XCTAssertTrue(HotkeyRecordingCapture.redirect(code: UInt32(code), modifiers: modifiers, down: down))
+            }
+            pump(host, seconds: 0.46)
+            let grid = try XCTUnwrap(bridge.regionFrame(.tile, in: window))
+            let notes = NSPoint(x: grid.midX, y: grid.maxY - IslandHoverControlsLayout.gridVerticalInset
+                                 - IslandHoverControlsLayout.rowHeight / 2)
+            let target = try XCTUnwrap(bridge.contextMenuTarget(at: notes, in: window, allowed: true))
+            XCTAssertEqual(target.tool, .notes)
+            let items = IslandHoverToolMenu.items(for: target, slots: store.slots)
+            let menu = IslandHoverToolMenu.menu(for: items, bridge: bridge)
+            bridge.toolMenuWillOpen()
+            menu.performActionForItem(at: 0)
+            bridge.toolMenuDidClose()
+            try snapshot("record")
+            let cell = try XCTUnwrap(bridge.regionFrame(.hotkeyEditor, in: window))
+            XCTAssertEqual(cell.midX, notes.x, accuracy: 1)
+            XCTAssertEqual(cell.midY, notes.y, accuracy: 1)
+            XCTAssertTrue(grid.contains(cell))
+            let check = NSPoint(x: cell.midX + 17, y: cell.midY - 11)
+            key(kVK_ANSI_M, UInt32(optionKey), down: true)
+            key(kVK_ANSI_M, UInt32(optionKey), down: false)
+            try snapshot("conflict")
+            XCTAssertFalse(bridge.mouseDown(at: check, in: window, allowed: true))
+            XCTAssertNil(deps.hotkeys.toolShortcuts[.notes])
+            key(kVK_ANSI_D, UInt32(optionKey), down: true)
+            try snapshot("held")
+            key(kVK_ANSI_D, UInt32(optionKey), down: false)
+            try snapshot("review")
+            XCTAssertNil(deps.hotkeys.toolShortcuts[.notes])
+            XCTAssertTrue(bridge.mouseDown(at: check, in: window, allowed: true))
+            XCTAssertEqual(bridge.pressedID, .init(hotkey: .confirm))
+            try snapshot("pressed")
+            bridge.mouseUp(at: check, in: window, allowed: true)
+            try snapshot("saved")
+            XCTAssertNil(bridge.hotkeyEditor)
+            XCTAssertEqual(deps.hotkeys.toolShortcuts[.notes], .combo(.optionD))
+            XCTAssertTrue(bridge.editHotkey(for: .notes))
+            let all = UInt32(controlKey | optionKey | shiftKey | cmdKey)
+            key(kVK_ForwardDelete, all, down: true)
+            key(kVK_ForwardDelete, all, down: false)
+            try snapshot("long")
+            let tab = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                     timestamp: 0, windowNumber: 0, context: nil,
+                                                     characters: "\t", charactersIgnoringModifiers: "\t",
+                                                     isARepeat: false, keyCode: UInt16(kVK_Tab)))
+            bridge.hotkeyEditor?.handle(tab)
+            try snapshot("focus")
+            click(NSPoint(x: cell.midX - 17, y: cell.midY - 11))
+            XCTAssertNil(bridge.hotkeyEditor)
+            XCTAssertEqual(deps.hotkeys.toolShortcuts[.notes], .combo(.optionD))
+            XCTAssertEqual(opened, 0)
+            pump(host, seconds: 0.2)
+            click(notes)
+            XCTAssertEqual(opened, 1)
+        }
     }
 }

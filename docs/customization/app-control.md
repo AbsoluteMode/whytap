@@ -157,6 +157,10 @@ answers `changed: false`. Unknown tool ids answer `unknown_tool`. Provider keys,
 Case contents, history, clipboard, recording, shell execution,
 installation and quit are outside the application-control server.
 
+A person can also choose **Set Hotkey** from a pinned tool’s context menu
+in Hover. The checkmark changes the same binding returned by
+`whytap_hotkeys_get`. An unconfirmed shortcut stays private to the editor.
+
 ## Every hotkey
 
 `whytap_hotkeys_get` returns `hotkeys`: every Settings → Hotkeys row, every

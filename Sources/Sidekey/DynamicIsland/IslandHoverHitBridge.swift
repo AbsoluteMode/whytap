@@ -9,7 +9,7 @@ struct IslandHoverHitTargetID: Hashable {
         case tile, result, navigation, update, deliveryFailure, agentAnswer, moreTools, moreToggle
         /// The hover drawer's glass panel itself (never a click target): the
         /// frame a dragged tile must leave to be removed.
-        case drawer
+        case drawer, hotkeyEditor
     }
     enum UpdateAction: Hashable { case download, skip, install, later }
     enum DisplayAction: Hashable { case hold }
@@ -17,6 +17,7 @@ struct IslandHoverHitTargetID: Hashable {
     /// Buttons of a question shown over a panel (Monitor's delete question).
     enum ModalAction: Hashable { case cancel, confirm }
     private enum Control: Hashable {
+        case hotkey(IslandHoverHotkeyEditor.Action)
         case tool(HoverTool), back(String), update(UpdateAction), display(DisplayAction)
         case deliveryFailure(DeliveryFailureAction), tableDisclosure(UUID), modal(ModalAction)
         case moreToolsToggle
@@ -26,6 +27,8 @@ struct IslandHoverHitTargetID: Hashable {
     var tool: HoverTool? { if case .tool(let tool) = control { return tool }; return nil }
 
     init(surface: Surface, tool: HoverTool) { self.surface = surface; control = .tool(tool) }
+    init(hotkey action: IslandHoverHotkeyEditor.Action) { surface = .tile; control = .hotkey(action) }
+    var isHotkeyAction: Bool { if case .hotkey = control { return true }; return false }
     init(update action: UpdateAction) { surface = .update; control = .update(action) }
     init(deliveryFailure action: DeliveryFailureAction) { surface = .deliveryFailure; control = .deliveryFailure(action) }
     init(tableDisclosure id: UUID) { surface = .agentAnswer; control = .tableDisclosure(id) }
@@ -261,7 +264,7 @@ final class IslandHoverHitBridge: ObservableObject {
     /// The drawer stays open through the drag and its landing, while a
     /// tool's context menu is open, and after the island's tools changed
     /// until the person clicks outside or comes back and leaves again.
-    var holdsDrawer: Bool { reorderingTool != nil || settlingTool != nil || showsToolMenu || editHold.holdsDrawer }
+    var holdsDrawer: Bool { reorderingTool != nil || settlingTool != nil || showsToolMenu || hotkeyEditor != nil || editHold.holdsDrawer }
     /// A tool's context menu (Remove from Hover / Add to Hover) is open.
     @Published private(set) var showsToolMenu = false
     // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
@@ -276,6 +279,12 @@ final class IslandHoverHitBridge: ObservableObject {
     /// The layout the island shows. Dragging a tile moves tools here,
     /// the same store Settings -> Features -> Hover shows.
     weak var layoutStore: HoverLayoutStore?
+    weak var hotkeys: HotkeyPreferences?
+    @Published private(set) var hotkeyEditor: IslandHoverHotkeyEditor?
+    @Published private(set) var hotkeyNotice: String?
+    private var pendingHotkey: HoverTool?
+    var requestHotkeyFocus: ((Bool) -> Bool)?
+    var monitorsHotkeyEvents = true
     /// How far the pointer moves with the button down before a tile lifts.
     /// Less is a click; this much says the person wants to drag (REV 3).
     static let dragThreshold: CGFloat = 4
@@ -310,7 +319,12 @@ final class IslandHoverHitBridge: ObservableObject {
         if !enabled, tracking.captured?.id.surface != .agentAnswer { cancelPress() }
         // The drawer closed for another reason (an agent, a meeting): the
         // order reached so far is already saved.
-        if !enabled { finishReorder() }
+        if !enabled {
+            pendingHotkey = nil
+            hotkeyNotice = nil
+            hotkeyEditor?.cancel()
+            finishReorder()
+        }
     }
 
     func cancelPress() {
@@ -369,7 +383,7 @@ final class IslandHoverHitBridge: ObservableObject {
     /// The tool a right-click or Control-click at `point` is about: a tile
     /// or a More row. Nothing while a tool is lifted.
     func contextMenuTarget(at point: CGPoint, in window: NSWindow, allowed: Bool) -> IslandHoverHitTargetID? {
-        guard reorder == nil, allowed else { return nil }
+        guard reorder == nil, hotkeyEditor == nil, allowed else { return nil }
         // A tool whose own action is off (Calendar shown as Soon) can still be
         // removed: the menu is about its place in Hover, not about opening it.
         return snapshots(in: window, allowsHover: true, allowsAnswer: false, includesInactive: true)
@@ -388,11 +402,53 @@ final class IslandHoverHitBridge: ObservableObject {
     func toolMenuDidClose() {
         showsToolMenu = false
         editHold.edited(pointerInside: pointerInside)
+        if let tool = pendingHotkey {
+            pendingHotkey = nil
+            editHotkey(for: tool)
+        }
     }
+
+    /// NSMenu still owns keyboard tracking when its action runs. Wait for
+    /// popUpContextMenu to return before asking the island to become key.
+    @discardableResult
+    func editHotkey(for tool: HoverTool) -> Bool {
+        guard enabled, activeSurface == .tile, layoutStore?.slots.contains(tool) == true,
+              reorder == nil, hotkeyEditor == nil, let hotkeys else { return false }
+        if showsToolMenu {
+            pendingHotkey = tool
+            return true
+        }
+        cancelPress()
+        hotkeyNotice = nil
+        guard !AppState.shared.hotkeyRecordingActive, AppState.shared.phase != .recording else {
+            hotkeyNotice = "Finish recording before setting a hotkey."
+            return false
+        }
+        guard requestHotkeyFocus?(true) == true else {
+            hotkeyNotice = "Couldn’t focus the keyboard. Try Set Hotkey again."
+            return false
+        }
+        editHold.edited(pointerInside: pointerInside)
+        let editor = IslandHoverHotkeyEditor(tool: tool, preferences: hotkeys) { [weak self] in
+            guard let self else { return }
+            self.cancelPress()
+            self.hotkeyEditor = nil
+            if hotkeys.unavailableToolShortcuts.contains(tool) {
+                self.hotkeyNotice = "Shortcut unavailable. Check Settings → Hotkeys."
+            }
+            _ = self.requestHotkeyFocus?(false)
+        }
+        hotkeyEditor = editor
+        editor.start(monitorsEvents: monitorsHotkeyEvents)
+        return true
+    }
+
+    func clearHotkeyNotice() { hotkeyNotice = nil }
 
     /// The pointer is (or is not) over the island and its drawer.
     func notePointer(inside: Bool) {
         pointerInside = inside
+        guard hotkeyEditor == nil else { return }
         var next = editHold
         next.pointer(inside: inside)
         if next != editHold { editHold = next }
@@ -404,6 +460,7 @@ final class IslandHoverHitBridge: ObservableObject {
     func dismissAfterEdit() {
         // Escape during a drag only cancels that drag (`escapeBelongsToDrag`).
         guard !showsToolMenu, !isReordering, editHold.holdsDrawer else { return }
+        hotkeyEditor?.cancel()
         editHold.release()
         dismissals.send()
     }
@@ -666,6 +723,7 @@ final class IslandHoverHitBridge: ObservableObject {
 
     func setSurface(_ surface: IslandHoverHitTargetID.Surface) {
         activeSurface = surface
+        if surface != .tile { hotkeyEditor?.cancel() }
         cancelPress()
     }
 
@@ -744,6 +802,7 @@ final class IslandHoverHitBridge: ObservableObject {
 
     private func accepts(_ view: IslandHoverHitTargetView, allowsHover: Bool, allowsAnswer: Bool) -> Bool {
         let surface = view.targetID.surface
+        guard view.targetID.isHotkeyAction == (hotkeyEditor != nil) else { return false }
         if surface == .agentAnswer { return allowsAnswer }
         return allowsHover && view.targetContext == context
             && (surface == .update || surface == .deliveryFailure

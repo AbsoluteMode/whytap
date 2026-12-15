@@ -779,6 +779,16 @@ final class IslandPanel: NSPanel {
         // was reported as 3 regardless of what we assigned earlier.
         self.level = .screenSaver
 
+        hoverHitBridge.requestHotkeyFocus = { [weak self] acquire in
+            guard let self else { return false }
+            if acquire {
+                guard self.allowsHoverPointerDispatch, self.makeFirstResponder(nil) else { return false }
+                self.setKeyboardFocusRequested(true)
+                if self.isKeyWindow { return true }
+            }
+            if self.acceptsKeyboardFocus { self.setKeyboardFocusRequested(false) }
+            return false
+        }
         let rootView = self.makeRootView(layout: layout)
         let host = ClickThroughHostingView(rootView: rootView)
         // CRITICAL: without this, `NSHostingView`'s default `.standardBounds`
@@ -957,7 +967,7 @@ final class IslandPanel: NSPanel {
             // down the responder chain — `nil` target walks it from the
             // first responder, exactly what the missing Edit menu would
             // have done.
-            guard let action = AgentEditingAction.action(for: event) else {
+            guard !HotkeyRecordingCapture.isActive, let action = AgentEditingAction.action(for: event) else {
                 return event
             }
             if NSApp.sendAction(action, to: nil, from: nil) {
@@ -1029,6 +1039,23 @@ final class IslandPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         // Use measured control frames instead of the inactive SwiftUI first-
         // mouse bridge. One owned down/drag/up sequence invokes at most once.
+        // A click beside the review buttons dismisses the draft without
+        // opening an underlying tool, starting a drag or focusing search.
+        if let editor = hoverHitBridge.hotkeyEditor {
+            switch event.type {
+            case .leftMouseDown:
+                if !hoverHitBridge.mouseDown(at: event.locationInWindow, in: self, allowed: allowsHoverPointerDispatch),
+                   hoverHitBridge.regionFrame(.hotkeyEditor, in: self)?.contains(event.locationInWindow) != true {
+                    editor.cancel()
+                }
+                return
+            case .rightMouseDown, .otherMouseDown:
+                editor.cancel()
+                return
+            case .scrollWheel: return
+            default: break
+            }
+        }
         switch event.type {
         // Right-click or Control-click on a tool: Remove from Hover / Add to Hover.
         // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
@@ -1189,6 +1216,12 @@ final class IslandPanel: NSPanel {
     // focus from the app the user was typing in. Inline editors and an explicitly
     // clicked hover search field request key focus only while entering text.
     // Agent text entry uses the separate `IslandAgentComposerPanel`.
+    override func resignKey() {
+        if hoverHitBridge.hotkeyEditor != nil { acceptsKeyboardFocus = false }
+        super.resignKey()
+        hoverHitBridge.hotkeyEditor?.cancel()
+    }
+
     override var canBecomeKey: Bool { acceptsKeyboardFocus }
     override var canBecomeMain: Bool { false }
 
@@ -1304,6 +1337,7 @@ final class IslandPanel: NSPanel {
     func hide() {
         // Eligibility belongs to the live view; orderOut does not guarantee an
         // onDisappear/onAppear pair when this same panel is shown again.
+        hoverHitBridge.hotkeyEditor?.cancel()
         hoverHitBridge.discardSequence()
         stopMouseEventRouting()
         agentComposerPanel.hide()

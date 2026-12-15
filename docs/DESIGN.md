@@ -69,6 +69,21 @@ new server's first check and 16 models (scrolling) in light and dark, plus
 the tiles. Real pointer,
 keyboard focus order and VoiceOver in the installed app remain acceptance.
 
+## Set Hotkey in Hover — 2026-12-15
+
+- The selected capsule becomes a 62 pt recorder in its 68 pt row. Its
+  centre and column width stay fixed so the rest of the grid stays still.
+- A keyboard symbol and “Press keys” give way to live keycaps. On release
+  the same cell shows Cancel and a cyan checkmark in 26 pt targets. The
+  footer names the tool because its title is temporarily hidden.
+- A conflict turns the outline orange, dims the unavailable checkmark
+  and names the owner in the footer. Pressing another chord retries.
+- Each button highlights on hover, darkens on press and has a separate
+  keyboard focus ring. Reduce Motion skips the 150 ms crossfade.
+- After confirmation, compact keycaps sit 2 pt above the tool. A long
+  shortcut scales within the column. This keeps the drawer and its
+  first-click targets aligned, including on the first and last rows.
+
 ## Toolbox: tool hotkey and selected tile — 2026-11-22
 
 The user selects a tool in Toolbox and wants to give it a key there, then

@@ -207,6 +207,7 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
     }
 
     private func handleNSEvent(_ event: NSEvent) {
+        guard !HotkeyRecordingCapture.isActive else { return }
         switch event.type {
         case .flagsChanged:
             guard let cgEvent = event.cgEvent else { return }

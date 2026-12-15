@@ -403,6 +403,7 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     /// short-circuit closes that self-capture loop.
     @discardableResult
     func handleTapEvent(type: CGEventType, keyCode: CGKeyCode, isRepeat: Bool, flags: CGEventFlags = [], isSynthetic: Bool = false) -> TapDecision {
+        if type == .keyDown && HotkeyRecordingCapture.isActive { return .passThrough }
         // Our own synthesized keystroke looped back through the session tap.
         // Never swallow it and never feed the FSM — it is output, not input.
         if isSynthetic {

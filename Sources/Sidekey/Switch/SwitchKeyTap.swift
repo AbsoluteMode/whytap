@@ -173,6 +173,7 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         return unchanged
     }
     // Whytap's own typing (this tap's replacements, Drop's Backspaces).
+    guard !HotkeyRecordingCapture.isActive else { return unchanged }
     guard event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag else {
         return unchanged
     }

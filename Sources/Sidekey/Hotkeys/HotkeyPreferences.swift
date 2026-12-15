@@ -578,7 +578,7 @@ struct HotkeyTapCombo: Codable, Hashable, Identifiable, RawRepresentable {
         return result
     }
 
-    fileprivate static func keyTitle(for keyCode: UInt32, event: NSEvent) -> String? {
+    fileprivate static func keyTitle(for keyCode: UInt32, event: NSEvent?) -> String? {
         if let title = englishKeyTitles[keyCode] { return title }
         switch keyCode {
         case CarbonHotkeyMonitor.leftArrowKeyCode:
@@ -616,7 +616,7 @@ struct HotkeyTapCombo: Codable, Hashable, Identifiable, RawRepresentable {
             if let functionKeyTitle = functionKeyTitles[keyCode] {
                 return functionKeyTitle
             }
-            guard let character = event.charactersIgnoringModifiers?.trimmingCharacters(in: .whitespacesAndNewlines),
+            guard let character = event?.charactersIgnoringModifiers?.trimmingCharacters(in: .whitespacesAndNewlines),
                   !character.isEmpty else {
                 return nil
             }
@@ -863,28 +863,10 @@ struct HotkeyShortcutRecorder {
     /// event. Escape is intercepted by the caller (cancel) before `record`.
     mutating func record(_ event: NSEvent) -> HotkeyShortcut? {
         switch event.type {
-        case .keyDown:
-            let keyCode = UInt32(event.keyCode)
-            guard let keyTitle = HotkeyTapCombo.keyTitle(for: keyCode, event: event) else {
-                return nil
-            }
-            if !building {
-                resetCaptured()
-                building = true
-            }
-            heldKeyCodes.insert(keyCode)
-            capturedKey = RecorderKey(
-                keyCode: keyCode,
-                keyTitle: keyTitle,
-                content: HotkeyTapCombo(keyCode: keyCode, modifiers: 0, keyTitle: keyTitle).contents.last ?? .text(keyTitle)
-            )
-            capturedRightModifier = nil
-            capturedModifierMask |= HotkeyTapCombo.carbonModifiers(from: event.modifierFlags)
-            return nil
-
-        case .keyUp:
-            heldKeyCodes.remove(UInt32(event.keyCode))
-            return commitIfReleased()
+        case .keyDown, .keyUp:
+            return recordKey(code: UInt32(event.keyCode),
+                             modifiers: HotkeyTapCombo.carbonModifiers(from: event.modifierFlags),
+                             down: event.type == .keyDown, event: event)
 
         case .flagsChanged:
             let newMask = HotkeyTapCombo.carbonModifiers(from: event.modifierFlags)
@@ -909,6 +891,30 @@ struct HotkeyShortcutRecorder {
             return nil
         }
     }
+
+    /// A registered Carbon shortcut has no NSEvent. Feed the same physical
+    /// down/up pair as a local shortcut; live modifier releases still decide
+    /// when the chord is complete.
+    mutating func recordKey(code: UInt32, modifiers: UInt32, down: Bool, event: NSEvent? = nil) -> HotkeyShortcut? {
+        guard down else {
+            heldKeyCodes.remove(code)
+            return commitIfReleased()
+        }
+        guard let title = HotkeyTapCombo.keyTitle(for: code, event: event) else { return nil }
+        if !building {
+            resetCaptured()
+            building = true
+        }
+        heldKeyCodes.insert(code)
+        capturedKey = RecorderKey(keyCode: code, keyTitle: title,
+                                  content: HotkeyTapCombo(keyCode: code, modifiers: 0, keyTitle: title)
+                                    .contents.last ?? .text(title))
+        capturedRightModifier = nil
+        capturedModifierMask |= modifiers
+        return nil
+    }
+
+    var isBuilding: Bool { building }
 
     private mutating func resetCaptured() {
         capturedModifierMask = 0

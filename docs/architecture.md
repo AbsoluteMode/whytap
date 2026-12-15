@@ -1978,6 +1978,17 @@ until release (saveLayout); a cancel restores the screen only; any Settings
 Sync reload (externalReloads) ends the drag. WHY:
 .project-docs/decisions/2026-11-25-island-hover-reorder.md
 
+Set Hotkey in the native tile menu or VoiceOver actions replaces one
+capsule with IslandHoverHotkeyCell. IslandHoverHitBridge defers recording
+until menu tracking ends and the panel can take keyboard focus. It routes
+only the review buttons while the editor holds the drawer. The shared
+HotkeyRecordingSession handles local events and Carbon edges redirected by
+HotkeyRecordingCapture. Drop, modifier actions and Switch leave these keys
+to the editor. The checkmark verifies the current binding and calls
+HotkeyPreferences.assignToolShortcut. Resigning key, losing the grid or
+cancelling releases capture. Help, saved keycaps and MCP read the same
+named tool map. WHY: docs/decisions/2026-12-15-hover-set-hotkey.md
+
 Island pin/unpin and More tools: throwing a tile out of the drawer (above)
 is the primary way to remove it; a right-click or Control-click on a tile is
 found geometrically in IslandPanel.sendEvent (IslandHoverHitBridge

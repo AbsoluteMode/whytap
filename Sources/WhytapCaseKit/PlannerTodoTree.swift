@@ -13,11 +13,102 @@ public struct TodoNode: Equatable, Sendable {
     public var completedAt: Date?
     public var parentID: UUID?
     public var status: String?
+    /// What a connector or an agent recorded about the task; nil for a plain task.
+    public var details: TodoDetails?
 
     public init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
-                completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil) {
+                completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
-        self.completedAt = completedAt; self.parentID = parentID; self.status = status
+        self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
+    }
+}
+
+/// Where a task came from and what happened to it: filled by connectors and
+/// agents, shown when the row is opened. Every field is optional and a value
+/// with nothing in it is stored as no details at all, so plain tasks keep
+/// their exact shape in the file.
+// WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+public struct TodoDetails: Equatable, Sendable, Codable {
+    public static let maxSourceLength = 60
+    public static let maxFromLength = 120
+    public static let maxRefLength = 200
+    public static let maxSummaryLength = 1000
+    public static let maxLinkLength = 2000
+    /// A longer thread is another task, so the history stays short.
+    public static let maxLog = 12
+
+    /// The connector's name, for example "Gmail".
+    public var source: String?
+    /// The person it is from.
+    public var from: String?
+    /// The original (the email, the message, the issue): https only.
+    public var link: String?
+    /// The connector's own stable id; the same source and ref is never added twice.
+    public var ref: String?
+    public var summary: String?
+    public var log: [TodoLogEntry]
+
+    public init(source: String? = nil, from: String? = nil, link: String? = nil, ref: String? = nil,
+                summary: String? = nil, log: [TodoLogEntry] = []) {
+        self.source = source; self.from = from; self.link = link; self.ref = ref
+        self.summary = summary; self.log = log
+    }
+
+    public var isEmpty: Bool {
+        source == nil && from == nil && link == nil && ref == nil && summary == nil && log.isEmpty
+    }
+
+    private enum CodingKeys: String, CodingKey { case source, from, link, ref, summary, log }
+
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        source = try values.decodeIfPresent(String.self, forKey: .source)
+        from = try values.decodeIfPresent(String.self, forKey: .from)
+        link = try values.decodeIfPresent(String.self, forKey: .link)
+        ref = try values.decodeIfPresent(String.self, forKey: .ref)
+        summary = try values.decodeIfPresent(String.self, forKey: .summary)
+        log = try values.decodeIfPresent([TodoLogEntry].self, forKey: .log) ?? []
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var values = encoder.container(keyedBy: CodingKeys.self)
+        try values.encodeIfPresent(source, forKey: .source)
+        try values.encodeIfPresent(from, forKey: .from)
+        try values.encodeIfPresent(link, forKey: .link)
+        try values.encodeIfPresent(ref, forKey: .ref)
+        try values.encodeIfPresent(summary, forKey: .summary)
+        if !log.isEmpty { try values.encode(log, forKey: .log) }
+    }
+
+    /// One non-empty line within its limit, or absent.
+    static func isLine(_ value: String?, max: Int) -> Bool {
+        guard let value else { return true }
+        return !value.isEmpty && value.count <= max && PlannerTodoFile.normalizedTitle(value) == value
+    }
+
+    var isValid: Bool {
+        !isEmpty && Self.isLine(source, max: Self.maxSourceLength) && Self.isLine(from, max: Self.maxFromLength)
+            && Self.isLine(ref, max: Self.maxRefLength) && Self.isLine(summary, max: Self.maxSummaryLength)
+            && (link.map { $0.count <= Self.maxLinkLength && PlannerTodoFile.safeMeetingURL($0) != nil } ?? true)
+            && log.count <= Self.maxLog && log.allSatisfy(\.isValid)
+    }
+}
+
+/// One line of a task's history: what came in or what was done, and when.
+public struct TodoLogEntry: Equatable, Sendable, Codable {
+    public var at: Date
+    public var text: String
+    public var source: String?
+    public var from: String?
+
+    public init(at: Date, text: String, source: String? = nil, from: String? = nil) {
+        self.at = at; self.text = text; self.source = source; self.from = from
+    }
+
+    var isValid: Bool {
+        at.timeIntervalSince1970.isFinite && TodoDetails.isLine(text, max: TodoTree.maxStatusLength)
+            && TodoDetails.isLine(source, max: TodoDetails.maxSourceLength)
+            && TodoDetails.isLine(from, max: TodoDetails.maxFromLength)
     }
 }
 
@@ -26,8 +117,14 @@ public struct TodoItem: Equatable, Sendable {
     public var title: String
     public var status: String?
     public var children: [TodoItem]
-    public init(title: String, status: String? = nil, children: [TodoItem] = []) {
+    /// Source, sender, link, ref and summary for a task a connector found.
+    public var details: TodoDetails?
+    /// The first line of the task's history, stamped when the task is added.
+    public var note: String?
+    public init(title: String, status: String? = nil, children: [TodoItem] = [],
+                details: TodoDetails? = nil, note: String? = nil) {
         self.title = title; self.status = status; self.children = children
+        self.details = details; self.note = note
     }
 }
 
@@ -49,6 +146,7 @@ public enum TodoTree {
         return nodes.allSatisfy { node in
             if let status = node.status,
                normalizedStatus(status) != status || status.isEmpty || status.count > maxStatusLength { return false }
+            if let details = node.details, !details.isValid { return false }
             var depth = 1
             var seen: Set<UUID> = [node.id]
             var cursor = node.parentID
@@ -74,6 +172,44 @@ public enum TodoTree {
             throw PlannerTodoFile.Failure("status_too_long", "A status has \(status.count) characters; the limit is \(maxStatusLength). Nothing was changed.")
         }
         return status.isEmpty ? nil : status
+    }
+
+    /// One line for a details field; empty means absent.
+    static func validatedLine(_ raw: String?, _ name: String, max: Int) throws -> String? {
+        guard let raw else { return nil }
+        let text = PlannerTodoFile.normalizedTitle(raw)
+        guard text.count <= max else {
+            throw PlannerTodoFile.Failure("details_too_long", "\(name) has \(text.count) characters; the limit is \(max). Nothing was changed.")
+        }
+        return text.isEmpty ? nil : text
+    }
+
+    static func validatedLink(_ raw: String?) throws -> String? {
+        guard let raw = raw?.trimmingCharacters(in: .whitespacesAndNewlines), !raw.isEmpty else { return nil }
+        guard raw.count <= TodoDetails.maxLinkLength, PlannerTodoFile.safeMeetingURL(raw) != nil else {
+            throw PlannerTodoFile.Failure("invalid_link", "link must be an https address without credentials. Nothing was changed.")
+        }
+        return raw
+    }
+
+    static func validatedDetails(_ raw: TodoDetails?) throws -> TodoDetails? {
+        guard let raw else { return nil }
+        let details = TodoDetails(
+            source: try validatedLine(raw.source, "source", max: TodoDetails.maxSourceLength),
+            from: try validatedLine(raw.from, "from", max: TodoDetails.maxFromLength),
+            link: try validatedLink(raw.link),
+            ref: try validatedLine(raw.ref, "ref", max: TodoDetails.maxRefLength),
+            summary: try validatedLine(raw.summary, "summary", max: TodoDetails.maxSummaryLength))
+        return details.isEmpty ? nil : details
+    }
+
+    /// The details a new task starts with: the item's own plus its note as the first history line.
+    static func details(for item: TodoItem, at: Date) -> TodoDetails? {
+        var details = item.details ?? TodoDetails()
+        if let note = item.note {
+            details.log.append(TodoLogEntry(at: at, text: note, source: details.source, from: details.from))
+        }
+        return details.isEmpty ? nil : details
     }
 
     // MARK: Shape
@@ -172,15 +308,25 @@ public enum TodoTree {
             }
             for item in items {
                 let id: UUID
-                if let index = working.firstIndex(where: { !$0.completed && $0.parentID == parent && $0.title == item.title }) {
+                // A connector's item is the same task whenever its source and ref match,
+                // whatever the title says now and also after the user closed it.
+                let byRef = item.details.flatMap { details in
+                    details.ref.flatMap { ref in
+                        working.firstIndex { $0.details?.ref == ref && $0.details?.source == details.source }
+                    }
+                }
+                if let index = byRef ?? working.firstIndex(where: { !$0.completed && $0.parentID == parent && $0.title == item.title }) {
                     id = working[index].id
-                    if let status = item.status { working[index].status = status }
-                    planned.append(.init(id: id, title: item.title, isNew: false, parentID: parent))
+                    if !working[index].completed {
+                        if let status = item.status { working[index].status = status }
+                        if working[index].details == nil { working[index].details = details(for: item, at: now) }
+                    }
+                    planned.append(.init(id: id, title: working[index].title, isNew: false, parentID: working[index].parentID))
                 } else {
                     id = UUID()
                     // Distinct creation times keep the requested order among siblings.
                     working.append(TodoNode(id: id, title: item.title, createdAt: start.addingTimeInterval(Double(created) * 0.000_01),
-                                            parentID: parent, status: item.status))
+                                            parentID: parent, status: item.status, details: details(for: item, at: now)))
                     created += 1
                     planned.append(.init(id: id, title: item.title, isNew: true, parentID: parent))
                 }
@@ -227,6 +373,21 @@ public enum TodoTree {
         nodes = working
     }
 
+    /// Adds one line to a task's history. A full history refuses the line: a
+    /// thread that long is another task.
+    public static func appendLog(_ id: UUID, text: String, source: String?, from: String?,
+                                 in nodes: inout [TodoNode], now: Date) throws {
+        guard let index = nodes.firstIndex(where: { $0.id == id }) else {
+            throw PlannerTodoFile.Failure("not_found", "The task no longer exists.")
+        }
+        var details = nodes[index].details ?? TodoDetails()
+        guard details.log.count < TodoDetails.maxLog else {
+            throw PlannerTodoFile.Failure("log_full", "This task already has \(TodoDetails.maxLog) history lines. A longer thread is another task: add a new one. Nothing was changed.")
+        }
+        details.log.append(TodoLogEntry(at: now, text: text, source: source, from: from))
+        nodes[index].details = details
+    }
+
     /// Closing closes every open descendant at the same time; reopening restores
     /// the descendants closed with it and reopens closed ancestors.
     public static func setCompleted(_ id: UUID, _ completed: Bool, in nodes: inout [TodoNode], now: Date) {
@@ -265,12 +426,14 @@ public enum TodoRequest: Equatable, Sendable {
     case add(items: [TodoItem], parent: String?)
     case update(id: String, title: String?, status: TodoChange<String?>, parent: TodoChange<String?>, completed: Bool?)
     case list(includeCompleted: Bool)
+    case log(id: String, text: String, source: String?, from: String?)
 
     public var operation: String {
         switch self {
         case .add: "todo_add"
         case .update: "todo_update"
         case .list: "todo_list"
+        case .log: "todo_log"
         }
     }
 
@@ -282,7 +445,7 @@ public enum TodoRequest: Equatable, Sendable {
         switch self {
         case .add(let items, let parent):
             var result: [String: AppControlValue] = [:]
-            if items.allSatisfy({ $0.status == nil && $0.children.isEmpty }) {
+            if items.allSatisfy({ $0.status == nil && $0.children.isEmpty && $0.details == nil && $0.note == nil }) {
                 result["titles"] = .array(items.map { .string($0.title) })
             } else {
                 result["tasks"] = .array(items.map(Self.encode))
@@ -298,6 +461,11 @@ public enum TodoRequest: Equatable, Sendable {
             return result
         case .list(let includeCompleted):
             return includeCompleted ? ["includeCompleted": .bool(true)] : [:]
+        case .log(let id, let text, let source, let from):
+            var result: [String: AppControlValue] = ["id": .string(id), "text": .string(text)]
+            if let source { result["source"] = .string(source) }
+            if let from { result["from"] = .string(from) }
+            return result
         }
     }
 
@@ -305,6 +473,14 @@ public enum TodoRequest: Equatable, Sendable {
         var object: [String: AppControlValue] = ["title": .string(item.title)]
         if let status = item.status { object["status"] = .string(status) }
         if !item.children.isEmpty { object["children"] = .array(item.children.map(encode)) }
+        if let details = item.details {
+            if let value = details.source { object["source"] = .string(value) }
+            if let value = details.from { object["from"] = .string(value) }
+            if let value = details.link { object["link"] = .string(value) }
+            if let value = details.ref { object["ref"] = .string(value) }
+            if let value = details.summary { object["summary"] = .string(value) }
+        }
+        if let note = item.note { object["note"] = .string(note) }
         return .object(object)
     }
 
@@ -325,19 +501,25 @@ public enum TodoRequest: Equatable, Sendable {
                 throw invalid("Pass either titles (strings) or tasks (objects with title, optional status and children), and optionally parentID.")
             }
             var count = 0
+            let texts = ["source", "from", "link", "ref", "summary", "note"]
             func item(_ value: AppControlValue, _ depth: Int) throws -> TodoItem {
-                guard let object = value.object, Set(object.keys).isSubset(of: ["title", "status", "children"]),
+                guard let object = value.object, Set(object.keys).isSubset(of: ["title", "status", "children"] + texts),
                       let title = object["title"]?.string,
                       object["status"] == nil || object["status"]?.string != nil,
-                      object["children"] == nil || object["children"]?.array != nil else {
-                    throw invalid("Each task is {title, status?, children?}.")
+                      object["children"] == nil || object["children"]?.array != nil,
+                      texts.allSatisfy({ object[$0] == nil || object[$0]?.string != nil }) else {
+                    throw invalid("Each task is {title, status?, children?, source?, from?, link?, ref?, summary?, note?}.")
                 }
                 guard depth <= TodoTree.maxDepth else {
                     throw PlannerTodoFile.Failure("too_deep", "To-do allows \(TodoTree.maxDepth) levels. Nothing was added.")
                 }
                 count += 1
+                let details = TodoDetails(source: object["source"]?.string, from: object["from"]?.string,
+                                          link: object["link"]?.string, ref: object["ref"]?.string,
+                                          summary: object["summary"]?.string)
                 return TodoItem(title: title, status: object["status"]?.string,
-                                children: try (object["children"]?.array ?? []).map { try item($0, depth + 1) })
+                                children: try (object["children"]?.array ?? []).map { try item($0, depth + 1) },
+                                details: details.isEmpty ? nil : details, note: object["note"]?.string)
             }
             var items: [TodoItem]
             if let titles = arguments["titles"] {
@@ -362,6 +544,8 @@ public enum TodoRequest: Equatable, Sendable {
                     throw PlannerTodoFile.Failure(failure.code, failure.message.replacingOccurrences(of: "Task 1", with: "Task \(at)"))
                 }
                 copy.status = try TodoTree.validatedStatus(item.status)
+                copy.details = try TodoTree.validatedDetails(item.details)
+                copy.note = try TodoTree.validatedLine(item.note, "note", max: TodoTree.maxStatusLength)
                 copy.children = try item.children.map(validated)
                 return copy
             }
@@ -399,6 +583,19 @@ public enum TodoRequest: Equatable, Sendable {
                 throw invalid("includeCompleted must be a boolean.")
             }
             self = .list(includeCompleted: arguments["includeCompleted"]?.bool ?? false)
+        case "todo_log":
+            guard Set(arguments.keys).isSubset(of: ["id", "text", "source", "from"]), let id = try reference("id"),
+                  let raw = arguments["text"]?.string,
+                  arguments["source"] == nil || arguments["source"]?.string != nil,
+                  arguments["from"] == nil || arguments["from"]?.string != nil else {
+                throw invalid("Pass id and text, and optionally source and from.")
+            }
+            guard let text = try TodoTree.validatedLine(raw, "text", max: TodoTree.maxStatusLength) else {
+                throw invalid("text must not be empty.")
+            }
+            self = .log(id: id, text: text,
+                        source: try TodoTree.validatedLine(arguments["source"]?.string, "source", max: TodoDetails.maxSourceLength),
+                        from: try TodoTree.validatedLine(arguments["from"]?.string, "from", max: TodoDetails.maxFromLength))
         default:
             throw PlannerTodoFile.Failure("unknown_operation", "Unknown to-do operation.")
         }
@@ -427,6 +624,11 @@ public enum TodoRequest: Equatable, Sendable {
         case .list(let includeCompleted):
             let final = nodes
             return { PlannerTodoFile.listing(final, includeCompleted: includeCompleted, delivery: $0) }
+        case .log(let id, let text, let source, let from):
+            let target = try TodoTree.resolve(id, in: nodes)
+            try TodoTree.appendLog(target, text: text, source: source, from: from, in: &nodes, now: now)
+            let final = nodes
+            return { PlannerTodoFile.updated(target, delivery: $0, nodes: final) }
         }
     }
 }

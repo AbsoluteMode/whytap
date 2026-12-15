@@ -1,0 +1,376 @@
+import Combine
+import SwiftUI
+
+/// The services of the user's Claude Code, as To-do's connectors list shows them.
+// WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+@MainActor
+final class TodoConnectorsModel: ObservableObject {
+    let store: TodoConnectorsStore
+    let runner: TodoCheckRunner
+    let settings: AgentSettingsStore
+    @Published private(set) var integrations: [HarnessIntegration] = []
+    @Published private(set) var loading = false
+    @Published private(set) var loaded = false
+    @Published private(set) var error: String?
+
+    private let read: (CLIProviderID) async throws -> [HarnessIntegration]
+    private var loadedFor: CLIProviderID?
+    private var forwarding: [AnyCancellable] = []
+
+    init(store: TodoConnectorsStore = .shared, runner: TodoCheckRunner = .shared,
+         settings: AgentSettingsStore = .shared,
+         read: @escaping (CLIProviderID) async throws -> [HarnessIntegration] = HarnessIntegrationsModel.liveRead) {
+        self.store = store
+        self.runner = runner
+        self.settings = settings
+        self.read = read
+        forwarding = [store.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+                      runner.objectWillChange.sink { [weak self] in self?.objectWillChange.send() },
+                      settings.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }]
+    }
+
+    var harness: CLIProviderID { store.harness }
+    var harnessName: String { HarnessSettingsModel.name(harness) }
+
+    /// Reads the chosen harness's services; a list already read from it is kept.
+    func load(force: Bool = false) async {
+        let harness = self.harness
+        guard !loading, force || !loaded || loadedFor != harness else { return }
+        loading = true
+        loaded = false
+        defer { loading = false }
+        do {
+            integrations = HarnessIntegrationsModel.sorted(try await read(harness))
+            error = nil
+        } catch {
+            integrations = []
+            self.error = HarnessIntegrationsModel.message(error, harness: harness)
+        }
+        loadedFor = harness
+        loaded = true
+    }
+
+    var checkable: [HarnessIntegration] { integrations.filter { TodoCheck.canCheck($0, harness: harness) } }
+    var others: [HarnessIntegration] { integrations.filter { !TodoCheck.canCheck($0, harness: harness) } }
+
+    func reason(_ integration: HarnessIntegration) -> String { TodoCheck.reason(integration, harness: harness) }
+
+    static func subtitle(_ integration: HarnessIntegration) -> String {
+        guard case .connected(let tools) = integration.state else {
+            return "\(integration.originLabel) · reads with its read-only tools"
+        }
+        return "\(integration.originLabel) · reads with \(integration.readOnlyTools.count) of \(tools) tools"
+    }
+
+    struct ModelChoice: Identifiable, Equatable {
+        let id: String
+        let title: String
+    }
+
+    /// The chosen harness's models, without its "default" entry.
+    var models: [ModelChoice] {
+        if harness == .codex { return settings.codexCatalog.map { ModelChoice(id: $0.model, title: $0.label) } }
+        return settings.claudeCatalog.filter { !$0.isCLIDefault }.map { ModelChoice(id: $0.value, title: $0.displayName) }
+    }
+
+    var defaultModelTitle: String { "\(harnessName)’s default" }
+
+    func refreshModels() async {
+        if harness == .codex { await settings.refreshCodexCatalog() } else { await settings.refreshClaudeCatalog() }
+    }
+
+    /// How one switched-on service is watched, in a person's words.
+    func watchLine(_ name: String) -> (text: String, asksItself: Bool, isProblem: Bool) {
+        guard let connector = store.connector(name) else { return ("", false, false) }
+        if let recipe = connector.recipe {
+            if connector.pollFailed { return ("Whytap’s last ask with \(recipe.tool) failed; it tries again", true, true) }
+            return ("Whytap asks it itself with \(recipe.tool); a model only when something is new", true, false)
+        }
+        if let note = connector.pollNote { return (note, false, false) }
+        return ("Working out how to ask it…", false, false)
+    }
+
+    static func pollTitle(_ minutes: Int) -> String {
+        minutes == 1 ? "Every minute" : (minutes == 60 ? "Every hour" : "Every \(minutes) min")
+    }
+
+    static func intervalTitle(_ minutes: Int) -> String {
+        minutes == 60 ? "1 hour" : "\(minutes) minutes"
+    }
+
+    var modelTitle: String {
+        guard let model = store.model else { return defaultModelTitle }
+        return models.first { $0.id == model }?.title ?? model
+    }
+
+    /// The line under the controls: what the last check did, and when.
+    func statusLine(now: Date = Date()) -> (text: String, isProblem: Bool) {
+        if runner.running { return ("Checking…", false) }
+        guard let status = store.lastStatus else { return ("Not checked yet", false) }
+        guard let at = store.lastAttempt else { return (status, store.lastFailed) }
+        let formatter = DateFormatter()
+        formatter.dateStyle = Calendar.current.isDate(at, inSameDayAs: now) ? .none : .short
+        formatter.timeStyle = .short
+        return ("\(formatter.string(from: at)) · \(status)", store.lastFailed)
+    }
+}
+
+/// Settings → Features → To-do: the services To-do checks, the rule for each,
+/// a prompt for adding one, and how often and with which model it checks.
+// WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+@MainActor
+struct TodoConnectorsSection: View {
+    @ObservedObject var model: TodoConnectorsModel
+    var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
+    @State private var showsOthers = false
+
+    static let switchTitle = "Check my services"
+    static let switchSubtitle = "Your Claude Code or Codex reads the services you switch on and adds what needs you to To-do. It can only read them."
+    static func footnote(_ name: String) -> String {
+        "Where Whytap can reach a service the way \(name) does, it asks the service itself for new items, with one read-only tool and no model, and \(name) is called only when something new came in. For that it reads how \(name) starts the server (its command, environment and headers) and keeps that in memory only. A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only, and To-do’s own. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
+    }
+    static let ownText = "Describe the service. Your coding agent connects it to your harness, so it appears in the list above, or writes a script that adds tasks on its own schedule."
+    static let codexNote = "Codex runs a check without its plugins and apps: only servers from your Codex configuration can be read."
+    static let rulePlaceholder = "Rule: what counts as a task here"
+
+    private var store: TodoConnectorsStore { model.store }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MacGroupTitle(title: "Connectors")
+            MacCard {
+                MacRow(title: Self.switchTitle, subtitle: Self.switchSubtitle) {
+                    MacSwitch(isOn: Binding(get: { store.enabled }, set: { store.enabled = $0 }),
+                              label: Self.switchTitle)
+                }
+                if store.enabled {
+                    MacRowSeparator()
+                    list
+                }
+            }
+            if store.enabled {
+                Text(Self.footnote(model.harnessName) + (model.harness == .codex ? " " + Self.codexNote : ""))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 6).padding(.top, 7)
+            }
+            CodingAgentPromptCard(title: "Add your own", text: Self.ownText,
+                                  prompt: CodingAgentPrompt.todoConnector(), copy: copyText)
+                .padding(.top, 18)
+            if store.enabled {
+                checking.padding(.top, 18)
+            }
+        }
+        .task(id: LoadKey(enabled: store.enabled, harness: model.harness)) {
+            // The harness is started only once the user turns checking on.
+            guard store.enabled else { return }
+            await model.load()
+            await model.refreshModels()
+        }
+    }
+
+    private struct LoadKey: Equatable {
+        let enabled: Bool
+        let harness: CLIProviderID
+    }
+
+    @ViewBuilder
+    private var list: some View {
+        if let error = model.error {
+            note(error, problem: true)
+        } else if !model.loaded {
+            note("Reading \(model.harnessName)’s services…")
+        } else if model.integrations.isEmpty {
+            note("\(model.harnessName) has no services yet.")
+        } else {
+            if model.checkable.isEmpty { note("None of them can be checked right now.") }
+            ForEach(Array(model.checkable.enumerated()), id: \.element.id) { index, integration in
+                if index > 0 { MacRowSeparator() }
+                TodoConnectorRow(integration: integration, subtitle: TodoConnectorsModel.subtitle(integration),
+                                 isOn: store.isOn(integration.name), canSwitch: true,
+                                 watch: model.watchLine(integration.name),
+                                 pollMinutes: store.connector(integration.name)?.pollMinutes ?? TodoPoll.defaultInterval,
+                                 setPollMinutes: { store.setPollMinutes($0, for: integration.name) },
+                                 learnAgain: { store.forgetRecipe(for: integration.name) },
+                                 rule: Binding(get: { store.rule(for: integration.name) },
+                                               set: { store.setRule($0, for: integration.name) }),
+                                 set: { store.set($0, for: integration.name) })
+            }
+            if !model.others.isEmpty {
+                if !model.checkable.isEmpty { MacRowSeparator() }
+                othersToggle
+                if showsOthers {
+                    ForEach(model.others) { integration in
+                        MacRowSeparator()
+                        TodoConnectorRow(integration: integration,
+                                         subtitle: "\(integration.originLabel) · \(model.reason(integration))",
+                                         isOn: false, canSwitch: false, rule: .constant(""), set: { _ in })
+                    }
+                }
+            }
+        }
+        MacRowSeparator()
+        HStack(spacing: 8) {
+            if model.loading { ProgressView().controlSize(.mini) }
+            Spacer(minLength: 8)
+            MacButton(title: "Refresh") { Task { await model.load(force: true) } }
+                .fixedSize()
+                .disabled(model.loading)
+                .accessibilityHint("Reads the services again")
+        }
+        .padding(.horizontal, 14).padding(.vertical, 10)
+    }
+
+    static func othersLine(_ count: Int) -> String {
+        count == 1 ? "1 more can’t be checked" : "\(count) more can’t be checked"
+    }
+
+    private var othersToggle: some View {
+        Button { showsOthers.toggle() } label: {
+            HStack(spacing: 8) {
+                Text(Self.othersLine(model.others.count))
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                Spacer(minLength: 8)
+                Text(showsOthers ? "Hide" : "Show")
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(MacSettingsTheme.accent)
+            }
+            .padding(.horizontal, 14)
+            .padding(.vertical, 9)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Self.othersLine(model.others.count))
+        .accessibilityHint(showsOthers ? "Hide them" : "Show them")
+    }
+
+    private var checking: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MacGroupTitle(title: "Checking")
+            MacCard {
+                MacRow(title: "Check every", subtitle: "For services only the harness can reach. The others have their own pace above.") {
+                    MacMenu(title: TodoConnectorsModel.intervalTitle(store.intervalMinutes), minWidth: 110) {
+                        ForEach(TodoConnectorsStore.intervals, id: \.self) { minutes in
+                            Button(TodoConnectorsModel.intervalTitle(minutes)) { store.intervalMinutes = minutes }
+                        }
+                    }
+                    .fixedSize()
+                }
+                MacRowSeparator()
+                MacRow(title: "Harness", subtitle: "Separate from the Agent’s. Each keeps its own services.") {
+                    MacMenu(title: model.harnessName, minWidth: 110) {
+                        ForEach([CLIProviderID.claude, .codex], id: \.self) { id in
+                            Button(HarnessSettingsModel.name(id)) { store.harness = id }
+                        }
+                    }
+                    .fixedSize()
+                }
+                MacRowSeparator()
+                MacRow(title: "Model", subtitle: "Separate from the Agent’s model. A small fast one is enough.") {
+                    MacMenu(title: model.modelTitle, minWidth: 150) {
+                        Button(model.defaultModelTitle) { store.model = nil }
+                        ForEach(model.models) { option in
+                            Button(option.title) { store.model = option.id }
+                        }
+                    }
+                    .fixedSize()
+                }
+                MacRowSeparator()
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    if model.runner.running { ProgressView().controlSize(.mini) }
+                    let line = model.statusLine()
+                    Text(line.text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(line.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    MacButton(title: "Check now") { Task { await model.runner.pass(force: true) } }
+                        .fixedSize()
+                        .disabled(model.runner.running || store.chosen.isEmpty)
+                }
+                .padding(.horizontal, 14)
+                .padding(.vertical, 10)
+            }
+        }
+    }
+
+    private func note(_ text: String, problem: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 12))
+            .foregroundStyle(problem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 14)
+            .padding(.vertical, 12)
+    }
+}
+
+@MainActor
+private struct TodoConnectorRow: View {
+    let integration: HarnessIntegration
+    let subtitle: String
+    let isOn: Bool
+    let canSwitch: Bool
+    var watch: (text: String, asksItself: Bool, isProblem: Bool) = ("", false, false)
+    var pollMinutes = TodoPoll.defaultInterval
+    var setPollMinutes: (Int) -> Void = { _ in }
+    var learnAgain: () -> Void = {}
+    @Binding var rule: String
+    let set: (Bool) -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 11) {
+                TodoSourceIcon(source: integration.title, size: 18)
+                    .frame(width: 20, height: 20)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(integration.title)
+                        .font(.system(size: 13))
+                        .foregroundStyle(MacSettingsTheme.text)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    Text(subtitle)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(integration.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 12)
+                MacSwitch(isOn: Binding(get: { isOn }, set: set), size: .compact, label: integration.title)
+                    .disabled(!canSwitch)
+                    .opacity(canSwitch ? 1 : 0.45)
+            }
+            if isOn {
+                MacField(placeholder: TodoConnectorsSection.rulePlaceholder, text: $rule)
+                    .padding(.leading, 31)
+                    .accessibilityLabel("Rule for \(integration.title)")
+                HStack(spacing: 8) {
+                    Text(watch.text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(watch.isProblem ? MacSettingsTheme.orange : MacSettingsTheme.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 8)
+                    if watch.asksItself {
+                        MacMenu(title: TodoConnectorsModel.pollTitle(pollMinutes), minWidth: 96) {
+                            ForEach(TodoPoll.intervals, id: \.self) { minutes in
+                                Button(TodoConnectorsModel.pollTitle(minutes)) { setPollMinutes(minutes) }
+                            }
+                            Divider()
+                            Button("Learn again how to ask it") { learnAgain() }
+                        }
+                        .fixedSize()
+                        .accessibilityLabel("How often Whytap asks \(integration.title)")
+                    } else if !watch.text.hasSuffix("…") {
+                        MacButton(title: "Try again") { learnAgain() }
+                            .fixedSize()
+                            .accessibilityHint("Works out again how to ask \(integration.title) without a model")
+                    }
+                }
+                .padding(.leading, 31)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
+    }
+}

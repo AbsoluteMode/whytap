@@ -173,13 +173,15 @@ protocol BrightnessKeyTapping: AnyObject {
     func setIntercepting(_ intercepting: Bool)
 }
 
-/// Settings -> Toolbox -> Display -> Brightness keys, off by default. While it is on, the
+/// Settings -> Features -> Display -> Brightness keys, off by default. While it is on, the
 /// Mac's brightness keys change the island display in Whytap instead of macOS: the strip
 /// shows instead of the system indicator, and two brightness-up presses at the maximum turn
-/// Extra on. The keys stay with macOS while hover is hidden, while the island display is not
-/// adjustable, and with Command, Control, Option or Shift alone. Nothing about the keys is
-/// logged or stored.
+/// Extra on. The keys stay with macOS while the island display is not adjustable, and with
+/// Command, Control, Option or Shift alone. The island's eye ("Hide Hover and Music") does
+/// not release them: a key press is an explicit request, not hover. Nothing about the keys
+/// is logged or stored.
 // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md
+// WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
 @MainActor
 final class BrightnessKeys: ObservableObject {
     static let shared = BrightnessKeys()
@@ -194,14 +196,12 @@ final class BrightnessKeys: ObservableObject {
     private let tap: BrightnessKeyTapping
     private var handler: BrightnessKeyHandler?
     private var displayAvailable = false
-    private var hoverWidgetsHidden = false
     private var subscriptions: Set<AnyCancellable> = []
 
     /// Nil uses the shared instances; default arguments would read them outside the main actor.
     init(defaults: UserDefaults = .standard,
          controller: ScreenBrightnessController? = nil,
-         tap: BrightnessKeyTapping? = nil,
-         hoverHidden: AnyPublisher<Bool, Never>? = nil) {
+         tap: BrightnessKeyTapping? = nil) {
         self.defaults = defaults
         let controller = controller ?? .shared
         self.controller = controller
@@ -211,12 +211,6 @@ final class BrightnessKeys: ObservableObject {
         controller.$isAvailable
             .sink { [weak self] available in
                 self?.displayAvailable = available
-                self?.updateInterception()
-            }
-            .store(in: &subscriptions)
-        (hoverHidden ?? DisplayPreferences.shared.$hideIslandHoverWidgets.eraseToAnyPublisher())
-            .sink { [weak self] hidden in
-                self?.hoverWidgetsHidden = hidden
                 self?.updateInterception()
             }
             .store(in: &subscriptions)
@@ -267,6 +261,6 @@ final class BrightnessKeys: ObservableObject {
     }
 
     private func updateInterception() {
-        tap.setIntercepting(isEnabled && isListening && displayAvailable && !hoverWidgetsHidden)
+        tap.setIntercepting(isEnabled && isListening && displayAvailable)
     }
 }

@@ -84,6 +84,7 @@ enum IslandHoverToolSearch {
         case .vocab: return "vocabulary dictionary словарь"
         case .caseVault: return "secrets keys api tokens credentials snippets vault фразы кейс"
         case .filler: return "phrases snippets филлер"
+        case .layoutSwitch: return "layout keyboard switcher words exceptions раскладка переключатель слова исключения"
         case .inputLang: return "input language source язык ввода"
         case .outputLang: return "output language translation translate target язык вывода перевод"
         case .hotkeys: return "keyboard shortcuts горячие клавиши"

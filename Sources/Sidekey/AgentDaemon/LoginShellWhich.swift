@@ -25,6 +25,17 @@ enum LoginShellWhich {
         return parse(String(decoding: data, as: UTF8.self))
     }
 
+    /// Lookup for an executable's dependency. Use the already scrubbed
+    /// environment and bound startup scripts that hang or keep pipes open.
+    static func resolve(_ command: String, environment: [String: String]) -> String? {
+        let shell = URL(fileURLWithPath: environment["SHELL"] ?? "/bin/zsh")
+        guard let result = ProcessOneShot.run(
+            binary: shell, args: ["-lc", "command -v \(command)"], environment: environment, timeout: 2
+        ), result.exitCode == 0 else { return nil }
+        // Shell startup can print a greeting before the lookup result.
+        return result.stdout.split(whereSeparator: \.isNewline).last.flatMap { parse(String($0)) }
+    }
+
     static func parse(_ raw: String?) -> String? {
         guard let raw else { return nil }
         let out = raw.trimmingCharacters(in: .whitespacesAndNewlines)

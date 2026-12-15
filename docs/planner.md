@@ -82,10 +82,98 @@ IDs come from `todo list` (`id`, `parentID`, `depth`, `status`, `children`);
 a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
-nothing. In Hover, "+" on a row adds a subtask; the row's context menu edits the
-status and title; the chevron collapses a folder.
+nothing. In Hover the list shows top-level tasks, each with its status and the
+number of its steps. Click a task's title to open it in place: its subtasks appear
+under it, with Add a step. The circle completes a task. "+" on a subtask adds a
+deeper one; a row's context menu edits the status and title.
 
-MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list`
+### Tasks from your services
+
+An agent can record where a task came from, so the row shows the service's mark
+and who it is from, and the opened task shows the gist, a short history and a
+link to the original:
+
+```sh
+$W todo add --json '[{"title": "Answer Sveta about invoice 214", "status": "Draft ready, waits for your OK",
+  "source": "Gmail", "from": "Sveta", "link": "https://mail.google.com/mail/u/0/#inbox/18c2",
+  "ref": "thread-18c2", "summary": "Sveta asks whether invoice 214 is paid.",
+  "note": "Asks whether invoice 214 is paid."}]'
+$W todo log 1A2B3C4D "Found payment order 4471" --source Drive    # --from WHO for a person
+```
+
+`source` is the service's name (up to 60 characters), `from` a person (120),
+`link` an https address, `ref` the service's own id for the thread or issue
+(200), `summary` up to 1000 characters, `note` the first history line. A task
+with the same `source` and `ref` is never added twice, even after you closed
+it. The history holds at most 12 lines of up to 300 characters; `log_full`
+means the thread has grown into another task. What the task waits for belongs
+in its status. Errors `invalid_link`, `details_too_long` and `log_full` change
+nothing. `todo list` returns these fields under `details`.
+
+Hover a top-level task and press **Ask agent** (or use its context menu): the
+Agent's field opens, the orb shows how many tasks are attached, and the task
+with its history, steps and ids goes with that one request. The button then
+reads Attached; click it to take the task off. Up to five tasks can be attached.
+An attachment lives only for that question: closing the Agent's field without
+asking, starting a Drop, closing the task or two minutes passing removes it. The text goes to your harness's model provider like the rest of
+the request.
+
+### Checking your services
+
+Settings → Features → To-do → **Connectors** lets To-do look into your services
+by itself. It is off until you switch on **Check my services**. The list shows
+the integrations of the harness you pick under Checking, Claude Code or Codex
+(the same ones Features → Agent → Integrations shows for it); you switch on the ones To-do should read and may write a
+rule for each in plain words, for example "mail that asks me to answer or
+decide; skip receipts". A service added to the harness later is not read until
+you switch it on here. Each harness keeps its own list and model.
+
+Under **Checking** you choose how often it runs (5, 15, 30 or 60 minutes) and
+the harness and its model, separately from the Agent's. One check is one
+request to that harness for all the chosen services. It reads only what arrived
+since the last check that worked (the first one, the last 24 hours; never more
+than 72 hours back), adds a task with the service's mark, sender, link and gist,
+and adds a history line to a task that already exists instead of making a
+second one. **Check now** runs it at once; the line beside it says when the last
+check ran and what it did.
+
+A check can only read. It may call the tools a service marks as read-only and
+To-do's own four tools; sending, answering, changing, deleting, files, shell
+commands and the web are refused by the harness itself, and it never closes a
+task. A service with no read-only tools, one that needs sign-in or one that
+does not connect cannot be switched on (they sit behind "can’t be checked").
+Nothing runs while the screen is locked, a meeting is being recorded, the
+Agent or a dictation is busy or the Mac is in Low Power Mode; the check waits
+for the next minute. The text a check reads goes to the harness you chose, on
+your own plan, and nowhere else.
+
+On Codex a check runs without Codex's plugins, apps, shell and web search, so
+only servers written in your Codex configuration (`[mcp_servers.<name>]`) can be
+read; the ones you did not choose are switched off for that run. Codex does not
+say in advance which tools a server marks read-only: it refuses the others at
+the moment of the call.
+
+**Watching without a model.** Where Whytap can reach a service the same way
+your harness does (a local MCP server, or a remote one with its own headers),
+it asks the service itself. The first time, the harness works out once which
+read-only tool lists new items and with which arguments; after that Whytap
+calls that one tool at the service's own pace (every 1, 5, 15, 30 or 60
+minutes, set in its row), compares the answer with what it saw before, and
+runs a model check only when an item is new or changed, for that service
+alone, handing the model what it found. The row says which tool is used; its
+menu also has "Learn again how to ask it". A service only the harness can
+reach (a claude.ai connector, or one the harness signs in to) says so in its
+row and is checked with a model at the "Check every" interval. To ask a
+service itself Whytap reads how the harness starts it (command, environment,
+headers, which may hold a token); it keeps that in memory only, never in its
+settings or logs. Whytap calls no tool that the server does not mark
+read-only.
+
+**Add your own** copies a prompt for your coding agent. It either connects one
+more service to your harness, so it appears in the list, or writes a script that
+adds tasks on its own schedule with `whytap todo add --json` and needs no model.
+
+MCP hosts get the same operations as `whytap_todo_add` / `whytap_todo_update` / `whytap_todo_list` / `whytap_todo_log`
 from `whytap mcp` (see `docs/customization/app-control.md`), so an agent can
 split a meeting note into tasks on any Mac with Whytap installed. Meeting notes
 are local Markdown files in Application Support/Sidekey/Meetings.

@@ -33,6 +33,8 @@ struct FeatureScreenContext {
             models.useOnDeviceModel(for: feature)
         case .chooseModel(let feature):
             selection.focus(feature)
+        case .chooseHarness:
+            selection.focus(.agent)
         case .addKey, .fixKey, .addOpenAIKey:
             selection.showAPIKeys()
         case .allow(.keyboard):
@@ -74,7 +76,10 @@ struct FeatureScreenContext {
         case .dropShortcut:
             guard case .unmet = check.state else { return nil }
             return FeatureCatalog.consequence(of: check, for: feature, snapshot: snapshot)
-        case .permission, .subtitlesKey:
+        case .subtitlesKey:
+            // Which key the chosen engine misses, as Keys & models says it.
+            return models.audioTranslate.issue
+        case .permission, .harness:
             return nil
         }
     }
@@ -387,6 +392,12 @@ struct FeatureNeedsGroup: View {
                       onAddKey: { context.selection.showAPIKeys() },
                       // Beside the free model's button the list is the other way.
                       width: Self.offersOnDevice(check) ? 150 : 230)
+        } else if check.requirement.kind == .subtitlesKey, !context.models.audioTranslate.sections.isEmpty {
+            // With neither key there is nothing to list: the row shows Add a key only.
+            // The same engine choice as Keys & models -> Models -> Subtitles:
+            // one saved value, and an engine without a key cannot be picked.
+            // WHY: .project-docs/decisions/2026-11-28-subtitle-engine-choice.md
+            SubtitlesModelMenu(viewModel: context.models, onAddKey: { context.selection.showAPIKeys() }, width: 230)
         }
     }
 }

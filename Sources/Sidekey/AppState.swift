@@ -85,10 +85,21 @@ final class AppState: ObservableObject {
     /// bottom edge). The confirmation takes no keys, so nothing that yields
     /// keys to the prompt may depend on this.
     @Published var caseCardAttached: Bool = false
+    /// Switch's exception question (or its confirmation) is attached under
+    /// the island: the island stays out of idle-hide, keeps its drawer closed
+    /// and squares its bottom edge, as for a Case prompt. It takes no Escape.
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    @Published var layoutSwitchCardAttached: Bool = false
     /// Height of the agent answer card below the island (0 when none); the Case
     /// prompt goes under it so both stay readable.
     @Published var agentAnswerCardHeight: CGFloat = 0
     @Published var meetingSuggestionDeadline: Date?
+    /// The result of files put in the island's drop area. Owned by
+    /// `MeetingFileImportController`.
+    @Published var meetingImportStatus: MeetingImportIslandStatus?
+    /// Dropped files are still being decoded: they exist only in this
+    /// process, so an automatic restart waits (UpdateController).
+    @Published var meetingImportStaging = false
 
     @Published private(set) var meetingRecordingActive: Bool = false
     @Published private(set) var meetingRecordingPaused: Bool = false
@@ -170,6 +181,10 @@ final class AppState: ObservableObject {
 
     private var dropModeHotkeyToggleToken = 0
 
+    /// Switch retyped a word and changed the layout; the island shows the
+    /// layout code for a moment. Each event has its own token.
+    @Published var layoutSwitchStatus: LayoutSwitchIslandStatus?
+
     func publishDropModeHotkeyToggle(_ mode: TranscriptionMode) {
         dropModeHotkeyToggleToken += 1
         dropModeHotkeyToggle = DropModeHotkeyToggle(
@@ -200,13 +215,10 @@ final class AppState: ObservableObject {
     /// until the coordinator is installed.
     var nowPlayingSourceKind: NowPlayingSourceFactory.Kind?
 
-    /// Stage 4 convenience: read-only "is a meeting recorder live right
-    /// now?" used by `CarbonHotkeyMonitor`'s suppression gate so Option+/
-    /// is silently no-op'd while the meeting mic owns the input. Returns
-    /// `false` if no coordinator is wired (Stage 1a/2/3 deployment with
-    /// feature flag off — same outcome as no recording active).
+    /// True while Meeting Notes owns or is acquiring the microphone.
+    /// Dictation and automatic restarts wait until the recorder is done.
     var isMeetingRecording: Bool {
-        meetingsCoordinator?.isRecording ?? false
+        meetingsCoordinator?.hasRecordingInProgress ?? false
     }
 
     /// Push a new normalized [0..1] level. Keeps the buffer bounded.

@@ -10,6 +10,9 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case agent
     case meetings
     case googleSearch
+    /// Switch: retypes a word typed in the wrong keyboard layout.
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    case layoutSwitch
     case translateSubtitles
     case screenshots
     /// History: what you copied, dictated and asked the Agent (island tool History).
@@ -43,7 +46,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .caseVault: return .caseVault
         case .notify: return .notifs
         case .monitor: return .monitor
-        case .drop, .agent, .meetings, .googleSearch, .hover: return nil
+        case .drop, .agent, .meetings, .googleSearch, .layoutSwitch, .hover: return nil
         }
     }
 
@@ -58,6 +61,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
         case .agent: return "sparkles"
         case .meetings: return "record.circle"
         case .googleSearch: return "magnifyingglass"
+        case .layoutSwitch: return "arrow.left.arrow.right"
         case .hover: return "square.grid.2x2"
         case .translateSubtitles, .screenshots, .history, .display, .todo, .calendar, .caseVault, .notify, .monitor:
             return "questionmark"
@@ -194,11 +198,14 @@ struct FeatureRequirement: Equatable, Identifiable {
     enum Kind: Equatable {
         /// A model route of `AIRoutingStore`.
         case model(AIFeature)
-        /// Subtitles run on the Soniox key, or the OpenAI key without it (`SubtitleAudioTranslate`).
+        /// Subtitles' chosen engine (Soniox or OpenAI) has a readable key (`SubtitleAudioTranslate`).
         case subtitlesKey
         case permission(FeaturePermission)
         /// Drop's shortcut is installed and macOS delivers it.
         case dropShortcut
+        /// The Agent's harness: the user's Claude Code or Codex is chosen.
+        // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+        case harness
     }
 
     let kind: Kind
@@ -213,6 +220,7 @@ struct FeatureRequirement: Equatable, Identifiable {
         case .subtitlesKey: return "subtitlesKey"
         case .permission(let permission): return "permission.\(permission.rawValue)"
         case .dropShortcut: return "dropShortcut"
+        case .harness: return "harness"
         }
     }
 }
@@ -235,6 +243,8 @@ enum FeatureSetupAction: Equatable {
     case openInputMonitoring
     case restartWhytap
     case retryShortcut
+    /// Keys & models → Models → Harness, opened.
+    case chooseHarness
 
     var title: String {
         switch self {
@@ -243,11 +253,13 @@ enum FeatureSetupAction: Equatable {
         case .chooseModel: return "Choose a model"
         case .addKey: return "Add a key"
         case .fixKey: return "Fix the key"
-        case .addOpenAIKey: return "Add a Soniox key"
+        // Subtitles: the chosen engine may be Soniox or OpenAI.
+        case .addOpenAIKey: return "Add a key"
         case .allow(let permission): return "Allow \(permission.title)"
         case .openInputMonitoring: return "Open Input Monitoring"
         case .restartWhytap: return "Restart Whytap"
         case .retryShortcut: return "Retry shortcut"
+        case .chooseHarness: return "Choose a harness"
         }
     }
 }
@@ -367,8 +379,11 @@ struct FeatureSetupSnapshot: Equatable {
     var systemAudioHeard = false
     var dropShortcut: DropHotkeyStatus = .ready
     var agentOn = false
+    /// Claude Code or Codex is chosen as the Agent's harness.
+    var harnessReady = false
     var meetingsOn = false
     var googleOn = false
+    var switchOn = false
     /// Notify sources a coding agent connected (the built-in Meeting notes
     /// source is not counted: it belongs to Meeting Notes).
     var notifySources = 0
@@ -480,6 +495,22 @@ enum FeatureCatalog {
                 about: "A search box one shortcut away, in any app. Type the query, or use the voice shortcut and say it. "
                     + "The results open in Google in your browser.",
                 clipCaption: "The voice shortcut, “weather in Lisbon tomorrow”, and Google opens.")
+        case .layoutSwitch:
+            return FeatureInfo(
+                feature: feature, name: "Switch", kind: "Keyboard layout, beta",
+                line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
+                video: .layoutSwitch, hotkeys: [], activation: .userSwitch, place: .screen,
+                about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
+                    + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
+                    + "and abbreviations are understood too. It works between English and one more language: \(SwitchSystemLayouts.languageNames). "
+                    + "Switch is in beta: it was tuned on Russian, and the other languages are less exact. "
+                    + "What you type is not saved or sent anywhere.",
+                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”; Backspace takes a change back.",
+                examples: [
+                    "ghbdtn rfr ltkf → привет как дела",
+                    "туче пут → next gen",
+                    "ддь → llm",
+                ])
         case .translateSubtitles:
             return FeatureInfo(
                 feature: feature, name: "Translate & Subtitles", kind: "Island tools",
@@ -507,7 +538,7 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "History", kind: "Island tool",
                 line: "What you copied, dictated and asked the Agent, ready to paste again.",
-                video: nil, hotkeys: [.tool(.clipboard)],
+                video: .history, hotkeys: [.tool(.clipboard)],
                 activation: .islandTools([.clipboard]), place: .screen,
                 about: "Everything you copy, every dictation and the Agent’s answers, kept on this Mac. "
                     + "Open it in the island, find an item and paste it again. "
@@ -517,7 +548,7 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "Display", kind: "Island tool",
                 line: "Screen brightness from the island, with Extra above the usual maximum.",
-                video: nil, hotkeys: [.tool(.brightness)],
+                video: .display, hotkeys: [.tool(.brightness)],
                 activation: .islandTools([.brightness]), place: .screen,
                 about: "A brightness slider in the island. On a display that can go brighter, Extra goes past "
                     + "the usual maximum. Whytap can also hold the level you set and take over the brightness keys.",
@@ -526,11 +557,11 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "To-do", kind: "Island tool",
                 line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
-                video: nil, hotkeys: [.tool(.tasks)],
+                video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
                 about: "A short task list in the island. Type a task and press Return; click one to finish it. "
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
-                clipCaption: "To-do in the island, a task typed in, then ticked off.",
+                clipCaption: "Add a subtask, see its status, then finish the whole branch.",
                 examples: [
                     "Ask the Agent: “Add ‘renew the passport’ to my To-do”",
                     "Ask Claude Code or Codex: “Turn my last call into tasks”",
@@ -540,16 +571,16 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "Calendar", kind: "Island tool",
                 line: "Today’s events in the island, from the calendars of this Mac.",
-                video: nil, hotkeys: [.tool(.calendar)],
+                video: .calendar, hotkeys: [.tool(.calendar)],
                 activation: .islandTools([.calendar]), place: .screen,
                 about: "Today’s events in the island, from the calendars this Mac already has: iCloud, Google, "
                     + "Outlook and any account in Internet Accounts. Whytap only reads them.",
-                clipCaption: "Calendar in the island, today’s events, one opened for its details.")
+                clipCaption: "Open Calendar and scroll through today’s events.")
         case .caseVault:
             return FeatureInfo(
                 feature: feature, name: "Case", kind: "Secrets for coding agents",
                 line: "Keeps API keys on this Mac. Coding agents use them by name and never see the values.",
-                video: nil, hotkeys: [.tool(.caseVault)],
+                video: .caseVault, hotkeys: [.tool(.caseVault)],
                 activation: .islandTools([.caseVault]), place: .screen,
                 about: "A local vault for the API keys your coding agents need. They see key names only; "
                     + "a command started through Case gets the values, and the island can ask you before each one.",
@@ -564,8 +595,8 @@ enum FeatureCatalog {
             return FeatureInfo(
                 feature: feature, name: "Hover", kind: "Island tools",
                 line: "Small tools that open when you hover the notch. Choose them and put them in order.",
-                video: nil, hotkeys: [], activation: .alwaysOn, place: .screen,
-                clipCaption: "Move a tool up the list and see it change places in the island.")
+                video: .hover, hotkeys: [], activation: .alwaysOn, place: .screen,
+                clipCaption: "Hold a tool in the island and drag it to change its place.")
         case .notify:
             return FeatureInfo(
                 feature: feature, name: "Notify", kind: "Your own notifications",
@@ -627,8 +658,8 @@ enum FeatureCatalog {
             ]
         case .agent:
             return [
-                FeatureRequirement(kind: .model(.agent), title: "Text model that can use tools",
-                                   detail: "The Agent thinks and answers with it. OpenAI, Anthropic and OpenRouter models can."),
+                FeatureRequirement(kind: .harness, title: "Claude Code or Codex",
+                                   detail: "The Agent runs on the coding tool you already use, with your sign-in."),
                 FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
                                    detail: "To hear the shortcut and paste the Agent's results."),
                 FeatureRequirement(kind: .model(.agentVoice), title: "Speech-to-text model",
@@ -656,6 +687,11 @@ enum FeatureCatalog {
                 FeatureRequirement(kind: .permission(.microphone), title: FeaturePermission.microphone.title,
                                    detail: "Only for searching by voice.", optional: true),
             ]
+        case .layoutSwitch:
+            return [
+                FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
+                                   detail: "To see the keys you press and retype a word."),
+            ]
         case .translateSubtitles:
             // Two tools that start on their own: each needs only its own
             // part, and either one alone is a working feature.
@@ -663,8 +699,8 @@ enum FeatureCatalog {
                 FeatureRequirement(kind: .model(.translation), title: "Text model for Translate",
                                    detail: "Translates the text you type or paste. Subtitles work without it.",
                                    optional: true),
-                FeatureRequirement(kind: .subtitlesKey, title: "Soniox or OpenAI key for Subtitles",
-                                   detail: "Live subtitles run on Soniox live translation, or on OpenAI's without a Soniox key. Translate works without it.",
+                FeatureRequirement(kind: .subtitlesKey, title: "Model for Subtitles",
+                                   detail: "Live subtitles run on Soniox or OpenAI live translation, with that provider's key. Translate works without it.",
                                    optional: true),
                 FeatureRequirement(kind: .permission(.systemAudio), title: FeaturePermission.systemAudio.title,
                                    detail: "Subtitles listen to your Mac's sound.", optional: true),
@@ -698,11 +734,13 @@ enum FeatureCatalog {
         case .model(let feature):
             return modelState(feature, snapshot: snapshot)
         case .subtitlesKey:
-            return snapshot.subtitlesKeyPresent ? .met : .unmet(reason: "No Soniox or OpenAI key", action: .addOpenAIKey)
+            return snapshot.subtitlesKeyPresent ? .met : .unmet(reason: "No readable key for the Subtitles model", action: .addOpenAIKey)
         case .permission(let permission):
             return permissionState(permission, snapshot: snapshot)
         case .dropShortcut:
             return dropShortcutState(snapshot)
+        case .harness:
+            return snapshot.harnessReady ? .met : .unmet(reason: "No harness chosen", action: .chooseHarness)
         }
     }
 
@@ -736,10 +774,12 @@ enum FeatureCatalog {
     private static func missingModelAction(_ feature: AIFeature, snapshot: FeatureSetupSnapshot) -> FeatureSetupAction? {
         if feature.modelUse(on: .onDevice) != nil, case .available(let status) = snapshot.onDevice {
             switch status {
-            case .notDownloaded, .failed: return .downloadOnDeviceModel(feature)
+            // Download of files already in place only prepares the model again.
+            case .notDownloaded, .failed, .loadFailed: return .downloadOnDeviceModel(feature)
             // The download is running; its progress is the answer.
             case .downloading: return nil
-            case .ready: return .useOnDeviceModel(feature)
+            // A take waits for a preparation in progress.
+            case .preparing, .ready: return .useOnDeviceModel(feature)
             }
         }
         return snapshot.modelAlternatives.contains(feature) ? .chooseModel(feature) : .addKey(feature)
@@ -809,6 +849,7 @@ enum FeatureCatalog {
         case .agent: return snapshot.agentOn
         case .meetings: return snapshot.meetingsOn
         case .googleSearch: return snapshot.googleOn
+        case .layoutSwitch: return snapshot.switchOn
         }
     }
 
@@ -900,8 +941,8 @@ enum FeatureCatalog {
         case .model(.dropSmartCleanup):
             let tidy = "Smart mode can’t tidy your text until it has a text model."
             return isFastWorking(snapshot) ? tidy + " Fast mode has a working model: switch to it to dictate without tidying." : tidy
-        case .model(.agent):
-            return "The Agent can’t answer until it has a text model that can use tools."
+        case .harness:
+            return "The Agent can’t answer until you choose Claude Code or Codex as its harness."
         case .model(.agentVoice):
             return "Talking to the Agent needs a speech-to-text model. Typing to it works without one."
         case .model(.voiceSearch):

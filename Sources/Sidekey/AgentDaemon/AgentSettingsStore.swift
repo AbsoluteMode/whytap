@@ -26,6 +26,11 @@ final class AgentSettingsStore: ObservableObject {
     @Published var codexModel: String?        { didSet { write(Keys.codexModel, codexModel) } }
     @Published var codexEffort: String?       { didSet { write(Keys.codexEffort, codexEffort) } }
     @Published var codexServiceTier: String?  { didSet { write(Keys.codexServiceTier, codexServiceTier) } }
+    /// MCP servers of each harness the user keeps away from the Agent
+    /// (Features → Agent → Integrations), by the harness's own server name.
+    // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+    @Published var claudeDisabledIntegrations: [String] { didSet { defaults.set(claudeDisabledIntegrations, forKey: Keys.claudeDisabledIntegrations) } }
+    @Published var codexDisabledIntegrations: [String] { didSet { defaults.set(codexDisabledIntegrations, forKey: Keys.codexDisabledIntegrations) } }
     /// "Allow file edits and commands". Stored under the key the earlier
     /// agents used, so the user's choice carries over unchanged.
     /// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
@@ -40,6 +45,8 @@ final class AgentSettingsStore: ObservableObject {
         static let codexModel = "agent.codex.model"
         static let codexEffort = "agent.codex.effort"
         static let codexServiceTier = "agent.codex.serviceTier"
+        static let claudeDisabledIntegrations = "agent.claude.disabledIntegrations"
+        static let codexDisabledIntegrations = "agent.codex.disabledIntegrations"
         static let allowActions = "agent.opencode.allowActions"
         static let webSearchChoice = AgentSettingsStore.webSearchChoiceKey
     }
@@ -72,6 +79,8 @@ final class AgentSettingsStore: ObservableObject {
         self.injectedCatalogs = catalogs
         self.whytapMCPCommand = whytapMCPCommand
         self.allowActions = defaults.object(forKey: Keys.allowActions) as? Bool ?? true
+        self.claudeDisabledIntegrations = defaults.stringArray(forKey: Keys.claudeDisabledIntegrations) ?? []
+        self.codexDisabledIntegrations = defaults.stringArray(forKey: Keys.codexDisabledIntegrations) ?? []
         self.webSearchChoice = defaults.string(forKey: Keys.webSearchChoice).flatMap(AgentWebSearchChoice.init) ?? .auto
         // Property observers do not fire on initial assignment in init, so this
         // load does not write back. A stored model is kept exactly as saved.
@@ -98,7 +107,8 @@ final class AgentSettingsStore: ObservableObject {
                 model: claudeRunModel,
                 effort: claudeRunEffort,
                 allowActions: allowActions,
-                whytapMCPCommand: whytapMCPCommand()
+                whytapMCPCommand: whytapMCPCommand(),
+                disabledIntegrations: claudeDisabledIntegrations
             )
         case .codex:
             return AgentRunOptions(
@@ -106,7 +116,8 @@ final class AgentSettingsStore: ObservableObject {
                 effort: selectedCodexOption?.resolvedEffort(codexEffort),
                 serviceTier: selectedCodexOption?.resolvedTier(codexServiceTier ?? codexConfig.serviceTier),
                 allowActions: allowActions,
-                whytapMCPCommand: whytapMCPCommand()
+                whytapMCPCommand: whytapMCPCommand(),
+                disabledIntegrations: codexDisabledIntegrations
             )
         case .native:
             return AgentRunOptions(model: selectedOpenCodeModel, allowActions: allowActions,

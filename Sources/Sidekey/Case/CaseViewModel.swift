@@ -60,9 +60,19 @@ protocol CaseIdleLockCancellable: AnyObject {
 extension DispatchWorkItem: CaseIdleLockCancellable {}
 
 final class SystemCasePasteboard: CasePasteboardWriting {
+    /// Marks the copy as a secret (nspasteboard.org): Whytap's own History and
+    /// other clipboard managers skip it, so a key never lands in a history list.
+    static let concealedMarker = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
+    private let pasteboard: NSPasteboard
+
+    init(pasteboard: NSPasteboard = .general) { self.pasteboard = pasteboard }
+
     func writeString(_ value: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(value, forType: .string)
+        let item = NSPasteboardItem()
+        item.setString(value, forType: .string)
+        item.setData(Data(), forType: Self.concealedMarker)
+        pasteboard.clearContents()
+        pasteboard.writeObjects([item])
     }
 }
 

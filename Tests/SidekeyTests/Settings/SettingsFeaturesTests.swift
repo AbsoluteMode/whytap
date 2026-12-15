@@ -19,7 +19,7 @@ final class SettingsFeaturesTests: XCTestCase {
     func testFreshInstallListsDropAsTheOnlyThingToSetUp() async throws {
         let snapshot = try await fixture(.freshInstall).snapshot
         let statuses = AppFeature.allCases.map { FeatureCatalog.status(for: $0, snapshot: snapshot) }
-        XCTAssertEqual(statuses.map(\.word), ["Needs setup", "Off", "Off", "Off", "Not set up", "Not set up",
+        XCTAssertEqual(statuses.map(\.word), ["Needs setup", "Off", "Off", "Off", "Off", "Not set up", "Not set up",
                         "Ready", "Ready", "Ready", "Not set up", "Ready", "Ready", "Not set up", "Not set up"])
         XCTAssertEqual(statuses[0].reason, "No speech-to-text model +2")
         XCTAssertEqual(statuses[0].missing.first?.action, .downloadOnDeviceModel(.dropFast))
@@ -36,7 +36,7 @@ final class SettingsFeaturesTests: XCTestCase {
         let snapshot = try await fixture(.usual).snapshot
         XCTAssertEqual(FeatureCatalog.status(for: .drop, snapshot: snapshot), .ready(note: nil))
         XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot).word, "Needs setup")
-        XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot).reason, "No text model")
+        XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot).reason, "No harness chosen")
         XCTAssertEqual(FeatureCatalog.status(for: .meetings, snapshot: snapshot), .off)
         XCTAssertEqual(FeatureCatalog.status(for: .googleSearch, snapshot: snapshot), .ready(note: nil))
         XCTAssertEqual(FeatureCatalog.status(for: .screenshots, snapshot: snapshot).word, "Not set up")
@@ -142,6 +142,48 @@ final class SettingsFeaturesTests: XCTestCase {
                     if dark { XCTAssertLessThan(pixel.redComponent, 0.35) } else { XCTAssertGreaterThan(pixel.redComponent, 0.8) }
                 }
             }
+        }
+    }
+
+    /// The owner asked to choose the Subtitles model on the Translate &
+    /// Subtitles screen itself, like the text model beside it: the row is the
+    /// same engine list as Keys & models, not the word "Set".
+    func testTranslateAndSubtitlesScreenOffersTheSubtitlesModel() async throws {
+        typealias Row = FeatureRequirementRow<EmptyView>
+        XCTAssertTrue(Row.hasModelMenu(.subtitlesKey))
+        XCTAssertTrue(Row.hasModelMenu(.model(.translation)))
+        XCTAssertFalse(Row.hasModelMenu(.permission(.systemAudio)))
+        XCTAssertFalse(Row.hasModelMenu(.dropShortcut))
+        let checks = FeatureCatalog.checks(for: .translateSubtitles, snapshot: FeatureSetupSnapshot())
+        let row = try XCTUnwrap(checks.first { $0.requirement.kind == .subtitlesKey })
+        XCTAssertEqual(row.requirement.title, "Model for Subtitles")
+        XCTAssertTrue(row.requirement.optional)
+        // One list, the one Keys & models uses: no second place to store the engine.
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let screen = try String(contentsOf: root.appendingPathComponent("Sources/Sidekey/Settings/Features/FeatureScreen.swift"),
+                                encoding: .utf8)
+        XCTAssertEqual(screen.components(separatedBy: "SubtitlesModelMenu(viewModel: context.models").count - 1, 1)
+        // Found by the review: with neither key there is nothing to list, so
+        // the row shows only Add a key (like the text model's row); and when
+        // the chosen engine's key is gone, the row says which key is missing.
+        XCTAssertTrue(AudioTranslateSlot(soniox: .missing, openAI: .missing).sections.isEmpty)
+        XCTAssertFalse(AudioTranslateSlot(soniox: .missing, openAI: .present).sections.isEmpty)
+        XCTAssertEqual(AudioTranslateSlot(soniox: .missing, openAI: .present, saved: .soniox).issue, "Needs a Soniox key")
+        XCTAssertEqual(AudioTranslateSlot(soniox: .present, openAI: .unreadable, saved: .openAI).issue,
+                       "Couldn't read the OpenAI key")
+        XCTAssertNil(AudioTranslateSlot(soniox: .present, openAI: .present, saved: .soniox).issue)
+        XCTAssertTrue(screen.contains("return models.audioTranslate.issue"))
+        XCTAssertTrue(screen.contains("!context.models.audioTranslate.sections.isEmpty"))
+        // The screen draws with the list in both themes.
+        let fixture = try await fixture(.usual)
+        for dark in [false, true] {
+            let selection = SettingsWindowSelection()
+            selection.open(.translateSubtitles)
+            let url = FeaturesFixture.renderDirectory?.appendingPathComponent(
+                "feature-translate-subtitles-\(dark ? "dark" : "light").png")
+            _ = try FeaturesFixture.render(fixture.shell(selection: selection), size: NSSize(width: 1100, height: 900),
+                                           dark: dark, to: url)
         }
     }
 

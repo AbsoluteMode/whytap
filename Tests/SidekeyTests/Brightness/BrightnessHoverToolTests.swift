@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import CoreGraphics
 import SwiftUI
 import XCTest
@@ -419,8 +418,7 @@ private final class SettingsPaneFixture {
     init(state: StripState, keys keysState: PaneKeys = .off, prepared: Bool = true) {
         controller = state.makeController()
         if prepared { state.prepare(controller) }
-        keys = BrightnessKeys(defaults: UserDefaults(suiteName: suite)!, controller: controller, tap: tap,
-                              hoverHidden: Just(false).eraseToAnyPublisher())
+        keys = BrightnessKeys(defaults: UserDefaults(suiteName: suite)!, controller: controller, tap: tap)
         keys.start(showStrip: {})
         if keysState != .off {
             tap.accepts = keysState == .on

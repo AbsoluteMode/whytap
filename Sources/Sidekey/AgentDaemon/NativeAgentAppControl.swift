@@ -233,6 +233,8 @@ enum NativeAgentAppControl {
             switch (key, value) {
             case ("dropMode", .string(let mode)): return "Drop mode → " + (mode == "smart" ? "Smart" : "Fast")
             case ("autoHideIsland", .bool(let on)): return "Auto-hide island → " + (on ? "On" : "Off")
+            case ("subtitlesEngine", .string(let raw)):
+                return "Subtitles model → " + (SubtitleAudioTranslate.Engine(rawValue: raw)?.label ?? raw)
             case ("inputLanguage", _): return "Input language → " + (language(value) ?? "Auto")
             case ("outputLanguage", _): return "Output language → " + (language(value) ?? "Off")
             default: return nil
@@ -324,7 +326,7 @@ enum NativeAgentAppControl {
         case "vocab_add": return "Updating Vocab"
         case "filler_add": return "Updating Filler"
         case "todo_list": return "Reading To-do"
-        case "todo_add", "todo_update": return "Updating To-do"
+        case "todo_add", "todo_update", "todo_log": return "Updating To-do"
         case "meetings_search": return "Searching meetings"
         case "meeting_open": return "Opening a meeting"
         default: return "Reading a meeting"

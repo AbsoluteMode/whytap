@@ -265,7 +265,12 @@ final class ClaudeCodeProvider: CLIProvider {
             // bypass. Nothing is left to ask: the island has no approval bar,
             // and the parser + respondToPermission stay for one later.
             // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-            args += AgentHarnessFlags.claude(allowActions: options.allowActions)
+            if let only = options.onlyTools {
+                args += AgentHarnessFlags.claude(onlyTools: only)
+            } else {
+                args += AgentHarnessFlags.claude(allowActions: options.allowActions,
+                                                 disabledIntegrations: options.disabledIntegrations)
+            }
             if let command = options.whytapMCPCommand {
                 args += AgentHarnessFlags.claudeMCPConfig(command: command)
             }

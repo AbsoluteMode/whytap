@@ -16,6 +16,10 @@
   <sub><b>macOS 14.2+</b> &nbsp;·&nbsp; <b>Apple Silicon &amp; Intel</b> &nbsp;·&nbsp; <a href="docs/install.md#download-and-open"><b>Developer ID Signed &amp; Notarized</b></a> &nbsp;·&nbsp; <a href="docs/privacy.md"><b>No Account &amp; Zero Telemetry</b></a> &nbsp;·&nbsp; <a href="LICENSE"><b>MIT License</b></a></sub>
 </p>
 
+<p align="center">
+  ⭐ <b>Star this repo</b> to help more people discover Whytap.
+</p>
+
 </div>
 
 ## Tools
@@ -62,6 +66,15 @@
 <p></p>
 <p>&emsp;&emsp;<img src="docs/assets/readme/demo-output-lang.webp" width="43.5%" loading="lazy" alt="Output Language &amp; Vocab demo">
 <img src="docs/assets/readme/demo-vocab.webp" width="43.5%" loading="lazy" alt="Output Language &amp; Vocab demo">
+</p>
+
+</details>
+
+<details name="tool-demo">
+<summary><picture><source media="(max-width: 400px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/tool-line-switch-phone-dark.svg" width="92%"><source media="(max-width: 400px)" srcset="docs/assets/readme/tool-line-switch-phone-light.svg" width="92%"><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/tool-line-switch-phone-dark.svg" width="94%"><source media="(max-width: 640px)" srcset="docs/assets/readme/tool-line-switch-phone-light.svg" width="94%"><source media="(max-width: 767px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/tool-line-switch-wide-dark.svg" width="96%"><source media="(max-width: 767px)" srcset="docs/assets/readme/tool-line-switch-wide-light.svg" width="96%"><source media="(max-width: 1011px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/tool-line-switch-wide-dark.svg" width="95%"><source media="(max-width: 1011px)" srcset="docs/assets/readme/tool-line-switch-wide-light.svg" width="95%"><source media="(max-width: 1279px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/tool-line-switch-wide-dark.svg" width="96.5%"><source media="(max-width: 1279px)" srcset="docs/assets/readme/tool-line-switch-wide-light.svg" width="96.5%"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/tool-line-switch-wide-dark.svg" width="97.5%"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/tool-line-switch-wide-light.svg" width="97.5%"><img alt="Switch (beta): Fix a word typed in the wrong keyboard layout" src="docs/assets/readme/tool-line-switch-wide-dark.svg" width="92%" align="absmiddle"></picture></summary>
+
+<p></p>
+<p>&emsp;&emsp;<picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-switch-still.webp"><img src="docs/assets/readme/demo-switch.webp" width="88%" loading="lazy" alt="Switch (beta) demo"></picture>
 </p>
 
 </details>
@@ -165,7 +178,6 @@ codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 <a href="https://elevenlabs.io/pricing"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-elevenlabs-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-elevenlabs-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-elevenlabs-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-elevenlabs-wide-light.svg"><img alt="ElevenLabs: 10,000 free credits each month (Speech to text)" src="docs/assets/readme/free-api-elevenlabs-wide-dark.svg" width="49%"></picture></a>
 <br>
 <a href="https://openrouter.ai/models?max_price=0"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-openrouter-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-openrouter-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-openrouter-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-openrouter-wide-light.svg"><img alt="OpenRouter: 50 / day free model requests (Language models)" src="docs/assets/readme/free-api-openrouter-wide-dark.svg" width="49%"></picture></a>
-<a href="https://www.tavily.com/pricing"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-tavily-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-tavily-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-tavily-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-tavily-wide-light.svg"><img alt="Tavily: 1,000 free search credits each month (Web search)" src="docs/assets/readme/free-api-tavily-wide-dark.svg" width="49%"></picture></a>
 </p>
 
 <h3 align="center">Already paying for an OpenAI or Anthropic subscription?</h3>
@@ -186,7 +198,5 @@ codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 <a href="https://github.com/AbsoluteMode/harness-link"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/project-harness-link-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/project-harness-link-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/project-harness-link-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/project-harness-link-wide-light.svg"><img alt="Harness Link: Claude Code · Codex · Antigravity. Connects their sessions: shared rooms, addressed messages to running sessions and persistent Claude consultations." src="docs/assets/readme/project-harness-link-wide-dark.svg" width="49%"></picture></a>
 <a href="https://github.com/AbsoluteMode/whycode"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/project-whycode-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/project-whycode-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/project-whycode-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/project-whycode-wide-light.svg"><img alt="Whycode: macOS app · Claude Code · Codex · Antigravity. One window: Claude Code orchestrates agents and tasks, and writes to you only when something needs you." src="docs/assets/readme/project-whycode-wide-dark.svg" width="49%"></picture></a>
 </p>
-
-<p align="center"><sub>If you like Whytap, a ⭐ helps others find it.</sub></p>
 
 <p align="center"><sub><a href="docs/install.md">Install</a> &nbsp;·&nbsp; <a href="docs/privacy.md">Privacy</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md#building">Build from source</a> &nbsp;·&nbsp; <a href="CONTRIBUTING.md">Contributing</a> &nbsp;·&nbsp; <a href="SECURITY.md">Security</a></sub></p>

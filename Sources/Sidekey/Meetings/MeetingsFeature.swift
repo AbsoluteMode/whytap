@@ -17,6 +17,11 @@ protocol MeetingDetectorProtocol: AnyObject {
     /// `MeetingsCoordinator` wires up. The contract is just "called exactly
     /// once when the feature flag is on".
     func subscribe()
+    func setSuggestionsEnabled(_ enabled: Bool)
+}
+
+extension MeetingDetectorProtocol {
+    func setSuggestionsEnabled(_ enabled: Bool) {}
 }
 
 /// A detector that also vends a `.triggered` event stream + cooldown

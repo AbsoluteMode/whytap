@@ -11,6 +11,7 @@ struct FeaturesEnvironment {
     var agentOn: () -> Bool
     var meetingsOn: () -> Bool
     var googleOn: () -> Bool
+    var switchOn: () -> Bool
     /// False on an Intel Mac: the on-device model is never offered there.
     var supportsOnDevice: Bool
     var onDevice: OnDeviceSpeechModelController
@@ -32,8 +33,15 @@ struct FeaturesEnvironment {
     var setAgent: @MainActor (Bool) async -> String?
     var setMeetings: (Bool) -> Void
     var setGoogle: (Bool) -> Void
+    var setSwitch: (Bool) -> Void
+    /// Switch's state and exceptions, shown on its screen.
+    var layoutSwitch: LayoutSwitchController
     /// "Allow file edits and commands".
     var agentSettings: AgentSettingsStore
+    /// The chosen harness's MCP servers and the Agent's choice among them.
+    var integrations: HarnessIntegrationsModel
+    /// To-do's connectors: the services its check reads.
+    var todoConnectors: TodoConnectorsModel
     /// Hover, Notify and Monitor: the island's tool layout, the Notify
     /// sources and their sounds, Monitor's dashboard files (read locally), where agents put their files, and the clipboard a prompt is
     /// copied to. Tests pass temporary ones; nothing touches the user's own.
@@ -63,10 +71,15 @@ struct FeaturesEnvironment {
          agentOn: @escaping () -> Bool = { false },
          meetingsOn: @escaping () -> Bool = { false },
          googleOn: @escaping () -> Bool = { false },
+         switchOn: @escaping () -> Bool = { false },
          setAgent: @escaping @MainActor (Bool) async -> String? = { _ in nil },
          setMeetings: @escaping (Bool) -> Void = { _ in },
          setGoogle: @escaping (Bool) -> Void = { _ in },
+         setSwitch: @escaping (Bool) -> Void = { _ in },
+         layoutSwitch: LayoutSwitchController? = nil,
          agentSettings: AgentSettingsStore? = nil,
+         integrations: HarnessIntegrationsModel? = nil,
+         todoConnectors: TodoConnectorsModel? = nil,
          openScreenshot: @escaping () -> Void = {},
          calendarConnections: CalendarConnections? = nil,
          supportsOnDevice: Bool = OnDeviceSpeechModelStore.isSupportedHost,
@@ -83,6 +96,7 @@ struct FeaturesEnvironment {
         self.agentOn = agentOn
         self.meetingsOn = meetingsOn
         self.googleOn = googleOn
+        self.switchOn = switchOn
         self.supportsOnDevice = supportsOnDevice
         self.onDevice = onDevice ?? .shared
         self.hotkeys = hotkeys ?? .shared
@@ -97,7 +111,11 @@ struct FeaturesEnvironment {
         self.setAgent = setAgent
         self.setMeetings = setMeetings
         self.setGoogle = setGoogle
+        self.setSwitch = setSwitch
+        self.layoutSwitch = layoutSwitch ?? .shared
         self.agentSettings = agentSettings ?? .shared
+        self.integrations = integrations ?? HarnessIntegrationsModel(settings: agentSettings ?? .shared)
+        self.todoConnectors = todoConnectors ?? FeaturesEnvironment.sharedTodoConnectors
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
         self.meetingNotifications = meetingNotifications ?? .shared
@@ -108,6 +126,9 @@ struct FeaturesEnvironment {
         self.notifyRoot = notifyRoot
         self.copyText = copyText
     }
+
+    /// One list of To-do's connectors for every Settings window.
+    static let sharedTodoConnectors = TodoConnectorsModel()
 
     /// One reader of Monitor's files for every Settings window. It is never
     /// started, so Settings does not connect to servers.
@@ -155,15 +176,24 @@ extension FeatureSetupSnapshot {
     /// show: a feature's status here and its row there cannot disagree.
     @MainActor
     static func live(models: APIAndModelsViewModel, permissions: PermissionsSettingsViewModel,
-                     environment: FeaturesEnvironment) -> FeatureSetupSnapshot {
+                     environment: FeaturesEnvironment, includeModelPickerDetails: Bool = true) -> FeatureSetupSnapshot {
         var statuses: [AIFeature: ModelRowStatus] = [:]
         for row in models.rows { statuses[row.feature] = row.status }
-        // "Choose a model" only where the list would not be empty.
-        let selectable = Set(AIFeature.activeCases.filter { feature in
-            statuses[feature, default: .notSet] != .notSet
-                || models.sections(for: feature).contains { !$0.options.isEmpty || $0.acceptsModelName }
-        })
-        let alternatives = Set(AIFeature.activeCases.filter { hasAlternative(in: models.sections(for: $0)) })
+        var selectable: Set<AIFeature> = []
+        var alternatives: Set<AIFeature> = []
+        // The overview shows status and reasons. Only an opened feature
+        // screen offers model pickers or chooses a setup action.
+        // WHY: .project-docs/decisions/2026-11-28-drop-mode-switch-motion.md
+        if includeModelPickerDetails {
+            let sections = models.withKeyLookupPass {
+                Dictionary(uniqueKeysWithValues: AIFeature.activeCases.map { ($0, models.sections(for: $0)) })
+            }
+            selectable = Set(AIFeature.activeCases.filter { feature in
+                statuses[feature, default: .notSet] != .notSet
+                    || sections[feature, default: []].contains { !$0.options.isEmpty || $0.acceptsModelName }
+            })
+            alternatives = Set(AIFeature.activeCases.filter { hasAlternative(in: sections[$0, default: []]) })
+        }
         return FeatureSetupSnapshot(
             dropMode: environment.dropMode(),
             models: statuses,
@@ -180,8 +210,10 @@ extension FeatureSetupSnapshot {
             systemAudioHeard: SystemAudioAccess.heard(),
             dropShortcut: permissions.dropHotkeyStatus,
             agentOn: environment.agentOn(),
+            harnessReady: AgentProviderStore.shared.activeProvider != nil,
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
+            switchOn: environment.switchOn(),
             notifySources: environment.notifySupervisor.sources.count,
             monitorDashboards: environment.monitor.availableDashboardCount,
             calendarConnected: FeaturesEnvironment.calendarConnected(

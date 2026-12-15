@@ -37,7 +37,7 @@ final class FeatureCatalogTests: XCTestCase {
         let snapshot = freshInstall()
         let statuses = AppFeature.allCases.map { FeatureCatalog.status(for: $0, snapshot: snapshot) }
         XCTAssertEqual(statuses.map(\.word),
-                       ["Needs setup", "Off", "Off", "Off", "Not set up", "Not set up",
+                       ["Needs setup", "Off", "Off", "Off", "Off", "Not set up", "Not set up",
                         "Ready", "Ready", "Ready", "Not set up", "Ready", "Ready", "Not set up", "Not set up"])
         XCTAssertEqual(FeatureCatalog.summary(statuses), "5 ready · 1 needs setup")
     }
@@ -214,13 +214,14 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(missing.map(\.action), [.useOnDeviceModel(.meetings), .addKey(.meetingNotes)])
     }
 
-    func testAgentOnWithoutAModelNeedsSetup() {
+    func testAgentOnWithoutAHarnessNeedsSetup() {
         var snapshot = readyDrop()
         snapshot.agentOn = true
         let status = FeatureCatalog.status(for: .agent, snapshot: snapshot)
         XCTAssertEqual(status.word, "Needs setup")
-        XCTAssertEqual(status.reason, "No text model")
-        snapshot.models[.agent] = .ok
+        XCTAssertEqual(status.reason, "No harness chosen")
+        XCTAssertEqual(status.missing.first?.action, .chooseHarness)
+        snapshot.harnessReady = true
         XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot), .ready(note: nil),
                        "Voice, microphone and screen are optional for the Agent")
     }
@@ -234,7 +235,7 @@ final class FeatureCatalogTests: XCTestCase {
     }
 
     func testOnlyFeaturesWithARealSwitchCanBeOff() {
-        XCTAssertEqual(FeatureCatalog.all.filter(\.hasSwitch).map(\.feature), [.agent, .meetings, .googleSearch])
+        XCTAssertEqual(FeatureCatalog.all.filter(\.hasSwitch).map(\.feature), [.agent, .meetings, .googleSearch, .layoutSwitch])
         let nothing = FeatureSetupSnapshot()
         for feature in [AppFeature.drop, .translateSubtitles, .screenshots] {
             XCTAssertNotEqual(FeatureCatalog.status(for: feature, snapshot: nothing), .off, feature.rawValue)
@@ -305,7 +306,7 @@ final class FeatureCatalogTests: XCTestCase {
         snapshot.microphoneGranted = false
         snapshot.agentOn = true
         snapshot.googleOn = true
-        snapshot.models[.agent] = .ok
+        snapshot.harnessReady = true
         let agent = FeatureCatalog.checks(for: .agent, snapshot: snapshot)
         let google = FeatureCatalog.checks(for: .googleSearch, snapshot: snapshot)
         func say(_ checks: [FeatureCheck], _ kind: FeatureRequirement.Kind, _ feature: AppFeature) -> String {
@@ -477,7 +478,7 @@ final class FeatureCatalogTests: XCTestCase {
     func testCatalogListsEveryFeatureOnceInOrder() {
         XCTAssertEqual(FeatureCatalog.all.map(\.feature), AppFeature.allCases)
         XCTAssertEqual(FeatureCatalog.all.map(\.name),
-                       ["Drop", "Agent", "Meeting Notes", "Google search", "Translate & Subtitles", "Screenshots",
+                       ["Drop", "Agent", "Meeting Notes", "Google search", "Switch", "Translate & Subtitles", "Screenshots",
                         "History", "Display", "To-do", "Calendar", "Case", "Hover", "Notify", "Monitor"])
     }
 
@@ -492,6 +493,16 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(FeatureCatalog.info(for: .googleSearch).video, .googleSearch)
         XCTAssertEqual(FeatureCatalog.info(for: .notify).video, .notify)
         XCTAssertEqual(FeatureCatalog.info(for: .monitor).video, .monitor)
+        XCTAssertEqual(FeatureCatalog.info(for: .layoutSwitch).video, .layoutSwitch)
+        XCTAssertEqual(FeatureCatalog.info(for: .history).video, .history)
+        XCTAssertEqual(FeatureCatalog.info(for: .display).video, .display)
+        XCTAssertEqual(FeatureCatalog.info(for: .todo).video, .todo)
+        XCTAssertEqual(FeatureCatalog.info(for: .calendar).video, .calendar)
+        XCTAssertEqual(FeatureCatalog.info(for: .caseVault).video, .caseVault)
+        XCTAssertEqual(FeatureCatalog.info(for: .hover).video, .hover)
+        for info in FeatureCatalog.all {
+            XCTAssertTrue(info.clips.allSatisfy { $0.video != nil }, "\(info.feature) has an unassigned clip")
+        }
     }
 
     func testEveryFeatureHasItsOwnScreen() {

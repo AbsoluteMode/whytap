@@ -22,17 +22,18 @@ Drag the palette background to move it.
 
 ## Setup
 
-In **Settings → Keys & models**, choose:
+In **Settings → Keys & models**, choose (both lists are also on
+**Settings → Features → Translate & Subtitles**, under **What it needs**):
 
 - **Translation**: a language model from OpenRouter, OpenAI, Anthropic or your
   own OpenAI-compatible server, for typed text.
-- **Subtitles** is an ordinary row with its model already chosen by your
-  keys: **Soniox · stt-rt-v6** when your Soniox key (the one Drop uses) is
-  saved in **API keys**, otherwise **OpenAI · gpt-realtime-translate** with
-  your OpenAI key. Both hear and translate in one step. Soniox gives each
+- **Subtitles**: **Soniox · stt-rt-v6** with your Soniox key (the one Drop
+  uses) or **OpenAI · gpt-realtime-translate** with your OpenAI key. With
+  both keys OpenAI runs until you choose; a model whose key is missing cannot
+  be picked, and Whytap never switches the model on its own. Both hear and
+  translate in one step. Soniox gives each
   phrase's translation about a second after it ends and shows the original
-  as it is heard, about a second behind, for about $0.12 per hour of audio; OpenAI runs 3–4 seconds behind, for about $3.06 per hour. There is
-  nothing to choose. Without either key the row looks like any other row that
+  as it is heard, about a second behind, for about $0.12 per hour of audio; OpenAI runs 3–4 seconds behind, for about $3.06 per hour. Without either key the row looks like any other row that
   cannot run yet, its menu offers **Add a Soniox key…**, and **Start** says
   "Subtitles need a Soniox or OpenAI key" with a button to **API & Models**. Subtitles models chosen in earlier versions (Speech and LLM) are no
   longer used.
@@ -63,12 +64,22 @@ cursor (replacing a selection) without passing through the clipboard. If the
 palette closes before the text arrives, Drop saves it in **History → Drop**
 and shows a notice.
 
-**Auto · RU ↔ EN** translates Cyrillic input to English and other input to
-Russian. Click anywhere in the translation block to copy all of it: the block
+Under the input, before you translate, are the target languages and **+**
+(at first English and your Mac's language). Click a language to translate into
+it (the chosen one is white); Whytap remembers the last one you chose. You
+never choose the language you type in, the model recognises it. **+** adds a
+language from the list (chips and the list name languages in English), the small cross on a language removes it (one always
+stays). If the text you paste or type is already in the chosen language, Whytap
+lights the language you chose before and translates into it; your own choice
+stays saved and returns when you clear the input: with English and
+Русский, English text goes to Russian and Russian text to English. The
+language of the text is recognised on your Mac; a text under three words, a link or code
+keeps the chosen language. While the translation loads, a light fill moves across the lower half
+and back. Click anywhere in the translation block to copy all of it: the block
 lightens under the pointer, and **Copied ✓** shows for a second at its corner. Dragging over it still selects a part to
 copy with ⌘C, and a double click selects a word. With keyboard navigation
 enabled, Tab can focus the result and Return copies it. Right-click the palette for
-**Translate to**, **Copy translation**,
+**Translate to** (the same choice as the chips), **Copy translation**,
 **Clear** or **Cancel translation**. The floating palette also offers **Subtitles**;
 in Toolbox select its separate tile. Explicit language choices
 are retained, including existing saved choices. Only language choices are saved, never submitted text or

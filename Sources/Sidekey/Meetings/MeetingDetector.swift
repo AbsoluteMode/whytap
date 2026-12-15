@@ -78,6 +78,7 @@ final class MeetingDetector: MeetingDetectorEventEmitting {
 
     /// True after `subscribe()` runs. Second `subscribe()` is a no-op.
     private var didSubscribe = false
+    private var suggestionsEnabled = true
 
     /// Tasks consuming the mic + VAD streams. Held so `stop()` can cancel.
     private var micConsumer: Task<Void, Never>?
@@ -174,6 +175,15 @@ final class MeetingDetector: MeetingDetectorEventEmitting {
         }
     }
 
+    /// Keep the probes live without evaluating suggestions while opted out.
+    /// A meeting already in progress is eligible again when the user opts in.
+    func setSuggestionsEnabled(_ enabled: Bool) {
+        guard suggestionsEnabled != enabled else { return }
+        suggestionsEnabled = enabled
+        resetSessionState()
+        if enabled, micIsOn, frontmostDetector != nil { scheduleMicOnlyTrigger() }
+    }
+
     /// Tears down both consumer tasks and terminates the `events` stream.
     /// Called by the coordinator at shutdown / feature-flag flip.
     func stop() async {
@@ -211,8 +221,8 @@ final class MeetingDetector: MeetingDetectorEventEmitting {
     /// wait the 30s fallback. Returns true if we fired.
     /// Path B (caller): otherwise schedule the mic-duration fallback.
     private func tryFireFromFrontmost() async -> Bool {
-        guard let detector = frontmostDetector else { return false }
-        guard await detector.isInMeetingContext() else { return false }
+        guard suggestionsEnabled, let detector = frontmostDetector else { return false }
+        guard await detector.isInMeetingContext(), suggestionsEnabled, !Task.isCancelled else { return false }
         let nowStillEligible: Bool = {
             guard micIsOn else { return false }
             guard !firedInCurrentSession else { return false }
@@ -239,6 +249,7 @@ final class MeetingDetector: MeetingDetectorEventEmitting {
     /// outside the whitelist (Loom, in-person etc.) don't trigger — by
     /// design for PoC; revisit per spec if coverage gap matters.
     private func scheduleMicOnlyTrigger() {
+        guard suggestionsEnabled else { return }
         micOnlyTriggerTask?.cancel()
         os_log(
             "frontmost-app watcher started (poll every 2s while mic active)",
@@ -345,6 +356,7 @@ final class MeetingDetector: MeetingDetectorEventEmitting {
     }
 
     private func handleVAD(speechPresent: Bool) async {
+        guard suggestionsEnabled else { return }
         let now = clock.now()
         // Evict any timestamps older than the rolling window.
         let windowStart = now.addingTimeInterval(-MeetingsConfig.detectorWindowSeconds)

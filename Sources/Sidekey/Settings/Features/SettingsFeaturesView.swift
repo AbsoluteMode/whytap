@@ -27,18 +27,22 @@ struct SettingsFeaturesView: View {
 
     static let contentWidth: CGFloat = 760
 
-    private var snapshot: FeatureSetupSnapshot {
+    private func snapshot(includeModelPickerDetails: Bool) -> FeatureSetupSnapshot {
         _ = externalChange
-        return .live(models: models, permissions: permissions, environment: environment)
+        return .live(models: models, permissions: permissions, environment: environment,
+                     includeModelPickerDetails: includeModelPickerDetails)
     }
 
     var body: some View {
-        let snapshot = snapshot
+        let screen = selection.shownFeature.flatMap { feature in
+            FeatureCatalog.info(for: feature).place == .screen ? feature : nil
+        }
+        let snapshot = snapshot(includeModelPickerDetails: screen != nil)
         Group {
-            if selection.shownFeature == .drop {
+            if screen == .drop {
                 DropFeatureView(snapshot: snapshot, selection: selection, models: models,
                                 permissions: permissions, environment: environment)
-            } else if let feature = selection.shownFeature, FeatureCatalog.info(for: feature).place == .screen {
+            } else if let feature = screen {
                 FeatureScreens(feature: feature,
                                context: FeatureScreenContext(snapshot: snapshot, selection: selection, models: models,
                                                              permissions: permissions, environment: environment))
@@ -78,6 +82,9 @@ struct SettingsFeaturesView: View {
         }
         // WHY: .project-docs/decisions/2026-11-25-settings-features-refresh.md
         .onReceive(environment.snapshotCountChanges) { _ in externalChange += 1 }
+        .onReceive(environment.layoutSwitch.$isEnabled.dropFirst()) { _ in
+            DispatchQueue.main.async { externalChange += 1 }
+        }
         .onReceive(AgentProviderStore.shared.objectWillChange) { _ in
             // The Agent counts as on only while its native provider is connected.
             DispatchQueue.main.async { externalChange += 1 }
@@ -98,7 +105,10 @@ struct FeatureScreens: View {
         switch feature {
         case .agent:
             SwitchFeatureScreen(feature: .agent, context: context) {
-                AgentFeatureSettings(settings: context.environment.agentSettings)
+                AgentFeatureSettings(settings: context.environment.agentSettings,
+                                     harness: context.models.harness,
+                                     integrations: context.environment.integrations,
+                                     copyText: context.environment.copyText)
             }
         case .meetings:
             SwitchFeatureScreen(feature: .meetings, context: context) {
@@ -107,6 +117,10 @@ struct FeatureScreens: View {
             }
         case .googleSearch:
             SwitchFeatureScreen(feature: .googleSearch, context: context) { EmptyView() }
+        case .layoutSwitch:
+            SwitchFeatureScreen(feature: .layoutSwitch, context: context) {
+                LayoutSwitchSettings(controller: context.environment.layoutSwitch)
+            }
         case .hover:
             HoverFeatureView(selection: context.selection, environment: context.environment)
         case .notify:
@@ -165,6 +179,8 @@ struct FeatureScreens: View {
                     .init(title: "Your tasks", subtitle: "Opens To-do in the island.",
                           button: "Open To-do") { context.environment.openHoverPanel(.tasks) },
                 ])
+                TodoConnectorsSection(model: context.environment.todoConnectors,
+                                      copyText: context.environment.copyText)
             }
         case .caseVault:
             FeatureScreenView(feature: feature, context: context) {

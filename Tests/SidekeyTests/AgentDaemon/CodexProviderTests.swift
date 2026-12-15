@@ -52,6 +52,33 @@ final class CodexProviderTests: XCTestCase {
 }
 
 final class CodexChildEnvironmentTests: XCTestCase {
+    func testNpmLauncherFindsSiblingNodeFromFinderEnvironment() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let launcher = directory.appendingPathComponent("codex")
+        let node = directory.appendingPathComponent("node")
+        try Data("#!/usr/bin/env node\n".utf8).write(to: launcher)
+        try Data(#"""
+        #!/bin/sh
+        [ "$2" = login ] && [ "$3" = status ] || exit 1
+        [ -z "$OPENAI_API_KEY" ] && [ -z "$DOPPLER_TOKEN" ] || exit 2
+        printf 'Logged in using ChatGPT\n'
+        """#.utf8).write(to: node)
+        for file in [node, launcher] {
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: file.path)
+        }
+
+        let parent = ["PATH": "/usr/bin:/bin", "OPENAI_API_KEY": "synthetic", "DOPPLER_TOKEN": "synthetic"]
+        let env = CodexProvider.childEnvironment(for: launcher, from: parent)
+        XCTAssertEqual(env["PATH"], "\(directory.path):/usr/bin:/bin")
+        let result = try XCTUnwrap(ProcessOneShot.run(binary: launcher, args: ["login", "status"], environment: env))
+        XCTAssertEqual(result.exitCode, 0)
+        XCTAssertEqual(result.stdout, "Logged in using ChatGPT\n")
+        XCTAssertEqual(CodexProvider.childEnvironment(for: URL(fileURLWithPath: "/bin/sh"), from: parent)["PATH"],
+                       parent["PATH"])
+    }
+
     /// The env handed to a spawned `codex` must drop every credential family
     /// that could silently switch billing off the user's ChatGPT subscription
     /// onto an inherited API key — critically `OPENAI_*` (codex's own key) and

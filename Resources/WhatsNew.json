@@ -1,6 +1,159 @@
 {
   "releases": [
     {
+      "version": "2.2.35",
+      "date": "2026-12-10",
+      "items": [
+        {
+          "title": "Agent screen",
+          "body": "Pick the harness, switch its integrations on or off, and write your own prompt for the Agent.",
+          "symbol": "sparkles"
+        },
+        {
+          "title": "To-do from your services",
+          "body": "Tasks found in your services open in place and can go to the Agent. Turn on Check my services to try it.",
+          "symbol": "checklist"
+        },
+        {
+          "title": "Copies from your other Mac",
+          "body": "A copy made on another Mac no longer freezes Whytap and stays out of History.",
+          "symbol": "doc.on.clipboard"
+        },
+        {
+          "title": "Case confirms a copied key",
+          "body": "The copy button turns into a checkmark, and a copied key stays out of clipboard History.",
+          "symbol": "checkmark.circle"
+        },
+        {
+          "title": "Connect GitHub finds GitHub CLI",
+          "body": "Backup now finds GitHub CLI installed in your home folder's .local/bin.",
+          "symbol": "externaldrive.badge.checkmark"
+        }
+      ]
+    },
+    {
+      "version": "2.2.34",
+      "date": "2026-12-08",
+      "items": [
+        {
+          "title": "Right Command with the agent off",
+          "body": "Right Command no longer opens Settings when the agent is turned off. With the agent off the key does nothing.",
+          "symbol": "command"
+        }
+      ]
+    },
+    {
+      "version": "2.2.33",
+      "date": "2026-11-30",
+      "items": [
+        {
+          "title": "Agent with Claude Code or Codex",
+          "body": "Use your existing Claude Code or Codex sign-in. Pick one under Keys & models → Models → Harness.",
+          "symbol": "terminal",
+          "link": { "title": "Open Models", "settings": "apiAndModels" }
+        },
+        {
+          "title": "Keep recordings when you quit",
+          "body": "If you quit during a meeting recording, Whytap recovers it when you reopen. Stop also works after turning Notes off.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "Drop stops on Space release",
+          "body": "Releasing Space just as dictation starts now stops recording reliably.",
+          "symbol": "mic"
+        },
+        {
+          "title": "Restore hotkeys on their own",
+          "body": "Restoring hotkeys preserves unrelated offline settings changes when your Macs sync again.",
+          "symbol": "keyboard"
+        }
+      ]
+    },
+    {
+      "version": "2.2.32",
+      "date": "2026-11-30",
+      "items": []
+    },
+    {
+      "version": "2.2.31",
+      "date": "2026-11-30",
+      "items": [
+        {
+          "title": "Switch (beta)",
+          "body": "Typed a word in the wrong keyboard layout? Whytap retypes it in the right one. Turn it on in Settings, Features.",
+          "symbol": "keyboard"
+        },
+        {
+          "title": "A meeting from a recording",
+          "body": "Drag an audio or video file to the island. Put it in Transcribe for a transcript, or in Note for notes too.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "History previews stay readable",
+          "body": "The preview next to History is a dark plate with clear text over any window.",
+          "symbol": "clock"
+        }
+      ]
+    },
+    {
+      "version": "2.2.30",
+      "date": "2026-11-29",
+      "items": []
+    },
+    {
+      "version": "2.2.29",
+      "date": "2026-11-29",
+      "items": [
+        {
+          "title": "Choose where Translate goes",
+          "body": "Pick the target language under the input and add more with +. Whytap remembers it and reads any language you type.",
+          "symbol": "character.bubble"
+        },
+        {
+          "title": "Translate swaps on its own",
+          "body": "Paste text that is already in the chosen language and Whytap translates it into the language you chose before.",
+          "symbol": "arrow.left.arrow.right"
+        },
+        {
+          "title": "Brightness keys with the eye on",
+          "body": "With Hide Hover and Music on, the brightness keys still show Whytap's strip for a moment.",
+          "symbol": "sun.max"
+        }
+      ]
+    },
+    {
+      "version": "2.2.28",
+      "date": "2026-11-29",
+      "items": [
+        {
+          "title": "Choose the Subtitles engine",
+          "body": "Pick Soniox or OpenAI for Subtitles in Keys & models. With both keys, OpenAI runs until you choose.",
+          "symbol": "captions.bubble",
+          "link": { "title": "Open Models", "settings": "apiAndModels" }
+        },
+        {
+          "title": "A transcript without a notes model",
+          "body": "A meeting without a notes model keeps its transcript. Choose a model later and press Make notes.",
+          "symbol": "doc.text"
+        },
+        {
+          "title": "Parakeet shows its time left",
+          "body": "The download on this Mac shows real progress and time left. Drop waits for the model instead of pasting nothing.",
+          "symbol": "arrow.down.circle"
+        },
+        {
+          "title": "Faster Copy text in Shot",
+          "body": "Text recognition gets ready in the background, so copying text from a screenshot takes about a second.",
+          "symbol": "text.viewfinder"
+        },
+        {
+          "title": "Agents edit Vocab and Filler",
+          "body": "Claude Code or Codex can add and remove Vocab and Filler words through the Whytap MCP server.",
+          "symbol": "character.book.closed"
+        }
+      ]
+    },
+    {
       "version": "2.2.27",
       "date": "2026-11-24",
       "items": [

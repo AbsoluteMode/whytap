@@ -50,6 +50,7 @@ struct IslandCaseVaultPanel: View {
     @State private var pendingDeleteProjectID: UUID?
     @State private var dragState = CaseDragState()
     @State private var lastError: String?
+    @StateObject private var copyFeedback = CaseCopyFeedback()
     @State private var showingAccess = false
     @State private var accessAppID: UUID?
     private enum InputFocus: Hashable { case search, newKey }
@@ -389,8 +390,14 @@ struct IslandCaseVaultPanel: View {
                 VStack(spacing: 3) {
                     IslandCaseSecretRow(
                         row: secret,
+                        isCopied: copyFeedback.copiedSecretID == secret.id,
                         onEdit: { startEditingSecret(secret) },
-                        onCopy: { runCaseAction { try viewModel.copySecret(secret.id) } },
+                        onCopy: {
+                            // Only a copy that reached the clipboard is confirmed.
+                            if runCaseAction({ try viewModel.copySecret(secret.id) }) {
+                                copyFeedback.copied(secret.id)
+                            }
+                        },
                         onDelete: { runCaseAction { try viewModel.deleteSecret(secret.id) } }
                     )
                     .onDrag {
@@ -714,12 +721,16 @@ struct IslandCaseVaultPanel: View {
         }
     }
 
-    private func runCaseAction(isProjectAction: Bool = false, _ action: () throws -> Void) {
+    /// Runs a Case action and shows its error, if any. True when it succeeded.
+    @discardableResult
+    private func runCaseAction(isProjectAction: Bool = false, _ action: () throws -> Void) -> Bool {
         do {
             try action()
             lastError = nil
+            return true
         } catch {
             lastError = caseErrorMessage(for: error, isProjectAction: isProjectAction)
+            return false
         }
     }
 

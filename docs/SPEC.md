@@ -44,7 +44,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 
 ## Что уже работает
 
-- To-do — компактный локальный список в hover: ввод + Enter, нажатие завершает/возвращает задачу, завершённые уходят вниз до закрытия, затем доступны в History с датой и временем завершения. Длинный текст раскрывается нативной подсказкой при наведении; черновик сохраняется при закрытии. Calendar выпущен 22.11.2026 (`CalendarAvailability.shipped = true`, `.project-docs/decisions/2026-11-22-calendar-release.md`); тот же переключатель может снова закрыть его плашкой Soon. Calendar открывается внутри Hover на текущем дне. Повестка, полные подробности события (пузырь при наведении на блок, который что-то обрезает; блоки показывают название, время, описание и участников по мере высоты; Google/Outlook через Календарь macOS получают свой логотип), страница Calendars (кнопка Connect, после подключения — Calendars) остаются внутри Hover; повторное открытие возвращает сегодня. С 23.11.2026 календари подключаются одним путём — доступом к календарям macOS (EventKit): одна кнопка разрешения, а Google, Outlook/Exchange и другие аккаунты добавляются в System Settings → Internet Accounts и появляются сами; у каждого календаря галочка «показывать» (`.project-docs/decisions/2026-11-23-calendar-macos-only.md`). Прямые входы Google/Outlook/Zoom из интерфейса убраны (код сохранён); уже подключённые напрямую аккаунты продолжают работать. Аккаунта Whytap нет, события доступны только для чтения. См. [Planner](planner.md).
+- To-do — компактный локальный список в hover: ввод + Enter, нажатие завершает/возвращает задачу, завершённые уходят вниз до закрытия, затем доступны в History с датой и временем завершения. Длинный текст раскрывается нативной подсказкой при наведении; черновик сохраняется при закрытии. Calendar выпущен 22.11.2026 (`CalendarAvailability.shipped = true`, `.project-docs/decisions/2026-11-22-calendar-release.md`); тот же переключатель может снова закрыть его плашкой Soon. Calendar открывается внутри Hover на текущем дне. Повестка, полные подробности события (пузырь при наведении на блок, который что-то обрезает; блоки показывают название, время, описание и участников по мере высоты; Google/Outlook через Календарь macOS получают свой логотип), страница Calendars (кнопка Connect, после подключения — Calendars) остаются внутри Hover; повторное открытие возвращает сегодня. С 23.11.2026 календари подключаются одним путём — доступом к календарям macOS (EventKit): одна кнопка разрешения, а Google, Outlook/Exchange и другие аккаунты добавляются в System Settings → Internet Accounts и появляются сами; у каждого календаря галочка «показывать» (`.project-docs/decisions/2026-11-23-calendar-macos-only.md`). Прямые входы Google/Outlook/Zoom из интерфейса убраны (код сохранён); уже подключённые напрямую аккаунты продолжают работать. Аккаунта Whytap нет, события доступны только для чтения. См. [Planner](planner.md). Задача из сервиса пользователя (её добавляет агент) показывает значок источника и от кого; нажатие на название раскрывает задачу на месте: суть, короткая история (не больше 12 строк), ссылка на оригинал и подзадачи; завершает задачу только кружок. Кнопка Ask agent в строке прикрепляет задачу с историей и шагами к следующему запросу и сразу открывает поле Agent; на орбе виден счётчик прикреплённых задач. В Settings → Features → To-do → Connectors пользователь включает проверку своих сервисов (по умолчанию выключена): выбирает харнесс проверки (Claude Code или Codex, отдельно от Agent) и его интеграции, пишет правило словами для каждой, задаёт частоту (5/15/30/60 минут) и модель. Проверка идёт одним запросом к выбранному харнессу на все выбранные сервисы, только читает (инструменты, которые сервис помечает как read-only, и свои инструменты To-do), добавляет задачи с источником и дополняет историю уже существующих; сама задачи не закрывает. Сервис, до которого Whytap может дотянуться сам (локальный MCP-сервер или удалённый со своими заголовками), опрашивается без модели: харнесс один раз подбирает читающий инструмент и аргументы, дальше Whytap сам вызывает его с частотой коннектора (1/5/15/30/60 минут) и зовёт модель, только когда появилось новое или изменившееся. Коннекторы claude.ai доступны только харнессу и проверяются моделью по общему интервалу. Свой сервис добавляется через промпт «Add your own».
 
 - macOS 14.2+, Swift + AppKit + SwiftUI; surface — Dynamic Island (status-bar item нет)
 - Voice flow: hold Space (удержание пробела в редактируемом поле; Escape — отмена) → запись → realtime STT: «Your key» (Soniox / Deepgram / ElevenLabs / OpenAI / self-hosted OpenAI-compatible, напрямую ключом пользователя из Keychain) или On this Mac (Apple Silicon) → cleanup в Smart (OpenRouter, OpenAI или Anthropic ключом пользователя / custom OpenAI-compatible endpoint; Fast — без LLM) → Cmd+V (в собственные текстовые поля Whytap, например в ввод Translate, текст вставляется напрямую в выделение, без буфера обмена и Cmd+V)
@@ -467,10 +467,12 @@ Meeting Notes).
 сдвига на 4 pt) и едет за курсором, остальные плавно сдвигаются; отпустил —
 порядок сохранён и совпадает со списком в Settings. Обычный клик открывает
 инструмент как раньше, Settings не двигается. Чтобы убрать инструмент, его
-выкидывают из hover: потянуть иконку за край панели — она уменьшается,
-тускнеет, получает красный минус, курсор становится системным «исчезающим»;
-отпустил снаружи — «пуф», плитка исчезает, соседи плавно смыкаются. Вернуть
-внутрь до отпускания или Escape — отмена. Правый клик или Control-клик по
+выкидывают из hover: как только иконка целиком вышла за панель (с любой
+стороны, без отдельной цели и лишнего расстояния), она уменьшается, тускнеет,
+получает красный минус, курсор становится системным «исчезающим»; отпустил —
+«пуф», плитка исчезает, соседи плавно смыкаются. Пока хоть часть иконки над
+панелью, отпускание её не убирает; Escape — отмена. Добавленная плитка
+появляется сразу и плавно проявляется. Правый клик или Control-клик по
 плитке → «Remove from Hover» остаётся запасным путём (у Settings пункт
 недоступен: Settings всегда остаётся). Вся нижняя полоса панели — кнопка «More
 tools» с шевроном справа: раскрывает под собой список инструментов не из
@@ -525,7 +527,7 @@ unknown dates last, preserving provider groups and stable ties. Empty search
 keeps catalog order.
 Подписей real-time, recorded и LLM with tools в списке нет. Функции: Drop Fast,
 Drop Smart (распознавание + очистка текста), Meetings (расшифровка + заметки),
-Agent (модель голоса + модель ответа, одна карточка), Voice search, Translation и Subtitles (в 2.2.26 — Speech + отдельная LLM;
+Agent voice (модель голоса агента; ответы агента идут через Harness), Voice search, Translation и Subtitles (в 2.2.26 — Speech + отдельная LLM;
 в следующей версии — Soniox · stt-rt-v6 с ключом Soniox, без него OpenAI · gpt-realtime-translate). Ошибки и
 действия для их исправления видны и в свёрнутом состоянии. Над карточкой — тихая пометка «N features have no model ·
 Show»: Show раскрывает первую нужную функцию, прокручивает к ней и на пару секунд
@@ -640,6 +642,24 @@ Meetings (встречи без спикеров). Модель покрывае
 FluidAudio — фильтр письменности: для латиницы он оставляет латиницу, для
 кириллицы не фильтрует.
 
+Подготовка модели (с 2026-11-28): после скачивания файлов карточка показывает
+Preparing — Core ML загружает модель, первый раз на старом Маке это может
+занять минуты; Ready — только когда модель загружена и дубль сработает сразу.
+Подготовка запускается сама после скачивания, при запуске приложения и при
+выборе On this Mac для фичи. Если ключ отпущен, а модель ещё готовится, остров
+показывает «preparing local model…» до 45 с и затем вставляет весь записанный
+дубль; если не успела — «Local model still preparing, retry soon» с Retry, если
+не загрузилась — «Local model didn't load» с Retry и открытыми Settings → Models.
+Если модель загрузилась во время дубля и вернула пусто при речи в аудио —
+«No text from local model, Retry». Пустого исхода нет. Везде, где модель
+качается или готовится (карточка, онбординг — строка в футере на каждом шаге,
+сообщение Retry в острове), показано примерное оставшееся время: при скачивании
+— по измеренной скорости («About 3 min left», «Stalled. Check your connection.»),
+при подготовке — по ожидаемой длительности для чипа/памяти или прошлой
+подготовке на этом Маке, без процентов; дольше ожидаемого — «Taking longer than
+usual, still working». В онбординге: «You can continue; Drop works as soon as
+it's ready.», затем «Speech model ready · Drop works now».
+
 **Batch-распознавание** — только запасной путь: деградировавший поток, Retry
 после «Couldn't deliver», fallback рекордера и batch-голос агента. Весь take
 уходит провайдеру той фичи, что вела Drop (Fast или Smart; для голоса агента —
@@ -666,6 +686,19 @@ Drop: Smart не отправляет модели ни скриншотов, н
 | **Reviewable learning inbox** | "Я заметил 4 повторяющиеся правки. Запомнить?" — пользователь подтверждает | Высокий |
 
 **Не делаем:** скрытый keylogger, "мы всё анализируем в фоне".
+
+**Switch** (исправление раскладки, выключен по умолчанию) — явное исключение
+из «не следим за набором»: пока он включён, Whytap держит в памяти клавиши
+последних нескольких слов, чтобы перепечатать слово, набранное не в той
+раскладке («ghbdtn» → «привет», «туче пут» → «next gen»). Ничего из набранного
+не пишется на диск, в лог или в сеть; сохраняются только исключения, которые
+пользователь добавил сам. Отмена — Backspace сразу после замены (пока остров
+показывает раскладку, до 10 секунд); ⌥Z (настраивается) переворачивает вручную
+последнее слово, которое Switch не тронул. Списки «Always replace» и «Never replace» есть
+в настройках и в инструменте Switch в hover-панели острова. Если последнее слово утянуло за собой предыдущие, первая отмена
+возвращает только их, вторая — всё. Замена происходит только на пробеле, не на Enter.
+В терминалах, редакторах кода, менеджерах паролей и полях паролей Switch
+молчит; пока запущен Punto Switcher или Caramba — стоит на паузе.
 
 ---
 
@@ -705,6 +738,56 @@ Open notes and transcripts refresh automatically in both Notes surfaces. Active
 drafts defer that refresh until Cancel or successful persistence after Done;
 merely submitting a debounced save does not reload older stored text.
 See [the continuation decision](../.project-docs/decisions/2026-10-20-meeting-continuations.md).
+
+**A meeting from an audio or video file (2026-11-30):** drag an audio or video file from Finder
+to the island. As soon as such a file starts being dragged, two boxes appear
+under the island: "Transcribe" (transcript only) and "Note" (transcript and
+notes). The box under the file lifts and pulses (you can let go now); on the
+release the file is drawn up into the island and a check mark ("Added")
+answers in that box (with Reduce Motion: the check mark only). The file is
+then processed quietly: the island shows nothing while it works, then a check
+mark and "Ready" for five seconds (click it to open the meeting), or "Failed"
+/ "No audio". "Transcribe" sends the sound to the Meetings provider and
+nothing to the Meeting notes model; the meeting is stored with its transcript
+under the file's name, and Make notes in Meeting Notes writes the notes later
+from that transcript. "Note" also sends the transcript to the Meeting notes
+model. The result is an ordinary meeting in Meeting Notes:
+notes, transcript, the "Meeting notes are ready" notification, the MCP meeting
+tools. It uses the Meetings provider and the Meeting notes model chosen in
+Keys & models, with the same outcomes as a recording: transcript only without
+a notes model, "No speech detected" for silence, a failed meeting with its
+reason (and a retry from the staged copy for 24 hours) when the provider fails
+or none is chosen. The meeting is dated by the moment of the drop, so it is on top of the list; its row
+shows the file's name until the notes give it a title. Audio (WAV, AIFF, CAF,
+M4A, MP3, FLAC) and video (MP4, MOV, M4V: what Zoom, Teams, Meet and screen
+recorders save) are accepted; from a video Whytap takes the sound itself, and
+only the sound is processed. For another kind of file no drop area appears.
+A file that cannot become a meeting is told so in the box ("Not added" and
+the reason) instead of "Added". A dropped file is saved for processing at
+once, so quitting Whytap or an update restart does not lose it: it becomes
+its meeting at the next launch.
+While the island's eye is closed (Hide Hover and Music) the feature is off:
+no drop area appears and nothing is taken. A
+file Whytap cannot decode, or a video without sound, shows "No audio" and
+makes nothing. Several files
+in one drop, or a drop while another file is in work, are made one after
+another. It works while a call is being recorded. The file is only read.
+See [the decision](../.project-docs/decisions/2026-11-30-meeting-from-audio-file.md).
+
+**Without a Meeting notes model (2026-11-28):** a speech model alone is enough.
+When the Meetings route can transcribe (Parakeet on this Mac or a speech
+provider) but Meeting notes has no model or its key is missing, the meeting is
+transcribed and finishes as an ordinary meeting titled "Meeting transcript":
+no failure, no red row, and its audio is released like after any finished
+meeting. Its note pane explains that notes need a model and offers Make notes;
+the Transcript tab shows the transcript. Once a model is chosen, Make notes
+writes the notes from the stored transcript (all parts of a continued call)
+without the speech model. A Make notes failure stays on the pane as its reason;
+the meeting stays ready. A configured notes model that fails while the meeting
+is processed still fails the meeting with its transcript kept, and a meeting
+that nothing can transcribe still fails as not configured. See
+[the decision](../.project-docs/decisions/2026-11-28-meeting-transcript-without-notes-model.md).
+
 The backend design below is historical; current processing uses the user's BYOK
 routes and the native notes viewer.
 
@@ -795,19 +878,21 @@ Auto-detect когда пользователь на голосовой встр
 
 Translate и Subtitles доступны через поиск инструментов и каталог Toolbox;
 у каждого настраивается именованная горячая клавиша. В Toolbox работают прямо
-в правой панели; из острова открывают общее плавающее окно: текстовый перевод с автонаправлением RU↔EN или явным языком и перевод
+в правой панели; из острова открывают общее плавающее окно: текстовый перевод на выбранный язык (целевой язык выбирается чипами под вводом: свои языки с крестиком и «+», последний выбор запоминается, автонаправления нет; язык исходного текста модель определяет сама; если текст уже на выбранном языке, чип сразу при вставке или наборе переключается на предыдущий выбранный язык и перевод идёт на него; во время запроса вместо чипов заливка нижней строки туда-обратно) и перевод
 системного звука в субтитры с оригиналом. Текстовый режим — две компактные строки:
 ввод и результат, запуск по Enter, закрытие по Escape. Язык и вторичные действия
-доступны в контекстном меню; сохранённый язык не меняется.
+доступны в контекстном меню; сохранённый язык меняется только кликом пользователя (автопереключение для текста на выбранном языке не сохраняется).
 Translation использует свою LLM;
-Subtitles слышат и переводят в одной сессии: Soniox `stt-rt-v6` (one-way
-перевод) с тем же ключом Soniox, что у Drop; оригинал показывается по мере
-звучания (нефинальные токены, ~1 с), перевод фразы приходит примерно
-через секунду после её конца, кусок перевода сразу целиком. Без ключа Soniox — OpenAI
-`gpt-realtime-translate` с OpenAI-ключом. В Models у Subtitles обычная строка с
-заранее выбранной моделью («Soniox · stt-rt-v6» или
-«OpenAI · gpt-realtime-translate» — по ключу, без выбора движка); без обоих
-ключей она выглядит как любая строка без модели, а Start называет причину. Сессия сама останавливается через час, как
+Subtitles hear and translate in one session on the engine the user chooses in
+Keys & models -> Models -> Subtitles (the same model control and picker as other
+rows): Soniox `stt-rt-v6` one-way translation with the Soniox key Drop uses
+(the original shows as heard, about 1 s; a phrase's translation arrives about a
+second after it ends), or OpenAI `gpt-realtime-translate` with the OpenAI key.
+Only an engine whose key can be read is selectable; the other is listed with
+the key it needs. Without a choice: OpenAI, or Soniox when only its key exists;
+the default that first runs is saved. A chosen engine without a readable key is
+never replaced by the other: the row asks for setup and Start names the key.
+Without either key the row looks like any row without a model. Сессия сама останавливается через час, как
 по Stop, без таймеров и надписей. Прежние маршруты Speech/LLM субтитров
 не используются (сохранены для отката).
 Окно субтитров во время сессии не меняет размер (и до первого звука, и после
@@ -938,6 +1023,32 @@ Quit. Незнакомый id (ссылка на функцию из более 
 обязана содержать ⌃ или ⌥; Quit по ссылке не назначается; занятая комбинация
 показывает, кому она принадлежит, и ничего не меняет. Ссылки никогда не читают
 данные и не меняют, куда они уходят.
+
+### Agent harness: Claude Code or Codex (2026-11-27)
+
+Right Command работает через Claude Code или Codex пользователя, с его входом,
+планом, MCP-серверами, хуками и скиллами. Выбор — в Keys & models → Models →
+Harness: строка закрыта как остальные (harness · модель · reasoning · Fast) и
+раскрывается на месте: меню Claude Code / Codex, модель и reasoning из списка
+самого CLI, Fast mode для Codex, если у модели есть fast-тир, строка статуса
+(не установлен, не выполнен вход, проблема с планом, готов) и Check again.
+Выбор становится активным только после проверки входа. Без выбранной модели —
+модель по умолчанию из настроек CLI. «Allow file edits and commands»
+переводится в собственные флаги разрешений CLI, без полного обхода. Строка
+Search ушла из Models; маршрут модели Agent больше не используется, но хранится.
+Тем, у кого раньше был подключён агент, Harness один раз предлагает выбрать
+Claude Code или Codex; ничего не подключается само, ключи и маршруты остаются.
+С 2026-11-29 экран Features → Agent делает с агентом всё: те же настройки
+Harness (у Codex вместо переключателя Fast — меню Speed: Standard, Fast,
+Ultrafast, какие есть у модели), список Integrations — MCP-серверы выбранного
+harness (плагины, коннекторы claude.ai, добавленные вручную) с переключателем,
+который убирает сервер только из запросов агента, и «Write your own
+integration» — промпт для coding-агента. Whytap читает только имена и
+состояния, не настройки серверов, и сам ничего не подключает. WHY:
+.project-docs/decisions/2026-11-29-agent-harness-integrations.md
+Разделы ниже про встроенного агента, Tavily и источники описывают прежнюю
+реализацию, которая удаляется. WHY:
+.project-docs/decisions/2026-11-27-agent-harness-cli.md
 
 ### Native agent and Tavily (2026-10-22)
 

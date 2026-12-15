@@ -305,8 +305,16 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
         XCTAssertEqual(route, .cancelRecording)
     }
 
-    func test_cancel_when_not_recording_is_noop() {
-        // Nothing in flight to discard — Escape is a no-op outside `.recording`.
+    func test_cancel_while_setting_up_discards_the_pending_session() {
+        let route = AppDelegate.dropHotkeyCancelRoute(
+            phase: .transcribing,
+            hasStreamingSession: false,
+            isStreamingSetupInProgress: true
+        )
+        XCTAssertEqual(route, .cancelStreamingSession)
+    }
+
+    func test_cancel_when_not_capturing_or_setting_up_is_noop() {
         for phase in [AppPhase.idle, .transcribing, .verifying, .inserting] {
             for hasSession in [false, true] {
                 let route = AppDelegate.dropHotkeyCancelRoute(

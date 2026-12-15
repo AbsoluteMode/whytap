@@ -25,7 +25,7 @@ final class TodoTreeHoverTests: XCTestCase {
         return try XCTUnwrap(response.data.object)
     }
 
-    func testAgentTreeShowsAsFoldersAndCollapseHidesSubtasks() async throws {
+    func testAgentTreeIsOneLineUntilOpenedThenShowsItsSubtasks() async throws {
         let store = PlannerStore(url: url)
         let controller = AppControlController(planner: { store })
         let added = try await meeting(controller)
@@ -34,16 +34,25 @@ final class TodoTreeHoverTests: XCTestCase {
 
         let model = TodoHoverModel(store: store)
         model.begin()
+        XCTAssertEqual(model.rows.map(\.task.title), ["Исследовать клин"], "the list shows top-level tasks only")
+        XCTAssertEqual(model.rows.map(\.childCount), [1])
+
+        model.toggleOpened(model.rows[0].id)
         XCTAssertEqual(model.rows.map(\.task.title),
                        ["Исследовать клин", "Запустить проверку на последних 30 картах", "Согласовать план со Светой"])
         XCTAssertEqual(model.rows.map(\.depth), [0, 1, 2])
         XCTAssertEqual(model.rows.map(\.childCount), [1, 1, 0])
         XCTAssertEqual(model.rows[2].task.status, "жду фидбека Светы")
+        model.toggleOpened(model.rows[1].id)
+        XCTAssertEqual(model.rows.count, 3, "a subtask is not opened on its own")
 
-        model.toggleCollapsed(model.rows[0].id)
+        model.toggleOpened(model.rows[0].id)
         XCTAssertEqual(model.rows.map(\.task.title), ["Исследовать клин"])
-        model.toggleCollapsed(model.rows[0].id)
+        model.toggleOpened(model.rows[0].id)
         XCTAssertEqual(model.rows.count, 3)
+        model.end(); model.begin()
+        XCTAssertEqual(model.rows.count, 1, "every opening starts with one line per task")
+        model.toggleOpened(model.rows[0].id)
         XCTAssertEqual(PlannerStore(url: url).archive.tasks.map(\.node), store.archive.tasks.map(\.node),
                        "A fresh launch reads the same tree")
     }
@@ -54,6 +63,7 @@ final class TodoTreeHoverTests: XCTestCase {
         let model = TodoHoverModel(store: store)
         model.begin()
         let root = model.rows[0].id
+        model.toggleOpened(root)
         model.toggle(root, now: Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertTrue(store.archive.tasks.allSatisfy(\.completed))
         XCTAssertEqual(model.rows.count, 3, "Struck through until the panel closes")
@@ -120,6 +130,7 @@ final class TodoTreeHoverTests: XCTestCase {
         }
         let model = TodoHoverModel(store: store)
         model.begin()
+        model.toggleOpened(try XCTUnwrap(model.rows.first?.id))
         XCTAssertEqual(model.rows.map(\.depth), [0, 1, 2, 3, 4])
         XCTAssertEqual(model.rows.map { TodoHoverModel.subtaskEligibility(for: $0) },
                        [.allowed, .allowed, .allowed, .allowed, .tooDeep])
@@ -200,10 +211,10 @@ final class TodoTreeHoverTests: XCTestCase {
             for name in ["tree", "editing", "collapsed"] {
                 let model = TodoHoverModel(store: store)
                 model.begin()
+                if name != "collapsed", let root = model.rows.first { model.toggleOpened(root.id) }
                 if name == "editing", let child = model.rows.first(where: { $0.depth == 1 }) {
                     model.beginEditing(.status(child.id)); model.editor?.text = "готово, результаты отправил Свете в тг"
                 }
-                if name == "collapsed", let root = model.rows.first { model.toggleCollapsed(root.id) }
                 let host = NSHostingView(rootView: TodoHoverView(model: model, onBack: {})
                     .background(Color(white: 0.12)).environment(\.colorScheme, .dark))
                 let size = NSSize(width: width, height: TodoHoverView.contentHeight)

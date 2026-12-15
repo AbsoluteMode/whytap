@@ -23,6 +23,9 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
+| Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
+| Switch (when on): turn the last word to the other layout (Backspace right after a change takes it back) | <kbd>⌥</kbd> <kbd>Z</kbd> (change it on Settings → Features → Switch) |
+| Switch question under the island: stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 
 Keep this table in step with the defaults: the Ask assistant on whytap.ai
 reads it to confirm the keys it shows in answers. WHY:
@@ -154,6 +157,10 @@ stored separately and can be changed in Settings independently of the key.
 |---------|-----------|-----------|
 | `.hold` | Hold | Press starts recording; release sends (grace-tail then commit). |
 | `.tap`  | Toggle | First press starts recording; second press sends. |
+
+After Drop accepts a Space or hold combination, releasing the key finishes
+the take and Escape discards it, including while the microphone session is
+starting. Changing the shortcut while holding it finishes the current take.
 
 With **Stop Drop automatically** on (Settings -> Features -> Drop), a Toggle
 Drop shortcut needs one press: recording ends when the speaker has finished,
@@ -319,7 +326,10 @@ a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
 produces registrations with independent Carbon IDs, and `AppDelegate` captures
 the tool directly. Tile clicks, search and hotkeys share `HoverSlotRouter`.
 Inline panels request the existing policy-gated hover expansion; actions and
-navigation run directly. Output Language retains its Smart Mode requirement.
+navigation run directly. With "Hide Hover and Music" (the island's eye) on, an
+inline panel's hotkey still opens its panel: the eye hides only the drawer
+appearing under the mouse. WHY:
+`.project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md`. Output Language retains its Smart Mode requirement.
 Translate and Subtitles hotkeys toggle: a second press closes the window if that
 mode is visible; the other mode's hotkey switches it instead.
 The existing Meeting record row remains the primary record toggle; Record in
@@ -420,8 +430,10 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
   automatic brightness and battery or idle dimming keep Extra on; only
   Whytap's own first decrease (above), its switch, heat, a display change or
   another app adjusting the display end it.
-- ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧), hidden hover widgets and an unadjustable
-  display leave the keys with macOS; ⌥ still opens Displays settings. Fn and
+- ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧) and an unadjustable display leave the keys
+  with macOS. The island's eye does not: with "Hide Hover and Music" on, a
+  press still opens the strip as a glance (WHY:
+  `.project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md`); ⌥ still opens Displays settings. Fn and
   Caps Lock do not matter. A press belongs wholly to whoever got its first
   event, Whytap or macOS, also across the hotkeys' rebuild. After a longer
   gap or a tap macOS disabled, the presses in progress finish with macOS.

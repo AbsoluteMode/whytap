@@ -161,6 +161,12 @@ private func caseApprovalKeyTapCallback(proxy: CGEventTapProxy, type: CGEventTyp
         return unchanged
     }
     guard type == .keyDown || type == .keyUp else { return unchanged }
+    // A key Whytap typed itself (Switch retyping a word, Drop's Backspaces) is
+    // not the person's answer: Switch types letters with the key code of "A".
+    // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+    guard event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag else {
+        return unchanged
+    }
     session.reenables.withLock { $0 = 0 }
     let armed = session.armed.withLock { $0 }
     let decision = session.filter.withLock {

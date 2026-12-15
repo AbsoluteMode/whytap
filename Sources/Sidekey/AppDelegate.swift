@@ -207,6 +207,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// task still expects it on the next detector trigger.
     private var meetingPillController: MeetingPillController?
     private var meetingPillPanel: MeetingPillPanel?
+    private var meetingFileImportController: MeetingFileImportController?
+    private var meetingFileDropZone: MeetingFileDropZone?
     private var meetingPrerecordBuffer: PrerecordBuffer?
     /// Stage 7: local cache for transcribed meetings. Held strongly so
     /// the actor's SQLite handle survives the lifetime of the app.
@@ -226,6 +228,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Case Approve prompts in the island (Y / N / A keys) and their panel.
     private var caseApprovalController: CaseApprovalController?
     private var caseApprovalPanel: CaseApprovalPanel?
+    private var layoutSwitchPanel: SwitchExceptionPanel?
     private var caseApprovalCancellable: AnyCancellable?
     private var caseCardCancellable: AnyCancellable?
     private var nowPlayingController: NowPlayingController?
@@ -443,6 +446,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Settings → Keys & models API-key field (and any other field) can't paste.
         AppMainMenu.installIfNeeded()
 
+        // Load the model on this Mac now if a feature runs on it, so the
+        // first take does not wait for Core ML.
+        // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
+        OnDeviceSpeechWarmup.shared.start()
+
         // Avoid a cold PDF decode in the Dynamic Island's first drop-recording
         // ticker for each transcription provider mark.
         ProviderBrandIconAsset.prewarmTranscriptionProviderAssets()
@@ -554,6 +562,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             self?.openSettingsWindow(tab: tab)
         }
         WhatsNewPresenter.shared.presentAfterLaunch(isFirstLaunch: opensOnboarding, defaults: .standard)
+        // Shot's recognizer after the speech model: dictation matters more.
+        // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
+        LaunchModelPreparation.start(speech: OnDeviceSpeechWarmup.shared.launchPreparation) {
+            await ScreenshotTextDetector.warmUp().value
+        }
     }
 
     private func presentOnboarding() {
@@ -607,8 +620,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Set once the app agreed to quit, before AppKit takes its windows down.
     private(set) var isTerminating = false
+    private var finishingMeetingForQuit = false
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if finishingMeetingForQuit { return .terminateLater }
+        if let meetingsCoordinator, meetingsCoordinator.hasRecordingInProgress {
+            finishingMeetingForQuit = true
+            Task {
+                let ready = await meetingsCoordinator.finishRecordingForQuit()
+                finishingMeetingForQuit = false
+                isTerminating = ready
+                sender.reply(toApplicationShouldTerminate: ready)
+                if !ready {
+                    let alert = NSAlert()
+                    alert.messageText = "Whytap Couldn’t Save the Meeting"
+                    alert.informativeText = "Whytap is still open. Check that you have free disk space, then try quitting again."
+                    alert.runModal()
+                }
+            }
+            return .terminateLater
+        }
         isTerminating = true
         return .terminateNow
     }
@@ -625,6 +656,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Give the display its own transfer table back; Extra never changes the backlight.
         ScreenBrightnessController.shared.shutdown()
         BrightnessKeys.shared.stop()
+        LayoutSwitchController.shared.stop()
         NotifyScriptSupervisor.shared.stop()
         stopPermissionRecoveryPolling()
         permissionCaptureEndObserver?.cancel()
@@ -1113,6 +1145,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         toolHotkeys = []
         // The setting stays; registerHotkey installs the tap again.
         BrightnessKeys.shared.stop()
+        LayoutSwitchController.shared.stop()
     }
 
     /// Test seam for the rebuild teardown: stops each supplied monitor,
@@ -1235,6 +1268,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Task { @MainActor in
                     await AppState.shared.meetingsCoordinator?.toggleManualRecording()
                 }
+            },
+            openImportedMeeting: { [weak self] id in
+                self?.meetingFileImportController?.dismissResult()
+                if let id { LocalNotificationHub.shared.openMeeting?(id) }
+            },
+            importedMeetingShown: { [weak self] in
+                self?.meetingFileImportController?.resultShown()
             },
             retryDelivery: { [weak self] in
                 self?.retryPendingDelivery()
@@ -1473,6 +1513,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         HotkeyInterceptionGuard.shared.start()
         // Brightness keys install their tap only when switched on in Settings -> Toolbox.
         BrightnessKeys.shared.start(showStrip: { [weak self] in self?.showBrightnessGlance() })
+        // Switch installs its tap only when switched on in Settings -> Features.
+        // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+        LayoutSwitchController.shared.start(showStatus: { AppState.shared.layoutSwitchStatus = $0 })
+        if layoutSwitchPanel == nil { layoutSwitchPanel = SwitchExceptionPanel(controller: .shared) }
         guard hotkey == nil else { return }
         // Keep Drop working during meetings. Meeting mic capture and the
         // Drop voice route can coexist, so configurable drop shortcuts
@@ -1517,6 +1561,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             onAccessibilityLost: { [weak self] in
                 Task { @MainActor [weak self] in
                     guard let self, self.dropMonitorGeneration == monitorGeneration else { return }
+                    self.hotkey?.stopDeliveringPendingEnd()
                     if AppState.shared.phase == .recording || self.streamingSetupInProgress {
                         // The lost hold tap can no longer receive keyUp. Finish
                         // the captured audio instead of leaving the mic open.
@@ -1527,7 +1572,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                             isStreamingSetupInProgress: self.streamingSetupInProgress
                         ))
                     }
-                    self.hotkey?.stop()
                     self.hotkey = nil
                     self.refreshRuntimePermissions(forceRebuild: true)
                 }
@@ -1647,7 +1691,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shortcut: HotkeyShortcut? = nil,
         gesture: HotkeyGesture? = nil
     ) {
-        hotkey?.stop()
+        hotkey?.stopDeliveringPendingEnd()
+        // A retiring hold monitor may lose the key-up. Finish any remaining
+        // take while preferences still describe the binding that started it.
+        onDropHotkeyReleased()
         hotkey = nil
         dropMonitorGeneration = UUID()
         registerHotkey(dropShortcut: shortcut, dropGesture: gesture)
@@ -1922,13 +1969,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
 
-        ClipboardSuppression.shared.setSuppressed(true)
-        Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 1_200_000_000)
-            ClipboardSuppression.shared.setSuppressed(false)
-        }
-
+        // Exactly the generation this write produced is skipped; a copy the
+        // user makes right after is recorded, and no timed flag can lift
+        // another owner's suppression.
+        // WHY: .project-docs/decisions/2026-11-28-clipboard-suppression-per-owner.md
         historyInteraction.writeCardsToPasteboard(cards, assetsDirectory: assets)
+        ClipboardSuppression.shared.suppressThrough(changeCount: NSPasteboard.general.changeCount)
         copiedToastController?.show()
     }
 
@@ -1968,7 +2014,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             nowMs: { DispatchTime.now().uptimeNanoseconds / 1_000_000 },
             sleepMs: { ms in try? await Task.sleep(nanoseconds: ms * 1_000_000) }
         )
-        ClipboardSuppression.shared.setSuppressed(true)
+        // Only the series' own generations are kept out of clipboard history,
+        // each right after it is written (`suppressOwn`); a copy the user makes
+        // during the series is recorded and stops it.
+        // WHY: .project-docs/decisions/2026-11-28-clipboard-suppression-per-owner.md
+        let suppression = ClipboardSuppression.shared
         Task { @MainActor in
             // A Drop paste still waiting to give the clipboard back would
             // otherwise leave its dictation in our snapshot.
@@ -1984,10 +2034,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         group, to: pasteboard, assetsDirectory: assets, reads: reads
                     )
                 },
-                paste: { isFirst in await engine.pasteAlreadyOnPasteboard(into: target, restoringFocus: isFirst) },
+                paste: { isFirst, expected in
+                    await engine.pasteAlreadyOnPasteboard(
+                        into: target, restoringFocus: isFirst, expectedChangeCount: expected
+                    )
+                },
                 awaitConsumed: { receipt in waits.append(await waiter.wait(for: receipt)) },
                 changeCount: { pasteboard.changeCount },
-                restore: { Pasteboard.restore(original) }
+                restore: { Pasteboard.restore(original) },
+                suppressOwn: { suppression.suppressThrough(changeCount: $0) }
             )
             let posted = await paster.run(groups)
             os_log(
@@ -1997,8 +2052,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 waits.filter { $0 == .read }.count, waits.filter { $0 == .timeout }.count,
                 waits.filter { $0 == .gap }.count, waits.filter { $0 == .replaced }.count
             )
-            ClipboardSuppression.shared.suppressThrough(changeCount: pasteboard.changeCount)
-            ClipboardSuppression.shared.setSuppressed(false)
         }
     }
 
@@ -2074,7 +2127,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               agentController == nil else { return }
         let claudeProvider: any CLIProvider = ClaudeCodeProvider()
         let codexProvider: any CLIProvider = CodexProvider()
-        let nativeProvider: any CLIProvider = NativeAgentProvider()
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets
@@ -2084,13 +2136,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let islandFlow = IslandAgentFlowStore(responseStore: responseStore)
         let agentController = AgentController(
             resolveProvider: {
-                // nil when nothing is connected (full Disconnect) -> the agent
-                // refuses the turn instead of defaulting to Claude.
+                // nil when no harness is chosen -> the agent refuses the turn
+                // and asks to choose one; it never picks a harness itself.
+                // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
                 switch AgentProviderStore.shared.activeProvider {
                 case .claude: return claudeProvider
                 case .codex: return codexProvider
-                case .opencode, .native: return nativeProvider
-                case nil: return nil
+                case .opencode, .native, nil: return nil
                 }
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),
@@ -2100,7 +2152,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // changes in Settings take effect without restarting the controller.
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
-                self?.openSettingsWindow(tab: .agentMode)
+                // Without a harness the missing step is in Keys & models.
+                if AgentProviderStore.shared.activeProvider == nil {
+                    self?.openSettingsWindow(tab: .apiAndModels, feature: .agent)
+                } else {
+                    self?.openSettingsWindow(tab: .agentMode)
+                }
             },
             streamingVoiceEnabled: AgentFeatureGate.streamingVoiceEnabled,
             agentVoiceStreamFactory: { [weak self] in
@@ -2116,6 +2173,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentLinksSelection: IslandPanel.shared.agentLinksSelection
         )
         self.agentController = agentController
+        // To-do's Ask agent opens the same field a Right Command tap opens.
+        // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+        TodoAgentContext.shared.openComposer = { [weak agentController] in agentController?.openTextComposer() ?? false }
+        TodoAgentContext.shared.observe(appState: .shared, store: .shared)
+        // To-do's check of the user's services: off until switched on in
+        // Settings → Features → To-do.
+        // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
+        TodoCheckRunner.shared.busy = { TodoCheckRunner.liveBusy(appState: .shared) }
+        TodoCheckRunner.shared.start()
         // GoogleSearchController shares the same streaming session factory as
         // the agent. Retained on the delegate so it lives as long as
         // `agentController`.
@@ -2427,14 +2493,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return hasStreamingSession ? .stopStreamingSession : .stopRecordingAndTranscribe
     }
 
-    /// Pure routing for an Escape-cancel of a hold-Space Drop. Only the
-    /// `.recording` phase has an in-flight take to discard; everything else is
-    /// a no-op. Whichever capture is live (streaming session vs recorder) is
-    /// torn down WITHOUT producing a transcript or paste.
+    /// Escape discards a pending or active hold-Space capture without
+    /// producing a transcript. A take already stopped is left to finish.
     static func dropHotkeyCancelRoute(
         phase: AppPhase,
-        hasStreamingSession: Bool
+        hasStreamingSession: Bool,
+        isStreamingSetupInProgress: Bool = false
     ) -> DropCancelRoute {
+        if phase == .transcribing, isStreamingSetupInProgress, !hasStreamingSession {
+            return .cancelStreamingSession
+        }
         guard phase == .recording else { return .noop }
         return hasStreamingSession ? .cancelStreamingSession : .cancelRecording
     }
@@ -2543,7 +2611,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func onDropHotkeyCancelled() {
         let route = AppDelegate.dropHotkeyCancelRoute(
             phase: AppState.shared.phase,
-            hasStreamingSession: streamingSession != nil
+            hasStreamingSession: streamingSession != nil,
+            isStreamingSetupInProgress: streamingSetupInProgress
         )
         switch route {
         case .cancelStreamingSession:
@@ -2563,16 +2632,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func cancelDropRecording(streaming: Bool) {
         os_log("drop gesture cancelled streaming=%{public}@", log: Self.log, type: .info, streaming ? "true" : "false")
         if streaming {
-            // Mirror `cancelStreamingSessionIfNeeded`: detach first so the
-            // `run()` continuation's `handleStreamingResult` sees no session,
-            // then signal cancellation so the receive loop unwinds.
-            if let session = streamingSession {
-                streamingSession = nil
-                streamingStopRequested = false
-                Task { @MainActor in
-                    await session.cancel()
-                }
-            }
+            streamingSetupGeneration &+= 1
+            cancelStreamingSessionIfNeeded()
         } else {
             recorder.cancel()
         }
@@ -3026,6 +3087,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let onDevice = session as? OnDeviceTranscriptionSession
             onDevice?.onTranscriptWindow = { [weak self] text, shifted in
                 self?.dropLiveFeed.partial(text, take: liveTake, shifted: shifted)
+            }
+            // Released while the model on this Mac still loads: the island
+            // says so instead of "listening…".
+            // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
+            onDevice?.onPreparingModel = { [weak self] in
+                guard let self, self.streamingSetupGeneration == setupGeneration else { return }
+                IslandPanel.shared.agentFlow.dropLocalModelPreparing()
             }
             // Surface live STT partials in the island recording wing as words
             // land — the same `onTranscriptUpdate` sink the agent voice flow
@@ -3565,7 +3633,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         let provider = TranscriptionProviderBrand.brand(for: route.account, in: .shared).label
-        AppState.shared.dropDeliveryFailureMessage = failure.dropMessage(provider: provider)
+        AppState.shared.dropDeliveryFailureMessage = failure == .localModelPreparing
+            ? ProviderFailure.localModelPreparingMessage(OnDeviceSpeechModelStore.shared.currentPreparationTimeLeft())
+            : failure.dropMessage(provider: provider)
         if let status = failure.keyStatus {
             KeyStatusStore.shared.set(status, for: route.account, at: Date())
         }
@@ -3887,6 +3957,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             sink.clearPendingRetry()
         case .cancelled:
             sink.failTelemetry("cancelled"); sink.setPhase(.idle)
+        case .failed(let error) where error.onDeviceModelError != nil:
+            // The model on this Mac is still loading, or did not load. The
+            // batch rung would run the same model again, so the take ends
+            // with the model's reason and Retry over the kept audio.
+            // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
+            if let local = error.onDeviceModelError { sink.noteBatchFailure(local) }
+            await recoverOrSalvage(
+                pcm: capturedPCM, lastPartial: lastPartial,
+                hasBatchTranscriber: hasBatchTranscriber,
+                deadline: deadline,
+                skipBatchReason: Self.localModelFailureReason(error),
+                transcribe: transcribe, sink: sink)
         case .failed, .degraded:
             await recoverOrSalvage(
                 pcm: capturedPCM, lastPartial: lastPartial,
@@ -3896,10 +3978,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    static func localModelFailureReason(_ error: StreamingSessionError) -> String {
+        switch error {
+        case .localModelPreparing: return "local_model_preparing"
+        case .localModelNoText: return "local_model_no_text"
+        default: return "local_model_failed"
+        }
+    }
+
     /// Rungs 2–4: full batch → raw partial → deliveryFailed/idle.
     private static func recoverOrSalvage(
         pcm: Data, lastPartial: String, hasBatchTranscriber: Bool,
         deadline: BatchRecoveryDeadline = .production,
+        skipBatchReason: String? = nil,
         transcribe: @escaping (Data) async throws -> String, sink: DropBatchRecoverySink
     ) async {
         /// `armRetry: false` means the batch rung already SUCCEEDED and returned
@@ -3955,6 +4046,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sink.failTelemetry(armRetry ? "degraded_no_audio" : batchFailureReason)
                 sink.setPhase(.idle)
             }
+        }
+        if let skipBatchReason {
+            await salvageOrFail(batchFailureReason: skipBatchReason); return
         }
         guard shouldAttemptBatchRecovery(
             hasAudio: !pcm.isEmpty,
@@ -4088,6 +4182,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // meeting refreshes the open Meetings window without polling
         // the store.
         installMeetingsEventConsumer(coordinator: coordinator)
+
+        // An audio file dropped on the island becomes a meeting.
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        let fileImports = MeetingFileImportController(
+            stageFile: { [weak coordinator] url, mode in
+                await coordinator?.stageAudioFile(at: url, mode: mode) ?? .failure(.unavailable)
+            },
+            processStaged: { [weak coordinator] id in
+                await coordinator?.processStagedAudioFile(id) ?? .refused(.unavailable)
+            },
+            publish: { AppState.shared.meetingImportStatus = $0 },
+            publishStaging: { AppState.shared.meetingImportStaging = $0 }
+        )
+        let dropZone = MeetingFileDropZone(
+            islandFrame: { IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor()) },
+            // The island's eye: hidden hover and music also means no drop area.
+            isEnabled: { [weak coordinator] in
+                !DisplayPreferences.shared.hideIslandHoverWidgets && coordinator?.canImportAudioFiles == true
+            },
+            // Asked before the area says "Added": the first reason none of
+            // the files can be taken, or nil when at least one can.
+            refusal: { [weak coordinator] urls in
+                guard let coordinator else { return .unavailable }
+                return await coordinator.audioFilesRefusal(urls)
+            },
+            onDrop: { [weak fileImports] in fileImports?.accept($0, mode: $1) ?? false }
+        )
+        dropZone.start()
+        self.meetingFileImportController = fileImports
+        self.meetingFileDropZone = dropZone
 
         // Recover anything left in the staging dir by a previous run that
         // crashed or quit (a fully recorded meeting whose processing never
@@ -4265,7 +4389,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func handleMeetingsCoordinatorEvent(_ event: MeetingsCoordinatorEvent) {
         switch event {
-        case .newMeetingAvailable, .meetingFailed:
+        case .newMeetingAvailable, .meetingTranscriptAvailable, .meetingFailed:
             // Refresh the open Meetings window so a new row appears in
             // the sidebar without forcing the user to close and reopen.
             // Reading the private storage on the coordinator avoids
@@ -4402,7 +4526,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
             agentFlowActive: IslandPanel.shared.agentFlow.isActive,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         ) else { return }
         appState.programmaticHoverExpansion = true
         hoverPanelRequestToken += 1
@@ -4431,13 +4555,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentPanelVisible: IslandPanel.shared.agentFlow.isActive,
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
+            meetingImportVisible: appState.meetingImportStatus != nil,
             updateAvailable: appState.updateAvailable != nil,
             justUpdatedVisible: appState.justUpdatedVersion != nil,
             nowPlayingActive: appState.nowPlaying != nil,
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseApprovalActive: appState.caseApprovalActive
+            caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         )
     }
 

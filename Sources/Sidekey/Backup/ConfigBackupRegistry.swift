@@ -37,8 +37,10 @@ enum ConfigBackupRegistry {
             "sidekey.models.openRouterModel", "sidekey.models.customLLMBaseURL", "sidekey.models.customLLMModel",
             "sidekey.preferences.transcriptionMode", "sidekey.preferences.selectedLanguage", "sidekey.preferences.selectedLanguageVariant", "sidekey.preferences.targetLanguage", "com.sidekey.meetings.preferredLanguage"])
         add(.models, .string, ["openAI", "selfHosted", "deepgram", "soniox", "elevenLabs"].map { "sidekey.models.byokModel." + $0 })
-        add(.models, .string, ["sidekey.translation.textTarget", "sidekey.translation.subtitleTarget", "sidekey.translation.source"])
+        add(.models, .string, ["sidekey.translation.textTarget", "sidekey.translation.textPreviousTarget", "sidekey.translation.subtitleTarget", "sidekey.translation.source"])
         add(.models, .bool, ["sidekey.translation.original"])
+        add(.models, .strings, ["sidekey.translation.textLanguages"])
+        add(.models, .string, [SubtitleAudioTranslate.Choice.defaultsKey])
         add(.models, .data, [aiRoutingKey])
         add(.models, .propertyList, [aiRoutingPreservedKey])
         // Keep migration completion with the map so restore preserves deliberate old-stock assignments.
@@ -46,6 +48,12 @@ enum ConfigBackupRegistry {
         add(.hotkeys, .propertyList, [HotkeyPreferences.toolShortcutsDefaultsKey,
             HotkeyPreferences.screenshotArrowsDefaultsKey, HotkeyPreferences.screenshotArrowDefaultsVersionKey])
         add(.hotkeys, .bool, ["sidekey.preferences.brightnessKeys"])
+        // Switch and the words it leaves as typed.
+        // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch"])
+        add(.hotkeys, .data, ["sidekey.preferences.layoutSwitchFlipShortcut"])
+        add(.hotkeys, .string, ["sidekey.preferences.layoutSwitchLanguage"])
+        add(.vocabulary, .strings, ["sidekey.preferences.layoutSwitchExceptions", "sidekey.preferences.layoutSwitchAlways"])
         add(.hotkeys, .string, ["agentGestureKey", "agentTextKey", "agentVoiceKey", "agentTextShortcut",
             "agentVoiceShortcut", "agentVoiceGesture", "dropVoiceGesture", "dropVoiceTapCombo", "dropVoiceShortcut",
             "agentCloseCombo", "agentCloseShortcut", "usefulLinksInsertCombo", "usefulLinksInsertShortcut",
@@ -69,7 +77,9 @@ enum ConfigBackupRegistry {
         add(.other, .strings, [CalendarAccountSettings.hiddenFeedsKey])
         add(.other, .bool, [CalendarAccountSettings.appleEnabledKey])
         add(.other, .propertyList, ["notifications.sourceSounds"])
-        add(.agents, .string, ["agent.native.webSearch", "agent.opencode.model", "agent.claude.model", "agent.claude.effort", "agent.codex.model", "agent.codex.effort", "agent.codex.serviceTier"])
+        add(.agents, .string, ["agent.native.webSearch", "agent.opencode.model", "agent.claude.model", "agent.claude.effort", "agent.codex.model", "agent.codex.effort", "agent.codex.serviceTier", AgentProviderStore.key])
+        // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
+        add(.agents, .strings, ["agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations"])
         add(.agents, .bool, ["agent.opencode.allowActions"])
         return result
     }()
@@ -254,19 +264,40 @@ enum ConfigBackupRegistry {
         }
     }
 
+    /// Keys added after 2.2.27, the last release whose archives carry no
+    /// `knownKeys`. Such an archive could not contain them, so restoring it
+    /// keeps their current values; for the Subtitles engine that means an old
+    /// backup never changes where subtitle audio goes. Closed with the
+    /// release that ships `knownKeys`: archives written since list their
+    /// known keys, which covers every later addition.
+    /// WHY: .project-docs/decisions/2026-11-28-backup-keys-unknown-to-the-writer.md
+    static let keysAddedAfterUnlistedArchives: Set<String> = [
+        "hotkeys.googleSearchTextShortcut", "hotkeys.googleSearchVoiceShortcut", "hotkeys.googleSearchVoiceGesture",
+        SubtitleAudioTranslate.Choice.defaultsKey,
+        "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
+        AgentProviderStore.key,
+        "agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations",
+    ]
+
+    static func restoreKeys(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,
+                            preservingMissingKeys: Set<String>) -> [String] {
+        entries.keys.filter { key in
+            guard let entry = entries[key], sections.contains(entry.section) else { return false }
+            return values[key] != nil || !preservingMissingKeys.contains(key)
+        }.sorted()
+    }
+
     static func apply(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,
                       preservingMissingKeys: Set<String> = [], to defaults: UserDefaults) throws {
         try validate(values)
-        for (key, entry) in entries where sections.contains(entry.section) {
+        for key in restoreKeys(values, sections: sections, preservingMissingKeys: preservingMissingKeys) {
             if let value = values[key] { defaults.set(try value.propertyListValue(), forKey: key) }
-            else if !preservingMissingKeys.contains(key) {
-                if key == aiRoutingKey {
-                    // A reset must stay Not set after launch; removing this
-                    // marker would re-run migration from the frozen old tab.
-                    let empty = AIRoutingState(routes: [:], migratedRoutes: [:], servers: [], migrationVersion: 1)
-                    defaults.set(try JSONEncoder().encode(empty), forKey: key)
-                } else { defaults.removeObject(forKey: key) }
-            }
+            else if key == aiRoutingKey {
+                // A reset must stay Not set after launch; removing this
+                // marker would re-run migration from the frozen old tab.
+                let empty = AIRoutingState(routes: [:], migratedRoutes: [:], servers: [], migrationVersion: 1)
+                defaults.set(try JSONEncoder().encode(empty), forKey: key)
+            } else { defaults.removeObject(forKey: key) }
         }
         guard defaults.synchronize() else { throw ConfigBackupError.restoreFailed }
     }

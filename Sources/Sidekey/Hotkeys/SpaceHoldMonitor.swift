@@ -40,8 +40,9 @@ import os.log
 /// (`PasteTargetValidator`, `@MainActor`) is dispatched **off** the tap thread
 /// onto a background queue (``runEditableCheckOffTapThread``) — it never stalls
 /// the keystroke run loop — and its verdict is fed back onto the detector
-/// queue. User callbacks fire on the main queue (``dispatchCallback``), like
-/// the sibling monitors.
+/// queue. The detector queues start, stop and cancel in transition order.
+/// Backspace is posted from the AX worker before start can be delivered.
+/// User callbacks run on the main queue (``dispatchCallback``).
 ///
 /// ## Privacy (CRITICAL)
 /// The tap sees **every** keystroke globally. This type never logs, persists,
@@ -198,6 +199,26 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     private var didSignalAccessibilityLost = false
 
     private var detector = SpaceHoldDetector()
+    private final class PendingStart {
+        let deleteCount: Int
+        var ready = false
+
+        init(deleteCount: Int) { self.deleteCount = deleteCount }
+    }
+
+    private enum GestureAction {
+        case start(PendingStart)
+        case stop
+        case cancel
+
+        var ready: Bool {
+            if case .start(let start) = self { return start.ready }
+            return true
+        }
+    }
+    /// Written on the detector queue and drained by one main-queue callback.
+    private var gestureActions: [GestureAction] = []
+    private var gestureDrainScheduled = false
     private var tapHandle: TapHandle?
 
     /// Counts how many consecutive `tapDisabled*` events we have re-enabled
@@ -337,6 +358,12 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     }
 
     func stop() {
+        stop(deliveringPendingEnd: false)
+    }
+
+    /// Rebinding or losing an active tap still honors an accepted release or
+    /// Escape. The caller runs this on main before any fallback release.
+    func stop(deliveringPendingEnd: Bool) {
         cancelThreshold()
         if tapHandle != nil {
             enableTap(false)
@@ -345,10 +372,19 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         if SpaceHoldMonitor.activeMonitor === self {
             SpaceHoldMonitor.activeMonitor = nil
         }
-        // Reset the FSM so a subsequent start() begins idle.
+        var pendingEnd: GestureAction?
         runOnDetectorQueue { [weak self] in
-            self?.detector = SpaceHoldDetector()
+            guard let self else { return }
+            if deliveringPendingEnd, let first = self.gestureActions.first {
+                switch first {
+                case .start: break // This take never reached the app.
+                case .stop, .cancel: pendingEnd = first
+                }
+            }
+            self.detector = SpaceHoldDetector()
+            self.gestureActions.removeAll()
         }
+        if let pendingEnd { deliverGestureAction(pendingEnd) }
     }
 
     // MARK: - Tap event handling (entry point for both production + tests)
@@ -420,14 +456,7 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         // toward the limit across unrelated re-enable events.
         consecutiveReenables = 0
 
-        var beforeState: SpaceHoldDetector.State = .idle
-        var actions: [SpaceHoldDetector.Action] = []
-        runOnDetectorQueue { [weak self] in
-            guard let self else { return }
-            beforeState = self.detector.state
-            actions = self.detector.handle(event)
-        }
-        perform(actions)
+        let (beforeState, actions) = feed(event)
         return Self.tapDecision(
             for: event,
             beforeState: beforeState,
@@ -553,10 +582,8 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
 
     // MARK: - Action execution
 
-    /// Executes the FSM's ordered side effects. The swallow/pass verdict for
-    /// the tap is computed separately by ``tapDecision(for:beforeState:actions:)``
-    /// — this method only performs effects, so it is shared by both the tap
-    /// path and the internal timer/AX completions (which have no verdict).
+    /// Performs timer and AX work outside the detector queue. Gesture actions
+    /// are already queued by `feed` together with the detector transition.
     private func perform(_ actions: [SpaceHoldDetector.Action]) {
         for action in actions {
             switch action {
@@ -574,38 +601,93 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
                 requestEditableCheck()
             case .cancelPending:
                 cancelThreshold()
-            case let .arm(deleteCount):
-                // The FSM counts every trigger keyDown as a leaked character
-                // (it can't see the tap verdict). Under combo policy i those
-                // keyDowns were *swallowed* and never printed, so there is
-                // nothing to erase — deleting `deleteCount` here would Backspace
-                // real characters left of the cursor. The swallow policy and the
-                // delete policy are two faces of the same trigger-dependent rule
-                // (both live in the monitor, not the FSM): combo ⇒ 0 leaked.
-                let toDelete = triggerIsModifiedCombo ? 0 : deleteCount
-                deleteLeakedTriggerKeys(count: toDelete)
-                logEmit(.info, "space_hold_armed deleted=\(toDelete)")
-                dispatchCallback(onHotkey)
-            case .stopAndTranscribe:
-                logEmit(.info, "space_hold_released")
-                dispatchCallback(onHotkeyReleased)
-            case .cancelDrop:
-                logEmit(.info, "space_hold_cancelled")
-                dispatchCallback(onCancel)
+            case .arm, .stopAndTranscribe, .cancelDrop:
+                break
             }
         }
     }
 
-    /// Feed an internal event (threshold fired, AX resolved) into the FSM on
-    /// the serial queue and perform any resulting actions. Used by the timer
-    /// and AX completion, which have no tap verdict to return.
-    private func feed(_ event: SpaceHoldDetector.Event) {
+    @discardableResult
+    private func feed(_ event: SpaceHoldDetector.Event) -> (SpaceHoldDetector.State, [SpaceHoldDetector.Action]) {
+        var beforeState: SpaceHoldDetector.State = .idle
         var actions: [SpaceHoldDetector.Action] = []
+        var pendingStart: PendingStart?
+        var scheduleDrain = false
         runOnDetectorQueue { [weak self] in
             guard let self else { return }
+            beforeState = self.detector.state
             actions = self.detector.handle(event)
+            for action in actions {
+                switch action {
+                case .arm(let deleteCount):
+                    // A modified combo swallows the trigger from the first
+                    // keyDown, so there are no leaked characters to erase.
+                    let start = PendingStart(deleteCount: self.triggerIsModifiedCombo ? 0 : deleteCount)
+                    self.gestureActions.append(.start(start))
+                    pendingStart = start
+                case .stopAndTranscribe:
+                    self.gestureActions.append(.stop)
+                case .cancelDrop:
+                    self.gestureActions.append(.cancel)
+                default:
+                    break
+                }
+            }
+            scheduleDrain = self.reserveDrainIfReady()
+        }
+        if let pendingStart {
+            // Stay on the AX worker and outside the detector queue. Posting
+            // can re-enter the tap. Release and Escape may be queued here.
+            deleteLeakedTriggerKeys(count: pendingStart.deleteCount)
+            runOnDetectorQueue { [weak self] in
+                pendingStart.ready = true
+                if self?.reserveDrainIfReady() == true { scheduleDrain = true }
+            }
+        }
+        if scheduleDrain {
+            dispatchCallback { [weak self] in self?.drainGestureActions() }
         }
         perform(actions)
+        return (beforeState, actions)
+    }
+
+    /// Called only on the detector queue.
+    private func reserveDrainIfReady() -> Bool {
+        guard !gestureDrainScheduled, gestureActions.first?.ready == true else { return false }
+        gestureDrainScheduled = true
+        return true
+    }
+
+    /// An AX result reserves start before Space-up or Escape can enqueue an
+    /// end. Wait at any start whose Backspace is still being posted.
+    private func drainGestureActions() {
+        while true {
+            var next: GestureAction?
+            runOnDetectorQueue { [weak self] in
+                guard let self else { return }
+                if self.gestureActions.first?.ready == true {
+                    next = self.gestureActions.removeFirst()
+                } else {
+                    self.gestureDrainScheduled = false
+                }
+            }
+            guard let next else { return }
+            deliverGestureAction(next)
+        }
+    }
+
+    private func deliverGestureAction(_ action: GestureAction) {
+        switch action {
+        case .start(let start):
+            logEmit(.info, "space_hold_armed deleted=\(start.deleteCount)")
+            onHotkey()
+        case .stop:
+            logEmit(.info, "space_hold_released")
+            onHotkeyReleased()
+        case .cancel:
+            logEmit(.info, "space_hold_cancelled")
+            onCancel()
+        }
     }
 
     /// Resolves the frontmost app and runs the AX editable check **off** the

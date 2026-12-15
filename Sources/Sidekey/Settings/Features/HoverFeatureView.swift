@@ -107,7 +107,8 @@ struct HoverFeatureView: View {
     /// The feature whose own screen shows this island tool (Subtitles is
     /// Translate & Subtitles', the second of its tools).
     static func feature(for tool: HoverTool) -> AppFeature? {
-        FeatureCatalog.all.first { info in
+        if tool == .layoutSwitch { return .layoutSwitch }
+        return FeatureCatalog.all.first { info in
             if case .islandTools(let tools) = info.activation { return tools.contains(tool) }
             return false
         }?.feature

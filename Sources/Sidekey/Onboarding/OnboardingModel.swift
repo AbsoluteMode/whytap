@@ -119,6 +119,7 @@ final class OnboardingModel: ObservableObject {
     var speechExpected: Bool {
         if dropReady || downloadStarted { return true }
         if case .downloading = onDevice.status { return true }
+        if onDevice.status == .preparing { return true }
         return !speechSkipped && !pages.contains(.speech)
     }
 
@@ -226,7 +227,7 @@ final class OnboardingModel: ObservableObject {
         var choices = OnboardingDropSpeech.keyProviders
             .filter { keyAvailable($0) && keyRefusal($0) == nil }
             .map(OnboardingDropChoice.provider)
-        if supportsOnDevice, onDevice.status == .ready { choices.append(.onThisMac) }
+        if supportsOnDevice, onDevice.status == .ready || onDevice.status == .preparing { choices.append(.onThisMac) }
         return choices
     }
 
@@ -384,8 +385,6 @@ final class OnboardingModel: ObservableObject {
 
     // MARK: - Features
 
-    private(set) lazy var agentMode = AgentModeViewModel(
-        store: .shared, probe: { _ in await NativeAgentProvider().probe() }, notify: { _ in })
     @Published private(set) var agentProblem: String?
     @Published private(set) var agentConnecting = false
 
@@ -397,7 +396,7 @@ final class OnboardingModel: ObservableObject {
     }
     var meetingsAction: OnboardingFeatureAction { OnboardingFeatureAction.meetings(speech) }
     var agentAction: OnboardingFeatureAction {
-        OnboardingFeatureAction.agent(selectedModel: AgentSettingsStore.shared.selectedOpenCodeModel)
+        OnboardingFeatureAction.agent(harness: AgentProviderStore.shared.activeProvider)
     }
 
     func setGoogle(_ on: Bool) {
@@ -410,30 +409,13 @@ final class OnboardingModel: ObservableObject {
         revision &+= 1
     }
 
-    /// The same two steps as Settings -> Other -> Agent: connect the native
-    /// Agent, then turn its shortcuts on.
+    /// The same rule as the Agent's switch in Features: on needs a harness
+    /// chosen in Keys & models; off keeps it.
     func setAgent(_ on: Bool) {
-        agentProblem = nil
-        guard on else {
-            UserPreferencesCache.shared.setAgentEnabled(false)
-            agentMode.disconnect()
-            revision &+= 1
-            return
-        }
-        guard AgentSettingsStore.shared.selectedOpenCodeModel != nil else {
-            agentProblem = AgentOtherSection.Problem.noModel.message
-            return
-        }
-        agentConnecting = true
-        Task { @MainActor in
-            defer { agentConnecting = false; revision &+= 1 }
-            if AgentProviderStore.shared.activeProvider != .native { await agentMode.connect(.native) }
-            guard AgentProviderStore.shared.activeProvider == .native else {
-                agentProblem = AgentOtherSection.Problem.connectFailed.message
-                return
-            }
-            UserPreferencesCache.shared.setAgentEnabled(true)
-        }
+        agentProblem = AgentOtherSection.turn(on, store: .shared) { enabled in
+            UserPreferencesCache.shared.setAgentEnabled(enabled)
+        }?.message
+        revision &+= 1
     }
 
     func addModel(_ feature: AIFeature) {

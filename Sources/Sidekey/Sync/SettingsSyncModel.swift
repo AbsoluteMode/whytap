@@ -62,11 +62,16 @@ struct SettingsSyncLedger: Codable, Equatable {
     /// False until this Mac has taken an existing shared document (the first
     /// Mac: until its upload succeeds). A joining Mac takes the shared values.
     var joined = false
-    /// Item prefixes (`pref:`, `key:`) a restore replaced: those items join
-    /// again, the others keep their agreement and unsynced edits.
+    /// Exact items a restore replaced. Older markers and ledgers may still
+    /// contain `pref:` or `key:` to rejoin a whole group.
     var rejoin: [String]?
 
-    func rejoins(_ item: String) -> Bool { rejoin?.contains { item.hasPrefix($0) } ?? false }
+    func rejoins(_ item: String) -> Bool {
+        rejoin?.contains { scope in
+            if scope == "pref:" || scope == "key:" { return item.hasPrefix(scope) }
+            return item == scope
+        } ?? false
+    }
 
     /// Stamps every item whose value changed since the last agreement with
     /// the time it was noticed. This runs on every sync request, also while
@@ -135,6 +140,10 @@ enum SettingsSyncItem {
         CalendarAccountSettings.hiddenFeedsKey,
         CalendarAccountSettings.appleEnabledKey,
         ConfigBackupRegistry.aiRoutingPreservedKey,
+        // Switch reads every key press: each Mac turns it on for itself, and
+        // the second language depends on the layouts that Mac has.
+        "sidekey.preferences.layoutSwitch",
+        "sidekey.preferences.layoutSwitchLanguage",
     ]
 
     static func syncsPreference(_ key: String) -> Bool {

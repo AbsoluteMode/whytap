@@ -237,6 +237,96 @@ final class SpaceHoldMonitorTests: XCTestCase {
         XCTAssertEqual(post.backspacePairs, 0)
     }
 
+    func test_release_during_leaked_space_deletion_stops_after_start() {
+        assertTerminalEventDuringArm(type: .keyUp, keyCode: kVK_Space, expected: "release")
+    }
+
+    func test_escape_during_leaked_space_deletion_cancels_after_start() {
+        assertTerminalEventDuringArm(type: .keyDown, keyCode: kVK_Escape, expected: "cancel")
+    }
+
+    func test_stop_retires_queued_start_and_release() {
+        var actions: [String] = []
+        var callbacks: [() -> Void] = []
+        let monitor = SpaceHoldMonitor(
+            onHotkey: { actions.append("start") },
+            onHotkeyReleased: { actions.append("release") },
+            onCancel: { actions.append("cancel") },
+            scheduleThreshold: { _ in }, cancelThreshold: {},
+            frontmostApp: { (pid_t(1), "com.example.app") },
+            isEditable: { _, _ in true },
+            postEvent: { _, _ in },
+            runEditableCheckOffTapThread: { $0() },
+            dispatchCallback: { callbacks.append($0) }, log: { _, _ in }
+        )
+
+        _ = monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Space), isRepeat: false)
+        monitor.fireThreshold()
+        _ = monitor.handleTapEvent(type: .keyUp, keyCode: CGKeyCode(kVK_Space), isRepeat: false)
+        monitor.stop()
+        callbacks.forEach { $0() }
+
+        XCTAssertTrue(actions.isEmpty)
+    }
+
+    func test_retiring_monitor_delivers_accepted_escape_once_for_started_take() {
+        var actions: [String] = []
+        var callbacks: [() -> Void] = []
+        let monitor = SpaceHoldMonitor(
+            onHotkey: { actions.append("start") },
+            onHotkeyReleased: { actions.append("release") },
+            onCancel: { actions.append("cancel") },
+            scheduleThreshold: { _ in }, cancelThreshold: {},
+            frontmostApp: { (pid_t(1), "com.example.app") },
+            isEditable: { _, _ in true },
+            postEvent: { _, _ in },
+            runEditableCheckOffTapThread: { $0() },
+            dispatchCallback: { callbacks.append($0) }, log: { _, _ in }
+        )
+
+        _ = monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Space), isRepeat: false)
+        monitor.fireThreshold()
+        callbacks.removeFirst()()
+        _ = monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Escape), isRepeat: false)
+
+        monitor.stop(deliveringPendingEnd: true)
+        callbacks.forEach { $0() }
+
+        XCTAssertEqual(actions, ["start", "cancel"])
+    }
+
+    private func assertTerminalEventDuringArm(type: CGEventType, keyCode: Int, expected: String) {
+        var actions: [String] = []
+        var sendTerminalEvent: (() -> Void)?
+        let monitor = SpaceHoldMonitor(
+            onHotkey: { actions.append("start") },
+            onHotkeyReleased: { actions.append("release") },
+            onCancel: { actions.append("cancel") },
+            scheduleThreshold: { _ in }, cancelThreshold: {},
+            frontmostApp: { (pid_t(1), "com.example.app") },
+            isEditable: { _, _ in true },
+            postEvent: { _, down in
+                if down {
+                    actions.append("delete")
+                    sendTerminalEvent?()
+                }
+            },
+            runEditableCheckOffTapThread: { $0() },
+            dispatchCallback: { $0() }, log: { _, _ in }
+        )
+        sendTerminalEvent = { [weak monitor] in
+            XCTAssertEqual(
+                monitor?.handleTapEvent(type: type, keyCode: CGKeyCode(keyCode), isRepeat: false),
+                .swallow
+            )
+        }
+
+        _ = monitor.handleTapEvent(type: .keyDown, keyCode: CGKeyCode(kVK_Space), isRepeat: false)
+        monitor.fireThreshold()
+
+        XCTAssertEqual(actions, ["delete", "start", expected])
+    }
+
     // MARK: - OS-disabled tap → re-enable
 
     func test_tap_disabled_with_accessibility_present_reenables() {

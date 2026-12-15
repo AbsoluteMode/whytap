@@ -47,6 +47,9 @@ import os.log
 enum MeetingsCoordinatorEvent: Sendable {
     /// Processing finished and the store now contains the meeting.
     case newMeetingAvailable(id: UUID)
+    /// Processing finished without a Meeting notes model: the store now
+    /// contains the meeting with its transcript only. Not a failure.
+    case meetingTranscriptAvailable(id: UUID)
     /// Processing failed. Surfaced as a failed row in the meetings list.
     case meetingFailed(id: UUID, error: String?)
 }
@@ -108,7 +111,7 @@ final class MeetingsCoordinator {
     /// Shown on a meeting row when a recording finished but no provider is
     /// chosen to process it. The staged audio is kept for retries for up to
     /// `failedRecordingRetention`.
-    static let processorNotConfiguredMessage =
+    nonisolated static let processorNotConfiguredMessage =
         "Choose models for Meetings and Meeting notes in Settings > Keys & models to process this meeting."
 
     /// Shown on a meeting whose note still failed when its audio expired.
@@ -183,6 +186,9 @@ final class MeetingsCoordinator {
 
     private var processingTasks: [UUID: Task<Void, Never>] = [:]
     private var processingTails: [UUID: UUID] = [:]
+    /// Audio files being decoded into a staging directory that has no manifest
+    /// yet; the retention sweep must leave those directories alone.
+    private var importingRecordingIds: Set<UUID> = []
     /// Meetings whose notes are being written again from a kept transcript.
     private var notesRetries: Set<UUID> = []
 
@@ -196,6 +202,7 @@ final class MeetingsCoordinator {
     /// silent reconnect) from slipping past the nil-`activeRecorder`
     /// guard in that window.
     private var recorderStartInFlight = false
+    private var preparingToQuit = false
     /// The recording whose recorder is still starting. Its staging directory
     /// exists before `activeRecorder` is set, while the microphone start may
     /// wait for the user's permission answer.
@@ -204,6 +211,7 @@ final class MeetingsCoordinator {
     private var pendingReconnect: PendingReconnect?
     private var pendingReconnectExpiryTask: Task<Void, Never>?
     private var activeReconnect: ActiveReconnect?
+    private var enablePromptMeetingId: UUID?
 
     /// Task draining the detector's `events` stream when the detector
     /// exposes one (Stage 2 real detector or any
@@ -216,22 +224,9 @@ final class MeetingsCoordinator {
     /// detector consumer above.
     private var pillEventConsumer: Task<Void, Never>?
 
-    /// Counts how many times a pill consumer Task has been spawned. Starts
-    /// at 0; incremented each time `start()` wires `pillEventConsumer`. Test-
-    /// visible (internal) so `MeetingsCoordinatorTests` can assert that
-    /// `stop()` + `start()` does NOT accumulate stale consumers — after an
-    /// off→on cycle the generation count is exactly N spawns with no leaks.
-    /// Production code never reads this value.
-    private(set) var pillConsumerGeneration: Int = 0
-
-    // MARK: - Task 5b: idempotency guard
-
-    /// Set to `true` by the first successful `start()` call. Guards
-    /// re-entry so `AppDelegate.startReady()` — which is invoked on every
-    /// full wake and on re-login — does not install a second pair of
-    /// detector/pill consumer Tasks. A second consumer would compete with
-    /// the first over the same unicast `AsyncStream`, delivering events
-    /// nondeterministically to either consumer after the first sleep/wake.
+    /// Whether automatic suggestions are enabled. Event consumers stay alive
+    /// across preference changes because cancelling a pending AsyncStream
+    /// read closes the producer's stream for good.
     private var started = false
 
     /// Serializes launch/wake recovery passes so two scans never process the
@@ -430,6 +425,39 @@ final class MeetingsCoordinator {
     /// recorder itself — the recorder may not exist yet).
     var isRecording: Bool { activeRecorder != nil }
 
+    var hasRecordingInProgress: Bool { isRecording || recorderStartInFlight }
+
+    /// Checkpoint before stopping. If anything interrupts the final manifest
+    /// write, recovery can still use the WAV chunks found beside this one.
+    /// A recorder still acquiring the microphone cannot hold up Quit.
+    func finishRecordingForQuit() async -> Bool {
+        let recorder = activeRecorder
+        guard let id = recorder?.meetingId ?? startingRecorderId else { return true }
+        guard let root = recorderStagingRoot else { return false }
+        let date = now()
+        var checkpoint = MeetingFinalizeManifest(
+            recorderMeetingId: id, startedAt: activeRecorderStartedAt ?? date,
+            endedAt: date, durationSeconds: 0, language: config.preferredLanguage,
+            chunkFileNames: [], isFinal: false
+        )
+        checkpoint.continuation = activeReconnect?.continuation
+        do {
+            try manifestStore.write(checkpoint, to: root.appendingPathComponent(id.uuidString))
+        } catch {
+            os_log("cannot checkpoint the meeting before Quit", log: Self.log, type: .error)
+            return false
+        }
+
+        preparingToQuit = true
+        if let recorder {
+            _ = await recorder.stop(reason: .user)
+            // Stop can return an empty event when an earlier Stop already
+            // owns finalization. Either way, wait for the real event handler.
+            await recorderFinalizedTask?.value
+        }
+        return true
+    }
+
     /// Launch-recovery hook. Called once from
     /// `AppDelegate.installMeetingsCoordinator()` at launch and again from
     /// `startReady()` (kept separate from `init` so tests can install the
@@ -455,6 +483,8 @@ final class MeetingsCoordinator {
         eventsContinuation.finish()
         _editBridgeCancellables.forEach { $0.cancel() }
         launchRecoveryTask?.cancel()
+        detectorEventConsumer?.cancel()
+        pillEventConsumer?.cancel()
         pendingReconnectExpiryTask?.cancel()
         // `MeetingsEditBridge.finish()` is @MainActor — `deinit` is
         // nonisolated. The bridge's own `deinit` already cancels its
@@ -465,120 +495,57 @@ final class MeetingsCoordinator {
 
     // MARK: - Lifecycle
 
-    /// Idempotent entry point. Stage 1a: gate on feature flag, log result,
-    /// subscribe the detector when on. Stage 2 also drains the detector's
-    /// event stream into os_log. Stage 3 wires the pill + buffer when
-    /// both are injected.
-    ///
-    /// Re-entrant calls are safe and cheap: `guard !started` returns
-    /// immediately after the first successful wiring so `AppDelegate`
-    /// can call `start()` on every full wake and re-login without
-    /// doubling the consumer Tasks or stealing events from the original
-    /// consumer (both detector and pill expose unicast `AsyncStream`s —
-    /// two concurrent drainers would split events nondeterministically).
+    /// Arms suggestions and installs one consumer per long-lived event stream.
     func start() {
-        guard config.isEnabled, meetingsEnabled() else {
-            os_log(
-                "coordinator no-op (feature disabled or user opt-out)",
-                log: Self.log,
-                type: .info
-            )
-            return
-        }
-
-        // Idempotency guard: wiring is a one-shot operation. AppDelegate
-        // calls start() on every full wake via rearmRuntimeAfterWake(.full)
-        // → startReady(); without this guard each wake would spawn a new
-        // detectorEventConsumer + pillEventConsumer Task, both competing
-        // for the same unicast AsyncStream.
-        guard !started else {
-            os_log(
-                "coordinator start skipped (already started)",
-                log: Self.log,
-                type: .info
-            )
-            return
-        }
+        guard config.isEnabled, meetingsEnabled(), !started else { return }
         started = true
-
-        os_log(
-            "coordinator start (isEnabled: true)",
-            log: Self.log,
-            type: .info
-        )
+        detector.setSuggestionsEnabled(true)
         detector.subscribe()
 
-        // Stage 2/3: if the injected detector vends a real event stream,
-        // drain it. Stage 1a stubs do not conform — they remain a no-op
-        // so the wiring shell tests keep working untouched.
-        if let emitter = detector as? MeetingDetectorEventEmitting {
+        if detectorEventConsumer == nil, let emitter = detector as? MeetingDetectorEventEmitting {
             let events = emitter.events
             detectorEventConsumer = Task { [weak self] in
                 for await event in events {
-                    await self?.handleDetectorEvent(event)
+                    guard let self else { return }
+                    if self.started { await self.handleDetectorEvent(event) }
                 }
             }
         }
-
-        // Stage 3: drain the pill's events if a pill is wired. Stage 1a/2
-        // path leaves this nil and only logs detector triggers.
         ensurePillConsumer()
     }
 
-    /// One-shot spin-up of the pill event consumer, shared by `start()` and
-    /// the capability-off enable prompt in `toggleManualRecording()` (which
-    /// must drain Accept/Skip while the coordinator is otherwise not
-    /// started). The `pillEventConsumer == nil` gate keeps the unicast
-    /// `pill.events` stream single-drainer: a later full `start()` skips the
-    /// spin-up instead of racing a second Task; `stop()` cancels AND nils the
-    /// consumer, so the reactive off→on cycle re-arms as before.
+    /// Keep Stop/Pause/Play live for an existing recording. The same consumer
+    /// also handles the manual opt-in prompt when automatic suggestions are off.
     private func ensurePillConsumer() {
         guard pillEventConsumer == nil, let pill else { return }
         let pillEvents = pill.events
-        pillConsumerGeneration += 1
         pillEventConsumer = Task { [weak self] in
             for await event in pillEvents {
-                await self?.handlePillEvent(event)
+                guard let self else { return }
+                await self.handlePillEvent(event)
             }
         }
     }
 
-    /// Unsubscribes the detector and pill consumers so no NEW meeting is
-    /// detected or suggested. Does NOT abort an in-flight recording — an
-    /// active recorder finalizes on its own. Used by the capability-flag
-    /// reconcile path (E5) to tear the coordinator down when the user opts
-    /// out while the app is running.
-    ///
-    /// Cancels BOTH `detectorEventConsumer` AND `pillEventConsumer`. Without
-    /// cancelling the pill consumer a subsequent `start()` after a `stop()`
-    /// would spawn a second `pillEventConsumer` (#2) while #1 remains alive,
-    /// leaking #1 and causing two Tasks to race on the unicast `pill.events`
-    /// stream — "Take notes / Skip / Stop" taps would then be delivered
-    /// nondeterministically to one of the two consumers.
-    ///
-    /// Cancelling `pillEventConsumer` stops handling of NEW pill events after
-    /// opt-out — which is the intended semantics. An already-running recorder
-    /// finalizes on its own (recording is not driven off this consumer), so
-    /// this does NOT abort an in-flight recording.
-    ///
-    /// Resets `started` so a subsequent `start()` re-subscribes the detector
-    /// and pill. This does not break the wake idempotency contract: the wake
-    /// path (`rearmRuntimeAfterWake(.full) → startReady() → start()`) never
-    /// calls `stop()` between wakes, so `started` remains true across wakes
-    /// and the guard still prevents double-subscribe. `started` only resets
-    /// on an explicit `stop()` (reconcile disable), which is exactly when a
-    /// re-subscribe is needed.
+    /// Disarm new automatic suggestions while preserving control of any
+    /// recording that the user already started.
     func stop() {
-        detectorEventConsumer?.cancel()
-        detectorEventConsumer = nil
-        pillEventConsumer?.cancel()
-        pillEventConsumer = nil
-        started = false  // allow a later start() to re-subscribe (reactive on/off)
-        os_log(
-            "coordinator stopped (detector and pill consumers unsubscribed; in-flight recording unaffected)",
-            log: Self.log,
-            type: .info
-        )
+        guard started else { return }
+        started = false
+        detector.setSuggestionsEnabled(false)
+        enablePromptMeetingId = nil
+        clearPendingReconnect()
+        guard let pill else { return }
+        switch pill.state {
+        case .suggesting, .suggestingReconnect:
+            pill.hide()
+            Task { [weak self] in
+                guard let self, !self.started else { return }
+                await self.buffer?.gc()
+            }
+        default:
+            break
+        }
     }
 
     // MARK: - Detector events
@@ -587,6 +554,7 @@ final class MeetingsCoordinator {
     /// absent (Stage 1a/2 deployment) the method falls back to the
     /// Stage 2 log-only behaviour.
     func handleDetectorEvent(_ event: MeetingDetectorEvent) async {
+        guard config.isEnabled, meetingsEnabled(), !preparingToQuit else { return }
         switch event {
         case .triggered(let meetingId):
             os_log(
@@ -611,6 +579,11 @@ final class MeetingsCoordinator {
             }
             if let buffer {
                 await buffer.start()
+            }
+            guard config.isEnabled, meetingsEnabled(), !preparingToQuit,
+                  activeRecorder == nil, !recorderStartInFlight else {
+                await buffer?.gc()
+                return
             }
             if let pill {
                 let deadline = Date().addingTimeInterval(
@@ -670,8 +643,11 @@ final class MeetingsCoordinator {
     /// - `.stop`   → Stage 4 (placeholder log here so we can observe
     ///   accidental Stage 4-only events in Stage 3 deployment).
     func handlePillEvent(_ event: MeetingPillEvent) async {
+        guard !preparingToQuit else { return }
         switch event {
         case .dismiss(let reason):
+            guard started || enablePromptMeetingId != nil else { return }
+            enablePromptMeetingId = nil
             os_log(
                 "coordinator received pill dismiss (reason: %{public}@)",
                 log: Self.log, type: .info,
@@ -688,6 +664,9 @@ final class MeetingsCoordinator {
             }
 
         case .accept(let meetingId, let snapshot):
+            guard config.isEnabled,
+                  meetingsEnabled() || enablePromptMeetingId == meetingId else { return }
+            enablePromptMeetingId = nil
             os_log(
                 "coordinator received pill accept (meetingId: %{public}@, snapshot_bytes: %{public}d)",
                 log: Self.log, type: .info,
@@ -716,7 +695,7 @@ final class MeetingsCoordinator {
             await startRecorder(meetingId: meetingId, prerecordSnapshot: snapshot)
 
         case .reconnect(let previousMeetingId, let gapSeconds, let snapshot):
-            guard let pending = pendingReconnect,
+            guard meetingsEnabled(), let pending = pendingReconnect,
                   pending.meetingId == previousMeetingId,
                   now() <= pending.deadline else {
                 os_log(
@@ -808,7 +787,7 @@ final class MeetingsCoordinator {
     /// coordinator notices auto-end (mic released).
     @discardableResult
     private func startRecorder(meetingId: UUID, prerecordSnapshot: Data) async -> Bool {
-        guard activeRecorder == nil, !recorderStartInFlight else {
+        guard activeRecorder == nil, !recorderStartInFlight, !preparingToQuit else {
             os_log(
                 "startRecorder skipped — another recorder is already active or starting",
                 log: Self.log, type: .info
@@ -846,6 +825,11 @@ final class MeetingsCoordinator {
             return false
         }
 
+        // Quit may have begun while the microphone permission was pending.
+        guard !preparingToQuit else {
+            _ = await recorder.stop(reason: .user)
+            return false
+        }
         self.activeRecorder = recorder
         if self.activeRecorderStartedAt == nil {
             self.activeRecorderStartedAt = Date()
@@ -951,6 +935,12 @@ final class MeetingsCoordinator {
     /// has no buffered lead-in) and engage the detector cooldown so the
     /// nudge does not fire on top of a recording the user already started.
     func toggleManualRecording() async {
+        guard !preparingToQuit else { return }
+        if let recorder = activeRecorder {
+            os_log("manual record toggle → stop", log: Self.log, type: .info)
+            _ = await recorder.stop(reason: .user)
+            return
+        }
         guard config.isEnabled else {
             // Kill switch — stays silent by design; the capability branch
             // below is the one a real user can hit.
@@ -979,13 +969,10 @@ final class MeetingsCoordinator {
                 let deadline = Date().addingTimeInterval(
                     MeetingsConfig.pillDecisionTimeoutSeconds
                 )
-                pill.show(.suggesting(meetingId: UUID(), deadline: deadline))
+                let meetingId = UUID()
+                enablePromptMeetingId = meetingId
+                pill.show(.suggesting(meetingId: meetingId, deadline: deadline))
             }
-            return
-        }
-        if let recorder = activeRecorder {
-            os_log("manual record toggle → stop", log: Self.log, type: .info)
-            _ = await recorder.stop(reason: .user)
             return
         }
         if recorderStartInFlight {
@@ -1075,7 +1062,10 @@ final class MeetingsCoordinator {
             ))
         }
 
-        if config.isEnabled {
+        if preparingToQuit {
+            persistFinalizeManifest(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
+                language: language, reconnectMarkers: [], continuation: continuation)
+        } else if config.isEnabled {
             _ = enqueueFinalizedRecording(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
                 reconnectMarkers: [], language: language, continuation: continuation)
         }
@@ -1208,7 +1198,8 @@ final class MeetingsCoordinator {
                 startedAt: startedAt,
                 endedAt: endedAt,
                 durationSeconds: Self.roundedDurationSeconds(event.totalDurationSeconds),
-                status: .transcribing
+                status: .transcribing,
+                title: event.sourceTitle
             )
             try? await meetingsStore.upsertProgress(meta: meta, status: .transcribing)
             refreshOpenWindowIfNeeded()
@@ -1232,7 +1223,10 @@ final class MeetingsCoordinator {
                     meetingId: meetingId
                 )
                 try? await meetingsStore?.updateProgress(id: meetingId, status: .ready)
-                eventsContinuation.yield(.newMeetingAvailable(id: meetingId))
+                let transcriptOnly = ((try? await meetingsStore?.markdown(id: meetingId)) ?? nil)
+                    == MeetingBYOKProcessor.transcriptOnlyMarkdown
+                eventsContinuation.yield(transcriptOnly ? .meetingTranscriptAvailable(id: meetingId)
+                    : .newMeetingAvailable(id: meetingId))
                 refreshOpenWindowIfNeeded()
             } catch KeychainError.unhandledError(errSecInDarkWake) {
                 // macOS cannot show a Keychain prompt in a dark wake or while
@@ -1315,6 +1309,8 @@ final class MeetingsCoordinator {
         )
         manifest.reconnectMarkers = reconnectMarkers
         manifest.continuation = continuation
+        manifest.sourceTitle = event.sourceTitle
+        manifest.transcriptOnly = event.transcriptOnly ? true : nil
         do {
             try manifestStore.write(manifest, to: recorderDir)
         } catch {
@@ -1324,6 +1320,159 @@ final class MeetingsCoordinator {
                 event.meetingId.uuidString, String(describing: error)
             )
         }
+    }
+
+    // MARK: - A meeting from an audio file
+
+    /// What became of an audio file handed to `importAudioFile`.
+    enum AudioImportOutcome: Equatable, Sendable {
+        /// The meeting is stored (notes, transcript only, or "No speech detected").
+        case ready(UUID)
+        /// The meeting is listed as failed with its reason; its staged audio
+        /// is retried like a failed recording's.
+        case failed(UUID)
+        /// Nothing was made from the file.
+        case refused(MeetingAudioImportError)
+    }
+
+    /// Makes a meeting from an audio file. The file is decoded into a staging
+    /// directory in the recorder's format and then goes the way of a recording
+    /// the user stopped: manifest, the Meetings provider, kept transcript,
+    /// notes, events, retries. Returns when that run is over. The file itself
+    /// is only read. Works during a recording (no microphone is involved) and
+    /// with the detector switched off: dropping a file is the user's request.
+    // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+    func importAudioFile(
+        at url: URL,
+        mode: MeetingFileImportMode = .notes,
+        convert: @escaping @Sendable (URL, URL) async throws -> MeetingAudioFileImporter.Converted = {
+            try await MeetingAudioFileImporter().convert($0, into: $1)
+        }
+    ) async -> AudioImportOutcome {
+        switch await stageAudioFile(at: url, mode: mode, convert: convert) {
+        case .success(let recordingId): return await processStagedAudioFile(recordingId)
+        case .failure(let reason): return .refused(reason)
+        }
+    }
+
+    /// A file that is decoded and has its manifest on disk, waiting for its
+    /// turn at the provider.
+    private struct StagedAudioFile {
+        let event: MeetingRecorder.FinalizedEvent
+        let startedAt: Date
+        let endedAt: Date
+        let language: String?
+    }
+    private var stagedAudioFiles: [UUID: StagedAudioFile] = [:]
+
+    /// Whether a dropped file can be taken at all (the kill switch, the store,
+    /// the staging folder). The drop area is not shown otherwise.
+    var canImportAudioFiles: Bool {
+        config.isEnabled && meetingsStore != nil && recorderStagingRoot != nil
+    }
+
+    /// Why this file will not become a meeting, found without decoding it
+    /// (its type, its tracks, its length), or `nil`. The drop area asks
+    /// before it says "Added".
+    func audioFileRefusal(at url: URL) async -> MeetingAudioImportError? {
+        guard MeetingAudioFileImporter.isRecordingFile(url) else { return .notAudio }
+        guard canImportAudioFiles else { return .unavailable }
+        return await MeetingAudioFileImporter.refusal(for: url)
+    }
+
+    /// For a whole drop: `nil` when at least one file can be taken, else the
+    /// first file's reason.
+    func audioFilesRefusal(_ urls: [URL]) async -> MeetingAudioImportError? {
+        var first: MeetingAudioImportError?
+        for url in urls {
+            guard let reason = await audioFileRefusal(at: url) else { return nil }
+            first = first ?? reason
+        }
+        return first ?? .notAudio
+    }
+
+    /// First half of an import: decodes the file into the staging folder and
+    /// writes the recording's manifest. From here the file is as safe as a
+    /// stopped recording: quitting, a crash or a restart for an update leave
+    /// it to launch recovery. Files are staged as soon as they are dropped,
+    /// before the ones ahead of them finish at the provider, so a queue is
+    /// never only in memory for longer than its decoding takes.
+    // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+    func stageAudioFile(
+        at url: URL,
+        mode: MeetingFileImportMode = .notes,
+        convert: @escaping @Sendable (URL, URL) async throws -> MeetingAudioFileImporter.Converted = {
+            try await MeetingAudioFileImporter().convert($0, into: $1)
+        }
+    ) async -> Result<UUID, MeetingAudioImportError> {
+        guard MeetingAudioFileImporter.isRecordingFile(url) else { return .failure(.notAudio) }
+        guard canImportAudioFiles, let stagingRoot = recorderStagingRoot else {
+            return .failure(.unavailable)
+        }
+        let droppedAt = now()
+        let recordingId = UUID()
+        let dir = stagingRoot.appendingPathComponent(recordingId.uuidString, isDirectory: true)
+        importingRecordingIds.insert(recordingId)
+
+        let converted: MeetingAudioFileImporter.Converted
+        do {
+            converted = try await Task.detached(priority: .userInitiated) {
+                try await convert(url, dir)
+            }.value
+        } catch {
+            importingRecordingIds.remove(recordingId)
+            try? FileManager.default.removeItem(at: dir)
+            os_log(
+                "audio file import refused (recordingId: %{public}@, reason: %{public}@)",
+                log: Self.log, type: .info,
+                recordingId.uuidString,
+                String(describing: (error as? MeetingAudioImportError) ?? .unreadable)
+            )
+            return .failure((error as? MeetingAudioImportError) ?? .unreadable)
+        }
+
+        // Dated by the drop, not by the file: the list is sorted and grouped
+        // by this date, and a meeting the user just made belongs at its top.
+        // A file's own dates are often its download time anyway.
+        let startedAt = droppedAt
+        let event = MeetingRecorder.FinalizedEvent(
+            meetingId: recordingId,
+            chunkURLs: converted.chunkURLs,
+            totalDurationSeconds: converted.durationSeconds,
+            reason: .user,
+            sourceTitle: MeetingAudioFileImporter.title(of: url),
+            transcriptOnly: mode == .transcript
+        )
+        let staged = StagedAudioFile(
+            event: event, startedAt: startedAt,
+            endedAt: startedAt.addingTimeInterval(converted.durationSeconds),
+            language: config.preferredLanguage
+        )
+        persistFinalizeManifest(event: event, startedAt: staged.startedAt, endedAt: staged.endedAt,
+            language: staged.language, reconnectMarkers: [], continuation: nil)
+        stagedAudioFiles[recordingId] = staged
+        os_log(
+            "audio file staged as a recording (recordingId: %{public}@, chunks: %{public}d, duration_s: %{public}d)",
+            log: Self.log, type: .info,
+            recordingId.uuidString, converted.chunkURLs.count,
+            Self.roundedDurationSeconds(converted.durationSeconds)
+        )
+        return .success(recordingId)
+    }
+
+    /// Second half: the staged file goes through the recorded meeting's
+    /// pipeline; returns when its meeting is ready or failed.
+    func processStagedAudioFile(_ recordingId: UUID) async -> AudioImportOutcome {
+        defer { importingRecordingIds.remove(recordingId) }
+        guard let staged = stagedAudioFiles.removeValue(forKey: recordingId) else {
+            return .refused(.unavailable)
+        }
+        await enqueueFinalizedRecording(
+            event: staged.event, startedAt: staged.startedAt, endedAt: staged.endedAt,
+            reconnectMarkers: [], language: staged.language, continuation: nil
+        ).value
+        let status = try? await meetingsStore?.progressStatus(id: recordingId)
+        return status == .ready ? .ready(recordingId) : .failed(recordingId)
     }
 
     // MARK: - Launch recovery from staged manifests
@@ -1336,7 +1485,7 @@ final class MeetingsCoordinator {
     /// `internal` so the durability tests can await it directly. Wired
     /// into the launch flow by `resumePendingProcessingOnLaunch`.
     func recoverFinalizeManifestsOnLaunch() async {
-        guard let stagingRoot = recorderStagingRoot else { return }
+        guard !preparingToQuit, let stagingRoot = recorderStagingRoot else { return }
         await releaseUnneededStagedRecordings(in: stagingRoot)
         await failInterruptedNotesRetries(stagingRoot: stagingRoot)
         guard config.isEnabled else { return }
@@ -1350,11 +1499,13 @@ final class MeetingsCoordinator {
         )
 
         for scannedEntry in entries.sorted(by: { $0.manifest.startedAt < $1.manifest.startedAt }) {
+            guard !preparingToQuit else { return }
             var entry = scannedEntry
             let dir = entry.dir
             // Wake recovery must never consume or clean a live recorder's
             // partial continuation manifest, including its suspended start.
             if entry.manifest.recorderMeetingId == activeRecorder?.meetingId
+                || entry.manifest.recorderMeetingId == startingRecorderId
                 || entry.manifest.recorderMeetingId == activeReconnect?.recordingId { continue }
             if let task = processingTasks[entry.manifest.recorderMeetingId] { await task.value }
             // Earlier work can suspend this pass while Stop replaces a partial
@@ -1392,6 +1543,7 @@ final class MeetingsCoordinator {
                 log: Self.log, type: .info,
                 dir.lastPathComponent
             )
+            guard !preparingToQuit else { return }
             await dispatchFinalizedForProcessing(
                 event: event,
                 startedAt: entry.manifest.startedAt,
@@ -1435,7 +1587,9 @@ final class MeetingsCoordinator {
                 $0 + Double((try? MeetingPCM16WAVReader.readPCM16Data(from: $1).count) ?? 0) / 32_000
             },
             reason: .user,
-            interruptedBySleep: false
+            interruptedBySleep: false,
+            sourceTitle: manifest.sourceTitle,
+            transcriptOnly: manifest.transcriptOnly ?? false
         )
     }
 
@@ -1769,6 +1923,7 @@ final class MeetingsCoordinator {
     private func isStagedRecordingInUse(_ id: UUID) -> Bool {
         id == activeRecorder?.meetingId || id == startingRecorderId
             || id == activeReconnect?.recordingId || processingTasks[id] != nil
+            || importingRecordingIds.contains(id)
     }
 
     /// UUID-named directories nothing can process any more (no decodable
@@ -1935,9 +2090,11 @@ final class MeetingsCoordinator {
             notesRetries.remove(meetingId)
             refreshOpenWindowIfNeeded()
         }
-        guard let meta = (try? await store.list())?.first(where: { $0.id == meetingId }),
-              meta.progressStatus == .failed
-        else { return false }
+        guard let meta = (try? await store.list())?.first(where: { $0.id == meetingId }) else { return false }
+        if meta.progressStatus == .ready {
+            return await makeNotesForTranscriptOnlyMeeting(meetingId, store: store, processor: directProcessor)
+        }
+        guard meta.progressStatus == .failed else { return false }
         // While the recording is still staged, the retry is the ordinary
         // queued run: it keeps the language and reconnect markers captured at
         // Stop, cannot overlap launch recovery, and reuses the kept
@@ -1980,6 +2137,32 @@ final class MeetingsCoordinator {
                 ?? MeetingNotesFailure(error).description
             eventsContinuation.yield(.meetingFailed(id: meetingId, error: reason))
             _ = try? await store.updateProgress(id: meetingId, status: .failed, failureReason: reason)
+            return false
+        }
+    }
+
+    /// Make notes for a meeting stored with its transcript only. It stays a
+    /// ready meeting either way: a failure is kept as the row's reason, which
+    /// the note pane shows next to Make notes, and the list shows no failure.
+    // WHY: .project-docs/decisions/2026-11-28-meeting-transcript-without-notes-model.md
+    private func makeNotesForTranscriptOnlyMeeting(
+        _ meetingId: UUID, store: MeetingsStore, processor: any MeetingDirectProcessing
+    ) async -> Bool {
+        do {
+            guard try await processor.makeNotesForTranscriptOnlyMeeting(
+                meetingId, language: config.preferredLanguage, meetingsStore: store
+            ) else { return false }
+            _ = try? await store.updateProgress(id: meetingId, status: .ready, failureReason: nil)
+            eventsContinuation.yield(.newMeetingAvailable(id: meetingId))
+            return true
+        } catch {
+            os_log(
+                "make notes failed (meetingId: %{public}@, error: %{public}@)",
+                log: Self.log, type: .error,
+                meetingId.uuidString, String(describing: type(of: error))
+            )
+            let reason = (error as? MeetingNotesFailure)?.reason ?? MeetingNotesFailure(error).reason
+            _ = try? await store.updateProgress(id: meetingId, status: .ready, failureReason: reason)
             return false
         }
     }
@@ -2093,6 +2276,11 @@ final class MeetingsCoordinator {
     /// marker. Idempotent: a no-op when the title already matches.
     private func backfillLocalTitle(id: UUID, store: MeetingsStore) async {
         guard let markdown = (try? await store.markdown(id: id)) ?? nil else { return }
+        // The fixed "transcript only" text is not a note: its heading must not
+        // replace the title, which for a file put in "Transcribe" is the
+        // file's name (build 1859 lost that name as soon as the list was shown).
+        // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+        guard markdown != MeetingBYOKProcessor.transcriptOnlyMarkdown else { return }
         guard let extracted = Self.extractH1Title(from: markdown) else { return }
         let current = (try? await store.list())?.first(where: { $0.id == id })?.title
         if extracted != current {
@@ -2106,14 +2294,15 @@ final class MeetingsCoordinator {
         startedAt: Date,
         endedAt: Date,
         durationSeconds: Int,
-        status: MeetingProgressStatus
+        status: MeetingProgressStatus,
+        title: String? = nil
     ) -> MeetingMetaWithLocalState {
         MeetingMetaWithLocalState(
             id: id,
             startedAt: startedAt,
             endedAt: endedAt,
             durationSeconds: durationSeconds,
-            title: nil,
+            title: title,
             syncStatus: .new,
             serverVersion: 1,
             createdAt: endedAt,

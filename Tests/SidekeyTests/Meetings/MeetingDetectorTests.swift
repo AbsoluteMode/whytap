@@ -202,6 +202,43 @@ final class MeetingDetectorTests: XCTestCase {
         )
     }
 
+    func test_reenablingSuggestionsWhileMicIsActiveChecksTheCurrentMeeting() async throws {
+        let mic = StubMicProbe()
+        let vad = StubVADProbe()
+        let config = MeetingsConfig(defaults: UserDefaults(suiteName: "test-\(UUID().uuidString)")!)
+        let detector = MeetingDetector(
+            micProbe: mic, vadProbe: vad, config: config,
+            frontmostDetector: StubMeetingApp()
+        )
+        var received: [MeetingDetectorEvent] = []
+        let consumer = Task {
+            for await event in detector.events { received.append(event) }
+        }
+        detector.subscribe()
+        detector.setSuggestionsEnabled(false)
+        mic.feed(true)
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertTrue(received.isEmpty)
+
+        detector.setSuggestionsEnabled(true)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(1))
+        while received.isEmpty, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        await detector.stop()
+        await consumer.value
+        guard received.count == 1, case .triggered = received[0] else {
+            return XCTFail("Re-enabling Meeting Notes must reconsider the current context")
+        }
+    }
+
+    private struct StubMeetingApp: FrontmostAppDetecting {
+        func isMeetingAppFrontmost() -> Bool { true }
+        func isMeetingURLOpenInBrowser() -> Bool { false }
+        func isMeetingAppRunning() -> Bool { true }
+        func isInMeetingContext() async -> Bool { true }
+    }
+
     // MARK: - 6 spec-mandated tests
 
     /// (1) Happy path: mic on, ≥ 5s of speech within 10s → `.triggered`.

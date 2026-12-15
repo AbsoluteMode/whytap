@@ -988,8 +988,10 @@ final class NativeAgentTests: XCTestCase {
         let (directory, _, _) = try fixture()
         let (binary, ready) = try detachedCommandFixture(directory)
         defer { cleanDetachedFixture(binary, ready: ready) }
+        // Let the shell exit naturally. The measured bound checks how long
+        // the command waits on the detached child’s open output after that.
         let started = ContinuousClock.now
-        let result = await NativeAgentCommand().run(command: "printf 'before\\n'; '\(binary.path)' '\(ready.path)'; printf 'leader-done\\n'", directory: directory, helper: nil, timeout: .milliseconds(250))
+        let result = await NativeAgentCommand().run(command: "printf 'before\\n'; '\(binary.path)' '\(ready.path)'; printf 'leader-done\\n'", directory: directory, helper: nil, timeout: .seconds(5))
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
         XCTAssertTrue(result.hasPrefix("before\nleader-done\n"), "Preserve output even while a detached process holds the pipe open: \(result)")
         XCTAssertNotNil(result.range(of: "Detached child processes may still be running", options: .caseInsensitive), result)
@@ -1051,23 +1053,6 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertEqual(result.first?["text"] as? String, "[Empty tool result]")
     }
 
-    func testNativeMigrationPreservesDisconnectedStateAndModelPreferences() throws {
-        let suite = "NativeMigration-\(UUID())"
-        let defaults = UserDefaults(suiteName: suite)!
-        defer { defaults.removePersistentDomain(forName: suite) }
-        XCTAssertNil(AgentProviderStore(defaults: defaults).activeProvider)
-        defaults.set("opencode", forKey: "agent.activeProvider")
-        defaults.set("vendor/model", forKey: "agent.opencode.model")
-        XCTAssertEqual(AgentProviderStore(defaults: defaults).activeProvider, .native)
-        XCTAssertEqual(defaults.string(forKey: "agent.activeProvider"), "opencode", "Keep the rollback app’s persisted provider ID")
-        let connected = AgentProviderStore(defaults: defaults)
-        connected.markConnected(.native)
-        XCTAssertEqual(defaults.string(forKey: "agent.preferredProvider"), "opencode")
-        XCTAssertEqual(AgentProviderStore(defaults: defaults).preferredProvider, .native)
-        XCTAssertEqual(defaults.string(forKey: "agent.opencode.model"), "vendor/model")
-        AgentProviderStore(defaults: defaults).disconnect()
-        XCTAssertNil(AgentProviderStore(defaults: defaults).activeProvider)
-    }
     func testSyntheticScreenshotIsReturnedAsMediaAndNeverWritten() async throws {
         let (directory, keys, _) = try fixture()
         var captures = 0

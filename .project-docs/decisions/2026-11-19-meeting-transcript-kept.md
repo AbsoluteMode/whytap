@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Meetings/MeetingBYOKProcessorTests.swift
     confirmed_at: 2026-11-19
-related: [2026-10-22-no-retained-meeting-audio.md, 2026-10-18-silent-meetings.md, 2026-10-20-meeting-continuations.md]
+related: [2026-10-22-no-retained-meeting-audio.md, 2026-10-18-silent-meetings.md, 2026-10-20-meeting-continuations.md, 2026-11-28-meeting-transcript-without-notes-model.md]
 ---
 
 ## Context

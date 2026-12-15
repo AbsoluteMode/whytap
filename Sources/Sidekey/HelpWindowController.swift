@@ -71,6 +71,15 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: configuration.meetingRecordShortcut.contents
             ),
+            // Not a key: an audio file dropped on the island becomes a meeting.
+            // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
+            HelpHotkeyRowSpec(
+                title: "Meeting from a file",
+                detail: "Drag an audio or video file to the island: Transcribe makes its transcript, Note also writes the notes.",
+                iconName: "waveform.badge.plus",
+                prefix: nil,
+                contents: [.symbol("arrow.down.doc", accessibilityLabel: "Drop an audio or video file on the island")]
+            ),
             HelpHotkeyRowSpec(
                 title: "Agent close",
                 detail: "Close the Agent response window.",
@@ -112,6 +121,36 @@ enum HelpWindowContent {
                 iconName: "timer",
                 prefix: nil,
                 contents: [.text(CaseApprovalKey.timed.keycap)]
+            ),
+            // Switch: fixed keys, taken only while Switch is on.
+            // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
+            HelpHotkeyRowSpec(
+                title: "Switch — take back",
+                detail: "Right after Switch retypes a word, while the island shows the layout: the word and the layout return.",
+                iconName: "delete.left",
+                prefix: nil,
+                contents: [.text("\u{232B}")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "Switch — turn the last word",
+                detail: "Retypes the last word in the other layout. Backspace right after a change takes it back.",
+                iconName: "arrow.left.arrow.right",
+                prefix: nil,
+                contents: LayoutSwitchController.shared.flipKeycaps.map { .text($0) }
+            ),
+            HelpHotkeyRowSpec(
+                title: "Switch — stop replacing",
+                detail: "While Switch asks under the island about a word you took back twice: leave that word as typed from now on.",
+                iconName: "checkmark.circle",
+                prefix: nil,
+                contents: [.text("\u{2325}"), .text("Y")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "Switch — keep replacing",
+                detail: "While Switch asks under the island: dismiss the question. It also leaves by itself.",
+                iconName: "xmark.circle",
+                prefix: nil,
+                contents: [.text("\u{2325}"), .text("N")]
             ),
             HelpHotkeyRowSpec(
                 title: "History — paste",

@@ -14,6 +14,18 @@ is a verifiable claim rather than a slogan.
   transcript that was already made stays on this Mac with the meeting, so the
   notes can be written again later without the recording.
   Packaged builds keep no research recordings.
+- An audio or video file you drag onto the island to make a meeting is only
+  read. Its sound is decoded on this Mac into the same staged WAV chunks,
+  which follow the rules above; that audio then goes to the provider chosen
+  for Meetings. A file put in the "Note" box also sends its transcript to
+  the Meeting notes model, exactly like a recorded meeting; a file put in
+  the "Transcribe" box sends nothing to the Meeting notes model (until you
+  click Make notes on that meeting). A video's picture is never decoded, copied or sent: only
+  its sound is used. With Meetings set to On this Mac the audio does not
+  leave the Mac. Nothing is sent for a file Whytap refuses (not a recording,
+  unreadable, a video without sound). To show its drop area only for
+  recordings, Whytap looks at the names of files being dragged anywhere on
+  the Mac; they are not stored, logged or sent.
 - Transcripts, agent history, clipboard history and meeting notes live in
   SQLite databases under `~/Library/Application Support/`. Delete them from
   Settings, History, or by removing the files.
@@ -123,6 +135,8 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | On this Mac speech (Parakeet, optional) | nowhere: audio is recognized on the Mac. A one-time download from Hugging Face fetches the model | the download when you click Download in Keys & models; recognition while a feature set to On this Mac is in use |
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent (native, off by default) | the provider chosen for the Agent row (OpenRouter, OpenAI or Anthropic) and its selected model, using your API key: your request, its recent context, and whatever its tools read for it (file contents, web pages, a screenshot). Tool actions may access destinations needed by your request; with Allow file edits and commands on (the default once the Agent is on) it can also write files and run commands as your user ([Whytap Agent](agent.md)) | when you submit an agent request |
+| To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
+| To-do asks a service itself (part of the check above) | the service's own MCP server, started or reached exactly as your harness does it: one read-only tool call asking for new items. To do that Whytap reads the server's command, environment and headers from the harness; they may hold a token and are kept in memory only, never written or logged. Nothing goes to a model until an item is new or changed | at the service's pace (1–60 minutes) while Check my services is on |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
 | Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now | when you save a key, press Check now, or open Keys & models and the last result is a day old |
 | Model catalogs | the public model lists of OpenRouter and Deepgram (no key), and the model lists of Soniox and Anthropic (your key); a custom server's `/models` list. Only the request itself is sent, no audio or text | when you open Keys & models and the cache is a day old, save a key, or press Refresh models |
@@ -141,7 +155,7 @@ OpenAI speech uses the same OpenAI key as its language models. A dictation on
 an OpenAI route streams the microphone audio to `wss://api.openai.com/v1/realtime`
 while you record, and a take the live stream could not finish (or Retry) is
 sent once as a WAV file to `https://api.openai.com/v1/audio/transcriptions`.
-Meeting audio uses its own configured provider. OpenAI speech is available
+Meeting audio, recorded or from an audio or video file dropped on the island, uses its own configured provider. OpenAI speech is available
 for dictation, Agent voice and Voice search. A self-hosted server is never sent to api.openai.com, even when it names
 an OpenAI model. An older saved OpenAI choice from the former Models tab stays
 OpenAI and runs only when that OpenAI key is stored; it is never moved to
@@ -152,7 +166,8 @@ Data-use policies depend on the selected provider and its account settings.
 
 ## Permissions
 
-- Accessibility: global hotkeys (hold Space, Right Command), detecting an
+- Accessibility: Switch, only when it is switched on (reading the keys of the
+  word being typed and retyping it); global hotkeys (hold Space, Right Command), detecting an
   editable text field before recording, the focused field's role and
   document address for Smart formatting (never the window's text) and, only
   when Brightness keys is switched on in Settings → Toolbox → Display, the
@@ -168,6 +183,18 @@ Data-use policies depend on the selected provider and its account settings.
   nothing). macOS requires full event access to read the Mac's calendars;
   Whytap only reads events. Google, Outlook and other accounts come from System
   Settings -> Internet Accounts; Whytap no longer offers direct provider sign-in.
+
+Switch (Settings → Features → Switch, off by default) needs to know which
+keys you press to notice a word typed in the wrong keyboard layout. While it
+is on, it keeps the keys of the last few words in memory, compares them with
+word lists inside the app, and forgets them when you click, use a shortcut or
+change app. A word you took back with Backspace is remembered, in memory only,
+until then too, so it is not changed again. Nothing you type is written to a
+file or a log or sent anywhere; only the words you add to "Always replace" and
+"Never replace" are saved, in Whytap's settings. The setting that turns Switch
+on stays on this Mac and is not part of settings sync.
+Switch stays out of password fields, terminals, code editors and password
+managers.
 
 The hold-Space detector reads keyboard events only to recognise the trigger
 key and Escape. The Brightness keys tap receives only system-defined events,
@@ -205,11 +232,15 @@ other applications are not silently copied. [Coverage and recovery](backup.md).
 ## Translation and subtitles
 
 Translate sends submitted text to the chosen Translation LLM route. Subtitles
-send system audio to Soniox (`stt-rt-v6` live translation) with the Soniox
-key from Keys & models, or, without a Soniox key, to OpenAI
+send system audio to the engine chosen in Keys & models -> Models -> Subtitles:
+Soniox (`stt-rt-v6` live translation) with the Soniox key, or OpenAI
 (`gpt-realtime-translate`) with the OpenAI key; the provider returns the
-translation and the transcript of what it heard. Without either key Subtitles
-do not start. This is
+translation and the transcript of what it heard. Without a choice they use
+OpenAI, or Soniox when only a Soniox key exists, and the engine that first
+runs is remembered, so adding the other key later does not move the audio.
+If the chosen engine's key is missing or unreadable, Subtitles do not start
+and are never sent to the other provider instead. Without either key
+Subtitles do not start. This is
 the next version after 2.2.26; in 2.2.26 Subtitles send system audio to the
 speech route chosen for them (or recognize it On this Mac) and the finished
 phrases to their own language-model route. A session ends by itself after one hour, like Stop. It never opens the microphone or creates a

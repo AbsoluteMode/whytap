@@ -72,6 +72,27 @@ struct HistoryHoverPreviewAnchor: Equatable {
     let rowFrame: CGRect
 }
 
+/// The surface of a preview bubble left of the drawer: a solid dark plate
+/// with a hairline rim, the same one the To-do and Calendar previews draw.
+/// The bubble lies over other apps' windows, and the drawer's macOS 26+
+/// Regular glass adapts to what is behind it: over a bright window a card
+/// this small turns light and its white text disappears.
+// WHY: .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
+enum HoverPreviewPlate {
+    static let fill = Color(white: 0.14)
+    static let rim = Color.white.opacity(0.16)
+}
+
+extension View {
+    func hoverPreviewPlate(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        return background {
+            shape.fill(HoverPreviewPlate.fill)
+                .overlay(shape.strokeBorder(HoverPreviewPlate.rim, lineWidth: 0.5))
+        }
+    }
+}
+
 /// Non-interactive preview shown to the LEFT of the hover panel while a
 /// row with overflowing / visual content is hovered.
 struct HistoryHoverPreviewBubble: View {
@@ -81,12 +102,12 @@ struct HistoryHoverPreviewBubble: View {
     let assetsDirectory: URL?
 
     var body: some View {
-        // The same readable backdrop as the drawer on every system; the
-        // former macOS 14/15 black 46% wash stayed see-through.
-        // WHY: .project-docs/decisions/2026-11-21-history-backdrop-always.md
+        // A solid plate, not the drawer's backdrop: over a bright window the
+        // adaptive backdrop of macOS 26+ turned light under the white text.
+        // WHY: .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
         content
             .padding(HistoryHoverPreviewPolicy.contentPadding)
-            .islandHoverGlassSurface(cornerRadius: 11)
+            .hoverPreviewPlate(cornerRadius: 11)
     }
 
     @ViewBuilder

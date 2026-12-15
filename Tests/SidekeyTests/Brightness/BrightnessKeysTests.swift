@@ -1,5 +1,4 @@
 import AppKit
-import Combine
 import CoreGraphics
 import XCTest
 @testable import Sidekey
@@ -372,13 +371,12 @@ final class BrightnessKeysTests: XCTestCase {
         XCTAssertFalse(k.defaults.bool(forKey: BrightnessKeys.defaultsKey))
     }
 
-    func testKeysStayWithMacOSWhileHoverIsHiddenOrTheDisplayIsNotAdjustable() {
+    /// The island's eye is not an input: a key press is an explicit request.
+    /// WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
+    func testKeysStayWithMacOSOnlyWhileTheDisplayIsNotAdjustable() {
         let k = KeysFixture(self)
         k.keys.start(showStrip: {})
         k.keys.setEnabled(true)
-        k.hoverHidden.send(true)
-        XCTAssertEqual(k.tap.intercepting, false)
-        k.hoverHidden.send(false)
         XCTAssertEqual(k.tap.intercepting, true)
         k.device.level = nil
         k.controller.refresh()
@@ -525,13 +523,12 @@ private final class KeyFixture {
     }
 }
 
-/// The setting with a private defaults suite, a fake tap and a fake hover-hidden switch.
+/// The setting with a private defaults suite and a fake tap.
 @MainActor
 private final class KeysFixture {
     let defaults: UserDefaults
     let device = KeyBrightnessDevice(level: 0.5, headroom: 16)
     let tap = FakeKeyTap()
-    let hoverHidden = CurrentValueSubject<Bool, Never>(false)
     let controller: ScreenBrightnessController
     private(set) lazy var keys = makeKeys()
 
@@ -544,8 +541,7 @@ private final class KeysFixture {
     }
 
     func makeKeys() -> BrightnessKeys {
-        BrightnessKeys(defaults: defaults, controller: controller, tap: tap,
-                       hoverHidden: hoverHidden.eraseToAnyPublisher())
+        BrightnessKeys(defaults: defaults, controller: controller, tap: tap)
     }
 }
 

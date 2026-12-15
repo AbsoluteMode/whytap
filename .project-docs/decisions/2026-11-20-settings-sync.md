@@ -61,8 +61,8 @@ a recovery-code key and a Keychain token.
 - A local ledger, `Application Support/<bundle id>/settings-sync/ledger.json`
   (0600, hashes only, not in backups), records what this Mac agreed and its
   random device ID. Turning sync off deletes it. An applied restore marks
-  only what it replaced (settings, keys or both) to join again; the rest of
-  the agreement stays.
+  the individual preferences and provider keys it replaced to join again.
+  The rest of the agreement and any unsynced edits stay.
 - A round: note local edits in the ledger with the time they were seen,
   before any request; read the shared document; read local values again;
   save the new agreement; apply; upload. A Mac has joined once it takes an
@@ -112,13 +112,14 @@ a join. Each has a test now:
 - A key received while joining and removed during a conflicting write stays
   removed: joining is complete once the shared document was taken (fourth
   review).
-- A restore that will replace settings or keys leaves a marker naming those
-  sections before it starts. Applied, only the replaced items join again
-  (shared values win, their removals are not recorded); every other item keeps
-  its agreement, so a key removed while offline stays removed after a
-  settings-only restore. Rolled back, cancelled or failed with nothing left to
-  retry, it changes nothing. A marker left by a crash after the restore
-  finished counts as applied (fifth and sixth reviews).
+- A restore leaves a marker naming the preferences and provider keys the
+  archive will write or reset before it starts writing. Applied, those items
+  join again and take shared values. A Hotkeys restore keeps offline edits to
+  Drop mode and to hotkeys the archive's writer did not know about. Restoring
+  settings also preserves a provider key removal made offline. A rollback,
+  cancellation or failure with nothing left to retry leaves the agreement
+  intact. A marker left by a crash after the restore finished counts as
+  applied. Older markers naming whole groups still work.
 - A restored value equal to an unsynced edit is still a restored value: it is
   stamped at the epoch and the shared one wins. A resumed restore whose plan
   is gone keeps the marker written while the plan was readable. A disk error

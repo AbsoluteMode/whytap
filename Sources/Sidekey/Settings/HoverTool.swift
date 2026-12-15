@@ -26,6 +26,7 @@ enum HoverTool: String, CaseIterable, Hashable {
     case settings
     case screenshot
     case help
+    case layoutSwitch
 }
 
 /// Where a `.navigate` tool takes the user.
@@ -119,6 +120,9 @@ enum HoverToolRegistry {
         case .help:
             return HoverToolInfo(title: "Help", sfSymbol: "questionmark.circle", kind: .action,
                                  description: "Ask a question in the Whytap Help Center")
+        case .layoutSwitch:
+            return HoverToolInfo(title: "Switch", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
+                                 description: "Words Switch always or never replaces")
         case .settings:
             return HoverToolInfo(title: "Settings", sfSymbol: "slider.horizontal.3",
                                  kind: .action,

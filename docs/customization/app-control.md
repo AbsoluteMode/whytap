@@ -70,9 +70,10 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Toolbox |
 | `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
 | `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear a tool's hotkey; as Settings → Hotkeys |
-| `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID); confirms what was saved, retry-safe |
+| `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
 | `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
-| `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`) |
+| `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`), with `details` where recorded |
+| `whytap_todo_log` | `whytap todo log` | Add one line to a task's short history (at most 12 lines; not retry-safe) |
 
 | `whytap_meetings_search` | — | Find meetings by words and dates; note snippet and best replies with speaker and time |
 | `whytap_meeting_get` | — | One meeting's note as Markdown |
@@ -81,7 +82,10 @@ set up with them. Other clients can invoke the CLI directly:
 
 Supported settings are `dropMode` (`fast`/`smart`), `inputLanguage` (language
 code/`null` for Auto), `outputLanguage` (code/`null` for off; enabling requires
-Smart) and `autoHideIsland` (boolean). `get_settings` enumerates accepted codes.
+Smart), `autoHideIsland` (boolean) and `subtitlesEngine` (`soniox`/`openAI`:
+where Subtitles send system audio; `null` until chosen, which runs OpenAI unless
+only a Soniox key exists; only an engine with a readable key can be set).
+`get_settings` enumerates accepted codes.
 Unknown fields, settings, feature IDs and wrong types are rejected. There is
 no arbitrary UserDefaults operation.
 
@@ -273,8 +277,8 @@ notes so "split this call into tasks" works without extra setup.
 
 Feature IDs are `dropFast`, `dropSmart`, `dropSmartCleanup`, `meetings`,
 `meetingNotes`, `agent`, `agentVoice`, `voiceSearch` and `translation`.
-Subtitles have no route: they run on OpenAI Audio translate with the OpenAI
-key. Accounts use the exact ID returned
+Subtitles have no route: their engine (Soniox or OpenAI live translation) is
+the `subtitlesEngine` setting. Accounts use the exact ID returned
 by `list_models`: built-in provider IDs or an already configured server ID.
 The application-control server cannot add a provider, change an endpoint URL
 or read a key.

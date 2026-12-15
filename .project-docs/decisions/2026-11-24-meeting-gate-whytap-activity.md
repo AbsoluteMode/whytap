@@ -20,7 +20,8 @@ sources:
   - type: repository
     reference: Sources/Sidekey/Meetings/CoreAudioSystemAudioSource.swift
     confirmed_at: 2026-11-24
-related: [2026-10-20-meeting-aware-builder-refresh.md, 2026-11-23-builder-queue-group-install.md, ../processes/shared-app-development.md]
+superseded_by: 2026-11-28-meeting-gate-foreign-microphone.md
+related: [2026-11-28-meeting-gate-foreign-microphone.md, 2026-10-20-meeting-aware-builder-refresh.md, 2026-11-23-builder-queue-group-install.md, ../processes/shared-app-development.md]
 ---
 
 # Meeting gate: Whytap's own activity
@@ -42,6 +43,10 @@ Subtitles. All of these run in Whytap's own process (`AVAudioEngine` for the
 microphone, an in-process CoreAudio process tap with an aggregate device for
 system audio), so CoreAudio reports Whytap's process as running input during
 any capture, also with the microphone muted or off.
+
+> Update 2026-11-28: rules 2 and 3 below (call apps, browsers, unknown
+> microphone users and foreign output defer) were replaced by
+> `2026-11-28-meeting-gate-foreign-microphone.md`. Rule 1 stands.
 
 ## Decision
 

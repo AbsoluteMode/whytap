@@ -9,7 +9,8 @@ in Features. Each request starts fresh. The local Agent can answer questions
 and edit selected text. It has no tools or screen access. Voice input still uses
 your speech provider. For offline voice input choose Parakeet under Speech.
 
-You can also run Agent through **Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
+You can also run Agent through a connected coding tool,
+**Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
 and skills. Whytap starts it on your Mac for each request and shows its answer.
 
 > The sections below "Connect" still describe the earlier built-in agent and

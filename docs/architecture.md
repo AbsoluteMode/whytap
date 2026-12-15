@@ -2348,20 +2348,9 @@ the task was closed. `todo log` / whytap_todo_log append a history line; a full
 history refuses it (a longer thread is another task). The row shows the source's
 mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
 and the sender on a line above the title; the opened task shows summary, history, Open in
-<source> and Add a step. Only local installs with the ExodiaLocalBuild marker
-set to arm64 offer Ask agent in the row and its context menu. Public builds
-omit both actions and reject task attachments. In local builds, Ask agent
-on a hovered top-level row marks the task for
-the Agent (TodoAgentContext, in memory, at most five) and opens the Agent's text
-field as a Right Command tap does (AgentController.openTextComposer; the orb
-takes the Agent colours, shows the count of marked tasks, and the field's hint
-reads "Ask + 1 task…"); the button then reads Attached and a click takes the
-mark off. AgentController puts the
-marked open tasks, with history, steps and ids, into the next request's prompt
-as evidence and clears the marks. A mark lives only for that question: the
-Agent going idle without a request (the field closed), a Drop starting, the
-task being closed by anyone, the field not opening (Agent off) and 120 seconds
-passing all drop it (TodoAgentContext.observe/prune/expire). Older builds drop `details` when they save.
+<source> and Add a step. The row and its context menu omit Ask agent in all
+builds. TodoAgentContext.shared rejects attachments and leaves the Agent
+composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 To-do's check of the user's services (Settings → Features → To-do → Connectors,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,

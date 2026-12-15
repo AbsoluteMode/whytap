@@ -9,14 +9,14 @@ import WhytapCaseKit
 // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 @MainActor
 final class TodoAgentContext: ObservableObject {
-    static let shared = TodoAgentContext(localBuild: Bundle.main.object(forInfoDictionaryKey: "ExodiaLocalBuild") as? String)
-
-    // build-dmg.sh sets this marker only for local installs. Public builds omit it.
+    // Keep the unfinished attachment flow out of all builds, including local installs.
     // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-    let askAgentEnabled: Bool
+    static let shared = TodoAgentContext(askAgentEnabled: false)
 
-    init(localBuild: String?) {
-        askAgentEnabled = localBuild == "arm64"
+    private let askAgentEnabled: Bool
+
+    init(askAgentEnabled: Bool) {
+        self.askAgentEnabled = askAgentEnabled
     }
 
     /// More tasks than this would crowd the request out of its own prompt.

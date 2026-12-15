@@ -300,14 +300,8 @@ private struct TodoHoverRow: View {
     @State private var rowFrame: CGRect = .zero
     @State private var textWidth: CGFloat = 0
 
-    @ObservedObject private var agent = TodoAgentContext.shared
-
     private var task: PlannerTask { row.task }
     private var isOpen: Bool { !showingHistory && model.opened == task.id }
-    private var canAskAgent: Bool {
-        agent.askAgentEnabled && !showingHistory && row.depth == 0 && !task.completed
-    }
-    private var attached: Bool { agent.contains(task.id) }
     /// How many steps the closed row hides, in words: a bare number says nothing.
     private var stepsLabel: String? {
         guard row.childCount > 0, row.depth == 0, !isOpen, !showingHistory else { return nil }
@@ -424,26 +418,6 @@ private struct TodoHoverRow: View {
         .padding(.trailing, 8).padding(.vertical, 7)
         .frame(minHeight: showingHistory ? 46 : 32)
         .background(.white.opacity(isOpen ? 0.08 : (hovering ? 0.14 : 0.035)), in: RoundedRectangle(cornerRadius: 8))
-        // Ask agent: the task goes with the next request and the Agent's field opens at once.
-        // An overlay, so it takes no width from the title while the pointer is elsewhere.
-        .overlay(alignment: .topTrailing) {
-            if canAskAgent, model.editor == nil, hovering || attached {
-                Button { if attached { agent.toggle(task.id) } else { agent.ask(task.id) } } label: {
-                    Label(attached ? "Attached" : "Ask agent", systemImage: attached ? "checkmark" : "sparkle")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .padding(.horizontal, 8).frame(height: 20)
-                        .foregroundStyle(attached ? Color.black : Color.white)
-                        .background(attached ? Color.white.opacity(0.92) : Color(white: 0.3), in: Capsule())
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .padding(.top, 6).padding(.trailing, 6)
-                .help(attached ? "Remove from the next Agent request" : "Ask the Agent about this task")
-                .accessibilityLabel(attached ? "Remove \(task.title) from the next Agent request"
-                                             : "Ask the Agent about \(task.title)")
-                .transition(.opacity)
-            }
-        }
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: { rowFrame = $0 }
         .onHover { hovering = $0; reportPreview() }
@@ -459,11 +433,6 @@ private struct TodoHoverRow: View {
                     model.beginEditing(.status(task.id)); editorFocused.wrappedValue = true
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
-                if canAskAgent {
-                    Button(attached ? "Remove from Next Agent Request" : "Ask Agent") {
-                        if attached { agent.toggle(task.id) } else { agent.ask(task.id) }
-                    }
-                }
             }
             Button(task.completed ? "Reopen" : "Complete") { model.toggle(task.id) }
         }

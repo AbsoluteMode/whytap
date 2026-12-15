@@ -9,7 +9,16 @@ import WhytapCaseKit
 // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 @MainActor
 final class TodoAgentContext: ObservableObject {
-    static let shared = TodoAgentContext()
+    static let shared = TodoAgentContext(localBuild: Bundle.main.object(forInfoDictionaryKey: "ExodiaLocalBuild") as? String)
+
+    // build-dmg.sh sets this marker only for local installs. Public builds omit it.
+    // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
+    let askAgentEnabled: Bool
+
+    init(localBuild: String?) {
+        askAgentEnabled = localBuild == "arm64"
+    }
+
     /// More tasks than this would crowd the request out of its own prompt.
     static let maxTasks = 5
 
@@ -26,6 +35,7 @@ final class TodoAgentContext: ObservableObject {
     /// Ask agent on a task: attach it and open the Agent's field for the
     /// question. With no field to ask in (the Agent is off) nothing stays attached.
     func ask(_ id: UUID, now: Date = Date()) {
+        guard askAgentEnabled else { return }
         if !contains(id) { toggle(id, now: now) }
         if !openComposer() { clear() }
     }
@@ -51,6 +61,7 @@ final class TodoAgentContext: ObservableObject {
     /// Ties attachments to what the user does: the Agent going idle without a
     /// request, a Drop starting and tasks being closed all drop them.
     func observe(appState: AppState, store: PlannerStore) {
+        guard askAgentEnabled else { return }
         appState.$agentPhase.removeDuplicates()
             .sink { [weak self] phase in if phase == .idle { self?.clear() } }
             .store(in: &subscriptions)
@@ -70,6 +81,7 @@ final class TodoAgentContext: ObservableObject {
     func contains(_ id: UUID) -> Bool { attached.contains(id) }
 
     func toggle(_ id: UUID, now: Date = Date()) {
+        guard askAgentEnabled else { return }
         if let index = attached.firstIndex(of: id) {
             attached.remove(at: index)
             if attached.isEmpty { attachedAt = nil }

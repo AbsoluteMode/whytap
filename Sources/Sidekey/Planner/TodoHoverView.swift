@@ -304,6 +304,9 @@ private struct TodoHoverRow: View {
 
     private var task: PlannerTask { row.task }
     private var isOpen: Bool { !showingHistory && model.opened == task.id }
+    private var canAskAgent: Bool {
+        agent.askAgentEnabled && !showingHistory && row.depth == 0 && !task.completed
+    }
     private var attached: Bool { agent.contains(task.id) }
     /// How many steps the closed row hides, in words: a bare number says nothing.
     private var stepsLabel: String? {
@@ -424,7 +427,7 @@ private struct TodoHoverRow: View {
         // Ask agent: the task goes with the next request and the Agent's field opens at once.
         // An overlay, so it takes no width from the title while the pointer is elsewhere.
         .overlay(alignment: .topTrailing) {
-            if !showingHistory, row.depth == 0, !task.completed, model.editor == nil, hovering || attached {
+            if canAskAgent, model.editor == nil, hovering || attached {
                 Button { if attached { agent.toggle(task.id) } else { agent.ask(task.id) } } label: {
                     Label(attached ? "Attached" : "Ask agent", systemImage: attached ? "checkmark" : "sparkle")
                         .font(.system(size: 10.5, weight: .semibold))
@@ -456,7 +459,7 @@ private struct TodoHoverRow: View {
                     model.beginEditing(.status(task.id)); editorFocused.wrappedValue = true
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
-                if row.depth == 0, !task.completed {
+                if canAskAgent {
                     Button(attached ? "Remove from Next Agent Request" : "Ask Agent") {
                         if attached { agent.toggle(task.id) } else { agent.ask(task.id) }
                     }

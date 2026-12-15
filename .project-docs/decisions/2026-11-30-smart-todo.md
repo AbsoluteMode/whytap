@@ -2,12 +2,18 @@
 id: smart-todo-2026-11-30
 type: decision
 title: To-do tasks from the user's services, opened in place and handed to the Agent
-summary: Instead of a new surface for agent events, a To-do task can carry where it came from (source, sender, link, ref, summary) and a history of at most 12 lines; the list shows top-level tasks as one line each, a click opens a task in place with its subtasks, and a button sends it with the next Agent request.
+summary: Instead of a new surface for agent events, a To-do task can carry where it came from (source, sender, link, ref, summary) and a history of at most 12 lines; the list shows top-level tasks as one line each, a click opens a task in place with its subtasks, and only local test builds offer Ask agent for the next request.
 status: confirmed
 tags: [planner, todo, agents, connectors, hover, agent]
 canonical_for: [smart-todo]
-verified_at: 2026-11-30
+verified_at: 2026-12-15
 sources:
+  - type: user-confirmed
+    reference: The owner asked to remove the unfinished Ask agent action from public To-do builds.
+    confirmed_at: 2026-12-15
+  - type: repository
+    reference: scripts/build-dmg.sh
+    confirmed_at: 2026-12-15
   - type: user-confirmed
     reference: On 2026-11-30 the owner dropped a separate event-card surface for the Agent ("no new functionality, take the existing To-do") and described the task - the completion circle stays; a click on the task opens its details and the thread of what was done and what it waits for; subtasks leave the list and live in the details; a button puts the task with all its inputs into the context of the next Agent request. After a native mock in the real To-do panel he approved it and added that he would not keep very long chains, because those are already other tasks.
     confirmed_at: 2026-11-30
@@ -42,6 +48,11 @@ stopped it: the existing To-do should carry these items.
 
 ## Decision
 
+On 2026-12-15 the owner asked to withdraw Ask agent from public builds while
+it is unfinished. After 2.2.35, only local installs marked by build-dmg.sh
+offer the row button and menu action. Tasks, their details and service checks
+remain available in public builds.
+
 - A task has optional `details`: `source`, `from`, `link` (https, no
   credentials), `ref`, `summary` and `log`, a history of at most 12 one-line
   entries (time, text, optional source and sender). Plain tasks have no
@@ -57,7 +68,7 @@ stopped it: the existing To-do should carry these items.
   in place (one at a time; closed again when the panel reopens): summary,
   history, Open in <source>, Add a step, then its subtasks as indented rows.
   The circle alone completes a task. The folder chevron is gone.
-- Ask agent on a hovered top-level row marks the task for the Agent and opens
+- In local test builds, Ask agent on a hovered top-level row marks the task for the Agent and opens
   the Agent's text field at once; the orb takes the Agent colours and shows the
   count of marked tasks, the field's hint says "Ask + 1 task…" (the owner asked
   for a plain button and a visible attachment on the orb, 2026-11-30). The

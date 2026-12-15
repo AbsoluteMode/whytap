@@ -65,10 +65,24 @@ final class SmartTodoHoverTests: XCTestCase {
         XCTAssertEqual(again.data.object?["added"], .int(0), "the same thread is not a second task")
     }
 
+    func testAskAgentRequiresLocalBuildMarker() {
+        for marker in [nil, "", "unknown"] as [String?] {
+            let context = TodoAgentContext(localBuild: marker)
+            XCTAssertFalse(context.askAgentEnabled)
+            context.openComposer = { XCTFail("Unexpected Agent composer"); return true }
+            context.ask(UUID())
+            context.toggle(UUID())
+            XCTAssertTrue(context.attached.isEmpty)
+            XCTAssertNil(context.composerPlaceholder)
+            XCTAssertNil(context.take { XCTFail("Unexpected task read"); return [] })
+        }
+        XCTAssertTrue(TodoAgentContext(localBuild: "arm64").askAgentEnabled)
+    }
+
     func testMarkedTasksGoWithTheNextAgentRequestOnce() async throws {
         let store = PlannerStore(url: url)
         _ = try await fill(store)
-        let context = TodoAgentContext()
+        let context = TodoAgentContext(localBuild: "arm64")
         var reads = 0
         XCTAssertNil(context.take { reads += 1; return store.archive.tasks })
         XCTAssertEqual(reads, 0, "nothing marked: the planner is not read")
@@ -118,7 +132,7 @@ final class SmartTodoHoverTests: XCTestCase {
         let controller = try await fill(store)
         let invoice = try XCTUnwrap(store.archive.tasks.first { $0.title.hasPrefix("Ответить Свете") })
         let state = AppState()
-        let context = TodoAgentContext()
+        let context = TodoAgentContext(localBuild: "arm64")
         context.observe(appState: state, store: store)
         context.openComposer = { state.agentPhase = .textInputActive; return true }
 

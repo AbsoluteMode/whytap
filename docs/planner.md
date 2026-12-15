@@ -110,7 +110,10 @@ means the thread has grown into another task. What the task waits for belongs
 in its status. Errors `invalid_link`, `details_too_long` and `log_full` change
 nothing. `todo list` returns these fields under `details`.
 
-Hover a top-level task and press **Ask agent** (or use its context menu): the
+**Ask agent** is available only in local test builds. Public builds omit the
+button and the context menu item.
+
+In a local test build, hover a top-level task and press **Ask agent**. The
 Agent's field opens, the orb shows how many tasks are attached, and the task
 with its history, steps and ids goes with that one request. The button then
 reads Attached; click it to take the task off. Up to five tasks can be attached.

@@ -2348,7 +2348,10 @@ the task was closed. `todo log` / whytap_todo_log append a history line; a full
 history refuses it (a longer thread is another task). The row shows the source's
 mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
 and the sender on a line above the title; the opened task shows summary, history, Open in
-<source> and Add a step. Ask agent on a hovered top-level row marks the task for
+<source> and Add a step. Only local installs with the ExodiaLocalBuild marker
+set to arm64 offer Ask agent in the row and its context menu. Public builds
+omit both actions and reject task attachments. In local builds, Ask agent
+on a hovered top-level row marks the task for
 the Agent (TodoAgentContext, in memory, at most five) and opens the Agent's text
 field as a Right Command tap does (AgentController.openTextComposer; the orb
 takes the Agent colours, shows the count of marked tasks, and the field's hint

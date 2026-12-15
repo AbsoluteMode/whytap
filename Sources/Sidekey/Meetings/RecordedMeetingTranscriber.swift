@@ -20,7 +20,7 @@ enum RecordedMeetingRoute: Equatable, Sendable {
         case .deepgram:
             guard let key else { throw MeetingBYOKProcessingError.missingTranscriptionKey }
             return .deepgram(apiKey: key, model: route.model)
-        case .soniox, .server, .thisMac, .openRouter, .openAI, .anthropic:
+        case .soniox, .server, .thisMac, .openRouter, .openAI, .anthropic, .google:
             return nil
         }
     }

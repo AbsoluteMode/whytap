@@ -78,6 +78,11 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     static let anthropic = TranscriptionProviderBrand(
         assetName: AgentModelBrand.anthropic.assetName, label: "Anthropic")
 
+    /// The Google key's mark: the bundled Gemini mark the Agent shows for
+    /// Google's models (see `openAI`). Not `google`, which is Google search.
+    static let gemini = TranscriptionProviderBrand(
+        assetName: AgentModelBrand.google.assetName, label: "Google")
+
     /// Brand shown while Drop's LLM cleanup runs through a custom
     /// OpenAI-compatible endpoint.
     static let customLLM = TranscriptionProviderBrand(systemName: "server.rack", label: "Custom LLM")
@@ -100,6 +105,8 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
             return .openAI
         case .anthropic:
             return .anthropic
+        case .google:
+            return .gemini
         case .thisMac:
             return TranscriptionProviderBrand(systemName: "laptopcomputer", label: "On this Mac")
         case .server(let id):

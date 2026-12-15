@@ -41,8 +41,9 @@ enum RealtimeAdapterFactory {
             // WHY: .project-docs/decisions/2026-11-22-openai-speech-provider.md
             return OpenAIRealtimeAdapter(apiKey: try requiredKey(route), url: BYOKRealtimeURL.openAIHosted,
                                          model: route.model, dialect: .openAI)
-        case .openRouter, .anthropic:
-            // OpenRouter and Anthropic serve text models only.
+        case .openRouter, .anthropic, .google:
+            // OpenRouter and Anthropic serve text models only; Gemini's key
+            // serves no feature route.
             throw FeatureRouteError.notSet(route.feature)
         }
     }

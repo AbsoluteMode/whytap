@@ -76,6 +76,10 @@ struct IslandIdleBlockers: Equatable {
     var notificationActive: Bool = false
     /// B14 — Case Approve prompt on screen (`caseApprovalActive`).
     var caseApprovalActive: Bool = false
+    /// B16 — Voice translation's indicator in the right band
+    /// (`voiceIndicator != nil`): it would be hidden with the island.
+    // WHY: .project-docs/decisions/2026-12-07-voice-in-settings-and-island.md
+    var voiceTranslationVisible: Bool = false
 
     /// The disjunction — `true` if any blocker is up.
     var isBusy: Bool {
@@ -92,5 +96,6 @@ struct IslandIdleBlockers: Equatable {
             || notificationActive
             || caseApprovalActive
             || meetingImportVisible
+            || voiceTranslationVisible
     }
 }

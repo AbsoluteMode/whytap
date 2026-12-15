@@ -27,6 +27,11 @@ final class StubWebSocketTransport: StreamingTransporting, @unchecked Sendable {
     /// The handshake's HTTP status a refused upgrade reports.
     var responseStatusCode: Int?
 
+    /// The close code a server-closed connection reports (Gemini: 1007 for
+    /// a bad key).
+    var closeCode: Int?
+    var closeReason: String?
+
     var sent: [Sent] {
         lock.lock(); defer { lock.unlock() }
         return _sent

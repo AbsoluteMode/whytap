@@ -52,6 +52,11 @@ struct ProviderKeyChecker: ProviderKeyChecking {
     private static let deepgramURL = URL(string: "https://api.deepgram.com/v1/projects")!
     private static let elevenLabsURL = URL(string: "https://api.elevenlabs.io/v1/user")!
     private static let openRouterURL = URL(string: "https://openrouter.ai/api/v1/key")!
+    /// Gemini's free model list. The key travels only in `x-goog-api-key`,
+    /// never as a `?key=` query item, so no URL (and no log of one) holds it.
+    // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+    static let geminiModelsURL = URL(string: "https://generativelanguage.googleapis.com/v1beta/models")!
+    static let geminiKeyHeader = "x-goog-api-key"
 
     func check(_ account: ProviderAccount, apiKey: String?, server: ServerEndpoint?, allowPaidProbe: Bool) async -> KeyStatus {
         let started = ContinuousClock.now
@@ -112,6 +117,11 @@ struct ProviderKeyChecker: ProviderKeyChecking {
             guard let key else { return .rejected(.invalidKey) }
             let answer = await get(ModelCatalogFetcher.openAIModelsURL, header: "Authorization", value: "Bearer \(key)")
             return Self.interpret(answer, forbidden: .limited, paymentRequired: .rejected(.outOfCredit))
+        case .google:
+            // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+            guard let key else { return .rejected(.invalidKey) }
+            let answer = await get(Self.geminiModelsURL, header: Self.geminiKeyHeader, value: key)
+            return Self.interpretGemini(answer)
         case .server:
             guard let url = server?.modelsURL else { return .unreachable }
             let answer = await get(url, header: key == nil ? nil : "Authorization", value: key.map { "Bearer \($0)" })
@@ -155,6 +165,34 @@ struct ProviderKeyChecker: ProviderKeyChecking {
               let detail = object["detail"] as? [String: Any]
         else { return false }
         return detail["status"] as? String == "missing_permissions"
+    }
+
+    /// Google answers a key it does not know with 400 `INVALID_ARGUMENT` and
+    /// the reason `API_KEY_INVALID`; 401 and 403 (a key revoked, or blocked
+    /// from the Generative Language API) also turn the key away. Any other
+    /// 400, 429 (`RESOURCE_EXHAUSTED`, often a per-minute limit) and 5xx say
+    /// nothing about the key. Only the parsed reason counts; the body is
+    /// never logged.
+    // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+    private static func interpretGemini(_ answer: Answer) -> KeyStatus {
+        guard case .status(let code, let body) = answer else { return .unreachable }
+        switch code {
+        case 200..<300: return .valid
+        case 400: return geminiKeyInvalid(body) ? .rejected(.invalidKey) : .unreachable
+        case 401, 403: return .rejected(.invalidKey)
+        default: return .unreachable
+        }
+    }
+
+    /// Whether a Google error body names `API_KEY_INVALID` in
+    /// `error.details[].reason` (the documented place) or `error.status`.
+    private static func geminiKeyInvalid(_ body: Data) -> Bool {
+        guard let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+              let error = object["error"] as? [String: Any]
+        else { return false }
+        if error["status"] as? String == "API_KEY_INVALID" { return true }
+        let details = error["details"] as? [[String: Any]] ?? []
+        return details.contains { $0["reason"] as? String == "API_KEY_INVALID" }
     }
 
     /// A server that has no `/models` route still accepted the connection.

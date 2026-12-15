@@ -841,6 +841,139 @@ Translation tools:
   (including unsent input) or an active session blocks app-initiated update restart. Guide: docs/translation.md. WHY:
   .project-docs/decisions/2026-10-20-translation-tools.md
 
+Whytap Microphone (virtual microphone for calls; installed from the Voice translation window):
+  An AudioServerPlugIn in plain C (Drivers/WhytapMicrophone/, built by
+  scripts/build-hal-driver.sh, bundled at
+  Contents/Resources/WhytapMicrophone.driver) publishes two devices on one
+  clock: "Whytap Microphone" (UID com.rootwise.sidekey.microphone.input,
+  visible, input only), which call apps pick as their microphone, and
+  "Whytap Microphone Feed" (com.rootwise.sidekey.microphone.feed, hidden,
+  output only, never a default output). Whytap feeds it by opening the Feed
+  by UID (kAudioHardwarePropertyTranslateUIDToDevice) and playing its mix
+  into it; the driver copies what the Feed plays at sample time T to what the
+  Microphone records at T through a 65,536 frame ring. Unwritten times, a
+  stopped Feed and a new timeline read as silence, never stale audio.
+  2-channel Float32 at 48 kHz (default) or 44.1 kHz, both devices at one rate.
+  The plug-in moves samples only: no network, files, IPC or daemon, and no
+  client HAL calls, so passthrough of the real microphone happens in the app.
+  It is installed only when the user asks: WhytapMicrophoneInstaller runs
+  one administrator AppleScript (remove the old bundle, ditto into
+  /Library/Audio/Plug-Ins/HAL, xattr -cr, root:wheel, 755, killall
+  coreaudiod), then waits up to 10 s for both devices or reports that a
+  restart is needed. WhytapMicrophoneDevice (Sources/Sidekey/VoiceTranslation/)
+  finds both devices by UID, compares the installed CFBundleVersion with the
+  app's copy and watches kAudioDevicePropertyDeviceIsRunningSomewhere on the
+  Microphone (a call app is recording from it). WHY:
+  .project-docs/decisions/2026-12-01-whytap-microphone-driver.md
+
+Voice translation:
+  The user's own speech, translated and spoken into a call. Its settings are
+  a Features screen (AppFeature.voiceTranslation, VoiceFeatureSettings; no
+  window): Translate my voice, the language the call hears, the
+  translation's voice (Like mine = Gemini's replica of the speaker, Male =
+  prebuilt Charon, default, Female = Kore;
+  sidekey.translation.voiceTranslatorVoice), "Your own voice in the call"
+  (-60 = Off ... 0 dB, default -24), Whytap Microphone's state with
+  Install/Update/Remove, and Test with the test's text (the only place text
+  is shown; a call's text never is). The island tool Voice
+  (HoverTool.voiceTranslation, an action tile: "On · EN" / "Off" /
+  "Stopped", tinted while on) and the screen's switch both call
+  VoiceTranslationHub.setTranslating, which first checks off the main thread
+  that a Google key (`byok.google.api_key`) and Whytap Microphone exist; if
+  one is missing, it stays off, VoiceTranslationHub.missing says which, and
+  the tile opens Voice's screen, which shows it. The meeting
+  suggestion offers no translation. One VoiceTranslationModel and one
+  VoiceCallState (VoiceTranslationHub.shared) serve the island, the tile and
+  Settings. WHY: .project-docs/decisions/2026-12-07-voice-in-settings-and-island.md
+  At start VoiceTranslationModel checks, in order: Whytap Microphone and a
+  physical input, the key (before any microphone prompt), microphone access,
+  then opens the session before the microphone: a refused key captures
+  nothing. The session is SpeechGatedSession around
+  GeminiLiveTranslateSession (SpeechToSpeechSession): the first connection
+  opens at once; SileroSpeechDetector (FluidAudio's Silero VAD, 256 ms
+  chunks, its model downloaded once from Hugging Face, loaded in the
+  background) hears the 16 kHz microphone; after 30 s without speech, once
+  no translated audio arrived for 3 s, the connection is closed (.released)
+  and nothing is sent; the last 1.5 s of audio is kept, and the next speech
+  opens a new connection (.resuming, .resumed) that receives that audio
+  first and whatever came while it opened (at most 20 s), in order. While
+  the detector can't tell (model not loaded, or a rate other than 16 kHz),
+  a level gate (RMS above 0.01) decides. A reopen that fails for a network
+  reason rests again and is tried on the next speech after 1 s, doubling;
+  five in a row, or a refused key, credit or language, end the session. A
+  connection let go mid-reconnect ends the reconnect (phase live, the
+  user's level back).
+  Each connection's open seconds are one Costs entry under Translation
+  (gemini-4-live-translate, ≈); the mix and the audio stay up while
+  released. WHY: .project-docs/decisions/2026-12-07-voice-speech-gated-session.md
+  VoiceAudioIO reads the physical default input by device ID with a Core
+  Audio IOProc (never a com.rootwise.sidekey.microphone device; if that is
+  the default, the built-in microphone or another input), converts it to
+  16 kHz PCM16 for Gemini (VoiceLevelMeter keeps its loudest chunk for the
+  island, read every 50 ms) and to the output rate for the mix, and renders
+  VoiceMixCore into Whytap Microphone's Feed (or a developer override UID,
+  sidekey.translation.voiceOutputDeviceUID, while the driver is absent). The
+  mix keeps the original at most 150 ms behind at the user's level and
+  queues translated speech at 0 dB; while the session reconnects the
+  original plays at 0 dB. While more than 0.3 s of translated speech waits,
+  new chunks are shortened 1.15x without a pitch change
+  (SpeechTimeCompressor, WSOLA) so the backlog drains. Each Gemini
+  connection asks for context-window compression and resumption, moves to a
+  new connection on GoAway or a drop before the old one is told to finish
+  (5 s drain), sends the audio held meanwhile before any newer audio, opens
+  no connection once stopped, drops digital-silence chunks, and ends after
+  Stop once only silence arrives (3 s, at most 10 s). Close code 1007 is a
+  refused key unless its reason names a language (unsupported target) or
+  something else (provider). Stop lets the sender drain before
+  audioStreamEnd. Device lookups run on the audio queue. When the output
+  engine reports AVAudioEngineConfigurationChange (a call app switching
+  Whytap Microphone's rate), or the microphone goes away, changes its rate or
+  format, or the default input moves to another physical device, the audio
+  is rebuilt after 0.4 s on the same session; more than five rebuilds in a
+  minute end it with a message.
+  A generation counter keeps a cancelled session that is still winding down
+  from touching the next one's audio. Nothing is saved.
+  AppState.voiceTranslationActive, and AppState.voiceCallActive while a call
+  reads Whytap Microphone, defer app-initiated update restarts.
+  Test (VoiceTranslationModel.test, isTesting) runs the same session but
+  plays the mix on VoiceAudioDevices.listeningDevice() (the default output,
+  never Whytap's feed), needs no driver, and counts as no session for
+  VoiceCallPlan: the relay keeps the call, the island shows nothing, and
+  hanging up does not stop it; leaving Voice's screen ends it. WHY:
+  .project-docs/decisions/2026-12-07-voice-test-mode.md
+  Whytap Microphone is always usable: WhytapMicrophoneMonitor watches off the
+  main thread whether any process reads it (IsRunningSomewhere) and whether
+  another app does (kAudioProcessPropertyDevices + IsRunningInput, polled
+  every 2 s while only Whytap reads). While something reads it, no session
+  is live/reconnecting/finishing and microphone access is granted,
+  VoiceRelay passes the physical microphone through VoiceAudioIO at 0 dB
+  with no provider (a failed start is retried every second, up to five
+  times; more than five device-change rebuilds a minute are ignored).
+  Undecided microphone access is asked once when a call first reads the
+  device; denied access (the call hears silence) shows as
+  VoiceIslandIndicator.microphoneBlocked in the island, translation on or
+  off, and as a row with Allow the microphone on Voice's screen.
+  VoiceCallCoordinator: while Translate my voice is on
+  (VoiceCallState.armed) and another app reads the device (a call),
+  the call's session starts (after a Test has ended; a session that failed
+  starts again only when the user turns it on again). Turned on with no
+  call, it waits for the next one. When nothing has read the device for 5 s
+  after a call, the session stops and Translate my voice turns off.
+  Island: VoiceIslandIndicator (waiting for a call, connecting, released,
+  listening, translating, failed, microphone blocked; the target code) goes to
+  AppState.voiceIndicator and the microphone's levels to
+  AppState.voiceLevels. IslandVoiceTranslationSlotView shows the code over
+  the recording slot's bars in Voice's gradient (IslandVoiceStyle: breathing
+  while released, a sweep while connecting, the levels while listening, a
+  flowing wave while the call hears the translation, red on failure); it
+  sits in the right band below the agent flow and the meeting layers
+  (IslandRightBandPriority.showsVoiceTranslation) and lets hover pass
+  through. During a meeting recording the recording's waveform takes the
+  gradient instead, flowing while the translation plays. WHY:
+  .project-docs/decisions/2026-12-04-voice-always-on-microphone.md
+  Guide: docs/translation.md. WHY:
+  .project-docs/decisions/2026-12-01-voice-translation-gemini-session.md
+
 Meeting Notes:
   Meetings opens an overview of the five newest notes with a History button.
   History keeps the full date-grouped list. Back from a note preserves its list
@@ -1490,7 +1623,7 @@ Island idle-hide:
   0 + click-through; the window never moves or resizes). IslandIdleController
   with injectable clock; blockers keep it active (meeting recording, nudge,
   agent flow, drop, update pill, music, hover, held modifiers, programmatic
-  expansion, "Updated" indicator). Wake = cursor in the pill rect + 24px, any
+  expansion, "Updated" indicator, Voice translation's indicator). Wake = cursor in the pill rect + 24px, any
   of our hotkeys, or a blocker rising. Toggle "Auto-hide island" in
   Settings -> General. WHY:
   docs/decisions/2026-07-09-island-idle-hide-settings-toggle.md
@@ -1555,7 +1688,7 @@ Update flow (download-on-action):
 
 Presentation: Settings -> Keys & models has four internal tabs: API keys,
 Models (the initial tab), Costs and API hints. API keys holds the provider keys (Soniox,
-Deepgram, ElevenLabs, OpenRouter, OpenAI, Anthropic, and the user's
+Deepgram, ElevenLabs, OpenRouter, OpenAI, Anthropic, Google, and the user's
 OpenAI-compatible servers) and one model per AI feature (Drop Fast, Drop
 Smart, Drop Smart cleanup, Meetings, Meeting notes, Agent, Agent voice, Voice
 search); Local was removed. Models come from provider catalogs plus the
@@ -1632,6 +1765,21 @@ popover beside the button. The header says Reviewed monthly and shows the
 newest check date. List only offers whose key works in Whytap as it is; Groq
 and Cloudflare wait for their own provider support. The tab has no footer.
 Tavily has its own search tile in API keys, without model routing.
+Google (a Google AI Studio key for the Gemini API; ProviderAccount/AIProviderKind
+`google`, shown as "Google" like the other companies' tiles) is key only: its
+tile ("Voice translation", the same Save/Remove form as every provider)
+stores `byok.google.api_key`, which
+only Voice translation reads. `AIFeature.modelUse` is nil for it in every
+cell, so no picker, shared row, proposal, onboarding step or `set_model`
+offers it, and `FeatureRouteResolver` refuses a route naming it (`notSet`).
+Its key check is a free `GET generativelanguage.googleapis.com/v1beta/models`
+with the key only in the `x-goog-api-key` header, never `?key=` (400
+`API_KEY_INVALID`, 401, 403: not accepted; other 400, 429, 5xx: couldn't
+check). Backups and Settings sync carry the key with the other provider
+keys; `GeminiLiveTranslatePrice` holds the Live translate model's published
+audio-token prices (≈ $0.0368 per minute); Voice records each connection's
+open seconds at that price under Translation in Costs. WHY:
+.project-docs/decisions/2026-12-01-gemini-provider-key.md
 Opening hints never checks balances or changes routes. WHY:
 .project-docs/decisions/2026-10-19-api-hints.md
 The no-card offers also form README's Free to use cards (provider,

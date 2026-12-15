@@ -132,13 +132,15 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | Route | Where data goes | When |
 |---|---|---|
 | Meeting detector (FluidAudio Silero VAD) | nowhere; a one-time download from Hugging Face fetches the model | the first time the detector checks for speech |
+| Voice translation's speech detector (the same Silero VAD) | nowhere: it decides on the Mac whether you are speaking; the same one-time model download | the first time Voice translation or its Test runs |
 | On this Mac speech (Parakeet, optional) | nowhere: audio is recognized on the Mac. A one-time download from Hugging Face fetches the model | the download when you click Download in Keys & models; recognition while a feature set to On this Mac is in use |
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent (native, off by default) | the provider chosen for the Agent row (OpenRouter, OpenAI or Anthropic) and its selected model, using your API key: your request, its recent context, and whatever its tools read for it (file contents, web pages, a screenshot). Tool actions may access destinations needed by your request; with Allow file edits and commands on (the default once the Agent is on) it can also write files and run commands as your user ([Whytap Agent](agent.md)) | when you submit an agent request |
 | To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
 | To-do asks a service itself (part of the check above) | the service's own MCP server, started or reached exactly as your harness does it: one read-only tool call asking for new items. To do that Whytap reads the server's command, environment and headers from the harness; they may hold a token and are kept in memory only, never written or logged. Nothing goes to a model until an item is new or changed | at the service's pace (1–60 minutes) while Check my services is on |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
-| Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now | when you save a key, press Check now, or open Keys & models and the last result is a day old |
+| Key checks | the provider of the key: a free request (model list, key or account endpoint) that sends only the key. A restricted ElevenLabs key may need a minimal paid speech request, made only when you save the key or press Check now. The Google key is checked with Google's model list (`generativelanguage.googleapis.com/v1beta/models`), the key in a request header, never in the URL | when you save a key, press Check now, or open Keys & models and the last result is a day old |
+| Google key (Google AI Studio) | key only: stored in the Keychain and used by Voice translation alone, which sends your microphone audio to Google's Gemini Live API with this key while you speak. No Speech, LLM or other feature can be set to Google, so nothing else is sent to Google | when you save the key (its check) and while Voice translation's connection is open |
 | Model catalogs | the public model lists of OpenRouter and Deepgram (no key), and the model lists of Soniox and Anthropic (your key); a custom server's `/models` list. Only the request itself is sent, no audio or text | when you open Keys & models and the cache is a day old, save a key, or press Refresh models |
 | OpenRouter providers | OpenRouter, with your key: the list of providers serving the model selected for an OpenRouter feature, with their latency and throughput. Only the request itself is sent, no audio or text. A pinned provider then receives that feature's requests alone, with no fallback | when an OpenRouter row is shown in Keys & models (reused for 5 minutes) |
 | Model probes | the provider of the feature you are choosing a model for: 1 second of digital silence for speech models, the prompt "Reply with OK." (plus one fictitious tool for agent models) for text models. Never your audio, transcripts, prompts or notes. Costs a fraction of a cent | only when you pick a model that is not in the built-in list, or press Check now |
@@ -200,6 +202,26 @@ The hold-Space detector reads keyboard events only to recognise the trigger
 key and Escape. The Brightness keys tap receives only system-defined events,
 such as the brightness, volume and media keys, and acts only on the
 brightness keys. Key contents are never logged or stored.
+
+## Voice translation
+
+Voice translation is the one feature that sends your microphone to a
+translation provider. While Voice is on for a call (or its Test runs), Whytap
+captures the physical microphone, and a speech detector on the Mac decides
+whether you are speaking. The connection to Google's Gemini Live API
+(`gemini-4-live-translate`, your Google key in a request header, never in the
+URL) opens when you speak and closes after 30 seconds of silence; while it is
+closed, nothing is sent and only the last 1.5 seconds stay in memory, to be
+sent first when you speak again. The translated speech is played into
+Whytap Microphone, the local virtual microphone your call app reads; the
+call app, not Whytap, sends it to the other people in the call. The model
+speaks the translation in one of Google's prebuilt voices (Male by default,
+or Female), or, if you choose **Like mine**, in a replica of your voice built
+on the fly from the audio it hears. Google marks that speech with an
+inaudible SynthID watermark. No audio or transcript is saved; a call's text is
+never shown, and Test keeps its latest few lines in memory on Voice's screen. Without translation, Whytap Microphone carries your own
+microphone straight through to the call app that reads it; that audio stays
+on the Mac and goes to no provider. Subtitles still never open the microphone.
 
 ## Case and AI assistants
 

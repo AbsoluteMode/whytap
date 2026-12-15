@@ -343,6 +343,12 @@ final class UpdateControllerTests: XCTestCase {
         XCTAssertEqual(installs, 1)
     }
 
+    func test_aCallOnWhytapMicrophoneDefersTheRestart() {
+        AppState.shared.voiceCallActive = true
+        defer { AppState.shared.voiceCallActive = false }
+        XCTAssertTrue(UpdateController.restartDeferralReason(.shared)?.contains("Whytap Microphone") == true)
+    }
+
     func test_translationAndSubtitlesDeferUpdateUntilExplicitRestart() {
         var installs = 0
         let controller = UpdateController(appState: .shared, updatesEnabled: false, installAction: { installs += 1 })

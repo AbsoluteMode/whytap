@@ -168,5 +168,8 @@ final class IslandIdleVisibilityTests: XCTestCase {
 
         b = allClear; b.programmaticHoverExpansion = true
         XCTAssertTrue(b.isBusy, "B12 programmatic hover expansion")
+
+        b = allClear; b.voiceTranslationVisible = true
+        XCTAssertTrue(b.isBusy, "B16 Voice translation indicator")
     }
 }

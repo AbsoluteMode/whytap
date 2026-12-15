@@ -49,12 +49,43 @@ struct AIUsageEvent: Equatable, Sendable {
                 + OpenAIRealtimeTranslateAdapter.inputTranscriptionUSDPerMinute) * 60
         } else if context.account == .openAI, let perMinute = ModelRegistry.openAISpeechUSDPerMinute(context.model) {
             rate = perMinute * 60
+        } else if context.account == .google, context.model == GeminiLiveTranslatePrice.model {
+            rate = GeminiLiveTranslatePrice.usdPerMinute * 60
         } else { rate = nil }
         let duration = seconds.isFinite ? max(0, seconds) : 0
         return Self(id: id, createdAt: date, context: context, currency: context.currency,
                     amount: rate.map { duration / 3600 * $0 },
                     basis: rate == nil ? .unavailable : .estimated, audioSeconds: duration)
     }
+}
+
+/// Google's published Gemini Live API prices for
+/// `gemini-4-live-translate`, the model Voice translation streams
+/// the microphone to on the Gemini key: $3.50 per 1M input audio tokens and
+/// $21.00 per 1M output audio tokens, at 25 audio tokens per second each way
+/// (Google AI pricing, read 2026-12-01). A session minute hears a minute of
+/// speech and speaks about as long a translation, so it costs about
+/// $0.0053 in + $0.0315 out = $0.0368. Estimates, marked ≈ like other
+/// per-minute prices, never an account debit.
+// WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+enum GeminiLiveTranslatePrice {
+    static let model = GeminiLiveTranslateAdapter.model
+    static let usdPerMillionInputAudioTokens = 3.50
+    static let usdPerMillionOutputAudioTokens = 21.00
+    static let audioTokensPerSecond = 25.0
+
+    /// ≈ $0.00525 per minute of audio sent.
+    static var inputUSDPerMinute: Double {
+        audioTokensPerSecond * 60 * usdPerMillionInputAudioTokens / 1_000_000
+    }
+
+    /// ≈ $0.0315 per minute of translated audio received.
+    static var outputUSDPerMinute: Double {
+        audioTokensPerSecond * 60 * usdPerMillionOutputAudioTokens / 1_000_000
+    }
+
+    /// One session minute, both ways: ≈ $0.03675.
+    static var usdPerMinute: Double { inputUSDPerMinute + outputUSDPerMinute }
 }
 
 /// Runtime opt-in lives at the executable entry point, so unit tests and

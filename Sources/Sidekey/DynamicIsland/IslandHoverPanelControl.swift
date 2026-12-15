@@ -25,6 +25,8 @@ struct IslandHoverPanelControl: View {
     var isDimmed: Bool = false
     /// Light the Record icon while a meeting recording is active.
     var isRecording: Bool = false
+    /// A running state other than recording (Voice on): tints the icon.
+    var activeColor: Color? = nil
     /// When `true`, a small red unread dot sits on the tile's top-trailing
     /// edge. Used only by the Notify tile to flag unread notifications.
     var showsDot: Bool = false
@@ -180,8 +182,8 @@ struct IslandHoverPanelControl: View {
             }
             iconView.frame(width: Self.iconSize, height: Self.iconSize)
         }
-        .shadow(color: isRecording ? .red.opacity(0.65) : .clear, radius: 5)
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: isRecording)
+        .shadow(color: highlight?.opacity(0.65) ?? .clear, radius: 5)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: highlight != nil)
         .overlay(alignment: .topTrailing) {
             if showsDot {
                 Circle()
@@ -192,6 +194,9 @@ struct IslandHoverPanelControl: View {
             }
         }
     }
+
+    /// Recording is red; another running state uses its own color.
+    private var highlight: Color? { isRecording ? .red : activeColor }
 
     private var usesBundledOrb: Bool {
         switch resolvedIconPresentation {
@@ -215,7 +220,7 @@ struct IslandHoverPanelControl: View {
         case .systemImage(let systemImage):
             Image(systemName: systemImage)
                 .font(.system(size: 17, weight: .semibold))
-                .foregroundStyle(isRecording ? Color.red : Color.blue)
+                .foregroundStyle(highlight ?? Color.blue)
                 .symbolRenderingMode(.monochrome)
                 // A changed symbol (Drop Mode bolt <-> sparkles) replaces itself
                 // natively inside the caller's animation.
@@ -298,7 +303,7 @@ struct IslandHoverPanelControl: View {
     private var fallbackSystemIcon: some View {
         Image(systemName: systemImage)
             .font(.system(size: 17, weight: .semibold))
-            .foregroundStyle(isRecording ? Color.red : Color.blue)
+            .foregroundStyle(highlight ?? Color.blue)
             .symbolRenderingMode(.monochrome)
     }
 }

@@ -291,7 +291,8 @@ struct ModelStatusResolver {
         case .openAI: title = "Created"
         case .openRouter: title = "Added to OpenRouter"
         case .server: title = "Added"
-        case .thisMac: return nil
+        // Gemini has no catalog: it is offered for no feature.
+        case .thisMac, .google: return nil
         }
         return "\(title) \(catalogDateFormatter.string(from: date))"
     }
@@ -361,7 +362,7 @@ struct ModelStatusResolver {
                 ids.append("anthropic/\(candidate)")
             }
             return ids
-        case .soniox, .deepgram, .elevenLabs, .openRouter, .thisMac, .server:
+        case .soniox, .deepgram, .elevenLabs, .openRouter, .google, .thisMac, .server:
             return []
         }
     }
@@ -605,7 +606,9 @@ struct ModelStatusResolver {
 
     private static func phrase(for kind: AIProviderKind) -> String {
         switch kind {
-        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .onDevice: return kind.displayName
+        // `.google` never reaches here: `missingProviderHint` lists only kinds
+        // with a `modelUse`, and Gemini has none.
+        case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .google, .onDevice: return kind.displayName
         case .openAICompatible: return "an OpenAI-compatible server"
         }
     }

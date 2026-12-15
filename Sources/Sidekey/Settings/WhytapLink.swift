@@ -122,7 +122,8 @@ enum WhytapLink {
         // Toolbox shows the pane; the mode switch, recording and capture
         // stay behind its explicit buttons.
         // Opening a web page stays behind the pane's explicit button.
-        case .dropMode, .meetingRecord, .screenshot, .help: return .toolboxTool(tool)
+        // Voice too: a link never turns translation on.
+        case .dropMode, .meetingRecord, .screenshot, .help, .voiceTranslation: return .toolboxTool(tool)
         }
     }
 
@@ -143,7 +144,7 @@ enum WhytapLink {
             return false
         case .dropMode, .clipboard, .notifs, .vocab, .caseVault, .filler, .inputLang,
              .outputLang, .hotkeys, .notes, .meetingRecord, .monitor, .brightness, .tasks,
-             .calendar, .translate, .subtitles, .settings, .screenshot, .help, .layoutSwitch:
+             .calendar, .translate, .subtitles, .settings, .screenshot, .help, .layoutSwitch, .voiceTranslation:
             return true
         }
     }

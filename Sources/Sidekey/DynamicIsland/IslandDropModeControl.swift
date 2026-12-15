@@ -290,6 +290,8 @@ struct IslandMeetingRecordingSnapshot: Equatable {
     let duration: TimeInterval
     let levels: [Double]
     let isPaused: Bool
+    /// Voice translation runs too: the waveform takes its gradient.
+    var voice: VoiceIslandIndicator.Activity? = nil
 }
 
 enum IslandMeetingRecordingSlot {

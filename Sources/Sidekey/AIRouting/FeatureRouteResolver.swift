@@ -112,6 +112,13 @@ struct FeatureRouteResolver {
             guard onDevice.isReady() else { throw FeatureRouteError.missingKey(feature) }
             return ResolvedRoute(feature: feature, account: route.account, model: model, apiKey: nil, server: nil)
 
+        case .google:
+            // Gemini's key serves Voice translation alone; a route naming it
+            // (a hand-edited or newer routing document) runs nowhere, and
+            // nothing is sent to another provider instead.
+            // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+            throw FeatureRouteError.notSet(feature)
+
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic:
             // A built-in provider cannot run without its own key, absent or
             // unreadable, and never borrows another provider's. (`keychainAccount`

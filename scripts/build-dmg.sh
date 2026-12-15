@@ -276,6 +276,7 @@ verify_release_signature() {
         "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" \
         "Contents/Frameworks/Sparkle.framework/Versions/B" \
         "Contents/Frameworks/MediaRemoteAdapter.framework" \
+        "Contents/Resources/WhytapMicrophone.driver" \
         "Contents/Helpers/whytap"; do
         if [ -e "${bundle}/${nested}" ]; then
             require_signature "${bundle}/${nested}" "${SIGNER_REQUIREMENT}"
@@ -930,6 +931,15 @@ if [ -d "${BLOCKNOTE_BUNDLE_DIR}" ]; then
     cp -R "${BLOCKNOTE_BUNDLE_DIR}" "${APP_BUNDLE}/Contents/Resources/blocknote"
 fi
 
+# --- Whytap Microphone HAL plug-in ---------------------------------------
+# Universal (also in a local arm64 install: the app may copy it to a shared
+# /Library folder). Built ad hoc here and re-signed below with the release
+# identity before the app. The app installs it into /Library/Audio/Plug-Ins/HAL
+# only when the user asks.
+# WHY: .project-docs/decisions/2026-12-01-whytap-microphone-driver.md
+SIDEKEY_DEV_CODE_SIGN_IDENTITY=- "${PROJECT_DIR}/scripts/build-hal-driver.sh"
+ditto "${PROJECT_DIR}/build/WhytapMicrophone.driver" "${APP_BUNDLE}/Contents/Resources/WhytapMicrophone.driver"
+
 # --- Bundle the MediaRemote adapter (prompt-free Now Playing source) ----
 #
 # Vendored under Resources/MediaRemoteAdapter/ (ungive/mediaremote-adapter,
@@ -1087,6 +1097,15 @@ codesign --force \
     --options runtime \
     "${SIGNING_TIMESTAMP_ARGS[@]}" \
     "${APP_BUNDLE}/Contents/Helpers/whytap"
+
+# A Mach-O bundle in Resources: notarization needs it signed with the release
+# identity, the hardened runtime and the timestamp; the app sign below seals it.
+echo "▶ Code signing WhytapMicrophone.driver..."
+codesign --force \
+    "${SIGNING_ARGS[@]}" \
+    --options runtime \
+    "${SIGNING_TIMESTAMP_ARGS[@]}" \
+    "${APP_BUNDLE}/Contents/Resources/WhytapMicrophone.driver"
 
 echo "▶ Code signing Sparkle XPC services..."
 if [ -d "${SPARKLE_BUNDLE}/XPCServices/Installer.xpc" ]; then

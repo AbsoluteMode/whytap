@@ -17,7 +17,8 @@ struct HoverToolPresentation: Equatable {
         inputLanguage: AppLanguage?,
         outputLanguage: AppLanguage?,
         meetingRecordingActive: Bool,
-        brightness: HoverBrightnessStatus? = nil
+        brightness: HoverBrightnessStatus? = nil,
+        voiceTranslation: VoiceIslandIndicator? = nil
     ) -> Self {
         let status: String?
         switch tool {
@@ -29,6 +30,13 @@ struct HoverToolPresentation: Equatable {
             status = mode == .fast ? "Smart only" : (outputLanguage?.displayName ?? "Off")
         case .meetingRecord:
             status = meetingRecordingActive ? "Recording" : "Not recording"
+        case .voiceTranslation:
+            switch voiceTranslation?.activity {
+            case nil: status = "Off"
+            case .failed: status = "Stopped"
+            case .microphoneBlocked: status = "No microphone"
+            case .some: status = "On · \(voiceTranslation?.targetCode ?? "")"
+            }
         case .brightness:
             switch brightness {
             case .extra: status = "Extra"

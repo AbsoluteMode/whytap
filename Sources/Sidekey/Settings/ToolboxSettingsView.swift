@@ -412,6 +412,8 @@ struct ToolboxSettingsView: View {
                     .id(tool)
             case .meetingRecord:
                 ToolboxRecordingPane(toggle: deps.toggleMeetingRecord)
+            case .voiceTranslation:
+                actionPane(tool, title: "Open Voice settings") { selection.open(.voiceTranslation) }
             case .screenshot:
                 actionPane(tool, title: "Capture area", action: deps.openScreenshot)
             case .hotkeys:

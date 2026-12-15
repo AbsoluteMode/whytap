@@ -167,6 +167,11 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
         case .thisMac:
             // Its models are the app's own registry; nothing is fetched.
             return []
+        case .google:
+            // Key only: Gemini is offered for no feature, so there is no list
+            // to show and nothing is fetched.
+            // WHY: .project-docs/decisions/2026-12-01-gemini-provider-key.md
+            return []
         case .server:
             guard let url = server?.modelsURL else { throw CatalogFetchError.malformed }
             let data = try await get(url, bearer: apiKey)

@@ -76,6 +76,39 @@ PR. GitHub hosts source and finished release assets; GitHub Actions stays disabl
 Scripts support the Bash 3.2 shipped with macOS; avoid empty-array expansion under
 `set -u`.
 
+## Whytap Microphone driver
+
+The "Whytap Microphone" Core Audio HAL plug-in is C code in
+`Drivers/WhytapMicrophone/`, not a SwiftPM target, so `swift build` does not
+build it. `scripts/build-hal-driver.sh` compiles it with clang into
+`build/WhytapMicrophone.driver`: a universal (arm64 + x86_64) bundle for
+macOS 14.2+ that links only CoreFoundation and exports only its factory. It
+signs the bundle with the hardened runtime, using
+`SIDEKEY_DEV_CODE_SIGN_IDENTITY` like `dev-run.sh` (the local `Sidekey Dev`
+identity when present, otherwise ad hoc).
+
+```bash
+./scripts/build-hal-driver.sh --test   # build, then run the loopback harness
+```
+
+`--test` runs `Drivers/WhytapMicrophone/Tests/loopback_test.c` against the
+built bundle for each slice this Mac can run (x86_64 under Rosetta), then
+prints `lipo -info` and `codesign -dv`. The harness loads the driver into its
+own process with a fake host: no administrator rights, nothing installed and
+no coreaudiod restart.
+
+`dev-run.sh` and `build-dmg.sh` both run the script and copy the bundle to
+`Contents/Resources/WhytapMicrophone.driver`. `build-dmg.sh` builds it ad hoc,
+then signs the copy with the release identity, the hardened runtime and the
+timestamp before the app (notarization requires every Mach-O in the app to
+be signed) and checks it with the other nested code. The local arm64 install
+also carries the universal driver. Neither script installs it: the app copies
+it into `/Library/Audio/Plug-Ins/HAL` only when the user asks, with one
+administrator prompt. Raise `CFBundleVersion` in
+`Drivers/WhytapMicrophone/Info.plist` with every driver change, so the app
+offers the update. WHY:
+`.project-docs/decisions/2026-12-01-whytap-microphone-driver.md`.
+
 ## Local install of the working app
 
 The builder's local refresh installs the maintainer's one working app without

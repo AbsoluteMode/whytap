@@ -39,7 +39,7 @@ struct SwitchFeatureScreen<Settings: View>: View {
         case .googleSearch: return SettingsOtherView.googleSearchVideoShortcuts(configuration)
         case .meetings:
             return [FeatureVideoShortcut(label: "Record", contents: configuration.meetingRecordShortcut.contents)]
-        case .drop, .layoutSwitch, .translateSubtitles, .screenshots, .history, .display, .todo, .calendar,
+        case .drop, .layoutSwitch, .translateSubtitles, .voiceTranslation, .screenshots, .history, .display, .todo, .calendar,
              .caseVault, .hover, .notify, .monitor: return []
         }
     }
@@ -92,8 +92,8 @@ final class FeatureSwitchModel: ObservableObject {
         case .layoutSwitch:
             isOn = on
             environment.setSwitch(on)
-        case .drop, .translateSubtitles, .screenshots, .history, .display, .todo, .calendar, .caseVault, .hover,
-             .notify, .monitor:
+        case .drop, .translateSubtitles, .voiceTranslation, .screenshots, .history, .display, .todo, .calendar,
+             .caseVault, .hover, .notify, .monitor:
             break
         }
         return nil

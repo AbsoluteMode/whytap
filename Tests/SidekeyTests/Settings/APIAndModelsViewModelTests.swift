@@ -381,7 +381,7 @@ final class APIAndModelsViewModelTests: XCTestCase {
         XCTAssertEqual(vm.chips[2].statusText, "Out of credit or key limit reached")
         XCTAssertEqual(vm.chips[3].title, "10.0.0.2:8000", "a server is named by its address")
         XCTAssertEqual(vm.chips[3].statusText, "Not checked yet")
-        XCTAssertEqual(vm.addableKinds, [.deepgram, .openAI, .anthropic, .openAICompatible])
+        XCTAssertEqual(vm.addableKinds, [.deepgram, .openAI, .anthropic, .google, .openAICompatible])
     }
 
     // MARK: - Adding keys

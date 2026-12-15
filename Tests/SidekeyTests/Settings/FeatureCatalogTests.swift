@@ -37,7 +37,7 @@ final class FeatureCatalogTests: XCTestCase {
         let snapshot = freshInstall()
         let statuses = AppFeature.allCases.map { FeatureCatalog.status(for: $0, snapshot: snapshot) }
         XCTAssertEqual(statuses.map(\.word),
-                       ["Needs setup", "Off", "Off", "Off", "Off", "Not set up", "Not set up",
+                       ["Needs setup", "Off", "Off", "Off", "Off", "Not set up", "Not set up", "Not set up",
                         "Ready", "Ready", "Ready", "Not set up", "Ready", "Ready", "Not set up", "Not set up"])
         XCTAssertEqual(FeatureCatalog.summary(statuses), "5 ready · 1 needs setup")
     }
@@ -478,8 +478,9 @@ final class FeatureCatalogTests: XCTestCase {
     func testCatalogListsEveryFeatureOnceInOrder() {
         XCTAssertEqual(FeatureCatalog.all.map(\.feature), AppFeature.allCases)
         XCTAssertEqual(FeatureCatalog.all.map(\.name),
-                       ["Drop", "Agent", "Meeting Notes", "Google search", "Switch", "Translate & Subtitles", "Screenshots",
-                        "History", "Display", "To-do", "Calendar", "Case", "Hover", "Notify", "Monitor"])
+                       ["Drop", "Agent", "Meeting Notes", "Google search", "Switch", "Translate & Subtitles",
+                        "Voice translation", "Screenshots", "History", "Display", "To-do", "Calendar", "Case", "Hover",
+                        "Notify", "Monitor"])
     }
 
     func testClipsAreTheOnesThatExist() {
@@ -500,7 +501,9 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(FeatureCatalog.info(for: .calendar).video, .calendar)
         XCTAssertEqual(FeatureCatalog.info(for: .caseVault).video, .caseVault)
         XCTAssertEqual(FeatureCatalog.info(for: .hover).video, .hover)
-        for info in FeatureCatalog.all {
+        // Voice translation's clip is not made yet: its screen shows the caption.
+        XCTAssertNil(FeatureCatalog.info(for: .voiceTranslation).video)
+        for info in FeatureCatalog.all where info.feature != .voiceTranslation {
             XCTAssertTrue(info.clips.allSatisfy { $0.video != nil }, "\(info.feature) has an unassigned clip")
         }
     }

@@ -92,6 +92,9 @@ struct IslandActions {
     /// `MeetingsCoordinator.toggleManualRecording()`. Defaults to a silent
     /// no-op for previews / tests.
     var toggleMeetingRecord: () -> Void = {}
+    /// The "Voice" tile: turns translation of the user's voice for the call
+    /// on or off (Settings explains what is missing).
+    var toggleVoiceTranslation: () -> Void = {}
     /// The result mark of a dropped audio file was clicked: it goes, and with
     /// a meeting id that meeting's note opens.
     var openImportedMeeting: (UUID?) -> Void = { _ in }

@@ -21,22 +21,34 @@ final class ScreenshotArrowTests: XCTestCase {
         }
     }
 
+    func testRetiredShareBindingFallsBackOnlyOnItsOwnArrow() {
+        for arrow in ScreenshotArrow.allCases {
+            var saved = ["up": "download", "down": "copyText", "left": "undo", "right": "copy"]
+            saved[arrow.rawValue] = "share"
+            var bindings = ScreenshotArrowBindings(saved: saved)
+            saved[arrow.rawValue] = ScreenshotArrowBindings.defaults[arrow].rawValue
+            XCTAssertEqual(bindings.saved, saved)
+            XCTAssertFalse(bindings.replace(arrow, with: ["whytap.screenshot.action:share"]))
+            XCTAssertEqual(bindings.saved, saved)
+        }
+    }
+
     func testPersistenceSaveRevertResetAndHelpUseSameBindings() throws {
         let suite = "ScreenshotArrows.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let prefs = HotkeyPreferences(defaults: defaults)
         var draft = prefs.configuration
-        draft.screenshotArrowBindings[.up] = .share
+        draft.screenshotArrowBindings[.up] = .download
         XCTAssertEqual(prefs.configuration.screenshotArrowBindings[.up], .blur, "Drafts do not change the running editor before Save")
         try prefs.apply(draft)
         let restored = HotkeyPreferences(defaults: defaults)
-        XCTAssertEqual(restored.configuration.screenshotArrowBindings[.up], .share)
+        XCTAssertEqual(restored.configuration.screenshotArrowBindings[.up], .download)
         let backup = try ConfigBackupRegistry.capture(defaults)
         XCTAssertNotNil(backup[HotkeyPreferences.screenshotArrowsDefaultsKey])
         try ConfigBackupRegistry.validate(backup)
         XCTAssertTrue(HelpWindowContent.hotkeyRows(for: restored.configuration).contains {
-            $0.title == "Screenshot — ↑" && $0.detail.contains("Share")
+            $0.title == "Screenshot — ↑" && $0.detail.contains("Download")
         })
         prefs.resetToDefaults()
         XCTAssertEqual(prefs.screenshotArrowBindings, .defaults)
@@ -75,7 +87,7 @@ final class ScreenshotArrowTests: XCTestCase {
                 bindings[.up] = action
                 try send(.up, to: panel); XCTAssertEqual(canvas.tool, action.tool)
             }
-            for (action, command) in [(ScreenshotEditorAction.copy, ScreenshotCommand.copy), (.copyText, .copyText), (.download, .download), (.share, .share), (.cancel, .cancel)] {
+            for (action, command) in [(ScreenshotEditorAction.copy, ScreenshotCommand.copy), (.copyText, .copyText), (.download, .download), (.cancel, .cancel)] {
                 bindings[.right] = action
                 try send(.right, to: panel); XCTAssertEqual(commands.last, command)
                 let count = commands.count

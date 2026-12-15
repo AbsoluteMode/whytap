@@ -13,7 +13,7 @@ enum ScreenshotArrow: String, CaseIterable, Identifiable {
 
 enum ScreenshotEditorAction: String, CaseIterable, Identifiable {
     case pen, blur, arrow, rectangle, ellipse, text, counter
-    case undo, redo, copy, copyText, download, share, cancel, deleteAnnotation, moveCrop
+    case undo, redo, copy, copyText, download, cancel, deleteAnnotation, moveCrop
     var id: Self { self }
     var title: String {
         switch self {
@@ -29,7 +29,6 @@ enum ScreenshotEditorAction: String, CaseIterable, Identifiable {
         case .copy: return "Copy & exit"
         case .copyText: return "Copy text"
         case .download: return "Download"
-        case .share: return "Share"
         case .cancel: return "Cancel capture"
         case .deleteAnnotation: return "Delete annotation"
         case .moveCrop: return "Move crop"
@@ -49,7 +48,6 @@ enum ScreenshotEditorAction: String, CaseIterable, Identifiable {
         case .copy: return "doc.on.doc"
         case .copyText: return "doc.text.viewfinder"
         case .download: return "arrow.down.to.line"
-        case .share: return "square.and.arrow.up"
         case .cancel: return "xmark"
         case .deleteAnnotation: return "delete.left"
         case .moveCrop: return "arrow.up.left.and.arrow.down.right"

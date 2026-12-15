@@ -253,8 +253,9 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 Screenshot capture is explicit. Screen Recording access can be requested from
 the Screenshot tool or its Allow button in Settings → Permissions; refreshing
 the displayed status never requests access. Screenshot capture requests permission
-on invocation. Captures and edit history remain in memory until the user
-copies, saves, pins or chooses a system share destination. Text-and-number
+on invocation. Shot keeps the capture and edit history in memory. Copy & exit
+puts the edited selection on the clipboard, Copy text copies the recognized
+text, and Download saves a PNG in Downloads. Text-and-number
 blur and Copy text use on-device Vision; no provider receives the screenshot.
 Exports contain flattened edited pixels. Clipboard copies may enter ordinary
 clipboard history. OCR and blur do not guarantee irreversible anonymization;

@@ -39,7 +39,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
     func testEveryToolbarButtonHasShortHelpWithItsShortcut() throws {
         let toolbar = try makeToolbar()
         let buttons = descendants(toolbar).compactMap { $0 as? ScreenshotToolbarButton }
-        XCTAssertEqual(buttons.count, 17)
+        XCTAssertEqual(buttons.count, 16)
         for button in buttons {
             let help = try XCTUnwrap(button.toolTip, button.identifier?.rawValue ?? button.title)
             XCTAssertFalse(help.isEmpty)
@@ -51,7 +51,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
                        "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)")
         XCTAssertEqual(help("arrow"), "Arrow · A — draw an arrow pointing to a detail")
         XCTAssertEqual(help("blur"), "Blur · B — blur text and numbers or a whole area")
-        XCTAssertEqual(help("command.share"), "Share — send the screenshot with macOS sharing")
+        XCTAssertNil(help("command.share"))
         let texts = buttons.compactMap(\.toolTip)
         for expected in ["Undo · ⌘Z", "Redo · ⇧⌘Z", "Download to Downloads · ⌘S", "Copy & exit · Return / ⌘C", "Cancel capture · Esc",
                          "↑ key: Blur", "← key: Rectangle", "→ key: Pen", "↓ key: Text"] {
@@ -89,7 +89,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
         window.orderFrontRegardless(); toolbar.layoutSubtreeIfNeeded()
         let buttons = descendants(toolbar).compactMap { $0 as? ScreenshotToolbarButton }
         let copyText = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "command.copyText" })
-        let share = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "command.share" })
+        let counter = try XCTUnwrap(buttons.first { $0.identifier?.rawValue == "counter" })
         let hint = ScreenshotHoverHint()
         cleanups.append { hint.hide(); hint.panel?.close() }
 
@@ -109,12 +109,12 @@ final class ScreenshotHoverHintTests: XCTestCase {
         XCTAssertEqual(panel.frame, ScreenshotHoverHint.frame(anchor: anchor, size: panel.frame.size, screen: window.screen?.frame ?? window.frame))
         XCTAssertFalse(panel.frame.intersects(anchor), "Never covers the button")
 
-        hint.leave(share)
+        hint.leave(counter)
         XCTAssertEqual(hint.visibleText, copyText.toolTip, "Leaving another control keeps this hint")
         hint.leave(copyText)
         XCTAssertNil(hint.visibleText); XCTAssertFalse(panel.isVisible)
-        hint.hover(share, text: share.toolTip)
-        XCTAssertEqual(hint.visibleText, share.toolTip, "The next control's hint appears at once")
+        hint.hover(counter, text: counter.toolTip)
+        XCTAssertEqual(hint.visibleText, counter.toolTip, "The next control's hint appears at once")
 
         window.orderOut(nil)
         hint.hover(copyText, text: copyText.toolTip)
@@ -132,7 +132,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
-            for id in ["command.copyText", "blur", "command.share", "arrow.up"] {
+            for id in ["command.copyText", "blur", "counter", "arrow.up"] {
                 let toolbar = try makeToolbar()
                 let window = offscreenPanel(toolbar, size: toolbar.fittingSize)
                 window.appearance = NSAppearance(named: appearance)

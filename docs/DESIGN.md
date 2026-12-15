@@ -293,7 +293,7 @@ copy or download the result. First see the crop and every tool on the main bar.
 Then change the selected tool's settings in an adjacent accessory and finish
 with the visible **Copy & exit ↩** action or Enter.
 
-- Expose Arrow, Shape, Pen, Text, Blur, Numbered steps, Share, Undo, Redo,
+- Expose Arrow, Shape, Pen, Text, Blur, Numbered steps, Copy text, Undo, Redo,
   Download, Copy & exit and Cancel. Remove More and the Select/crop control;
   keep the initial area drag. Clicking the active tool again stops drawing
   and restores direct selection/annotation adjustment without another button.
@@ -301,7 +301,7 @@ with the visible **Copy & exit ↩** action or Enter.
   windows and Output size are removed, including their hidden commands and
   shortcuts. Why: the user chose a smaller annotation-focused tool set after
   reviewing every action; full pixel resolution remains automatic.
-- Restore Copy text beside Share, using the text viewfinder symbol and the same
+- Show Copy text with the text viewfinder symbol and the same
   native button, whole-area hover, pressed, focus and disabled behavior. It is
   also assignable to the four arrow slots without changing saved assignments.
   Why: on 21 October the user found a use for extracting screenshot text and

@@ -2965,10 +2965,7 @@ without selection does nothing, double-click does not select a full display,
 and the passive instruction strip is removed. Return copies the selected area
 and closes, waiting for pending Blur. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,
-Shape, Pen, Text, Blur, Numbered steps, Copy text and system sharing remain on the main
-toolbar. AppKit can lower the Share popover below the frozen screen after
-attaching it to the toolbar. On the next main queue turn, ScreenshotCapturePanel
-raises the popover above the editor if it is still attached and below the toolbar.
+Shape, Pen, Text, Blur, Numbered steps and Copy text remain on the main toolbar.
 Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection
 remains a drag. Clicking the active tool again stops drawing and permits
@@ -2992,7 +2989,8 @@ The whole pair shares its border, hover, pressed, focus and drop target; wider g
 Drag a toolbar tool/action or an existing assignment onto a pair to replace
 only that destination, or click anywhere in the pair for a native assignment menu and per-arrow
 reset. Changes save immediately through HotkeyPreferences.screenshotArrowBindings;
-Help and settings backups share it. Custom mappings survive this placement change; the previous unmodified stock map
+Help and settings backups share it. A saved Share action falls back to the
+default for that arrow. Other custom mappings survive. The previous unmodified stock map
 migrates once to the new four drawing defaults.
 The earlier Settings-only assignment surface is removed. Bare arrows use those actions.
 An arrow assigned to another tool also switches from a new empty label.

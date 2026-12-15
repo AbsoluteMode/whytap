@@ -93,6 +93,7 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
     func testAssignmentMenuPersistsEveryActionAndResetWithoutExportingOrEditingScreenshot() throws {
         let (canvas, toolbar, prefs, _) = try fixture()
         let button = try XCTUnwrap(toolbar.arrowCluster.buttons[.up])
+        XCTAssertNil(button.menu?.item(withTitle: "Share"))
         var commands = 0
         canvas.onCommand = { _ in commands += 1 }
         for action in ScreenshotEditorAction.allCases {
@@ -110,10 +111,10 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
     func testBusyDisablesAssignmentDropMenuAndFocusAndRestoresAfterProcessing() throws {
         let (canvas, toolbar, prefs, _) = try fixture()
         let button = try XCTUnwrap(toolbar.arrowCluster.buttons[.up])
-        let menuItem = try XCTUnwrap(button.menu?.items.first { $0.title == "Share" })
+        let menuItem = try XCTUnwrap(button.menu?.items.first { $0.title == "Download" })
         let pasteboard = NSPasteboard(name: .init("ScreenshotArrowToolbar.\(UUID().uuidString)"))
         defer { pasteboard.releaseGlobally() }
-        pasteboard.setString(ScreenshotEditorAction.share.dragPayload, forType: ScreenshotToolbarButton.actionPasteboardType)
+        pasteboard.setString(ScreenshotEditorAction.download.dragPayload, forType: ScreenshotToolbarButton.actionPasteboardType)
         canvas.busy = true; toolbar.refresh()
         XCTAssertTrue(toolbar.arrowCluster.buttons.values.allSatisfy { !$0.isEnabled })
         XCTAssertFalse(toolbar.focusableControls.contains(button))
@@ -123,48 +124,16 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         canvas.busy = false; toolbar.refresh()
         XCTAssertTrue(button.isEnabled)
         XCTAssertTrue(button.acceptAssignment(from: pasteboard))
-        XCTAssertEqual(prefs.screenshotArrowBindings[.up], .share)
+        XCTAssertEqual(prefs.screenshotArrowBindings[.up], .download)
     }
 
     func testEveryVisibleToolbarActionHasDragPayload() throws {
         let (_, toolbar, _, _) = try fixture()
         func descendants(_ view: NSView) -> [NSView] { [view] + view.subviews.flatMap(descendants) }
         let actions = descendants(toolbar).compactMap { ($0 as? ScreenshotToolbarButton)?.dragAction }
-        for action: ScreenshotEditorAction in [.pen, .blur, .arrow, .rectangle, .text, .counter, .copy, .copyText, .share, .download, .cancel, .undo, .redo] {
+        for action: ScreenshotEditorAction in [.pen, .blur, .arrow, .rectangle, .text, .counter, .copy, .copyText, .download, .cancel, .undo, .redo] {
             XCTAssertTrue(actions.contains(action), "Missing drag source: \(action.title)")
         }
-    }
-
-    func testSharePopoverStaysAboveShotAfterAppKitResetsItsLevel() async throws {
-        let (_, toolbar, _, _) = try fixture()
-        let frame = CGRect(x: -20_000, y: -20_000, width: 900, height: 44)
-        let panel = ScreenshotCapturePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
-                                           backing: .buffered, defer: true)
-        panel.isReleasedWhenClosed = false
-        panel.contentView = toolbar
-        panel.level = .screenSaver
-        let popover = NSPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        let dismissed = NSPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
-        defer {
-            panel.removeChildWindow(popover)
-            popover.close(); dismissed.close(); panel.close()
-        }
-
-        // The system picker adopts the parent's level on attachment, then
-        // sets its own level before returning to the main queue.
-        for child in [popover, dismissed] {
-            child.isReleasedWhenClosed = false
-            panel.addChildWindow(child, ordered: .above)
-            child.level = .popUpMenu
-        }
-        panel.removeChildWindow(dismissed)
-        let detachedLevel = dismissed.level
-        await withCheckedContinuation { continuation in
-            DispatchQueue.main.async { continuation.resume() }
-        }
-        XCTAssertEqual(panel.level, .screenSaver)
-        XCTAssertGreaterThan(popover.level, panel.level)
-        XCTAssertEqual(dismissed.level, detachedLevel)
     }
 
     func testEscapeWhileHoldingCopyCancelsBeforeQueuedMouseUpAndDisabledPressCannotClick() throws {

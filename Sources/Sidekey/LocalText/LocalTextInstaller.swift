@@ -5,16 +5,18 @@ import Foundation
 struct LocalTextInstaller: Sendable {
     var model = LocalTextModel.current
 
-    private final class Progress: NSObject, URLSessionDownloadDelegate, Sendable {
-        let report: @Sendable (Int64) -> Void
+    private final class Progress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
+        private let report: @Sendable (Int64) -> Void
+        // Accessed only by the session's serial delegate queue, one task per install.
+        private var observation: NSKeyValueObservation?
+
         init(report: @escaping @Sendable (Int64) -> Void) { self.report = report }
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                        didFinishDownloadingTo location: URL) {}
-        func urlSession(_ session: URLSession, downloadTask: URLSessionDownloadTask,
-                        didWriteData bytesWritten: Int64, totalBytesWritten: Int64,
-                        totalBytesExpectedToWrite: Int64) {
-            if totalBytesWritten / 4_000_000 != (totalBytesWritten - bytesWritten) / 4_000_000 {
-                report(totalBytesWritten)
+
+        func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+            observation = task.observe(\.countOfBytesReceived, options: [.old, .new]) { [report] _, change in
+                guard let bytes = change.newValue,
+                      bytes / 4_000_000 > (change.oldValue ?? 0) / 4_000_000 else { return }
+                report(bytes)
             }
         }
     }
@@ -38,9 +40,9 @@ struct LocalTextInstaller: Sendable {
         config.timeoutIntervalForResource = 3600
         config.httpCookieStorage = nil
         config.urlCredentialStorage = nil
-        let session = URLSession(configuration: config)
+        let session = URLSession(configuration: config, delegate: Progress(report: report), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
-        let (temp, response) = try await session.download(from: model.downloadURL, delegate: Progress(report: report))
+        let (temp, response) = try await session.download(from: model.downloadURL)
         defer { try? FileManager.default.removeItem(at: temp) }
         guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw LocalTextError.invalidFile }
         report(model.size)

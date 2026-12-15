@@ -135,6 +135,38 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         }
     }
 
+    func testSharePopoverStaysAboveShotAfterAppKitResetsItsLevel() async throws {
+        let (_, toolbar, _, _) = try fixture()
+        let frame = CGRect(x: -20_000, y: -20_000, width: 900, height: 44)
+        let panel = ScreenshotCapturePanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                                           backing: .buffered, defer: true)
+        panel.isReleasedWhenClosed = false
+        panel.contentView = toolbar
+        panel.level = .screenSaver
+        let popover = NSPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        let dismissed = NSPanel(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: true)
+        defer {
+            panel.removeChildWindow(popover)
+            popover.close(); dismissed.close(); panel.close()
+        }
+
+        // The system picker adopts the parent's level on attachment, then
+        // sets its own level before returning to the main queue.
+        for child in [popover, dismissed] {
+            child.isReleasedWhenClosed = false
+            panel.addChildWindow(child, ordered: .above)
+            child.level = .popUpMenu
+        }
+        panel.removeChildWindow(dismissed)
+        let detachedLevel = dismissed.level
+        await withCheckedContinuation { continuation in
+            DispatchQueue.main.async { continuation.resume() }
+        }
+        XCTAssertEqual(panel.level, .screenSaver)
+        XCTAssertGreaterThan(popover.level, panel.level)
+        XCTAssertEqual(dismissed.level, detachedLevel)
+    }
+
     func testEscapeWhileHoldingCopyCancelsBeforeQueuedMouseUpAndDisabledPressCannotClick() throws {
         let (canvas, toolbar, _, _) = try fixture()
         let window = ScreenshotCapturePanel(contentRect: CGRect(x: -20_000, y: -20_000, width: 800, height: 100),

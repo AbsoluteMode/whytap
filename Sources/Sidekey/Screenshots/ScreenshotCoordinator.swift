@@ -22,6 +22,18 @@ final class ScreenshotCapturePanel: NSPanel {
     var onAdvanceFocus: ((Bool) -> Void)?
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
+
+    // Share attaches above the toolbar, then AppKit resets the popover to
+    // pop-up menu level, behind the frozen screen. Check after that reset.
+    override func addChildWindow(_ childWin: NSWindow, ordered place: NSWindow.OrderingMode) {
+        super.addChildWindow(childWin, ordered: place)
+        guard place == .above, contentView is ScreenshotToolbar, !(childWin is ScreenshotCapturePanel) else { return }
+        DispatchQueue.main.async { [weak self, weak childWin] in
+            guard let self, let childWin, childWin.parent === self, childWin.level < self.level else { return }
+            childWin.level = NSWindow.Level(rawValue: self.level.rawValue + 1)
+        }
+    }
+
     override func sendEvent(_ event: NSEvent) {
         if event.type == .keyDown, handleEditorKey(with: event) { return }
         super.sendEvent(event)

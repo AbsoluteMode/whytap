@@ -2966,7 +2966,10 @@ and the passive instruction strip is removed. Return copies the selected area
 and closes, waiting for pending Blur. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,
 Shape, Pen, Text, Blur, Numbered steps, Copy text and system sharing remain on the main
-toolbar. Pen with Shift held draws one straight line from the press, snapped to
+toolbar. AppKit can lower the Share popover below the frozen screen after
+attaching it to the toolbar. On the next main queue turn, ScreenshotCapturePanel
+raises the popover above the editor if it is still attached and below the toolbar.
+Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection
 remains a drag. Clicking the active tool again stops drawing and permits
 selection/annotation adjustment without an extra selector. Highlighter,

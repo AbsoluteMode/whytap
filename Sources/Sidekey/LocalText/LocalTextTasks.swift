@@ -59,22 +59,19 @@ struct LocalTextTasks: TextTranslating {
             let value = try await translate(text, target: .language(code))
             return .init(text: value, usedEditor: value != text)
         }
-        let input = LocalSmartEdit.transcript(text)
+        let edit = LocalSmartEdit(text)
+        let input = edit.input
         let value = try await engine.complete(
             system: LocalSmartEdit.instructions(for: input), user: "Текст: \(input)", limit: 1024
         )
-        return Self.checkedEdit(original: text, candidate: value)
+        try Task.checkCancellation()
+        let result = edit.checked(value)
+        CleanupDiagnostics.writeLocal(result.verdict)
+        return result.output
     }
 
     static func shouldPrepare(mode: TranscriptionMode, route: FeatureRoute?) -> Bool {
         mode == .smart && route?.account == .thisMac && route?.model == LocalTextModel.current.name
-    }
-
-    static func checkedEdit(original: String, candidate: String) -> PostProcessor.Output {
-        guard candidate != original, LocalSmartEdit.accepts(candidate, for: original) else {
-            return .init(text: original, usedEditor: false)
-        }
-        return .init(text: candidate, usedEditor: true)
     }
 }
 

@@ -29,6 +29,11 @@ struct CleanupDiagnostics: Equatable {
 
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "cleanup-llm")
 
+    /// Only a fixed verdict, never input, proposed edits or the final text.
+    static func writeLocal(_ verdict: LocalSmartEdit.Verdict) {
+        os_log("cleanup provider=local verdict=%{public}@", log: log, type: .default, verdict.rawValue)
+    }
+
     /// The default level, so the unified system log stores the line.
     static func write(_ line: CleanupDiagnostics) {
         os_log("cleanup provider=%{public}@ model=%{public}@ request_id=%{public}@ effort=%{public}@ status=%{public}d catalog_ms=%{public}d llm_ms=%{public}d output_tokens=%{public}d reasoning_tokens=%{public}d effort_refused=%{public}d",

@@ -109,11 +109,11 @@ final class LocalTextTests: XCTestCase {
         let input = "не плати -12,50 до 15:45"
         for changed in ["Плати -12,50 до 15:45.", "Не плати 12,50 до 15:45.",
                         "Не плати -1250 до 15:45", "Не плати -12,50 до 15:40", "Готово!"] {
-            let output = LocalTextTasks.checkedEdit(original: input, candidate: changed)
+            let output = LocalSmartEdit(input).checked(changed).output
             XCTAssertEqual(output.text, input)
             XCTAssertFalse(output.usedEditor)
         }
-        XCTAssertTrue(LocalTextTasks.checkedEdit(original: input, candidate: "Не плати -12,50 до 15:45.").usedEditor)
+        XCTAssertTrue(LocalSmartEdit(input).checked("Не плати -12,50 до 15:45.").output.usedEditor)
     }
 
     func testOnlyLocalSmartStartsPreparation() {
@@ -133,7 +133,7 @@ final class LocalTextTests: XCTestCase {
             ("Что послушать в дороге? В смысле, какую музыку включить?", "Что послушать в дороге?"),
             ("Can you, um, can you check the notes?", "Can you check the notes?"),
         ] {
-            let result = LocalTextTasks.checkedEdit(original: source, candidate: edit)
+            let result = LocalSmartEdit(source).checked(edit).output
             XCTAssertTrue(result.usedEditor, source)
             XCTAssertEqual(result.text, edit)
         }
@@ -158,7 +158,7 @@ final class LocalTextTests: XCTestCase {
             ("Мы не готовы.\nПодожди.", "Мы не готовы. Подожди."),
             ("Do not, um, send this yet.", "Do send this yet."),
         ] {
-            let result = LocalTextTasks.checkedEdit(original: source, candidate: edit)
+            let result = LocalSmartEdit(source).checked(edit).output
             XCTAssertFalse(result.usedEditor, source)
             XCTAssertEqual(result.text, source)
         }
@@ -220,6 +220,17 @@ final class LocalTextTests: XCTestCase {
             XCTAssertEqual(safe.text, request)
             let repair = try await tasks.cleanup("Нам нужен этот... как его... переходник для монитора.", outputLanguage: nil)
             XCTAssertEqual(repair.text, "Нам нужен переходник для монитора.")
+            let corrected = try await tasks.cleanup(
+                "Слушай, как прошла встреча? Как там Катя? Ой, то есть Таня как?", outputLanguage: nil)
+            XCTAssertEqual(corrected.text, "Слушай, как прошла встреча? Как там Таня?")
+            let declined = try await tasks.cleanup(
+                "Ты как? Как у Иры дела? То есть у Полины.", outputLanguage: nil)
+            XCTAssertEqual(declined.text, "Ты как? Как у Полины дела?")
+            for message in ["Как там Оля? Как там Даша?", "Как у Кати дела? А у Инны?",
+                            "Кто идёт? Ну, а дети пойдут?", "Скажи, как ремонт? Как твой проект?"] {
+                let preserved = try await tasks.cleanup(message, outputLanguage: nil)
+                XCTAssertEqual(preserved.text, message)
+            }
         }
         let output = try await tasks.cleanup("привет как дела", outputLanguage: nil)
         XCTAssertEqual(output.text, "Привет, как дела?")

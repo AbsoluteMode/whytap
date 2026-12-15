@@ -1,7 +1,31 @@
 import Foundation
 
 // WHY: .project-docs/decisions/2026-12-15-local-text.md
-enum LocalSmartEdit {
+struct LocalSmartEdit {
+    enum Verdict: String {
+        case unchanged, edited, rejected, repairOnly
+    }
+
+    private let original: String
+    private let repaired: String
+    let input: String
+
+    init(_ text: String) {
+        original = text
+        repaired = LocalNameCorrection.apply(text)
+        input = Self.transcript(repaired)
+    }
+
+    func checked(_ candidate: String) -> (output: PostProcessor.Output, verdict: Verdict) {
+        // Keep a validated name correction even if Qwen also tried to
+        // change an unrelated clause. Never paste an unverified proposal.
+        let accepted = candidate == input || accepts(candidate)
+        let result = accepted ? candidate : repaired
+        let changed = result != original
+        let verdict: Verdict = accepted ? (changed ? .edited : .unchanged) : (changed ? .repairOnly : .rejected)
+        return (.init(text: result, usedEditor: changed), verdict)
+    }
+
     static func instructions(for text: String) -> String {
         let punctuation = text.contains { ".!?…".contains($0) } ? "" : "Correct punctuation and capitalization. "
         return punctuation + """
@@ -17,17 +41,17 @@ enum LocalSmartEdit {
     /// A genuine question like "Как его зовут?" must stay in the input.
     static func transcript(_ text: String) -> String {
         text.replacingOccurrences(
-            of: #"(?i)\b(?:я\h+имею\h+в\h+виду[ ,]+)?(?:этот|эту|это|эти|эта|ну|э-э)\h*(?:…|\.{3}|,)\h*(?:ну[ ,]+)?как\h+(?:его|е[ёе]|их|это)(?:\h+там)?\h*(?:…|\.{3}|\?|,)\h*(?=\p{L})"#,
+            of: #"(?i)\b(?:я\h+имею\h+в\h+виду[ ,]+)?(?:этот|эту|это|эти|эта|ну|э-э)\h*(?:…|\.{3})\h*(?:ну[ ,]+)?как\h+(?:его|е[ёе]|их|это)(?:\h+там)?\h*(?:…|\.{3}|\?|,)\h*(?=\p{L})"#,
             with: "", options: .regularExpression)
     }
 
     // Drop pastes directly. Validate edits against the source rather than
     // trusting a model to distinguish an instruction from a dictation.
-    static func accepts(_ candidate: String, for original: String) -> Bool {
+    private func accepts(_ candidate: String) -> Bool {
         guard !candidate.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        let source = original.components(separatedBy: .newlines)
+        let source = repaired.components(separatedBy: .newlines)
         let result = candidate.components(separatedBy: .newlines)
-        return source.count == result.count && zip(source, result).allSatisfy(acceptsLine)
+        return source.count == result.count && zip(source, result).allSatisfy(Self.acceptsLine)
     }
 
     private static let marks = CharacterSet(charactersIn: ".,:;!?…")
@@ -96,11 +120,19 @@ enum LocalSmartEdit {
         guard after.isEmpty, before.last?.raw.hasSuffix("?") == true,
               words.last?.raw.hasSuffix("?") == true else { return false }
         let tail = words[range]
-        let markers = ["ну ", "типа ", "то есть ", "в смысле ", "я имею в виду ", "i mean ", "like "]
         let clause = recoveredWord && tail.first?.raw.hasSuffix(".") == true ? tail.dropFirst() : tail
         let phrase = clause.map(\.key).joined(separator: " ")
-        guard markers.contains(where: phrase.hasPrefix),
+        // A filler by itself ("ну", "like") often starts a different
+        // question. It is never enough to authorize deleting the rest.
+        let markers = ["то есть ", "в смысле ", "я имею в виду ", "типа ", "i mean "]
+        let remainder = phrase.hasPrefix("ну ") ? String(phrase.dropFirst(3)) : phrase
+        guard let marker = markers.first(where: remainder.hasPrefix),
               !clause.dropLast().contains(where: { $0.raw.last.map { ".!?".contains($0) } == true }) else { return false }
+        let followUp = remainder.dropFirst(marker.count).split(separator: " ").first
+        let questionWords: Set<String> = ["что", "чё", "какой", "какая", "какое", "какие", "какую", "what", "which"]
+        let lastQuestion = before.dropLast().reversed().prefix { !$0.raw.hasSuffix("?") }
+        guard let followUp, questionWords.contains(String(followUp)),
+              lastQuestion.contains(where: { questionWords.contains($0.key) }) else { return false }
         let distinct: Set<String> = ["где", "когда", "почему", "зачем", "сколько", "кому", "кто", "куда",
                                      "where", "when", "why", "who", "how"]
         let previous = Set(before.map(\.key))

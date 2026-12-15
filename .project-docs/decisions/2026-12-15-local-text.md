@@ -15,6 +15,12 @@ sources:
     reference: Sources/Sidekey/Settings/APIAndModels/LocalTextModelCard.swift
     confirmed_at: 2026-12-15
   - type: repository
+    reference: Sources/Sidekey/LocalText/LocalNameCorrection.swift
+    confirmed_at: 2026-12-15
+  - type: repository
+    reference: Tests/SidekeyTests/LocalSmartEditTests.swift
+    confirmed_at: 2026-12-15
+  - type: repository
     reference: Sources/Sidekey/LocalText/LocalSmartEdit.swift
     confirmed_at: 2026-12-15
   - type: repository
@@ -62,10 +68,20 @@ Failures never authorize a provider request.
 The first version limited Smart to punctuation and rejected every word
 deletion. That kept stumbles in the pasted text. Local Smart now follows
 the [ready text decision](2026-11-20-smart-ready-text.md) for disfluencies.
-It asks Qwen to keep one wording per thought. Before automatic paste it checks
-that the remaining words occur in order, validates omitted spans and protects
-questions, numbers, negations and line breaks. Edits outside those checks
-keep the source, so some repetitions can remain. Free rewriting still belongs
+A strict word-order check used to reject even an explicit name correction,
+while a filler could allow deletion of an unrelated follow-up question.
+Local Smart now resolves a narrow Russian name correction before inference.
+It requires two adjacent capitalized names separated by a correction cue.
+The replacement comes from the speaker. Ambiguous clauses, lists and
+unmarked changes stay outside this rule. A filler alone cannot authorize
+removal of a question.
+
+Qwen edits the resulting transcript once. Before paste, Smart checks word
+order, omitted spans, questions, numbers, negations and line breaks. If
+the proposal fails, Smart keeps the transcript with any verified name
+correction. This can leave repetitions intact. Local diagnostics record only
+a fixed outcome (unchanged, edited, rejected or repairOnly) for the editor.
+An empty speech result never reaches this step. Free rewriting still belongs
 in a visible Agent answer. The local Agent receives
 one request, can use a selection and has no tools or CLI session. Long requests,
 tool use and conversation continuity remain outside the local Agent.

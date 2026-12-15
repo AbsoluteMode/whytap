@@ -148,20 +148,24 @@ final class AgentHarnessIntegrationTests: XCTestCase {
         let work = folder.appendingPathComponent("work")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         let config = #"{"mcpServers":{"fakemail":{"command":"/usr/bin/python3","args":["\#(script.path)","\#(log.path)"]}}}"#
-        let claude = ClaudeCodeProvider(runStreaming: {
-            ClaudeCodeProvider.defaultRunStreaming(binary: $0, args: $1 + ["--mcp-config", config, "--strict-mcp-config"],
-                                                   workingDir: $2, onLine: $3, onExit: $4)
-        }, idleSoftTimeout: 20, idleHardTimeout: 40)
-        let codex = CodexProvider(runInteractive: {
-            CodexProvider.defaultRunInteractive(binary: $0, args: $1 + [
+        var launches = 0
+        let claude = InteractiveHarness(ClaudeCodeProvider(), softTimeout: 20, hardTimeout: 40) {
+            launches += 1
+            return ClaudeCodeProvider.launch(binary: $0, args: $1 + ["--mcp-config", config, "--strict-mcp-config"],
+                                             workingDir: $2, environment: $3, onLine: $4, onExit: $5)
+        }
+        let codex = InteractiveHarness(CodexProvider(), softTimeout: 20, hardTimeout: 40) {
+            launches += 1
+            return ClaudeCodeProvider.launch(binary: $0, args: $1 + [
                 "-c", #"mcp_servers.fakemail.command="/usr/bin/python3""#,
-                "-c", #"mcp_servers.fakemail.args=["\#(script.path)","\#(log.path)"]"#],
-                                                workingDir: $2, onLine: $3, onExit: $4)
-        }, idleSoftTimeout: 20, idleHardTimeout: 40)
+                "-c", #"mcp_servers.fakemail.args=["\#(script.path)","\#(log.path)"]"#
+            ], workingDir: $2, environment: $3, onLine: $4, onExit: $5)
+        }
         let disabled = Array(CodexIntegrationsReader.configuredServers())
         for (provider, model) in [(claude as any CLIProvider, "haiku" as String?), (codex, nil)] {
             guard provider.discoverBinary() != nil else { continue }
             var session: String?
+            launches = 0
             for allow in [false, true] {
                 try? FileManager.default.removeItem(at: log)
                 var cards: [PermissionPrompt] = [], done = false, answer = ""
@@ -193,6 +197,55 @@ final class AgentHarnessIntegrationTests: XCTestCase {
                 XCTAssertEqual(calls.contains("send_note"), allow)
                 session = provider.lastSessionID
             }
+            XCTAssertEqual(launches, 1, "the second request continues in the same process")
+        }
+    }
+
+    /// Whytap lets only a signed Claude Code or Codex use its gated tools, and
+    /// only the helper's direct parent counts. A stand-in helper asks the same
+    /// resolver who started it, so no real meeting or consent prompt is touched.
+    func testTheHarnessItselfStartsWhytapsHelperInTheModeThatAsks() async throws {
+        try requireOptIn()
+        for (provider, model) in [(InteractiveHarness(ClaudeCodeProvider()) as any CLIProvider, "haiku" as String?),
+                                  (InteractiveHarness(CodexProvider()), nil)] {
+            guard provider.discoverBinary() != nil else { continue }
+            let folder = try temporaryFolder()
+            let pids = folder.appendingPathComponent("pids")
+            let helper = folder.appendingPathComponent("helper")
+            try #"""
+            #!/usr/bin/python3
+            import json, os, sys
+            open("\#(pids.path)", "a").write(f"{os.getpid()}\n")
+            for line in sys.stdin:
+                m = json.loads(line)
+                if "id" not in m: continue
+                r = {}
+                if m["method"] == "initialize": r = {"protocolVersion": m["params"].get("protocolVersion", "2025-06-18"), "capabilities": {"tools": {}}, "serverInfo": {"name": "whytap", "version": "1"}}
+                elif m["method"] == "tools/list": r = {"tools": []}
+                print(json.dumps({"jsonrpc": "2.0", "id": m["id"], "result": r}), flush=True)
+            """#.write(to: helper, atomically: true, encoding: .utf8)
+            try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: helper.path)
+
+            // Asked while the helper runs, as the app does.
+            let watch = Task.detached { () -> [pid_t: HarnessClient?] in
+                let resolver = HarnessCallerResolver(inspector: CaseSystemProcessInspector())
+                var callers: [pid_t: HarnessClient?] = [:]
+                while !Task.isCancelled {
+                    let started = ((try? String(contentsOf: pids, encoding: .utf8)) ?? "").split(separator: "\n").compactMap { pid_t($0) }
+                    for pid in started where callers[pid] == nil { callers[pid] = .some(resolver.client(peerPID: pid)) }
+                    try? await Task.sleep(nanoseconds: 20_000_000)
+                }
+                return callers
+            }
+            let turn = await drive(provider, "Reply with one word: ok", options: AgentRunOptions(
+                model: model, effort: "low", workingDirectory: folder, whytapMCPCommand: [helper.path, "mcp"]))
+            watch.cancel()
+            let callers = await watch.value.values
+            XCTAssertTrue(turn.done, "\(turn.errors)")
+            print("CALLER \(provider.id) \(callers.map { $0?.name ?? "refused" })")
+            XCTAssertFalse(callers.isEmpty)
+            XCTAssertTrue(callers.allSatisfy { $0?.scope == .harness }, "\(provider.displayName)")
+            (provider as? InteractiveHarness)?.shutdownAndWait()
         }
     }
 
@@ -204,7 +257,8 @@ final class AgentHarnessIntegrationTests: XCTestCase {
         // Outside every temporary folder: Codex's sandbox may write to those.
         let outside = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("whytap-ask-\(UUID().uuidString).txt")
         addTeardownBlock { try? FileManager.default.removeItem(at: outside) }
-        for (provider, model) in [(ClaudeCodeProvider() as any CLIProvider, "haiku" as String?), (CodexProvider(), nil)] {
+        for (provider, model) in [(InteractiveHarness(ClaudeCodeProvider()) as any CLIProvider, "haiku" as String?),
+                                  (InteractiveHarness(CodexProvider()), nil)] {
             guard provider.discoverBinary() != nil else { continue }
             let own = work.appendingPathComponent("own-\(provider.id.rawValue).txt")
             var cards: [PermissionPrompt] = []

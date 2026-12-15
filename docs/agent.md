@@ -3,11 +3,35 @@
 Tap **Right Command** to ask by text, hold it to ask by voice. The answer
 appears in the island. The Agent runs on the coding tool you already use,
 **Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
-and skills. Whytap starts it on your Mac for each request and shows its answer.
+and skills. Opening the Agent starts the selected tool on your Mac. Whytap
+sends your request when you submit it and shows incoming text as a preview.
+A follow-up can reuse the process for 15 minutes. Escape during a request
+stops it. Check the service before repeating an interrupted action.
 
 > The sections after "Integrations" still describe the earlier built-in agent and
 > its web search and costs. They are being removed together with that
 > agent; Right Command no longer uses them.
+
+Whytap asks Codex to skip its personal memory summary and memory generation
+for Agent turns. The first question after this change starts a fresh Codex
+conversation. Your usual login and global Codex instructions still apply.
+The Agent folder’s own AGENTS.md is used.
+
+## Quick commands
+
+Type `/skills` in the Agent to see available commands and saved names.
+For example, type `/save-skill brief Summarize the selection in three bullet points`.
+Select some text, open the Agent and type `/skill brief`. Repeat with a new
+selection. Add details after the name for this request only. Use
+`/forget-skill brief` to remove it. Saving and deleting require text input.
+
+Instructions are stored in local preferences in plain text. Keep secrets
+out of them. Running a skill sends its instructions and the usual context
+to your selected tool, subject to your current settings; actions still show a card.
+
+Use `/words` or `/chars` to count selected text locally. Simple calculations
+such as `160 × 120` and `/calc 42/7` also work without a model request.
+These local answers stay out of the tool’s conversation.
 
 ## Connect
 
@@ -26,6 +50,20 @@ and skills. Whytap starts it on your Mac for each request and shows its answer.
 
 **Allow file edits and commands** (Settings → Features → Agent) decides whether
 the Agent may act at all. Off limits it to reading, searching and answering.
+
+## Whytap plugin and screen
+
+The built-in Whytap plugin teaches Claude Code and Codex which commands
+are available for To-do, meetings, settings, models, island tools, hotkeys,
+vocabulary, fillers and Case discovery. No separate plugin setup is needed.
+The usual app access controls still apply.
+
+Press **Right Command** and ask “What is on my screen?” or type
+`/screen What does this message say?` for a specific question. The Agent takes
+one current image of the display with the island and sends it to your selected
+model, without a card. Whytap may ask for **Screen Recording** permission. Screen
+questions work with file edits and commands off. Background To-do checks cannot
+take images.
 
 ## The Agent asks before it acts
 

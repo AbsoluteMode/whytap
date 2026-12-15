@@ -82,8 +82,8 @@ struct AgentRunOptions: Equatable {
     // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
     var asksBeforeActions: Bool { allowActions && !bypassMode && onlyTools == nil && codexReadOnly == nil }
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
-    /// turn so Whytap's tools (app control, screen capture) work without the
-    /// Coding tools switch. `nil` outside a packaged app.
+    /// turn so app controls work without the Coding tools switch.
+    /// `nil` outside a packaged app.
     var whytapMCPCommand: [String]?
     /// MCP servers of the harness the user switched off for the Agent.
     var disabledIntegrations: [String] = []
@@ -95,6 +95,12 @@ struct AgentRunOptions: Equatable {
     /// The same unattended run on Codex, which is limited by server and not
     /// by tool name: `chosen` may be read, `off` are kept away for the turn.
     var codexReadOnly: CodexReadOnlyRun?
+    /// The separate screen server is for interactive requests only, even when
+    /// the background check uses the same bundled Whytap executable.
+    var includeScreenTool: Bool {
+        onlyTools == nil && codexReadOnly == nil && whytapMCPCommand?.first != nil
+    }
+
     var openCodeModelSpec: OpenCodeModelSpec?
     var openCodeProvider: OpenCodeModelProvider
     /// `<helper> case mcp` when the built-in agent is registered in Case.

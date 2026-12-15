@@ -44,6 +44,7 @@ final class AskResponseStore: ObservableObject {
     /// `narrationBuffer` accumulates `.narrationDelta` (hidden fallback);
     /// `pendingFinalAnswer` holds the canonical `.finalAnswer`. Whichever is
     /// set is revealed into `streamingText` at `done` (final wins).
+    private var showingPreview = false
     private var narrationBuffer = ""
     private var pendingFinalAnswer = ""
 
@@ -104,7 +105,15 @@ final class AskResponseStore: ObservableObject {
             // switch. Reject them before touching the shared response/history.
             guard !Task.isCancelled, isCurrentStream() else { return }
             switch event {
+            case .answerPreview(let text):
+                // Withhold fenced data until we know whether it contains actionable JSON.
+                let visible = text.components(separatedBy: "```").first ?? ""
+                if visible != streamingText {
+                    streamingText = visible
+                    showingPreview = true
+                }
             case .toolExecuting(let tool, let label):
+                clearPreview()
                 os_log(
                     "sse tool.executing tool=%{public}@ label_chars=%{public}d",
                     log: Self.log, type: .info,
@@ -175,6 +184,7 @@ final class AskResponseStore: ObservableObject {
                     onFirstBlock()
                 }
             case .done(let sources):
+                clearPreview()
                 self.sources = sources
                 toolLabelTypewriter.clear()
                 if !didFireError {
@@ -283,7 +293,12 @@ final class AskResponseStore: ObservableObject {
         pendingPermission = permissionQueue.first
     }
 
+    private func clearPreview() {
+        if showingPreview { streamingText = ""; showingPreview = false }
+    }
+
     func reset() {
+        clearPreview()
         // Deny any un-answered permission asks before tearing down so the CLI
         // is never left blocked on stdin (the single-slot version never
         // cleared pendingPermission here at all). denyAllPending() also clears

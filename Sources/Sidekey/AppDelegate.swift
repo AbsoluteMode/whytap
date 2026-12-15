@@ -182,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// user started by abandoning the failed take. Reset when recovery returns.
     private var retryInFlight = false
     private var agentController: AgentController?
+    private var harnessSelection: AnyCancellable?
     /// Retained alongside `agentController`; handles the R-Option Google
     /// gesture (text tap / hold voice). Created in `startAgentIfEnabled`.
     private var googleSearchController: GoogleSearchController?
@@ -2125,8 +2126,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startAgentIfEnabled() {
         guard AgentFeatureGate.isEnabled,
               agentController == nil else { return }
-        let claudeProvider: any CLIProvider = ClaudeCodeProvider()
-        let codexProvider: any CLIProvider = CodexProvider()
+        let claudeProvider = InteractiveHarness(ClaudeCodeProvider())
+        let codexProvider = InteractiveHarness(CodexProvider())
+        harnessSelection = AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
+            .sink { [weak claudeProvider, weak codexProvider] selected in
+                if selected != .claude { claudeProvider?.shutdown() }
+                if selected != .codex { codexProvider?.shutdown() }
+            }
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets

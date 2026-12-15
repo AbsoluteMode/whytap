@@ -630,7 +630,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  Claude Code and Codex (ClaudeCodeProvider, CodexProvider) run Right Command:
+  Right Command uses InteractiveHarness around ClaudeCodeProvider and
+  CodexProvider. A gesture starts the selected CLI, with no user message.
+  Compatible follow-ups reuse Claude stream-json or a Codex app-server
+  thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
+  handles local counts, arithmetic and explicit saved prompt commands.
+  WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
   AppDelegate dispatches only to the harness in AgentProviderStore
   (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
   (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
@@ -663,14 +668,18 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Bypass mode (`agent.bypassMode`, off by default) is on. Claude Code runs with
   --permission-mode manual --permission-prompt-tool stdio; ClaudeActionGate
   answers the questions about reading (one `mcp_status` request tells which tools
-  a server marks as read-only). Codex runs over `codex app-server`
-  (CodexAppServerTurn, JSON-RPC on stdio), because `codex exec` cannot ask; both
-  use the same threads, so resume works across modes. Its sandbox writes only in
+  a server marks as read-only). Codex is asked by CodexApprovals inside
+  CodexConversation (`codex app-server`); `codex exec` cannot ask, so
+  CodexProvider refuses such a turn instead of running it without a card. Its sandbox writes only in
   the Agent's folder, without network. AgentActionPolicy holds the rules: a
   read is allowed, anything unknown becomes a PermissionPrompt card in the
   answer slot. AgentNameIndex remembers names seen next to ids, so the card names
-  the recipient. ProcessIdleWatchdog is held while a card waits.
+  the recipient. InteractiveHarness keeps one process for the
+  conversation, holds ProcessIdleWatchdog while a card waits and starts another
+  process when Bypass mode changes.
   AgentApprovalHotkeys registers ⌥Y and ⌥N only while a card is shown.
+  AppControlMCPServer supplies the default plugin guide and command index.
+  `/screen` expands to a request for the screen tool in the same conversation.
   WHY: .project-docs/decisions/2026-12-13-agent-accept.md
   Bypass and Off map Allow file
   edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
@@ -682,7 +691,11 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   -c overrides that exec resume also takes. Each turn adds the running app's
   `whytap mcp` helper as the `whytap` server (--mcp-config / -c mcp_servers),
   replacing the Coding tools entry for that turn; the user's own servers, hooks
-  and skills load as in their terminal. Codex reads the prompt from stdin (`-`),
+  and skills load as in their terminal. Normal requests, including resumed
+  sessions with edits off, also get `whytap app screen-mcp` as `whytap_screen`.
+  It exposes only `whytap_capture_screen`. Claude Code with edits off allows
+  that exact tool. Accept proposals and To-do checks omit the server.
+  Codex reads the prompt from stdin (RPC or exec with `-`),
   never argv. The Claude model list is Claude Code's own `initialize` answer
   (ClaudeModelCatalogReader: no model request, no user message, account fields
   not decoded); a saved model is sent verbatim, none means the CLI default, and
@@ -3026,7 +3039,7 @@ is separate from the removed app-managed speech/LLM models. Guide:
 
 ## Permissions
 
-- **Screen Recording** for explicit screenshot capture (Screenshot tool only).
+- **Screen Recording** for Shot and requested Agent screen context.
   Settings -> Permissions shows a green circled checkmark when granted, or
   the same Allow button used by the other permissions when missing, without
   status chips or an action on a granted row. Only explicit capture or Allow

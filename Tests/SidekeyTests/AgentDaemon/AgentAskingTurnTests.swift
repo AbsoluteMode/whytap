@@ -19,29 +19,38 @@ final class AgentAskingTurnTests: XCTestCase {
         var lines: [[String: Any]] { lock.lock(); defer { lock.unlock() }; return sent }
         func closeStdin() {}
         func terminate() { terminated = true }
-        var processIdentifier: Int32? { nil }
+        var processIdentifier: Int32? { terminated ? nil : 1 }
     }
 
     private let folder = FileManager.default.temporaryDirectory.appendingPathComponent("asking-tests")
 
     // MARK: Codex
 
-    private func codex(_ server: Server, args: @escaping ([String]) -> Void = { _ in }, hard: TimeInterval = 120) -> CodexProvider {
-        CodexProvider(locate: { URL(fileURLWithPath: "/fake/codex") },
-                      runStreaming: { _, _, _, _, _, _ in XCTFail("exec cannot ask"); return CodexProcessHandle.noop },
-                      runInteractive: { _, list, _, onLine, _ in args(list); server.emit = onLine; return server },
-                      configuredServers: { ["telegram", "bad name"] },
-                      idleSoftTimeout: hard / 2, idleHardTimeout: hard)
+    private var launches = 0
+    /// The app owns its harnesses; a turn does not keep one alive.
+    private var kept: [InteractiveHarness] = []
+
+    private func codex(_ server: Server, args: @escaping ([String]) -> Void = { _ in }, hard: TimeInterval = 120) -> InteractiveHarness {
+        let base = CodexProvider(locate: { URL(fileURLWithPath: "/fake/codex") },
+                                 runStreaming: { _, _, _, _, _, _ in XCTFail("exec cannot ask"); return CodexProcessHandle.noop })
+        let harness = InteractiveHarness(base, softTimeout: hard / 2, hardTimeout: hard) { _, list, _, _, onLine, _ in
+            self.launches += 1
+            args(list); server.emit = onLine; return server
+        }
+        kept.append(harness)
+        return harness
     }
 
     /// Handshake, then `turn` once the turn started.
     private func script(_ turn: @escaping (Server) -> Void, answered: @escaping ([String: Any], Server) -> Void) -> Server {
         let server = Server()
         server.react = { message, server in
+            let id = message["id"] as? Int ?? 0
             switch (message["method"] as? String, message["id"]) {
-            case ("initialize", _): server.emit(#"{"id":0,"result":{}}"#)
-            case ("thread/start", _), ("thread/resume", _): server.emit(#"{"id":1,"result":{"thread":{"id":"t-9"}}}"#)
-            case ("turn/start", _): server.emit(#"{"id":2,"result":{}}"#); turn(server)
+            case ("initialize", _): server.emit(#"{"id":\#(id),"result":{}}"#)
+            case ("thread/start", _), ("thread/resume", _):
+                server.emit(#"{"id":\#(id),"result":{"thread":{"id":"t-1"},"approvalPolicy":"on-request","approvalsReviewer":"user","sandbox":{"type":"workspaceWrite"}}}"#)
+            case ("turn/start", _): server.emit(#"{"id":\#(id),"result":{"turn":{"id":"x"}}}"#); turn(server)
             case (nil, .some): answered(message, server)
             default: break
             }
@@ -49,9 +58,9 @@ final class AgentAskingTurnTests: XCTestCase {
         return server
     }
 
-    private let telegramList = #"{"method":"item/completed","params":{"item":{"type":"mcpToolCall","id":"1","server":"telegram","tool":"list_chats","result":{"content":[{"type":"text","text":"[{\"id\":12345,\"name\":\"Ирина\",\"username\":\"@irina\"}]"}]}}}}"#
+    private let telegramList = #"{"method":"item/completed","params":{"threadId":"t-1","turnId":"x","item":{"type":"mcpToolCall","id":"1","server":"telegram","tool":"list_chats","result":{"content":[{"type":"text","text":"[{\"id\":12345,\"name\":\"Ирина\",\"username\":\"@irina\"}]"}]}}}}"#
     private let sendQuestion = #"{"id":7,"method":"mcpServer/elicitation/request","params":{"serverName":"telegram","mode":"form","_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"send_message","tool_params":{"chat":"12345","text":"Привет"}},"message":"Allow?"}}"#
-    private let finish = #"{"method":"turn/completed","params":{"turn":{"id":"x","status":"completed"}}}"#
+    private let finish = #"{"method":"turn/completed","params":{"threadId":"t-1","turn":{"id":"x","status":"completed"}}}"#
 
     func testCodexShowsWhoGetsTheMessageAndWaitsForTheAnswer() async throws {
         for allow in [true, false] {
@@ -59,7 +68,7 @@ final class AgentAskingTurnTests: XCTestCase {
                 server.emit(telegramList)
                 server.emit(sendQuestion)
             }, answered: { [finish] _, server in
-                server.emit(#"{"method":"item/completed","params":{"item":{"type":"agentMessage","id":"2","text":"Готово"}}}"#)
+                server.emit(#"{"method":"item/completed","params":{"threadId":"t-1","turnId":"x","item":{"type":"agentMessage","id":"2","text":"Готово"}}}"#)
                 server.emit(finish)
             })
             var arguments: [String] = []
@@ -88,21 +97,61 @@ final class AgentAskingTurnTests: XCTestCase {
             }
             XCTAssertEqual(cards, 1)
             XCTAssertEqual(answer, "Готово")
-            XCTAssertEqual(provider.lastSessionID, "t-9")
-            let replies = server.lines.filter { $0["id"] as? Int == 7 }
+            XCTAssertEqual(provider.lastSessionID, "t-1")
+            let replies = server.lines.filter { $0["id"] as? Int == 7 && $0["method"] == nil }
             XCTAssertEqual(replies.count, 1, "one decision, one answer")
             XCTAssertEqual((replies.first?["result"] as? [String: Any])?["action"] as? String, allow ? "accept" : "decline")
             let thread = try XCTUnwrap(server.lines.first { $0["method"] as? String == "thread/resume" }?["params"] as? [String: Any])
             XCTAssertEqual(thread["threadId"] as? String, "t-1")
             XCTAssertEqual(thread["approvalsReviewer"] as? String, "user")
             XCTAssertEqual(thread["approvalPolicy"] as? String, "on-request")
-            for flag in [#"mcp_servers.telegram.default_tools_approval_mode="writes""#, "mcp_servers.telegram.enabled=false",
-                         "sandbox_workspace_write.network_access=false", "service_tier=fast"] {
-                XCTAssertTrue(arguments.contains(flag), flag)
-            }
-            XCTAssertFalse(arguments.joined().contains("bad name"), "an override Codex could not read stops it from starting")
+            XCTAssertEqual(thread["serviceTier"] as? String, "fast")
+            XCTAssertTrue(arguments.contains("sandbox_workspace_write.network_access=false"))
             XCTAssertFalse(arguments.joined().contains("секрет"), "the request never reaches argv")
         }
+    }
+
+    func testCodexIsToldToAskAboutEveryServerItCanBeToldAbout() {
+        func arguments(bypass: Bool) -> [String] {
+            CodexConversation.arguments(.init(bypassMode: bypass, disabledIntegrations: ["telegram"]), configured: ["telegram", "bad name"])
+        }
+        for flag in [#"mcp_servers.telegram.default_tools_approval_mode="writes""#, "mcp_servers.telegram.enabled=false",
+                     #"approvals_reviewer="user""#, "memories.use_memories=false"] {
+            XCTAssertTrue(arguments(bypass: false).contains(flag), flag)
+        }
+        XCTAssertFalse(arguments(bypass: false).joined().contains("bad name"), "an override Codex could not read stops it from starting")
+        XCTAssertTrue(arguments(bypass: true).contains(#"approvals_reviewer="auto_review""#))
+    }
+
+    /// The warm process keeps asking: one launch, a card in each turn.
+    func testFollowUpInTheSameProcessAsksAgainAndBypassStartsAnother() async {
+        let server = script({ [sendQuestion] server in server.emit(sendQuestion) }, answered: { [finish] _, server in server.emit(finish) })
+        let provider = codex(server)
+        var cards = 0
+        provider.prepare(.init(workingDirectory: folder), resume: nil)
+        for _ in 0..<2 {
+            for await event in provider.run(prompt: "x", resumeSessionID: provider.lastSessionID, options: .init(workingDirectory: folder)) {
+                guard case .permissionRequest(let id, _, _, let input) = event else { continue }
+                cards += 1
+                provider.respondToPermission(requestId: id, decision: .allow(inputJSON: input))
+            }
+        }
+        XCTAssertEqual(cards, 2)
+        XCTAssertEqual(launches, 1)
+        provider.prepare(.init(workingDirectory: folder, bypassMode: true), resume: provider.lastSessionID)
+        provider.shutdownAndWait()
+        XCTAssertEqual(launches, 2, "another policy is another process")
+    }
+
+    /// `codex exec` would act without the card.
+    func testCodexExecRefusesATurnThatMustAsk() async {
+        let provider = CodexProvider(locate: { URL(fileURLWithPath: "/fake/codex") },
+                                     runStreaming: { _, _, _, _, _, _ in XCTFail("must not start"); return CodexProcessHandle.noop })
+        var failed = false
+        for await event in provider.run(prompt: "x", resumeSessionID: nil, options: .init(workingDirectory: folder)) {
+            if case .error = event { failed = true }
+        }
+        XCTAssertTrue(failed)
     }
 
     func testCodexAnswersQuestionsAboutReadingItself() async {
@@ -113,7 +162,7 @@ final class AgentAskingTurnTests: XCTestCase {
             // Unmarked reading tool, network read, the Agent's own file, a server's own form, unknown request.
             server.emit(#"{"id":1,"method":"mcpServer/elicitation/request","params":{"serverName":"telegram","_meta":{"codex_approval_kind":"mcp_tool_call","tool_name":"read_messages","tool_params":{}}}}"#)
             server.emit(#"{"id":2,"method":"item/commandExecution/requestApproval","params":{"itemId":"a","command":"/bin/zsh -lc 'gh pr list'"}}"#)
-            server.emit(#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"f","changes":[{"path":"\#(self.folder.path)/a.md","kind":{"type":"add"},"diff":"x"}]}}}"#)
+            server.emit(#"{"method":"item/started","params":{"threadId":"t-1","turnId":"x","item":{"type":"fileChange","id":"f","changes":[{"path":"\#(self.folder.path)/a.md","kind":{"type":"add"},"diff":"x"}]}}}"#)
             server.emit(#"{"id":3,"method":"item/fileChange/requestApproval","params":{"itemId":"f"}}"#)
             server.emit(#"{"id":4,"method":"mcpServer/elicitation/request","params":{"serverName":"telegram","mode":"form","message":"Password?"}}"#)
             server.emit(#"{"id":5,"method":"item/tool/requestUserInput","params":{}}"#)
@@ -135,7 +184,7 @@ final class AgentAskingTurnTests: XCTestCase {
     func testCodexCommandAndFileCardsShowWhatWillHappen() async {
         let server = script({ server in
             server.emit(#"{"id":1,"method":"item/commandExecution/requestApproval","params":{"itemId":"a","reason":"Clean up?","command":"/bin/zsh -lc 'rm -rf build'"}}"#)
-            server.emit(#"{"method":"item/started","params":{"item":{"type":"fileChange","id":"f","changes":[{"path":"/Users/x/notes.md","kind":{"type":"update"},"diff":"-old\n+new"}]}}}"#)
+            server.emit(#"{"method":"item/started","params":{"threadId":"t-1","turnId":"x","item":{"type":"fileChange","id":"f","changes":[{"path":"/Users/x/notes.md","kind":{"type":"update"},"diff":"-old\n+new"}]}}}"#)
             server.emit(#"{"id":2,"method":"item/fileChange/requestApproval","params":{"itemId":"f"}}"#)
         }, answered: { [finish] message, server in if message["id"] as? Int == 2 { server.emit(finish) } })
         let provider = codex(server)
@@ -154,16 +203,17 @@ final class AgentAskingTurnTests: XCTestCase {
     func testCodexFailuresReachTheUserOnce() async {
         let lost = Server()
         lost.react = { message, server in
-            if message["method"] as? String == "initialize" { server.emit(#"{"id":0,"result":{}}"#) }
-            if message["method"] as? String == "thread/resume" { server.emit(#"{"id":1,"error":{"code":-32600,"message":"no rollout found"}}"#) }
+            let id = message["id"] as? Int ?? 0
+            if message["method"] as? String == "initialize" { server.emit(#"{"id":\#(id),"result":{}}"#) }
+            if message["method"] as? String == "thread/resume" { server.emit(#"{"id":\#(id),"error":{"code":-32600,"message":"no rollout found"}}"#) }
         }
         let failed = script({ server in
-            server.emit(#"{"method":"error","params":{"error":{"message":"busy"},"willRetry":true}}"#)
-            server.emit(#"{"method":"turn/completed","params":{"turn":{"status":"failed","error":{"message":"{\"error\":{\"message\":\"model not supported\"}}"}}}}"#)
+            server.emit(#"{"method":"error","params":{"threadId":"t-1","turnId":"x","error":{"message":"busy"},"willRetry":true}}"#)
+            server.emit(#"{"method":"turn/completed","params":{"threadId":"t-1","turn":{"id":"x","status":"failed","error":{"message":"{\"error\":{\"message\":\"model not supported\"}}"}}}}"#)
         }, answered: { _, _ in })
         for (server, expected) in [(lost, "no rollout found"), (failed, "model not supported")] {
             var errors: [String] = []
-            for await event in codex(server).run(prompt: "x", resumeSessionID: "gone", options: .init(workingDirectory: folder)) {
+            for await event in codex(server).run(prompt: "x", resumeSessionID: "t-1", options: .init(workingDirectory: folder)) {
                 if case .error(_, let message, _) = event { errors.append(message) }
             }
             XCTAssertEqual(errors, [expected])
@@ -180,17 +230,17 @@ final class AgentAskingTurnTests: XCTestCase {
         let server = Server()
         let counter = NSLock()
         var answered = 0
-        var exit: (Int32) -> Void = { _ in }
         server.react = { message, server in
             if message["type"] as? String == "user" { questions.forEach(server.emit) }
             if message["type"] as? String == "control_request", let status { server.emit(status) }
             if message["type"] as? String == "control_response" {
                 counter.lock(); answered += 1; let last = answered == expected; counter.unlock()
-                if last { server.emit(#"{"type":"result","subtype":"success","session_id":"s","result":"ok"}"#); exit(0) }
+                if last { server.emit(#"{"type":"result","subtype":"success","session_id":"s","result":"ok"}"#) }
             }
         }
-        let provider = ClaudeCodeProvider(locate: { URL(fileURLWithPath: "/fake/claude") }, runOneShot: { _, _ in nil },
-                                          runStreaming: { _, _, _, onLine, onExit in server.emit = onLine; exit = onExit; return server })
+        let provider = InteractiveHarness(ClaudeCodeProvider(locate: { URL(fileURLWithPath: "/fake/claude") })) { _, _, _, _, onLine, _ in
+            server.emit = onLine; return server
+        }
         var cards: [String] = []
         for await event in provider.run(prompt: "x", resumeSessionID: nil, options: .init(workingDirectory: folder)) {
             guard case .permissionRequest(let id, _, _, _) = event else { continue }

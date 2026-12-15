@@ -12,7 +12,7 @@ sources:
     reference: Sources/Sidekey/AgentDaemon/AgentActionPolicy.swift
     confirmed_at: 2026-12-15
   - type: repository
-    reference: Sources/Sidekey/AgentDaemon/CodexAppServerTurn.swift
+    reference: Sources/Sidekey/AgentDaemon/CodexApprovals.swift
     confirmed_at: 2026-12-15
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/ClaudeActionGate.swift
@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentAskingTurnTests.swift
     confirmed_at: 2026-12-15
-related: [2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md]
+related: [2026-12-15-interactive-harness.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md]
 ---
 
 # The Agent asks before it acts
@@ -50,7 +50,8 @@ The harness itself stops before an action, and Whytap shows the question.
   Approval policy `on-request`, reviewer `user`, sandbox `workspace-write` limited
   to the Agent's folder without network. MCP servers get
   `default_tools_approval_mode="writes"`. Threads are shared with `exec`, so
-  switching modes keeps the conversation.
+  switching modes keeps the conversation. Both harnesses ask from the one warm
+  process of the conversation (`InteractiveHarness`).
 - **What asks** (`AgentActionPolicy`). Reading is allowed: the server marks the
   tool as read-only, or an unmarked tool's name starts with a reading verb and
   holds no changing word. `curl` with one https address and harmless options and

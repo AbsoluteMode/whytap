@@ -42,9 +42,7 @@ final class CodexProcessHandle: CodexProcessTerminating {
 ///
 /// Drives `codex exec --json` (one-shot JSONL stream) per turn, parses events
 /// with `CodexStreamJSONParser` + `CodexEventMapper`, and streams the resulting
-/// `AgentSSEEvent`s. A turn that asks before acting runs over
-/// `codex app-server` instead (`CodexAppServerTurn`): `exec` cannot ask. Both
-/// keep the same threads. The prompt goes through stdin, never argv, and the
+/// `AgentSSEEvent`s. The prompt goes through stdin, never argv, and the
 /// permission flags come from the user's Agent settings (`AgentHarnessFlags`).
 final class CodexProvider: CLIProvider {
     let id: CLIProviderID = .codex
@@ -62,15 +60,6 @@ final class CodexProvider: CLIProvider {
         _ onLine: @escaping (String) -> Void,
         _ onExit: @escaping (Int32) -> Void
     ) -> CodexProcessTerminating
-    /// Spawns `codex app-server` with its stdin open for answers.
-    private let runInteractive: (
-        _ binary: URL,
-        _ args: [String],
-        _ workingDir: URL?,
-        _ onLine: @escaping (String) -> Void,
-        _ onExit: @escaping (Int32) -> Void
-    ) -> ClaudeStdinWriting
-    private let configuredServers: () -> Set<String>
     private let readConfig: () -> CodexConfigSnapshot
     private let idleSoftTimeout: TimeInterval
     private let idleHardTimeout: TimeInterval
@@ -93,12 +82,6 @@ final class CodexProvider: CLIProvider {
     /// Backing storage for `lastSessionID`. Touch only inside `sessionQueue`.
     private var _lastSessionID: String?
 
-    /// The running turn that may still ask, with its writer. Touch only inside
-    /// `sessionQueue`.
-    private var asking: (turn: CodexAppServerTurn, box: TurnHandleBox)?
-    /// Who the identifiers in the integrations' answers stand for.
-    private let names = AgentNameIndex()
-
     init(
         locate: @escaping () -> URL? = { CodexBinaryLocator().locate() },
         runOneShot: @escaping (_ binary: URL, _ args: [String]) -> ProcessResult? = CodexProvider.defaultRunOneShot,
@@ -110,14 +93,6 @@ final class CodexProvider: CLIProvider {
             _ onLine: @escaping (String) -> Void,
             _ onExit: @escaping (Int32) -> Void
         ) -> CodexProcessTerminating = CodexProvider.defaultRunStreaming,
-        runInteractive: @escaping (
-            _ binary: URL,
-            _ args: [String],
-            _ workingDir: URL?,
-            _ onLine: @escaping (String) -> Void,
-            _ onExit: @escaping (Int32) -> Void
-        ) -> ClaudeStdinWriting = CodexProvider.defaultRunInteractive,
-        configuredServers: @escaping () -> Set<String> = { CodexIntegrationsReader.configuredServers() },
         readConfig: @escaping () -> CodexConfigSnapshot = { CodexConfigReader().read() },
         idleSoftTimeout: TimeInterval = 45,
         idleHardTimeout: TimeInterval = 120
@@ -125,8 +100,6 @@ final class CodexProvider: CLIProvider {
         self.locate = locate
         self.runOneShot = runOneShot
         self.runStreaming = runStreaming
-        self.runInteractive = runInteractive
-        self.configuredServers = configuredServers
         self.readConfig = readConfig
         self.idleSoftTimeout = idleSoftTimeout
         self.idleHardTimeout = idleHardTimeout
@@ -134,19 +107,9 @@ final class CodexProvider: CLIProvider {
 
     func discoverBinary() -> URL? { locate() }
 
-    /// Answers a card of the running turn. A no-op once the turn is over, and
-    /// in Bypass mode, which never asks.
-    func respondToPermission(requestId: String, decision: PermissionDecision) {
-        sessionQueue.async {
-            guard let (turn, box) = self.asking else { return }
-            var allow = false
-            if case .allow = decision { allow = true }
-            let effects = turn.answer(requestId, allow: allow)
-            guard !effects.isEmpty else { return }
-            for case .send(let line) in effects { box.writeLine(line) }
-            box.release()
-        }
-    }
+    /// `codex exec` cannot ask, so there is nothing to answer here: a turn
+    /// that asks runs in `InteractiveHarness`.
+    func respondToPermission(requestId: String, decision: PermissionDecision) {}
 
     /// `codex login status` prints "Logged in using ChatGPT" / "Logged in using
     /// API key" and exits 0 when authenticated. Anything else means the binary
@@ -185,11 +148,13 @@ final class CodexProvider: CLIProvider {
                 return
             }
 
-            // The previous turn can no longer be answered.
-            sessionQueue.async { self.asking = nil }
-            if options.asksBeforeActions {
-                runAsking(prompt: prompt, resumeSessionID: resumeSessionID, options: options,
-                          binary: binary, workingDir: workingDir, continuation: continuation)
+            // `exec` would act without the card, so such a turn never runs here.
+            // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+            guard !options.asksBeforeActions else {
+                continuation.yield(.error(code: "codex_error",
+                                          message: "Codex couldn't start in the mode that asks before actions. Try again, or update Codex.",
+                                          retryable: true))
+                continuation.finish()
                 return
             }
 
@@ -209,14 +174,14 @@ final class CodexProvider: CLIProvider {
                 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
                 args += AgentHarnessFlags.codex(readOnly: readOnly)
             } else {
-                args += AgentHarnessFlags.codex(allowActions: options.allowActions)
+                args += AgentHarnessFlags.codexMemory + AgentHarnessFlags.codex(allowActions: options.allowActions)
                 if !options.disabledIntegrations.isEmpty {
                     args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations,
-                                                                        configured: configuredServers())
+                                                                        configured: CodexIntegrationsReader.configuredServers())
                 }
             }
             if let command = options.whytapMCPCommand {
-                args += AgentHarnessFlags.codexMCPConfig(command: command)
+                args += AgentHarnessFlags.codexMCPConfig(command: command, includeScreen: options.includeScreenTool)
             }
             if let model = options.model { args += ["-m", model] }
             if let effort = options.effort { args += ["-c", "model_reasoning_effort=\(effort)"] }
@@ -307,94 +272,6 @@ final class CodexProvider: CLIProvider {
                 handle.terminate()
             }
         }
-    }
-
-    /// A turn that stops before each action and waits for the island's card.
-    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
-    private func runAsking(prompt: String, resumeSessionID: String?, options: AgentRunOptions, binary: URL,
-                           workingDir: URL, continuation: AsyncStream<AgentSSEEvent>.Continuation) {
-        let configured = configuredServers()
-        var args = ["app-server"] + AgentHarnessFlags.codexAsking(configured: configured)
-        args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations, configured: configured)
-        if let command = options.whytapMCPCommand { args += AgentHarnessFlags.codexMCPConfig(command: command) }
-        if let tier = options.serviceTier.flatMap(Self.cliServiceTier) { args += ["-c", "service_tier=\(tier)"] }
-
-        continuation.yield(.started(turnId: UUID().uuidString, requestId: "", sessionId: resumeSessionID ?? ""))
-
-        let turn = CodexAppServerTurn(prompt: prompt, threadID: resumeSessionID, workspace: workingDir,
-                                      model: options.model, effort: options.effort, names: names)
-        let box = TurnHandleBox()
-        sessionQueue.async { self.asking = (turn, box) }
-        var finished = false
-        var watchdog: ProcessIdleWatchdog?
-
-        let handle = runInteractive(binary, args, workingDir, { [weak self] line in
-            watchdog?.kick()   // any stdout = alive
-            for effect in turn.receive(line) {
-                switch effect {
-                case .send(let reply):
-                    box.writeLine(reply)
-                case .event(let event):
-                    if case .threadStarted(let thread) = event {
-                        self?.sessionQueue.async { self?._lastSessionID = thread }
-                    }
-                    for mapped in CodexEventMapper.map(event) { continuation.yield(mapped) }
-                case .ask(let id, let tool, let summary, let input):
-                    box.hold()
-                    continuation.yield(.permissionRequest(id: id, toolName: tool, summary: summary, inputJSON: input))
-                case .finished:
-                    finished = true
-                    // The server outlives its turn; onTermination stops it.
-                    continuation.finish()
-                }
-            }
-        }, { exitCode in
-            watchdog?.cancel()
-            if !finished {
-                continuation.yield(.error(code: "process_exit_\(exitCode)",
-                                          message: "Codex exited unexpectedly (code \(exitCode))",
-                                          retryable: false))
-            }
-            continuation.finish()
-        })
-
-        let wd = ProcessIdleWatchdog(
-            softTimeout: idleSoftTimeout,
-            hardTimeout: idleHardTimeout,
-            onSoft: {
-                if let pid = handle.processIdentifier {
-                    os_log("agent watchdog soft %{public}@", log: CodexProvider.log, type: .default,
-                           AgentProcessDiagnostics.snapshot(pid: pid))
-                }
-            },
-            onHard: {
-                continuation.yield(.error(code: "agent_timeout", message: AgentHarnessMessages.stalled, retryable: true))
-                continuation.finish()
-                handle.terminate()
-            })
-        watchdog = wd
-        box.register(handle, watchdog: wd)
-        wd.start()
-        continuation.onTermination = { [weak self] _ in
-            wd.cancel()
-            handle.terminate()
-            self?.sessionQueue.async {
-                if self?.asking?.turn === turn { self?.asking = nil }
-            }
-        }
-        for case .send(let line) in turn.start() { box.writeLine(line) }
-    }
-
-    static func defaultRunInteractive(
-        binary: URL,
-        args: [String],
-        workingDir: URL?,
-        onLine: @escaping (String) -> Void,
-        onExit: @escaping (Int32) -> Void
-    ) -> ClaudeStdinWriting {
-        ClaudeCodeProvider.runInteractive(binary: binary, args: args, workingDir: workingDir,
-                                          environment: childEnvironment(for: binary), name: "codex",
-                                          onLine: onLine, onExit: onExit)
     }
 
     static func defaultRunOneShot(binary: URL, args: [String]) -> ProcessResult? {

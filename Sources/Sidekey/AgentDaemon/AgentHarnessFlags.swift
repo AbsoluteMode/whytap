@@ -26,6 +26,12 @@ enum AgentHarnessFlags {
     /// entry instead of adding a second copy.
     static let whytapServerName = "whytap"
 
+    // Separate from the server installed for external clients. Only interactive
+    // Agent turns get this helper. WHY: .project-docs/decisions/2026-10-22-agent-answers-and-screen.md
+    static let screenServerName = "whytap_screen"
+    static let screenTool = "whytap_capture_screen"
+    private static let screenArguments = ["app", "screen-mcp"]
+
     /// Claude Code tools that change files or run code. Removed under Off.
     static let claudeWriteTools = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit"]
     /// Claude Code tools Off still allows without asking.
@@ -36,7 +42,7 @@ enum AgentHarnessFlags {
     /// Their tools are denied for this turn only; Claude Code's own setup is
     /// not changed. Whytap's own server is never denied.
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
-    static func claude(allowActions: Bool, disabledIntegrations: [String] = []) -> [String] {
+    static func claude(allowActions: Bool, disabledIntegrations: [String] = [], includeScreen: Bool = false) -> [String] {
         let denied = disabledIntegrations
             .filter { !HarnessIntegration.isWhytap($0) }
             .map(HarnessIntegration.claudeToolPrefix)
@@ -44,11 +50,12 @@ enum AgentHarnessFlags {
             let base = ["--permission-mode", "auto", "--permission-prompts", "none"]
             return denied.isEmpty ? base : base + ["--disallowedTools", denied.joined(separator: ",")]
         }
+        let screen = includeScreen ? ["mcp__\(screenServerName)__\(screenTool)"] : []
         return [
             "--permission-mode", "dontAsk",
             "--permission-prompts", "none",
             "--disallowedTools", (claudeWriteTools + denied).joined(separator: ","),
-            "--allowedTools", claudeReadTools.joined(separator: ","),
+            "--allowedTools", (claudeReadTools + screen).joined(separator: ","),
         ]
     }
 
@@ -110,6 +117,11 @@ enum AgentHarnessFlags {
             .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
     }
 
+    /// Per-invocation settings only: the user's personal Codex memory stays out
+    /// of Whytap's conversations and is not filled from them.
+    // WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
+    static let codexMemory = ["-c", "memories.use_memories=false", "-c", "memories.generate_memories=false"]
+
     /// Whytap's To-do tools, the only ones of its server an unattended run gets.
     static let todoToolNames = ["whytap_todo_list", "whytap_todo_add", "whytap_todo_update", "whytap_todo_log"]
     /// Codex features an unattended run goes without: plugins and apps bring
@@ -160,21 +172,32 @@ enum AgentHarnessFlags {
 
     /// `--mcp-config` for Claude Code: the running app's own helper under the
     /// Coding tools name. The user's other MCP servers still load.
-    static func claudeMCPConfig(command: [String]) -> [String] {
+    static func claudeMCPConfig(command: [String], includeScreen: Bool) -> [String] {
         guard let executable = command.first else { return [] }
-        let server: [String: Any] = ["type": "stdio", "command": executable, "args": Array(command.dropFirst())]
-        guard let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": [whytapServerName: server]],
+        func server(_ args: [String]) -> [String: Any] {
+            ["type": "stdio", "command": executable, "args": args]
+        }
+        var servers = [whytapServerName: server(Array(command.dropFirst()))]
+        if includeScreen { servers[screenServerName] = server(screenArguments) }
+        guard let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": servers],
                                                      options: [.sortedKeys, .withoutEscapingSlashes]),
               let json = String(data: data, encoding: .utf8) else { return [] }
         return ["--mcp-config", json]
     }
 
     /// The same server for Codex as `-c` TOML overrides.
-    static func codexMCPConfig(command: [String]) -> [String] {
+    static func codexMCPConfig(command: [String], includeScreen: Bool) -> [String] {
         guard let executable = command.first else { return [] }
         let args = command.dropFirst().map(tomlString).joined(separator: ",")
-        return ["-c", "mcp_servers.\(whytapServerName).command=\(tomlString(executable))",
-                "-c", "mcp_servers.\(whytapServerName).args=[\(args)]"]
+        var flags = ["-c", "mcp_servers.\(whytapServerName).command=\(tomlString(executable))",
+                     "-c", "mcp_servers.\(whytapServerName).args=[\(args)]"]
+        if includeScreen {
+            let server = "mcp_servers.\(screenServerName)"
+            let screenArgs = screenArguments.map(tomlString).joined(separator: ",")
+            flags += ["-c", "\(server).command=\(tomlString(executable))",
+                      "-c", "\(server).args=[\(screenArgs)]"]
+        }
+        return flags
     }
 
     /// A TOML basic string.

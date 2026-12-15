@@ -90,10 +90,15 @@ Every turn also adds Whytap's own MCP server (the running app's
 `Contents/Helpers/whytap mcp`) under the name `whytap`, the name
 Integrations → Coding tools registers, through `--mcp-config` or
 `-c mcp_servers.whytap.*`. It replaces that entry for the turn instead of
-adding a second copy; the user's other servers still load. App control and
-screen capture therefore work without the Coding tools switch, and the
-existing per-harness Yes (2026-11-20 harness access) still gates them,
-because the helper's parent is the signed CLI.
+adding a second copy. The user's other servers still load. App control
+works without the Coding tools switch. Operations such as meeting reads
+still require the existing per-harness Yes (2026-11-20 harness access).
+
+Screen capture correction (2026-12-14). The shared server deliberately omits
+screen capture. Interactive turns also launch the same helper with
+`app screen-mcp` as `whytap_screen`. This keeps the tool available with
+file edits off and leaves it out of external clients, unattended checks
+and Accept proposals. Whytap handles macOS Screen Recording permission.
 
 Turns run in Application Support/whytap/agent. If that folder cannot be
 created, the turn fails instead of running in Whytap's current folder.

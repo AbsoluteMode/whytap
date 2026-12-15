@@ -32,6 +32,8 @@ enum AgentActionPolicy {
         // Whytap's own tools change only Whytap, on the user's request, and
         // meeting access has its own question. Settings still ask.
         if HarnessIntegration.isWhytap(server) { return !words.contains("set") }
+        // The screen, on the server Whytap adds for interactive turns.
+        if server == AgentHarnessFlags.screenServerName { return tool == AgentHarnessFlags.screenTool }
         guard readOnly == nil, SourceToolClassifier.nameRule(tool) == nil,
               mixedWords.isDisjoint(with: words) else { return false }
         return words.prefix(2).contains(where: readWords.contains)

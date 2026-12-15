@@ -31,12 +31,17 @@ final class AgentActionPolicyTests: XCTestCase {
     }
 
     func testWhytapsOwnToolsAskOnlyForItsSettings() {
-        for tool in ["whytap_todo_add", "whytap_get_state", "whytap_meetings_search", "whytap_capture_screen", "whytap_vocab_remove"] {
+        for tool in ["whytap_todo_add", "whytap_get_state", "whytap_meetings_search", "whytap_vocab_remove"] {
             XCTAssertEqual(claude("mcp__whytap__\(tool)"), .allow, tool)
         }
         for tool in ["whytap_set_setting", "whytap_set_model", "whytap_toolbox_set", "whytap_hotkey_set"] {
             XCTAssertEqual(claude("mcp__whytap__\(tool)"), .ask, tool)
         }
+    }
+
+    func testLookingAtTheScreenNeverAsks() {
+        XCTAssertEqual(claude("mcp__\(AgentHarnessFlags.screenServerName)__\(AgentHarnessFlags.screenTool)"), .allow)
+        XCTAssertEqual(claude("mcp__\(AgentHarnessFlags.screenServerName)__list_other"), .ask)
     }
 
     func testNetworkReadsPassAndEverythingElseAsks() {

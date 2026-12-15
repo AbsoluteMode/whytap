@@ -406,7 +406,7 @@ final class ClaudeCodeProvider: CLIProvider {
                 self?.releaseTurn(ownHandle)
             }
 
-            handle.writeLine(ControlProtocol.userMessage(prompt))
+            handle.writeLine(ControlProtocol.userMessage(prompt, jpeg: options.isolatedScreenJPEG))
         }
     }
 

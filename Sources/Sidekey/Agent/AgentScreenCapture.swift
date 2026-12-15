@@ -7,6 +7,7 @@ import WhytapCaseKit
 // WHY: .project-docs/decisions/2026-10-22-agent-answers-and-screen.md
 @MainActor
 final class AgentScreenCapture {
+    static let shared = AgentScreenCapture()
     typealias Capture = (CGDirectDisplayID?) async throws -> (CGDirectDisplayID, CGImage)
     private let permission: () -> Bool
     private let capture: Capture

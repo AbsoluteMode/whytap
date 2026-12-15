@@ -53,11 +53,21 @@ its own permission settings: On lets it edit and run commands under its own
 review, Off limits it to reading, searching and answering. Whytap never turns
 on a blanket bypass.
 
-To ask about the screen, press **Right Command** and ask “What does this
-message say?” Mention the screen if the context is unclear. Whytap may ask
-for **Screen Recording** permission. The selected model receives one image
-of the display with the island per capture. This works with file edits and
-commands off. Accept mode and background To-do checks omit this tool.
+## Whytap plugin and screen
+
+The built-in Whytap plugin teaches Claude Code and Codex which commands
+are available for To-do, meetings, settings, models, island tools, hotkeys,
+vocabulary, fillers and Case discovery. No separate plugin setup is needed.
+In Accept mode, Whytap shows the exact plugin operation for your approval.
+The usual app access controls still apply.
+
+Press **Right Command** and ask “What is on my screen?” or type
+`/screen What does this message say?` for a specific question. In Accept
+mode, Whytap recognizes common direct screen questions in English and
+Russian. Use `/screen` for other wording. Each such request shares one
+current image of the display with the island with your selected model.
+Whytap may ask for **Screen Recording** permission. Screen questions work
+with file edits and commands off. Background To-do checks cannot take images.
 
 ## Accept mode
 

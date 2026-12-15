@@ -23,7 +23,7 @@ struct AgentShortcuts {
         let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
         let command = query.split(maxSplits: 1, whereSeparator: \.isWhitespace).first?.lowercased() ?? ""
         if ["/skills", "/save-skill", "/forget-skill"].contains(command) { return false }
-        return arithmetic(query) == nil
+        return arithmetic(query) == nil && AgentScreenRequest.question(query, acceptMode: true) == nil
     }
 
     func route(_ input: String, selection: String?, mode: HistoryQueryMode) -> Route {
@@ -45,6 +45,7 @@ struct AgentShortcuts {
         if command == "/skills" {
             let names = skills.keys.sorted().map { "/skill " + $0 }.joined(separator: "\n")
             return .local("""
+            /screen [question] — share one screen image with the selected model
             /words · /chars — count selected text
             /save-skill name instructions — save locally
             /skill name — use with a new selection

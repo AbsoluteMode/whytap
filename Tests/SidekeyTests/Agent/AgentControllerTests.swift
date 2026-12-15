@@ -1582,6 +1582,39 @@ final class AgentControllerTests: XCTestCase {
 
     // MARK: - Cmd+C selection fallback wiring (v3)
 
+    func testAcceptScreenQuestionSkipsCopyAndSendsOnlyOneIsolatedImage() async throws {
+        let bitmap = try XCTUnwrap(CGContext(data: nil, width: 40, height: 24, bitsPerComponent: 8, bytesPerRow: 0,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        let image = try XCTUnwrap(bitmap.makeImage())
+        for selection in [nil, "Private selection"] as [String?] {
+            var captures = 0
+            let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
+                                         selectionText: selection, isEditable: false, capturedAt: Date())
+            let client = MockCLIProvider(events: [.finalAnswer(text: #"{"answer":"blue"}"#), .done(sources: [])])
+            let store = AskResponseStore()
+            let controller = AgentController(
+                gestureMonitor: MockRightCmdGestureMonitor(),
+                snapshotProvider: { snapshot },
+                resolveProvider: { client },
+                resolveRunOptions: { _ in .init(allowActions: false, whytapMCPCommand: ["/test/whytap", "mcp"], acceptMode: true) },
+                screenCapture: AgentScreenCapture(permission: { true }, capture: { _ in captures += 1; return (1, image) }),
+                responseStore: store,
+                selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+                agentEnabled: { true }
+            )
+            controller.submitTextQuery("Ты видишь мой экран?", snapshot: snapshot)
+            await waitUntil { store.streamCompleted }
+            XCTAssertEqual(store.streamingText, "blue")
+            XCTAssertEqual(captures, 1)
+            XCTAssertEqual(client.calls.count, 1)
+            let request = try XCTUnwrap(client.calls.first)
+            XCTAssertFalse(request.prompt.contains("Private selection"))
+            XCTAssertNil(request.resumeSessionID)
+            XCTAssertNotNil(client.lastOptions?.isolatedScreenJPEG)
+            XCTAssertNil(client.lastOptions?.whytapMCPCommand)
+        }
+    }
+
     func testLocalMathSkipsSelectionAndModel() async {
         let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
                                      selectionText: nil, isEditable: false, capturedAt: Date())
@@ -1992,6 +2025,7 @@ private final class MockCLIProvider: CLIProvider {
     let installURL = URL(string: "https://example.com")!
     let lastSessionID: String? = nil
     private let events: [AgentSSEEvent]
+    private(set) var lastOptions: AgentRunOptions?
     private(set) var calls: [(prompt: String, resumeSessionID: String?)] = []
 
     init(events: [AgentSSEEvent] = []) {
@@ -2004,6 +2038,7 @@ private final class MockCLIProvider: CLIProvider {
 
     func run(prompt: String, resumeSessionID: String?, options: AgentRunOptions) -> AsyncStream<AgentSSEEvent> {
         calls.append((prompt, resumeSessionID))
+        lastOptions = options
         let events = self.events
         return AsyncStream { continuation in
             for event in events { continuation.yield(event) }

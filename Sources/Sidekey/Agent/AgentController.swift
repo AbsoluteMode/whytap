@@ -2,6 +2,7 @@ import AppKit
 import Combine
 import Foundation
 import os.log
+import WhytapCaseKit
 
 enum AgentControllerState: Equatable {
     case idle
@@ -44,6 +45,7 @@ final class AgentController: ObservableObject {
     private let gestureMonitor: RightCmdGestureMonitoring
     private let snapshotProvider: () -> FocusSnapshot?
     private let resolveProvider: @MainActor () -> (any CLIProvider)?
+    private let screenCapture: AgentScreenCapture
     private let resolveRunOptions: @MainActor (CLIProviderID) -> AgentRunOptions
     /// The provider that drove the most-recently-started turn. Set at the
     /// top of `continueSubmit`; nil between turns.
@@ -267,6 +269,7 @@ final class AgentController: ObservableObject {
         snapshotProvider: @escaping () -> FocusSnapshot? = FocusSnapshot.capture,
         resolveProvider: @escaping @MainActor () -> (any CLIProvider)? = { ClaudeCodeProvider() },
         resolveRunOptions: @escaping @MainActor (CLIProviderID) -> AgentRunOptions = { AgentSettingsStore.shared.options(for: $0) },
+        screenCapture: AgentScreenCapture? = nil,
         agentSessionStore: (any AgentSessionStoring)? = nil,
         audioTranscriber: (any AgentAudioTranscribing)? = nil,
         voiceSessionFactory: (@MainActor () -> any AgentVoiceSessioning)? = nil,
@@ -291,6 +294,7 @@ final class AgentController: ObservableObject {
         self.snapshotProvider = snapshotProvider
         self.resolveProvider = resolveProvider
         self.resolveRunOptions = resolveRunOptions
+        self.screenCapture = screenCapture ?? .shared
         self.agentSessionStore = agentSessionStore ?? AgentSessionStore.shared
         self.audioTranscriber = audioTranscriber ?? BatchAgentAudioTranscriber()
         self.voiceSessionFactory = voiceSessionFactory ?? {
@@ -989,10 +993,11 @@ final class AgentController: ObservableObject {
     /// prepended only when `includePreamble` is true — the first turn of a
     /// fresh session. On resume it is already in the CLI's history, so callers
     /// pass `false` and the prompt is just the optional selection plus query.
-    private func buildPrompt(query: String, snapshot: FocusSnapshot, includePreamble: Bool, todo: String? = nil) -> String {
+    private func buildPrompt(query: String, snapshot: FocusSnapshot, includePreamble: Bool, includePlugin: Bool, todo: String? = nil) -> String {
         var parts: [String] = []
         if includePreamble {
             parts.append(Self.sharedMemoryPromptPreamble)
+            if includePlugin { parts.append(AppControlMCPServer.agentGuide) }
             parts.append(WhytapCustomizationContext.promptInstructions)
         }
         if let selection = snapshot.selectionText, !selection.isEmpty {
@@ -1063,6 +1068,18 @@ final class AgentController: ObservableObject {
             return
         case .harness(let expanded): request = expanded
         }
+        if (provider.id == .claude || provider.id == .codex), options.includeScreenTool,
+           let question = AgentScreenRequest.question(text, acceptMode: options.acceptMode) {
+            let turn = AcceptTurn { [weak self] in
+                self?.agentEnabled() == true && self?.resolveProvider()?.id == provider.id
+                    && self?.resolveRunOptions(provider.id) == options
+            }
+            let stream = turn.screen(question, options: options, capture: screenCapture) { prompt, input in
+                try await AcceptTurn.propose(prompt, via: provider, options: input)
+            }
+            consume(stream, approval: turn)
+            return
+        }
         // To-do tasks the user marked for this request go with it once.
         // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
         let todo = TodoAgentContext.shared.take { PlannerStore.shared.archive.tasks }
@@ -1076,7 +1093,8 @@ final class AgentController: ObservableObject {
             parts.append("User request:\n" + request)
             prompt = parts.joined(separator: "\n\n")
         } else {
-            prompt = buildPrompt(query: request, snapshot: snapshot, includePreamble: resumeSessionID == nil, todo: todo)
+            prompt = buildPrompt(query: request, snapshot: snapshot, includePreamble: resumeSessionID == nil,
+                                 includePlugin: options.whytapMCPCommand != nil, todo: todo)
         }
         if options.acceptMode {
             let turn = AcceptTurn { [weak self] in

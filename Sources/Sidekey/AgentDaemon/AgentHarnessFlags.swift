@@ -89,7 +89,7 @@ enum AgentHarnessFlags {
     // Per-invocation settings only. Keep the existing login and never move auth files.
     // WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
     static let flashInstruction = "You are Whytap on a Mac. Answer in the user's language, directly and briefly. For a self-contained question skip history, tools and progress reports. Never infer consent from previous actions."
-    static let proposalInstruction = flashInstruction + " Return one JSON object per Whytap Accept mode. No tools. Never claim an action ran."
+    static let proposalInstruction = flashInstruction + " Return one JSON object per Whytap Accept mode. Whytap handles proposed calls. Never claim an action ran."
     static let codexMemory = ["-c", "memories.use_memories=false", "-c", "memories.generate_memories=false"]
     static let claudeProposal = ["--restricted", "--strict-mcp-config", "--tools", "",
                                  "--permission-mode", "dontAsk", "--no-session-persistence",

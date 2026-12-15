@@ -666,8 +666,14 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   .project-docs/decisions/2026-11-29-agent-harness-integrations.md
   Accept mode (off by default) routes text and voice through AcceptTurn.
   A fresh CLI call drafts without direct MCP access. A direct answer skips
-  inventory entirely. Only a proposed operation or service discovery reads
-  the live inventory. A service hint can request one name resolution pass.
+  inventory entirely. AppControlMCPServer supplies the default plugin guide
+  and command index. The app supplies its full bundled schemas on demand and
+  runs the packaged helper only after approval. External operations and service
+  discovery read the live inventory. A service hint can request one name resolution pass.
+  Direct screen questions in Accept mode and explicit `/screen` in either mode
+  take a separate answer-only path. AgentScreenCapture supplies one JPEG to
+  the fresh CLI via Claude stream input or a private FIFO for Codex --image.
+  Only original user text can select this path. No tool call or session resume.
   Whytap uses no cached transports or grants across requests. It resolves one
   enabled server, validates the tool, shows its arguments and commits that
   request once through MCPDirectClient after explicit approval. The card uses

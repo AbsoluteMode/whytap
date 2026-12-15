@@ -266,8 +266,12 @@ When a Right Command request needs screen context, Claude Code or Codex can
 ask Whytap for a single frame of one display. Whytap uses its Screen Recording
 permission and returns a JPEG to the selected model. Whytap saves no screenshot
 file and leaves the clipboard alone. The harness and provider may retain the
-image in their history. Whytap omits the screen tool from background To-do
-checks, Accept proposals and the shared MCP server for external clients.
+image in their history. In Accept mode, direct screen questions such as
+“What is on my screen?” and “Что на экране?” attach one image. Typing
+`/screen` also requests this in either mode. These image requests skip
+selection, previous conversation and task context and can only return
+an answer. The capture tool stays out of background To-do checks,
+action proposals and the shared MCP server for external clients.
 
 The dedicated `Application Support/whytap/agent` folder retains AGENTS.md memory,
 session IDs and at most six completed text pairs (12,000 characters) in

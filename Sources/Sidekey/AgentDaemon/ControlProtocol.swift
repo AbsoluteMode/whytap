@@ -11,9 +11,18 @@ enum PermissionDecision: Equatable {
 /// Pure builders for the three stdin lines of the stdio control protocol.
 /// Shapes verified against `claude` v2.1.152 (see plan header).
 enum ControlProtocol {
-    static func userMessage(_ prompt: String) -> String {
-        jsonLine(["type": "user",
-                  "message": ["role": "user", "content": prompt]])
+    static func userMessage(_ prompt: String, jpeg: Data? = nil) -> String {
+        let content: Any
+        if let jpeg {
+            content = [
+                ["type": "image", "source": ["type": "base64", "media_type": "image/jpeg",
+                                               "data": jpeg.base64EncodedString()]],
+                ["type": "text", "text": prompt]
+            ] as [[String: Any]]
+        } else {
+            content = prompt
+        }
+        return jsonLine(["type": "user", "message": ["role": "user", "content": content]])
     }
 
     static func controlResponse(requestId: String, decision: PermissionDecision) -> String {

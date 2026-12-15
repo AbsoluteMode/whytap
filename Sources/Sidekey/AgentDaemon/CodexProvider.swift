@@ -182,6 +182,15 @@ final class CodexProvider: CLIProvider {
                     args += ["-c", "service_tier=\(cliTier)"]
                 }
             }
+            let image: AgentScreenPipe?
+            do {
+                image = try options.isolatedScreenJPEG.map(AgentScreenPipe.init)
+                if let image { args += ["--image", image.path] }
+            } catch {
+                continuation.yield(.error(code: "screen", message: "Couldn’t attach the screen.", retryable: false))
+                continuation.finish()
+                return
+            }
             if let tid = resumeSessionID { args.append(tid) }
             args.append("-")
 
@@ -267,6 +276,7 @@ final class CodexProvider: CLIProvider {
             // all. terminate() is guarded on `isRunning`, so the natural-exit
             // (.finished) case is a safe no-op.
             continuation.onTermination = { _ in
+                image?.writer.cancel()
                 wd.cancel()
                 handle.terminate()
             }

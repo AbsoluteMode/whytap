@@ -79,6 +79,11 @@ struct AgentRunOptions: Equatable {
     var acceptMode = false
     /// Only AcceptTurn sets this for its isolated, proposal-only model call.
     var proposalOnly = false
+    /// One explicit screen question, never a resumed chat or a background task.
+    var requestedScreenJPEG: Data?
+    var isolatedScreenJPEG: Data? {
+        proposalOnly && onlyTools == nil && codexReadOnly == nil ? requestedScreenJPEG : nil
+    }
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
     /// turn so app controls work without the Coding tools switch.
     /// `nil` outside a packaged app.

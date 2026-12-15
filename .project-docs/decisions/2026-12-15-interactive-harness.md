@@ -58,3 +58,16 @@ This is context selection, not a filesystem sandbox.
 Local timings distinguish a Codex thread start or Claude text delta, first
 complete proposal, live inventory and card readiness. Total completion can
 include human review time. Do not log prompts, credentials or server details.
+
+## Default plugin and screen questions
+
+The isolated draft could neither discover Whytap nor see the requested
+display. Keep the isolation. Derive a compact command index from the same
+plugin catalog that powers `whytap mcp`. Load detailed instructions and
+schemas when selected. The packaged helper runs only for an approved call.
+This prevents replacing the app through a same-named external integration.
+
+For explicit screen questions, send a single fresh frame without other
+context to a new answer-only call. This keeps pixels out of action proposals.
+Claude accepts image blocks. Codex requires a path while stdin carries text,
+so a private, bounded FIFO supplies bytes without storing a screenshot.

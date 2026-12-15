@@ -52,7 +52,7 @@ final class AppControlController {
         self.agentWorkspace = agentWorkspace
         self.dropLists = AppControlDropLists(vocabulary: vocabulary ?? { VocabularyCache.shared },
                                              fillers: fillers ?? { FillerTermsStore() })
-        self.screenCapture = screenCapture ?? AgentScreenCapture()
+        self.screenCapture = screenCapture ?? .shared
         self.planner = planner ?? { PlannerStore.shared }
         self.routing = routing ?? .shared
         // Reading status/settings must not read Keychain or initialize model

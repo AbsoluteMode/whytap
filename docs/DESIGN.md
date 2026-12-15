@@ -917,18 +917,26 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
 ### Agent confirmation in the island — 2026-12-13
 
 The user checks who will receive a message, reads the exact text, then decides.
-The answer slot shows one dark card with a 12 pt service label, a 16 pt
-recipient and 14 pt literal text. Only the body scrolls so long messages never
-push the buttons offscreen. Telegram uses a paper plane. Other tools show the
-full arguments in 12 pt monospaced text. No clickable links in a draft.
+The answer slot shows one dark card with a 12 pt service and action label, a
+16 pt recipient, title or file name and 14 pt literal text. Only the body scrolls
+so long messages never push the buttons offscreen. The icon says the kind: paper
+plane for a message, puzzle piece for another service action, document for a
+file, terminal for a command. Details of a service action are plain
+"Name: value" lines; commands and file changes use 12 pt monospaced text. The
+agent's own words about a command come after it, marked as a note. No clickable
+links in a draft.
 
 The header keeps ⌥Y and ⌥N visible at the right edge. Each pair uses the island
-hit bridge, a 46 × 30 pt target, hover, pressed and focus feedback. The chat name
-and handle stay visible unless the name itself needs to scroll. An inline path
-shows the server folder in gray and the file name in semibold. Chat reads show the message count. Long
-drafts have a scroll hint and character count. The primary action waits
-half a second. Only a fresh ⌥Y press in the focused card confirms by keyboard.
-No animation is needed. The settings switch is off by default.
+hit bridge, a 46 × 30 pt target, hover, pressed and focus feedback. The recipient
+stays visible unless the name itself needs to scroll. An inline path shows the
+folder in gray and the file name in semibold. Long drafts have a scroll hint and
+character count. Yes waits half a second, so a key meant for something else does
+not confirm. The shortcuts work from any app and the card takes no keyboard
+focus. No animation is needed.
+
+Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
+exception instead: **Bypass mode** under Allow file edits and commands, with an
+orange triangle and the consequence in words, hidden while actions are off.
 
 ### Earlier OpenCode permission wording
 

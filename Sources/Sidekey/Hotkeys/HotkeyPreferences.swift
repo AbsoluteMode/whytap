@@ -965,7 +965,7 @@ struct HotkeyShortcutRecorder {
 }
 
 struct HotkeyConfiguration: Equatable {
-    // Fixed shortcuts active only in the focused Agent approval card.
+    // Fixed shortcuts of the Agent approval card, active only while it is shown.
     static let agentAccept = HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_Y), modifiers: UInt32(optionKey), keyTitle: "Y")
     static let agentDecline = HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_N), modifiers: UInt32(optionKey), keyTitle: "N")
 

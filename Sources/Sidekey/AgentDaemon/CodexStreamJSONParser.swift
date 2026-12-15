@@ -85,7 +85,7 @@ enum CodexStreamJSONParser {
 
     /// Codex wraps upstream errors as a JSON string inside `message`; pull the
     /// innermost human-readable text and drop benign deprecation noise.
-    private static func streamError(fromWrapped raw: String?) -> CodexStreamEvent? {
+    static func streamError(fromWrapped raw: String?) -> CodexStreamEvent? {
         guard let raw, !raw.isEmpty else { return nil }
         let msg = unwrapMessage(raw)
         if isBenignWarning(msg) { return nil }

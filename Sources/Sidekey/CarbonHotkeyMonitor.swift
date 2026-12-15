@@ -97,6 +97,9 @@ final class CarbonHotkeyMonitor {
     /// Google search's text and voice shortcuts when they are key combos.
     static let googleTextHotKeyID: UInt32 = 19
     static let googleVoiceHotKeyID: UInt32 = 20
+    /// The approval card's Yes and No, registered only while it is shown.
+    static let agentAcceptHotKeyID: UInt32 = 21
+    static let agentDeclineHotKeyID: UInt32 = 22
 
     /// kVK_Escape from Carbon HIToolbox/Events.h. Consumed by
     /// `EscapeCloseEventMonitor`'s bare-Escape predicate.

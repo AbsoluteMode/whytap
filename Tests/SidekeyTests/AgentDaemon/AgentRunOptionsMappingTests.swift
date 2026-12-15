@@ -45,7 +45,7 @@ final class AgentRunOptionsMappingTests: XCTestCase {
             locate: { URL(fileURLWithPath: "/Applications/Codex.app/Contents/Resources/codex") },
             runStreaming: { _, args, _, _, _, onExit in captured = args; onExit(0); return CodexProcessHandle.noop })
         for await _ in provider.run(prompt: "hi", resumeSessionID: nil,
-                                    options: AgentRunOptions(model: "gpt-5.4", effort: "high", serviceTier: "fast")) {}
+                                    options: AgentRunOptions(model: "gpt-5.4", effort: "high", serviceTier: "fast", bypassMode: true)) {}
         XCTAssertTrue(hasFlag(captured, "-m", "gpt-5.4"))
         XCTAssertTrue(captured.contains("model_reasoning_effort=high"))
         XCTAssertTrue(captured.contains("service_tier=fast"))
@@ -58,6 +58,7 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init())
         settings.updateCodexCatalog([CodexModelOption(model: "new-agent", supportedReasoningEfforts: [.init(reasoningEffort: "ultra")], defaultReasoningEffort: "ultra", serviceTiers: [], isDefault: true)])
         settings.codexServiceTier = "fast"
+        settings.bypassMode = true
         for resume in [nil, "test-thread"] as [String?] {
             var captured: [String] = []
             let provider = CodexProvider(locate: { URL(fileURLWithPath: "/usr/local/bin/codex") },
@@ -85,7 +86,7 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         let provider = CodexProvider(
             locate: { URL(fileURLWithPath: "/Applications/Codex.app/Contents/Resources/codex") },
             runStreaming: { _, args, _, _, _, onExit in captured = args; onExit(0); return CodexProcessHandle.noop })
-        for await _ in provider.run(prompt: "hi", resumeSessionID: nil, options: AgentRunOptions()) {}
+        for await _ in provider.run(prompt: "hi", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) {}
         XCTAssertFalse(captured.contains("-m"))
         XCTAssertFalse(captured.contains(where: { $0.hasPrefix("model_reasoning_effort=") }))
         XCTAssertFalse(captured.contains(where: { $0.hasPrefix("service_tier=") }))
@@ -113,20 +114,9 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         return captured
     }
 
-    func testClaudeAcceptProposalHasNoDirectTools() async {
-        var options = AgentRunOptions(whytapMCPCommand: ["helper"])
-        options.proposalOnly = true
-        let args = await claudeArgs(options)
-        XCTAssertTrue(args.contains("--restricted"))
-        XCTAssertTrue(args.contains("--strict-mcp-config"))
-        XCTAssertTrue(hasFlag(args, "--tools", ""))
-        XCTAssertFalse(args.contains("--mcp-config"))
-        XCTAssertFalse(args.contains("--resume"))
-    }
-
-    func testClaudeActionsOnUsesAutoModeNeverBypass() async {
+    func testClaudeBypassModeUsesAutoModeNeverFullBypass() async {
         for resume in [nil, "s-1"] as [String?] {
-            let args = await claudeArgs(AgentRunOptions(allowActions: true), resume: resume)
+            let args = await claudeArgs(AgentRunOptions(allowActions: true, bypassMode: true), resume: resume)
             XCTAssertTrue(hasFlag(args, "--permission-mode", "auto"), "\(args)")
             XCTAssertTrue(hasFlag(args, "--permission-prompts", "none"), "nothing is left waiting for an answer")
             XCTAssertFalse(args.contains("bypassPermissions"))
@@ -146,9 +136,9 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         }
     }
 
-    func testCodexActionsOnUsesWorkspaceSandboxAndAutoReviewOnNewAndResumedTurns() async {
+    func testCodexBypassModeUsesWorkspaceSandboxAndAutoReviewOnNewAndResumedTurns() async {
         for resume in [nil, "t-1"] as [String?] {
-            let args = await codexArgs(AgentRunOptions(allowActions: true), resume: resume)
+            let args = await codexArgs(AgentRunOptions(allowActions: true, bypassMode: true), resume: resume)
             XCTAssertTrue(args.contains(#"sandbox_mode="workspace-write""#), "\(args)")
             XCTAssertTrue(args.contains(#"approval_policy="on-request""#))
             XCTAssertTrue(args.contains(#"approvals_reviewer="auto_review""#))
@@ -180,13 +170,13 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         XCTAssertEqual(server["args"] as? [String], ["mcp"])
         XCTAssertFalse(claude.contains("--strict-mcp-config"), "the user's own MCP servers still load")
 
-        let codex = await codexArgs(AgentRunOptions(whytapMCPCommand: command), resume: "t-1")
+        let codex = await codexArgs(AgentRunOptions(bypassMode: true, whytapMCPCommand: command), resume: "t-1")
         XCTAssertTrue(codex.contains(#"mcp_servers.whytap.command="/Applications/Whytap.app/Contents/Helpers/whytap""#), "\(codex)")
         XCTAssertTrue(codex.contains(#"mcp_servers.whytap.args=["mcp"]"#))
 
         let bare = await claudeArgs(AgentRunOptions())
         XCTAssertFalse(bare.contains("--mcp-config"))
-        let bareCodex = await codexArgs(AgentRunOptions())
+        let bareCodex = await codexArgs(AgentRunOptions(bypassMode: true))
         XCTAssertFalse(bareCodex.contains(where: { $0.hasPrefix("mcp_servers.") }))
     }
 
@@ -210,5 +200,41 @@ final class AgentRunOptionsMappingTests: XCTestCase {
         settings.allowActions = true
         XCTAssertTrue(defaults.bool(forKey: "agent.opencode.allowActions"))
         XCTAssertTrue(settings.options(for: .claude).allowActions)
+    }
+
+    func testClaudeAsksByDefaultOnNewAndResumedTurns() async {
+        for resume in [nil, "s-1"] as [String?] {
+            let args = await claudeArgs(AgentRunOptions(disabledIntegrations: ["gmail"]), resume: resume)
+            XCTAssertTrue(hasFlag(args, "--permission-mode", "manual"), "\(args)")
+            XCTAssertTrue(hasFlag(args, "--permission-prompt-tool", "stdio"))
+            XCTAssertTrue(hasFlag(args, "--allowedTools", "Read,Grep,Glob,WebSearch,WebFetch"))
+            XCTAssertTrue(hasFlag(args, "--disallowedTools", "mcp__gmail"))
+            XCTAssertFalse(args.contains("auto"))
+            XCTAssertFalse(args.contains("--permission-prompts"))
+        }
+    }
+
+    @MainActor
+    func testBypassIsOffUntilChosenAndOldAcceptModeDoesNotMatter() {
+        let defaults = UserDefaults(suiteName: #function)!
+        defaults.removePersistentDomain(forName: #function)
+        defaults.set(true, forKey: "agent.acceptMode")
+        let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init())
+        for id in [CLIProviderID.claude, .codex] { XCTAssertTrue(settings.options(for: id).asksBeforeActions) }
+        settings.bypassMode = true
+        let restored = AgentSettingsStore(defaults: defaults, codexConfig: .init())
+        for id in [CLIProviderID.claude, .codex] { XCTAssertFalse(restored.options(for: id).asksBeforeActions) }
+        restored.bypassMode = false
+        restored.allowActions = false
+        XCTAssertFalse(restored.options(for: .codex).asksBeforeActions, "nothing to ask about when it may only read")
+    }
+
+    func testUnattendedRunsNeverAsk() {
+        var claude = AgentRunOptions()
+        claude.onlyTools = ["mcp__mail__list"]
+        XCTAssertFalse(claude.asksBeforeActions)
+        var codex = AgentRunOptions()
+        codex.codexReadOnly = CodexReadOnlyRun(chosen: [], off: [])
+        XCTAssertFalse(codex.asksBeforeActions)
     }
 }

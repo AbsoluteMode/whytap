@@ -18,6 +18,8 @@ final class ProcessIdleWatchdog: @unchecked Sendable {
     private var softItem: DispatchWorkItem?
     private var hardItem: DispatchWorkItem?
     private var stopped = false
+    /// Questions waiting for the user. Silence is expected meanwhile.
+    private var holds = 0
 
     init(softTimeout: TimeInterval,
          hardTimeout: TimeInterval,
@@ -38,6 +40,18 @@ final class ProcessIdleWatchdog: @unchecked Sendable {
     /// Output observed — reset the silence clock.
     func kick() { queue.async { self.arm() } }
 
+    /// The process waits for the user's answer on a card: no deadline runs
+    /// until every `hold()` got its `release()`.
+    func hold() { queue.async { self.holds += 1; self.arm() } }
+
+    func release() {
+        queue.async {
+            guard self.holds > 0 else { return }
+            self.holds -= 1
+            self.arm()
+        }
+    }
+
     /// Stop permanently (natural exit, or after hard fired).
     func cancel() {
         queue.async {
@@ -50,7 +64,8 @@ final class ProcessIdleWatchdog: @unchecked Sendable {
     // Must run on `queue`.
     private func arm() {
         softItem?.cancel(); hardItem?.cancel()
-        guard !stopped else { return }
+        softItem = nil; hardItem = nil
+        guard !stopped, holds == 0 else { return }
         let s = DispatchWorkItem { [weak self] in self?.onSoft() }
         let h = DispatchWorkItem { [weak self] in
             guard let self else { return }

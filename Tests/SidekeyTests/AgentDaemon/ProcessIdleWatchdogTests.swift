@@ -36,4 +36,22 @@ final class ProcessIdleWatchdogTests: XCTestCase {
         wd.start(); wd.cancel()
         await fulfillment(of: [fired], timeout: 0.3)
     }
+
+    /// A card can wait for the user far longer than a stalled process may be silent.
+    func testHoldStopsBothDeadlinesUntilEveryRelease() async {
+        let early = expectation(description: "held"); early.isInverted = true
+        let hard = expectation(description: "onHard")
+        var released = false
+        let wd = ProcessIdleWatchdog(softTimeout: 0.05, hardTimeout: 0.1, onSoft: {}, onHard: {
+            if !released { early.fulfill() }
+            hard.fulfill()
+        })
+        wd.start(); wd.hold(); wd.hold()
+        wd.kick()
+        wd.release()
+        await fulfillment(of: [early], timeout: 0.3)
+        released = true
+        wd.release()
+        await fulfillment(of: [hard], timeout: 1)
+    }
 }

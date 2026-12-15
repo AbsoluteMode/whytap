@@ -35,7 +35,7 @@ final class CodexRunStreamingTests: XCTestCase {
             })
 
         var events: [AgentSSEEvent] = []
-        for await e in provider.run(prompt: "hi", resumeSessionID: nil) { events.append(e) }
+        for await e in provider.run(prompt: "hi", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) { events.append(e) }
 
         XCTAssertTrue(events.contains(.finalAnswer(text: "done")),
                       "Expected .finalAnswer(text: done), got: \(events)")
@@ -57,7 +57,7 @@ final class CodexRunStreamingTests: XCTestCase {
             })
 
         var events: [AgentSSEEvent] = []
-        for await e in provider.run(prompt: "hi", resumeSessionID: nil) { events.append(e) }
+        for await e in provider.run(prompt: "hi", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) { events.append(e) }
 
         XCTAssertTrue(events.contains(.finalAnswer(text: "Open this.")), "events: \(events)")
         // Legacy useful.links input now folds into a useful.actions block with
@@ -86,7 +86,7 @@ final class CodexRunStreamingTests: XCTestCase {
             runOneShot: { _, _ in nil },
             runStreaming: { _, args, _, _, _, onExit in captured = args; onExit(0); return CodexProcessHandle.noop })
 
-        var it = provider.run(prompt: "follow", resumeSessionID: "t-9").makeAsyncIterator()
+        var it = provider.run(prompt: "follow", resumeSessionID: "t-9", options: AgentRunOptions(bypassMode: true)).makeAsyncIterator()
         while await it.next() != nil {}
 
         XCTAssertEqual(captured.first, "exec",
@@ -114,7 +114,7 @@ final class CodexRunStreamingTests: XCTestCase {
             })
 
         var events: [AgentSSEEvent] = []
-        for await e in provider.run(prompt: "crash", resumeSessionID: nil) { events.append(e) }
+        for await e in provider.run(prompt: "crash", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) { events.append(e) }
 
         let errorEvent = events.first {
             if case .error = $0 { return true }
@@ -140,7 +140,7 @@ final class CodexRunStreamingTests: XCTestCase {
             })
 
         var events: [AgentSSEEvent] = []
-        for await e in provider.run(prompt: "q", resumeSessionID: nil) { events.append(e) }
+        for await e in provider.run(prompt: "q", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) { events.append(e) }
 
         let hasError = events.contains {
             if case .error = $0 { return true }
@@ -172,7 +172,7 @@ final class CodexRunStreamingTests: XCTestCase {
             // Never call onExit -> stream stays open until the consumer cancels.
             runStreaming: { _, _, _, _, _, _ in fake })
 
-        let stream = provider.run(prompt: "long", resumeSessionID: nil)
+        let stream = provider.run(prompt: "long", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true))
         let started = expectation(description: "consumer began iterating")
         let consumer = Task {
             var first = true
@@ -215,7 +215,7 @@ final class CodexRunStreamingTests: XCTestCase {
             idleHardTimeout: 0.1)
 
         var sawTimeoutError = false
-        for await event in provider.run(prompt: "hang", resumeSessionID: nil) {
+        for await event in provider.run(prompt: "hang", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) {
             if case .error(let code, _, let retryable) = event, code == "agent_timeout" {
                 sawTimeoutError = true
                 XCTAssertTrue(retryable)
@@ -267,7 +267,7 @@ final class CodexRunStreamingTests: XCTestCase {
 
         let provider = CodexProvider(locate: { script }, runOneShot: { _, _ in nil })
         var events: [AgentSSEEvent] = []
-        for await event in provider.run(prompt: "line one\n-- line two", resumeSessionID: nil) { events.append(event) }
+        for await event in provider.run(prompt: "line one\n-- line two", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) { events.append(event) }
 
         XCTAssertTrue(events.contains(.finalAnswer(text: "line one|-- line two")), "events: \(events)")
         XCTAssertTrue(events.contains(.done(sources: [])), "events: \(events)")

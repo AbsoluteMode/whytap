@@ -24,36 +24,37 @@ and skills. Whytap starts it on your Mac for each request and shows its answer.
    requests, choose a Speech model (Advanced → **Agent voice** gives the Agent
    its own).
 
-**Allow file edits and commands** (Settings → Agent) is passed to the tool as
-its own permission settings: On lets it edit and run commands under its own
-review, Off limits it to reading, searching and answering. Whytap never turns
-on a blanket bypass.
+**Allow file edits and commands** (Settings → Features → Agent) decides whether
+the Agent may act at all. Off limits it to reading, searching and answering.
 
-## Accept mode
+## The Agent asks before it acts
 
-Turn on **Settings → Features → Agent → Accept mode** to review one operation
-per request. Keep **Allow file edits and commands** on for integrations. In
-Accept mode the harness drafts with its shell and file edits disabled.
-Turning Accept mode off restores normal harness behavior.
+Reading never asks: your files, the web, chats, mail, issues. Before the Agent
+sends, changes, deletes or runs something, the island shows a card with exactly
+what will happen, and the Agent waits as long as you need:
 
-Ask by voice or text. Whytap looks up recent Telegram chats and shows the
-name and handle when available. An exact name wins over longer names that
-contain it. If several chats share the name, use the exact handle.
+- **A message or a file to someone** — who gets it and the whole text.
+- **Another action in a service** — the service, the action and every detail.
+- **A file** — its name, folder and the change.
+- **A command** — the command itself.
 
-- **Message** — scroll through the full draft. Whytap rejects drafts longer
-  than 4,096 UTF-16 units without splitting them.
-- **File** — include one absolute path available to the Telegram server and
-  an optional caption. The card shows the file name, server folder and caption.
-  A remote server cannot automatically access files on your Mac.
-- **Read chat** — check the requested number of recent messages (default 20,
-  up to 200). Whytap displays the messages locally after approval.
+Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
+app, and the card does not take your keyboard. Clicking the keycaps does the
+same. After a refusal the Agent goes on and says what it did not do. Closing
+the answer refuses what is waiting and stops the request.
 
-Press **⌥Y** or click its keycaps to confirm once. **⌥N** or closing the card declines the
-pending request. If the result is unknown, check the service before repeating it.
+What it does without a card: writes in its own folder (memory and drafts), runs
+commands that can change only that folder (Codex), fetches a public page or
+lists pull requests with `curl` and `gh`, and edits Whytap's own To-do, Vocab and
+Filler when you ask. Changing Whytap's settings does ask. An unfamiliar tool
+asks, even if it only reads: services can mark a tool as read-only, and a
+marked tool never asks. Rules you allowed in your own Claude Code or Codex
+settings stay allowed here.
 
-Other tools show their name and arguments. Only directly reachable MCP servers
-are available. A connector signed in solely inside the harness cannot be used.
-Each request starts fresh. This mode is off by default.
+**Bypass mode**, under the same switch and off by default, removes the cards:
+the Agent sends messages, changes files and runs commands without asking you
+anything. Claude Code's and Codex's own protection still refuses what it
+considers dangerous; Whytap never turns that off.
 
 ## Integrations
 
@@ -63,18 +64,16 @@ Code) and the ones you added yourself. The section is closed until you open
 it; the closed line says how many are on. Opened, it shows the servers that
 work, and the ones that do not (no sign-in, no connection, off in the tool)
 wait behind **Show**. Whytap's own tools, Case key names among them, are part of
-Whytap in normal mode, so they are not in the list.
+Whytap, so they are not in the list.
 
 - Everything is on, as in your terminal. Switch one off to keep it away from
   the Agent; your Claude Code or Codex itself is not changed. A Codex plugin's
   server cannot be switched off here.
-- Whytap keeps direct connection details in memory for Accept mode and
-  To-do. Add, remove or sign in through Claude Code or Codex, then press
+- Add, remove or sign in through Claude Code or Codex, then press
   **Refresh**.
-- Outside Accept mode an integration can act for you (send a message, create a task). With
-  **Allow file edits and commands** on, the harness decides each action
-  itself and the island does not ask you first. Switch off what the Agent
-  should not touch. With it off, the Agent uses no integration.
+- An integration can act for you (send a message, create a task). With
+  **Allow file edits and commands** on, each such action shows a card first,
+  unless Bypass mode is on. With it off, the Agent uses no integration.
 - **Write your own integration** copies a prompt for your coding agent: it
   writes a small MCP server for the service you name and adds it to the
   harness. It then appears in the list.

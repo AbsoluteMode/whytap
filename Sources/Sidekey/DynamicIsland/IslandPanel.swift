@@ -605,6 +605,7 @@ final class IslandPanel: NSPanel {
     private var acceptsKeyboardFocus = false
     private var permissionObservation: AnyCancellable?
     private let approvalKeys = AgentApprovalKeys()
+    private let approvalHotkeys = AgentApprovalHotkeys()
     private var approvalID: String?
     private let hoverHitBridge = IslandHoverHitBridge()
     private var globalMouseMonitor: Any?
@@ -947,7 +948,15 @@ final class IslandPanel: NSPanel {
                 guard let self, self.approvalID != id else { return }
                 self.approvalID = id
                 self.approvalKeys.reset()
-                self.setKeyboardFocusRequested(id != nil)
+                self.approvalHotkeys.stop()
+                guard let id else { return self.setKeyboardFocusRequested(false) }
+                let listening = self.approvalHotkeys.start { [weak self] allow in
+                    guard let self, let prompt = self.agentFlow.responseStoreForViews.pendingPermission,
+                          prompt.id == id, self.approvalKeys.accepts(allow) else { return }
+                    self.agentFlow.responseStoreForViews.respond(to: prompt, allow: allow)
+                }
+                // Only when another app holds ⌥Y or ⌥N: a focused card still hears them.
+                if !listening { self.setKeyboardFocusRequested(true) }
             }
         agentAnswerVisibleCancellable = agentFlow.$answerPanelVisible
             .removeDuplicates()
@@ -1618,8 +1627,8 @@ final class IslandPanel: NSPanel {
     }
 
     private func setKeyboardFocusRequested(_ wantsFocus: Bool) {
-        acceptsKeyboardFocus = wantsFocus || approvalID != nil
-        if acceptsKeyboardFocus {
+        acceptsKeyboardFocus = wantsFocus
+        if wantsFocus {
             makeKey()
         } else if isKeyWindow {
             resignKey()

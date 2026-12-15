@@ -89,16 +89,6 @@ enum MCPDirectClient {
     static let protocolVersion = "2025-06-18"
     static let maxAnswerBytes = 2 * 1024 * 1024
 
-    static func perform(_ launch: MCPLaunch, method: String, params: Data) async throws -> Data {
-        try Task.checkCancellation()
-        return try await Task.detached(priority: .userInitiated) {
-            guard let object = try JSONSerialization.jsonObject(with: params) as? [String: Any] else {
-                throw MCPDirectError.badAnswer
-            }
-            return try request(launch, method: method, params: object)
-        }.value
-    }
-
     /// The `result` of `method`, as JSON.
     static func request(_ launch: MCPLaunch, method: String, params: [String: Any],
                         baseEnvironment: [String: String] = ClaudeCodeProvider.childEnvironment(),

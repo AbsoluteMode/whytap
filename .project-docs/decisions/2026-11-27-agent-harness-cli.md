@@ -69,6 +69,10 @@ The maintainer approved, on 2026-11-27:
 
 ### Permission flags
 
+> Since 2026-12-15 the On row below is **Bypass mode**. By default On asks
+> before each action in the island: see
+> [2026-12-13-agent-accept.md](2026-12-13-agent-accept.md).
+
 | Allow file edits and commands | Claude Code | Codex (`exec` and `exec resume`) |
 | --- | --- | --- |
 | On (default, as before) | `--permission-mode auto --permission-prompts none` | `-c sandbox_mode="workspace-write" -c approval_policy="on-request" -c approvals_reviewer="auto_review"` |

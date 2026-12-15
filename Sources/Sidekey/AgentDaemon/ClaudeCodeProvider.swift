@@ -126,6 +126,8 @@ final class ClaudeCodeProvider: CLIProvider {
     /// registered. Cleared when that turn ends, so an idle provider retains
     /// no writer. Guarded by `sessionQueue`.
     private var currentTurn: TurnHandleBox?
+    /// Who the identifiers in the integrations' answers stand for.
+    private let names = AgentNameIndex()
 
     init(
         locate: @escaping () -> URL? = { ClaudeBinaryLocator().locate() },
@@ -261,18 +263,18 @@ final class ClaudeCodeProvider: CLIProvider {
                 "--verbose",
                 "--include-partial-messages",
             ]
-            // Normal turns follow the user's action setting. In Accept mode
-            // only Whytap can submit the action after the CLI has finished.
+            // The user's "Allow file edits and commands" and "Bypass mode",
+            // never a blanket bypass of Claude Code's own protection.
             // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-            if options.proposalOnly {
-                args += AgentHarnessFlags.claudeProposal
-            } else if let only = options.onlyTools {
+            if let only = options.onlyTools {
                 args += AgentHarnessFlags.claude(onlyTools: only)
+            } else if options.asksBeforeActions {
+                args += AgentHarnessFlags.claudeAsking(disabledIntegrations: options.disabledIntegrations)
             } else {
                 args += AgentHarnessFlags.claude(allowActions: options.allowActions,
                                                  disabledIntegrations: options.disabledIntegrations)
             }
-            if !options.proposalOnly, let command = options.whytapMCPCommand {
+            if let command = options.whytapMCPCommand {
                 args += AgentHarnessFlags.claudeMCPConfig(command: command)
             }
             if let sid = resumeSessionID {
@@ -300,6 +302,7 @@ final class ClaudeCodeProvider: CLIProvider {
             }
             var resultSeen = false
             let registry = ClaudeTaskRegistry()
+            let gate = ClaudeActionGate(workspace: workingDir, names: names)
 
             // Best-effort kick reference: assigned once after runStreaming returns,
             // but read via watchdog?.kick() on bufferQueue. A sub-µs window exists
@@ -311,11 +314,33 @@ final class ClaudeCodeProvider: CLIProvider {
 
             let handle = runStreaming(binary, args, workingDir, { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
+                func perform(_ effects: [ClaudeActionGate.Effect]) {
+                    for effect in effects {
+                        switch effect {
+                        case .send(let line): ownHandle.writeLine(line)
+                        case .ask(let event):
+                            ownHandle.hold()
+                            continuation.yield(event)
+                        }
+                    }
+                }
+                if let effects = gate.receive(controlResponse: line) { return perform(effects) }
                 for event in StreamJSONParser.parse(line: line) {
-                    if !options.proposalOnly, case .initSession(let sid) = event {
+                    gate.observe(event)
+                    if case .permissionRequest(let id, let tool, let summary, let input) = event {
+                        let effects = gate.request(id: id, tool: tool, summary: summary, inputJSON: input)
+                        perform(effects)
+                        if effects.contains(.send(ClaudeActionGate.statusRequest)) {
+                            DispatchQueue.global().asyncAfter(deadline: .now() + ClaudeActionGate.statusTimeout) {
+                                perform(gate.statusTimedOut())
+                            }
+                        }
+                        continue
+                    }
+                    if case .initSession(let sid) = event {
                         self?.sessionQueue.async { self?._lastSessionID = sid }
                     }
-                    if !options.proposalOnly, case .result(let sid?, _, _, _) = event {
+                    if case .result(let sid?, _, _, _) = event {
                         self?.sessionQueue.async { self?._lastSessionID = sid }
                     }
                     if case .result = event {
@@ -367,7 +392,7 @@ final class ClaudeCodeProvider: CLIProvider {
                     handle.terminate()
                 })
             watchdog = wd
-            ownHandle.register(handle)
+            ownHandle.register(handle, watchdog: wd)
             wd.start()
 
             // Publication and the exit's release both run on the serial
@@ -413,6 +438,7 @@ final class ClaudeCodeProvider: CLIProvider {
         sessionQueue.async {
             self.activeHandle?.writeLine(
                 ControlProtocol.controlResponse(requestId: requestId, decision: decision))
+            self.currentTurn?.release()
         }
     }
 
@@ -424,6 +450,24 @@ final class ClaudeCodeProvider: CLIProvider {
         binary: URL,
         args: [String],
         workingDir: URL?,
+        onLine: @escaping (String) -> Void,
+        onExit: @escaping (Int32) -> Void
+    ) -> ClaudeStdinWriting {
+        // Launch claude as a fresh top-level session on the user's own
+        // subscription. See `childEnvironment` for exactly what is stripped and
+        // why (Claude Code nesting markers + ambient Anthropic credentials).
+        runInteractive(binary: binary, args: args, workingDir: workingDir, environment: childEnvironment(),
+                       name: "claude", onLine: onLine, onExit: onExit)
+    }
+
+    /// Spawns a CLI whose stdin stays open for answers. Shared with Codex's
+    /// `app-server`, which brings its own scrubbed environment.
+    static func runInteractive(
+        binary: URL,
+        args: [String],
+        workingDir: URL?,
+        environment: [String: String],
+        name: StaticString,
         onLine: @escaping (String) -> Void,
         onExit: @escaping (Int32) -> Void
     ) -> ClaudeStdinWriting {
@@ -440,10 +484,7 @@ final class ClaudeCodeProvider: CLIProvider {
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
 
-        // Launch claude as a fresh top-level session on the user's own
-        // subscription. See `childEnvironment` for exactly what is stripped and
-        // why (Claude Code nesting markers + ambient Anthropic credentials).
-        process.environment = Self.childEnvironment()
+        process.environment = environment
 
         // Single serial queue — ALL buffer mutations happen here.
         // Both readabilityHandler and terminationHandler funnel through
@@ -491,8 +532,8 @@ final class ClaudeCodeProvider: CLIProvider {
                 let remainingErr = stderrPipe.fileHandleForReading.readDataToEndOfFile()
                 if !remainingErr.isEmpty { stderrTail.append(remainingErr) }
                 if proc.terminationStatus != 0 {
-                    os_log("agent claude exit=%{public}d stderr_bytes=%{public}d",
-                           log: ClaudeCodeProvider.log, type: .error,
+                    os_log("agent %{public}@ exit=%{public}d stderr_bytes=%{public}d",
+                           log: ClaudeCodeProvider.log, type: .error, name.description,
                            proc.terminationStatus, stderrTail.byteCount)
                 }
                 onExit(proc.terminationStatus)
@@ -522,15 +563,24 @@ final class ClaudeCodeProvider: CLIProvider {
 final class TurnHandleBox: @unchecked Sendable {
     private let lock = NSLock()
     private var handle: ClaudeStdinWriting?
+    private var watchdog: ProcessIdleWatchdog?
     private var closeRequested = false
+    /// Lines and holds that came before the writer was registered.
+    private var early: [String] = []
+    private var earlyHolds = 0
     private var exited = false
 
     /// Registers this turn's writer; applies a close requested before it.
-    func register(_ writer: ClaudeStdinWriting) {
+    func register(_ writer: ClaudeStdinWriting, watchdog: ProcessIdleWatchdog? = nil) {
         lock.lock()
         handle = writer
-        let close = closeRequested
+        self.watchdog = watchdog
+        let close = closeRequested, lines = early, holds = earlyHolds
+        early = []
+        earlyHolds = 0
         lock.unlock()
+        lines.forEach(writer.writeLine)
+        for _ in 0..<holds { watchdog?.hold() }
         if close { writer.closeStdin() }
     }
 
@@ -538,6 +588,31 @@ final class TurnHandleBox: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return exited
+    }
+
+    func writeLine(_ line: String) {
+        lock.lock()
+        let writer = handle
+        if writer == nil { early.append(line) }
+        lock.unlock()
+        writer?.writeLine(line)
+    }
+
+    /// A card waits for the user: silence is not a stall until `release()`.
+    func hold() {
+        lock.lock()
+        let target = watchdog
+        if target == nil { earlyHolds += 1 }
+        lock.unlock()
+        target?.hold()
+    }
+
+    func release() {
+        lock.lock()
+        let target = watchdog
+        if target == nil, earlyHolds > 0 { earlyHolds -= 1 }
+        lock.unlock()
+        target?.release()
     }
 
     func closeStdin() {

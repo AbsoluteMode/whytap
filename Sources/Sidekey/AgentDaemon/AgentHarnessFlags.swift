@@ -6,10 +6,14 @@ import Foundation
 ///
 /// "Allow file edits and commands" never maps to a blanket bypass
 /// (`bypassPermissions`, `--dangerously-bypass-approvals-and-sandbox`):
-/// - On: the harness's own reviewed autonomy. Claude Code `auto` mode decides
-///   each action with its classifier; Codex runs in its workspace-write sandbox
-///   and its `auto_review` reviewer answers escalation requests. An action
-///   neither approves is refused. Accept mode runs a separate draft first.
+/// - On: the harness stops before an action and asks; `AgentActionPolicy`
+///   drops the questions about reading and the rest become a card in the
+///   island. Codex asks only through `codex app-server`, so its flags here
+///   are configuration for that command.
+/// - On with Bypass mode: the harness's own reviewed autonomy. Claude Code
+///   `auto` mode decides each action with its classifier; Codex runs in its
+///   workspace-write sandbox and its `auto_review` reviewer answers escalation
+///   requests. An action neither approves is refused, not asked.
 /// - Off: reading, web search and Whytap's own tools only. Claude Code drops
 ///   its file-writing and command tools and refuses anything not pre-approved;
 ///   Codex runs read-only with no approvals.
@@ -48,6 +52,36 @@ enum AgentHarnessFlags {
         ]
     }
 
+    /// Ask mode, the default. `manual` asks about everything that is not
+    /// allowed by name here or by the user's own Claude Code rules, and
+    /// `stdio` sends each question to Whytap over the control protocol
+    /// (`--permission-prompts host` alone refuses instead of asking).
+    /// Verified live with Claude Code 2.1.347.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    static func claudeAsking(disabledIntegrations: [String] = []) -> [String] {
+        let denied = disabledIntegrations
+            .filter { !HarnessIntegration.isWhytap($0) }
+            .map(HarnessIntegration.claudeToolPrefix)
+        return ["--permission-mode", "manual", "--permission-prompt-tool", "stdio",
+                "--allowedTools", claudeReadTools.filter { !$0.hasPrefix("mcp__") }.joined(separator: ",")]
+            + (denied.isEmpty ? [] : ["--disallowedTools", denied.joined(separator: ",")])
+    }
+
+    /// Ask mode for `codex app-server`. Codex may write only in the Agent's
+    /// own folder and has no network, whatever the user's configuration adds,
+    /// so everything else comes as a question. `writes`: a server's tool asks
+    /// unless the server marks it as reading. A plugin's server cannot be
+    /// overridden and keeps Codex's default, which asks about unmarked tools.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    static func codexAsking(configured: Set<String>) -> [String] {
+        let servers = configured.filter(CodexIntegrationsReader.isOverridable).sorted()
+            .map { "mcp_servers.\($0).default_tools_approval_mode=\"writes\"" }
+        return ([#"approval_policy="on-request""#, #"approvals_reviewer="user""#, #"sandbox_mode="workspace-write""#,
+                 "sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]",
+                 #"apps._default.default_tools_approval_mode="writes""#] + servers)
+            .flatMap { ["-c", $0] }
+    }
+
     /// Claude Code tools an unattended run never gets, on top of the write
     /// tools: reading local files and reaching the web would let text found
     /// in a service pull data out, and a subagent is another way to try.
@@ -74,17 +108,6 @@ enum AgentHarnessFlags {
         names.filter { configured.contains($0) && CodexIntegrationsReader.isOverridable($0) && !HarnessIntegration.isWhytap($0) }
             .sorted()
             .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
-    }
-
-    // A proposal cannot call the integration behind the card, even when the
-    // normal harness has pre-approved it. Never resume a regular conversation.
-    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
-    static let claudeProposal = ["--restricted", "--strict-mcp-config", "--tools", "",
-                                 "--permission-mode", "dontAsk", "--no-session-persistence"]
-    static var codexProposal: [String] {
-        ["--ignore-user-config", "--ephemeral"] + codex(allowActions: false)
-            + codexUnattendedOff.flatMap { ["-c", "\($0)=false"] }
-            + ["-c", #"web_search="disabled""#, "-c", "mcp_servers={}"]
     }
 
     /// Whytap's To-do tools, the only ones of its server an unattended run gets.

@@ -76,9 +76,11 @@ struct AgentRunOptions: Equatable {
     /// "Allow file edits and commands" (Features → Agent), mapped to each
     /// CLI's own permission flags by `AgentHarnessFlags`.
     var allowActions: Bool
-    var acceptMode = false
-    /// Only AcceptTurn sets this for its isolated, proposal-only model call.
-    var proposalOnly = false
+    /// "Bypass mode": actions run without a card in the island.
+    var bypassMode: Bool
+    /// Whether this turn stops and asks before an action.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    var asksBeforeActions: Bool { allowActions && !bypassMode && onlyTools == nil && codexReadOnly == nil }
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
     /// turn so Whytap's tools (app control, screen capture) work without the
     /// Coding tools switch. `nil` outside a packaged app.
@@ -118,9 +120,9 @@ struct AgentRunOptions: Equatable {
     var outputTokenLimit: Int?
 
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
-         workingDirectory: URL? = nil, allowActions: Bool = true,
+         workingDirectory: URL? = nil, allowActions: Bool = true, bypassMode: Bool = false,
          whytapMCPCommand: [String]? = nil,
-         disabledIntegrations: [String] = [], acceptMode: Bool = false,
+         disabledIntegrations: [String] = [],
          openCodeModelSpec: OpenCodeModelSpec? = nil,
          openCodeProvider: OpenCodeModelProvider = .openRouter,
          caseMCPCommand: [String]? = nil,
@@ -136,7 +138,7 @@ struct AgentRunOptions: Equatable {
         self.serviceTier = serviceTier
         self.workingDirectory = workingDirectory
         self.allowActions = allowActions
-        self.acceptMode = acceptMode
+        self.bypassMode = bypassMode
         self.whytapMCPCommand = whytapMCPCommand
         self.disabledIntegrations = disabledIntegrations
         self.openCodeModelSpec = openCodeModelSpec

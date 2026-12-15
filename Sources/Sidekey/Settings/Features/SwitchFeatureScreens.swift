@@ -137,15 +137,22 @@ struct AgentFeatureSettings: View {
             }
             MacGroupTitle(title: "Settings")
             MacCard {
-                MacRow(title: "Accept mode", subtitle: "Review one action before it runs. No shell or file edits in this mode.") {
-                    MacSwitch(isOn: $settings.acceptMode, label: "Accept mode")
-                }
-                MacRowSeparator()
                 MacRow(title: AgentOtherSection.actionsTitle,
-                       subtitle: settings.acceptMode
-                         ? "Only enabled integrations can run in Accept mode. This switch also allows commands and edits when you leave Accept mode."
-                         : AgentOtherSection.actionsSubtitle) {
+                       subtitle: settings.bypassMode ? AgentOtherSection.actionsBypassedSubtitle : AgentOtherSection.actionsSubtitle) {
                     MacSwitch(isOn: $settings.allowActions, label: AgentOtherSection.actionsTitle)
+                }
+                // Without actions there is nothing to bypass.
+                // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+                if settings.allowActions {
+                    MacRowSeparator()
+                    MacRow(title: AgentOtherSection.bypassTitle, subtitle: AgentOtherSection.bypassSubtitle, leading: {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 13))
+                            .foregroundStyle(MacSettingsTheme.orange)
+                            .accessibilityLabel("Warning")
+                    }, trailing: {
+                        MacSwitch(isOn: $settings.bypassMode, label: AgentOtherSection.bypassTitle)
+                    })
                 }
             }
             // Gated off until the owner decides whether sources stay.

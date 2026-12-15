@@ -23,7 +23,10 @@ enum AgentOtherSection {
     static let title = "Agent"
     static let subtitle = "Ask by text or voice. Shortcuts in Hotkeys."
     static let actionsTitle = "Allow file edits and commands"
-    static let actionsSubtitle = "On: your Claude Code or Codex reviews each action itself. Off: it reads, searches and answers only."
+    static let actionsSubtitle = "On: it asks you before it sends, changes or deletes anything. Off: it reads, searches and answers only."
+    static let actionsBypassedSubtitle = "On: it acts without asking, because Bypass mode is on. Off: it reads, searches and answers only."
+    static let bypassTitle = "Bypass mode"
+    static let bypassSubtitle = "The Agent won’t ask you about anything: it will send messages, change files and run commands on its own."
 
     /// On only when the shortcuts are enabled AND a harness (Claude Code or
     /// Codex) is chosen.

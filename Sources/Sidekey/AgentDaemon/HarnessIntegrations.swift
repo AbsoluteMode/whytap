@@ -45,12 +45,6 @@ struct HarnessIntegration: Equatable, Identifiable, Sendable {
     /// same and ask it directly (To-do's poll). In memory only.
     // WHY: .project-docs/decisions/2026-11-30-todo-polling.md
     var launch: MCPLaunch?
-    var enabledTools: [String]?
-    var disabledTools: [String] = []
-
-    func permitsTool(_ name: String) -> Bool {
-        (enabledTools?.contains(name) ?? true) && !disabledTools.contains(name)
-    }
 
     var id: String { name }
 
@@ -194,7 +188,6 @@ struct ClaudeIntegrationsReader: Sendable {
                                                  origin: origin(name: name, scope: entry["scope"] as? String))
             if case .connected = state {
                 integration.readOnlyTools = readOnlyTools(of: name, entry["tools"])
-                integration.enabledTools = (entry["tools"] as? [[String: Any]] ?? []).compactMap { $0["name"] as? String }
                 integration.launch = MCPLaunch.claude(config: entry["config"])
             }
             return integration
@@ -358,8 +351,6 @@ struct CodexIntegrationsReader: Sendable {
             var integration = HarnessIntegration(name: name, state: state, origin: inConfig ? .user : .plugin(""),
                                                  canSwitchOff: inConfig && isOverridable(name))
             if state == .available {
-                integration.enabledTools = entry["enabled_tools"] as? [String]
-                integration.disabledTools = entry["disabled_tools"] as? [String] ?? []
                 integration.launch = MCPLaunch.codex(transport: entry["transport"], environment: environment)
             }
             return integration

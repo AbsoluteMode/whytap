@@ -29,12 +29,11 @@ struct PermissionPromptView: View {
 
     private var destination: some View {
         VStack(alignment: .leading, spacing: 3) {
-            let lines = prompt.summary.split(separator: "\n", maxSplits: 1)
-            Text(verbatim: prompt.isTelegramChat ? lines.first.map(String.init) ?? prompt.summary : prompt.action)
+            Text(verbatim: prompt.title)
                 .font(.system(size: 16, weight: .semibold))
                 .accessibilityAddTraits(.isHeader)
-            if prompt.isTelegramChat, lines.count == 2 {
-                Text(verbatim: String(lines[1]))
+            if !prompt.subtitle.isEmpty {
+                Text(verbatim: prompt.subtitle)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(Color(white: 0.75))
             }
@@ -47,24 +46,22 @@ struct PermissionPromptView: View {
     private var card: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 6) {
-                Image(systemName: prompt.isChatRead ? "text.bubble.fill" :
-                        (prompt.isTelegramChat ? "paperplane.fill" : "hand.raised.fill"))
+                Image(systemName: prompt.icon)
                     .foregroundStyle(Color(red: 0.42, green: 0.82, blue: 1))
                 Text(verbatim: prompt.heading)
                     .font(.system(size: 12, weight: .semibold))
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 HStack(spacing: 2) {
-                    DecisionButton(title: prompt.isChatRead ? "Read" : (prompt.isTelegramChat ? "Send" : "Accept"),
-                                   affirmative: true, request: prompt.id, action: onAllow)
+                    DecisionButton(title: prompt.verb, affirmative: true, request: prompt.id, action: onAllow)
                         .disabled(!armed)
                     DecisionButton(title: "Cancel", affirmative: false, request: prompt.id, action: onDeny)
                 }
             }
-            if pinned { destination }
+            if pinned, !prompt.title.isEmpty { destination }
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    if !pinned { destination }
+                    if !pinned, !prompt.title.isEmpty { destination }
                     if let path = prompt.attachmentPath {
                         let file = (path as NSString).lastPathComponent
                         let folder = String(path.dropLast(file.count))
@@ -75,8 +72,8 @@ struct PermissionPromptView: View {
                     }
                     if !prompt.detail.isEmpty {
                         Text(verbatim: prompt.detail)
-                            .font(.system(size: prompt.isTelegramChat ? 14 : 12,
-                                          design: prompt.isTelegramChat ? .default : .monospaced))
+                            .font(.system(size: prompt.detailIsProse ? 14 : 12,
+                                          design: prompt.kind == .command || prompt.kind == .files ? .monospaced : .default))
                             .lineSpacing(3)
                             .foregroundStyle(Color(white: 0.92))
                     }
@@ -92,7 +89,7 @@ struct PermissionPromptView: View {
                     Image(systemName: "arrow.up.arrow.down")
                     Text("Scroll to review")
                     Spacer()
-                    if prompt.isTelegramChat && !prompt.isChatRead {
+                    if prompt.detailIsProse {
                         Text("\(prompt.detail.count) characters")
                     }
                 }

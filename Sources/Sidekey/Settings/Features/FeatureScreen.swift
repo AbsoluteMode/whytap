@@ -60,7 +60,7 @@ struct FeatureScreenContext {
     func note(for check: FeatureCheck, of feature: AppFeature) -> String? {
         switch check.requirement.kind {
         case .model(let aiFeature):
-            let speech = aiFeature.modelUse(on: .onDevice) != nil
+            let speech = aiFeature.modelUse(on: .onDevice) == .realtimeSTT
             if speech, !check.state.isMet, snapshot.onDevice == .unsupported {
                 return "The free model that runs on a Mac needs Apple Silicon. Add a key from Soniox, Deepgram, ElevenLabs or OpenAI."
             }

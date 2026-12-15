@@ -60,7 +60,10 @@ final class HarnessSettingsModel: ObservableObject {
         switch id {
         case .claude: return await ClaudeCodeProvider().probe()
         case .codex: return await CodexProvider().probe()
-        case .opencode, .native: return .notInstalled
+        case .native:
+            return LocalTextDownload.shared.installed ? .connected(sessionID: nil)
+                : .failed(code: "missing_model", message: "Download the text model in Models → LLM.")
+        case .opencode: return .notInstalled
         }
     }
 
@@ -69,7 +72,7 @@ final class HarnessSettingsModel: ObservableObject {
         case .claude: return "Claude Code"
         case .codex: return "Codex"
         case .opencode: return "OpenCode"
-        case .native: return "Whytap Agent"
+        case .native: return "On this Mac"
         }
     }
 
@@ -85,7 +88,7 @@ final class HarnessSettingsModel: ObservableObject {
         guard let ok = await checkIfStillCurrent(id, activeBefore: before) else { return }
         guard ok else { return }
         pending = nil
-        store.markConnected(id)
+        connect(id)
         await refreshCatalog(id)
     }
 
@@ -101,7 +104,7 @@ final class HarnessSettingsModel: ObservableObject {
         // Agent's harness once it passes: the user chose it.
         if pick == id {
             pending = nil
-            if active != id { store.markConnected(id) }
+            if active != id { connect(id) }
         }
         await refreshCatalog(id)
     }
@@ -133,6 +136,10 @@ final class HarnessSettingsModel: ObservableObject {
         return status == .ready
     }
 
+    private func connect(_ id: CLIProviderID) {
+        if id == .native { store.chooseLocalText() } else { store.markConnected(id) }
+    }
+
     private func refreshCatalog(_ id: CLIProviderID) async {
         switch id {
         case .claude: await refreshClaude(settings)
@@ -156,7 +163,8 @@ final class HarnessSettingsModel: ObservableObject {
             parts.append(settings.selectedCodexOption?.label ?? settings.selectedCodexModel ?? "Default model")
             if let effort = settings.options(for: .codex).effort { parts.append(Self.effortLabel(effort)) }
             if let tier = speedTier { parts.append(Self.tierName(tier)) }
-        case .opencode, .native: break
+        case .native: parts.append(LocalTextModel.current.name)
+        case .opencode: break
         }
         return parts
     }
@@ -172,6 +180,9 @@ final class HarnessSettingsModel: ObservableObject {
     /// dealing with, in words.
     var statusLine: (text: String, isProblem: Bool)? {
         guard let id = attempted ?? active else {
+            if LocalTextDownload.shared.installed {
+                return ("Choose On this Mac for text only, or connect Claude Code or Codex.", store.needsHarnessChoice)
+            }
             return ("Choose Claude Code or Codex. The Agent runs on the one you already use, with your sign-in.",
                     store.needsHarnessChoice)
         }
@@ -180,6 +191,7 @@ final class HarnessSettingsModel: ObservableObject {
         case .unknown: return nil
         case .checking: return ("Checking \(name)…", false)
         case .ready:
+            if id == .native { return ("Text only. No tools, screen access or conversation history.", false) }
             if id == .claude, let error = settings.claudeCatalogError { return (error, true) }
             if id == .codex, let error = settings.codexCatalogError { return (error, true) }
             if id == .claude, let version = settings.claudeVersion { return ("Ready · \(name) \(version)", false) }

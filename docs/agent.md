@@ -3,13 +3,13 @@
 Tap **Right Command** to ask by text, hold it to ask by voice. The answer
 appears in the island.
 
-On Apple Silicon, choose **Settings → Keys & models → API keys → Local mode**
-to ask questions or edit selected text offline. Turn on Agent in Features.
-Each request starts fresh. This mode has no screen, service or command access.
-Turn it off to resume the connected tool.
+On Apple Silicon, download the text model in **Settings → Keys & models →
+Models → LLM**, then choose **On this Mac** under **Harness**. Turn on Agent
+in Features. Each request starts fresh. The local Agent can answer questions
+and edit selected text. It has no tools or screen access. Voice input still uses
+your speech provider. For offline voice input choose Parakeet under Speech.
 
-With local mode off, Agent runs on the coding tool you already use,
-**Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
+You can also run Agent through **Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
 and skills. Whytap starts it on your Mac for each request and shows its answer.
 
 > The sections below "Connect" still describe the earlier built-in agent and

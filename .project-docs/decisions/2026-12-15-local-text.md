@@ -2,14 +2,14 @@
 id: local-text-2026-12-15
 type: decision
 title: Run short text tasks and single-turn Agent requests on Apple Silicon
-summary: An explicit local mode combines Parakeet with a memory-selected Qwen model. Saved provider settings survive and local failures have no network fallback.
+summary: Download the recommended Qwen model from Models without changing any provider. Text features and the Agent opt in independently through the LLM and Harness menus.
 status: confirmed
 tags: [local, models, agent, privacy, drop, translation]
 canonical_for: [local-text-mode]
 verified_at: 2026-12-15
 sources:
   - type: user-confirmed
-    reference: On 2026-12-15 the maintainer requested a working in-app local mode, automatic model choice and minimal impact on the Mac.
+    reference: On 2026-12-15 the maintainer requested automatic sizing and separate download and selection in Models instead of a global Local mode.
     confirmed_at: 2026-12-15
   - type: repository
     reference: Sources/Sidekey/LocalText/LocalTextEngine.swift
@@ -28,15 +28,17 @@ related: [../project.md, 2026-11-21-on-device-everywhere.md]
 ## Context and decision
 
 The original local models were retired in October. Speech returned in November.
-The owner wants quick edits and Agent answers without external accounts or
-manual model selection. A separate local server would add setup and another
-process. An always-loaded model would compete for unified memory.
+The owner wants quick edits and Agent answers without external accounts.
+A global switch in the initial build hid the effective providers behind the
+saved choices. The owner asked for an ordinary model selection.
 
-Local mode is off by default. A machine-only switch overrides Drop and Agent
-speech, Smart cleanup, text translation and the interactive Agent. The user can
-disable it to resume the same saved providers. Other routes, including meeting
-notes, subtitles and scheduled checks, remain independent. This extends the
-speech and [harness](2026-11-27-agent-harness-cli.md) decisions only in the covered mode.
+Download in Models → LLM stores the file and makes Qwen available to pick.
+It has no authority to assign any route. The shared LLM and Advanced menus
+use the usual per-feature planner for Smart, meeting notes and translation.
+Long transcripts are condensed in parts before the final notes request.
+Speech stays separate, including removal and setup. The [harness](2026-11-27-agent-harness-cli.md)
+menu has its own On this Mac choice. Only that choice routes Agent requests
+to Qwen. Voice input still follows the chosen speech provider.
 
 ## Rationale and limits
 
@@ -51,7 +53,7 @@ Failures never authorize a provider request.
 Dictation can paste directly. Keep words and numbers intact for ordinary
 cleanup. Rewriting happens in a visible Agent answer. The local Agent receives
 one request, can use a selection and has no tools or CLI session. Long requests,
-tool use and conversation continuity remain outside this mode.
+tool use and conversation continuity remain outside the local Agent.
 
 ## Verification and replacement
 

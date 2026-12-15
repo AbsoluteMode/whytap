@@ -86,12 +86,12 @@ struct SettingsWindowView: View {
             volumeDuck: otherVolumeDuckConfig,
             openHoverPanel: toolboxDeps.openHoverPanel,
             agentOn: { AgentOtherSection.isOn(enabled: agentEnabled(),
-                                              activeProvider: AgentProviderStore.shared.activeProvider, localMode: AIRoutingStore.shared.localMode) },
+                                              activeProvider: AgentProviderStore.shared.activeProvider) },
             meetingsOn: otherMeetingsEnabled,
             googleOn: otherGoogleEnabled,
             switchOn: { LayoutSwitchController.shared.isEnabled },
             setAgent: { [onAgentToggle] on in
-                AgentOtherSection.turn(on, store: .shared, localMode: AIRoutingStore.shared.localMode, onAgentToggle: onAgentToggle)?.message
+                AgentOtherSection.turn(on, store: .shared, onAgentToggle: onAgentToggle)?.message
             },
             setMeetings: otherOnMeetingsToggle,
             setGoogle: otherOnGoogleToggle,

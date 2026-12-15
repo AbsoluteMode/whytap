@@ -247,6 +247,7 @@ final class APIAndModelsViewModel: ObservableObject {
     private let endpoints: any OpenRouterEndpointsFetching
     private let now: () -> Date
     private let inputLanguage: @MainActor () -> String?
+    let localText: LocalTextDownload
     private let resolver: ModelStatusResolver
     private let onDevice: OnDeviceSpeechReadiness
 
@@ -278,10 +279,13 @@ final class APIAndModelsViewModel: ObservableObject {
         now: @escaping () -> Date = Date.init,
         inputLanguage: (@MainActor () -> String?)? = nil,
         onDevice: OnDeviceSpeechReadiness = .live,
+        localText: LocalTextDownload? = nil,
         agentSettings: AgentSettingsStore? = nil,
         harness: HarnessSettingsModel? = nil,
         subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()
     ) {
+        let localText = localText ?? .shared
+        self.localText = localText
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
@@ -303,9 +307,16 @@ final class APIAndModelsViewModel: ObservableObject {
         self.inputLanguage = inputLanguage ?? { PrivacyPreferences.shared.selectedLanguage?.code }
         self.resolver = ModelStatusResolver(
             routing: routing, keys: keys, catalogs: catalogs, checks: checks, keyStatuses: keyStatuses,
-            onDevice: onDevice
+            onDevice: onDevice, textReady: { localText.installed }
         )
         recompute()
+        localText.$installed.removeDuplicates().dropFirst()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                self?.objectWillChange.send()
+                self?.recompute()
+            }
+            .store(in: &observers)
 
         // The input language is changed in the island and in meeting settings;
         // the stores write UserDefaults too. Bursts collapse into one pass.
@@ -716,7 +727,12 @@ final class APIAndModelsViewModel: ObservableObject {
             // that offer is the user's current question and is left alone.
             if proposal == nil { proposeSetup(for: .thisMac) }
         } else {
-            remove(.thisMac)
+            // The Parakeet card owns speech only. Never remove a Qwen choice.
+            for feature in featuresUsing(.thisMac) where feature.mode != .llm {
+                routing.setRoute(nil, for: feature)
+            }
+            keyStatuses.forget(.thisMac)
+            if proposal?.items.contains(where: { $0.account == .thisMac }) == true { proposal = nil }
         }
         objectWillChange.send()
         recompute()
@@ -768,7 +784,7 @@ final class APIAndModelsViewModel: ObservableObject {
 
     /// Local preflight for application-control requests; never exposes the key.
     func accountIsAvailableForSelection(_ account: ProviderAccount) -> Bool {
-        access(account) != nil
+        account == .thisMac ? resolver.pickerAccounts().contains(.thisMac) : access(account) != nil
     }
 
     /// Whether the account has a saved key, without reading the secret or
@@ -1078,6 +1094,11 @@ final class APIAndModelsViewModel: ObservableObject {
     private func probePassed(_ route: FeatureRoute, for features: [AIFeature], messageTo: [AIFeature]? = nil) async -> Bool {
         guard let feature = features.first else { return false }
         let shown = messageTo ?? features
+        if route.account == .thisMac, feature.mode == .llm {
+            let ready = resolver.verdict(model: route.model, account: .thisMac, for: feature) == .verified
+            setMessage(ready ? "Text model downloaded" : "Download the text model in Models → LLM.", on: shown)
+            return ready
+        }
         guard let use = feature.modelUse(on: route.account.kind) else {
             setMessage("\(route.account.kind.displayName) can't serve \(feature.title)", on: shown)
             return false

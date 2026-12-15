@@ -32,16 +32,25 @@ struct DirectLLMRouteResolver {
         DirectLLMRouteResolver(feature: feature, routing: .shared)
     }
 
-    @MainActor var usesLocalText: Bool { routing.usesLocalText(feature) }
+    enum TextRoute {
+        case local
+        case remote(DirectLLMRoute)
+    }
+
+    /// Only callers that require an HTTP endpoint should use this projection.
+    func routeIfEnabled() async throws -> DirectLLMRoute? {
+        guard case .remote(let route) = try await textRoute() else { return nil }
+        return route
+    }
 
     /// The feature's route, or nil when it has none (never set, a removed
     /// server, or a speech-to-text account that cannot serve an LLM). Read on
     /// the main actor at every call, so a change applies to the next one.
     /// Throws (`OpenRouterLLMError`) when the route lacks its key / base URL:
     /// a missing or unreadable key is never a reason to use another provider.
-    func routeIfEnabled() async throws -> DirectLLMRoute? {
+    func textRoute() async throws -> TextRoute? {
         let snapshot = await MainActor.run { () -> Snapshot? in
-            guard !usesLocalText, let route = routing.route(for: feature) else { return nil }
+            guard let route = routing.route(for: feature) else { return nil }
             let server: ServerEndpoint?
             if case .server(let id) = route.account {
                 server = routing.server(id)
@@ -54,6 +63,16 @@ struct DirectLLMRouteResolver {
         let model = snapshot.route.model.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !model.isEmpty else { return nil }
 
+        if snapshot.route.account == .thisMac {
+            guard feature.modelUse(on: .onDevice) == .chat, model == LocalTextModel.current.name else {
+                throw LocalTextError.invalidFile
+            }
+            return .local
+        }
+        return try remoteRoute(snapshot, model: model).map(TextRoute.remote)
+    }
+
+    private func remoteRoute(_ snapshot: Snapshot, model: String) throws -> DirectLLMRoute? {
         switch snapshot.route.account {
         case .openAI, .anthropic:
             guard let account = snapshot.keyAccount, case .key(let key) = keys.lookup(account: account) else {

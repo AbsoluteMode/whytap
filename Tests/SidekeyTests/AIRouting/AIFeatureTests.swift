@@ -63,10 +63,10 @@ final class AIFeatureTests: XCTestCase {
                 return features.allSatisfy(live.contains) ? .realtimeSTT : openRouter
             case .anthropic: return anthropic
             case .openAICompatible: return openAICompatible
-            // Every speech feature, meetings and subtitles included; no text.
+            // Downloaded speech and text models have independent uses.
             case .onDevice:
                 let speech: Set<AIFeature> = [.dropFast, .dropSmart, .agentVoice, .voiceSearch, .meetings]
-                return features.allSatisfy(speech.contains) ? .realtimeSTT : nil
+                return features.allSatisfy(speech.contains) ? .realtimeSTT : .chat
             }
         }
     }

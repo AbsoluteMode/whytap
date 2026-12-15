@@ -224,12 +224,12 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
         // server without an address) still fails; with a transcript already
         // kept that is a notes failure like any other.
         // WHY: .project-docs/decisions/2026-11-28-meeting-transcript-without-notes-model.md
-        var route: DirectLLMRoute?
+        var route: DirectLLMRouteResolver.TextRoute?
         // A file put in the "Transcribe" box: the notes route is not even
         // resolved, so nothing can reach the Meeting notes model.
         // WHY: .project-docs/decisions/2026-11-30-meeting-from-audio-file.md
         do {
-            route = event.transcriptOnly ? nil : try await notesRoute.routeIfEnabled()
+            route = event.transcriptOnly ? nil : try await notesRoute.textRoute()
         } catch let error as OpenRouterLLMError where error.meansNoNotesModel {
             route = nil
         } catch let error as OpenRouterLLMError where hasKept {
@@ -345,9 +345,9 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
         guard let meetingsStore else { throw MeetingBYOKProcessingError.missingStore }
         guard let segments = try await meetingsStore.pendingTranscript(recordingId: retry.meetingId),
               !segments.isEmpty else { return false }
-        let route: DirectLLMRoute
+        let route: DirectLLMRouteResolver.TextRoute
         do {
-            guard let enabled = try await notesRoute.routeIfEnabled() else {
+            guard let enabled = try await notesRoute.textRoute() else {
                 throw OpenRouterLLMError.notConfigured
             }
             route = enabled
@@ -387,9 +387,9 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
     ) async throws -> Bool {
         guard let meetingsStore else { throw MeetingBYOKProcessingError.missingStore }
         guard let meeting = try await meetingsStore.transcriptOnlyMeeting(id: meetingId) else { return false }
-        let route: DirectLLMRoute
+        let route: DirectLLMRouteResolver.TextRoute
         do {
-            guard let enabled = try await notesRoute.routeIfEnabled() else {
+            guard let enabled = try await notesRoute.textRoute() else {
                 throw OpenRouterLLMError.notConfigured
             }
             route = enabled
@@ -533,7 +533,7 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
 
     private func generateNoteMarkdown(
         transcript: String,
-        route: DirectLLMRoute,
+        route: DirectLLMRouteResolver.TextRoute,
         language: String?,
         startedAt: Date,
         endedAt: Date,
@@ -555,6 +555,11 @@ final class MeetingBYOKProcessor: MeetingDirectProcessing {
         }
         if interruptedBySleep {
             context.append("Recording was interrupted by system sleep; note any possible missing tail.")
+        }
+        guard case .remote(let route) = route else {
+            return try await LocalTextTasks().meetingNotes(
+                transcript: transcript, system: Self.noteSystemPrompt, context: context.joined(separator: "\n")
+            )
         }
         context.append("<transcript>\n\(transcript)\n</transcript>")
 

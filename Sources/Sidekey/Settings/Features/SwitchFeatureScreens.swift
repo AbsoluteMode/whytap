@@ -107,7 +107,7 @@ final class FeatureSwitchModel: ObservableObject {
 // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
 @MainActor
 struct AgentFeatureSettings: View {
-    @ObservedObject private var routing = AIRoutingStore.shared
+    @ObservedObject private var providers = AgentProviderStore.shared
     @ObservedObject var settings: AgentSettingsStore
     /// Nil in a context without the harness (older callers, tests): only the
     /// permission switch shows.
@@ -124,9 +124,12 @@ struct AgentFeatureSettings: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if routing.localMode {
+            if providers.activeProvider == .native {
+                if let harness {
+                    AgentHarnessSection(model: harness).padding(.bottom, 18)
+                }
                 MacCard {
-                    Text("Local Agent answers questions and edits selected text. Each request starts fresh. Turn off local mode in Keys & models to use tools or your connected agent.")
+                    Text("Local Agent answers questions and edits selected text. Each request starts fresh. Choose Claude Code or Codex under Harness to use tools or screen access.")
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(14)
                 }

@@ -772,7 +772,7 @@ enum FeatureCatalog {
     /// and the feature can use it. Otherwise another model that would work,
     /// or a key when no keyed provider offers one.
     private static func missingModelAction(_ feature: AIFeature, snapshot: FeatureSetupSnapshot) -> FeatureSetupAction? {
-        if feature.modelUse(on: .onDevice) != nil, case .available(let status) = snapshot.onDevice {
+        if feature.modelUse(on: .onDevice) == .realtimeSTT, case .available(let status) = snapshot.onDevice {
             switch status {
             // Download of files already in place only prepares the model again.
             case .notDownloaded, .failed, .loadFailed: return .downloadOnDeviceModel(feature)

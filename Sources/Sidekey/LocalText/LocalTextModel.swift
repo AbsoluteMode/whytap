@@ -37,6 +37,12 @@ struct LocalTextModel: Equatable, Sendable {
         URL.applicationSupportDirectory.appending(path: "Sidekey/LocalText/\(fileName)")
     }
 
+    var isInstalled: Bool {
+        guard Self.supported else { return false }
+        let attributes = try? FileManager.default.attributesOfItem(atPath: file.path)
+        return (attributes?[.size] as? NSNumber)?.int64Value == size
+    }
+
     func verify(_ url: URL) throws {
         guard let handle = try? FileHandle(forReadingFrom: url) else { throw LocalTextError.invalidFile }
         defer { try? handle.close() }
@@ -59,9 +65,9 @@ enum LocalTextError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidFile: return "Download the local model again in Keys & models."
+        case .invalidFile: return "Download the text model again in Keys & models → Models → LLM."
         case .busy: return "This Mac is under load. Try again when it cools down or has more memory."
-        case .tooLong: return "Too much text for local mode. Try a shorter request."
+        case .tooLong: return "Too much text for this local model. Try a shorter request."
         case .failed: return "Local processing failed. Try again."
         case .diskSpace: return "Free up space on this Mac and try again."
         }

@@ -69,7 +69,7 @@ struct FeatureRouteResolver {
     /// The stored route, for a caller that has to look at it before the key is
     /// read (the real-time factory checks the Deepgram language first).
     func route(for feature: AIFeature) -> FeatureRoute? {
-        routing.speechRoute(for: feature)
+        routing.route(for: feature)
     }
 
     func resolve(_ feature: AIFeature) throws -> ResolvedRoute {
@@ -106,7 +106,7 @@ struct FeatureRouteResolver {
         case .thisMac:
             // The downloaded model is this account's credential. Without it
             // the route cannot run, and nothing is sent to a provider instead.
-            guard feature.modelUse(on: .onDevice) != nil, OnDeviceSpeechModel(rawValue: model) != nil else {
+            guard feature.modelUse(on: .onDevice) == .realtimeSTT, OnDeviceSpeechModel(rawValue: model) != nil else {
                 throw FeatureRouteError.notSet(feature)
             }
             guard onDevice.isReady() else { throw FeatureRouteError.missingKey(feature) }

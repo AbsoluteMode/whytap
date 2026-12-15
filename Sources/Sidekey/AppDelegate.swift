@@ -2136,14 +2136,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let islandFlow = IslandAgentFlowStore(responseStore: responseStore)
         let agentController = AgentController(
             resolveProvider: {
-                if AIRoutingStore.shared.localMode { return LocalAgentProvider() }
                 // nil when no harness is chosen -> the agent refuses the turn
                 // and asks to choose one; it never picks a harness itself.
                 // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
                 switch AgentProviderStore.shared.activeProvider {
                 case .claude: return claudeProvider
                 case .codex: return codexProvider
-                case .opencode, .native, nil: return nil
+                case .native: return LocalAgentProvider()
+                case .opencode, nil: return nil
                 }
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),
@@ -2154,7 +2154,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
                 // Without a harness the missing step is in Keys & models.
-                if !AIRoutingStore.shared.localMode && AgentProviderStore.shared.activeProvider == nil {
+                if AgentProviderStore.shared.activeProvider == nil {
                     self?.openSettingsWindow(tab: .apiAndModels, feature: .agent)
                 } else {
                     self?.openSettingsWindow(tab: .agentMode)
@@ -2587,7 +2587,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             enabled: DropAutoStopPreferences.shared.isEnabled,
             gesture: gesture,
             route: route,
-            speechRoute: AIRoutingStore.shared.speechRoute(for: .drop(mode))
+            speechRoute: AIRoutingStore.shared.route(for: .drop(mode))
         )
         handleDropHotkeyRoute(route)
         dropAutoStopStartPending = false
@@ -2760,7 +2760,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // The one place a new take starts: the mode and its route are fixed
         // here and every later read of the take's mode uses `DropTake`.
         let mode = UserPreferencesCache.shared.currentMode
-        DropTake.shared.begin(mode: mode, route: AIRoutingStore.shared.speechRoute(for: .drop(mode)))
+        DropTake.shared.begin(mode: mode, route: AIRoutingStore.shared.route(for: .drop(mode)))
         // Decided here for every take: one that follows an auto-stop take
         // never inherits its mode.
         endDropAutoStop()

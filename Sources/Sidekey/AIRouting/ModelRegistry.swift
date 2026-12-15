@@ -179,6 +179,7 @@ extension ModelRegistry {
         RegistryModel(kind: .elevenLabs, id: elevenLabsRealtimeModel, uses: [.realtimeSTT], diarization: false),
         RegistryModel(kind: .elevenLabs, id: elevenLabsRecordedModel, uses: [.asyncSTT], diarization: true),
         RegistryModel(kind: .onDevice, id: onDeviceSpeechModel, uses: [.realtimeSTT], diarization: false),
+        RegistryModel(kind: .onDevice, id: LocalTextModel.current.name, uses: [.chat], diarization: false),
         RegistryModel(kind: .openAI, id: openAILiveModel, uses: [.realtimeSTT], diarization: false),
         RegistryModel(kind: .openAI, id: openAIRecordedModel, uses: [.asyncSTT], diarization: false),
         RegistryModel(kind: .openAI, id: OpenAIRealtimeTranslateAdapter.model, uses: [.speechTranslation], diarization: false),
@@ -269,7 +270,7 @@ extension ModelRegistry {
         case .openAICompatible:
             return nil
         case .onDevice:
-            return feature.modelUse(on: .onDevice) == nil ? nil : onDeviceSpeechModel
+            return feature.modelUse(on: .onDevice) == .realtimeSTT ? onDeviceSpeechModel : nil
         }
     }
 

@@ -56,7 +56,7 @@ final class OnDeviceEverywhereTests: XCTestCase {
 
     // MARK: - Which features offer the model
 
-    func test_every_speech_feature_offers_the_model_and_no_text_feature_does() {
+    func test_every_speech_feature_offers_parakeet_and_text_never_does() {
         for feature in [AIFeature.dropFast, .dropSmart, .meetings, .agentVoice, .voiceSearch] {
             XCTAssertEqual(feature.modelUse(on: .onDevice), .realtimeSTT, "\(feature)")
             XCTAssertEqual(ModelRegistry.recommended(for: feature, kind: .onDevice), model, "\(feature)")
@@ -64,7 +64,8 @@ final class OnDeviceEverywhereTests: XCTestCase {
         // Subtitles run only on Audio translate: no On this Mac route either.
         XCTAssertNil(AIFeature.subtitlesAudio.modelUse(on: .onDevice))
         for feature in [AIFeature.dropSmartCleanup, .meetingNotes, .agent, .translation, .subtitlesTranslation] {
-            XCTAssertNil(feature.modelUse(on: .onDevice), "\(feature) is text, not speech")
+            XCTAssertEqual(feature.modelUse(on: .onDevice), feature.isActive ? .chat : nil)
+            XCTAssertNil(ModelRegistry.recommended(for: feature, kind: .onDevice))
         }
     }
 

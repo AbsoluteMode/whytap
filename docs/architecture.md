@@ -33,13 +33,13 @@ contracts. WHY: .project-docs/decisions/2026-10-19-whytap-name.md
 
 ## Architecture
 
-**Local mode** in Keys & models → API keys is a per-Mac opt-in. The saved
-routes and harness remain editable. `AIRoutingStore.speechRoute` selects
-Parakeet for Drop and Agent voice. `LocalTextTasks` handles punctuation,
-case and text translation. `LocalAgentProvider` returns one visible answer
-without tools or a CLI session. The provider descriptions below apply outside
-the override. No model is downloaded at launch. Setup and inference use
-separate paths. See [the decision](../.project-docs/decisions/2026-12-15-local-text.md).
+**Local text** on Apple Silicon uses the same feature routes as other models.
+Under Keys & models → Models, Download in the LLM row installs a verified file.
+Only explicit model picks write routes. Parakeet and Qwen share the On this Mac
+label but have independent readiness, assignment and removal. Local Smart,
+meeting notes and translation resolve through `DirectLLMRouteResolver.textRoute`.
+Agent uses a separate Harness choice and a single-turn `LocalAgentProvider`.
+See [the decision](../.project-docs/decisions/2026-12-15-local-text.md).
 
 ```
 Voice flow (Drop / dictation):
@@ -3268,10 +3268,9 @@ Details: `docs/hotkey.md` and
    integration.<source>.<NAME> and reach only that server's process
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.
-3. **No silent route change.** The user explicitly enables local mode or
-   chooses providers per feature. Missing weights, a busy Mac or a failed
-   local request must never send input to a saved provider. Meeting processing
-   and subtitles keep their own routes. A
+3. **No silent route change.** Downloading a model leaves all choices intact.
+   A missing local model or a failed local request cannot send the input to
+   another provider. Selecting a text model never changes speech or Agent. A
    stored retired `local` level, or no stored level on Apple Silicon (where
    Local was the default), reads as not configured even when a key is stored;
    Intel keeps its Your key default (`SelfKeyPreferences`,

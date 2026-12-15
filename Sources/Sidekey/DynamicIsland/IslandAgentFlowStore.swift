@@ -164,11 +164,9 @@ final class IslandAgentFlowStore: ObservableObject {
             TranscriptionProviderBrand.currentDropCleanup()
         },
         agentProviderBrand: @escaping @MainActor () -> TranscriptionProviderBrand? = {
-            if AIRoutingStore.shared.localMode {
-                return TranscriptionProviderBrand(systemName: "laptopcomputer", label: "On this Mac")
-            }
-            return AgentProviderStore.shared.activeProvider.map {
-                TranscriptionProviderBrand.agent($0, route: AIRoutingStore.shared.route(for: .agent))
+            AgentProviderStore.shared.activeProvider.map {
+                if $0 == .native { return TranscriptionProviderBrand(systemName: "laptopcomputer", label: "On this Mac") }
+                return TranscriptionProviderBrand.agent($0, route: AIRoutingStore.shared.route(for: .agent))
             }
         }
     ) {

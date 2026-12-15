@@ -21,7 +21,7 @@ related: [decisions/2026-12-15-local-text.md, decisions/2026-11-21-first-launch-
 
 Whytap provides macOS dictation, meeting notes and an Agent. Users choose
 their own providers or endpoints, with optional [speech on this Mac](decisions/2026-11-19-on-device-dictation.md).
-On Apple Silicon, [local mode](decisions/2026-12-15-local-text.md) also handles
+On Apple Silicon, [the optional text model](decisions/2026-12-15-local-text.md) also handles
 short text tasks and single-turn Agent requests on the Mac. Architecture, commands and invariants live in
 `../docs/architecture.md`; build and release in `../docs/build-and-release.md`.
 `agent-context.md` is the short generated entry (`AGENTS.md`, `CLAUDE.md`);

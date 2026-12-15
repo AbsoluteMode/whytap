@@ -135,7 +135,8 @@ final class APIAndModelsRenderTests: XCTestCase {
         let stub = NoNetwork(list: [])
         let vm = APIAndModelsViewModel(routing: routing, keys: keys,
             catalogs: ModelCatalogStore(fileURL: file, fetcher: stub), checks: ModelCheckStore(defaults: defaults),
-            keyStatuses: KeyStatusStore(defaults: defaults), keyChecker: stub, probe: stub, endpoints: stub)
+            keyStatuses: KeyStatusStore(defaults: defaults), keyChecker: stub, probe: stub, endpoints: stub,
+            localText: LocalTextDownload(installed: true))
         let sections = vm.sections(for: .dropSmartCleanup)
         XCTAssertFalse(sections.flatMap(\.options).contains { $0.model.hasPrefix("typesafe/jev-") })
         XCTAssertFalse(vm.rows.contains { $0.feature == .dropSmartDecision })

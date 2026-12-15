@@ -22,7 +22,7 @@ struct LocalTextInstaller: Sendable {
     }
 
     func install(report: @escaping @Sendable (Int64) -> Void) async throws {
-        if FileManager.default.fileExists(atPath: model.file.path) {
+        if model.isInstalled {
             try model.verify(model.file)
             return
         }
@@ -52,34 +52,40 @@ struct LocalTextInstaller: Sendable {
     func publish(_ temp: URL, to destination: URL) throws {
         try model.verify(temp)
         try Task.checkCancellation()
-        try FileManager.default.moveItem(at: temp, to: destination)
+        if FileManager.default.fileExists(atPath: destination.path) {
+            _ = try FileManager.default.replaceItemAt(destination, withItemAt: temp)
+        } else {
+            try FileManager.default.moveItem(at: temp, to: destination)
+        }
     }
 }
 
+/// Downloading is independent of every provider choice. The LLM picker
+/// observes availability and writes routes only on an explicit selection.
+// WHY: .project-docs/decisions/2026-12-15-local-text.md
 @MainActor
-final class LocalModeController: ObservableObject {
-    static let shared = LocalModeController()
+final class LocalTextDownload: ObservableObject {
+    // A real download on the developer's Mac must not populate test stores.
+    private static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+        || NSClassFromString("XCTestCase") != nil
+    static let shared = LocalTextDownload(installed: !isTestRun && LocalTextModel.current.isInstalled)
     private let installer = LocalTextInstaller()
     private var job: Task<Void, Never>?
     @Published private(set) var progress: Double?
-    @Published private(set) var installed = FileManager.default.fileExists(atPath: LocalTextModel.current.file.path)
+    @Published private(set) var installed: Bool
+
+    init(installed: Bool) { self.installed = installed }
     @Published private(set) var message: String?
-    @Published private(set) var preparingSpeech = false
 
-    static func canSwitch(_ app: AppState) -> Bool {
-        app.phase == .idle && app.agentPhase == .idle && !app.translationActive
-    }
-
-    func enable(speech: OnDeviceSpeechModelController) {
-        guard job == nil else { return }
+    func download() {
+        guard job == nil, !installed, LocalTextModel.supported else { return }
         message = nil
-        progress = installed ? 1 : 0
+        progress = 0
         job = Task {
             defer {
                 job = nil
                 progress = nil
-                preparingSpeech = false
-                installed = FileManager.default.fileExists(atPath: installer.model.file.path)
+                installed = installer.model.isInstalled
             }
             do {
                 let size = installer.model.size
@@ -89,27 +95,9 @@ final class LocalModeController: ObservableObject {
                         self.progress = max(current, min(1, Double(bytes) / Double(size)))
                     }
                 }
-                try Task.checkCancellation()
-                preparingSpeech = true
-                await speech.refresh()
-                switch speech.status {
-                case .ready: break
-                case .loadFailed: await speech.prepare()
-                default: await speech.download()
-                }
-                try Task.checkCancellation()
-                guard speech.status == .ready else {
-                    message = "Finish setting up speech below, then turn on local mode."
-                    return
-                }
-                guard Self.canSwitch(.shared) else {
-                    message = "Ready. Finish the current request or dismiss Retry, then turn on local mode."
-                    return
-                }
-                AIRoutingStore.shared.setLocalMode(true)
             } catch {
                 if !Task.isCancelled {
-                    message = (error as? LocalTextError)?.localizedDescription ?? "Setup failed. Check your connection and try again."
+                    message = (error as? LocalTextError)?.localizedDescription ?? "Download failed. Check your connection and try again."
                 }
             }
         }
@@ -117,21 +105,15 @@ final class LocalModeController: ObservableObject {
 
     func cancel() { job?.cancel() }
 
-    func disable() {
-        guard job == nil, Self.canSwitch(.shared) else { return }
-        AIRoutingStore.shared.setLocalMode(false)
-        message = nil
-        Task { await LocalTextEngine.shared.unload() }
-    }
-
     func remove() {
-        guard job == nil, !AIRoutingStore.shared.localMode else { return }
+        guard job == nil else { return }
         do {
             try FileManager.default.removeItem(at: installer.model.file)
+            Task { await LocalTextEngine.shared.unload() }
             message = nil
         } catch {
             message = "Could not remove the text model."
         }
-        installed = FileManager.default.fileExists(atPath: installer.model.file.path)
+        installed = installer.model.isInstalled
     }
 }

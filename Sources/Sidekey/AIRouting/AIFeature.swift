@@ -141,7 +141,8 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
         case .llm:
             switch kind {
             case .openRouter, .openAI, .anthropic, .openAICompatible: return .chat
-            case .soniox, .deepgram, .elevenLabs, .onDevice: return nil
+            case .onDevice: return .chat
+            case .soniox, .deepgram, .elevenLabs: return nil
             }
         case .decision:
             switch kind {

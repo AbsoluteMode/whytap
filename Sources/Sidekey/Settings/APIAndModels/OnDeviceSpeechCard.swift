@@ -9,7 +9,6 @@ import SwiftUI
 struct OnDeviceSpeechCard: View {
     @ObservedObject var viewModel: APIAndModelsViewModel
     @ObservedObject var model: OnDeviceSpeechModelController
-    @ObservedObject private var routing = AIRoutingStore.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     /// What the card shows for a status. Pure, so the copy is tested without
@@ -130,7 +129,7 @@ struct OnDeviceSpeechCard: View {
                     Text(presentation.title)
                         .font(.system(size: 13, weight: .semibold))
                         .foregroundStyle(MacSettingsTheme.text)
-                    Text(routing.localMode && model.status == .ready ? "Used by Drop and Agent in local mode." : presentation.detail)
+                    Text(presentation.detail)
                         .font(.system(size: 12))
                         .foregroundStyle(MacSettingsTheme.text2)
                         .fixedSize(horizontal: false, vertical: true)
@@ -193,7 +192,7 @@ struct OnDeviceSpeechCard: View {
         case .downloading:
             MacButton(title: presentation.action, action: remove)
         case .preparing, .ready:
-            MacButton(title: presentation.action, style: .danger, isEnabled: !routing.localMode, action: remove)
+            MacButton(title: presentation.action, style: .danger, action: remove)
         case .loadFailed:
             MacButton(title: presentation.action, style: .primary, action: prepare)
         }

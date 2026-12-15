@@ -9,46 +9,100 @@ final class LocalTextTests: XCTestCase {
     }
 
     @MainActor
-    func testOverrideLeavesSettingsAndOtherFeaturesAlone() async throws {
+    func testDownloadingOnlyMakesQwenAvailableAndSelectionOnlyAffectsText() async throws {
         let suite = "test.local.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
-        defer { defaults.removePersistentDomain(forName: suite) }
-        let routing = AIRoutingStore(defaults: defaults)
-        XCTAssertFalse(routing.localMode)
-        let remote = FeatureRoute(account: .openRouter, model: "test")
-        routing.setRoute(remote, for: .dropSmartCleanup)
-        routing.setRoute(remote, for: .translation)
-        routing.setRoute(remote, for: .meetingNotes)
-        routing.setRoute(.init(account: .deepgram, model: "nova-3"), for: .dropFast)
-        let before = defaults.data(forKey: AIRoutingStore.defaultsKey)
-        routing.setLocalMode(true)
-        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: nil, localMode: routing.localMode))
-        XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: nil, localMode: routing.localMode))
-        XCTAssertTrue(AIRoutingStore(defaults: defaults).localMode)
-        XCTAssertEqual(before, defaults.data(forKey: AIRoutingStore.defaultsKey))
-        let ready = FeatureRouteResolver(routing: routing, onDevice: .ready)
-        let missing = FeatureRouteResolver(routing: routing, onDevice: .unavailable)
-        for feature in [AIFeature.dropFast, .dropSmart, .agentVoice] {
-            XCTAssertEqual(try ready.resolve(feature).account, .thisMac)
-            XCTAssertThrowsError(try missing.resolve(feature))
+        let file = FileManager.default.temporaryDirectory.appending(path: "\(suite).json")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: file)
         }
-        XCTAssertNil(ready.route(for: .meetings))
-        XCTAssertNil(ready.route(for: .voiceSearch))
-        XCTAssertNil(ready.route(for: .subtitlesAudio))
-        for feature in [AIFeature.dropSmartCleanup, .translation] {
-            let resolver = DirectLLMRouteResolver(feature: feature, routing: routing)
-            XCTAssertTrue(resolver.usesLocalText)
+        let routing = AIRoutingStore(defaults: defaults)
+        let agent = AgentProviderStore(defaults: defaults)
+        agent.markConnected(.codex)
+        let remote = FeatureRoute(account: .openAI, model: "test")
+        let speech = FeatureRoute(account: .elevenLabs, model: "scribe_v3_live")
+        for feature in SharedModelKind.llm.features { routing.setRoute(remote, for: feature) }
+        routing.setRoute(speech, for: .dropFast)
+        let box = InMemoryTokenStore.Box()
+        let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
+        func viewModel(installed: Bool) -> APIAndModelsViewModel {
+            APIAndModelsViewModel(
+            routing: routing, keys: keys, catalogs: ModelCatalogStore(fileURL: file),
+            checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
+            inputLanguage: { nil }, onDevice: .unavailable, localText: LocalTextDownload(installed: installed)
+            )
+        }
+        let before = defaults.data(forKey: AIRoutingStore.defaultsKey)
+        let local = FeatureRoute(account: .thisMac, model: LocalTextModel.current.name)
+        var vm = viewModel(installed: false)
+        XCTAssertFalse(vm.sharedSections(.llm).contains { $0.account == .thisMac })
+        let premature = await vm.select(model: local.model, account: .thisMac, for: .translation)
+        XCTAssertFalse(premature)
+        vm = viewModel(installed: true)
+        let section = try XCTUnwrap(vm.sharedSections(.llm).first { $0.account == .thisMac })
+        XCTAssertEqual(section.options.map(\.model), [local.model])
+        XCTAssertFalse(vm.sharedSections(.speech).contains { $0.account == .thisMac })
+        XCTAssertEqual(before, defaults.data(forKey: AIRoutingStore.defaultsKey))
+        XCTAssertEqual(agent.activeProvider, .codex)
+        let picked = await vm.selectShared(model: local.model, account: .thisMac, kind: .llm, replaceCustom: true)
+        XCTAssertTrue(picked)
+        XCTAssertEqual(vm.sharedRow(.llm)?.choice, local)
+        XCTAssertFalse(OnDeviceSpeechWarmup.usesThisMac(routing.state))
+        XCTAssertEqual(vm.sharedSections(.llm).first?.account, .thisMac)
+        XCTAssertEqual(FeatureRouteResolver(routing: routing).route(for: .dropFast), speech)
+        XCTAssertEqual(agent.activeProvider, .codex)
+        XCTAssertNil(routing.route(for: .agentVoice))
+        vm.onDeviceModelChanged() // removing speech must not reset text
+        for feature in SharedModelKind.llm.features {
+            XCTAssertEqual(AIRoutingStore(defaults: defaults).route(for: feature), local)
+            let resolver = DirectLLMRouteResolver(feature: feature, routing: routing, keys: keys)
+            guard case .local = try await resolver.textRoute() else { return XCTFail("Expected a local route") }
             let endpoint = try await resolver.routeIfEnabled()
             XCTAssertNil(endpoint)
         }
-        XCTAssertFalse(routing.usesLocalText(.meetingNotes))
-        XCTAssertFalse(routing.usesLocalText(.subtitlesTranslation))
-        let translation = try await TranslationService.live(routing: routing)
-        XCTAssertTrue(translation is LocalTextTasks)
-        routing.setLocalMode(false)
-        XCTAssertEqual(ready.route(for: .dropFast)?.account, .deepgram)
-        XCTAssertEqual(routing.route(for: .dropSmartCleanup), remote)
-        XCTAssertEqual(before, defaults.data(forKey: AIRoutingStore.defaultsKey))
+        let translator = try await TranslationService.live(routing: routing, keys: keys)
+        XCTAssertTrue(translator is LocalTextTasks)
+        let mismatch = await vm.select(model: ModelRegistry.onDeviceSpeechModel, account: .thisMac, for: .translation)
+        XCTAssertFalse(mismatch)
+        let harness = HarnessSettingsModel(store: agent, probe: { _ in .connected(sessionID: nil) })
+        await harness.choose(.native)
+        XCTAssertEqual(AgentProviderStore(defaults: defaults).activeProvider, .native)
+        XCTAssertEqual(routing.route(for: .dropFast), speech)
+        agent.markConnected(.claude)
+        XCTAssertEqual(routing.route(for: .translation), local)
+        vm = viewModel(installed: false)
+        XCTAssertFalse(vm.sharedSections(.llm).contains { $0.account == .thisMac })
+        XCTAssertEqual(routing.route(for: .translation), local)
+    }
+
+    @MainActor
+    func testOneLocalFeatureLeavesOtherProvidersUntouched() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let routing = AIRoutingStore(defaults: defaults)
+        let remote = FeatureRoute(account: .openAI, model: "test")
+        routing.setRoute(remote, for: .translation)
+        routing.setRoute(remote, for: .meetingNotes)
+        routing.setRoute(.init(account: .thisMac, model: LocalTextModel.current.name), for: .dropSmartCleanup)
+        XCTAssertEqual(routing.route(for: .translation), remote)
+        XCTAssertEqual(routing.route(for: .meetingNotes), remote)
+        XCTAssertNil(routing.route(for: .dropFast))
+        // Unknown local weights must never run another model.
+        routing.setRoute(.init(account: .thisMac, model: "unavailable"), for: .translation)
+        do {
+            _ = try await TranslationService.live(routing: routing)
+            XCTFail("Missing local model must stop the request")
+        } catch LocalTextError.invalidFile {}
+    }
+
+    func testMeetingChunksPreserveOrderedWords() {
+        let words = (0..<2000).map { "слово\($0)" }
+        let chunks = LocalTextTasks.meetingChunks(words.joined(separator: "\n"))
+        XCTAssertGreaterThan(chunks.count, 1)
+        XCTAssertTrue(chunks.allSatisfy { $0.utf8.count <= 2400 })
+        XCTAssertEqual(chunks.joined(separator: " "), words.joined(separator: " "))
     }
 
     func testEditedWordsNumbersAndCommandsStayOutOfAutoPaste() {
@@ -76,6 +130,7 @@ final class LocalTextTests: XCTestCase {
             XCTAssertThrowsError(try installer.publish(temp, to: destination))
             XCTAssertFalse(FileManager.default.fileExists(atPath: destination.path))
         }
+        try Data("short".utf8).write(to: destination)
         try Data("abc".utf8).write(to: temp)
         try installer.publish(temp, to: destination)
         XCTAssertEqual(try Data(contentsOf: destination), Data("abc".utf8))
@@ -106,6 +161,9 @@ final class LocalTextTests: XCTestCase {
         let tasks = LocalTextTasks(engine: engine)
         let output = try await tasks.cleanup("привет как дела", outputLanguage: nil)
         XCTAssertEqual(output.text, "Привет, как дела?")
+        let note = try await tasks.meetingNotes(
+            transcript: "Meeting starts at 18:30.", system: "Return only the meeting time in HH:mm.", context: "English")
+        XCTAssertTrue(note.contains("18:30"))
         let translation = try await tasks.translate("Доброе утро!", target: .language("en"))
         XCTAssertTrue(translation.lowercased().contains("good morning"))
         var answer = ""

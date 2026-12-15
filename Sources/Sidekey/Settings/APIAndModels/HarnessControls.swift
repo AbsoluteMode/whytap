@@ -11,6 +11,11 @@ struct HarnessControls: View {
     static let controlWidth: CGFloat = 220
 
     @ObservedObject var model: HarnessSettingsModel
+    @ObservedObject private var textModel = LocalTextDownload.shared
+
+    private var choices: [CLIProviderID] {
+        AgentProviderStore.harnesses + (textModel.installed || model.active == .native ? [.native] : [])
+    }
 
     private var settings: AgentSettingsStore { model.settings }
 
@@ -19,7 +24,7 @@ struct HarnessControls: View {
             field("Harness") {
                 MacMenu(title: model.active.map(HarnessSettingsModel.name) ?? "Choose…",
                         minWidth: Self.controlWidth, maxWidth: Self.controlWidth) {
-                    ForEach(AgentProviderStore.harnesses, id: \.self) { id in
+                    ForEach(choices, id: \.self) { id in
                         Button {
                             Task { await model.choose(id) }
                         } label: {

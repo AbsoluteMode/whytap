@@ -30,8 +30,8 @@ related: [2026-10-22-native-agent.md, 2026-11-20-harness-access.md, 2026-11-21-o
 
 ## Scope
 
-[Local mode](2026-12-15-local-text.md) adds an optional single-turn provider
-for text on Apple Silicon. The harness rules apply when local mode is off.
+[The local text model](2026-12-15-local-text.md) adds an optional single-turn provider
+for text on Apple Silicon. The same Harness menu selects it independently of the LLM menu.
 
 ## Context
 

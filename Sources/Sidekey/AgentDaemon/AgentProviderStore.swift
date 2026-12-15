@@ -17,6 +17,9 @@ final class AgentProviderStore: ObservableObject {
 
     static let harnesses: [CLIProviderID] = [.claude, .codex]
 
+    // A distinct stored value keeps legacy "native" settings inert.
+    private static let localChoice = "onDeviceText"
+
     /// The harness every turn dispatches to. Written only by an explicit,
     /// probe-backed pick. WHY: docs/decisions/2026-08-02-onboarding-connect-is-probe-backed.md
     @Published private(set) var activeProvider: CLIProviderID?
@@ -44,7 +47,15 @@ final class AgentProviderStore: ObservableObject {
     }
 
     private static func storedHarness(_ defaults: UserDefaults) -> CLIProviderID? {
-        defaults.string(forKey: key).flatMap(CLIProviderID.init).flatMap { harnesses.contains($0) ? $0 : nil }
+        if defaults.string(forKey: key) == localChoice { return .native }
+        return defaults.string(forKey: key).flatMap(CLIProviderID.init).flatMap { harnesses.contains($0) ? $0 : nil }
+    }
+
+    func chooseLocalText() {
+        activeProvider = .native
+        defaults.set(Self.localChoice, forKey: Self.key)
+        defaults.set(true, forKey: Self.chosenKey)
+        needsHarnessChoice = false
     }
 
     func markConnected(_ id: CLIProviderID) {

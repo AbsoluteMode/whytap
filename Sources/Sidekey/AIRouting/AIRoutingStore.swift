@@ -49,28 +49,6 @@ final class AIRoutingStore: ObservableObject {
 
     @Published private(set) var state: AIRoutingState
 
-    // Machine-local preference, deliberately outside the synced provider document.
-    // WHY: .project-docs/decisions/2026-12-15-local-text.md
-    private static let localModeKey = "sidekey.localText.enabled"
-    @Published private(set) var localMode: Bool
-
-    func setLocalMode(_ enabled: Bool) {
-        defaults.set(enabled, forKey: Self.localModeKey)
-        localMode = enabled
-    }
-
-    /// The saved routes stay editable and resume when the mode is turned off.
-    func speechRoute(for feature: AIFeature) -> FeatureRoute? {
-        if localMode, [.dropFast, .dropSmart, .agentVoice].contains(feature) {
-            return FeatureRoute(account: .thisMac, model: ModelRegistry.onDeviceSpeechModel)
-        }
-        return route(for: feature)
-    }
-
-    func usesLocalText(_ feature: AIFeature) -> Bool {
-        localMode && (feature == .dropSmartCleanup || feature == .translation)
-    }
-
     private let defaults: UserDefaults
     /// The stored value as loaded, when part or all of it could not be read.
     private var pendingBackup: Any?
@@ -80,7 +58,6 @@ final class AIRoutingStore: ObservableObject {
     /// Production uses `UserDefaults.standard`. Tests pass an isolated suite.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        self.localMode = defaults.bool(forKey: Self.localModeKey)
         let loaded = Self.load(from: defaults)
         self.state = loaded.state
         self.pendingBackup = loaded.unreadValue

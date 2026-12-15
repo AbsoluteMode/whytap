@@ -106,6 +106,7 @@ struct ModelStatusResolver {
     private let checks: ModelCheckStore
     private let keyStatuses: KeyStatusStore
     private let onDevice: OnDeviceSpeechReadiness
+    private let textReady: @MainActor () -> Bool
     private let adapterVersion: (AIProviderKind, ModelUse) -> Int
 
     init(
@@ -115,9 +116,11 @@ struct ModelStatusResolver {
         checks: ModelCheckStore,
         keyStatuses: KeyStatusStore,
         onDevice: OnDeviceSpeechReadiness = .live,
+        textReady: @escaping @MainActor () -> Bool = { LocalTextDownload.shared.installed },
         adapterVersion: @escaping (AIProviderKind, ModelUse) -> Int = ModelRegistry.adapterVersion
     ) {
         self.onDevice = onDevice
+        self.textReady = textReady
         self.routing = routing
         self.keys = keys
         self.catalogs = catalogs
@@ -131,6 +134,11 @@ struct ModelStatusResolver {
     func status(for feature: AIFeature) -> ModelRowStatus {
         guard let route = routing.route(for: feature) else { return .notSet }
         let account = route.account
+        if account == .thisMac {
+            guard let use = feature.modelUse(on: .onDevice), isInstalled(use),
+                  ModelRegistry.isVerified(route.model, kind: .onDevice, use: use) else { return .notSet }
+            return .ok
+        }
         let credential = credential(of: account)
         if credential == .missing { return .notSet }
         if credential == .unreadable { return .keyProblem }
@@ -211,9 +219,15 @@ struct ModelStatusResolver {
             (catalogs.snapshot(for: .openRouter)?.models ?? []).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first })
         var accounts = pickerAccounts()
+        if feature.mode == .llm, let index = accounts.firstIndex(of: .thisMac) {
+            // Keep the installed model visible above large provider catalogs.
+            accounts.remove(at: index)
+            accounts.insert(.thisMac, at: 0)
+        }
         if let only { accounts = accounts.filter { $0 == only } }
         return accounts.compactMap { account in
             guard let use = feature.modelUse(on: account.kind) else { return nil }
+            if account == .thisMac && !isInstalled(use) { return nil }
             let snapshot = catalogs.snapshot(for: account)
             let isSelected: (String) -> Bool = { selected?.account == account && selected?.model == $0 }
 
@@ -421,6 +435,12 @@ struct ModelStatusResolver {
         guard let use = feature.modelUse(on: kind) else {
             return .notSupported(reason: "\(kind.displayName) can't serve \(feature.title)")
         }
+        if account == .thisMac {
+            guard ModelRegistry.isVerified(model, kind: kind, use: use) else {
+                return .notSupported(reason: "This model can’t serve this feature on this Mac.")
+            }
+            return isInstalled(use) ? .verified : .notSupported(reason: "Download the model on this Mac first.")
+        }
         if let reason = ModelRegistry.knownUnsupportedReason(model, kind: kind, use: use) {
             return .notSupported(reason: reason)
         }
@@ -469,9 +489,13 @@ struct ModelStatusResolver {
 
     /// A built-in provider needs its key; a server may run without one. An
     /// unreadable Keychain item is a key problem, never "no key".
+    private func isInstalled(_ use: ModelUse) -> Bool {
+        use == .chat ? textReady() : onDevice.isReady()
+    }
+
     private func credential(of account: ProviderAccount) -> Credential {
         // On this Mac has no key: its downloaded model is the credential.
-        if account == .thisMac { return onDevice.isReady() ? .present : .missing }
+        if account == .thisMac { return onDevice.isReady() || textReady() ? .present : .missing }
         guard let keychainAccount = account.keychainAccount(in: routing) else { return .missing }
         switch keys.lookup(account: keychainAccount) {
         case .key: return .present

@@ -61,11 +61,9 @@ struct PostProcessor {
     /// a Markdown interpretation merely because its app supports rich paste.
     func processOutput(_ rawText: String, targetApp: String? = nil, screenshot: Data? = nil, language: String? = nil, outputLanguage: String? = nil, transcriptionMode: String? = nil, formatting: SmartFormattingProfile = .plain) async throws -> Output {
         _ = screenshot
-        if await llmRoute.usesLocalText {
+        guard let target = try await llmRoute.textRoute() else { throw OpenRouterLLMError.notConfigured }
+        guard case .remote(let route) = target else {
             return try await LocalTextTasks().cleanup(rawText, outputLanguage: outputLanguage)
-        }
-        guard let route = try await llmRoute.routeIfEnabled() else {
-            throw OpenRouterLLMError.notConfigured
         }
         try Task.checkCancellation()
         let messages = Self.openRouterMessages(

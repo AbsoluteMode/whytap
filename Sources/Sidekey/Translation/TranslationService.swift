@@ -152,11 +152,9 @@ struct TranslationService: TextTranslating {
         routing: AIRoutingStore? = nil,
         keys: ProviderKeyStore = ProviderKeyStore()
     ) async throws -> any TextTranslating {
-        if (routing ?? .shared).usesLocalText(feature) { return LocalTextTasks() }
         let resolver = DirectLLMRouteResolver(feature: feature, routing: routing ?? .shared, keys: keys)
-        guard let route = try await resolver.routeIfEnabled() else {
-            throw OpenRouterLLMError.notConfigured
-        }
+        guard let target = try await resolver.textRoute() else { throw OpenRouterLLMError.notConfigured }
+        guard case .remote(let route) = target else { return LocalTextTasks() }
         let configuration = URLSessionConfiguration.ephemeral
         configuration.timeoutIntervalForRequest = 25
         configuration.timeoutIntervalForResource = 30

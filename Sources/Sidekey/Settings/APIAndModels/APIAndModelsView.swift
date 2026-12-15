@@ -11,7 +11,6 @@ enum APIAndModelsSection: String, CaseIterable {
 @MainActor
 struct APIAndModelsView: View {
     @ObservedObject var viewModel: APIAndModelsViewModel
-    @ObservedObject private var routing = AIRoutingStore.shared
     @Binding var focusedFeature: AIFeature?
 
     private struct KeyNotice: Identifiable {
@@ -216,9 +215,6 @@ struct APIAndModelsView: View {
     private var onDeviceBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "On this Mac")
-            if LocalTextModel.supported {
-                LocalModeCard(speech: onDeviceModel).padding(.bottom, 10)
-            }
             OnDeviceSpeechCard(viewModel: viewModel, model: onDeviceModel)
         }
     }
@@ -239,12 +235,6 @@ struct APIAndModelsView: View {
 
     private var modelsBlock: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if routing.localMode {
-                Text("Local mode is on. Drop, text translation and Agent will use the saved choices below when you turn it off in API keys.")
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .padding(.bottom, 10)
-            }
             HStack(alignment: .firstTextBaseline) {
                 MacGroupTitle(title: "Models")
                 if let banner = viewModel.unsetBanner {
@@ -264,13 +254,11 @@ struct APIAndModelsView: View {
                     }
                     .id("shared.\(row.kind.rawValue)")
                 }
-                if !routing.localMode {
-                    HarnessModelsCard(model: viewModel.harness,
+                HarnessModelsCard(model: viewModel.harness,
                                   expanded: Binding(get: { expandedGroup == HarnessModelsCard.groupID },
                                                     set: { expandedGroup = $0 ? HarnessModelsCard.groupID : nil }),
                                   focused: $focusedGroup)
-                        .id(HarnessModelsCard.groupID)
-                }
+                    .id(HarnessModelsCard.groupID)
                 ForEach(viewModel.groups.filter { $0.audioTranslate != nil }) { group in
                     MacCard(needsSetup: group.needsSetup) {
                         groupRow(group)
@@ -343,6 +331,9 @@ struct APIAndModelsView: View {
             }
             .frame(height: 54)
             sharedStatus(row)
+            if row.kind == .llm && LocalTextModel.supported {
+                LocalTextDownloadRow(viewModel: viewModel, download: viewModel.localText)
+            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.kind.title)

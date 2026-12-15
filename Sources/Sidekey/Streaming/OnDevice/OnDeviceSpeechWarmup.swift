@@ -35,9 +35,9 @@ final class OnDeviceSpeechWarmup {
         self.prepare = prepare
     }
 
-    /// Whether any feature runs on this Mac.
+    /// Only a speech route needs Parakeet. A local text pick is independent.
     nonisolated static func usesThisMac(_ state: AIRoutingState) -> Bool {
-        state.routes.values.contains { $0.account == .thisMac }
+        state.routes.values.contains { $0.account == .thisMac && OnDeviceSpeechModel(rawValue: $0.model) != nil }
     }
 
     func start() {

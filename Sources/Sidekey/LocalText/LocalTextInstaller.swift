@@ -71,6 +71,8 @@ final class LocalTextDownload: ObservableObject {
     static let shared = LocalTextDownload(installed: !isTestRun && LocalTextModel.current.isInstalled)
     private let installer = LocalTextInstaller()
     private var job: Task<Void, Never>?
+    private var rate = OnDeviceDownloadRateEstimator()
+    @Published private(set) var timeLeft = OnDeviceSpeechTimeLeft.estimating
     @Published private(set) var progress: Double?
     @Published private(set) var installed: Bool
 
@@ -80,21 +82,33 @@ final class LocalTextDownload: ObservableObject {
     func download() {
         guard job == nil, !installed, LocalTextModel.supported else { return }
         message = nil
+        rate = OnDeviceDownloadRateEstimator()
+        timeLeft = .estimating
         progress = 0
         job = Task {
+            let ticker = Task {
+                while !Task.isCancelled {
+                    try await Task.sleep(for: .seconds(1))
+                    timeLeft = rate.timeLeft(at: ProcessInfo.processInfo.systemUptime)
+                }
+            }
             defer {
+                ticker.cancel()
                 job = nil
                 progress = nil
-                installed = installer.model.isInstalled
             }
             do {
                 let size = installer.model.size
                 try await installer.install { [weak self] bytes in
                     Task { @MainActor in
                         guard let self, let current = self.progress else { return }
-                        self.progress = max(current, min(1, Double(bytes) / Double(size)))
+                        let fraction = min(1, Double(bytes) / Double(size))
+                        guard fraction > current else { return }
+                        self.rate.record(fraction: fraction, at: ProcessInfo.processInfo.systemUptime)
+                        self.progress = fraction
                     }
                 }
+                installed = installer.model.isInstalled
             } catch {
                 if !Task.isCancelled {
                     message = (error as? LocalTextError)?.localizedDescription ?? "Download failed. Check your connection and try again."

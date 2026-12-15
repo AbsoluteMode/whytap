@@ -2,14 +2,17 @@
 id: local-text-2026-12-15
 type: decision
 title: Run short text tasks and single-turn Agent requests on Apple Silicon
-summary: Download the recommended Qwen model from Models without changing any provider. Text features and the Agent opt in independently through the LLM and Harness menus.
+summary: Download the recommended Qwen model from API keys → On this Mac without changing any provider. Text features and the Agent opt in independently through the LLM and Harness menus.
 status: confirmed
 tags: [local, models, agent, privacy, drop, translation]
 canonical_for: [local-text-mode]
 verified_at: 2026-12-15
 sources:
   - type: user-confirmed
-    reference: On 2026-12-15 the maintainer requested automatic sizing and separate download and selection in Models instead of a global Local mode.
+    reference: On 2026-12-15 the maintainer requested automatic sizing, a download card below Parakeet in API keys and a separate choice in Models.
+    confirmed_at: 2026-12-15
+  - type: repository
+    reference: Sources/Sidekey/Settings/APIAndModels/LocalTextModelCard.swift
     confirmed_at: 2026-12-15
   - type: repository
     reference: Sources/Sidekey/LocalText/LocalTextEngine.swift
@@ -32,8 +35,9 @@ The owner wants quick edits and Agent answers without external accounts.
 A global switch in the initial build hid the effective providers behind the
 saved choices. The owner asked for an ordinary model selection.
 
-Download in Models → LLM stores the file and makes Qwen available to pick.
-It has no authority to assign any route. The shared LLM and Advanced menus
+Under API keys → On this Mac, Qwen has a download card below Parakeet.
+Both cards share progress and time estimates. After file verification, Qwen
+appears in Models → LLM. Downloading leaves all saved choices unchanged. The shared LLM and Advanced menus
 use the usual per-feature planner for Smart, meeting notes and translation.
 Long transcripts are condensed in parts before the final notes request.
 Speech stays separate, including removal and setup. The [harness](2026-11-27-agent-harness-cli.md)

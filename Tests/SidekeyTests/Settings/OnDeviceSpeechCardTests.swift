@@ -98,6 +98,35 @@ final class OnDeviceSpeechCardTests: XCTestCase {
         XCTAssertEqual(Presentation.percent(7), 100)
     }
 
+    func test_text_card_uses_the_same_download_and_ready_states_as_speech() {
+        for model in [LocalTextModel.compact, .standard] {
+            let fresh = OnDeviceCardPresentation.textModel(model, installed: false)
+            XCTAssertTrue(fresh.detail.contains(model.name))
+            XCTAssertTrue(fresh.detail.contains(ByteCountFormatter.string(fromByteCount: model.size, countStyle: .file)))
+            XCTAssertEqual(fresh.action, "Download")
+            let starting = OnDeviceCardPresentation.textModel(model, installed: false, progress: 0)
+            XCTAssertTrue(starting.detail.hasPrefix("Starting…"))
+            let transfer = OnDeviceCardPresentation.textModel(model, installed: false, progress: 0.427,
+                                                              timeLeft: .seconds(90))
+            XCTAssertEqual(transfer.action, "Cancel")
+            XCTAssertTrue(transfer.detail.hasPrefix("42% of"))
+            XCTAssertTrue(transfer.accessibilityValue.contains("2 minutes"))
+            let checking = OnDeviceCardPresentation.textModel(model, installed: false, progress: 1)
+            XCTAssertEqual(checking.stage, .preparing)
+            XCTAssertEqual(checking.action, "Cancel")
+            XCTAssertFalse(checking.detail.contains("100%"))
+            let ready = OnDeviceCardPresentation.textModel(model, installed: true)
+            XCTAssertEqual(ready.symbol, OnDeviceSpeechCard.Presentation(.ready).symbol)
+            XCTAssertEqual(ready.title, "\(model.name) is on this Mac")
+            XCTAssertTrue(ready.detail.contains("Models → LLM"))
+            XCTAssertEqual(ready.action, "Remove")
+            let failed = OnDeviceCardPresentation.textModel(model, installed: false, message: "Bad file")
+            XCTAssertEqual(failed.stage, .failed)
+            XCTAssertEqual(failed.action, "Download")
+            XCTAssertEqual(failed.detail, "Bad file")
+        }
+    }
+
     // MARK: - Placement
 
     /// The tile looked like a key and its "Download model" line looked like a
@@ -115,6 +144,14 @@ final class OnDeviceSpeechCardTests: XCTestCase {
         let keys = try XCTUnwrap(view.range(of: "keysBlock\n"))
         XCTAssertLessThan(card.lowerBound, keys.lowerBound, "the card comes before the key tiles")
         XCTAssertTrue(view.contains("OnDeviceSpeechModelStore.isSupportedHost { onDeviceBlock }"), "Apple Silicon only")
+
+        let block = try XCTUnwrap(view.range(of: "private var onDeviceBlock: some View"))
+        let speech = try XCTUnwrap(view.range(of: "OnDeviceSpeechCard(", range: block.upperBound..<view.endIndex))
+        let text = try XCTUnwrap(view.range(of: "LocalTextModelCard("))
+        let tilesBlock = try XCTUnwrap(view.range(of: "private var keysBlock: some View"))
+        XCTAssertLessThan(speech.lowerBound, text.lowerBound)
+        XCTAssertLessThan(text.lowerBound, tilesBlock.lowerBound)
+        XCTAssertEqual(view.components(separatedBy: "LocalTextModelCard(").count, 2, "one download location")
 
         let source = try String(contentsOf: folder.appendingPathComponent("OnDeviceSpeechCard.swift"), encoding: .utf8)
         XCTAssertTrue(source.contains("MacButton(title: presentation.action"), "the action is a real button in the card")
@@ -143,6 +180,8 @@ final class OnDeviceSpeechCardTests: XCTestCase {
                     VStack(alignment: .leading, spacing: 0) {
                         MacGroupTitle(title: "On this Mac")
                         OnDeviceSpeechCard(viewModel: viewModel, model: controller)
+                        LocalTextModelCard(viewModel: viewModel, download: LocalTextDownload(installed: status == .ready))
+                            .padding(.top, 10)
                     }
                     VStack(alignment: .leading, spacing: 0) {
                         MacGroupTitle(title: "API keys")
@@ -154,7 +193,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
                 .background(MacSettingsTheme.bgCard)
                 let host = NSHostingView(rootView: content)
                 let size = host.fittingSize
-                host.frame = NSRect(origin: .zero, size: NSSize(width: 760, height: min(size.height, 620)))
+                host.frame = NSRect(origin: .zero, size: NSSize(width: 760, height: min(size.height, 810)))
                 let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 760, height: host.frame.height),
                                       styleMask: .borderless, backing: .buffered, defer: true)
                 window.isReleasedWhenClosed = false

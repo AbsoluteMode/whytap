@@ -62,7 +62,7 @@ final class HarnessSettingsModel: ObservableObject {
         case .codex: return await CodexProvider().probe()
         case .native:
             return LocalTextDownload.shared.installed ? .connected(sessionID: nil)
-                : .failed(code: "missing_model", message: "Download the text model in Models → LLM.")
+                : .failed(code: "missing_model", message: "Download the text model in API keys → On this Mac.")
         case .opencode: return .notInstalled
         }
     }

@@ -65,7 +65,7 @@ enum LocalTextError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalidFile: return "Download the text model again in Keys & models → Models → LLM."
+        case .invalidFile: return "Download the text model again in Keys & models → API keys → On this Mac."
         case .busy: return "This Mac is under load. Try again when it cools down or has more memory."
         case .tooLong: return "Too much text for this local model. Try a shorter request."
         case .failed: return "Local processing failed. Try again."

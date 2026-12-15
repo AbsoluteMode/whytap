@@ -34,7 +34,8 @@ contracts. WHY: .project-docs/decisions/2026-10-19-whytap-name.md
 ## Architecture
 
 **Local text** on Apple Silicon uses the same feature routes as other models.
-Under Keys & models → Models, Download in the LLM row installs a verified file.
+API keys → On this Mac shows the Qwen download card below Parakeet.
+After file verification, Qwen appears in Models → LLM.
 Only explicit model picks write routes. Parakeet and Qwen share the On this Mac
 label but have independent readiness, assignment and removal. Local Smart,
 meeting notes and translation resolve through `DirectLLMRouteResolver.textRoute`.

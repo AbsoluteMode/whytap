@@ -216,6 +216,10 @@ struct APIAndModelsView: View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "On this Mac")
             OnDeviceSpeechCard(viewModel: viewModel, model: onDeviceModel)
+            if LocalTextModel.supported {
+                LocalTextModelCard(viewModel: viewModel, download: viewModel.localText)
+                    .padding(.top, 10)
+            }
         }
     }
 
@@ -331,9 +335,6 @@ struct APIAndModelsView: View {
             }
             .frame(height: 54)
             sharedStatus(row)
-            if row.kind == .llm && LocalTextModel.supported {
-                LocalTextDownloadRow(viewModel: viewModel, download: viewModel.localText)
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.kind.title)

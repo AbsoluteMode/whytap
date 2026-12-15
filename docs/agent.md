@@ -4,7 +4,7 @@ Tap **Right Command** to ask by text, hold it to ask by voice. The answer
 appears in the island.
 
 On Apple Silicon, download the text model in **Settings → Keys & models →
-Models → LLM**, then choose **On this Mac** under **Harness**. Turn on Agent
+API keys → On this Mac**, then choose **On this Mac** under **Models → Harness**. Turn on Agent
 in Features. Each request starts fresh. The local Agent can answer questions
 and edit selected text. It has no tools or screen access. Voice input still uses
 your speech provider. For offline voice input choose Parakeet under Speech.

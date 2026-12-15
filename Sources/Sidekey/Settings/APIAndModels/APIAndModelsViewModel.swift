@@ -1096,7 +1096,7 @@ final class APIAndModelsViewModel: ObservableObject {
         let shown = messageTo ?? features
         if route.account == .thisMac, feature.mode == .llm {
             let ready = resolver.verdict(model: route.model, account: .thisMac, for: feature) == .verified
-            setMessage(ready ? "Text model downloaded" : "Download the text model in Models → LLM.", on: shown)
+            setMessage(ready ? "Text model downloaded" : "Download the text model in API keys → On this Mac.", on: shown)
             return ready
         }
         guard let use = feature.modelUse(on: route.account.kind) else {

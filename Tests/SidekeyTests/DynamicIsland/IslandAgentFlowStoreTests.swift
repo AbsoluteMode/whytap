@@ -181,6 +181,19 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(store.wing, .answerControls) // окно раскрыто -> крыло = [Esc] [✕]
     }
 
+    func testToolReplacesEarlyPreviewWithProgress() async {
+        let (store, response) = makeStore()
+        store.agentPhaseChanged(.executing)
+        await response.consume(stream([.answerPreview(text: "Checking")]))
+        store.refreshFromResponseStore()
+        XCTAssertTrue(store.answerPanelVisible)
+        await response.consume(stream([.toolExecuting(tool: "web", label: "Searching")]))
+        response.flushTypewritersForTesting()
+        store.refreshFromResponseStore()
+        XCTAssertFalse(store.answerPanelVisible)
+        XCTAssertEqual(store.wing, .acting)
+    }
+
     func testReturnToIdleClearsQueryText() {
         let (store, _) = makeStore()
         store.querySubmitted("найди PR")

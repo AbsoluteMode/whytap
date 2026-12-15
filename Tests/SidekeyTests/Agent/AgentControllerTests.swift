@@ -1582,6 +1582,25 @@ final class AgentControllerTests: XCTestCase {
 
     // MARK: - Cmd+C selection fallback wiring (v3)
 
+    func testLocalMathSkipsSelectionAndModel() async {
+        let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
+                                     selectionText: nil, isEditable: false, capturedAt: Date())
+        let client = MockCLIProvider(events: [.done(sources: [])])
+        let store = AskResponseStore()
+        let controller = AgentController(
+            gestureMonitor: MockRightCmdGestureMonitor(),
+            snapshotProvider: { snapshot },
+            resolveProvider: { client },
+            responseStore: store,
+            selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+            agentEnabled: { true }
+        )
+        controller.submitTextQuery("160 × 120", snapshot: snapshot)
+        await waitUntil { store.streamCompleted }
+        XCTAssertEqual(store.streamingText, "19200")
+        XCTAssertTrue(client.calls.isEmpty)
+    }
+
     func testSubmitSkipsSelectionFallbackWhenAxSelectionPresent() async {
         var fallbackCallCount = 0
         let invoker = SelectionFallbackInvoker(invoke: { _, completion in

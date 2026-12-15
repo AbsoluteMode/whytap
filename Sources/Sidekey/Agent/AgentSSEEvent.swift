@@ -3,6 +3,8 @@ import Foundation
 enum AgentSSEEvent: Decodable, Equatable {
     case toolExecuting(tool: String, label: String)
     case summaryDelta(text: String)
+    /// Replaceable in-flight text. Never persisted or parsed for actions.
+    case answerPreview(text: String)
     /// Local-CLI path: incremental "thinking" narration accumulated into a
     /// hidden buffer (NOT shown live), used only as a fallback at `done` if no
     /// `finalAnswer` was captured. Kept separate from `summaryDelta` (the

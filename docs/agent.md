@@ -3,11 +3,30 @@
 Tap **Right Command** to ask by text, hold it to ask by voice. The answer
 appears in the island. The Agent runs on the coding tool you already use,
 **Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
-and skills. Whytap starts it on your Mac for each request and shows its answer.
+and skills. Opening the Agent starts the selected tool on your Mac. Whytap
+sends your request when you submit it and shows incoming text as a preview.
+A follow-up can reuse the process for 15 minutes. Escape during a request
+stops it. Check the service before repeating an interrupted action.
 
 > The sections after "Integrations" still describe the earlier built-in agent and
 > its web search and costs. They are being removed together with that
 > agent; Right Command no longer uses them.
+
+## Quick commands
+
+Type `/skills` in the Agent to see available commands and saved names.
+For example, type `/save-skill brief Summarize the selection in three bullet points`.
+Select some text, open the Agent and type `/skill brief`. Repeat with a new
+selection. Add details after the name for this request only. Use
+`/forget-skill brief` to remove it. Saving and deleting require text input.
+
+Instructions are stored in local preferences in plain text. Keep secrets
+out of them. Running a skill sends its instructions and the usual context
+to your selected tool, subject to your current settings and Accept mode.
+
+Use `/words` or `/chars` to count selected text locally. Simple calculations
+such as `160 × 120` and `/calc 42/7` also work without a model request.
+These local answers stay out of the tool’s conversation.
 
 ## Connect
 

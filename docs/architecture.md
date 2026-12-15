@@ -630,7 +630,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  Claude Code and Codex (ClaudeCodeProvider, CodexProvider) run Right Command:
+  Right Command uses InteractiveHarness around ClaudeCodeProvider and
+  CodexProvider. A gesture starts the selected CLI, with no user message.
+  Compatible follow-ups reuse Claude stream-json or a Codex app-server
+  thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
+  handles local counts, arithmetic and explicit saved prompt commands.
+  WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
   AppDelegate dispatches only to the harness in AgentProviderStore
   (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
   (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
@@ -679,7 +684,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   sessions with edits off, also get `whytap app screen-mcp` as `whytap_screen`.
   It exposes only `whytap_capture_screen`. Claude Code with edits off allows
   that exact tool. Accept proposals and To-do checks omit the server.
-  Codex reads the prompt from stdin (`-`),
+  Codex reads the prompt from stdin (RPC or exec with `-`),
   never argv. The Claude model list is Claude Code's own `initialize` answer
   (ClaudeModelCatalogReader: no model request, no user message, account fields
   not decoded); a saved model is sent verbatim, none means the CLI default, and

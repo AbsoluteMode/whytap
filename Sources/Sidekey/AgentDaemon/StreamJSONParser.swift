@@ -63,8 +63,11 @@ enum StreamJSONParser {
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let type = obj["type"] as? String else { return [] }
 
+        // Nested agent prose must not be presented as the main assistant's answer.
+        let nested = obj["parent_tool_use_id"] is String
         switch type {
         case "stream_event":
+            guard !nested else { return [] }
             if let event = obj["event"] as? [String: Any],
                let delta = event["delta"] as? [String: Any],
                delta["type"] as? String == "text_delta",
@@ -89,7 +92,7 @@ enum StreamJSONParser {
             for block in content {
                 switch block["type"] as? String {
                 case "text":
-                    if let text = block["text"] as? String,
+                    if !nested, let text = block["text"] as? String,
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         events.append(.assistantText(text))
                     }

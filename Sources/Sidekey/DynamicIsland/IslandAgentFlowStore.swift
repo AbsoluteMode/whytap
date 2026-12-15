@@ -347,12 +347,14 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Re-reads the response store (also wired to objectWillChange).
     func refreshFromResponseStore() {
         if responseStore.pendingPermission != nil || hasAnswerContent {
-            // Answer panel opens once and stays until the cycle ends. A
-            // turn-terminating event (`done` / `error`) drives the controller
+            // A terminal event (`done` / `error`) drives the controller
             // to `.idle` synchronously, so the deferred refresh that carries
             // the final content runs with `phase == .idle`; still open the
             // panel then so a completed turn's answer (or error) is visible.
             answerPanelVisible = true
+        } else if phase == .executing, responseStore.currentToolLabel != nil {
+            // A tool can retract an early preview. Restore the progress wing.
+            answerPanelVisible = false
         }
         activityLabel = AgentActivityCategorizer.label(
             toolLabel: responseStore.currentToolLabel,

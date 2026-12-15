@@ -46,6 +46,11 @@ Voice flow (Drop / dictation):
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the
             latch, never the current preference
+       -> StreamingAudioEngine reads the hardware input format for each tap
+            and binds a 16 kHz mono converter to it. On a device change the
+            same stream survives up to four restart attempts. Stopping or
+            finishing capture prevents further attempts. WHY:
+            docs/decisions/2026-12-15-streaming-input-format.md
        -> realtime STT via TranscriptionSessionFactory
             (route of the take's feature, Settings -> Keys & models):
             FeatureRouteResolver turns the feature's route (provider account +

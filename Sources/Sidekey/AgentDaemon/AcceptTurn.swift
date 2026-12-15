@@ -122,11 +122,11 @@ final class AcceptTurn {
                     guard usable.contains(where: { $0["name"] as? String == "list_chats"
                         && ($0["annotations"] as? Object)?["readOnlyHint"] as? Bool == true }) else { throw Self.invalid }
                     let byID = chat.hasPrefix("@") || Int64(chat) != nil
-                    let query: Object = byID ? ["limit": 200] : ["query": chat, "limit": 2]
+                    let query: Object = byID ? ["limit": 200] : ["query": chat, "limit": 200]
                     let lookup = try Self.json(["name": "list_chats", "arguments": query] as Object)
                     let result = try await call(launch, "tools/call", Data(lookup.utf8))
                     try Task.checkCancellation()
-                    let target = try Self.target(result, matching: byID ? chat : nil)
+                    let target = try byID ? Self.target(result, matching: chat) : Self.target(result, named: chat)
                     recipient = target.title
                     args["chat"] = target.id
                 }
@@ -291,12 +291,19 @@ final class AcceptTurn {
         return lines.joined(separator: "\n\n")
     }
 
-    static func target(_ data: Data, matching address: String? = nil) throws -> (title: String, id: String) {
+    /// The service search matches part of a name, so "Team" also returns "Team news".
+    /// Exact names win over longer ones. Two equal names stay ambiguous.
+    static func target(_ data: Data, matching address: String? = nil, named name: String? = nil) throws -> (title: String, id: String) {
         let result = try object(data)
-        let rows = records(result).filter { row in
+        var rows = records(result).filter { row in
             guard let address else { return true }
             if let id = Int64(address) { return row["id"] as? Int64 == id }
             return (row["username"] as? String)?.lowercased() == address.lowercased()
+        }
+        if let name {
+            func key(_ text: String?) -> String? { text?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() }
+            let exact = rows.filter { key($0["name"] as? String) == key(name) }
+            if !exact.isEmpty { rows = exact }
         }
         guard result["isError"] as? Bool != true, rows.count == 1, let row = rows.first,
               let name = row["name"] as? String, !name.isEmpty, let id = row["id"] as? Int64,

@@ -161,6 +161,38 @@ final class AcceptTurnTests: XCTestCase {
         }
     }
 
+    func testExactNameWinsOverLongerNamesButDuplicatesFailClosed() throws {
+        func rows(_ names: String...) -> Data {
+            let list = names.enumerated().map { #"{"name":"\#($1)","type":"group","id":\#($0 + 1)}"# }
+            return Data(#"{"structuredContent":{"result":[\#(list.joined(separator: ","))]}}"#.utf8)
+        }
+        XCTAssertEqual(try AcceptTurn.target(rows("Редакция Альфа", "Альфа"), named: " альфа ").id, "2")
+        XCTAssertEqual(try AcceptTurn.target(rows("Редакция Альфа"), named: "Альфа").id, "1")
+        XCTAssertThrowsError(try AcceptTurn.target(rows("Альфа", "Альфа", "Редакция Альфа"), named: "Альфа"))
+        XCTAssertThrowsError(try AcceptTurn.target(rows("Редакция Альфа", "Альфа новости"), named: "Альфа"))
+        XCTAssertThrowsError(try AcceptTurn.target(rows(), named: "Альфа"))
+    }
+
+    /// The exact chat can sit below newer chats with longer names.
+    func testNamedRequestReviewsTheExactChatAmongSeveral() async throws {
+        let crowd = (2...6).map { #"{"name":"Ирина \#($0)","type":"user","id":\#($0)}"# }
+        let found = crowd + [#"{"name":"Ирина","type":"user","id":12345}"#]
+        let turn = AcceptTurn(read: { _ in [self.server] }, call: { _, method, params in
+            if method == "tools/list" { return self.catalog }
+            let query = try AcceptTurn.object(params)["arguments"] as? [String: Any]
+            let limit = query?["limit"] as? Int ?? 0
+            return Data(#"{"structuredContent":{"result":[\#(found.prefix(limit).joined(separator: ","))]}}"#.utf8)
+        }, allowed: { true })
+        var target: String?
+        for await event in turn.run("request", harness: .codex, options: .init(acceptMode: true), plan: { _ in self.intent }) {
+            guard case let .permissionRequest(id, _, summary, json) = event else { continue }
+            XCTAssertEqual(summary, "Ирина")
+            target = (try AcceptTurn.object(Data(json.utf8))["arguments"] as? [String: String])?["chat"]
+            turn.decide(id, .deny(message: "no"))
+        }
+        XCTAssertEqual(target, "12345")
+    }
+
     func testUnavailableActionsNeverCallServer() async {
         for options in [AgentRunOptions(allowActions: false, acceptMode: true),
                         AgentRunOptions(disabledIntegrations: ["telegram"], acceptMode: true)] {

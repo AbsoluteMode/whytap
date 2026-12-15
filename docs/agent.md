@@ -37,7 +37,8 @@ Accept mode the harness drafts with its shell and file edits disabled.
 Turning Accept mode off restores normal harness behavior.
 
 Ask by voice or text. Whytap looks up recent Telegram chats and shows the
-name and handle when available. If several names match, use the exact handle.
+name and handle when available. An exact name wins over longer names that
+contain it. If several chats share the name, use the exact handle.
 
 - **Message** — scroll through the full draft. Whytap rejects drafts longer
   than 4,096 UTF-16 units without splitting them.

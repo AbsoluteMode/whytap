@@ -31,7 +31,10 @@ requires the harness's private login is unavailable. The regular Agent session
 and the background To-do check keep their existing routes.
 
 A read-only Telegram chat lookup resolves a name or recent handle to one ID
-before review. The ID stays internal. The model never receives chat previews
+before review. The service search matches part of a name, so since 2026-12-15 an
+exact name wins over longer ones: otherwise a group without a handle whose name
+is part of another could never be addressed. Two equal names still stop the
+request. The ID stays internal. The model never receives chat previews
 or the contents of the approved read. The card shows a name, optional handle
 and either literal text, a server file with optional caption or a read count.
 Other operations show their tool

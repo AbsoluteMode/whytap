@@ -38,3 +38,23 @@ completed answer provides actionable cards and history. Shortcuts expand
 only on explicit commands. An instruction saved by the user has the same
 permissions as an ordinary request. Never treat a previous action as consent
 to repeat it.
+
+## Fast answers in Accept mode
+
+Listing integrations before each draft delayed even self-contained answers
+and made them depend on connector health. Ask for a direct answer, service
+hint or discovery request first. Resolve actions against live, enabled
+transports and the tool catalog. Never store credentials or permissions
+in a cross-turn cache. Keep one review for one exact operation.
+
+Run the proposal in a fresh CLI with short Whytap instructions. Claude uses
+restricted mode, no skills and no auto-memory for this call. Codex ignores
+project docs for the draft. Whytap disables Codex memory injection and
+generation on interactive turns too. Older thread IDs are ineligible because
+the previous transcript may already contain the personal summary. Retain the
+existing CLI home for authentication. Global Codex AGENTS.md can still load.
+This is context selection, not a filesystem sandbox.
+
+Local timings distinguish a Codex thread start or Claude text delta, first
+complete proposal, live inventory and card readiness. Total completion can
+include human review time. Do not log prompts, credentials or server details.

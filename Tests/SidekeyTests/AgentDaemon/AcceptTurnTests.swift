@@ -221,6 +221,141 @@ final class AcceptTurnTests: XCTestCase {
         XCTAssertEqual(value, "draft")
     }
 
+    func testPlainAnswersSkipAllDiscoveryEvenWithBrokenIntegrations() async {
+        for harness in [CLIProviderID.codex, .claude] {
+            for actions in [false, true] {
+                let turn = AcceptTurn(read: { _ in
+                    XCTFail("Plain answers cannot depend on the inventory")
+                    throw HarnessIntegrationsError.timedOut
+                }, call: { _, _, _ in
+                    XCTFail("Unexpected tool call")
+                    throw MCPDirectError.refused
+                }, allowed: { actions })
+                var plans = 0
+                let stream = turn.run("Question", harness: harness, options: .init(allowActions: actions, acceptMode: true)) { _ in
+                    plans += 1
+                    return #"{"answer":"ok"}"#
+                }
+                var answer = ""
+                for await event in stream {
+                    if case .finalAnswer(let text) = event { answer = text }
+                    if case .permissionRequest = event { XCTFail(); turn.cancel() }
+                }
+                XCTAssertEqual(answer, "ok")
+                XCTAssertEqual(plans, 1)
+            }
+        }
+    }
+
+    func testDirectActionChecksFreshPermissionsAfterDiscovery() async {
+        for revoke in [true, false] {
+            var steps: [String] = []
+            var permitted = true
+            let turn = AcceptTurn(read: { _ in
+                steps.append("read")
+                permitted = !revoke
+                return [self.server]
+            }, call: { _, method, _ in
+                steps.append(method)
+                return method == "tools/list" ? self.catalog : self.lookup
+            }, allowed: { permitted })
+            let stream = turn.run("request", harness: .codex, options: .init(acceptMode: true)) { _ in
+                steps.append("draft")
+                return self.intent
+            }
+            for await event in stream {
+                if case .permissionRequest(let id, _, _, _) = event {
+                    steps.append("review")
+                    turn.decide(id, .deny(message: "no"))
+                }
+            }
+            XCTAssertEqual(steps, revoke ? ["draft", "read"] : ["draft", "read", "tools/list", "tools/call", "review"])
+        }
+    }
+
+    func testTelegramPluginMustBeUniqueAndCannotReplaceDisabledServer() async {
+        let plugin = HarnessIntegration(name: "plugin:chat:telegram", state: .available,
+                                        origin: .plugin("chat"), launch: .stdioFixture)
+        let other = HarnessIntegration(name: "plugin:work:telegram", state: .available,
+                                       origin: .plugin("work"), launch: .stdioFixture)
+        for inventory in [[plugin], [plugin, other], [plugin, server]] {
+            let turn = AcceptTurn(read: { _ in inventory }, call: { _, method, _ in
+                XCTAssertEqual(inventory.count, 1)
+                return method == "tools/list" ? self.catalog : self.lookup
+            }, allowed: { true })
+            let disabled = inventory.contains(server) ? ["telegram"] : []
+            let options = AgentRunOptions(disabledIntegrations: disabled, acceptMode: true)
+            var asked = false
+            for await event in turn.run("request", harness: .claude, options: options, plan: { _ in self.intent }) {
+                if case .permissionRequest(let id, let name, _, _) = event {
+                    asked = true
+                    XCTAssertEqual(name, plugin.name)
+                    turn.decide(id, .deny(message: "no"))
+                }
+            }
+            XCTAssertEqual(asked, inventory.count == 1)
+        }
+    }
+
+    func testDiscoverUsesOnlyEnabledNamesAndNeverRunsAProposedServer() async {
+        let hidden = HarnessIntegration(name: "not-shared", state: .available, origin: .user, launch: .stdioFixture)
+        var reads = 0
+        var plans = 0
+        let turn = AcceptTurn(read: { _ in
+            reads += 1
+            return [hidden, self.server]
+        }, call: { _, _, _ in
+            XCTFail("A discovery request must not execute a call")
+            throw MCPDirectError.refused
+        }, allowed: { true })
+        let options = AgentRunOptions(disabledIntegrations: ["not-shared"], acceptMode: true)
+        let stream = turn.run("services?", harness: .claude, options: options) { prompt in
+            plans += 1
+            XCTAssertFalse(prompt.contains("not-shared"))
+            if plans == 1 { return #"{"discover":true}"# }
+            XCTAssertTrue(prompt.contains(#"["telegram"]"#))
+            return #"{"answer":"Telegram"}"#
+        }
+        var events = [AgentSSEEvent]()
+        for await event in stream { events.append(event) }
+        XCTAssertEqual(plans, 2)
+        XCTAssertEqual(reads, 1)
+        XCTAssertTrue(events.contains(.finalAnswer(text: "Telegram")))
+    }
+
+    func testFlashFlagsPreserveLoginAndExcludeMemorySummaries() {
+        var proposal = AgentRunOptions(acceptMode: true)
+        proposal.proposalOnly = true
+        let claude = ClaudeCodeProvider.arguments(proposal, resumeSessionID: nil)
+        for flag in ["--restricted", "--no-session-persistence", "--disable-slash-commands",
+                     "--strict-mcp-config", AgentHarnessFlags.proposalInstruction, #"{"autoMemoryEnabled":false}"#] {
+            XCTAssertTrue(claude.contains(flag))
+        }
+        XCTAssertFalse(claude.contains("--bare"))
+        XCTAssertFalse(ClaudeCodeProvider.arguments(.init(), resumeSessionID: nil).contains("--system-prompt"))
+        for args in [AgentHarnessFlags.codexProposal, CodexConversation.arguments(.init())] {
+            XCTAssertTrue(args.contains("memories.use_memories=false"))
+            XCTAssertTrue(args.contains("memories.generate_memories=false"))
+        }
+        XCTAssertTrue(AgentHarnessFlags.codexProposal.contains("project_doc_max_bytes=0"))
+        XCTAssertFalse(CodexConversation.arguments(.init()).contains("project_doc_max_bytes=0"))
+    }
+
+    func testOldCodexContextIsNotResumedAfterMemoryChange() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let now = Date()
+        let legacy: [String: Any] = ["codex": "old", "codexUpdatedAt": now.timeIntervalSinceReferenceDate,
+                                     "claude": "claude", "claudeUpdatedAt": now.timeIntervalSinceReferenceDate]
+        try JSONSerialization.data(withJSONObject: legacy).write(to: url)
+        let store = AgentSessionStore(fileURL: url, now: { now })
+        XCTAssertNil(store.sessionID(for: .codex))
+        XCTAssertEqual(store.sessionID(for: .claude), "claude")
+        store.setSessionID("new", for: .codex)
+        XCTAssertEqual(AgentSessionStore(fileURL: url, now: { now }).sessionID(for: .codex), "new")
+    }
+
+
     func testModePersistsSeparatelyFromNormalPermission() {
         let key = UUID().uuidString
         let defaults = UserDefaults(suiteName: key)!

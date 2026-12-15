@@ -305,6 +305,8 @@ final class ClaudeCodeProvider: CLIProvider {
                 continuation.finish()
                 return
             }
+            let proposalStart = ProcessInfo.processInfo.systemUptime
+            var measuredProposal = false
             var resultSeen = false
             let registry = ClaudeTaskRegistry()
 
@@ -319,6 +321,11 @@ final class ClaudeCodeProvider: CLIProvider {
             let handle = runStreaming(binary, args, workingDir, { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
                 for event in StreamJSONParser.parse(line: line) {
+                    if options.proposalOnly, !measuredProposal, case .textDelta = event {
+                        measuredProposal = true
+                        let ms = Int((ProcessInfo.processInfo.systemUptime - proposalStart) * 1000)
+                        os_log("agent accept claude first delta ms=%{public}d", log: ClaudeCodeProvider.log, type: .default, ms)
+                    }
                     if !options.proposalOnly, case .initSession(let sid) = event {
                         self?.sessionQueue.async { self?._lastSessionID = sid }
                     }

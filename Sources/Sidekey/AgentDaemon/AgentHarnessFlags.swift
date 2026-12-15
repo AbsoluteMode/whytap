@@ -86,10 +86,18 @@ enum AgentHarnessFlags {
     // A proposal cannot call the integration behind the card, even when the
     // normal harness has pre-approved it. Never resume a regular conversation.
     // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    // Per-invocation settings only. Keep the existing login and never move auth files.
+    // WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
+    static let flashInstruction = "You are Whytap on a Mac. Answer in the user's language, directly and briefly. For a self-contained question skip history, tools and progress reports. Never infer consent from previous actions."
+    static let proposalInstruction = flashInstruction + " Return one JSON object per Whytap Accept mode. No tools. Never claim an action ran."
+    static let codexMemory = ["-c", "memories.use_memories=false", "-c", "memories.generate_memories=false"]
     static let claudeProposal = ["--restricted", "--strict-mcp-config", "--tools", "",
-                                 "--permission-mode", "dontAsk", "--no-session-persistence"]
+                                 "--permission-mode", "dontAsk", "--no-session-persistence",
+                                 "--disable-slash-commands", "--settings", #"{"autoMemoryEnabled":false}"#,
+                                 "--system-prompt", proposalInstruction]
     static var codexProposal: [String] {
-        ["--ignore-user-config", "--ephemeral"] + codex(allowActions: false)
+        ["--ignore-user-config", "--ephemeral", "-c", "project_doc_max_bytes=0",
+         "-c", "developer_instructions=\"\(proposalInstruction)\""] + codexMemory + codex(allowActions: false)
             + codexUnattendedOff.flatMap { ["-c", "\($0)=false"] }
             + ["-c", #"web_search="disabled""#, "-c", "mcp_servers={}"]
     }

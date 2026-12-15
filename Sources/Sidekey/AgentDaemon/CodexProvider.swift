@@ -166,7 +166,7 @@ final class CodexProvider: CLIProvider {
                 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
                 args += AgentHarnessFlags.codex(readOnly: readOnly)
             } else {
-                args += AgentHarnessFlags.codex(allowActions: options.allowActions)
+                args += AgentHarnessFlags.codexMemory + AgentHarnessFlags.codex(allowActions: options.allowActions)
                 if !options.disabledIntegrations.isEmpty {
                     args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations,
                                                                         configured: CodexIntegrationsReader.configuredServers())
@@ -191,6 +191,8 @@ final class CodexProvider: CLIProvider {
                 sessionId: resumeSessionID ?? ""
             ))
 
+            let proposalStart = ProcessInfo.processInfo.systemUptime
+            var measuredProposal = false
             var turnCompleted = false
             var surfacedError = false
             // Best-effort kick reference: assigned once after runStreaming returns,
@@ -204,6 +206,11 @@ final class CodexProvider: CLIProvider {
             let handle = runStreaming(binary, args, workingDir, Data(prompt.utf8), { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
                 guard let event = CodexStreamJSONParser.parse(line: line) else { return }
+                if options.proposalOnly, !measuredProposal, case .threadStarted = event {
+                    measuredProposal = true
+                    let ms = Int((ProcessInfo.processInfo.systemUptime - proposalStart) * 1000)
+                    os_log("agent accept codex thread started ms=%{public}d", log: CodexProvider.log, type: .default, ms)
+                }
                 if !options.proposalOnly, case .threadStarted(let tid) = event {
                     self?.sessionQueue.async { self?._lastSessionID = tid }
                 }

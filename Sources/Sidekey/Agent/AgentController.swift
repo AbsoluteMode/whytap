@@ -215,16 +215,10 @@ final class AgentController: ObservableObject {
     - "Who painted Guernica?" → answer directly. "Weather in Yerevan?" → search.
 
     MEMORY
-    - AGENTS.md in your working directory is your memory — yours to maintain, not
-      just read. Use the memory provided by your harness.
-    - Record what's durable so you don't ask twice: facts about the user and their
-      preferences; who the people they mention are; what a recurring task needs and
-      how they like it done. When you ask the user for something missing, write the
-      answer down.
-    - Refresh stale entries; when a newer fact contradicts an old one, replace it;
-      drop duplicates. Keep it concise — it loads every session.
-    - Store only what changes how you act for this user. Never store secrets,
-      tokens, or personal data — the file is plaintext.
+    - AGENTS.md in your working directory is your memory for Whytap. Use the
+      context already provided. Skip personal history, files and memory tools
+      for self-contained questions. Save preferences only on explicit request.
+      Never store secrets, tokens or personal data in plaintext.
 
     When your answer contains something the user can act on — a file path, a
     command or snippet to paste, or an external link — also surface it as one
@@ -1508,6 +1502,7 @@ final class AgentController: ObservableObject {
         let generation = consumeGeneration
         let provider = activeTurnProvider
         let sessionStore = agentSessionStore
+        let started = ProcessInfo.processInfo.systemUptime
         consumeTask = Task { @MainActor [weak self] in
             guard let self, self.consumeGeneration == generation, !Task.isCancelled else { return }
             await responseStore.consume(
@@ -1538,6 +1533,11 @@ final class AgentController: ObservableObject {
                     if approval == nil, let provider,
                        let sessionID = provider.lastSessionID {
                         sessionStore.setSessionID(sessionID, for: provider.id)
+                    }
+                    if approval != nil {
+                        let ms = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                        os_log("agent accept completion including review ms=%{public}d",
+                               log: ClaudeCodeProvider.log, type: .default, ms)
                     }
                     self.finalizeActiveRow()
                 },

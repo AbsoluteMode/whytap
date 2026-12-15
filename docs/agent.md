@@ -3,7 +3,7 @@
 Tap **Right Command** to ask by text, hold it to ask by voice. The answer
 appears in the island. The Agent runs on the coding tool you already use,
 **Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
-and skills. Opening the Agent starts the selected tool on your Mac. Whytap
+and skills. In normal mode opening the Agent starts the selected tool on your Mac. Whytap
 sends your request when you submit it and shows incoming text as a preview.
 A follow-up can reuse the process for 15 minutes. Escape during a request
 stops it. Check the service before repeating an interrupted action.
@@ -11,6 +11,11 @@ stops it. Check the service before repeating an interrupted action.
 > The sections after "Integrations" still describe the earlier built-in agent and
 > its web search and costs. They are being removed together with that
 > agent; Right Command no longer uses them.
+
+Whytap asks Codex to skip its personal memory summary and memory generation
+for Agent turns. The first question after this change starts a fresh Codex
+conversation. Your usual login and global Codex instructions still apply.
+Normal mode can use the Agent folder’s own AGENTS.md.
 
 ## Quick commands
 
@@ -59,6 +64,9 @@ commands off. Accept mode and background To-do checks omit this tool.
 Turn on **Settings → Features → Agent → Accept mode** to review one operation
 per request. Keep **Allow file edits and commands** on for integrations. In
 Accept mode the harness drafts with its shell and file edits disabled.
+An ordinary question skips the integration list. An operation or a request
+to list services checks the current connections and permissions. This mode
+waits for the complete draft before showing an answer or approval card.
 Turning Accept mode off restores normal harness behavior.
 
 Ask by voice or text. Whytap looks up recent Telegram chats and shows the

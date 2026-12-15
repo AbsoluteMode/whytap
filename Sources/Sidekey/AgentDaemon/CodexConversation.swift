@@ -28,7 +28,7 @@ final class CodexConversation {
     }
 
     static func arguments(_ options: AgentRunOptions) -> [String] {
-        var args = ["app-server"] + AgentHarnessFlags.codex(allowActions: options.allowActions)
+        var args = ["app-server"] + AgentHarnessFlags.codexMemory + AgentHarnessFlags.codex(allowActions: options.allowActions)
         if let command = options.whytapMCPCommand {
             args += AgentHarnessFlags.codexMCPConfig(command: command, includeScreen: options.includeScreenTool)
         }

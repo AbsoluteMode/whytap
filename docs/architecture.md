@@ -665,7 +665,10 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   for a coding agent. WHY:
   .project-docs/decisions/2026-11-29-agent-harness-integrations.md
   Accept mode (off by default) routes text and voice through AcceptTurn.
-  A fresh CLI call drafts without direct MCP access. Whytap resolves one
+  A fresh CLI call drafts without direct MCP access. A direct answer skips
+  inventory entirely. Only a proposed operation or service discovery reads
+  the live inventory. A service hint can request one name resolution pass.
+  Whytap uses no cached transports or grants across requests. It resolves one
   enabled server, validates the tool, shows its arguments and commits that
   request once through MCPDirectClient after explicit approval. The card uses
   the answer hit bridge and focused panel shortcuts ⌥Y and ⌥N. No normal session ID changes.

@@ -15,6 +15,9 @@ sources:
     reference: Sources/Sidekey/Settings/APIAndModels/LocalTextModelCard.swift
     confirmed_at: 2026-12-15
   - type: repository
+    reference: Sources/Sidekey/LocalText/LocalSmartEdit.swift
+    confirmed_at: 2026-12-15
+  - type: repository
     reference: Sources/Sidekey/LocalText/LocalTextEngine.swift
     confirmed_at: 2026-12-15
   - type: repository
@@ -49,13 +52,21 @@ to Qwen. Voice input still follows the chosen speech provider.
 A pinned llama.cpp build runs pinned Qwen3.5 GGUF weights in process.
 Use 2B below 16 GiB, otherwise 4B. This threshold is an initial policy.
 Both models were exercised on a 24 GiB Apple Silicon Mac. Lower memory
-hardware still needs testing. Avoid preloading, reject excessive inputs, drop
-the session on pressure and release it after 8 seconds for 2B or Low Power Mode,
+hardware still needs testing. A local Smart take starts file verification and
+Metal preparation during recording, without the transcript. Fast, remote
+cleanup and launch do not trigger it. Reject excessive inputs, drop the session
+on pressure and release it after 8 idle seconds for 2B or Low Power Mode,
 45 seconds otherwise. Setup and a new session verify the file digest.
 Failures never authorize a provider request.
 
-Dictation can paste directly. Keep words and numbers intact for ordinary
-cleanup. Rewriting happens in a visible Agent answer. The local Agent receives
+The first version limited Smart to punctuation and rejected every word
+deletion. That kept stumbles in the pasted text. Local Smart now follows
+the [ready text decision](2026-11-20-smart-ready-text.md) for disfluencies.
+It asks Qwen to keep one wording per thought. Before automatic paste it checks
+that the remaining words occur in order, validates omitted spans and protects
+questions, numbers, negations and line breaks. Edits outside those checks
+keep the source, so some repetitions can remain. Free rewriting still belongs
+in a visible Agent answer. The local Agent receives
 one request, can use a selection and has no tools or CLI session. Long requests,
 tool use and conversation continuity remain outside the local Agent.
 

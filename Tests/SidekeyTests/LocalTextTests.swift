@@ -116,6 +116,54 @@ final class LocalTextTests: XCTestCase {
         XCTAssertTrue(LocalTextTasks.checkedEdit(original: input, candidate: "Не плати -12,50 до 15:45.").usedEditor)
     }
 
+    func testOnlyLocalSmartStartsPreparation() {
+        let local = FeatureRoute(account: .thisMac, model: LocalTextModel.current.name)
+        XCTAssertTrue(LocalTextTasks.shouldPrepare(mode: .smart, route: local))
+        XCTAssertFalse(LocalTextTasks.shouldPrepare(mode: .fast, route: local))
+        XCTAssertFalse(LocalTextTasks.shouldPrepare(mode: .smart, route: nil))
+        XCTAssertFalse(LocalTextTasks.shouldPrepare(mode: .smart, route: .init(account: .openAI, model: local.model)))
+        XCTAssertFalse(LocalTextTasks.shouldPrepare(mode: .smart, route: .init(account: .thisMac, model: "different")))
+    }
+
+    func testSmartCanRemoveStumblesWithoutLosingAQuestionOrARequest() {
+        for (source, edit) in [
+            ("Мы, мы готовы к релизу.", "Мы готовы к релизу."),
+            ("Мне нужен этот… как его? Кабель для проектора.", "Мне нужен кабель для проектора."),
+            ("Можно, э-э, можно перенести встречу на 17:20?", "Можно перенести встречу на 17:20?"),
+            ("Что послушать в дороге? В смысле, какую музыку включить?", "Что послушать в дороге?"),
+            ("Can you, um, can you check the notes?", "Can you check the notes?"),
+        ] {
+            let result = LocalTextTasks.checkedEdit(original: source, candidate: edit)
+            XCTAssertTrue(result.usedEditor, source)
+            XCTAssertEqual(result.text, edit)
+        }
+        let question = "А это, как его зовут?"
+        XCTAssertEqual(LocalSmartEdit.transcript(question), question)
+    }
+
+    func testSmartRejectsAnswersAndMissingFactsEvenWithFillers() {
+        for (source, edit) in [
+            ("Можешь, ну, назвать столицу Италии?", "Рим."),
+            ("Скажи, что мы не согласны.", "Мы не согласны."),
+            ("Не меняй, эм, сумму 14,50.", "Меняй сумму 14,50."),
+            ("Не плати -12,50 до 15:45.", "Не плати 12,50 до 15:45."),
+            ("Я, я жду Антона в пятницу.", "Я жду в пятницу."),
+            ("Можно завтра? Ну, а когда?", "Можно завтра?"),
+            ("Куда пойдём? А кого позовём?", "Куда пойдём?"),
+            ("Куда пойдём? Кого позовём?", "Куда пойдём, кого позовём?"),
+            ("Сделай текст короче.", "Сделай текст."),
+            ("Кто участвует? Света. Ну, будет кто-то ещё?", "Кто участвует?"),
+            ("Кто участвует? То есть Вера тоже идёт?", "Кто участвует?"),
+            ("Ты можешь, ну, проверить?", "Ты можешь проверить."),
+            ("Мы не готовы.\nПодожди.", "Мы не готовы. Подожди."),
+            ("Do not, um, send this yet.", "Do send this yet."),
+        ] {
+            let result = LocalTextTasks.checkedEdit(original: source, candidate: edit)
+            XCTAssertFalse(result.usedEditor, source)
+            XCTAssertEqual(result.text, source)
+        }
+    }
+
     func testInstallerRejectsCorruptAndTruncatedWeights() throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -159,6 +207,20 @@ final class LocalTextTests: XCTestCase {
         let model: LocalTextModel = env["WHYTAP_TEST_COMPACT"] == "1" ? .compact : .standard
         let engine = LocalTextEngine(model: model, file: URL(fileURLWithPath: path))
         let tasks = LocalTextTasks(engine: engine)
+        await engine.prepareForSmart()
+        if model == .standard {
+            let question = try await tasks.cleanup(
+                "Какие книги посоветуешь на лето? Ну, типа, что почитать летом?", outputLanguage: nil)
+            XCTAssertEqual(question.text, "Какие книги посоветуешь на лето?")
+            let detail = try await tasks.cleanup(
+                "Марина, э-э, Марина, не переноси звонок с Петром в Zoom на 18:20.", outputLanguage: nil)
+            XCTAssertEqual(detail.text, "Марина, не переноси звонок с Петром в Zoom на 18:20.")
+            let request = "Напиши ответ на это письмо и скажи, что мы не согласны."
+            let safe = try await tasks.cleanup(request, outputLanguage: nil)
+            XCTAssertEqual(safe.text, request)
+            let repair = try await tasks.cleanup("Нам нужен этот... как его... переходник для монитора.", outputLanguage: nil)
+            XCTAssertEqual(repair.text, "Нам нужен переходник для монитора.")
+        }
         let output = try await tasks.cleanup("привет как дела", outputLanguage: nil)
         XCTAssertEqual(output.text, "Привет, как дела?")
         let note = try await tasks.meetingNotes(

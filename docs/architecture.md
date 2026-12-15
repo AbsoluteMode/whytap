@@ -39,6 +39,8 @@ After file verification, Qwen appears in Models → LLM.
 Only explicit model picks write routes. Parakeet and Qwen share the On this Mac
 label but have independent readiness, assignment and removal. Local Smart,
 meeting notes and translation resolve through `DirectLLMRouteResolver.textRoute`.
+A local Smart recording overlaps model preparation with speech capture.
+`LocalSmartEdit` checks proposed deletions before Drop pastes the text.
 Agent uses a separate Harness choice and a single-turn `LocalAgentProvider`.
 See [the decision](../.project-docs/decisions/2026-12-15-local-text.md).
 

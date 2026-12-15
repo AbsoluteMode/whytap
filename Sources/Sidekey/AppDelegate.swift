@@ -2732,6 +2732,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// hardcoded `"pending"`) so a turn's started/completed/failed events
     /// correlate, plus a phase timeline to localise where a turn stalls.
     private var dropTurnTrace: DropTurnTrace?
+    private var smartPreparation: Task<Void, Never>?
     /// Fires if a turn never reaches a terminal event — the infinite-hang case
     /// that otherwise emits NOTHING (only an orphaned `voice_turn_started`,
     /// because `run()` never returns so `handleStreamingResult` never runs).
@@ -2808,6 +2809,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Pasted, failed, cancelled or parked for retry: no client sees its
         // words, also when the diagnostic watchdog already dropped the trace.
         dropLiveFeed.endTake()
+        smartPreparation?.cancel()
+        smartPreparation = nil
         guard let trace = dropTurnTrace else { return nil }
         dropTurnWatchdog?.cancel()
         dropTurnWatchdog = nil
@@ -3080,6 +3083,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
 
             self.streamingSession = session
+            // Overlap file verification and Metal startup with this recording.
+            // No text, speech or provider requests are part of preparation.
+            if LocalTextTasks.shouldPrepare(mode: DropTake.shared.mode,
+                                            route: AIRoutingStore.shared.route(for: .dropSmartCleanup)) {
+                smartPreparation = Task(priority: .utility) { await LocalTextEngine.shared.prepareForSmart() }
+            }
             // This session's partials belong to this take only: a late one
             // from a cancelled session can never reach a later take.
             let liveTake = dropLiveTake

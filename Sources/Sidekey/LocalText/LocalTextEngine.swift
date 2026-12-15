@@ -39,10 +39,26 @@ actor LocalTextEngine {
         else { throw LocalTextError.busy }
     }
 
+    /// Called only for a local Smart recording. No transcript is available
+    /// here. A failed warm-up leaves normal cleanup in charge of Retry.
+    func prepareForSmart() {
+        guard LocalTextModel.supported, !Task.isCancelled else { return }
+        try? withSession { session, fresh in
+            if fresh { try session.warmUp() }
+        }
+    }
+
     func complete(system: String, user: String, limit: Int = 768) throws -> String {
         try Task.checkCancellation()
         guard LocalTextModel.supported else { throw LocalTextError.failed }
         guard system.utf8.count + user.utf8.count <= 48_000 else { throw LocalTextError.tooLong }
+        return try withSession { session, _ in
+            try session.generate(system: system, user: user, limit: limit)
+        }
+    }
+
+    private func withSession<T>(_ body: (Session, Bool) throws -> T) throws -> T {
+        let fresh = session == nil
         idle?.cancel()
         do {
             try Self.checkLoad()
@@ -57,7 +73,7 @@ actor LocalTextEngine {
                 pressure = source
             }
             guard let session else { throw LocalTextError.failed }
-            let result = try session.generate(system: system, user: user, limit: limit)
+            let result = try body(session, fresh)
             let seconds = model == .compact || ProcessInfo.processInfo.isLowPowerModeEnabled ? 8 : 45
             idle = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(seconds))
@@ -112,6 +128,37 @@ actor LocalTextEngine {
             return Array(result.prefix(Int(count)))
         }
 
+        private func decode(_ chunk: ArraySlice<llama_token>, batch: OpaquePointer, position: inout Int32) throws {
+            llama_batch_ext_clear(batch)
+            for token in chunk {
+                let index = llama_batch_ext_add_token(batch, 0, token)
+                guard index >= 0, llama_batch_ext_set_pos(batch, index, &position) else {
+                    throw LocalTextError.failed
+                }
+                position += 1
+            }
+            guard llama_batch_ext_set_output_logits(batch, Int32(chunk.count - 1), true),
+                  llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) == 0 else {
+                throw LocalTextError.failed
+            }
+        }
+
+        /// Exercise both prompt and single-token Metal kernels, without
+        /// sampling, before the real request. Never retain a prompt prefix.
+        func warmUp() throws {
+            guard let batch = llama_batch_ext_init(context) else { throw LocalTextError.failed }
+            defer {
+                llama_batch_ext_free(batch)
+                llama_memory_clear(llama_get_memory(context), true)
+            }
+            var position: Int32 = 0
+            let prefix = try tokens("<|im_start|>system\n", special: true)
+            try LocalTextEngine.checkLoad()
+            try decode(prefix[...], batch: batch, position: &position)
+            try LocalTextEngine.checkLoad()
+            try decode(prefix.suffix(1), batch: batch, position: &position)
+        }
+
         func generate(system: String, user: String, limit: Int) throws -> String {
             // qwen3.5 ChatML with thinking off. Neither user text nor interpolated
             // prompt content can inject control tokens into the template.
@@ -130,24 +177,9 @@ actor LocalTextEngine {
             defer { llama_sampler_free(sampler) }
 
             var position: Int32 = 0
-            func decode(_ chunk: ArraySlice<llama_token>) throws {
-                llama_batch_ext_clear(batch)
-                for token in chunk {
-                    let index = llama_batch_ext_add_token(batch, 0, token)
-                    guard index >= 0, llama_batch_ext_set_pos(batch, index, &position) else {
-                        throw LocalTextError.failed
-                    }
-                    position += 1
-                }
-                guard llama_batch_ext_set_output_logits(batch, Int32(chunk.count - 1), true),
-                      llama_process(context, LLAMA_PROCESS_TYPE_DECODE, batch) == 0 else {
-                    throw LocalTextError.failed
-                }
-            }
-
             for start in stride(from: 0, to: prompt.count, by: 512) {
                 try LocalTextEngine.checkLoad()
-                try decode(prompt[start...].prefix(512))
+                try decode(prompt[start...].prefix(512), batch: batch, position: &position)
             }
             var bytes = [UInt8]()
             var piece = [CChar](repeating: 0, count: 1024)
@@ -166,7 +198,7 @@ actor LocalTextEngine {
                 let count = llama_token_to_piece(vocab, token, &piece, 1024, 0, false)
                 guard count > 0 else { throw LocalTextError.failed }
                 bytes.append(contentsOf: piece.prefix(Int(count)).map { UInt8(bitPattern: $0) })
-                try decode([token])
+                try decode([token], batch: batch, position: &position)
             }
             throw LocalTextError.tooLong
         }

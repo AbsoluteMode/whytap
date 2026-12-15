@@ -71,6 +71,10 @@ public key. The MLX metallib and `scripts/build-metallib.sh` were removed with
 the on-device models; see
 [the decision](../.project-docs/decisions/2026-10-18-remove-local-models.md).
 
+SwiftPM fetches the pinned llama.cpp XCFramework. Both packaging scripts
+embed and sign the macOS framework and include its MIT notice. Model weights
+are downloaded from Settings and must stay outside the bundle.
+
 Build, test and package on the maintainer's Mac. Record local verification in the
 PR. GitHub hosts source and finished release assets; GitHub Actions stays disabled.
 Scripts support the Bash 3.2 shipped with macOS; avoid empty-array expansion under

@@ -69,7 +69,7 @@ struct FeatureRouteResolver {
     /// The stored route, for a caller that has to look at it before the key is
     /// read (the real-time factory checks the Deepgram language first).
     func route(for feature: AIFeature) -> FeatureRoute? {
-        routing.route(for: feature)
+        routing.speechRoute(for: feature)
     }
 
     func resolve(_ feature: AIFeature) throws -> ResolvedRoute {

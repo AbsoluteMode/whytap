@@ -137,6 +137,9 @@ final class AppControlController {
                 "sourceRevision": identity.sourceRevision.map(AppControlValue.string) ?? .null,
                 "googleCalendarReviewActive": .bool(googleCalendarReview()),
                 "activity": activity(), "features": .array(features),
+                // The editable routes above remain the user's saved choices.
+                "localMode": .bool(routing.localMode),
+                "localTextModel": routing.localMode ? .string(LocalTextModel.current.fileName) : .null,
                 // Read-only: writes stay per feature through set_model.
                 // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
                 "shared": sharedValue(),

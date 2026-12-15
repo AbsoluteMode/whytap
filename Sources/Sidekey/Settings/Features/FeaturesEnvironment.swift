@@ -150,7 +150,7 @@ struct FeaturesEnvironment {
             .prepend(Self.calendarConnected(macAccess: calendar.macAccess, hasAccounts: !calendar.accounts.isEmpty))
             .removeDuplicates()
         return notifySupervisor.$sources.map(\.count).removeDuplicates()
-            .combineLatest(monitor.$availableDashboardCount, calendarShown)
+            .combineLatest(monitor.$availableDashboardCount, calendarShown, AIRoutingStore.shared.$localMode.receive(on: RunLoop.main))
             .dropFirst()
             .map { _ in () }
             .eraseToAnyPublisher()
@@ -179,6 +179,13 @@ extension FeatureSetupSnapshot {
                      environment: FeaturesEnvironment, includeModelPickerDetails: Bool = true) -> FeatureSetupSnapshot {
         var statuses: [AIFeature: ModelRowStatus] = [:]
         for row in models.rows { statuses[row.feature] = row.status }
+        let local = AIRoutingStore.shared.localMode
+        if local {
+            let speech: ModelRowStatus = environment.onDevice.status == .ready ? .ok : .keyProblem
+            let text: ModelRowStatus = LocalModeController.shared.installed ? .ok : .keyProblem
+            for feature in [AIFeature.dropFast, .dropSmart, .agentVoice] { statuses[feature] = speech }
+            for feature in [AIFeature.dropSmartCleanup, .translation] { statuses[feature] = text }
+        }
         var selectable: Set<AIFeature> = []
         var alternatives: Set<AIFeature> = []
         // The overview shows status and reasons. Only an opened feature
@@ -210,7 +217,7 @@ extension FeatureSetupSnapshot {
             systemAudioHeard: SystemAudioAccess.heard(),
             dropShortcut: permissions.dropHotkeyStatus,
             agentOn: environment.agentOn(),
-            harnessReady: AgentProviderStore.shared.activeProvider != nil,
+            harnessReady: local ? LocalModeController.shared.installed : AgentProviderStore.shared.activeProvider != nil,
             meetingsOn: environment.meetingsOn(),
             googleOn: environment.googleOn(),
             switchOn: environment.switchOn(),

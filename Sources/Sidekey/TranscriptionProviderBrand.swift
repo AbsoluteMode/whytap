@@ -122,6 +122,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     @MainActor
     static func currentDropCleanup(routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
         let routing = routing ?? .shared
+        if routing.localMode { return brand(for: .thisMac, in: routing) }
         guard let route = routing.route(for: .dropSmartCleanup) else { return nil }
         return brand(for: route.account, in: routing)
     }

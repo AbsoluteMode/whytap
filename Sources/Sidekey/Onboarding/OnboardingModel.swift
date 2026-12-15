@@ -392,11 +392,11 @@ final class OnboardingModel: ObservableObject {
     var meetingsOn: Bool { UserPreferencesCache.shared.currentMeetingsEnabled }
     var agentOn: Bool {
         AgentOtherSection.isOn(enabled: UserPreferencesCache.shared.currentAgentEnabled,
-                               activeProvider: AgentProviderStore.shared.activeProvider)
+                               activeProvider: AgentProviderStore.shared.activeProvider, localMode: AIRoutingStore.shared.localMode)
     }
     var meetingsAction: OnboardingFeatureAction { OnboardingFeatureAction.meetings(speech) }
     var agentAction: OnboardingFeatureAction {
-        OnboardingFeatureAction.agent(harness: AgentProviderStore.shared.activeProvider)
+        AIRoutingStore.shared.localMode ? .toggle : OnboardingFeatureAction.agent(harness: AgentProviderStore.shared.activeProvider)
     }
 
     func setGoogle(_ on: Bool) {
@@ -412,7 +412,7 @@ final class OnboardingModel: ObservableObject {
     /// The same rule as the Agent's switch in Features: on needs a harness
     /// chosen in Keys & models; off keeps it.
     func setAgent(_ on: Bool) {
-        agentProblem = AgentOtherSection.turn(on, store: .shared) { enabled in
+        agentProblem = AgentOtherSection.turn(on, store: .shared, localMode: AIRoutingStore.shared.localMode) { enabled in
             UserPreferencesCache.shared.setAgentEnabled(enabled)
         }?.message
         revision &+= 1

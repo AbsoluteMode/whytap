@@ -32,6 +32,8 @@ struct DirectLLMRouteResolver {
         DirectLLMRouteResolver(feature: feature, routing: .shared)
     }
 
+    @MainActor var usesLocalText: Bool { routing.usesLocalText(feature) }
+
     /// The feature's route, or nil when it has none (never set, a removed
     /// server, or a speech-to-text account that cannot serve an LLM). Read on
     /// the main actor at every call, so a change applies to the next one.
@@ -39,7 +41,7 @@ struct DirectLLMRouteResolver {
     /// a missing or unreadable key is never a reason to use another provider.
     func routeIfEnabled() async throws -> DirectLLMRoute? {
         let snapshot = await MainActor.run { () -> Snapshot? in
-            guard let route = routing.route(for: feature) else { return nil }
+            guard !usesLocalText, let route = routing.route(for: feature) else { return nil }
             let server: ServerEndpoint?
             if case .server(let id) = route.account {
                 server = routing.server(id)

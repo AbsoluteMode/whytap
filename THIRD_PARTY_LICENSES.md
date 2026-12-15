@@ -13,6 +13,15 @@ files, next to the files themselves.
 | sparkle-project/Sparkle | in-app updates | MIT |
 | FluidInference/FluidAudio | Silero VAD for the meeting detector (Core ML) | Apache-2.0 |
 
+## Local text
+
+- [llama.cpp b12977](https://github.com/ggml-org/llama.cpp/releases/tag/b12977)
+  is bundled as a framework. See [the MIT notice](Resources/llama-LICENSE.txt).
+- Optional downloads of Qwen3.5 in Q4_K_M format come from
+  [Unsloth 2B](https://huggingface.co/unsloth/Qwen3.5-2B-GGUF) and
+  [Unsloth 4B](https://huggingface.co/unsloth/Qwen3.5-4B-GGUF). The model
+  weights remain outside the application bundle.
+
 ## Vendored and generated binaries
 
 - `Resources/MediaRemoteAdapter/`: runtime artifacts of ungive/mediaremote-adapter.

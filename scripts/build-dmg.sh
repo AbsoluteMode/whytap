@@ -275,6 +275,7 @@ verify_release_signature() {
         "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
         "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" \
         "Contents/Frameworks/Sparkle.framework/Versions/B" \
+        "Contents/Frameworks/llama.framework/Versions/A" \
         "Contents/Frameworks/MediaRemoteAdapter.framework" \
         "Contents/Helpers/whytap"; do
         if [ -e "${bundle}/${nested}" ]; then
@@ -993,6 +994,16 @@ echo "  source: ${SPARKLE_FRAMEWORK_SRC}"
 mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
 ditto "${SPARKLE_FRAMEWORK_SRC}" "${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework"
 
+# The linked macOS runtime must ship even when local mode is off. No weights.
+LLAMA_SRC="$(find "${PROJECT_DIR}/.build/artifacts" -type d -path '*/llama.xcframework/macos-arm64_x86_64/llama.framework' -print -quit)"
+LLAMA_BUNDLE="${APP_BUNDLE}/Contents/Frameworks/llama.framework"
+if [ -z "${LLAMA_SRC}" ] || [ ! -f "${LLAMA_SRC}/Versions/Current/llama" ]; then
+    echo "Missing llama.cpp macOS framework" >&2
+    exit 1
+fi
+ditto "${LLAMA_SRC}" "${LLAMA_BUNDLE}"
+cp "${PROJECT_DIR}/Resources/llama-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/llama-LICENSE.txt"
+
 SPARKLE_BUNDLE="${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework/Versions/B"
 
 # Static verification: the embedded Sparkle binary MUST also be universal,
@@ -1123,6 +1134,8 @@ if [ -d "${SPARKLE_BUNDLE}/Updater.app" ]; then
         "${SPARKLE_BUNDLE}/Updater.app"
 fi
 
+codesign --force "${SIGNING_ARGS[@]}" --options runtime "${SIGNING_TIMESTAMP_ARGS[@]}" "${LLAMA_BUNDLE}"
+
 echo "▶ Code signing Sparkle.framework..."
 codesign --force \
     "${SIGNING_ARGS[@]}" \
@@ -1181,6 +1194,10 @@ fi
 #   3. Sparkle.framework binary exists at that path inside the bundle
 #      (resolves the @rpath chain at runtime on the user's machine)
 echo "▶ Static rpath verification..."
+if [ ! -x "${LLAMA_BUNDLE}/Versions/Current/llama" ]; then
+    echo "Missing embedded llama.cpp runtime" >&2
+    exit 1
+fi
 
 # 1. Check @executable_path/../Frameworks is in the LC_RPATH list.
 if ! otool -l "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}" \

@@ -142,6 +142,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
                 let content = VStack(alignment: .leading, spacing: 22) {
                     VStack(alignment: .leading, spacing: 0) {
                         MacGroupTitle(title: "On this Mac")
+                        LocalModeCard(speech: controller).padding(.bottom, 10)
                         OnDeviceSpeechCard(viewModel: viewModel, model: controller)
                     }
                     VStack(alignment: .leading, spacing: 0) {
@@ -154,7 +155,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
                 .background(MacSettingsTheme.bgCard)
                 let host = NSHostingView(rootView: content)
                 let size = host.fittingSize
-                host.frame = NSRect(origin: .zero, size: NSSize(width: 760, height: min(size.height, 620)))
+                host.frame = NSRect(origin: .zero, size: NSSize(width: 760, height: min(size.height, 850)))
                 let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 760, height: host.frame.height),
                                       styleMask: .borderless, backing: .buffered, defer: true)
                 window.isReleasedWhenClosed = false

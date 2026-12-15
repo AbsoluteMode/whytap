@@ -341,6 +341,16 @@ mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
 rm -rf "${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework"
 ditto "${SPARKLE_FRAMEWORK_SRC}" "${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework"
 
+# The linked macOS runtime must ship even when local mode is off. No weights.
+LLAMA_SRC="$(find "${PROJECT_DIR}/.build/artifacts" -type d -path '*/llama.xcframework/macos-arm64_x86_64/llama.framework' -print -quit)"
+LLAMA_BUNDLE="${APP_BUNDLE}/Contents/Frameworks/llama.framework"
+if [ -z "${LLAMA_SRC}" ] || [ ! -f "${LLAMA_SRC}/Versions/Current/llama" ]; then
+    echo "Missing llama.cpp macOS framework" >&2
+    exit 1
+fi
+ditto "${LLAMA_SRC}" "${LLAMA_BUNDLE}"
+cp "${PROJECT_DIR}/Resources/llama-LICENSE.txt" "${APP_BUNDLE}/Contents/Resources/llama-LICENSE.txt"
+
 SPARKLE_BUNDLE="${APP_BUNDLE}/Contents/Frameworks/Sparkle.framework/Versions/B"
 
 echo "▶ Signing Sparkle XPC services + helpers + framework (${SIGN_LABEL})..."
@@ -362,6 +372,7 @@ if [ -d "${SPARKLE_BUNDLE}/Updater.app" ]; then
     codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${SPARKLE_BUNDLE}/Updater.app"
 fi
 codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${SPARKLE_BUNDLE}"
+codesign --force --sign "${SIGN_IDENTITY}" --options runtime "${LLAMA_BUNDLE}"
 
 # Sign the MediaRemote adapter framework before the app sign (deepest-first,
 # no --deep) so the dlopen'd framework satisfies the hardened runtime. Guarded

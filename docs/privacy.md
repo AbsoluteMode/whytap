@@ -132,6 +132,7 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | Route | Where data goes | When |
 |---|---|---|
 | Meeting detector (FluidAudio Silero VAD) | nowhere; a one-time download from Hugging Face fetches the model | the first time the detector checks for speech |
+| Local mode (optional, Apple Silicon) | Drop audio, Smart text, text translation and interactive Agent requests including selected text stay on this Mac during inference. Setup downloads weights from Hugging Face. Local history and clipboard settings still apply. Other features keep their own routes. | when enabled in Keys & models → API keys |
 | On this Mac speech (Parakeet, optional) | nowhere: audio is recognized on the Mac. A one-time download from Hugging Face fetches the model | the download when you click Download in Keys & models; recognition while a feature set to On this Mac is in use |
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent (native, off by default) | the provider chosen for the Agent row (OpenRouter, OpenAI or Anthropic) and its selected model, using your API key: your request, its recent context, and whatever its tools read for it (file contents, web pages, a screenshot). Tool actions may access destinations needed by your request; with Allow file edits and commands on (the default once the Agent is on) it can also write files and run commands as your user ([Whytap Agent](agent.md)) | when you submit an agent request |
@@ -231,7 +232,7 @@ other applications are not silently copied. [Coverage and recovery](backup.md).
 
 ## Translation and subtitles
 
-Translate sends submitted text to the chosen Translation LLM route. Subtitles
+Translate processes submitted text on the Mac in local mode and uses the saved Translation provider otherwise. Subtitles
 send system audio to the engine chosen in Keys & models -> Models -> Subtitles:
 Soniox (`stt-rt-v6` live translation) with the Soniox key, or OpenAI
 (`gpt-realtime-translate`) with the OpenAI key; the provider returns the

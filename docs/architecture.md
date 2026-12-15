@@ -18,7 +18,7 @@ sessions share one installed app is a separate team runbook,
 
 Native macOS client (Swift + SwiftUI + AppKit, SwiftPM). BYOK: the
 user's provider keys or their own OpenAI-compatible endpoints, plus optional
-dictation on this Mac (one downloaded speech model, no on-device LLM); free, MIT. Two hotkeys: hold Space in an editable
+speech and text processing on Apple Silicon. Free, MIT. Two hotkeys: hold Space in an editable
 field -> voice -> paste; Right Command tap (text) / hold (voice) -> local
 native Whytap Agent -> the user's selected model/provider -> answer in the island. No account, no Whytap servers,
 no telemetry. The project and product name is **Whytap**, reaffirmed by the user
@@ -32,6 +32,14 @@ variables, build metadata keys and backup formats/destinations as compatibility
 contracts. WHY: .project-docs/decisions/2026-10-19-whytap-name.md
 
 ## Architecture
+
+**Local mode** in Keys & models → API keys is a per-Mac opt-in. The saved
+routes and harness remain editable. `AIRoutingStore.speechRoute` selects
+Parakeet for Drop and Agent voice. `LocalTextTasks` handles punctuation,
+case and text translation. `LocalAgentProvider` returns one visible answer
+without tools or a CLI session. The provider descriptions below apply outside
+the override. No model is downloaded at launch. Setup and inference use
+separate paths. See [the decision](../.project-docs/decisions/2026-12-15-local-text.md).
 
 ```
 Voice flow (Drop / dictation):
@@ -3260,11 +3268,10 @@ Details: `docs/hotkey.md` and
    integration.<source>.<NAME> and reach only that server's process
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.
-3. **No on-device LLM and no silent route change.** Cleanup and meeting
-   processing run only on providers or endpoints the user chose; speech runs
-   there or, for the microphone features, on the On this Mac model the user
-   downloaded and picked (never chosen for them; WHY:
-   .project-docs/decisions/2026-11-19-on-device-dictation.md). A
+3. **No silent route change.** The user explicitly enables local mode or
+   chooses providers per feature. Missing weights, a busy Mac or a failed
+   local request must never send input to a saved provider. Meeting processing
+   and subtitles keep their own routes. A
    stored retired `local` level, or no stored level on Apple Silicon (where
    Local was the default), reads as not configured even when a key is stored;
    Intel keeps its Your key default (`SelfKeyPreferences`,

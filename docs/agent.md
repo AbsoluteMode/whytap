@@ -1,7 +1,14 @@
 # Whytap Agent
 
 Tap **Right Command** to ask by text, hold it to ask by voice. The answer
-appears in the island. The Agent runs on the coding tool you already use,
+appears in the island.
+
+On Apple Silicon, choose **Settings → Keys & models → API keys → Local mode**
+to ask questions or edit selected text offline. Turn on Agent in Features.
+Each request starts fresh. This mode has no screen, service or command access.
+Turn it off to resume the connected tool.
+
+With local mode off, Agent runs on the coding tool you already use,
 **Claude Code** or **Codex**, with your own sign-in, plan, MCP servers, hooks
 and skills. Whytap starts it on your Mac for each request and shows its answer.
 

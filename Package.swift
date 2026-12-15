@@ -45,6 +45,12 @@ let package = Package(
         .package(url: "https://github.com/FluidInference/FluidAudio.git", .upToNextMinor(from: "0.14.6"))
     ],
     targets: [
+        // Official universal macOS framework. Only the app links this, never the Case CLI.
+        .binaryTarget(
+            name: "llama",
+            url: "https://github.com/ggml-org/llama.cpp/releases/download/b12977/llama-b12977-xcframework.zip",
+            checksum: "d67f2446d7ba353cd7145f4fc5ff36f1b92698334ee1fefed81de4bacfbad322"
+        ),
         // App library — all application code. Entry lives in
         // `SidekeyAppMain.run()`.
         // Shared protocol + masker for the app and the `whytap` CLI.
@@ -57,6 +63,7 @@ let package = Package(
             name: "Sidekey",
             dependencies: [
                 "WhytapCaseKit",
+                "llama",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "FluidAudio", package: "FluidAudio")
             ],

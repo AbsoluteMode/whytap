@@ -1041,7 +1041,9 @@ final class AgentController: ObservableObject {
         islandAgentFlow?.querySubmitted(text)
 
         activeTurnProvider = provider
-        let options = resolveRunOptions(provider.id)
+        let options = provider is LocalAgentProvider
+            ? AgentRunOptions(allowActions: false)
+            : resolveRunOptions(provider.id)
         // WHY: .project-docs/decisions/2026-10-19-remove-projects.md
         // Agent requests use only the neutral workspace and session store.
         let sessionStore = agentSessionStore

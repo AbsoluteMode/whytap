@@ -28,6 +28,11 @@ related: [2026-10-22-native-agent.md, 2026-11-20-harness-access.md, 2026-11-21-o
 
 # The Agent runs on the user's own Claude Code or Codex
 
+## Scope
+
+[Local mode](2026-12-15-local-text.md) adds an optional single-turn provider
+for text on Apple Silicon. The harness rules apply when local mode is off.
+
 ## Context
 
 Right Command ran Whytap's native agent: direct model HTTP with the user's

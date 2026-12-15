@@ -7,16 +7,24 @@ struct LocalTextInstaller: Sendable {
 
     private final class Progress: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
         private let report: @Sendable (Int64) -> Void
-        // Accessed only by the session's serial delegate queue, one task per install.
+        // KVO can deliver on the thread writing the byte count. Sample by
+        // time so slow links also supply enough readings for Parakeet's ETA.
+        private let lock = NSLock()
+        private var lastReport: TimeInterval = 0
         private var observation: NSKeyValueObservation?
 
         init(report: @escaping @Sendable (Int64) -> Void) { self.report = report }
 
         func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
-            observation = task.observe(\.countOfBytesReceived, options: [.old, .new]) { [report] _, change in
-                guard let bytes = change.newValue,
-                      bytes / 4_000_000 > (change.oldValue ?? 0) / 4_000_000 else { return }
-                report(bytes)
+            observation = task.observe(\.countOfBytesReceived, options: [.new]) { [weak self] _, change in
+                guard let self, let bytes = change.newValue, bytes > 0 else { return }
+                let shouldReport = self.lock.withLock {
+                    let now = ProcessInfo.processInfo.systemUptime
+                    guard now - self.lastReport >= 0.1 else { return false }
+                    self.lastReport = now
+                    return true
+                }
+                if shouldReport { self.report(bytes) }
             }
         }
     }

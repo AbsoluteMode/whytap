@@ -235,9 +235,11 @@ Voice flow (Drop / dictation):
        .project-docs/decisions/2026-11-24-smart-minimal-reasoning.md
        -> AutoPasteEngine.paste: before reading bytes, check the board and
             every item for com.apple.is-remote-clipboard. For a remote copy,
-            keep the clipboard intact and insert plain text via AXSelectedText
-            in the focused field of the original app. If that fails, keep the
-            take for Retry. A remote copy arriving during restore ends Drop's
+            keep the clipboard intact and insert plain text in the original
+            app. ChatGPT (com.openai.codex) receives Unicode events addressed
+            to its PID. Other editors use AXSelectedText. Choose one method
+            before insertion. If it reports failure, keep the take for Retry.
+            A remote copy arriving during restore ends Drop's
             claim without reading or overwriting it. WHY:
             docs/decisions/2026-12-16-drop-remote-clipboard.md
        -> Local clipboard: snapshot the clipboard -> pasteboard write

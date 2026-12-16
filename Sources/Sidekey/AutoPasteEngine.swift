@@ -197,6 +197,8 @@ final class AutoPasteEngine {
     private let logEmit: LogFn
     private let pasteboardSnapshot: PasteboardSnapshotFn
     private let directInsert: DirectInsertFn
+    private let targetBundleID: (pid_t) -> String?
+    private let postUnicode: DirectInsertFn
     private let pasteboardRestore: PasteboardRestoreFn
     private let setClipboardSuppression: SetClipboardSuppressionFn
     private let suppressClipboardThrough: SuppressClipboardThroughFn
@@ -276,6 +278,8 @@ final class AutoPasteEngine {
             },
             pasteboardSnapshot: { Pasteboard.snapshotForDrop(of: .general) },
             directInsert: TextInserter.insertInFocusedField,
+            targetBundleID: { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier },
+            postUnicode: DropUnicodeInput.post,
             pasteboardRestore: Pasteboard.restore,
             setClipboardSuppression: { flag in suppression.setSuppressed(flag) },
             suppressClipboardThrough: { count in suppression.suppressThrough(changeCount: count) },
@@ -306,6 +310,8 @@ final class AutoPasteEngine {
         logEmit: @escaping LogFn,
         pasteboardSnapshot: @escaping PasteboardSnapshotFn = { PasteboardSnapshot(items: []) },
         directInsert: @escaping DirectInsertFn = { _, _ in false },
+        targetBundleID: @escaping (pid_t) -> String? = { _ in nil },
+        postUnicode: @escaping DirectInsertFn = { _, _ in false },
         pasteboardRestore: @escaping PasteboardRestoreFn = { _ in },
         setClipboardSuppression: @escaping SetClipboardSuppressionFn = { _ in },
         suppressClipboardThrough: @escaping SuppressClipboardThroughFn = { _ in },
@@ -330,6 +336,8 @@ final class AutoPasteEngine {
         self.logEmit = logEmit
         self.pasteboardSnapshot = pasteboardSnapshot
         self.directInsert = directInsert
+        self.targetBundleID = targetBundleID
+        self.postUnicode = postUnicode
         self.pasteboardRestore = pasteboardRestore
         self.setClipboardSuppression = setClipboardSuppression
         self.suppressClipboardThrough = suppressClipboardThrough
@@ -733,8 +741,8 @@ final class AutoPasteEngine {
         }
     }
 
-    /// Leave Universal Clipboard available for a manual paste. Do not send
-    /// keystrokes or create a claim, even when the editor rejects AX writes.
+    /// Leave Universal Clipboard available for a manual paste. Choose one
+    /// insertion method before writing to avoid double delivery.
     // WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
     private func insertPreservingRemoteCopy(
         _ text: String, formatting: SmartFormattingProfile, target: RememberedTarget?, generation: Int
@@ -754,6 +762,27 @@ final class AutoPasteEngine {
         guard frontmostAppInfo()?.pid == target.pid else {
             operationRefusal = .targetNotInFront
             return false
+        }
+        if targetBundleID(target.pid) == "com.openai.codex" {
+            guard let chunks = DropUnicodeInput.chunks(plain) else {
+                operationRefusal = .remoteClipboard
+                return false
+            }
+            for (index, chunk) in chunks.enumerated() {
+                if index > 0 { await asyncSleepMs(5) }
+                guard flushGeneration == generation, !Task.isCancelled else { return false }
+                guard !isTerminated(target.pid), frontmostAppInfo()?.pid == target.pid else {
+                    operationRefusal = .targetNotInFront
+                    return false
+                }
+                guard flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty,
+                      postUnicode(chunk, target.pid) else {
+                    operationRefusal = .remoteClipboard
+                    return false
+                }
+            }
+            logEmit(.info, "autopaste_remote_unicode_posted")
+            return true
         }
         guard directInsert(plain, target.pid) else {
             operationRefusal = .remoteClipboard

@@ -32,17 +32,20 @@ final class DropRemoteClipboardTests: XCTestCase {
     private func engine(
         foreground: (() -> AutoPasteEngine.RememberedTarget?)? = nil,
         settle: @escaping () -> Void = {},
+        bundleID: String? = nil,
+        flags: @escaping () -> CGEventFlags = { [] },
+        unicode: @escaping AutoPasteEngine.DirectInsertFn = { _, _ in XCTFail("Unexpected Unicode input"); return false },
         insert: @escaping AutoPasteEngine.DirectInsertFn = { _, _ in XCTFail("Unexpected insert"); return false }
     ) -> AutoPasteEngine {
         AutoPasteEngine(
-            flagsState: { [] }, frontmostAppInfo: foreground ?? { [target] in target },
+            flagsState: flags, frontmostAppInfo: foreground ?? { [target] in target },
             activate: { _ in true }, isTerminated: { _ in false }, permissionGranted: { _ in true },
             pasteboardWrite: { _ in XCTFail("Overwrote remote copy"); return nil },
             richPasteboardWrite: { _ in XCTFail("Overwrote remote copy"); return nil },
             postEvent: { _, _, _ in XCTFail("Posted a key") }, sleepUs: { _ in },
             asyncSleepMs: { _ in settle() }, nowMs: { 0 }, logEmit: { _, _ in },
             pasteboardSnapshot: { [board] in Pasteboard.snapshotForDrop(of: board) },
-            directInsert: insert,
+            directInsert: insert, targetBundleID: { _ in bundleID }, postUnicode: unicode,
             pasteboardRestore: { _ in XCTFail("Restored over remote copy") },
             currentChangeCount: { [board] in board.changeCount }
         )
@@ -66,6 +69,91 @@ final class DropRemoteClipboardTests: XCTestCase {
         XCTAssertEqual(provider.count, 0)
         XCTAssertEqual(board.string(forType: .string), "manual copy")
         XCTAssertGreaterThan(provider.count, 0)
+    }
+
+    func testChatGPTPostsOnlyUnicodeToOriginalProcessAndKeepsRemoteCopy() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let generation = board.changeCount
+        var sent: [String] = []
+        let engine = engine(bundleID: "com.openai.codex", unicode: { text, pid in
+            XCTAssertEqual(pid, self.target.pid)
+            sent.append(text)
+            return true
+        })
+        let text = String(repeating: "я", count: 32) + "\n\n" + String(repeating: "Привет 👩🏽‍💻! ", count: 15)
+        let outcome = await engine.pasteWithOutcome(text, to: target)
+        XCTAssertTrue(outcome.pasted)
+        XCTAssertGreaterThan(sent.count, 1)
+        XCTAssertEqual(sent.joined(), text)
+        XCTAssertEqual(sent.flatMap { Array($0) }, Array(text))
+        XCTAssertTrue(sent.allSatisfy { $0.utf16.count <= 32 && $0.first?.isNewline == false })
+        engine.flushPendingRestore()
+        XCTAssertEqual(board.changeCount, generation)
+        XCTAssertEqual(provider.count, 0)
+        XCTAssertEqual(board.string(forType: .string), "manual copy")
+    }
+
+    func testChatGPTStopsOnFocusChangeWithoutReplayingPrefix() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        var focus = target
+        var posts = 0
+        let engine = engine(foreground: { focus }, bundleID: "com.openai.codex", unicode: { _, _ in
+            posts += 1
+            focus = .init(pid: 200, name: "Other")
+            return true
+        })
+        let outcome = await engine.pasteWithOutcome(String(repeating: "x", count: 80), to: target)
+        XCTAssertEqual(outcome.refusal, .targetNotInFront)
+        XCTAssertEqual(posts, 1)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testChatGPTChecksModifiersAgainAfterFocusSettles() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        var modifiers: CGEventFlags = []
+        let engine = engine(settle: { modifiers = .maskCommand }, bundleID: "com.openai.codex",
+                            flags: { modifiers })
+        let outcome = await engine.pasteWithOutcome("text", to: target)
+        XCTAssertEqual(outcome.refusal, .remoteClipboard)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testChatGPTChecksEntireTextBeforePostingAndOffersRetryOnFailure() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        var posts = 0
+        let engine = engine(bundleID: "com.openai.codex", unicode: { _, _ in posts += 1; return false })
+        let hugeGrapheme = "a" + String(repeating: "\u{301}", count: 32)
+        for text in ["\nline", String(repeating: "x", count: 64) + hugeGrapheme] {
+            let outcome = await engine.pasteWithOutcome(text, to: target)
+            XCTAssertEqual(outcome.refusal, .remoteClipboard)
+        }
+        XCTAssertEqual(posts, 0)
+        let failed = await engine.pasteWithOutcome("text", to: target)
+        XCTAssertEqual(failed.refusal, .remoteClipboard)
+        XCTAssertEqual(posts, 1)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testChatGPTStopsBetweenEventsOnFlush() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        weak var ref: AutoPasteEngine?
+        var posts = 0
+        let engine = engine(bundleID: "com.openai.codex", unicode: { _, _ in
+            posts += 1
+            ref?.flushPendingRestore()
+            return true
+        })
+        ref = engine
+        let stopped = await engine.pasteWithOutcome(String(repeating: "x", count: 80), to: target)
+        XCTAssertFalse(stopped.pasted)
+        XCTAssertNil(stopped.refusal)
+        XCTAssertEqual(posts, 1)
+        XCTAssertEqual(provider.count, 0)
     }
 
     func testCheckAllItemTypesBeforeReadingAnyPayload() {

@@ -1,0 +1,171 @@
+import AppKit
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class DropRemoteClipboardTests: XCTestCase {
+    private let target = AutoPasteEngine.RememberedTarget(pid: 100, name: "Editor")
+    private let board = NSPasteboard(name: .init("DropRemote-\(UUID().uuidString)"))
+    private let provider = Provider()
+
+    private final class Provider: NSObject, NSPasteboardItemDataProvider, @unchecked Sendable {
+        private let lock = NSLock()
+        private var reads = 0
+        var count: Int { lock.withLock { reads } }
+
+        func pasteboard(_ pasteboard: NSPasteboard?, item: NSPasteboardItem,
+                        provideDataForType type: NSPasteboard.PasteboardType) {
+            lock.withLock { reads += 1 }
+            item.setData(Data("manual copy".utf8), forType: type)
+        }
+    }
+
+    private func offerRemoteCopy(secondItem: Bool = false) {
+        board.clearContents()
+        let item = NSPasteboardItem()
+        item.setDataProvider(provider, forTypes: [.string, .png])
+        let marked = secondItem ? NSPasteboardItem() : item
+        marked.setData(Data(), forType: ClipboardWatcher.ExclusionMarker.remoteClipboard.pasteboardType)
+        XCTAssertTrue(board.writeObjects(secondItem ? [item, marked] : [item]))
+    }
+
+    private func engine(
+        foreground: (() -> AutoPasteEngine.RememberedTarget?)? = nil,
+        settle: @escaping () -> Void = {},
+        insert: @escaping AutoPasteEngine.DirectInsertFn = { _, _ in XCTFail("Unexpected insert"); return false }
+    ) -> AutoPasteEngine {
+        AutoPasteEngine(
+            flagsState: { [] }, frontmostAppInfo: foreground ?? { [target] in target },
+            activate: { _ in true }, isTerminated: { _ in false }, permissionGranted: { _ in true },
+            pasteboardWrite: { _ in XCTFail("Overwrote remote copy"); return nil },
+            richPasteboardWrite: { _ in XCTFail("Overwrote remote copy"); return nil },
+            postEvent: { _, _, _ in XCTFail("Posted a key") }, sleepUs: { _ in },
+            asyncSleepMs: { _ in settle() }, nowMs: { 0 }, logEmit: { _, _ in },
+            pasteboardSnapshot: { [board] in Pasteboard.snapshotForDrop(of: board) },
+            directInsert: insert,
+            pasteboardRestore: { _ in XCTFail("Restored over remote copy") },
+            currentChangeCount: { [board] in board.changeCount }
+        )
+    }
+
+    func testRemoteCopyStaysUnreadAndAvailableForManualPaste() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let generation = board.changeCount
+        var inserted: [String] = []
+        let engine = engine(insert: { text, pid in
+            XCTAssertEqual(pid, self.target.pid)
+            inserted.append(text)
+            return true
+        })
+        let result = await engine.pasteWithOutcome("диктовка 👋", formatting: .plain, to: target)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(inserted, ["диктовка 👋"])
+        engine.flushPendingRestore()
+        XCTAssertEqual(board.changeCount, generation)
+        XCTAssertEqual(provider.count, 0)
+        XCTAssertEqual(board.string(forType: .string), "manual copy")
+        XCTAssertGreaterThan(provider.count, 0)
+    }
+
+    func testCheckAllItemTypesBeforeReadingAnyPayload() {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy(secondItem: true)
+        XCTAssertNil(Pasteboard.snapshotForDrop(of: board))
+        XCTAssertEqual(provider.count, 0)
+        board.clearContents()
+        XCTAssertEqual(Pasteboard.snapshotForDrop(of: board)?.items, [])
+        board.setString("local", forType: .string)
+        XCTAssertEqual(Pasteboard.snapshotForDrop(of: board), Pasteboard.snapshot(of: board))
+    }
+
+    func testUnsupportedEditorKeepsOriginalTakeAndTargetForRetry() async throws {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let markdown = "**Hello**"
+        var attempts = 0
+        let engine = engine(insert: { text, _ in
+            attempts += 1
+            XCTAssertEqual(text, SmartRichTextPaste.make(markdown)?.plainText)
+            return false
+        })
+        let outcome = await engine.pasteWithOutcome(markdown, formatting: .slack, to: target)
+        let retry = try XCTUnwrap(DropPasteRetry.make(
+            from: outcome, text: markdown, rawTranscript: "Hello", formatting: .slack
+        ))
+        XCTAssertEqual(retry.refusal, .remoteClipboard)
+        XCTAssertEqual(retry.retry.text, markdown)
+        XCTAssertEqual(retry.retry.target, target)
+        XCTAssertEqual(attempts, 1)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testLostFocusAndQuitPreventDirectInsertion() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        var focus = target
+        let lost = engine(foreground: { focus }, settle: { focus = .init(pid: 200, name: "Other") })
+        let outcome = await lost.pasteWithOutcome("text", to: target)
+        XCTAssertEqual(outcome.refusal, .targetNotInFront)
+        weak var ref: AutoPasteEngine?
+        let quitting = engine(settle: { ref?.flushPendingRestore() })
+        ref = quitting
+        let stopped = await quitting.pasteWithOutcome("text", to: target)
+        XCTAssertFalse(stopped.pasted)
+        XCTAssertNil(stopped.refusal)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testNoTargetDoesNotRedirectToFrontmostApp() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let outcome = await engine().pasteWithOutcome("text", to: nil)
+        XCTAssertEqual(outcome.refusal, .targetNotInFront)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testRemoteCopyArrivingDuringSnapshotStopsTheWrite() async {
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("local", forType: .string)
+        let engine = AutoPasteEngine(
+            flagsState: { [] }, frontmostAppInfo: { [target] in target }, activate: { _ in true },
+            isTerminated: { _ in false }, permissionGranted: { _ in true },
+            pasteboardWrite: { _ in XCTFail("Overwrote newer copy"); return nil },
+            postEvent: { _, _, _ in XCTFail("Posted a key") }, sleepUs: { _ in },
+            nowMs: { 0 }, logEmit: { _, _ in },
+            pasteboardSnapshot: {
+                let snapshot = Pasteboard.snapshotForDrop(of: self.board)
+                self.offerRemoteCopy()
+                return snapshot
+            },
+            currentChangeCount: { [board] in board.changeCount }
+        )
+        let outcome = await engine.pasteWithOutcome("text", to: target)
+        XCTAssertEqual(outcome.refusal, .clipboardChanged)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testNewRemoteCopyDuringPendingRestoreIsNeverReadOrReplaced() async {
+        defer { board.releaseGlobally() }
+        board.clearContents()
+        board.setString("local", forType: .string)
+        let reads = PasteboardReadMonitor()
+        let engine = AutoPasteEngine(
+            flagsState: { [] }, frontmostAppInfo: { [target] in target }, activate: { _ in true },
+            isTerminated: { _ in false }, permissionGranted: { _ in true },
+            pasteboardWrite: { [board] in AutoPasteEngine.writePromisedText($0, to: board, reads: reads) },
+            postEvent: { _, _, _ in }, sleepUs: { _ in }, nowMs: { 0 }, logEmit: { _, _ in },
+            pasteboardSnapshot: { [board] in Pasteboard.snapshotForDrop(of: board) },
+            pasteboardRestore: { _ in XCTFail("Replaced a newer copy") },
+            currentChangeCount: { [board] in board.changeCount }, readMonitor: reads
+        )
+        let pasted = await engine.paste("local dictation", to: target)
+        XCTAssertTrue(pasted)
+        offerRemoteCopy()
+        let generation = board.changeCount
+        engine.flushPendingRestore()
+        XCTAssertEqual(provider.count, 0)
+        XCTAssertEqual(board.changeCount, generation)
+    }
+}

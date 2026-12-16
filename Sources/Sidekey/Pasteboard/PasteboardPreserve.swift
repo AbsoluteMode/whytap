@@ -38,14 +38,24 @@ enum Pasteboard {
     static func snapshot(of pb: NSPasteboard) -> PasteboardSnapshot {
         // A pending Drop dictation read here is Whytap's own read, not the
         // paste target's (see `PromisedPasteboardPayload`).
-        PromisedPasteboardPayload.asOwnRead { capture(pb) }
+        PromisedPasteboardPayload.asOwnRead { capture(pb.pasteboardItems ?? []) }
     }
 
-    private static func capture(_ pb: NSPasteboard) -> PasteboardSnapshot {
-        var captured: [[String: Data]] = []
-        guard let items = pb.pasteboardItems else {
-            return PasteboardSnapshot(items: [])
+    /// nil means the copy must stay on the board, never an empty snapshot
+    /// that would clear it on restore. Check every item before any payload.
+    // WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
+    static func snapshotForDrop(of pb: NSPasteboard) -> PasteboardSnapshot? {
+        let marker = ClipboardWatcher.ExclusionMarker.remoteClipboard.pasteboardType
+        return PromisedPasteboardPayload.asOwnRead {
+            guard pb.types?.contains(marker) != true else { return nil }
+            let items = pb.pasteboardItems ?? []
+            guard !items.contains(where: { $0.types.contains(marker) }) else { return nil }
+            return capture(items)
         }
+    }
+
+    private static func capture(_ items: [NSPasteboardItem]) -> PasteboardSnapshot {
+        var captured: [[String: Data]] = []
         for item in items {
             var entry: [String: Data] = [:]
             for type in item.types {

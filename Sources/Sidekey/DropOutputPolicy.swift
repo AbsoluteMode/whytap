@@ -108,6 +108,7 @@ struct DropPasteRetry {
     static func message(for refusal: AutoPasteEngine.PasteRefusal) -> String {
         switch refusal {
         case .targetNotInFront: return "Couldn't paste — app not in front"
+        case .remoteClipboard: return "Clipboard from another device — retry later"
         case .clipboardChanged: return "Couldn't paste — clipboard changed"
         }
     }

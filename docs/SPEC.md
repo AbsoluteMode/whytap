@@ -48,6 +48,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 
 - macOS 14.2+, Swift + AppKit + SwiftUI; surface — Dynamic Island (status-bar item нет)
 - Voice flow: hold Space (удержание пробела в редактируемом поле; Escape — отмена) → запись → realtime STT: «Your key» (Soniox / Deepgram / ElevenLabs / OpenAI / self-hosted OpenAI-compatible, напрямую ключом пользователя из Keychain) или On this Mac (Apple Silicon) → cleanup в Smart (OpenRouter, OpenAI или Anthropic ключом пользователя / custom OpenAI-compatible endpoint; Fast — без LLM) → Cmd+V (в собственные текстовые поля Whytap, например в ввод Translate, текст вставляется напрямую в выделение, без буфера обмена и Cmd+V)
+- Если в буфере обмена копия с другого устройства Apple, Drop оставляет её для ручной вставки и вводит диктовку обычным текстом прямо в поле исходного приложения. Если поле не принимает такой ввод, текст остаётся доступен через Retry.
 - Agent flow: Right Cmd tap/hold → Whytap Agent → выбранная пользователем модель OpenRouter, OpenAI или Anthropic, ответ в острове. Agent выключен по умолчанию; после включения «Allow file edits and commands» включён и даёт модели `write_file` и `run_command` с правами пользователя — это не песочница (`docs/agent.md`)
 - Meeting Notes: always-on детектор → запись (mic + system audio) → BYOK-процессор (Soniox, Deepgram или ElevenLabs размечают спикеров; свой сервер и On this Mac — без спикеров; саммари — LLM пользователя) → notes window
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)

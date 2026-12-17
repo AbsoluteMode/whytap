@@ -2,6 +2,13 @@ import CryptoKit
 import XCTest
 
 final class PackagingRebrandTests: XCTestCase {
+    func test_bundledAndPluginLicenses() throws {
+        let suite = try projectRoot().appendingPathComponent("scripts/tests/test_bundle_licenses.py")
+        let result = try runTool(URL(fileURLWithPath: "/usr/bin/python3"),
+            arguments: [suite.path], environment: ["PATH": "/usr/bin:/bin"])
+        XCTAssertEqual(result.status, 0, result.output)
+    }
+
     func test_buildDmgUsesWhytapBundleNamesButKeepsStableIdentity() throws {
         let source = try readProjectFile("scripts/build-dmg.sh")
 

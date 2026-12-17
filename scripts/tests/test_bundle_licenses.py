@@ -48,6 +48,22 @@ class BundleLicenseTests(unittest.TestCase):
         }.items():
             self.assertEqual(hashlib.sha256((self.bundle / name).read_bytes()).hexdigest(), digest)
 
+    def test_plugin_license_copies_manifest_and_notices(self):
+        plugin = ROOT / "plugins/whytap"
+        for copy, source in (("LICENSE", "LICENSE"),
+                             ("LICENSE-MIT", "docs/licenses/Whytap-through-2.3.0.txt")):
+            with self.subTest(copy=copy):
+                self.assertFalse((plugin / copy).is_symlink())
+                self.assertEqual((plugin / copy).read_bytes(), (ROOT / source).read_bytes())
+        self.assertEqual(json.loads((plugin / "plugin.json").read_text())["license"], "Apache-2.0")
+        notice = (plugin / "NOTICE").read_text()
+        self.assertIn("(LICENSE)", notice)
+        self.assertIn("(LICENSE-MIT)", notice)
+        self.assertRegex(notice, r"https://github\.com/AbsoluteMode/whytap/blob/v[0-9]+\.[0-9]+\.[0-9]+/THIRD_PARTY_LICENSES\.md")
+        root_notice = (ROOT / "NOTICE").read_text()
+        self.assertIn("(LICENSE)", root_notice)
+        self.assertIn("THIRD_PARTY_LICENSES.md", root_notice)
+
     def test_source_checks_reject_missing_empty_and_linked_notices(self):
         tool = self.root / "scripts" / TOOL.name
         tool.parent.mkdir()

@@ -91,7 +91,10 @@ The DMG script repeats the check on the mounted final image before sealing
 the manifest. A mismatch fails the build. Always rebuild after correcting
 a notice. Editing the signed app invalidates its signature.
 
-Run the offline checks from the exact source revision of the app being checked.
+The release test suite runs `scripts/tests/test_bundle_licenses.py` through
+`PackagingRebrandTests`. It also checks the standalone plugin's license
+copies, manifest and notice links. To run focused checks, use the exact
+source revision of the app being checked.
 
 ```bash
 python3 scripts/bundle-licenses.py check

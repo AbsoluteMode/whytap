@@ -17,7 +17,7 @@ In Finder, choose **Show Package Contents** on Whytap.app and open
 
 FluidAudio also identifies algorithms ported from [NVIDIA NeMo](https://github.com/NVIDIA/NeMo),
 including CTC keyword spotting. Copyright (c) 2019-2026 NVIDIA CORPORATION & AFFILIATES.
-All rights reserved. [Apache-2.0](LICENSE).
+All rights reserved. [Apache-2.0 license text](LICENSE).
 
 ## Meeting Notes editor and source code
 

@@ -235,7 +235,7 @@ SETUP_ROWS = [  # feature, speech model, language model; a one-model row is (fea
     ("Drop Fast", SPEECH, None),
     ("Drop Smart", SPEECH, MODEL),
     ("Meetings", "Scribe v3", MODEL),  # recorded audio, not the live model
-    ("Agent", SPEECH, "Harness model"),
+    ("Agent", SPEECH, "Codex"),
     ("Google", SPEECH, None),           # voice search: speech only
     ("Translation", None, MODEL),
     ("Subtitles", "gpt-realtime-translate"),

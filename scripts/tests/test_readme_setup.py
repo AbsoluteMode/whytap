@@ -25,5 +25,5 @@ class ReadmeSetupTests(unittest.TestCase):
 
     def test_agent_text_comes_from_the_harness(self):
         agent, = [row for row in readme.SETUP_ROWS if row[0] == "Agent"]
-        self.assertEqual(agent[2], "Harness model")
-        self.assertIn(f"Agent: {agent[1]} + Harness model", readme.setup_alt())
+        self.assertEqual(agent[2], "Codex")
+        self.assertIn(f"Agent: {agent[1]} + Codex", readme.setup_alt())

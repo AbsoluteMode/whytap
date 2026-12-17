@@ -234,7 +234,7 @@ struct MeetingListView: View {
                 } label: {
                     Label("Meetings", systemImage: "chevron.left")
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(MacButtonInteractionStyle(focused: focus == .navigation))
                 .font(.system(size: 13, weight: .medium))
                 .foregroundStyle(MacSettingsTheme.text)
                 .focused($focus, equals: .navigation)
@@ -261,10 +261,9 @@ struct MeetingListView: View {
                             .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .foregroundStyle(MacSettingsTheme.text)
-                            .background(MacSettingsTheme.controlBg,
-                                in: RoundedRectangle(cornerRadius: 6, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MacButtonInteractionStyle(background: MacSettingsTheme.controlBg,
+                                                           focused: focus == .navigation))
                     .focused($focus, equals: .navigation)
                     .accessibilityIdentifier("meetings.overview.history")
                 }

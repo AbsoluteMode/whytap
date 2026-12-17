@@ -70,12 +70,12 @@ final class SwitchShortWordsTests: XCTestCase {
             }
             if let edit = session.keyDown(keyCode: 49, modifiers: .init(), now: 1).edit { edits.append(edit) }
         }
-        XCTAssertEqual(edits, [SwitchEdit(deleteCount: 11, text: "за например ", layout: 1, undoable: true)])
+        XCTAssertEqual(edits, [SwitchEdit(original: "pf yfghbvth", text: "за например ", layout: 1, undoable: true)])
         let first = session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 2)
-        XCTAssertEqual(first.edit, SwitchEdit(deleteCount: 12, text: "pf например ", layout: 1, undoable: true))
+        XCTAssertEqual(first.edit, SwitchEdit(original: "за например ", text: "pf например ", layout: 1, undoable: true))
         XCTAssertEqual(session.activeLayout, 1)
         let second = session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 3)
-        XCTAssertEqual(second.edit, SwitchEdit(deleteCount: 12, text: "pf yfghbvth ", layout: 0, undoable: false))
+        XCTAssertEqual(second.edit, SwitchEdit(original: "pf например ", text: "pf yfghbvth ", layout: 0, undoable: false))
         XCTAssertEqual(session.activeLayout, 0)
         // Nothing more to take back: Backspace is the person's own again.
         XCTAssertNil(session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 3.5).edit)

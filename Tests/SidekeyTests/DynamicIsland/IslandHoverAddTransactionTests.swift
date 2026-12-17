@@ -24,7 +24,7 @@ final class IslandHoverAddTransactionTests: XCTestCase {
             return VStack(spacing: 0) {
                 Text("\(store.slots.count) \(String(describing: bridge.editHold.phase))")
                 Color.clear.frame(width: 120, height: 40)
-                    .islandHoverHitTarget(bridge: bridge, id: .init(surface: .moreTools, tool: .filler),
+                    .islandHoverHitTarget(bridge: bridge, id: .init(pin: .filler),
                                           context: "more", action: { [bridge] in _ = bridge.pin(.filler) })
                     .opacity(bridge.pressedID == nil ? 1 : 0.5)
             }
@@ -104,12 +104,12 @@ final class IslandHoverAddTransactionTests: XCTestCase {
         XCTAssertFalse(store.slots.contains(.notes))
     }
 
-    /// The real click on a More row: the press is drawn, then the release
+    /// The real click on a More plus: the press is drawn, then the release
     /// adds the tool and clears the press in the same transaction.
-    func testAClickOnAMoreRowAddsWithoutUpdatingInsideTheRelease() throws {
+    func testAClickOnTheMorePlusAddsWithoutUpdatingInsideTheRelease() throws {
         let point = host.convert(NSPoint(x: 60, y: 20), to: nil)
         XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
-        XCTAssertEqual(bridge.pressedID, .init(surface: .moreTools, tool: .filler))
+        XCTAssertEqual(bridge.pressedID, .init(pin: .filler))
         settle()
         XCTAssertEqual(bodies { bridge.mouseUp(at: point, in: window, allowed: true) }, 0)
         XCTAssertTrue(store.slots.contains(.filler))

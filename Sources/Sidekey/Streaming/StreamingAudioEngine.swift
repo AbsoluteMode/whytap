@@ -1,14 +1,13 @@
 import AVFoundation
 import Foundation
+import WhytapAudioTap
 import os.log
 import os.lock
 
 /// Fatal audio-engine errors surfaced to the session so a dead mic resolves
 /// the drop as `.failed` instead of silently recording nothing or crashing.
 ///
-/// `invalidInputFormat`: the input node reported a 0 Hz / 0 channel format
-/// (a Mac with no input device). Feeding that to `installTap` raises an
-/// *uncatchable* ObjC exception — we detect it up front and throw instead.
+/// `invalidInputFormat`: no usable input or a route change during tap setup.
 ///
 /// `restartFailed`: an `.AVAudioEngineConfigurationChange` (AirPods
 /// connect/disconnect mid-drop) stopped the engine and every restart attempt
@@ -75,6 +74,19 @@ extension StreamingAudioSourcing {
     func capturedPCM16() -> Data { Data() }
 }
 
+/// The hardware boundary. Tests drive route changes without opening a microphone.
+protocol StreamingCaptureEngine: AnyObject {
+    var captureInput: AVAudioNode { get }
+    var isRunning: Bool { get }
+    func start() throws
+    func stop()
+    func reset()
+}
+
+extension AVAudioEngine: StreamingCaptureEngine {
+    var captureInput: AVAudioNode { inputNode }
+}
+
 /// AVAudioEngine-backed mic capture that yields 16 kHz mono PCM16 audio
 /// chunks as raw bytes. Each chunk is ~120 ms (1920 samples × 2 bytes =
 /// 3840 bytes) — the frame size the realtime providers expect.
@@ -109,7 +121,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// would produce visibly different orb responsiveness).
     static let meterInterval: TimeInterval = 1.0 / 30.0
 
-    private let engine = AVAudioEngine()
+    private let engine: StreamingCaptureEngine
     private let targetSampleRate: Double = 16_000
     private let targetFormat: AVAudioFormat?
 
@@ -124,7 +136,6 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// route glitch) the gate never observes another buffer — this
     /// timer guarantees stop() regardless.
     static let finishFailsafeSeconds: TimeInterval = 0.6
-    private var converter: AVAudioConverter?
 
     /// Public chunk stream. Consumers drain it via `for await chunk in ...`.
     let chunks: AsyncStream<Data>
@@ -215,7 +226,8 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// `AppState` after the engine has been torn down.
     private var levelTimer: Timer?
 
-    init() {
+    init(engine: StreamingCaptureEngine = AVAudioEngine()) {
+        self.engine = engine
         self.targetFormat = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: 16_000,
@@ -252,12 +264,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         failuresContinuation.finish()
     }
 
-    /// Validate the input node's reported format before we hand it to
-    /// `installTap`. A Mac with no input device reports 0 Hz / 0 channels;
-    /// `AVAudioFormat` refuses to build that (the call site receives `nil`),
-    /// and `installTap` with such a format raises an *uncatchable* ObjC
-    /// exception. We turn that into a typed Swift `throw` so the session can
-    /// resolve `.failed` instead of crashing.
+    /// Reject a missing or temporarily unavailable input before installing a tap.
     ///
     /// Static + pure so it is unit-testable without a mic, exactly like
     /// `computeAudioLevel`.
@@ -295,36 +302,31 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
             throw StreamingAudioEngineError.invalidInputFormat // target unbuildable
         }
 
-        let inputNode = engine.inputNode
-        // Validate BEFORE installTap — a 0/0 format here would otherwise
-        // raise an uncatchable ObjC exception inside installTap.
-        let inputFormat = try Self.validate(inputFormat: inputNode.outputFormat(forBus: 0))
-        self.converter = AVAudioConverter(from: inputFormat, to: targetFormat)
-
-        // Buffer size 1024 = ~21 ms at 48 kHz (typical Mac input). Smaller
-        // = lower latency between mic and outbound chunk; larger = fewer
-        // tap callbacks. 1024 matches the existing meeting recorder so
-        // both subsystems exert similar input pressure.
+        let inputNode = engine.captureInput
         inputNode.removeTap(onBus: 0)
-        inputNode.installTap(
-            onBus: 0,
-            bufferSize: 1024,
-            format: inputFormat
-        ) { [weak self] buffer, _ in
-            self?.process(inputBuffer: buffer)
+        // The output bus can still describe the previous device. Read the
+        // hardware side on every attempt and bind the converter to this tap.
+        // WHY: docs/decisions/2026-12-15-streaming-input-format.md
+        let inputFormat = try Self.validate(inputFormat: inputNode.inputFormat(forBus: 0))
+        guard let converter = AVAudioConverter(from: inputFormat, to: targetFormat) else {
+            throw StreamingAudioEngineError.invalidInputFormat
         }
-
         do {
+            let installed = WhytapInstallInputTap(inputNode, inputFormat) { [weak self] buffer, _ in
+                self?.process(inputBuffer: buffer, converter: converter)
+            }
+            guard installed else { throw StreamingAudioEngineError.invalidInputFormat }
             try engine.start()
+            // Restart notifications are disarmed during setup. Catch another
+            // route change in that window before accepting the new capture.
+            guard engine.isRunning, inputNode.inputFormat(forBus: 0) == inputFormat else {
+                throw StreamingAudioEngineError.invalidInputFormat
+            }
         } catch {
             inputNode.removeTap(onBus: 0)
             if engine.isRunning { engine.stop() }
             engine.reset()
-            os_log(
-                "engine.start failed: %{public}@",
-                log: Self.log, type: .error,
-                String(describing: error)
-            )
+            os_log("streaming engine: input setup failed", log: Self.log, type: .error)
             throw error
         }
         isRunning = true
@@ -424,7 +426,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         // stale level. The timer is `@MainActor`-scheduled; invalidating
         // it here is safe from any thread per Foundation.
         stopLevelTimer()
-        engine.inputNode.removeTap(onBus: 0)
+        engine.captureInput.removeTap(onBus: 0)
         if engine.isRunning {
             engine.stop()
         }
@@ -444,7 +446,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     /// session resolves `.failed` rather than silently recording dead air and
     /// pasting a truncated transcript as success.
     ///
-    /// `@MainActor` so all engine-state mutation (`isRunning`, `converter`,
+    /// `@MainActor` so all engine-state mutation (`isRunning`,
     /// tap install) stays on the same actor as `start()` / `stop()` — the
     /// engine has no lock around that state and relies on single-actor
     /// access. The monitor's closure `await`s the hop.
@@ -452,9 +454,8 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     private func restartAfterConfigurationChange() async {
         guard isCaptureRequested, isRunning else { return }
         // Disarm while we restart so the restart's own teardown/start
-        // notifications don't re-trigger us; `startEngine()` does not
-        // re-arm (only the public `start()` does), so we re-arm explicitly
-        // on success below.
+        // notifications don't re-trigger us. Re-arm on the main actor as
+        // soon as a restart succeeds, before yielding to the retrier.
         restartMonitor.setActive(false)
         os_log(
             "streaming engine: configuration changed; restarting capture",
@@ -476,6 +477,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
                         guard let self else { throw CancellationError() }
                         guard self.isCaptureRequested else { throw CancellationError() }
                         try self.startEngine()
+                        self.restartMonitor.setActive(true)
                     }
                     os_log(
                         "streaming engine: restart attempt %{public}d succeeded",
@@ -491,9 +493,6 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
                     )
                 }
             )
-            // Re-arm so a SECOND route change during the same drop is also
-            // handled. Only if the user still wants capture.
-            if isCaptureRequested { restartMonitor.setActive(true) }
         } catch is CancellationError {
             // User stopped mid-restart — not a failure, just stop.
             os_log(
@@ -513,8 +512,8 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
 
     // MARK: - Tap callback
 
-    private func process(inputBuffer: AVAudioPCMBuffer) {
-        guard let converter, let targetFormat else { return }
+    private func process(inputBuffer: AVAudioPCMBuffer, converter: AVAudioConverter) {
+        guard inputBuffer.format == converter.inputFormat, let targetFormat else { return }
 
         let capacity = AVAudioFrameCount(max(1024, Int(inputBuffer.frameLength)))
         guard let outBuffer = AVAudioPCMBuffer(

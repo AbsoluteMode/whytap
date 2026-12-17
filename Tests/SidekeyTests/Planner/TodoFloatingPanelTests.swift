@@ -1,0 +1,342 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class TodoFloatingPanelTests: XCTestCase {
+    private let desktop = CGRect(x: -22000, y: -22000, width: 1400, height: 1000)
+    private let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private var defaults: UserDefaults { UserDefaults(suiteName: directory.lastPathComponent)! }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: directory.lastPathComponent)
+        try? FileManager.default.removeItem(at: directory)
+    }
+
+    private func render(_ window: NSWindow, _ name: String) async throws {
+        try await Task.sleep(for: .milliseconds(90))
+        let host = try XCTUnwrap(window.contentView?.superview)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertFalse(window.isKeyWindow || window.isVisible)
+        XCTAssertEqual(host.bounds.size, window.frame.size)
+        let floating = window is TodoFloatingPanel
+        if floating {
+            XCTAssertFalse(window.hasShadow || window.isOpaque)
+            XCTAssertEqual(window.backgroundColor.alphaComponent, 0)
+            for view in [host, try XCTUnwrap(window.contentView)] {
+                let layer = try XCTUnwrap(view.layer)
+                XCTAssertEqual(layer.cornerRadius, IslandDropModeControl.detachedPanelCornerRadius)
+                XCTAssertEqual(layer.cornerCurve, .continuous)
+                XCTAssertFalse(layer.isOpaque)
+                XCTAssertTrue(layer.masksToBounds)
+                XCTAssertEqual(layer.bounds.size, window.frame.size)
+            }
+        }
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let corners = [0, bitmap.pixelsWide - 1].flatMap { x in
+            [0, bitmap.pixelsHigh - 1].map { y in bitmap.colorAt(x: x, y: y)?.alphaComponent ?? -1 }
+        }
+        if floating { XCTAssertEqual(corners, [0, 0, 0, 0]) }
+        let output = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"]
+        if let layer = host.layer, floating {
+            // Simulate an opaque frame backing separately from the native PNG.
+            // Test the actual outer layer, with all four native edges intact.
+            let backing = CALayer()
+            backing.frame = layer.bounds
+            backing.backgroundColor = NSColor.black.cgColor
+            layer.insertSublayer(backing, at: 0)
+            defer { backing.removeFromSuperlayer() }
+            let w = Int(layer.bounds.width), h = Int(layer.bounds.height)
+            let ctx = try XCTUnwrap(CGContext(data: nil, width: w, height: h, bitsPerComponent: 8,
+                bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            layer.render(in: ctx)
+            let data = try XCTUnwrap(ctx.data).assumingMemoryBound(to: UInt8.self)
+            func alpha(_ x: Int, _ y: Int) -> UInt8 { data[(y * w + x) * 4 + 3] }
+            let samples = [alpha(0, 0), alpha(w - 1, 0), alpha(0, h - 1), alpha(w - 1, h - 1), alpha(w / 2, h / 2)]
+            if output != nil { print("FRAME PROBE", name, samples) }
+            XCTAssertEqual(samples, [0, 0, 0, 0, 255])
+        }
+        guard let out = output else { return }
+        print("FRAME", name, host.bounds, corners, "shadow", window.hasShadow, "clip", host.layer?.cornerRadius ?? -1)
+        for (background, suffix) in [(0.13, ""), (0.76, "-light")] {
+            // An invisible window has no WindowServer backdrop behind its glass.
+            // Composite the native snapshot onto a known test desktop.
+            let canvas = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: bitmap.pixelsWide,
+                pixelsHigh: bitmap.pixelsHigh, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+                isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+            canvas.size = host.bounds.size
+            NSGraphicsContext.saveGraphicsState()
+            NSGraphicsContext.current = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: canvas))
+            NSColor(white: background, alpha: 1).setFill()
+            host.bounds.fill()
+            let image = NSImage(size: host.bounds.size)
+            image.addRepresentation(bitmap)
+            image.draw(in: host.bounds, from: .zero, operation: .sourceOver, fraction: 1)
+            NSGraphicsContext.restoreGraphicsState()
+            let png = try XCTUnwrap(canvas.representation(using: .png, properties: [:]))
+            try png.write(to: URL(fileURLWithPath: out).appendingPathComponent(name + suffix + ".png"))
+        }
+    }
+
+    func testOneDragMovesTheLiveListAndReturnsTheEditorWithoutActivation() async throws {
+        _ = NSApplication.shared
+        var activity: [Bool] = []
+        let store = PlannerStore(url: directory.appendingPathComponent("planner.json"))
+        let model = TodoHoverModel(store: store) { activity.append($0) }
+        let bridge = IslandHoverHitBridge()
+        bridge.setEnabled(true)
+        bridge.setSurface(.navigation)
+        bridge.setContext("tasks")
+        var displays = [desktop]
+        var presentations = 0
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+                                                screens: { displays },
+                                                present: { _ in presentations += 1 })
+        model.begin()
+        let parent = try XCTUnwrap(store.addTasks(["Prepare the release notes", "Check screenshots on a small display",
+                                                    "Send the draft for feedback"]).first?.id)
+        _ = try store.addTasks(["Compare English and Russian copy", "Confirm the version"], under: parent)
+        model.beginEditing(.status(parent))
+        model.editor?.text = "Waiting for screenshots"
+        XCTAssertTrue(model.commitEditor())
+        model.toggleOpened(parent)
+        model.draft = "Check the final build"
+        var dismissals = 0
+        let observation = bridge.dismissals.sink {
+            dismissals += 1
+            model.end()
+            bridge.setEnabled(false)
+        }
+        defer { observation.cancel() }
+        let content = TodoHoverView(model: model, controller: controller, onBack: {
+            bridge.dismissForTodoDetach()
+        }).environment(\.islandHoverNavigation, IslandHoverNavigationContext(bridge: bridge, context: "tasks"))
+            .islandHoverHitRegion(bridge: bridge, surface: .navigation)
+            .islandHoverGlassSurface()
+            .environment(\.colorScheme, .dark)
+        let host = NSHostingView(rootView: content)
+        let source = NSPanel(contentRect: CGRect(x: -21800, y: -21400, width: 310, height: 290),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        source.isReleasedWhenClosed = false
+        source.contentView = host
+        host.frame = CGRect(origin: .zero, size: source.frame.size)
+        defer { controller.dock(); source.contentView = nil; source.close() }
+        try await render(source, "island-310")
+        let marker = try XCTUnwrap(bridge.todoDrag.marker)
+        let rect = marker.convert(marker.bounds, to: nil)
+        XCTAssertFalse(bridge.mouseDown(at: CGPoint(x: 125, y: 205), in: source, allowed: true))
+        XCTAssertFalse(bridge.mouseDown(at: CGPoint(x: 125, y: 103), in: source, allowed: true))
+        XCTAssertGreaterThan(rect.width, 100)
+        XCTAssertEqual(rect.minX, 52, accuracy: 1)
+        let historyHit = bridge.mouseDown(at: CGPoint(x: 251, y: 265), in: source, allowed: true)
+        XCTAssertFalse(historyHit, "title drag active: \(bridge.todoDrag.active), rect: \(rect)")
+        let origin = CGPoint(x: rect.midX, y: rect.midY)
+        XCTAssertTrue(bridge.mouseDown(at: origin, in: source, allowed: true))
+        bridge.mouseDragged(at: CGPoint(x: origin.x+2, y: origin.y), in: source, allowed: true)
+        bridge.mouseUp(at: origin, in: source, allowed: true)
+        XCTAssertNil(controller.panel)
+        XCTAssertTrue(bridge.mouseDown(at: origin, in: source, allowed: true))
+        bridge.cancelPress()
+        let point = CGPoint(x: origin.x + 180, y: origin.y - 100)
+        bridge.mouseDragged(at: point, in: source, allowed: true)
+        XCTAssertNil(controller.panel)
+        XCTAssertTrue(bridge.mouseDown(at: origin, in: source, allowed: true))
+        bridge.mouseDragged(at: point, in: source, allowed: true)
+        XCTAssertEqual(dismissals, 1)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertTrue(bridge.blocksPillAfterTodoDrag)
+        bridge.updateTodoDragExit(insidePill: false)
+        XCTAssertTrue(bridge.blocksPillAfterTodoDrag)
+        XCTAssertTrue(bridge.consumesPointerSequence)
+        let panel = try XCTUnwrap(controller.panel)
+        XCTAssertTrue(model.visible && model.detached)
+        XCTAssertEqual(model.opened, parent)
+        XCTAssertEqual(model.draft, "Check the final build")
+        XCTAssertFalse(activity.contains(false))
+        XCTAssertEqual(panel.level, .floating)
+        XCTAssertTrue(panel.styleMask.contains([.nonactivatingPanel, .resizable]))
+        XCTAssertTrue(panel.collectionBehavior.contains([.canJoinAllSpaces, .canJoinAllApplications, .fullScreenAuxiliary]))
+        XCTAssertFalse(panel.hidesOnDeactivate || panel.canBecomeMain)
+        XCTAssertTrue(panel.becomesKeyOnlyIfNeeded)
+        XCTAssertEqual(panel.frame.minX, source.frame.minX + 180, accuracy: 1)
+        XCTAssertEqual(panel.frame.maxY, source.frame.maxY - 100, accuracy: 1)
+        source.contentView = nil
+        let end = CGPoint(x: origin.x + 380, y: origin.y - 160)
+        bridge.mouseDragged(at: end, in: source, allowed: false)
+        bridge.mouseUp(at: end, in: source, allowed: false)
+        XCTAssertFalse(bridge.consumesPointerSequence)
+        bridge.updateTodoDragExit(insidePill: true)
+        XCTAssertTrue(bridge.blocksPillAfterTodoDrag)
+        bridge.updateTodoDragExit(insidePill: false)
+        bridge.updateTodoDragExit(insidePill: true)
+        XCTAssertFalse(bridge.blocksPillAfterTodoDrag)
+        XCTAssertEqual(panel.frame.minX, source.frame.minX + 380, accuracy: 1)
+        XCTAssertEqual(presentations, 1)
+        XCTAssertTrue(controller.reveal())
+        XCTAssertTrue(controller.panel === panel)
+        try await render(panel, "floating-310")
+        XCTAssertFalse(panel.drag.begin(CGPoint(x: 24, y: 265), in: panel))
+        XCTAssertFalse(panel.drag.begin(CGPoint(x: 255, y: 265), in: panel))
+        XCTAssertFalse(panel.drag.begin(CGPoint(x: 180, y: 220), in: panel))
+        let start = panel.frame
+        func send(_ type: NSEvent.EventType, _ at: CGPoint) throws {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [],
+                timestamp: 1, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            panel.sendEvent(event)
+        }
+        let title = try XCTUnwrap(panel.drag.marker)
+        let frame = title.convert(title.bounds, to: nil)
+        let grab = CGPoint(x: frame.midX, y: frame.midY)
+        XCTAssertEqual(frame.minX, 52, accuracy: 1)
+        try send(.leftMouseDown, grab)
+        XCTAssertTrue(panel.drag.active)
+        try await render(panel, "pressed-310")
+        XCTAssertEqual(title.convert(title.bounds, to: nil), frame)
+        try send(.leftMouseDragged, CGPoint(x: grab.x + 41, y: grab.y - 31))
+        try send(.leftMouseUp, grab)
+        XCTAssertEqual(panel.frame.minX, start.minX + 41, accuracy: 1)
+        XCTAssertEqual(panel.frame.minY, start.minY - 31, accuracy: 1)
+        XCTAssertFalse(panel.isKeyWindow || panel.isVisible)
+        panel.setContentSize(CGSize(width: 380, height: 410))
+        controller.settle()
+        try await render(panel, "floating-380")
+        model.beginEditing(.title(parent))
+        model.editor?.text = "Keep this unfinished edit"
+        try await render(panel, "editing-380")
+        let saved = panel.frame
+        panel.performClose(nil)
+        XCTAssertEqual(dismissals, 1)
+        XCTAssertFalse(controller.reveal())
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertNil(controller.panel)
+        XCTAssertFalse(model.visible || model.detached)
+        XCTAssertEqual(activity.last, true)
+        model.begin()
+        XCTAssertEqual(model.editor?.text, "Keep this unfinished edit")
+        XCTAssertEqual(model.opened, parent)
+        XCTAssertEqual(model.draft, "Check the final build")
+        model.editor = nil
+        model.showingHistory = true
+        controller.detach(from: source.frame, moving: false, leaveIsland: { model.end() })
+        let again = try XCTUnwrap(controller.panel)
+        XCTAssertEqual(again.frame, saved)
+        XCTAssertTrue(model.showingHistory)
+        displays = [desktop.offsetBy(dx: 1600, dy: -100)]
+        controller.settle()
+        XCTAssertTrue(displays[0].contains(again.frame))
+        controller.dock()
+        model.begin()
+        XCTAssertTrue(model.showingHistory)
+        model.draft = ""
+        model.end()
+        XCTAssertEqual(activity.last, false)
+    }
+
+    func testCloseClickLeavesOtherIslandToolsOpen() throws {
+        _ = NSApplication.shared
+        let frame = CGRect(x: -21800, y: -21400, width: 310, height: 290)
+        let source = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel],
+                             backing: .buffered, defer: true)
+        source.isReleasedWhenClosed = false
+        let panel = TodoFloatingPanel(frame: frame)
+        defer { panel.orderOut(nil); source.close() }
+        // A deferred window has no number for AppKit to resolve event.window.
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(panel) else { return XCTFail("No isolated window") }
+        XCTAssertFalse(panel.isKeyWindow)
+        XCTAssertEqual(panel.alphaValue, 0)
+        let otherTool = IslandHoverMenuDismissObserver.Coordinator()
+        let otherView = NSView(frame: source.frame)
+        source.contentView = otherView
+        otherTool.view = otherView
+        let closeClick = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: CGPoint(x: 28, y: 265),
+            modifierFlags: [], timestamp: 1, windowNumber: panel.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: 1))
+        XCTAssertTrue(closeClick.window === panel)
+        XCTAssertFalse(otherTool.shouldDismiss(closeClick, at: .zero))
+    }
+
+    func testNativeFieldReturnAndResizeWithoutMakingPanelKey() async throws {
+        _ = NSApplication.shared
+        let model = TodoHoverModel(store: PlannerStore(url: directory.appendingPathComponent("planner.json")))
+        let screen = desktop
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+                                                screens: { [screen] }, present: { _ in })
+        model.begin()
+        controller.detach(from: CGRect(x: -21800, y: -21400, width: 310, height: 290),
+                          moving: false, leaveIsland: { model.end() })
+        defer { controller.dock() }
+        let panel = try XCTUnwrap(controller.panel)
+        try await render(panel, "floating-empty-310")
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        let field = try XCTUnwrap(fields(try XCTUnwrap(panel.contentView)).first { $0.placeholderString == "Add a task, press Enter" })
+        XCTAssertTrue(panel.makeFirstResponder(field))
+        field.stringValue = "Capture notes"
+        field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
+        XCTAssertEqual(model.draft, "Capture notes")
+        try await render(panel, "input-310")
+        XCTAssertTrue(field.sendAction(field.action, to: field.target))
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(model.tasks.map(\.title), ["Capture notes"])
+        XCTAssertTrue(model.draft.isEmpty)
+        let task = try XCTUnwrap(model.tasks.first)
+        model.toggle(task.id)
+        model.showingHistory = true
+        try await render(panel, "floating-history-310")
+        let marker = try XCTUnwrap(panel.drag.marker)
+        let rect = marker.convert(marker.bounds, to: nil)
+        XCTAssertEqual(rect.minX, 52, accuracy: 1)
+        XCTAssertTrue(panel.drag.begin(CGPoint(x: rect.minX + 2, y: rect.midY), in: panel))
+        try await render(panel, "history-pressed-310")
+        XCTAssertEqual(marker.convert(marker.bounds, to: nil), rect)
+        panel.drag.finish()
+        XCTAssertEqual(model.rows.map(\.id), [task.id])
+        controller.dock()
+        model.begin()
+        XCTAssertTrue(model.showingHistory)
+        XCTAssertEqual(model.completedThisOpening, [task.id])
+    }
+
+    func testHandoffProtectsUnsavedEditsWithoutAnIdlePulse() throws {
+        var activity: [Bool] = []
+        let model = TodoHoverModel(store: PlannerStore(url: directory.appendingPathComponent("planner.json"))) {
+            activity.append($0)
+        }
+        model.begin()
+        model.detach()
+        model.end()
+        XCTAssertFalse(activity.contains(false))
+        model.returnToIsland()
+        XCTAssertFalse(model.visible)
+        XCTAssertEqual(activity.last, false)
+        model.begin()
+        let task = try XCTUnwrap(model.store.addTasks(["Original title"]).first)
+        model.beginEditing(.title(task.id))
+        model.editor?.text = "Unsaved change"
+        model.detach()
+        model.end()
+        model.returnToIsland()
+        XCTAssertFalse(model.visible)
+        XCTAssertTrue(activity.last == true)
+        model.begin()
+        XCTAssertEqual(model.editor?.text, "Unsaved change")
+        XCTAssertTrue(model.commitEditor())
+        XCTAssertEqual(model.tasks.first?.title, "Unsaved change")
+        model.end()
+        XCTAssertEqual(activity.last, false)
+    }
+
+    func testGeometryAcrossDisplays() {
+        let other = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let left = CGRect(x: -1200, y: -210, width: 1200, height: 920)
+        let frame = CGRect(x: -100, y: 300, width: 400, height: 350)
+        XCTAssertEqual(TodoPanelGeometry.fitted(frame, screens: [other, left], pointer: CGPoint(x: -50,y: 600)).maxX, 0)
+        XCTAssertEqual(TodoPanelGeometry.fitted(frame, screens: [other]).minX, 0)
+        XCTAssertEqual(TodoPanelGeometry.fitted(desktop, screens: [other]).height, 900)
+        XCTAssertEqual(TodoPanelGeometry.fitted(.zero, screens: [other]).size, TodoPanelGeometry.minimum)
+    }
+}

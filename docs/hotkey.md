@@ -4,8 +4,8 @@ Single source of truth for how Whytap renders hotkey hints in its UI.
 
 ## Default shortcuts
 
-Out of the box (`HotkeyConfiguration.defaults` and the meeting-record
-default). Remap any of them, or give any tool its own shortcut, in
+The table shows default shortcuts. Approval keys, app connection keys, Help
+and Escape are fixed. To change other shortcuts or assign one to a tool, use
 **Settings → Hotkeys**. Drop's shortcut and its Hold or Toggle can also be
 changed on **Settings → Features → Drop**, where a recorded key is saved at
 once (a key another action uses is refused and recording stays open).
@@ -19,6 +19,13 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
+| Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
+| Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
+| Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
+| Case — allow for the displayed minutes, when available | <kbd>⌥</kbd> <kbd>A</kbd> |
+| Case — delete the selected projects / cancel | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
+| Allow / decline an app connection | <kbd>Y</kbd> / <kbd>N</kbd> |
+| Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
@@ -320,6 +327,16 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
+In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
+For an unpinned tool, expand **More tools**, open its context menu and
+choose **Bind Hotkey**. The tool stays in More tools and its shortcut works
+even when the drawer is closed.
+Press the shortcut and release all keys to preview it. Click the checkmark
+to save. The ×, Escape or a click elsewhere cancels. To use the keyboard,
+press Tab after recording to focus a review button, then Return to activate
+it. A conflict names the other action and keeps recording open for another
+try. Repeat the same menu command to change the shortcut.
+
 Bindings use stable tool IDs in `HotkeyConfiguration.toolShortcuts` and
 `hotkeys.toolShortcuts.v1`. Moving or removing a tile never changes its shortcut;
 a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
@@ -335,7 +352,12 @@ mode is visible; the other mode's hotkey switches it instead.
 The existing Meeting record row remains the primary record toggle; Record in
 the Tools section provides an optional additional shortcut for the same action.
 
-Assigned hints above tiles and named Help rows read the same configuration.
+Only the tool under the pointer shows its shortcut. The hint appears above a
+pinned tile or next to the description above More tools. The plus shows only
+the add action. Moving away or closing Hover clears the hint.
+VoiceOver announces the shortcut with the tile
+description. Record shows its primary shortcut when it has no extra binding.
+The hints and named Help rows read the same configuration.
 Unassigned tools have no hint or Help hotkey row. Conflicts use the existing
 physical-key model, including the fixed Help shortcut.
 If macOS cannot register a binding, its saved row shows an unavailable message
@@ -372,6 +394,20 @@ dialog: the request itself is the user's, and the Agent shows
 `Hotkey: Shot — ⌥S` above its answer. Keys owned by another action are refused
 and change nothing. Guide: [application control](customization/app-control.md).
 WHY: [Island tools and hotkeys](../.project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md).
+
+Every hotkey is reachable the same way: `whytap_hotkeys_get` lists Drop
+(dictation), the Agent, Google search, meeting recording, the answer's link
+keys, Agent close and each tool with keys, Hold/Toggle mode, allowed modes
+and default; `whytap_hotkey_set` with a `hotkey` id changes keys and/or mode
+or resets it. It accepts exactly what the recorder accepts for that row —
+bare keys such as `` ` `` and ⌘ combinations included — applies the row's
+rules from Settings → Features (`FeatureHotkey.assign` / `setGesture`: Space
+alone is Drop's and hold-only) and saves through `HotkeyPreferences.apply`,
+so the conflict model above and the live re-registration are the Settings
+ones. The reply carries `previous`, a one-call `undo` and, for keys taken from
+other apps, a `takenEverywhere` line; a hold Drop on a bare key still types on
+a quick press. Only tool hotkeys can be cleared. WHY:
+[Every hotkey from the Agent](../.project-docs/decisions/2026-11-28-agent-all-hotkeys.md).
 
 ## Meeting-record hotkey
 
@@ -429,20 +465,24 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 
 ## Case Approve keys
 
-A Case Approve prompt (an AI app asks to run a command with keys of a
-project) is a card attached under the island at the island's width. Its
+In Case **Accept** mode, a prompt appears below the island when an app asks
+to run a command with project keys. Its
 answers are fixed, not rebindable, and matched by **physical key**
 (`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A` / `kVK_Escape`), including on a
 Russian keyboard layout:
 
-- **Y** — allow once; **N** or **Escape** — deny; **A** — temporary Bypass for
-  this app and project for the displayed minutes (default 15).
+- **⌥Y** allows once. **⌥N** or bare **Escape** denies. When offered, **⌥A**
+  allows this app and project for the displayed 1–240 minutes (default 15).
+  Holding Option highlights the available modifier caps. While both cards
+  are visible, Case owns the shared shortcuts and Agent remains clickable.
+  Recording a shortcut suspends key-use shortcuts. Connecting a harness or
+  dictation client separately still uses Y, N and Escape.
 - `CaseApprovalKeyTap`, an active head-insert session tap for key down/up
   (needs Accessibility), exists only while a prompt is queued. Only those
-  answer keys are swallowed (with their repeats and key-up); other keys and
-  answers with ⌘, ⌃ or ⌥ go to the app underneath. Shift still answers.
+  answer chords are swallowed with their repeats and key-up. Bare letters,
+  ⌘A and mixed modifiers pass through. Caps Lock does not change the match.
 - Only the duration field is digits-only: letters and mixed pastes are rejected
-  before insertion. Clicking/focusing it suspends Y/N/A/Escape until editing
+  before insertion. Clicking/focusing it suspends ⌥Y/⌥N/⌥A/Escape until editing
   ends; Return finishes editing and Escape restores its previous value. Opening
   a prompt keeps focus on the neutral card, without selecting the minutes.
 - Nothing is swallowed or answered (keys and clicks) until the keyboard has
@@ -455,8 +495,7 @@ Russian keyboard layout:
   by clicking. Key contents are never logged or stored (invariant #2).
 - The buttons show the keys with `HotkeyHintView` (`.keycaps`), and the Help
   window has one row per answer (Case — allow / deny / allow for minutes).
-  The card and Help read the same `CaseApprovalKey.keycap` values as the filter's
-  actions. WHY: [answer keys and numeric minutes](decisions/2026-10-21-case-approval-minutes-input.md).
+  The card and Help share `CaseApprovalKey.contents`. WHY: [answer keys and numeric minutes](decisions/2026-10-21-case-approval-minutes-input.md).
 
 ## Canonical reference
 
@@ -472,9 +511,8 @@ HotkeyHintView(label: "Help", keys: [HotkeyGlyph.option, "H"])  // floating Keyb
 HotkeyHintView(keys: ["Space"])                                 // Drop = hold Space (Help row; title column already labels it)
 HotkeyHintView(label: "Hold", keys: [HotkeyGlyph.command])      // Help window row needing tap/hold disambiguation
 // Tool hotkey hints above the tiles:
-HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .tiny)
-// Each glyph renders in its own mini rounded keycap (KeycapChrome.chip),
-// no outer capsule. Reads as [⌥][1] — two distinct tiny keys.
+HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .compact)
+// IslandHoverHotkeyHint fits these caps to the tool's column.
 // .bare remains for overline glyphs without per-cap chips.
 ```
 
@@ -510,7 +548,9 @@ an existing arrow assignment onto another pair to replace only the destination;
 the source stays available. Click anywhere in a pair to choose any tool/command from its
 native menu or reset that direction. Changes save immediately and preserve the
 screenshot. The physical arrow keys execute the assigned functions. Shift-arrows move the crop 10 points; Option-arrows resize it. Assign
-Move crop in an arrow menu for 1-point movement. Copy text remains available in the same assignment catalog without a new default shortcut; custom assignments are preserved. Screenshot temporarily releases
+Move crop in an arrow menu for 1-point movement. Copy text is also available in
+the menu. An arrow previously assigned to Share uses its default action again.
+Other assignments stay in place. Screenshot temporarily releases
 Agent Useful Links hotkeys so it owns arrows first. A bare arrow assigned to
 another tool switches from a new empty label. While editing text, arrows move
 the caret. Agent registrations return after the editor closes, using the
@@ -523,6 +563,27 @@ the current text edit or stroke, then the capture. Native inline text entry keep
 ordinary cursor, selection, clipboard and undo commands; Return commits the
 label and copies/closes the editor. Shift-Return adds a line. Marked input keeps
 its native composition confirmation/cancellation first. See [screenshots](screenshots.md).
+
+## Case project deletion
+
+While the project deletion question is visible in the focused Case window,
+⌥N cancels and ⌥Y deletes the named project and its keys. Both buttons also
+accept clicks. Additional modifiers and key repeats do nothing. These local
+shortcuts yield to Agent and Case approvals.
+
+For deletion through the Whytap plugin, one card lists the selected projects
+and their key counts. **⌥Y** permanently deletes the listed projects and
+their keys on this Mac. **⌥N** or **Escape** cancels. An unanswered request
+expires after 100 seconds. Temporary access and Bypass cannot approve deletion.
+
+## Pinned Case project Escape
+
+While a key project is pinned in the island, the right-wing Esc and × close
+that project. The first bare Escape belongs to the pin through key release,
+including when another app has focus. It leaves recording, pending approvals
+and Agent answers in place. The normal priority resumes on the next press.
+If system interception is unavailable, click × or press Escape in the island.
+Modified Escape shortcuts keep their normal behavior.
 
 ## Agent answer Escape
 

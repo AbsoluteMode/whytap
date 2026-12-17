@@ -129,6 +129,7 @@ struct LayoutSwitchSettings: View {
     /// The next key press in the Settings window becomes the shortcut.
     private func startRecording() {
         refused = false
+        controller.recordingFlipShortcut = true
         recording = true
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
             if event.keyCode == 53 { stopRecording(); return nil }
@@ -143,6 +144,7 @@ struct LayoutSwitchSettings: View {
     }
 
     private func stopRecording() {
+        controller.recordingFlipShortcut = false
         recording = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil

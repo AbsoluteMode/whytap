@@ -19,11 +19,19 @@ final class AskResponseStore: ObservableObject {
     @Published private(set) var isErrorRetryable: Bool = false
     @Published private(set) var streamCompleted: Bool = false
 
-    /// The permission ask currently shown in the pill — always the HEAD of
+    /// The permission ask awaiting a response — always the HEAD of
     /// `permissionQueue`. Published so the UI re-renders when the head changes.
     /// Settable for backward compatibility, but writes should go through the
     /// queue mutators below; the UI only reads it.
     @Published var pendingPermission: PermissionPrompt?
+    let approvalKeys = AgentApprovalKeys()
+    // A reply can synchronously unblock the next request or finish the turn.
+    // Keep the choice visible, but never let the hidden queue head accept input.
+    @Published private(set) var approvalFeedback: ApprovalFeedback?
+    private var feedbackTask: Task<Void, Never>?
+    private var answeredPermission: PermissionPrompt?
+    var displayedPermission: PermissionPrompt? { answeredPermission ?? pendingPermission }
+    var actionablePermission: PermissionPrompt? { approvalFeedback == nil ? pendingPermission : nil }
 
     /// FIFO of un-answered `can_use_tool` asks. Claude batches parallel
     /// control_requests in ONE turn (e.g. several Bash calls), each with its
@@ -44,6 +52,7 @@ final class AskResponseStore: ObservableObject {
     /// `narrationBuffer` accumulates `.narrationDelta` (hidden fallback);
     /// `pendingFinalAnswer` holds the canonical `.finalAnswer`. Whichever is
     /// set is revealed into `streamingText` at `done` (final wins).
+    private var showingPreview = false
     private var narrationBuffer = ""
     private var pendingFinalAnswer = ""
 
@@ -104,7 +113,15 @@ final class AskResponseStore: ObservableObject {
             // switch. Reject them before touching the shared response/history.
             guard !Task.isCancelled, isCurrentStream() else { return }
             switch event {
+            case .answerPreview(let text):
+                // Withhold fenced data until we know whether it contains actionable JSON.
+                let visible = text.components(separatedBy: "```").first ?? ""
+                if visible != streamingText {
+                    streamingText = visible
+                    showingPreview = true
+                }
             case .toolExecuting(let tool, let label):
+                clearPreview()
                 os_log(
                     "sse tool.executing tool=%{public}@ label_chars=%{public}d",
                     log: Self.log, type: .info,
@@ -175,6 +192,7 @@ final class AskResponseStore: ObservableObject {
                     onFirstBlock()
                 }
             case .done(let sources):
+                clearPreview()
                 self.sources = sources
                 toolLabelTypewriter.clear()
                 if !didFireError {
@@ -250,6 +268,22 @@ final class AskResponseStore: ObservableObject {
     /// Writing the decision back through `onPermissionDecision` is what frees
     /// the CLI: it forwards to the active provider's `respondToPermission`,
     /// which writes the `control_response` line to the child's stdin.
+    func respond(to prompt: PermissionPrompt, allow: Bool) {
+        guard approvalFeedback == nil, permissionQueue.first == prompt else { return }
+        let feedback = ApprovalFeedback(allow: allow)
+        answeredPermission = prompt
+        approvalFeedback = feedback
+        feedbackTask = feedback.animate { [weak self, id = feedback.id] next in
+            guard let self, self.approvalFeedback?.id == id else { return }
+            if next == nil {
+                self.feedbackTask = nil
+                self.answeredPermission = nil
+            }
+            self.approvalFeedback = next
+        }
+        decide(allow ? .allow(inputJSON: prompt.inputJSON) : .deny(message: "User declined in Whytap"))
+    }
+
     func decide(_ decision: PermissionDecision) {
         guard !permissionQueue.isEmpty else { return }
         let head = permissionQueue.removeFirst()
@@ -275,10 +309,20 @@ final class AskResponseStore: ObservableObject {
     /// Mirrors the queue head into the published `pendingPermission` so the
     /// pill always shows exactly one ask (or none).
     private func syncPendingPermissionHead() {
+        if pendingPermission != permissionQueue.first { approvalKeys.dismiss() }
         pendingPermission = permissionQueue.first
     }
 
+    private func clearPreview() {
+        if showingPreview { streamingText = ""; showingPreview = false }
+    }
+
     func reset() {
+        feedbackTask?.cancel()
+        feedbackTask = nil
+        answeredPermission = nil
+        approvalFeedback = nil
+        clearPreview()
         // Deny any un-answered permission asks before tearing down so the CLI
         // is never left blocked on stdin (the single-slot version never
         // cleared pendingPermission here at all). denyAllPending() also clears

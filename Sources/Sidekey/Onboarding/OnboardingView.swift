@@ -417,6 +417,7 @@ struct OnboardingLanguageList: View {
                     .foregroundColor(OnboardingTheme.muted)
                     .accessibilityHidden(true)
                 TextField("Search languages", text: $query)
+                    .switchLayoutOnTyping()
                     .textFieldStyle(.plain)
                     .font(OnboardingTheme.sans(13))
                     .foregroundColor(OnboardingTheme.ink)

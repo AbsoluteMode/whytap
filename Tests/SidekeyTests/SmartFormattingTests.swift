@@ -168,7 +168,7 @@ final class SmartRichTextPasteTests: XCTestCase {
         let pb = NSPasteboard(name: .init("SmartFormattingTests-\(UUID().uuidString)"))
         defer { pb.releaseGlobally() }
         pb.setString("original clipboard", forType: .string)
-        let original = Pasteboard.snapshot(of: pb)
+        let original = try XCTUnwrap(Pasteboard.snapshot(of: pb))
         let content = try XCTUnwrap(SmartRichTextPaste.make("**Важно**\n\nНе трогай production."))
         XCTAssertNotNil(AutoPasteEngine.writeRichContent(content, to: pb))
         XCTAssertEqual(pb.string(forType: .string), "Важно\n\nНе трогай production.")

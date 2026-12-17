@@ -18,6 +18,8 @@ struct CaseApprovalRequest: Equatable {
     /// Set when the prompt asks to let a coding harness use Whytap instead of
     /// asking about Case keys. It has no timed answer.
     var harness: HarnessClient?
+    /// One review of an exact selection. Never covered by a key-use grant.
+    var projectsToDelete: [CaseProjectRemoval]?
 
     init(appName: String, projectName: String, keyNames: [String], command: String, timedMinutes: Int,
          appID: UUID? = nil, projectID: UUID? = nil) {
@@ -106,6 +108,7 @@ final class CaseBroker {
     private let resolver: CaseCallerResolving
     private let approvals: CaseApprovalPresenting
     private let authenticator: CaseAuthenticating
+    private let keyDraftPresenter: CaseKeyDraftPresenter
     private let now: () -> Date
     private let appControl: ((AppControlRequest) async -> AppControlResponse)?
     typealias HarnessAccess = (AppControlRequest, pid_t, (AppControlRequest) async -> AppControlResponse) async -> AppControlResponse
@@ -120,8 +123,10 @@ final class CaseBroker {
         authenticator: CaseAuthenticating,
         now: @escaping () -> Date = Date.init,
         appControl: ((AppControlRequest) async -> AppControlResponse)? = nil,
-        harnessAccess: HarnessAccess? = nil
+        harnessAccess: HarnessAccess? = nil,
+        keyDraftPresenter: CaseKeyDraftPresenter? = nil
     ) {
+        self.keyDraftPresenter = keyDraftPresenter ?? .shared
         self.harnessAccess = harnessAccess
         self.service = service
         self.resolver = resolver
@@ -156,8 +161,13 @@ final class CaseBroker {
             if let harnessAccess { return .appControl(await harnessAccess(command, peerPID, appControl)) }
             return .appControl(await appControl(command))
         }
-        // The cached payload is reused; never re-read the vault per request.
-        guard let payload = try? service.loadIfNeeded() else {
+        // Project creation and key drafts require an existing registration.
+        // Neither request may create the vault or its master key.
+        let createIfMissing = switch request {
+        case .openKeyForm, .createProject, .deleteProjects: false
+        default: true
+        }
+        guard let payload = try? service.loadIfNeeded(createIfMissing: createIfMissing) else {
             return .denied(reason: .vaultUnavailable)
         }
         let caller = resolver.resolve(peerPID: peerPID, registrations: payload.apps)
@@ -189,10 +199,93 @@ final class CaseBroker {
                 .sorted { ($0.project, $0.name) < ($1.project, $1.name) }
             return .keys(keys)
 
+        case .createProject(let rawName):
+            guard case .registered(let original) = caller else { return .denied(reason: .notRegistered) }
+            if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+            guard let current = service.payload, let app = current.apps.first(where: { $0.id == original.id })
+            else { return .denied(reason: .notRegistered) }
+            guard let name = CaseProjectInfo.mcpName(rawName) else { return .denied(reason: .invalidProjectName) }
+            // Only "all current and future projects" covers a new UUID. A
+            // restricted registration sees the same denial for hidden and
+            // missing names, even in Bypass. Never expand its allowlist.
+            if app.allowedProjectIDs != nil {
+                let visible = Self.scopedPayload(current, caller: caller)
+                return .denied(reason: visible.hasProject(named: name) ? .projectAlreadyExists : .projectCreationDenied)
+            }
+            guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
+            do {
+                _ = try service.createProject(name: name, description: "", at: now())
+                return .projectCreated
+            } catch CaseViewModelError.duplicateName {
+                return .denied(reason: .projectAlreadyExists)
+            } catch {
+                return .denied(reason: .projectSaveFailed)
+            }
+
+        case .deleteProjects(let projects):
+            return await deleteProjects(projects, caller: caller, peerPID: peerPID, payload: payload)
+
+        case .openKeyForm(let draft):
+            // Only a connected harness may request UI. In particular a missing
+            // identity must not fall through to the human command-line path.
+            guard case .registered = caller else { return .denied(reason: .notRegistered) }
+            guard draft.isValid else { return .denied(reason: .invalidKeyDraft) }
+            let projects = Self.scopedPayload(payload, caller: caller).projects.filter { $0.name == draft.project }
+            guard projects.count == 1, let project = projects.first else { return .denied(reason: .unknownProject) }
+            if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID, projectID: project.id) { return denial }
+            guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
+            // No suspension between authorization and UI handoff. The panel
+            // owns unlock and saving, even in Bypass or during a timed grant.
+            guard keyDraftPresenter.present(projectID: project.id, name: draft.name, description: draft.description)
+            else { return .denied(reason: .keyFormUnavailable) }
+            return .keyFormAccepted
+
         case let .resolveRun(projectName, only, command, _):
             return await resolveRun(
                 caller: caller, peerPID: peerPID, payload: payload, projectName: projectName, only: only,
                 command: command)
+        }
+    }
+
+    private func deleteProjects(_ projects: [CaseProjectRemoval], caller: CaseCaller,
+                                peerPID: pid_t, payload: CaseVaultPayload) async -> CaseBrokerResponse {
+        guard case .registered(let original) = caller else { return .denied(reason: .notRegistered) }
+        if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+        guard CaseProjectRemoval.isValid(projects),
+              let app = payload.apps.first(where: { $0.id == original.id }) else {
+            return .denied(reason: .projectSelectionChanged)
+        }
+        let visible = Self.scopedPayload(payload, caller: caller)
+        let byName = Dictionary(grouping: visible.projects, by: \.name)
+        let counts = visible.secrets.reduce(into: [UUID: Int]()) { $0[$1.projectID, default: 0] += 1 }
+        var ids = Set<UUID>()
+        for item in projects {
+            guard let matches = byName[item.name], matches.count == 1, let project = matches.first,
+                  project.name.utf8.elementsEqual(item.name.utf8),
+                  project.id != CaseProject.generalID, ids.insert(project.id).inserted,
+                  counts[project.id, default: 0] == item.keyCount else {
+                // Hidden, ambiguous, missing and stale names receive the same answer.
+                return .denied(reason: .projectSelectionChanged)
+            }
+        }
+        guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
+        let revision = service.revision
+        var prompt = CaseApprovalRequest(appName: app.displayName, projectName: "", keyNames: [],
+                                         command: "", timedMinutes: 0)
+        prompt.projectsToDelete = projects
+        let decision = await approvals.requestApproval(prompt)
+        guard !Task.isCancelled, decision == .allow else {
+            return .denied(reason: decision == .timedOut ? .timedOut : .userDeclined)
+        }
+        if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+        // All project IDs, counts, key contents and scopes must still match.
+        // No suspension between this check and the single MainActor mutation.
+        guard service.revision == revision else { return .denied(reason: .projectSelectionChanged) }
+        do {
+            try service.deleteProjects(ids)
+            return .projectsDeleted
+        } catch {
+            return .denied(reason: .projectSaveFailed)
         }
     }
 

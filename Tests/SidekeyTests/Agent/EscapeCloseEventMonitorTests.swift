@@ -75,6 +75,67 @@ final class EscapeCloseEventMonitorTests: XCTestCase {
 /// install an event tap in the user's session.
 @MainActor
 final class EscapeCloseTapLifecycleTests: XCTestCase {
+    func testPinnedCaseClaimsExactlyOnePressAheadOfCompetingTapsThenReleases() async throws {
+        let state = AppState()
+        let pin = IslandCasePin(projectID: UUID())
+        state.casePin = pin
+        state.phase = .recording
+        state.caseApprovalActive = true
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(priority: true, tap: tap, escapeIsDown: { true })
+        var closes = 0
+        monitor.setOnHotkey { [weak monitor] in
+            closes += 1
+            state.closeCasePin(pin.id)
+            monitor?.stop()
+        }
+        let event = try XCTUnwrap(CGEvent(keyboardEventSource: nil, virtualKey: 53, keyDown: true))
+        event.flags = []
+        XCTAssertFalse(pinnedCaseConsumesEscape(.keyDown, event))
+        try monitor.start()
+        XCTAssertFalse(tap.send(.keyDown, flags: .maskCommand))
+        XCTAssertFalse(tap.send(.keyDown, keyCode: 0))
+        // A newly installed approval/Drop hook sees this physical press first.
+        XCTAssertTrue(pinnedCaseConsumesEscape(.keyDown, event))
+        await settle()
+        XCTAssertNil(state.casePin)
+        XCTAssertTrue(state.caseApprovalActive)
+        XCTAssertEqual(state.phase, .recording)
+        XCTAssertEqual(closes, 1)
+        XCTAssertTrue(tap.send(.keyDown, isRepeat: true))
+        XCTAssertTrue(pinnedCaseConsumesEscape(.keyUp, event))
+        await settle()
+        XCTAssertEqual(tap.stops, 1)
+        XCTAssertFalse(pinnedCaseConsumesEscape(.keyDown, event))
+        XCTAssertEqual(closes, 1)
+    }
+
+    func testPinnedCaseCrossAndDelayedEscapeCannotCloseNextOpening() async throws {
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(priority: true, tap: tap, escapeIsDown: { true })
+        let state = AppState()
+        let old = IslandCasePin(projectID: UUID())
+        let new = IslandCasePin(projectID: old.projectID)
+        state.casePin = old
+        monitor.setOnHotkey { state.closeCasePin(old.id) }
+        try monitor.start()
+        XCTAssertTrue(tap.send(.keyDown))
+        state.closeCasePin(old.id)
+        monitor.stop()
+        state.casePin = new
+        monitor.setOnHotkey { state.closeCasePin(new.id) }
+        try monitor.start()
+        XCTAssertTrue(tap.send(.keyDown, isRepeat: true))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(state.casePin, new)
+        XCTAssertTrue(tap.send(.keyDown))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertNil(state.casePin)
+        monitor.stop()
+    }
+
     func testDismissalDrainsPressThenDisposesTapAndPassesNextEscape() async throws {
         let tap = FakeEscapeCloseTap()
         var held = true

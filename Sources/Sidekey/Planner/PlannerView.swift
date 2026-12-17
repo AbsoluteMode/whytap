@@ -89,6 +89,7 @@ struct PlannerTasksView: View {
             HStack(spacing: 12) {
                 Image(systemName: "plus.circle.fill").font(.title2).foregroundStyle(Color.accentColor)
                 TextField("Add a task, then press Return", text: $draft)
+                    .switchLayoutOnTyping()
                     .textFieldStyle(.plain).focused($inputFocused).onSubmit(addTask)
                     .accessibilityLabel("New task")
                 Button("Add", action: addTask)
@@ -100,6 +101,7 @@ struct PlannerTasksView: View {
                     .font(.callout.weight(.medium)).foregroundStyle(MacSettingsTheme.text2)
                 Spacer()
                 TextField("Search tasks", text: $query).textFieldStyle(.roundedBorder).frame(width: 190)
+                    .switchLayoutOnTyping()
             }
             if tasks.isEmpty {
                 PlannerEmptyState(symbol: showCompleted ? "checkmark.circle" : "checklist",
@@ -165,6 +167,7 @@ private struct PlannerTaskEditor: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Edit task").font(.title2.bold())
             TextField("Task", text: $task.title).textFieldStyle(.roundedBorder)
+                .switchLayoutOnTyping()
                 .onSubmit(save)
             if let message = validationMessage ?? store.errorMessage { Text(message).font(.caption).foregroundStyle(.red) }
             HStack {

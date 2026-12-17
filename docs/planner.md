@@ -3,7 +3,7 @@
 **Settings → Features → To-do** shows its shortcut and opens it in the island.
 
 Open **Search all tools → To-do** for a compact list inside hover.
-**Calendar** opens today inside Hover as an hour grid, with a visible **Connect** button (**Calendars** once connected). The published 2.2.26 build shows Calendar as **Soon**.
+**Calendar** opens today inside Hover as an hour grid, with a visible **Connect** button (**Calendars** once connected).
 Calendar shows the calendars of this Mac: allow access once, and every account
 in **System Settings → Internet Accounts** (iCloud, Google, Outlook/Exchange and
 others) appears, with a tick per calendar.
@@ -20,7 +20,17 @@ feature does not change existing saved tool layouts or positional shortcuts.
 
 ## Tasks and Whytap events
 
-In hover, type a task and press Return. Click a row to complete or reopen it.
+In Meeting Notes, choose **Add to-do** on a task to save it locally. The
+task becomes the title. Its assignee, deadline and comment appear in the
+summary when present, up to 1,000 characters in total. **✓ Added** stays
+visible when you reopen the meeting, even if you completed or renamed the
+To-do. Clicking **Add to-do** twice on the same card creates just one task,
+even across two windows. Nothing else from the meeting is added automatically.
+
+In Hover, type a task and press Return. Click its circle to complete or
+reopen it. Click a task from a service to see its details and the original
+link. **Ask agent** is no longer in the task row or menu. **Check my
+services** is still available in [Connectors](#checking-your-services).
 Completed rows move below active tasks for this opening; reopening To-do hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
@@ -33,6 +43,20 @@ and interrupted input is retained for the next opening. Existing local tasks and
 Whytap events retain their archive format. This change does not delete local
 content or existing calendar connections. The former Planner editor remains an
 internal compatibility surface; normal Calendar entry points no longer open it.
+
+## Keep To-do above windows
+
+Drag the title between Back and History to pull the list out of the island.
+With Keyboard Navigation enabled, focus the title and press Return or Space.
+Drag the title again to move the panel between displays. Drag an edge to
+resize. Click a field to type. The list stays on that display across desktops
+and ordinary full-screen apps. Opening To-do again brings the same panel forward.
+
+Pulling out the list closes Hover. Hover over the island again to use another
+tool. Click × to close the panel without opening the island or dismissing a
+different tool. Next time you open To-do, it resumes inside the island.
+The draft, expanded task, edits and History view stay with
+the list. The panel remembers its size and location on this Mac.
 
 ## Adding tasks from agents and scripts
 
@@ -109,14 +133,6 @@ it. The history holds at most 12 lines of up to 300 characters; `log_full`
 means the thread has grown into another task. What the task waits for belongs
 in its status. Errors `invalid_link`, `details_too_long` and `log_full` change
 nothing. `todo list` returns these fields under `details`.
-
-Hover a top-level task and press **Ask agent** (or use its context menu): the
-Agent's field opens, the orb shows how many tasks are attached, and the task
-with its history, steps and ids goes with that one request. The button then
-reads Attached; click it to take the task off. Up to five tasks can be attached.
-An attachment lives only for that question: closing the Agent's field without
-asking, starting a Drop, closing the task or two minutes passing removes it. The text goes to your harness's model provider like the rest of
-the request.
 
 ### Checking your services
 

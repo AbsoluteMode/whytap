@@ -20,6 +20,9 @@ struct IslandAgentWingView: View {
     var recordingProviderBrand: TranscriptionProviderBrand? = nil
     let height: CGFloat
     let onComposingFocusChange: (Bool) -> Void
+    var feedback: ApprovalFeedback? = nil
+    var showsEscape = true
+    var onCloseAnswer: () -> Void = {}
 
     /// Horizontal padding inside recording/composing faces.
     static let contentHorizontalPadding: CGFloat = 12
@@ -281,23 +284,41 @@ struct IslandAgentWingView: View {
                     .transition(.identity)
                     .accessibilityLabel(placeholder)
             case .answerControls:
-                // Close controls for the centred answer card. Drawn on the
-                // island's black surface, so no chrome — just the Esc hint and
-                // the ✕ glyph. The actual click is caught at the window level
-                // (`IslandPanel.sendEvent` against `answerCloseHotspot`, now
-                // mapped onto the wing); this is the visual + VoiceOver layer.
-                HStack(spacing: 7) {
-                    Text("Esc")
-                        .font(.system(size: 10, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.55))
-                    Image(systemName: "xmark")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
+                // Share the existing face and its exact width. Never overlay
+                // the decision on a second, actionable close glyph.
+                TimelineView(.animation(minimumInterval: 1 / 60, paused: feedback?.holding ?? true)) { _ in
+                    let frame = feedback?.frame()
+                    ZStack {
+                        // The live hint stays beside the centered decision mark.
+                        if showsEscape {
+                            let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
+                            Text("Esc")
+                                .font(.system(size: 10, weight: .medium))
+                                .foregroundStyle(.white.opacity(0.65))
+                                .offset(x: -10 - 14 * mark)
+                        }
+                        if (frame?.controls ?? 1) > 0 {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(0.85))
+                                .offset(x: showsEscape ? 12 : 0)
+                                .opacity(frame?.controls ?? 1)
+                                .accessibilityElement()
+                                .accessibilityLabel("Close")
+                                .accessibilityAddTraits(.isButton)
+                                .accessibilityAction { onCloseAnswer() }
+                                .accessibilityHidden(frame != nil)
+                        }
+                        if let frame {
+                            ApprovalMark(frame: frame)
+                                .accessibilityAction(.escape) { onCloseAnswer() }
+                                .accessibilityAction(named: "Close") { onCloseAnswer() }
+                                .allowsHitTesting(false)
+                        }
+                    }
+                    .frame(width: faceWidth, height: height)
                 }
-                .frame(width: faceWidth, height: height, alignment: .center)
-                .accessibilityElement()
-                .accessibilityLabel("Close")
-                .accessibilityAddTraits(.isButton)
+                .frame(width: faceWidth, height: height)
                 .transition(.identity)
             case .hidden:
                 EmptyView()

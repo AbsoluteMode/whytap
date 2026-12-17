@@ -80,7 +80,46 @@ final class AppState: ObservableObject {
     /// A Case Approve prompt is attached under the island (`CaseApprovalController`).
     /// Holds idle-hide off and keeps the hover drawer closed while it is up.
     @Published var caseApprovalActive: Bool = false
-    /// A card of the Case panel is attached under the island: the prompt or
+
+    /// A pinned editor reserves the drawer and its close button across app changes.
+    @Published var casePin: IslandCasePin?
+    @Published var caseClosePressed = false
+    var caseEditorBusy = false
+
+    /// The right-wing label and its actual keyboard route share one decision.
+    nonisolated static func canCloseAnswerWithEscape(
+        phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool
+    ) -> Bool {
+        !pinned && phase != .recording && !screenshot && !approval && !recordingShortcut
+    }
+
+    var canCloseAnswerWithEscape: Bool {
+        Self.canCloseAnswerWithEscape(phase: phase, screenshot: screenshotActive,
+                                      approval: caseApprovalActive, recordingShortcut: hotkeyRecordingActive,
+                                      pinned: casePin != nil)
+    }
+
+    func acceptCaseDraft(_ request: CaseKeyDraftPresenter.Request) -> Bool {
+        guard !caseEditorBusy, !hotkeyRecordingActive else { return false }
+        if let pin = casePin {
+            guard pin.pending == nil, pin.projectID == request.projectID else { return false }
+            casePin?.pending = .add(request)
+        } else {
+            casePin = IslandCasePin(projectID: request.projectID, pending: .add(request))
+        }
+        return true
+    }
+
+    func closeCasePin(_ id: UUID) {
+        guard casePin?.id == id else { return }
+        casePin = nil
+    }
+
+    /// Only key use competes with the Agent card for Option shortcuts.
+    @Published var caseKeyApprovalActive = false
+    /// Passive right-wing feedback. Never owns Escape, hover or the Agent flow.
+    @Published var caseDecision: ApprovalFeedback?
+    /// A harness connection card is attached under the island: the prompt or
     /// the short confirmation after it. Geometry only (the island's square
     /// bottom edge). The confirmation takes no keys, so nothing that yields
     /// keys to the prompt may depend on this.

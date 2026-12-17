@@ -191,6 +191,13 @@ final class SwitchExceptionPanel: NSPanel {
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
         contentView = host
+        AppState.shared.$casePin.map { $0 != nil }.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isVisible else { return }
+                self.show(suggestion: self.controller.suggestion, confirmed: self.controller.confirmed)
+            }
+            .store(in: &cancellables)
         controller.$suggestion
             .combineLatest(controller.$confirmed)
             .receive(on: DispatchQueue.main)
@@ -223,7 +230,8 @@ final class SwitchExceptionPanel: NSPanel {
             return
         }
         let height = ceil(host.fittingSize.height)
-        let target = CaseApprovalPanel.frame(islandFrame: islandFrame, cardHeight: max(height, 1),
+        let anchor = IslandCasePin.anchor(below: islandFrame, pinned: AppState.shared.casePin != nil)
+        let target = CaseApprovalPanel.frame(islandFrame: anchor, cardHeight: max(height, 1),
                                              meetingNudgeVisible: AppState.shared.meetingSuggestionActive,
                                              agentAnswerHeight: AppState.shared.agentAnswerCardHeight)
         setFrame(target, display: true, animate: false)

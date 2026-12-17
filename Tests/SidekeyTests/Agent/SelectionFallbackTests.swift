@@ -23,51 +23,14 @@ final class SelectionFallbackTests: XCTestCase {
     /// `"user-clipboard-string"` into the developer's real clipboard
     /// (then into `ClipboardWatcher` history cards on every test run).
     ///
-    /// This meta-test captures the user's pasteboard `changeCount` and
-    /// last string, runs every real-pasteboard test inline, and asserts
-    /// that the system pasteboard is byte-for-byte the same afterwards.
-    /// A regression here means a new test (or a regression in an
-    /// existing one) is writing to `.general` again.
+    /// Compare metadata only. Reading the real payload could start
+    /// Universal Clipboard transfer just by running the test suite.
     func testRealPasteboardTestsDoNotMutateSystemPasteboard() {
-        let general = NSPasteboard.general
-        let baselineChangeCount = general.changeCount
-        let baselineString = general.string(forType: .string)
-        let baselineItems = general.pasteboardItems?.flatMap { item in
-            item.types.compactMap { type in
-                item.data(forType: type).map { (type.rawValue, $0) }
-            }
-        } ?? []
-
+        let baseline = NSPasteboard.general.changeCount
         testFallbackPreservesStringPasteboard()
         testFallbackPreservesImagePasteboard()
         testFallbackPreservesFileURLsPasteboard()
-
-        XCTAssertEqual(
-            general.changeCount,
-            baselineChangeCount,
-            "Real-pasteboard tests must not mutate NSPasteboard.general. " +
-            "If this fails, the fallback's test fixtures are leaking into the developer's clipboard."
-        )
-        XCTAssertEqual(
-            general.string(forType: .string),
-            baselineString,
-            "NSPasteboard.general string content must be untouched after running real-pasteboard tests."
-        )
-        let afterItems = general.pasteboardItems?.flatMap { item in
-            item.types.compactMap { type in
-                item.data(forType: type).map { (type.rawValue, $0) }
-            }
-        } ?? []
-        XCTAssertEqual(
-            afterItems.map { $0.0 },
-            baselineItems.map { $0.0 },
-            "Pasteboard item types must match baseline after running real-pasteboard tests."
-        )
-        XCTAssertEqual(
-            afterItems.map { $0.1 },
-            baselineItems.map { $0.1 },
-            "Pasteboard item data must match baseline after running real-pasteboard tests."
-        )
+        XCTAssertEqual(NSPasteboard.general.changeCount, baseline)
     }
 
     // MARK: - Architectural regression: no re-entry
@@ -274,6 +237,28 @@ final class SelectionFallbackTests: XCTestCase {
     }
 
     // MARK: - Pasteboard preserve correctness
+
+    func testCopyArrivingDuringSelectionReadIsNotOverwrittenOrCaptured() {
+        var generation = 0
+        var suppressed: [Bool] = []
+        let env = makeEnv(
+            postCmdCRecorder: { generation += 1 },
+            readPasteboard: { generation += 1; return "unrelated" },
+            setSuppressed: { suppressed.append($0) },
+            scheduleUnsuppress: { _, _ in XCTFail("Hid another owner's copy") },
+            currentChangeCount: { generation },
+            suppressThrough: { _ in XCTFail("Suppressed another owner's copy") },
+            pasteboardRestore: { _ in XCTFail("Overwrote another owner's copy") }
+        )
+        var completed = false
+        SelectionFallback.captureAsync(targetPID: 100, env: env.env) { result in
+            completed = true
+            XCTAssertNil(result)
+        }
+        env.runDispatched()
+        XCTAssertTrue(completed)
+        XCTAssertEqual(suppressed, [true, false])
+    }
 
     func testFallbackPreservesStringPasteboard() {
         let pb = makeIsolatedPasteboard()
@@ -547,6 +532,7 @@ final class SelectionFallbackTests: XCTestCase {
             currentChangeCount: { pb.changeCount },
             suppressThrough: { _ in },
             pasteboardSnapshot: { Pasteboard.snapshot(of: pb) },
+            canReadPasteboard: { Pasteboard.localItems(of: pb) != nil },
             pasteboardRestore: { snap in Pasteboard.restore(snap, into: pb) },
             customDispatcher: nil
         )
@@ -583,7 +569,8 @@ private final class StubEnv {
         scheduleUnsuppress: @escaping (TimeInterval, @escaping () -> Void) -> Void,
         currentChangeCount: @escaping () -> Int = { 0 },
         suppressThrough: @escaping (Int) -> Void = { _ in },
-        pasteboardSnapshot: @escaping () -> PasteboardSnapshot = { PasteboardSnapshot(items: []) },
+        pasteboardSnapshot: @escaping () -> PasteboardSnapshot? = { PasteboardSnapshot(items: []) },
+        canReadPasteboard: @escaping () -> Bool = { true },
         pasteboardRestore: @escaping (PasteboardSnapshot) -> Void = { _ in },
         customDispatcher: ((@escaping () -> Void) -> Void)?
     ) {
@@ -596,6 +583,7 @@ private final class StubEnv {
             frontmostPID: frontmostPID,
             canCopy: canCopy,
             pasteboardSnapshot: pasteboardSnapshot,
+            canReadPasteboard: canReadPasteboard,
             pasteboardRestore: pasteboardRestore,
             setSuppressed: setSuppressed,
             scheduleUnsuppress: scheduleUnsuppress,

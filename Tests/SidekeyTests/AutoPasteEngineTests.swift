@@ -1065,6 +1065,7 @@ final class AutoPasteEngineTests: XCTestCase {
         let selection = SelectionFallback.Env(
             frontmostPID: { Self.targetA.pid }, canCopy: { _ in true },
             pasteboardSnapshot: { Pasteboard.snapshot(of: board) },
+            canReadPasteboard: { Pasteboard.localItems(of: board) != nil },
             pasteboardRestore: { Pasteboard.restore($0, into: board) },
             setSuppressed: { _ in }, scheduleUnsuppress: { _, work in work() },
             postCmdC: {
@@ -1148,13 +1149,13 @@ final class AutoPasteEngineTests: XCTestCase {
         return try XCTUnwrap(context.makeImage())
     }
 
-    func testWhytapsOwnSnapshotOfThePendingDictationIsNotARead() {
+    func testWhytapsOwnSnapshotOfThePendingDictationIsNotARead() throws {
         let pb = NSPasteboard(name: .init("WhytapPromiseOwnRead-\(UUID().uuidString)"))
         defer { pb.releaseGlobally() }
         let reads = PasteboardReadMonitor()
         XCTAssertNotNil(AutoPasteEngine.writePromisedText("dictated", to: pb, reads: reads))
 
-        let snapshot = Pasteboard.snapshot(of: pb)
+        let snapshot = try XCTUnwrap(Pasteboard.snapshot(of: pb))
 
         XCTAssertEqual(snapshot.items.first?["public.utf8-plain-text"], Data("dictated".utf8))
         XCTAssertNotNil(snapshot.items.first?[PromisedPasteboardPayload.transientMarker.rawValue])

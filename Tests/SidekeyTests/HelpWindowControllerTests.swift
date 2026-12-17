@@ -27,6 +27,12 @@ final class HelpWindowControllerTests: XCTestCase {
         XCTAssertTrue(rows.contains { $0.title == "Drop — voice" })
     }
 
+    func testConnectionShortcutsUseBareLettersEvenWithAgentDisconnected() {
+        let rows = HelpWindowContent.hotkeyRows(for: .defaults, includeAgent: false)
+        XCTAssertEqual(rows.first { $0.title == "Connection — allow" }?.contents, [.text("Y")])
+        XCTAssertEqual(rows.first { $0.title == "Connection — decline" }?.contents, [.text("N")])
+    }
+
     func testHelpTellsThatAnAudioFileDroppedOnTheIslandBecomesAMeeting() {
         let row = HelpWindowContent.hotkeyRows.first { $0.title == "Meeting from a file" }
 

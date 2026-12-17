@@ -44,7 +44,7 @@ final class CodexProviderTests: XCTestCase {
             runOneShot: { _, _ in nil },
             runStreaming: { _, _, _, _, _, _ in CodexProcessHandle.noop })
         var sawNotInstalled = false
-        for await event in provider.run(prompt: "hi", resumeSessionID: nil) {
+        for await event in provider.run(prompt: "hi", resumeSessionID: nil, options: AgentRunOptions(bypassMode: true)) {
             if case .error(let code, _, _) = event, code == "not_installed" { sawNotInstalled = true }
         }
         XCTAssertTrue(sawNotInstalled)

@@ -313,6 +313,11 @@ private final class IslandAgentComposerTextView: NSTextView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func keyDown(with event: NSEvent) {
+        if SwitchLocalEditor.active?.handle(event, in: self) == true { return }
+        super.keyDown(with: event)
+    }
+
     override func didChangeText() {
         super.didChangeText()
         onTextChanged?()

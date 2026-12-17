@@ -102,6 +102,48 @@ final class MeetingOverviewTests: XCTestCase {
         XCTAssertEqual(controller.listPage, .overview)
     }
 
+    func testSettingsBackLinkOnlyAppearsAtTheMeetingOverview() async throws {
+        let source = Source()
+        let item = meeting(0)
+        source.meetings = [item]
+        let controller = makeController(source)
+        let bar = try XCTUnwrap(controller.view.subviews.compactMap { $0 as? NotesTopBar }.first)
+        let back = try XCTUnwrap(bar.subviews.compactMap { $0 as? NSButton }.first)
+        let selection = SettingsWindowSelection()
+        selection.notesControllerProvider = { controller }
+        selection.select(.notes)
+        XCTAssertEqual(selection.backLink?.title, "Meeting Notes")
+        XCTAssertTrue(bar.isHidden)
+
+        controller.sidebarDidSelectMeeting(id: item.id)
+        XCTAssertNil(selection.backLink)
+        XCTAssertFalse(bar.isHidden)
+        back.performClick(nil)
+        XCTAssertTrue(bar.isHidden)
+        XCTAssertEqual(selection.backLink?.title, "Meeting Notes")
+
+        controller.showHistoryScreen()
+        XCTAssertNil(selection.backLink, "History has its own Meetings button")
+        controller.sidebarDidSelectMeeting(id: item.id)
+        XCTAssertNil(selection.backLink)
+        XCTAssertFalse(bar.isHidden)
+        back.performClick(nil)
+        XCTAssertEqual(controller.listPage, .history)
+        XCTAssertTrue(bar.isHidden)
+        XCTAssertNil(selection.backLink)
+
+        controller.selectMeeting(id: item.id)
+        XCTAssertNil(selection.backLink, "A direct link shows only the editor bar even before the list loads")
+        XCTAssertFalse(bar.isHidden)
+        back.performClick(nil)
+        await Task.yield()
+        XCTAssertEqual(controller.listPage, .overview)
+        XCTAssertTrue(bar.isHidden)
+        XCTAssertEqual(selection.backLink?.title, "Meeting Notes")
+        selection.goBack()
+        XCTAssertEqual(selection.shownFeature, .meetings)
+    }
+
     private func makeController(_ source: Source) -> MeetingsContentController {
         MeetingsContentController(source: source, markdownProvider: { _ in "# Example" },
             transcriptProvider: { _ in nil }, bundleURL: nil, bundleAccessRoot: nil)

@@ -6,11 +6,14 @@ import Foundation
 ///
 /// "Allow file edits and commands" never maps to a blanket bypass
 /// (`bypassPermissions`, `--dangerously-bypass-approvals-and-sandbox`):
-/// - On: the harness's own reviewed autonomy. Claude Code `auto` mode decides
-///   each action with its classifier; Codex runs in its workspace-write sandbox
-///   and its `auto_review` reviewer answers escalation requests. An action
-///   neither approves is refused, not asked: Whytap has no approval prompt,
-///   and an unanswered prompt would stall the turn.
+/// - On: the harness stops before an action and asks; `AgentActionPolicy`
+///   drops the questions about reading and the rest become a card in the
+///   island. Codex asks only through `codex app-server`, so its flags here
+///   are configuration for that command.
+/// - On with Bypass mode: the harness's own reviewed autonomy. Claude Code
+///   `auto` mode decides each action with its classifier; Codex runs in its
+///   workspace-write sandbox and its `auto_review` reviewer answers escalation
+///   requests. An action neither approves is refused, not asked.
 /// - Off: reading, web search and Whytap's own tools only. Claude Code drops
 ///   its file-writing and command tools and refuses anything not pre-approved;
 ///   Codex runs read-only with no approvals.
@@ -23,6 +26,32 @@ enum AgentHarnessFlags {
     /// entry instead of adding a second copy.
     static let whytapServerName = "whytap"
 
+    // Separate from the server installed for external clients. Only interactive
+    // Agent turns get this helper. WHY: .project-docs/decisions/2026-10-22-agent-answers-and-screen.md
+    static let screenServerName = "whytap_screen"
+    static let screenTool = "whytap_capture_screen"
+    private static let screenArguments = ["app", "screen-mcp"]
+
+    /// The Agent writes drafts in its cwd. That directory must not also
+    /// supply permission rules, hooks or MCP configuration to the child.
+    /// Keep user settings and Whytap's explicit per-invocation overrides.
+    static let claudeSettings = ["--setting-sources", "user"]
+
+    /// Match the exact path used by Codex. Foundation symlink resolution
+    /// shortens /private/var to /var on macOS, creating a different trust key.
+    static func workspacePath(_ directory: URL) -> String {
+        guard let resolved = realpath(directory.path, nil) else { return directory.path }
+        defer { free(resolved) }
+        return String(cString: resolved)
+    }
+
+    /// Override trust for this process only. An inline table quotes the
+    /// complete path (Codex splits dotted -c keys even inside quotes).
+    static func codexWorkspace(_ directory: URL) -> [String] {
+        let path = workspacePath(directory)
+        return ["-c", #"projects={\#(tomlString(path))={trust_level="untrusted"}}"#]
+    }
+
     /// Claude Code tools that change files or run code. Removed under Off.
     static let claudeWriteTools = ["Bash", "PowerShell", "Monitor", "Edit", "Write", "NotebookEdit"]
     /// Claude Code tools Off still allows without asking.
@@ -33,7 +62,7 @@ enum AgentHarnessFlags {
     /// Their tools are denied for this turn only; Claude Code's own setup is
     /// not changed. Whytap's own server is never denied.
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
-    static func claude(allowActions: Bool, disabledIntegrations: [String] = []) -> [String] {
+    static func claude(allowActions: Bool, disabledIntegrations: [String] = [], includeScreen: Bool = false) -> [String] {
         let denied = disabledIntegrations
             .filter { !HarnessIntegration.isWhytap($0) }
             .map(HarnessIntegration.claudeToolPrefix)
@@ -41,12 +70,43 @@ enum AgentHarnessFlags {
             let base = ["--permission-mode", "auto", "--permission-prompts", "none"]
             return denied.isEmpty ? base : base + ["--disallowedTools", denied.joined(separator: ",")]
         }
+        let screen = includeScreen ? ["mcp__\(screenServerName)__\(screenTool)"] : []
         return [
             "--permission-mode", "dontAsk",
             "--permission-prompts", "none",
             "--disallowedTools", (claudeWriteTools + denied).joined(separator: ","),
-            "--allowedTools", claudeReadTools.joined(separator: ","),
+            "--allowedTools", (claudeReadTools + screen).joined(separator: ","),
         ]
+    }
+
+    /// Ask mode, the default. `manual` asks about everything that is not
+    /// allowed by name here or by the user's own Claude Code rules, and
+    /// `stdio` sends each question to Whytap over the control protocol
+    /// (`--permission-prompts host` alone refuses instead of asking).
+    /// Verified live with Claude Code 2.1.347.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    static func claudeAsking(disabledIntegrations: [String] = []) -> [String] {
+        let denied = disabledIntegrations
+            .filter { !HarnessIntegration.isWhytap($0) }
+            .map(HarnessIntegration.claudeToolPrefix)
+        return ["--permission-mode", "manual", "--permission-prompt-tool", "stdio",
+                "--allowedTools", claudeReadTools.filter { !$0.hasPrefix("mcp__") }.joined(separator: ",")]
+            + (denied.isEmpty ? [] : ["--disallowedTools", denied.joined(separator: ",")])
+    }
+
+    /// Ask mode for `codex app-server`. Codex may write only in the Agent's
+    /// own folder and has no network, whatever the user's configuration adds,
+    /// so everything else comes as a question. `writes`: a server's tool asks
+    /// unless the server marks it as reading. A plugin's server cannot be
+    /// overridden and keeps Codex's default, which asks about unmarked tools.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    static func codexAsking(configured: Set<String>) -> [String] {
+        let servers = configured.filter(CodexIntegrationsReader.isOverridable).sorted()
+            .map { "mcp_servers.\($0).default_tools_approval_mode=\"writes\"" }
+        return ([#"approval_policy="on-request""#, #"approvals_reviewer="user""#, #"sandbox_mode="workspace-write""#,
+                 "sandbox_workspace_write.network_access=false", "sandbox_workspace_write.writable_roots=[]",
+                 #"apps._default.default_tools_approval_mode="writes""#] + servers)
+            .flatMap { ["-c", $0] }
     }
 
     /// Claude Code tools an unattended run never gets, on top of the write
@@ -76,6 +136,11 @@ enum AgentHarnessFlags {
             .sorted()
             .flatMap { ["-c", "mcp_servers.\($0).enabled=false"] }
     }
+
+    /// Per-invocation settings only: the user's personal Codex memory stays out
+    /// of Whytap's conversations and is not filled from them.
+    // WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
+    static let codexMemory = ["-c", "memories.use_memories=false", "-c", "memories.generate_memories=false"]
 
     /// Whytap's To-do tools, the only ones of its server an unattended run gets.
     static let todoToolNames = ["whytap_todo_list", "whytap_todo_add", "whytap_todo_update", "whytap_todo_log"]
@@ -127,21 +192,32 @@ enum AgentHarnessFlags {
 
     /// `--mcp-config` for Claude Code: the running app's own helper under the
     /// Coding tools name. The user's other MCP servers still load.
-    static func claudeMCPConfig(command: [String]) -> [String] {
+    static func claudeMCPConfig(command: [String], includeScreen: Bool) -> [String] {
         guard let executable = command.first else { return [] }
-        let server: [String: Any] = ["type": "stdio", "command": executable, "args": Array(command.dropFirst())]
-        guard let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": [whytapServerName: server]],
+        func server(_ args: [String]) -> [String: Any] {
+            ["type": "stdio", "command": executable, "args": args]
+        }
+        var servers = [whytapServerName: server(Array(command.dropFirst()))]
+        if includeScreen { servers[screenServerName] = server(screenArguments) }
+        guard let data = try? JSONSerialization.data(withJSONObject: ["mcpServers": servers],
                                                      options: [.sortedKeys, .withoutEscapingSlashes]),
               let json = String(data: data, encoding: .utf8) else { return [] }
         return ["--mcp-config", json]
     }
 
     /// The same server for Codex as `-c` TOML overrides.
-    static func codexMCPConfig(command: [String]) -> [String] {
+    static func codexMCPConfig(command: [String], includeScreen: Bool) -> [String] {
         guard let executable = command.first else { return [] }
         let args = command.dropFirst().map(tomlString).joined(separator: ",")
-        return ["-c", "mcp_servers.\(whytapServerName).command=\(tomlString(executable))",
-                "-c", "mcp_servers.\(whytapServerName).args=[\(args)]"]
+        var flags = ["-c", "mcp_servers.\(whytapServerName).command=\(tomlString(executable))",
+                     "-c", "mcp_servers.\(whytapServerName).args=[\(args)]"]
+        if includeScreen {
+            let server = "mcp_servers.\(screenServerName)"
+            let screenArgs = screenArguments.map(tomlString).joined(separator: ",")
+            flags += ["-c", "\(server).command=\(tomlString(executable))",
+                      "-c", "\(server).args=[\(screenArgs)]"]
+        }
+        return flags
     }
 
     /// A TOML basic string.

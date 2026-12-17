@@ -155,6 +155,7 @@ struct OnboardingLanguageStage: View {
     private var field: some View {
         HStack(spacing: 10) {
             TextField("", text: $query, prompt: Text(placeholder).foregroundColor(OnboardingTheme.faint))
+                .switchLayoutOnTyping()
                 .textFieldStyle(.plain)
                 .font(OnboardingTheme.sans(14))
                 .foregroundColor(OnboardingTheme.ink)

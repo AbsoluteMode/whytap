@@ -209,6 +209,7 @@ final class ModifierOnlyHotkeyMonitor: HotkeyShortcutMonitoring {
     }
 
     private func handle(_ event: NSEvent) {
+        guard !HotkeyRecordingCapture.isActive else { return }
         let rawFlags = event.cgEvent?.flags.rawValue ?? UInt64(event.modifierFlags.rawValue)
         let held = HotkeyFlags.isHeld(key, rawFlags)
         if held && !isHeld && HotkeyFlags.isOnly(key, rawFlags) {

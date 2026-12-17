@@ -207,11 +207,13 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
     }
 
     private func handleNSEvent(_ event: NSEvent) {
+        guard !HotkeyRecordingCapture.isActive else { return }
         switch event.type {
         case .flagsChanged:
             guard let cgEvent = event.cgEvent else { return }
             _ = stateMachine.handle(
-                .flagsChanged(rawFlags: cgEvent.flags.rawValue)
+                .flagsChanged(rawFlags: cgEvent.flags.rawValue),
+                caseKeyActive: MainActor.assumeIsolated { AppState.shared.caseKeyApprovalActive }
             )
         case .keyDown:
             guard let cgEvent = event.cgEvent else { return }
@@ -704,9 +706,12 @@ final class RightCmdGestureStateMachine {
         state = .idle
     }
 
-    func handle(_ input: Input) -> EventDisposition {
+    func handle(_ input: Input, caseKeyActive: Bool = false) -> EventDisposition {
         switch (state, input) {
         case (.idle, .flagsChanged(let rawFlags)):
+            // The Case tap consumes the letter, so this monitor would otherwise
+            // see a standalone Right Option tap or hold and start a search.
+            if caseKeyActive && HotkeyFlags.isOnly(.rightOption, rawFlags) { break }
             guard let candidate = startCandidate(rawFlags: rawFlags) else {
                 break
             }

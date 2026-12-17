@@ -18,6 +18,8 @@ struct TranslationView: View {
     /// The overlay caption's scroll position; the controller owns it, so the
     /// panel can hand it scroll events.
     @ObservedObject var scroll = SubtitleCaptionScroll()
+    var fitPalette: (CGFloat) -> Void = { _ in }
+    @State private var palette = TranslationPaletteLayout()
     @State private var closeHovered = false
     @State private var latestHovered = false
     @FocusState private var inputFocused: Bool
@@ -38,7 +40,16 @@ struct TranslationView: View {
 
     var body: some View {
         Group {
-            if isText { textContent } else { subtitleContent }
+            if !isText {
+                subtitleContent
+            } else if embedded {
+                textContent(height: 0)
+            } else {
+                GeometryReader { proxy in
+                    textContent(height: proxy.size.height)
+                }
+                .onChange(of: palette.idealHeight, initial: true) { _, height in fitPalette(height) }
+            }
         }
         // Subtitles fit the panel's own minimum (360 pt); no wider floor here.
         .frame(minWidth: embedded || !isText ? 0 : 320, maxWidth: .infinity,
@@ -46,9 +57,6 @@ struct TranslationView: View {
         .background { if !embedded && isText { Rectangle().fill(.regularMaterial) } }
         .onAppear { if isText && embedded { inputFocused = true } }
         .onChange(of: presentation.mode) { _, mode in if mode == .text && embedded { inputFocused = true } }
-        .onChange(of: presentation.isTextPresented) { _, visible in
-            if !embedded && !visible { inputFocused = false }
-        }
         // The Toolbox pane's window is Settings: its clicks on the text
         // translation reach the copy target through a local monitor.
         .onAppear { if embedded { hitTargets.startLocalCopyDispatch() } }
@@ -56,13 +64,20 @@ struct TranslationView: View {
         .task(id: presentation.inputFocusRequest) {
             guard !embedded, isText, presentation.isTextPresented else { return }
             let request = presentation.inputFocusRequest
-            inputFocused = false
-            // Reapply after the key window and native text field have settled,
+            // Reapply after the key window and native text editor have settled,
             // including reopen after selecting the previous translation.
             await Task.yield()
             guard !Task.isCancelled, presentation.isTextPresented,
                   presentation.inputFocusRequest == request, isText else { return }
+            focusInput()
+        }
+    }
+
+    private func focusInput() {
+        if embedded {
             inputFocused = true
+        } else if let editor = presentation.inputEditor {
+            editor.window?.makeFirstResponder(editor)
         }
     }
 
@@ -85,27 +100,46 @@ struct TranslationView: View {
         }
     }
 
-    private var textContent: some View {
+    private func textContent(height: CGFloat) -> some View {
         // WHY: docs/DESIGN.md — Quick Translate: two text rows.
         VStack(alignment: .leading, spacing: 0) {
-            TextField("", text: $text.input, prompt: Text(Self.inputPrompt))
-                .textFieldStyle(.plain)
-                .font(.system(size: embedded ? 17 : 22))
-                .focused($inputFocused)
-                .onSubmit { text.translate() }
-                .onKeyPress(keys: [.return], phases: .down) { press in
-                    guard press.modifiers.contains(.command) else { return .ignored }
-                    text.translate()
-                    return .handled
+            Group {
+                if embedded {
+                    TextField("", text: $text.input, prompt: Text(Self.inputPrompt))
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 17))
+                        .focused($inputFocused)
+                        .onSubmit { text.translate() }
+                        .onKeyPress(keys: [.return], phases: .down) { press in
+                            guard press.modifiers.contains(.command) else { return .ignored }
+                            text.translate()
+                            return .handled
+                        }
+                        .frame(minHeight: 24)
+                } else {
+                    TranslationTextInput(text: $text.input, presentation: presentation,
+                                         submit: { text.translate() },
+                                         measure: { height, line in
+                                             palette.inputHeight = height
+                                             palette.lineHeight = line
+                                         })
+                        .frame(height: palette.editorHeight(in: height))
+                        .overlay(alignment: .leading) {
+                            if text.input.isEmpty {
+                                Text(Self.inputPrompt).font(.system(size: 22)).foregroundStyle(.secondary)
+                                    .allowsHitTesting(false).accessibilityHidden(true)
+                            }
+                        }
                 }
-                .frame(minHeight: embedded ? 24 : 28)
+            }
                 .padding(.horizontal, embedded ? 12 : 26)
-                .padding(.vertical, embedded ? 12 : 18)
+                .padding(.vertical, embedded ? 12 : TranslationPaletteLayout.verticalPadding)
                 .contentShape(Rectangle())
-                .onTapGesture { inputFocused = true }
+                .onTapGesture { focusInput() }
                 .background(Color.white.opacity(inputHovered ? 0.10 : 0.065))
                 .onHover { inputHovered = $0 }
                 .accessibilityLabel("Text to translate")
+                .switchLayoutOnTyping()
                 .accessibilityHint("Press Return to translate. Choose the target language below. Click the translation to copy it.")
             ScrollView {
                 Group {
@@ -144,8 +178,13 @@ struct TranslationView: View {
                 .foregroundStyle(text.result.isEmpty ? .secondary : .primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, embedded ? 12 : 26)
-                .padding(.vertical, embedded ? 12 : 14)
+                .padding(.vertical, embedded ? 12 : 0)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                    if !embedded { palette.resultHeight = ceil(height) + 2 * TranslationPaletteLayout.resultPadding }
+                }
             }
+            .padding(.vertical, embedded ? 0 : TranslationPaletteLayout.resultPadding)
+            .padding(.bottom, !embedded && canCopyTranslation ? palette.resultInset(in: height) : 0)
             .frame(maxWidth: .infinity, minHeight: 32, maxHeight: .infinity, alignment: .topLeading)
             // The whole result block is the copy target and lights up, not
             // just the text's lines (Maxim, 2026-11-25).
@@ -190,7 +229,7 @@ struct TranslationView: View {
         .contentShape(Rectangle())
         .contextMenu {
             Button("Copy translation") { copyTranslation() }.disabled(!canCopyTranslation)
-            Button("Clear") { text.input = ""; inputFocused = true }.disabled(text.input.isEmpty)
+            Button("Clear") { text.input = ""; focusInput() }.disabled(text.input.isEmpty)
             if text.isTranslating { Button("Cancel translation") { text.cancel() } }
             Menu("Translate to") {
                 ForEach(AppLanguage.all.sorted { $0.englishName < $1.englishName }, id: \.code) { language in
@@ -257,15 +296,15 @@ struct TranslationView: View {
                 ForEach(text.languages, id: \.self) { code in
                     TranslationTargetChip(title: AppLanguage.find(code: code)?.englishName ?? code,
                                           selected: active == code, compact: embedded,
-                                          select: { text.choose(code); inputFocused = true },
+                                          select: { text.choose(code); focusInput() },
                                           remove: text.languages.count > 1
-                                              ? { text.removeLanguage(code); inputFocused = true } : nil)
+                                              ? { text.removeLanguage(code); focusInput() } : nil)
                         .id(code)
                 }
                 if !addable.isEmpty {
                     TranslationAddLanguageButton(compact: embedded, languages: addable) { code in
                         text.choose(code)
-                        inputFocused = true
+                        focusInput()
                     }
                 }
             }

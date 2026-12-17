@@ -157,6 +157,8 @@ struct HotkeyHintView: View {
     /// beside their key glyphs. Default `false` leaves every other surface's
     /// label as plain inline text.
     let framedLabel: Bool
+    var highlightedCaps: [KeycapContent] = []
+    var highlightColor: Color = .clear
 
     /// Inter-element spacing between the label and each keycap.
     /// Matches the response panel close row's `HStack(spacing: 6)`
@@ -343,7 +345,8 @@ struct HotkeyHintView: View {
                 }
             }
             ForEach(Array(contents.enumerated()), id: \.offset) { _, content in
-                KeycapView(content: content, size: size, chrome: capChrome)
+                KeycapView(content: content, size: size, chrome: capChrome,
+                           highlight: highlightedCaps.contains(content) ? highlightColor : nil)
             }
         }
         .padding(.horizontal, horizontalPadding)

@@ -57,6 +57,7 @@ final class ScreenshotInlineTextView: NSTextView {
         }
         if event.keyCode == 53, !hasMarkedText() { onCancel?(); return }
         if event.keyCode == 48, !hasMarkedText() { onTab?(event.modifierFlags.contains(.shift)); return }
+        if SwitchLocalEditor.active?.handle(event, in: self) == true { return }
         super.keyDown(with: event)
     }
 }

@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import WhytapCaseKit
 
 /// Structured renderer for a parsed `MeetingProtocol`. Title + description,
 /// then Tasks / Decisions / Other. Each task is a discrete card carrying its
@@ -10,8 +11,9 @@ import SwiftUI
 struct MeetingProtocolView: View {
 
     let note: MeetingProtocol
-    /// Opens the task in an external tracker. Nil means the integration is not
-    /// connected, so task cards render read-only.
+    var meetingID: UUID?
+    var todoStore: PlannerStore?
+    /// Optional external tracker action, independent of the local To-do list.
     var onTaskTap: ((MeetingTask) -> Void)?
 
     private static let columnWidth: CGFloat = 680
@@ -38,10 +40,15 @@ struct MeetingProtocolView: View {
                 if !note.tasks.isEmpty {
                     section(note.header(at: 0, fallback: "Tasks")) {
                         VStack(spacing: 8) {
-                            ForEach(note.tasks) { task in
-                                TaskRow(task: task, onTap: onTaskTap)
+                            if let meetingID, let todoStore {
+                                MeetingTaskCards(tasks: note.tasks, meetingID: meetingID,
+                                                 store: todoStore, onTap: onTaskTap)
+                            } else {
+                                ForEach(note.tasks) { task in TaskRow(task: task, onTap: onTaskTap) }
                             }
                         }
+                        .id(meetingID)
+                        .onAppear { todoStore?.refreshFromDisk() }
                     }
                 }
 
@@ -100,13 +107,35 @@ struct MeetingProtocolView: View {
     }
 }
 
+/// Read the saved references once for the section. A failed write never
+/// changes the archive, and completing or renaming a To-do keeps its reference.
+private struct MeetingTaskCards: View {
+    let tasks: [MeetingTask]
+    let meetingID: UUID
+    @ObservedObject var store: PlannerStore
+    let onTap: ((MeetingTask) -> Void)?
+
+    var body: some View {
+        let saved = MeetingTaskTodo.savedReferences(in: store)
+        ForEach(tasks) { task in
+            let todo = MeetingTaskTodo(meetingID: meetingID, task: task)
+            TaskRow(task: task, onTap: onTap, added: saved.contains(todo.reference),
+                    addTodo: { try todo.add(to: store) })
+        }
+    }
+}
+
 /// One task as a discrete card: text + assignee/deadline chips + comment.
 /// `onTap` renders a compact Linear action chip when the integration is live.
 private struct TaskRow: View {
     let task: MeetingTask
     var onTap: ((MeetingTask) -> Void)?
+    var added = false
+    var addTodo: (() throws -> Void)?
 
     @State private var hovering = false
+    @State private var saveError: String?
+    @FocusState private var addFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -136,21 +165,30 @@ private struct TaskRow: View {
                 }
             }
 
-            if task.assignee != nil || task.deadline != nil {
-                HStack(spacing: 6) {
-                    if let assignee = task.assignee {
-                        chip(assignee, systemImage: "person.fill", tint: MacSettingsTheme.text2)
-                    }
-                    if let deadline = task.deadline {
-                        chip(deadline, systemImage: "calendar", tint: MacSettingsTheme.accent)
-                    }
-                }
-            }
-
             if let comment = task.comment {
                 Text(comment)
                     .font(.system(size: 12.5))
                     .foregroundStyle(MacSettingsTheme.text2)
+            }
+
+            if let saveError, !added {
+                Text(saveError)
+                    .font(.system(size: 12))
+                    .foregroundStyle(MacSettingsTheme.red)
+            }
+
+            if addTodo != nil || task.assignee != nil || task.deadline != nil {
+                HStack(alignment: .bottom, spacing: 6) {
+                    if task.assignee != nil || task.deadline != nil {
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 6) { chips }.fixedSize()
+                            VStack(alignment: .leading, spacing: 4) { chips }
+                        }
+                        .frame(minHeight: 24)
+                    }
+                    Spacer(minLength: 0)
+                    if let addTodo { todoButton(addTodo).fixedSize() }
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -166,6 +204,46 @@ private struct TaskRow: View {
         )
         .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
         .onHover { hovering = $0 }
+    }
+
+    @ViewBuilder private var chips: some View {
+        if let assignee = task.assignee {
+            chip(assignee, systemImage: "person.fill", tint: MacSettingsTheme.text2)
+        }
+        if let deadline = task.deadline {
+            chip(deadline, systemImage: "calendar", tint: MacSettingsTheme.accent)
+        }
+    }
+
+    @ViewBuilder private func todoButton(_ add: @escaping () throws -> Void) -> some View {
+        if added {
+            Label("Added", systemImage: "checkmark")
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(MacSettingsTheme.green)
+                .frame(width: 84, height: 24)
+                .accessibilityLabel("Added to To-do: \(task.task)")
+        } else {
+            Button {
+                do {
+                    try add()
+                    saveError = nil
+                } catch let error as PlannerTodoFile.Failure where error.code == "title_too_long" {
+                    saveError = "Edit this task to fit \(PlannerTodoFile.maxTitleLength) characters."
+                } catch {
+                    saveError = "Couldn’t save to To-do. Try again."
+                }
+            } label: {
+                Text("Add to-do")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(MacSettingsTheme.accent)
+                    .frame(width: 84, height: 24)
+            }
+            .buttonStyle(MacButtonInteractionStyle(background: MacSettingsTheme.accent.opacity(0.05),
+                                                   outline: MacSettingsTheme.accent, focused: addFocused,
+                                                   cornerRadius: 9))
+            .focused($addFocused)
+            .accessibilityLabel("Add to-do: \(task.task)")
+        }
     }
 
     private struct LinearTaskActionLogo: View {
@@ -208,9 +286,10 @@ private struct TaskRow: View {
                 .foregroundStyle(tint)
             Text(text).font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(MacSettingsTheme.text)
+                .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
-        .background(Capsule().fill(MacSettingsTheme.controlBg))
+        .background(RoundedRectangle(cornerRadius: 11).fill(MacSettingsTheme.controlBg))
     }
 }

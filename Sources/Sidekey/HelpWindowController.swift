@@ -87,6 +87,10 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: configuration.agentCloseShortcut.contents
             ),
+            HelpHotkeyRowSpec(title: "Agent — accept", detail: "Let the Agent do what its card shows.",
+                              iconName: "checkmark.circle", prefix: nil, contents: HotkeyConfiguration.agentAccept.contents),
+            HelpHotkeyRowSpec(title: "Agent — cancel", detail: "Refuse what the card shows. The Agent goes on without it.",
+                              iconName: "xmark.circle", prefix: nil, contents: HotkeyConfiguration.agentDecline.contents),
             // Bare Escape is a fixed (non-configurable) close for the agent
             // answer window. While the window is up, Whytap registers a
             // scoped Escape interceptor, so the first press closes the answer
@@ -103,24 +107,38 @@ enum HelpWindowContent {
             // per answer so the caps never read as a chord.
             HelpHotkeyRowSpec(
                 title: "Case — allow",
-                detail: "While a Case request is on screen, allow the command once. Works on any keyboard layout.",
+                detail: "Allow one use of the requested keys. On a deletion card, permanently delete the listed projects and keys.",
+                iconName: "checkmark.circle",
+                prefix: nil,
+                contents: CaseApprovalKey.yes.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Case — deny",
+                detail: "Decline key use or cancel deletion. Escape also cancels unless you’re editing the duration.",
+                iconName: "xmark.octagon",
+                prefix: nil,
+                contents: CaseApprovalKey.no.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Case — allow for minutes",
+                detail: "Edit the minutes, then press Return to finish editing. Use this shortcut to grant temporary access.",
+                iconName: "timer",
+                prefix: nil,
+                contents: CaseApprovalKey.timed.contents
+            ),
+            HelpHotkeyRowSpec(
+                title: "Connection — allow",
+                detail: "Allow the app connection shown on the card. Case key access stays separate.",
                 iconName: "checkmark.circle",
                 prefix: nil,
                 contents: [.text(CaseApprovalKey.yes.keycap)]
             ),
             HelpHotkeyRowSpec(
-                title: "Case — deny",
-                detail: "While a Case request is on screen, deny it. Escape denies too. Answer keys pause while editing minutes.",
-                iconName: "xmark.octagon",
+                title: "Connection — decline",
+                detail: "Decline the app connection. Escape also declines.",
+                iconName: "xmark.circle",
                 prefix: nil,
                 contents: [.text(CaseApprovalKey.no.keycap)]
-            ),
-            HelpHotkeyRowSpec(
-                title: "Case — allow for minutes",
-                detail: "While a Case request is on screen, let this app use this project without asking for the set minutes.",
-                iconName: "timer",
-                prefix: nil,
-                contents: [.text(CaseApprovalKey.timed.keycap)]
             ),
             // Switch: fixed keys, taken only while Switch is on.
             // WHY: .project-docs/decisions/2026-11-29-layout-switch.md

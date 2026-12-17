@@ -24,6 +24,12 @@ struct TextInserter {
         replaceSelectionHandler(text)
     }
 
+    /// A delayed Drop must never write to a different process.
+    @MainActor
+    static func insertInFocusedField(_ text: String, pid: pid_t) -> Bool {
+        SystemTextInsertion.replaceSelection(text, requiring: pid)
+    }
+
     @MainActor
     static func paste(_ text: String) {
         TextInserter().paste(text)
@@ -54,10 +60,16 @@ private enum SystemTextInsertion {
     }
 
     static func replaceSelection(_ text: String) -> Bool {
-        let systemWideElement = AXUIElementCreateSystemWide()
+        replaceSelection(text, requiring: nil)
+    }
+
+    static func replaceSelection(_ text: String, requiring pid: pid_t?) -> Bool {
+        let root = pid.map(AXUIElementCreateApplication) ?? AXUIElementCreateSystemWide()
+        // A timeout on the system-wide element would change all AX calls.
+        if pid != nil { AXUIElementSetMessagingTimeout(root, 0.5) }
         var focusedValue: CFTypeRef?
         let focusedResult = AXUIElementCopyAttributeValue(
-            systemWideElement,
+            root,
             kAXFocusedUIElementAttribute as CFString,
             &focusedValue
         )
@@ -71,6 +83,12 @@ private enum SystemTextInsertion {
         }
 
         let focusedElement = focusedValue as! AXUIElement
+        if let pid {
+            var owner: pid_t = 0
+            guard AXUIElementGetPid(focusedElement, &owner) == .success, owner == pid,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return false }
+            AXUIElementSetMessagingTimeout(focusedElement, 0.5)
+        }
         return AXUIElementSetAttributeValue(
             focusedElement,
             kAXSelectedTextAttribute as CFString,

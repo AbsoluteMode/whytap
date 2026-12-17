@@ -88,7 +88,7 @@ final class SwitchKeyTap: SwitchKeyTapping {
     /// Unicode key events, so neither the clipboard nor the active layout is
     /// involved. Every event carries Whytap's marker, which this tap and
     /// Drop's skip.
-    nonisolated static func type(_ edit: SwitchEdit) {
+    nonisolated static func type(_ edit: SwitchEdit, stillFocused: () -> Bool) {
         let source = CGEventSource(stateID: .hidSystemState)
         func post(_ keyCode: CGKeyCode, characters: String?) {
             for down in [true, false] {
@@ -104,8 +104,12 @@ final class SwitchKeyTap: SwitchKeyTapping {
                 usleep(eventGapMicroseconds)
             }
         }
-        for _ in 0..<edit.deleteCount { post(CGKeyCode(kVK_Delete), characters: nil) }
+        for _ in 0..<edit.deleteCount {
+            guard stillFocused() else { return }
+            post(CGKeyCode(kVK_Delete), characters: nil)
+        }
         for character in edit.text {
+            guard stillFocused() else { return }
             post(character == " " ? CGKeyCode(kVK_Space) : 0, characters: String(character))
         }
     }
@@ -173,7 +177,16 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         return unchanged
     }
     // Whytap's own typing (this tap's replacements, Drop's Backspaces).
+    guard !HotkeyRecordingCapture.isActive else { return unchanged }
     guard event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag else {
+        return unchanged
+    }
+    // When macOS already identifies our process, stay out even if a key
+    // window notification has not run yet.
+    guard event.getIntegerValueField(.eventTargetUnixProcessID) != Int64(getpid()) else { return unchanged }
+    session.lock.lock()
+    guard session.core.destination == .external else {
+        session.lock.unlock()
         return unchanged
     }
     let flags = event.flags
@@ -186,11 +199,17 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     var units = [UniChar](repeating: 0, count: 4)
     event.keyboardGetUnicodeString(maxStringLength: 4, actualStringLength: &length, unicodeString: &units)
     let printed = String(utf16CodeUnits: units, count: min(length, 4))
-    session.lock.lock()
     let outcome = session.core.keyDown(keyCode: UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode)),
                                        modifiers: modifiers, printed: printed, now: ProcessInfo.processInfo.systemUptime)
+    let revision = session.core.focusRevision
     session.lock.unlock()
     if let edit = outcome.edit {
+        @Sendable func stillFocused() -> Bool {
+            guard activeSwitchKeyTapSession.withLock({ $0 === session }) else { return false }
+            session.lock.lock()
+            defer { session.lock.unlock() }
+            return session.core.focusRevision == revision
+        }
         // The layout first, so the person's next keys already print in it;
         // the replacement itself is typed as characters and does not depend on it.
         // Waited for only briefly: this callback holds every key of the
@@ -198,12 +217,14 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
         // replacement is typed as characters either way; the layout follows.
         let selected = DispatchSemaphore(value: 0)
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { session.select(edit.layout) }
+            if stillFocused() { MainActor.assumeIsolated { session.select(edit.layout) } }
             selected.signal()
         }
         _ = selected.wait(timeout: .now() + .milliseconds(150))
-        SwitchKeyTap.type(edit)
-        DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
+        SwitchKeyTap.type(edit, stillFocused: stillFocused)
+        DispatchQueue.main.async {
+            if stillFocused() { MainActor.assumeIsolated { session.applied(outcome) } }
+        }
     } else if outcome.answer != nil || outcome.undoEnded {
         DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
     }

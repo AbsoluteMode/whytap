@@ -32,6 +32,18 @@ breaking correct text.
 
 ## Decision
 
+### Whytap editors (2026-12-16)
+
+Agent Text and Google use the same nonactivating key panel. Checking the
+frontmost app alone misses it. Pausing for every key window disabled both.
+The global tap now leaves a Whytap key window to its own editors. A field
+opts in explicitly because some credentials use ordinary-looking text fields.
+AppKit can reuse one editor for multiple controls, so the control, caret and
+expected text must still match. A single native insertion keeps the edit
+with that control, including when a binding moves focus.
+
+### Shared decision engine and external apps
+
 - **Core** (`Sources/Sidekey/Switch/Core`, no AppKit): at each space the
   pressed keys are rendered in both layouts and scored by a word-frequency
   list (top 100,000) plus a character 4-gram model per language. Rules: a

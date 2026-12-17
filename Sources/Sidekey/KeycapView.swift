@@ -66,6 +66,7 @@ struct KeycapView: View {
     /// `.chip` forces the chip chrome so the Hover-slot keycap-pair hints
     /// render `[⌥][1]` as two distinct mini caps.
     let chrome: KeycapChrome
+    private let highlight: Color?
 
     /// Canonical outer size for every cap — text and SF Symbol both
     /// render inside this fixed square. Without it, a chevron `Image`
@@ -119,12 +120,14 @@ struct KeycapView: View {
         content: KeycapContent,
         accessibilityLabel: String? = nil,
         size: KeycapSize = .regular,
-        chrome: KeycapChrome = .automatic
+        chrome: KeycapChrome = .automatic,
+        highlight: Color? = nil
     ) {
         self.content = content
         self.customAccessibilityLabel = accessibilityLabel
         self.size = size
         self.chrome = chrome
+        self.highlight = highlight
     }
 
     /// Back-compat convenience: the boolean `compact:` flag maps onto the
@@ -245,6 +248,7 @@ struct KeycapView: View {
             // tiers and chrome modes.
             RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
                 .fill(.regularMaterial)
+                .overlay(RoundedRectangle(cornerRadius: activeCorner, style: .continuous).fill(highlight ?? .clear))
                 .overlay(
                     RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
                         .stroke(Color.primary.opacity(0.18), lineWidth: 0.5)
@@ -262,7 +266,7 @@ struct KeycapView: View {
             case .text(let value):
                 Text(value)
                     .font(.system(size: textFontSize(for: value), weight: .medium, design: .monospaced))
-                    .foregroundColor(.primary)
+                    .foregroundColor(highlight == nil ? .primary : .black)
             case .symbol(let name, _):
                 Image(systemName: name)
                     // Medium weight matches the text caps' visual mass so

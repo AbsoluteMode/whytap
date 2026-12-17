@@ -19,6 +19,9 @@ struct StateErrorView: View {
                 AgentActionButton(action: retryAction)
             }
         }
+        // The error floats over any window with nothing behind it. Same opaque
+        // surface as the review card, so white text stays readable on a light desktop.
+        .background(Color(white: 0.095), in: RoundedRectangle(cornerRadius: 7))
     }
 
     private var retryAction: UIAction {

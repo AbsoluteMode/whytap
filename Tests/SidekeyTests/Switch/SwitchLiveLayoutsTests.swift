@@ -15,7 +15,7 @@ final class SwitchLiveLayoutsTests: XCTestCase {
             let outcome = session.keyDown(keyCode: key, modifiers: .init(), now: 1)
             edit = outcome.edit ?? edit
         }
-        XCTAssertEqual(edit, SwitchEdit(deleteCount: 6, text: "привет ", layout: 1, undoable: true))
+        XCTAssertEqual(edit, SwitchEdit(original: "ghbdtn", text: "привет ", layout: 1, undoable: true))
     }
 
     /// Every language Switch offers ships a table that unpacks and knows a common word.

@@ -26,16 +26,113 @@ final class CaseMCPServerTests: XCTestCase {
         let ins = try XCTUnwrap(res["instructions"] as? String)
         XCTAssertTrue(ins.contains("/Applications/Whytap.app/Contents/MacOS/whytap case run --only KEY_NAME '<command using $KEY_NAME>'"))
         XCTAssertTrue(ins.hasPrefix("Whytap Case keeps secrets on this Mac."))
+        XCTAssertTrue(ins.contains("case_open_key_form"))
+        XCTAssertTrue(ins.contains("case_create_project"))
+        XCTAssertTrue(ins.contains("without listing projects or keys first"))
+        XCTAssertTrue(ins.contains("Never ask for a secret in chat"))
+        XCTAssertTrue(ins.contains("finish or cancel each form"))
     }
 
     func test_instructions_quote_path_with_spaces() {
         XCTAssertTrue(server(nil, path: "/Users/a b/Whytap.app/x").instructions.contains("'/Users/a b/Whytap.app/x' case run"))
     }
 
-    func test_tools_list_has_two_tools() throws {
+    func test_case_tools_expose_only_metadata_project_creation_and_form() throws {
         let r = try json(server(nil).handle(line: #"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#))
         let tools = try XCTUnwrap((r["result"] as? [String: Any])?["tools"] as? [[String: Any]])
-        XCTAssertEqual(tools.compactMap { $0["name"] as? String }.sorted(), ["case_list_keys", "case_list_projects"])
+        XCTAssertEqual(tools.compactMap { $0["name"] as? String }.sorted(), ["case_create_project", "case_list_keys", "case_list_projects", "case_open_key_form"])
+        let create = try XCTUnwrap(tools.first { $0["name"] as? String == "case_create_project" })
+        let createSchema = try XCTUnwrap(create["inputSchema"] as? [String: Any])
+        XCTAssertEqual(createSchema["required"] as? [String], ["project"])
+        XCTAssertEqual(createSchema["additionalProperties"] as? Bool, false)
+        XCTAssertEqual((createSchema["properties"] as? [String: Any])?.keys.sorted(), ["project"])
+        XCTAssertEqual((create["annotations"] as? [String: Bool])?["readOnlyHint"], false)
+        let draft = try XCTUnwrap(tools.first { $0["name"] as? String == "case_open_key_form" })
+        let schema = try XCTUnwrap(draft["inputSchema"] as? [String: Any])
+        XCTAssertEqual(schema["required"] as? [String], ["project"])
+        XCTAssertEqual(schema["additionalProperties"] as? Bool, false)
+        let properties = try XCTUnwrap(schema["properties"] as? [String: Any])
+        XCTAssertEqual(properties.keys.sorted(), ["description", "name", "project"])
+        XCTAssertEqual((draft["annotations"] as? [String: Bool])?["readOnlyHint"], false)
+    }
+
+    func test_create_project_is_direct_rejects_extra_arguments_and_requires_confirmation() throws {
+        let broker = FakeBroker(.success(.projectCreated))
+        let cases = server(broker)
+        let unified = AppControlMCPServer(caseServer: cases, call: AppControlCommand(client: broker).call)
+        func line(_ arguments: String) -> String {
+            #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"case_create_project","arguments":\#(arguments)}}"#
+        }
+        for invalid in ["{}", #"{"project":false}"#, #"{"project":"  "}"#, #"{"project":"one\ntwo"}"#,
+                        #"{"project":"Demo","value":"bogus"}"#, #"{"project":"Demo","overwrite":true}"#] {
+            for reply in [cases.handle(line: line(invalid)), unified.handle(line: line(invalid))] {
+                XCTAssertEqual((try json(reply)["result"] as? [String: Any])?["isError"] as? Bool, true)
+                XCTAssertFalse(try XCTUnwrap(reply).contains("bogus"))
+            }
+        }
+        XCTAssertTrue(broker.requests.isEmpty)
+        let call = line(#"{"project":"Demo"}"#)
+        for reply in [cases.handle(line: call), unified.handle(line: call)] {
+            XCTAssertEqual((try json(reply)["result"] as? [String: Any])?["isError"] as? Bool, false)
+        }
+        XCTAssertEqual(broker.requests, [.createProject(name: "Demo"), .createProject(name: "Demo")])
+        for response: Result<CaseBrokerResponse, Error> in [
+            .failure(CaseBrokerClientError.protocolFailure), .success(.denied(reason: .projectSaveFailed)),
+            .success(.denied(reason: .projectCreationDenied)), .success(.denied(reason: .notRegistered)),
+            .success(.keyFormAccepted), .success(.runEnvironment(["K": "bogus"]))
+        ] {
+            broker.response = response
+            let reply = try XCTUnwrap(cases.handle(line: call))
+            XCTAssertEqual((try json(reply)["result"] as? [String: Any])?["isError"] as? Bool, true)
+            XCTAssertFalse(reply.contains("bogus"))
+        }
+    }
+
+    func test_draft_rejects_bad_metadata_and_unexpected_fields_before_either_server_forwards_them() throws {
+        let broker = FakeBroker(.success(.keyFormAccepted))
+        let cases = server(broker)
+        let unified = AppControlMCPServer(caseServer: cases, call: AppControlCommand(client: broker).call)
+        let invalid: [[String: Any]] = [
+            [:], ["project": ""], ["project": "  "], ["project": 3], ["project": String(repeating: "P", count: 49)],
+            ["project": "P", "value": "bogus"], ["project": "P", "secret": "bogus"], ["project": "P", "save": true],
+            ["project": "P", "name": NSNull()], ["project": "P", "name": "KEY=bogus"], ["project": "P", "name": "3ABC"],
+            ["project": "P", "name": "KEY\n"], ["project": "P", "name": String(repeating: "K", count: 65)],
+            ["project": "P", "description": "TOKEN=bogus"], ["project": "P", "description": ["value": "bogus"]],
+            ["project": "P", "description": String(repeating: "x", count: 201)]
+        ]
+        for arguments in invalid {
+            let args = String(decoding: try JSONSerialization.data(withJSONObject: arguments), as: UTF8.self)
+            let line = #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"case_open_key_form","arguments":\#(args)}}"#
+            for reply in [cases.handle(line: line), unified.handle(line: line)] {
+                let result = try XCTUnwrap(try json(reply)["result"] as? [String: Any])
+                XCTAssertEqual(result["isError"] as? Bool, true)
+                XCTAssertFalse(try XCTUnwrap(reply).contains("bogus"))
+            }
+        }
+        let notification = #"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"case_open_key_form","arguments":{"project":"P"}}}"#
+        XCTAssertNil(cases.handle(line: notification))
+        XCTAssertNil(unified.handle(line: notification))
+        let malformed = notification.replacingOccurrences(of: #""jsonrpc":"2.0""#, with: #""jsonrpc":"2.0","id":true"#)
+        XCTAssertNotNil(try json(cases.handle(line: malformed))["error"])
+        XCTAssertTrue(broker.requests.isEmpty)
+    }
+
+    func test_draft_requires_explicit_ack_and_never_renders_unexpected_broker_data() throws {
+        let line = #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"case_open_key_form","arguments":{"project":"P"}}}"#
+        let broker = FakeBroker(.success(.keyFormAccepted))
+        let cases = server(broker)
+        for response: Result<CaseBrokerResponse, Error> in [
+            .failure(CaseBrokerClientError.protocolFailure), .success(.denied(reason: .notRegistered)),
+            .success(.denied(reason: .keyFormUnavailable)), .success(.denied(reason: .unknownProject)),
+            .success(.keys([CaseKeyInfo(name: "K", description: "bogus", project: "P")])),
+            .success(.runEnvironment(["K": "bogus"]))
+        ] {
+            broker.response = response
+            let reply = try XCTUnwrap(cases.handle(line: line))
+            XCTAssertEqual((try json(reply)["result"] as? [String: Any])?["isError"] as? Bool, true)
+            XCTAssertFalse(reply.contains("bogus"))
+        }
+        XCTAssertTrue(broker.requests.allSatisfy { $0 == .openKeyForm(.init(project: "P")) })
     }
 
     func test_list_keys_output_has_no_values() throws {

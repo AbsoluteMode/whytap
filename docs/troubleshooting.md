@@ -1,6 +1,6 @@
 # Troubleshooting
 
-**Ask first: [whytap.ai](https://whytap.ai).** Its Ask answers from Whytap's
+**[Whytap Help](https://whytap.ai/help/)** answers from Whytap’s
 code and knows the common problems below. If Whytap cannot do something yet,
 it drafts the GitHub issue for you.
 

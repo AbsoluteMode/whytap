@@ -15,6 +15,12 @@ extension CaseVaultStore: CaseVaultStoring {}
 
 protocol CaseVaultKeyProviding {
     func readOrCreateKey() throws -> SymmetricKey
+    func readExistingKey() throws -> SymmetricKey?
+}
+
+extension CaseVaultKeyProviding {
+    /// Providers without a read-only path cannot open plugin drafts.
+    func readExistingKey() throws -> SymmetricKey? { nil }
 }
 
 extension CaseVaultKeyStore: CaseVaultKeyProviding {}
@@ -158,7 +164,6 @@ final class CaseViewModel: ObservableObject {
     nonisolated private static let defaultUnlockedSessionSeconds = 15 * 60
     private static let maxValueBytes = 16 * 1024
     private static let maxDescriptionCharacters = 200
-    private static let maxProjectNameCharacters = CaseProject.maxNameCharacters
     private static let sanitizedUnlockFailureMessage = "Couldn’t open Case"
     private static let needsResetMessage = "Couldn’t open this Case. Reset creates a new one and keeps the old file."
     private static let needsNewerAppMessage = "Update Whytap to open this Case."
@@ -336,11 +341,12 @@ final class CaseViewModel: ObservableObject {
         scheduleIdleLock()
     }
 
-    func submitValue(_ value: String) throws {
+    func submitValue(_ value: String, description: String = "") throws {
         guard case let .value(name, projectID) = inputMode else {
             throw CaseNameValidationError.empty
         }
         try validateValue(value)
+        let description = try validatedDescription(description)
         _ = try unlockedPayload()
 
         let timestamp = now()
@@ -356,7 +362,7 @@ final class CaseViewModel: ObservableObject {
                 id: secretID,
                 name: name,
                 projectID: projectID,
-                description: "",
+                description: description,
                 copyCount: 0,
                 lastCopiedAt: nil,
                 createdAt: timestamp,
@@ -372,6 +378,11 @@ final class CaseViewModel: ObservableObject {
         lastAddedSecretID = secretID
         refreshRows()
         scheduleIdleLock()
+    }
+
+    /// Dismissing an island draft must not extend the vault's unlock timer.
+    func abandonKeyDraft() {
+        inputMode = .name
     }
 
     func cancelInput() {
@@ -671,23 +682,9 @@ final class CaseViewModel: ObservableObject {
 
     @discardableResult
     func createProject(name: String, description: String) throws -> UUID {
-        let trimmedName = try validatedProjectName(name)
         let trimmedDescription = try validatedDescription(description)
         _ = try unlockedPayload()
-        let timestamp = now()
-        let projectID = UUID()
-        try service.mutate { payload in
-            guard !Self.hasProject(named: trimmedName, in: payload, excluding: nil) else {
-                throw CaseViewModelError.duplicateName
-            }
-            payload.projects.append(CaseProject(
-                id: projectID,
-                name: trimmedName,
-                description: trimmedDescription,
-                createdAt: timestamp,
-                updatedAt: timestamp
-            ))
-        }
+        let projectID = try service.createProject(name: name, description: trimmedDescription, at: now())
         expandedProjectIDs.insert(projectID)
         refreshRows()
         scheduleIdleLock()
@@ -698,14 +695,14 @@ final class CaseViewModel: ObservableObject {
         guard id != CaseProject.generalID else {
             throw CaseViewModelError.invalidProjectOperation
         }
-        let trimmedName = try validatedProjectName(name)
+        guard let trimmedName = CaseProjectInfo.normalizedName(name) else { throw CaseViewModelError.invalidProjectName }
         _ = try unlockedPayload()
         let timestamp = now()
         try service.mutate { payload in
             guard let index = payload.projects.firstIndex(where: { $0.id == id }) else {
                 throw CaseViewModelError.missingProject
             }
-            guard !Self.hasProject(named: trimmedName, in: payload, excluding: id) else {
+            guard !payload.hasProject(named: trimmedName, excluding: id) else {
                 throw CaseViewModelError.duplicateName
             }
             payload.projects[index].name = trimmedName
@@ -736,19 +733,7 @@ final class CaseViewModel: ObservableObject {
             throw CaseViewModelError.invalidProjectOperation
         }
         _ = try unlockedPayload()
-        try service.mutate { payload in
-            guard payload.project(id) != nil else {
-                throw CaseViewModelError.missingProject
-            }
-            let removed = Set(payload.secrets.filter { $0.projectID == id }.map(\.id))
-            payload.secrets.removeAll { $0.projectID == id }
-            payload.values.removeAll { removed.contains($0.secretID) }
-            payload.projects.removeAll { $0.id == id }
-            for index in payload.apps.indices {
-                payload.apps[index].projectModes[id] = nil
-                payload.apps[index].allowedProjectIDs?.remove(id)
-            }
-        }
+        try service.deleteProjects([id])
         expandedProjectIDs.remove(id)
         refreshRows()
         scheduleIdleLock()
@@ -876,14 +861,6 @@ final class CaseViewModel: ObservableObject {
         }
     }
 
-    private func validatedProjectName(_ name: String) throws -> String {
-        let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty, trimmed.count <= Self.maxProjectNameCharacters else {
-            throw CaseViewModelError.invalidProjectName
-        }
-        return trimmed
-    }
-
     private func validatedDescription(_ text: String) throws -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard trimmed.count <= Self.maxDescriptionCharacters else {
@@ -903,12 +880,6 @@ final class CaseViewModel: ObservableObject {
             secret.id != excludedID
                 && secret.projectID == projectID
                 && secret.name.caseInsensitiveCompare(name) == .orderedSame
-        }
-    }
-
-    private static func hasProject(named name: String, in payload: CaseVaultPayload, excluding excludedID: UUID?) -> Bool {
-        payload.projects.contains { project in
-            project.id != excludedID && project.name.caseInsensitiveCompare(name) == .orderedSame
         }
     }
 

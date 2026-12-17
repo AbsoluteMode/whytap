@@ -50,15 +50,13 @@ final class ScreenshotToolbar: NSView {
             button.setButtonType(.toggle); controls.append(button); tools[tool] = button
         }
         controls.append(separator())
-        for (command, symbol, help) in [
-            (ScreenshotCommand.copyText, "doc.text.viewfinder", "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)"),
-            (.share, "square.and.arrow.up", "Share — send the screenshot with macOS sharing")
-        ] {
-            let button = makeButton(symbol: symbol, help: help, action: #selector(command(_:)))
-            button.identifier = NSUserInterfaceItemIdentifier("command.\(command)")
-            button.dragAction = command == .copyText ? .copyText : .share
-            controls.append(button); commands[command] = button
-        }
+        let copyText = makeButton(symbol: "doc.text.viewfinder",
+                                  help: "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)",
+                                  action: #selector(command(_:)))
+        copyText.identifier = NSUserInterfaceItemIdentifier("command.copyText")
+        copyText.dragAction = .copyText
+        commands[.copyText] = copyText
+        controls.append(copyText)
         controls.append(separator())
         undoButton = makeButton(symbol: "arrow.uturn.backward", help: "Undo · ⌘Z — undo the last edit", action: #selector(undo(_:)))
         redoButton = makeButton(symbol: "arrow.uturn.forward", help: "Redo · ⇧⌘Z — restore the last undone edit", action: #selector(redo(_:)))

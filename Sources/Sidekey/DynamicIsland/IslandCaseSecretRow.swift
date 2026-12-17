@@ -33,6 +33,7 @@ struct IslandCaseSecretRow: View {
     var isDropTargeted = false
     /// This key was copied a moment ago: its copy button shows a checkmark.
     var isCopied = false
+    var canModify = true
     let onEdit: () -> Void
     let onCopy: () -> Void
     let onDelete: () -> Void
@@ -73,6 +74,7 @@ struct IslandCaseSecretRow: View {
             HStack(spacing: 4) {
                 ForEach(Self.actions(isCopied: isCopied)) { action in
                     IslandCaseIconButton(action: action, isConfirmation: action == Self.copied, perform: perform(action))
+                        .disabled(!canModify && action.accessibilityIdentifier != Self.copy.accessibilityIdentifier)
                 }
             }
             .fixedSize()
@@ -138,17 +140,59 @@ struct IslandCaseIconButton: View {
     var body: some View {
         Button(action: perform) {
             Image(systemName: action.systemImage)
-                .font(.system(size: 8.5, weight: .bold))
+                .font(.system(size: 10, weight: .semibold))
                 .foregroundStyle(isConfirmation ? Color.green.opacity(0.92) : Color.white.opacity(0.74))
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: IslandCaseVaultStyle.iconButtonSize, height: IslandCaseVaultStyle.iconButtonSize)
-                .background(Circle().fill(isConfirmation ? Color.green.opacity(0.16) : Color.white.opacity(0.08)))
-                .contentShape(Circle())
+                .background(Circle().fill(isConfirmation ? Color.green.opacity(0.16) : Color.white.opacity(0.10)))
+                .contentShape(Rectangle())
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isConfirmation)
         }
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.iconButtonSize / 2))
+        .buttonStyle(IconStyle())
         .help(action.accessibilityLabel)
         .accessibilityLabel(action.accessibilityLabel)
         .accessibilityIdentifier(action.accessibilityIdentifier)
+    }
+
+    private struct IconStyle: ButtonStyle {
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.isFocused) private var focused
+        @State private var hovered = false
+
+        func makeBody(configuration: Configuration) -> some View {
+            let highlight = enabled && (configuration.isPressed || hovered)
+            configuration.label
+                .background(Circle().fill(.white.opacity(highlight ? (configuration.isPressed ? 0.38 : 0.21) : 0)))
+                .overlay(Circle().strokeBorder(.white.opacity(enabled && focused ? 0.85 : 0), lineWidth: 1)
+                    .allowsHitTesting(false))
+                .opacity(enabled ? 1 : 0.4)
+                .background(CaseHoverRegion(active: $hovered))
+        }
+    }
+}
+
+/// Keep hover live in the non-activating panel even while another app is key.
+/// The tracking area follows clipping and leaves all clicks to the SwiftUI button.
+struct CaseHoverRegion: NSViewRepresentable {
+    @Binding var active: Bool
+
+    func makeNSView(context: Context) -> Target {
+        let target = Target()
+        // Without clipping, visibleRect can be the entire scroll viewport.
+        target.clipsToBounds = true
+        target.addTrackingArea(NSTrackingArea(rect: .zero,
+            options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: target, userInfo: nil))
+        return target
+    }
+
+    func updateNSView(_ view: Target, context: Context) {
+        view.setHovered = { active = $0 }
+    }
+
+    final class Target: NSView {
+        var setHovered: (Bool) -> Void = { _ in }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+        override func mouseEntered(with event: NSEvent) { setHovered(true) }
+        override func mouseExited(with event: NSEvent) { setHovered(false) }
     }
 }

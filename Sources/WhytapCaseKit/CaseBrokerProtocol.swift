@@ -8,10 +8,86 @@ public enum CaseBrokerRequest: Codable, Equatable {
     case appControl(AppControlRequest)
     case listProjects
     case listKeys(project: String?)
+    case openKeyForm(CaseKeyDraft)
+    case createProject(name: String)
+    case deleteProjects([CaseProjectRemoval])
     case resolveRun(project: String?, only: [String]?, command: String, cwd: String)
 }
 
+/// One explicit selection from case_list_projects. The helper and the app
+/// validate independently. A selection can never represent "everything else".
+public struct CaseProjectRemoval: Codable, Equatable {
+    public static let maxProjects = 128
+    public let name: String
+    public let keyCount: Int
+
+    public init(name: String, keyCount: Int) {
+        self.name = name
+        self.keyCount = keyCount
+    }
+
+    public static func isValid(_ projects: [Self]) -> Bool {
+        guard (1...maxProjects).contains(projects.count) else { return false }
+        var names = Set<String>()
+        return projects.allSatisfy {
+            $0.keyCount >= 0 && $0.name.utf8.count <= 256 && CaseProjectInfo.mcpName($0.name) == $0.name
+                && !$0.name.contains("*") && !$0.name.contains("?")
+                && $0.name.caseInsensitiveCompare("General") != .orderedSame
+                && names.insert($0.name.lowercased()).inserted
+        }
+    }
+}
+
+/// Public metadata only. The helper validates before sending and the broker
+/// checks the decoded request again before presenting anything.
+public struct CaseKeyDraft: Codable, Equatable {
+    public let project: String
+    public let name: String?
+    public let description: String?
+
+    public init(project: String, name: String? = nil, description: String? = nil) {
+        self.project = project
+        self.name = name
+        self.description = description
+    }
+
+    static let namePattern = #"^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*$"#
+
+    public var isValid: Bool {
+        func singleLine(_ text: String, limit: Int) -> Bool {
+            !text.isEmpty && text.count <= limit && text == text.trimmingCharacters(in: .whitespacesAndNewlines)
+                && text.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+        }
+        guard CaseProjectInfo.mcpName(project) == project else { return false }
+        if let name {
+            // Only a canonical variable name. Never normalize an assignment
+            // such as KEY=value into a publicly readable key name.
+            guard singleLine(name, limit: 64), name.range(of: Self.namePattern, options: .regularExpression) != nil
+            else { return false }
+        }
+        if let description {
+            guard singleLine(description, limit: 200), !description.contains("=") else { return false }
+        }
+        return true
+    }
+}
+
 public struct CaseProjectInfo: Codable, Equatable {
+    public static let maxNameCharacters = 48
+
+    /// Project creation and rename share the Case editor's name rules.
+    public static func normalizedName(_ raw: String) -> String? {
+        let name = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return !name.isEmpty && name.count <= maxNameCharacters ? name : nil
+    }
+
+    /// The key form must be able to address a new project by its exact name.
+    public static func mcpName(_ raw: String) -> String? {
+        guard let name = normalizedName(raw), name.rangeOfCharacter(from: .controlCharacters.union(.newlines)) == nil
+        else { return nil }
+        return name
+    }
+
     public let name: String
     public let description: String
     public let keyCount: Int
@@ -38,12 +114,19 @@ public struct CaseKeyInfo: Codable, Equatable {
 public enum CaseDenyReason: String, Codable, Equatable {
     case notRegistered, unknownAIApp, userDeclined, timedOut, touchIDFailed
     case unknownProject, unknownKey, untrustedHelper, vaultUnavailable
+    case invalidKeyDraft, keyFormUnavailable
+    case projectAlreadyExists, projectCreationDenied, invalidProjectName, projectSaveFailed
+    case projectSelectionChanged
 }
 
 public enum CaseBrokerResponse: Codable, Equatable {
     case appControl(AppControlResponse)
     case projects([CaseProjectInfo])
     case keys([CaseKeyInfo])
+    /// Whytap took the draft. The user may still need to unlock or cancel.
+    case keyFormAccepted
+    case projectCreated
+    case projectsDeleted
     /// Only for `resolveRun`.
     case runEnvironment([String: String])
     case ambiguous(key: String, projects: [CaseProjectInfo])

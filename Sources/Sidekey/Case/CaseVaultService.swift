@@ -1,8 +1,11 @@
 import Combine
 import CryptoKit
 import Foundation
+import WhytapCaseKit
 
 enum CaseVaultServiceError: Error, Equatable {
+    /// Opening a draft requires a previously configured vault.
+    case missingKey
     /// A mutation produced a payload that breaks a structural invariant
     /// (missing General, duplicate project IDs, secret in an unknown project).
     /// Nothing is saved.
@@ -23,7 +26,13 @@ final class CaseVaultService: ObservableObject {
     static let shared = CaseVaultService(store: CaseVaultStore(), keyProvider: CaseVaultKeyStore())
 
     /// nil until the first successful load.
-    @Published private(set) var payload: CaseVaultPayload?
+    @Published private(set) var payload: CaseVaultPayload? {
+        didSet { revision &+= 1 }
+    }
+
+    /// Reject a pending deletion after any mutation or reload, including a
+    /// same-name replacement. The approval never needs a copy of the values.
+    private(set) var revision: UInt64 = 0
 
     private let store: CaseVaultStoring
     private let keyProvider: CaseVaultKeyProviding
@@ -40,18 +49,24 @@ final class CaseVaultService: ObservableObject {
         self.now = now
     }
 
-    /// Returns the cached payload, or reads key + vault. A missing file creates
-    /// and saves a fresh vault dated with the real clock.
+    /// Returns the cached payload or reads the key and vault. With
+    /// createIfMissing disabled, neither the key nor the vault is created.
     @discardableResult
-    func loadIfNeeded() throws -> CaseVaultPayload {
+    func loadIfNeeded(createIfMissing: Bool = true) throws -> CaseVaultPayload {
         if let payload {
             return payload
         }
-        let vaultKey = try keyProvider.readOrCreateKey()
+        let vaultKey: SymmetricKey
+        if createIfMissing {
+            vaultKey = try keyProvider.readOrCreateKey()
+        } else {
+            guard let existing = try keyProvider.readExistingKey() else { throw CaseVaultServiceError.missingKey }
+            vaultKey = existing
+        }
         let loaded: CaseVaultPayload
         do {
             loaded = try store.load(using: vaultKey)
-        } catch CaseVaultStoreError.missingFile {
+        } catch CaseVaultStoreError.missingFile where createIfMissing {
             loaded = CaseVaultPayload(projects: [CaseProject.general(now: now())])
             try store.save(loaded, using: vaultKey)
         }
@@ -71,6 +86,41 @@ final class CaseVaultService: ObservableObject {
         try Self.validate(working)
         try store.save(working, using: key)
         payload = working
+    }
+
+    /// Both the Case editor and the broker commit here on the main actor.
+    /// Check for a duplicate inside the same mutation that appends the project.
+    func createProject(name: String, description: String, at timestamp: Date) throws -> UUID {
+        guard let name = CaseProjectInfo.normalizedName(name) else { throw CaseViewModelError.invalidProjectName }
+        let id = UUID()
+        try mutate { payload in
+            guard !payload.hasProject(named: name) else { throw CaseViewModelError.duplicateName }
+            payload.projects.append(CaseProject(id: id, name: name, description: description,
+                                                createdAt: timestamp, updatedAt: timestamp))
+        }
+        return id
+    }
+
+    /// The editor and the plugin use one atomic save. Removing the last
+    /// project from an allowlist leaves an empty set, never unrestricted access.
+    func deleteProjects(_ ids: Set<UUID>) throws {
+        guard !ids.isEmpty, !ids.contains(CaseProject.generalID) else {
+            throw CaseViewModelError.invalidProjectOperation
+        }
+        try mutate { payload in
+            guard ids.isSubset(of: payload.projects.map(\.id)) else { throw CaseViewModelError.missingProject }
+            let removed = Set(payload.secrets.filter { ids.contains($0.projectID) }.map(\.id))
+            payload.secrets.removeAll { ids.contains($0.projectID) }
+            guard !payload.secrets.contains(where: { removed.contains($0.id) }) else {
+                throw CaseVaultServiceError.invalidPayload
+            }
+            payload.values.removeAll { removed.contains($0.secretID) }
+            payload.projects.removeAll { ids.contains($0.id) }
+            for index in payload.apps.indices {
+                payload.apps[index].projectModes = payload.apps[index].projectModes.filter { !ids.contains($0.key) }
+                payload.apps[index].allowedProjectIDs?.subtract(ids)
+            }
+        }
     }
 
     /// Re-reads key and vault from disk, replacing the cached payload (for

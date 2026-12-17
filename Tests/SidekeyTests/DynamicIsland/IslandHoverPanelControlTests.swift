@@ -264,43 +264,44 @@ final class IslandHoverPanelControlTests: XCTestCase {
         )
     }
 
-    func test_hoverSlotHint_visibleOnlyForHoveredTile() throws {
-        // A5: the ⌥N keycap hint shows only above the tile under the cursor.
-        // Hidden via opacity — NOT removed from layout — so the layout slot
-        // above every tile stays reserved and tiles don't jump when hover moves;
-        // the fade rides the same `hoveredTool` value that animates the
-        // description strip. A silent revert to always-visible hints keeps
-        // every data-level test green, so pin the callsite gate itself.
-        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let body = try Self.gridTileBody(in: source)
-        XCTAssertTrue(
-            body.contains(".opacity(hoveredTool == tool && !hoverHitBridge.isReordering ? 1 : 0)"),
-            "Hover-slot hints must be visible only for the hovered tile, hidden via opacity so the layout slot stays reserved."
-        )
-        XCTAssertTrue(
-            body.contains(".animation(.easeInOut(duration: 0.15), value: hoveredTool)"),
-            "Hint fade must ride hoveredTool with the same 0.15s easeInOut as the description strip."
-        )
+    @MainActor
+    func testTileHoverSurvivesLateExitsButNeverOutlivesTheGrid() {
+        let bridge = IslandHoverHitBridge()
+        bridge.setEnabled(true)
+        XCTAssertNil(bridge.hoveredTile)
+        for _ in 0..<20 {
+            bridge.noteTileHover(.dropMode, inside: true)
+            XCTAssertEqual(bridge.hoveredTile, .dropMode)
+            bridge.noteTileHover(.clipboard, inside: true)
+            bridge.noteTileHover(.dropMode, inside: false)
+            XCTAssertEqual(bridge.hoveredTile, .clipboard)
+            bridge.noteTileHover(.clipboard, inside: false)
+            XCTAssertNil(bridge.hoveredTile)
+        }
+
+        // Closing, switching panels and leaving the whole drawer can skip
+        // a tile's exit. Reopening without a new enter must show no hint.
+        for surface in [IslandHoverHitTargetID.Surface.navigation, .result] {
+            bridge.noteTileHover(.clipboard, inside: true)
+            bridge.setSurface(surface)
+            bridge.noteTileHover(.dropMode, inside: true)
+            bridge.setSurface(.tile)
+            XCTAssertNil(bridge.hoveredTile)
+        }
+        bridge.noteTileHover(.meetingRecord, inside: true)
+        bridge.notePointer(inside: false)
+        XCTAssertNil(bridge.hoveredTile)
+        bridge.noteTileHover(.clipboard, inside: true)
+        bridge.setEnabled(false)
+        bridge.noteTileHover(.clipboard, inside: true)
+        bridge.setEnabled(true)
+        XCTAssertNil(bridge.hoveredTile)
     }
 
-    func test_hoverSlotHint_rendersKeycapsPairAtTinySize() throws {
-        // A3 (вариант 3): the ⌥N hint above each Hover tile is a pair of mini
-        // keycaps `[⌥][N]` — `.keycaps` style (per-cap chips, no outer capsule)
-        // at the `.tiny` tier. A silent revert to `.bare` (loose glyphs) keeps
-        // every data-level test green, so pin the callsite itself.
-        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let hintBody = try XCTUnwrap(
-            Self.funcBody(named: "toolHotkeyHint", in: source),
-            "IslandView must keep the hoverSlotHint(for:) builder."
-        )
-        XCTAssertTrue(
-            hintBody.contains("style: .keycaps"),
-            "Hover-slot hints must render each glyph in its own mini keycap (style: .keycaps)."
-        )
-        XCTAssertTrue(
-            hintBody.contains("size: .tiny"),
-            "Hover-slot hints stay at the .tiny cap tier."
-        )
+    func testHoverKeycapsUseTheSharedHintForSavedAndDraftKeys() throws {
+        let source = try Self.source("Sources/Sidekey/DynamicIsland/IslandHoverHotkeyCell.swift")
+        let hint = try XCTUnwrap(Self.structBody(named: "IslandHoverHotkeyHint", in: source))
+        XCTAssertTrue(hint.contains("HotkeyHintView(contents: caps, style: .keycaps, size: .compact)"))
     }
 
     private static func source(_ path: String) throws -> String {
@@ -311,15 +312,6 @@ final class IslandHoverPanelControlTests: XCTestCase {
 
     private static func structBody(named name: String, in source: String) -> String? {
         guard let start = source.range(of: "struct \(name): View") else {
-            return nil
-        }
-        return Self.braceMatchedBlock(from: start.lowerBound, in: source)
-    }
-
-    /// Body of the named function — same brace-matching extraction as
-    /// `structBody`, anchored on the `func <name>` declaration.
-    private static func funcBody(named name: String, in source: String) -> String? {
-        guard let start = source.range(of: "func \(name)") else {
             return nil
         }
         return Self.braceMatchedBlock(from: start.lowerBound, in: source)

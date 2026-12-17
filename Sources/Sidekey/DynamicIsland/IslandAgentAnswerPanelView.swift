@@ -9,6 +9,7 @@ import SwiftUI
 @MainActor
 struct IslandAgentAnswerPanelView: View {
     private static let verticalPadding: CGFloat = 12
+    static let approvalGap = IslandFrameLayout.agentWingGap + verticalPadding + AgentAnswerBodyView.topPadding
 
     @ObservedObject var responseStore: AskResponseStore
     @ObservedObject var linksSelection: UsefulLinksSelectionState

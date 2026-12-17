@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CryptoKit
 import SwiftUI
 import XCTest
@@ -21,6 +22,11 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
         @ObservedObject var store: HoverLayoutStore
         let bridge: IslandHoverHitBridge
         let deps: Deps
+        var width: CGFloat = 312
+        var hostHeight: CGFloat = 640
+        var onNotes: () -> Void = {}
+        var onQuit: () -> Void = {}
+        var onScreenshot: () -> Void = {}
 
         var body: some View {
             let height = IslandView.hoverPanelHeight(
@@ -29,7 +35,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
             ) - IslandDropModeControl.detachedPanelGap
             VStack(spacing: 0) {
                 IslandDropModeHoverPanel(
-                    panelWidth: 312, mode: .fast, selectedLanguage: nil, targetLanguage: nil,
+                    panelWidth: width, mode: .fast, selectedLanguage: nil, targetLanguage: nil,
                     meetingRecordingActive: false,
                     panelMode: $harness.panelMode, moreToolsExpanded: $harness.moreExpanded,
                     hoverHitBridge: bridge,
@@ -39,14 +45,15 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
                     onToggle: {}, onOpenSettings: {}, onOpenHotkeys: {}, onOpenHistory: { .clipboard },
                     historyCards: { _ in [] }, onSelectHistoryMode: { _ in }, onCopyHistoryCards: { _ in },
                     onHistoryPreviewAnchorChange: { _, _ in }, onPasteHistoryCards: { _ in },
-                    historyPasteTargetName: { nil }, onOpenNotes: {}, onOpenHelp: {}, onQuit: {},
+                    historyPasteTargetName: { nil }, onOpenNotes: onNotes, onOpenScreenshot: onScreenshot,
+                    onOpenHelp: {}, onQuit: onQuit,
                     onSelectLanguage: { _ in }, onSelectOutputLanguage: { _ in }
                 )
-                .frame(width: 312, height: height)
+                .frame(width: width, height: height)
                 .modifier(GlassIfWanted())
                 Spacer(minLength: 0)
             }
-            .frame(width: 312, height: 640, alignment: .top)
+            .frame(width: width, height: hostHeight, alignment: .top)
             .coordinateSpace(name: IslandView.hoverZoneSpace)
             .overlay(alignment: .topLeading) {
                 IslandHoverFloatingLayer(stage: bridge.stage, motion: bridge.motion)
@@ -274,5 +281,464 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
         }
         NSGraphicsContext.restoreGraphicsState()
         try XCTUnwrap(strip.representation(using: .png, properties: [:])).write(to: url)
+    }
+}
+
+extension IslandHoverDrawerMotionTests {
+    /// Real drawer and hit targets, backed by temporary stores. The test
+    /// panel never orders front, claims focus or registers a key.
+    func testSetHotkeyInTheRealDrawer() throws {
+        suiteName = "IslandHoverHotkeyDrawer.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: [.dropMode, .clipboard, .notes, .calendar, .meetingRecord, .caseVault,
+                                          .notifs, .outputLang, .monitor, .tasks, .subtitles])
+        let deps = Deps(hotkeys: HotkeyPreferences(defaults: defaults),
+                        vocab: IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: defaults)),
+                        filler: IslandFillerViewModel(store: FillerTermsStore(defaults: defaults)),
+                        caseVM: CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
+                                              authenticator: NoAuth()))
+        let history = try XCTUnwrap(AppControlHotkeys.shortcut(from: "option+x"))
+        XCTAssertEqual(deps.hotkeys.assignToolShortcut(.combo(.optionOne), to: .dropMode), .saved)
+        XCTAssertEqual(deps.hotkeys.assignToolShortcut(history, to: .clipboard), .saved)
+        let output = ProcessInfo.processInfo.environment["WHYTAP_HOVER_HOTKEY_RENDER_DIR"]
+        let widths: [CGFloat] = output == nil ? [326] : [310, 312, 326, 390]
+        for width in widths {
+            deps.hotkeys.assignToolShortcut(nil, to: .notes)
+            let bridge = IslandHoverHitBridge()
+            bridge.setEnabled(true)
+            bridge.monitorsHotkeyEvents = false
+            bridge.requestHotkeyFocus = { $0 }
+            let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count)
+                - IslandDropModeControl.detachedPanelGap
+            var opened = 0
+            let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
+                                width: width, hostHeight: height, onNotes: { opened += 1 })
+            let host = NSHostingView(rootView: drawer)
+            let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
+                                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+            defer {
+                bridge.setEnabled(false)
+                window.contentView = nil
+                window.close()
+            }
+            func snapshot(_ name: String) throws {
+                pump(host, seconds: output == nil ? 0.02 : 0.25)
+                XCTAssertFalse(window.isVisible || window.isKeyWindow)
+                guard let output else { return }
+                let folder = URL(fileURLWithPath: output)
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: rep)
+                try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                    .write(to: folder.appendingPathComponent("hover-\(Int(width))-\(name).png"))
+            }
+            func click(_ point: NSPoint) {
+                XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+                bridge.mouseUp(at: point, in: window, allowed: true)
+            }
+            func key(_ code: Int, _ modifiers: UInt32, down: Bool) {
+                XCTAssertTrue(HotkeyRecordingCapture.redirect(code: UInt32(code), modifiers: modifiers, down: down))
+            }
+            pump(host, seconds: 0.46)
+            let grid = try XCTUnwrap(bridge.regionFrame(.tile, in: window))
+            func frame(_ tool: HoverTool) throws -> CGRect {
+                try XCTUnwrap(bridge.targetFrame(.init(surface: .tile, tool: tool), in: window))
+            }
+            let drop = try frame(.dropMode)
+            let historyFrame = try frame(.clipboard)
+            let notesFrame = try frame(.notes)
+            let record = try frame(.meetingRecord)
+            let notes = NSPoint(x: notesFrame.midX, y: notesFrame.midY)
+
+            // Measure actual pixels above the capsules. The sample is inside
+            // the keycaps, outside the button, and excludes the footer.
+            func showsHint(over tile: CGRect) throws -> Bool {
+                let area = host.convert(CGRect(x: tile.midX - 18, y: tile.maxY + 3,
+                                               width: 36, height: 10), from: nil)
+                let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: area))
+                host.cacheDisplay(in: area, to: rep)
+                // A glyph on a dark cap has a broad brightness range.
+                // Ignore small changes in glass and shadows during editing.
+                var low: CGFloat = 1, high: CGFloat = 0
+                for y in 0..<rep.pixelsHigh {
+                    for x in 0..<rep.pixelsWide {
+                        let value = try XCTUnwrap(rep.colorAt(x: x, y: y)?.usingColorSpace(.sRGB)?.redComponent)
+                        low = min(low, value)
+                        high = max(high, value)
+                    }
+                }
+                return high - low > 0.25
+            }
+            try snapshot("empty")
+            for tile in [drop, historyFrame, notesFrame, record] {
+                XCTAssertFalse(try showsHint(over: tile))
+            }
+            bridge.noteTileHover(.dropMode, inside: true)
+            try snapshot("drop")
+            XCTAssertTrue(try showsHint(over: drop))
+            XCTAssertFalse(try showsHint(over: historyFrame))
+            bridge.noteTileHover(.clipboard, inside: true)
+            bridge.noteTileHover(.dropMode, inside: false)
+            try snapshot("history")
+            XCTAssertFalse(try showsHint(over: drop))
+            XCTAssertTrue(try showsHint(over: historyFrame))
+            bridge.noteTileHover(.clipboard, inside: false)
+            try snapshot("outside")
+            XCTAssertFalse(try showsHint(over: drop))
+            XCTAssertFalse(try showsHint(over: historyFrame))
+            bridge.noteTileHover(.meetingRecord, inside: true)
+            try snapshot("primary")
+            XCTAssertTrue(try showsHint(over: record))
+            bridge.setEnabled(false)
+            bridge.setEnabled(true)
+            try snapshot("reopened")
+            XCTAssertFalse(try showsHint(over: record))
+            XCTAssertEqual(try frame(.dropMode), drop)
+            XCTAssertEqual(try frame(.clipboard), historyFrame)
+            XCTAssertEqual(try frame(.notes), notesFrame)
+            XCTAssertEqual(try frame(.meetingRecord), record)
+            bridge.noteTileHover(.notes, inside: true)
+            try snapshot("unassigned")
+            XCTAssertFalse(try showsHint(over: notesFrame))
+            let target = try XCTUnwrap(bridge.contextMenuTarget(at: notes, in: window, allowed: true))
+            XCTAssertEqual(target.tool, .notes)
+            let items = IslandHoverToolMenu.items(for: target, slots: store.slots)
+            let menu = IslandHoverToolMenu.menu(for: items, bridge: bridge)
+            bridge.toolMenuWillOpen()
+            menu.performActionForItem(at: 0)
+            bridge.toolMenuDidClose()
+            bridge.noteTileHover(.dropMode, inside: true)
+            try snapshot("record")
+            XCTAssertNil(bridge.hoveredTile)
+            XCTAssertFalse(try showsHint(over: drop))
+            let cell = try XCTUnwrap(bridge.regionFrame(.hotkeyEditor, in: window))
+            XCTAssertEqual(cell.midX, notes.x, accuracy: 1)
+            XCTAssertEqual(cell.midY, notes.y, accuracy: 1)
+            XCTAssertTrue(grid.contains(cell))
+            let check = NSPoint(x: cell.midX + 17, y: cell.midY - 11)
+            key(kVK_ANSI_M, UInt32(optionKey), down: true)
+            key(kVK_ANSI_M, UInt32(optionKey), down: false)
+            try snapshot("conflict")
+            XCTAssertFalse(bridge.mouseDown(at: check, in: window, allowed: true))
+            XCTAssertNil(deps.hotkeys.toolShortcuts[.notes])
+            key(kVK_ANSI_D, UInt32(optionKey), down: true)
+            try snapshot("held")
+            key(kVK_ANSI_D, UInt32(optionKey), down: false)
+            try snapshot("review")
+            XCTAssertNil(deps.hotkeys.toolShortcuts[.notes])
+            XCTAssertTrue(bridge.mouseDown(at: check, in: window, allowed: true))
+            XCTAssertEqual(bridge.pressedID, .init(hotkey: .confirm))
+            try snapshot("pressed")
+            bridge.mouseUp(at: check, in: window, allowed: true)
+            try snapshot("confirmed")
+            XCTAssertNil(bridge.hotkeyEditor)
+            XCTAssertFalse(try showsHint(over: notesFrame))
+            bridge.noteTileHover(.notes, inside: true)
+            try snapshot("saved")
+            XCTAssertTrue(try showsHint(over: notesFrame))
+            XCTAssertEqual(deps.hotkeys.toolShortcuts[.notes], .combo(.optionD))
+            XCTAssertTrue(bridge.editHotkey(for: .notes))
+            let all = UInt32(controlKey | optionKey | shiftKey | cmdKey)
+            key(kVK_ForwardDelete, all, down: true)
+            key(kVK_ForwardDelete, all, down: false)
+            try snapshot("long")
+            let tab = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                                                     timestamp: 0, windowNumber: 0, context: nil,
+                                                     characters: "\t", charactersIgnoringModifiers: "\t",
+                                                     isARepeat: false, keyCode: UInt16(kVK_Tab)))
+            bridge.hotkeyEditor?.handle(tab)
+            try snapshot("focus")
+            click(NSPoint(x: cell.midX - 17, y: cell.midY - 11))
+            XCTAssertNil(bridge.hotkeyEditor)
+            XCTAssertEqual(deps.hotkeys.toolShortcuts[.notes], .combo(.optionD))
+            XCTAssertEqual(opened, 0)
+            try snapshot("cancelled")
+            XCTAssertNil(bridge.hoveredTile)
+            XCTAssertFalse(try showsHint(over: notesFrame))
+            XCTAssertEqual(try frame(.notes), notesFrame)
+            pump(host, seconds: 0.2)
+            click(notes)
+            XCTAssertEqual(opened, 1)
+        }
+    }
+}
+
+extension IslandHoverDrawerMotionTests {
+    /// Use the real activation path, but never quit, start a capture, register
+    /// a shortcut or activate a window. All stores are temporary.
+    func testMoreLaunchesFromTheRealDrawerAndOnlyThePlusPins() throws {
+        suiteName = "IslandMoreActions.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let store = HoverLayoutStore(defaults: defaults)
+        let more: [HoverTool] = [.vocab, .filler, .inputLang, .outputLang, .brightness, .translate,
+                                 .quit, .screenshot, .help]
+        store.replaceEditableSlots(with: HoverTool.allCases.filter { !more.contains($0) })
+        let initial = store.slots
+        let deps = Deps(hotkeys: HotkeyPreferences(defaults: defaults),
+                        vocab: IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: defaults)),
+                        filler: IslandFillerViewModel(store: FillerTermsStore(defaults: defaults)),
+                        caseVM: CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
+                                              authenticator: NoAuth()))
+        XCTAssertEqual(deps.hotkeys.assignToolShortcut(.combo(.optionD), to: .quit), .saved)
+        let shortcuts = deps.hotkeys.configuration
+        let harness = Harness()
+        harness.moreExpanded = true
+        let bridge = IslandHoverHitBridge()
+        bridge.setEnabled(true)
+        bridge.monitorsHotkeyEvents = false
+        var calls: [HoverTool] = []
+        let drawer = Drawer(harness: harness, store: store, bridge: bridge, deps: deps, width: 326,
+                            onQuit: { calls.append(.quit) }, onScreenshot: { calls.append(.screenshot) })
+        let host = NSHostingView(rootView: drawer)
+        let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 326, height: 640),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            bridge.setEnabled(false)
+            window.contentView = nil
+            window.close()
+        }
+        pump(host, seconds: 0.55)
+        func click(_ id: IslandHoverHitTargetID) throws {
+            let frame = try XCTUnwrap(bridge.targetFrame(id, in: window))
+            let point = NSPoint(x: frame.midX, y: frame.midY)
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+            XCTAssertEqual(bridge.pressedID, id)
+            bridge.mouseUp(at: point, in: window, allowed: true)
+            XCTAssertNil(bridge.pressedID)
+        }
+        try click(.init(surface: .moreTools, tool: .quit))
+        try click(.init(surface: .moreTools, tool: .screenshot))
+        XCTAssertEqual(calls, [.quit, .screenshot])
+        try click(.init(surface: .moreTools, tool: .outputLang))
+        XCTAssertEqual(harness.panelMode, .controls, "Fast mode must not open the Smart output picker")
+        try click(.init(surface: .moreTools, tool: .inputLang))
+        XCTAssertEqual(harness.panelMode, .languagePicker)
+        XCTAssertEqual(store.slots, initial)
+        pump(host, seconds: 0.24)
+        XCTAssertNil(bridge.targetFrame(.init(pin: .quit), in: window))
+        harness.panelMode = .controls
+        pump(host, seconds: 0.3)
+        try click(.init(pin: .quit))
+        pump(host, seconds: 0.45)
+        XCTAssertEqual(calls, [.quit, .screenshot])
+        XCTAssertEqual(store.slots, Array(initial.dropLast()) + [.quit, .settings])
+        XCTAssertEqual(HoverLayoutStore(defaults: defaults).slots, store.slots)
+        XCTAssertEqual(deps.hotkeys.configuration, shortcuts)
+        XCTAssertEqual(HotkeyPreferences(defaults: defaults).configuration, shortcuts)
+        XCTAssertNil(bridge.targetFrame(.init(pin: .quit), in: window))
+        XCTAssertNotNil(bridge.targetFrame(.init(surface: .moreTools, tool: .screenshot), in: window))
+        XCTAssertTrue(bridge.holdsDrawer)
+        harness.moreExpanded = false
+        pump(host, seconds: 0.24)
+        XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .screenshot), in: window))
+        XCTAssertNil(bridge.targetFrame(.init(pin: .screenshot), in: window))
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+}
+
+extension IslandHoverDrawerMotionTests {
+    /// Real More tools layout, native geometry and fake keyboard input.
+    /// No system hotkeys, real defaults, activation or quit.
+    func testBindHotkeyInMoreTools() throws {
+        for width: CGFloat in [310, 326] { try verifyMoreEditor(width: width) }
+    }
+
+    private func verifyMoreEditor(width: CGFloat) throws {
+        let suite = "MoreHotkey.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = HoverLayoutStore(defaults: defaults)
+        let more: [HoverTool] = [.vocab, .filler, .inputLang, .hotkeys, .brightness, .translate,
+                                 .quit, .screenshot, .help]
+        store.replaceEditableSlots(with: HoverTool.allCases.filter { !more.contains($0) })
+        let initial = store.slots
+        let keys = HotkeyPreferences(defaults: defaults)
+        let deps = Deps(hotkeys: keys,
+                        vocab: IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: defaults)),
+                        filler: IslandFillerViewModel(store: FillerTermsStore(defaults: defaults)),
+                        caseVM: CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
+                                              authenticator: NoAuth()))
+        let harness = Harness()
+        harness.moreExpanded = true
+        let bridge = IslandHoverHitBridge()
+        bridge.setEnabled(true)
+        bridge.monitorsHotkeyEvents = false
+        var focus: [Bool] = []
+        bridge.requestHotkeyFocus = { focus.append($0); return $0 }
+        var calls: [HoverTool] = []
+        let drawer = Drawer(harness: harness, store: store, bridge: bridge, deps: deps, width: width,
+                            onQuit: { calls.append(.quit) }, onScreenshot: { calls.append(.screenshot) })
+        let host = NSHostingView(rootView: drawer)
+        let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: 640),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            bridge.setEnabled(false)
+            window.contentView = nil
+            window.close()
+        }
+        let output = ProcessInfo.processInfo.environment["WHYTAP_MORE_HOTKEY_RENDER_DIR"]
+        pump(host, seconds: 0.55)
+        let list = try XCTUnwrap(bridge.regionFrame(.moreTools, in: window))
+        func snapshot(_ name: String) throws {
+            pump(host, seconds: 0.21)
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+            XCTAssertEqual(bridge.regionFrame(.moreTools, in: window), list)
+            guard let output else { return }
+            let folder = URL(fileURLWithPath: output)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let area = host.convert(CGRect(x: 0, y: list.minY, width: width,
+                                           height: list.height + IslandHoverControlsLayout.descriptionHeight + 1), from: nil)
+            let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: area))
+            host.cacheDisplay(in: area, to: rep)
+            try XCTUnwrap(rep.representation(using: .png, properties: [:]))
+                .write(to: folder.appendingPathComponent("bind-\(Int(width))-\(name).png"))
+        }
+        func frame(_ id: IslandHoverHitTargetID) throws -> CGRect {
+            try XCTUnwrap(bridge.targetFrame(id, in: window))
+        }
+        func begin(_ tool: HoverTool) throws {
+            let item = try frame(.init(surface: .moreTools, tool: tool))
+            let point = NSPoint(x: item.midX, y: item.midY)
+            let target = try XCTUnwrap(bridge.contextMenuTarget(at: point, in: window, allowed: true))
+            let items = IslandHoverToolMenu.items(for: target, slots: store.slots)
+            XCTAssertEqual(items.map(\.title), ["Bind Hotkey", "Add to Hover"])
+            bridge.toolMenuWillOpen()
+            IslandHoverToolMenu.menu(for: items, bridge: bridge).performActionForItem(at: 0)
+            XCTAssertNil(bridge.hotkeyEditor)
+            bridge.toolMenuDidClose()
+            XCTAssertEqual(bridge.hotkeyEditor?.tool, tool)
+            XCTAssertEqual(bridge.hotkeyEditor?.surface, .moreTools)
+        }
+        func key(_ code: Int, _ modifiers: UInt32 = UInt32(optionKey)) {
+            for down in [true, false] {
+                XCTAssertTrue(HotkeyRecordingCapture.redirect(code: UInt32(code), modifiers: modifiers, down: down))
+            }
+        }
+        func keyDown(_ code: Int) throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: UInt16(code)))
+            XCTAssertNil(try XCTUnwrap(bridge.hotkeyEditor).handle(event))
+        }
+        func click(_ id: IslandHoverHitTargetID) throws {
+            let rect = try frame(id)
+            let point = NSPoint(x: rect.midX, y: rect.midY)
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+            XCTAssertEqual(bridge.pressedID, id)
+            bridge.mouseUp(at: point, in: window, allowed: true)
+        }
+        let save = IslandHoverHitTargetID(hotkey: .confirm, surface: .moreTools)
+        let cancel = IslandHoverHitTargetID(hotkey: .cancel, surface: .moreTools)
+        let all = UInt32(controlKey | optionKey | shiftKey | cmdKey)
+        try snapshot("idle")
+        try begin(.quit)
+        try snapshot("record")
+        let small = try XCTUnwrap(bridge.regionFrame(.hotkeyEditor, in: window))
+        XCTAssertEqual(small.width, IslandHoverControlsLayout.tileWidth(panelWidth: width), accuracy: 1)
+        XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .screenshot), in: window))
+        XCTAssertNil(bridge.targetFrame(.init(pin: .screenshot), in: window))
+        key(kVK_ANSI_M)
+        try snapshot("conflict")
+        XCTAssertNil(bridge.targetFrame(save, in: window))
+        XCTAssertFalse(bridge.hotkeyEditor?.canConfirm ?? true)
+        key(kVK_ANSI_D)
+        try snapshot("short")
+        try keyDown(kVK_Tab)
+        XCTAssertEqual(bridge.hotkeyEditor?.focused, .confirm)
+        try snapshot("focused")
+        XCTAssertNil(keys.toolShortcuts[.quit])
+        try click(save)
+        try snapshot("after")
+        bridge.noteTileHover(.meetingRecord, inside: true)
+        bridge.hoveredMoreControl = .init(surface: .moreTools, tool: .quit)
+        bridge.noteTileHover(.meetingRecord, inside: false)
+        XCTAssertEqual(bridge.hoveredMoreControl?.tool, .quit)
+        try snapshot("saved-hover")
+        XCTAssertNil(bridge.hoveredTile)
+        bridge.hoveredMoreControl = .init(pin: .quit)
+        try snapshot("pin-hover")
+        bridge.notePointer(inside: false)
+        XCTAssertNil(bridge.hoveredMoreControl)
+        try snapshot("outside")
+        XCTAssertEqual(keys.toolShortcuts[.quit], .combo(.optionD))
+        XCTAssertEqual(store.slots, initial)
+        XCTAssertTrue(calls.isEmpty)
+        try begin(.quit)
+        key(kVK_ForwardDelete, all)
+        try snapshot("long")
+        try click(cancel)
+        try snapshot("cancel")
+        XCTAssertEqual(keys.toolShortcuts[.quit], .combo(.optionD))
+        // The middle column expands over Help. The old label is now
+        // inert and the old plus sits under the editor's checkmark.
+        let help = IslandHoverHitTargetID(surface: .moreTools, tool: .help)
+        let pinHelp = IslandHoverHitTargetID(pin: .help)
+        let name = try frame(help)
+        let plus = try frame(pinHelp)
+        let namePoint = NSPoint(x: name.midX, y: name.midY)
+        let plusPoint = NSPoint(x: plus.midX, y: plus.midY)
+        try begin(.screenshot)
+        key(kVK_ForwardDelete, all)
+        try snapshot("middle")
+        let expanded = try XCTUnwrap(bridge.regionFrame(.hotkeyEditor, in: window))
+        XCTAssertTrue(expanded.contains(namePoint))
+        XCTAssertTrue(expanded.contains(plusPoint))
+        XCTAssertNil(bridge.targetFrame(help, in: window))
+        XCTAssertNil(bridge.targetFrame(pinHelp, in: window))
+        XCTAssertNil(bridge.contextMenuTarget(at: plusPoint, in: window, allowed: true))
+        XCTAssertFalse(bridge.mouseDown(at: namePoint, in: window, allowed: true))
+        bridge.mouseUp(at: namePoint, in: window, allowed: true)
+        XCTAssertTrue(bridge.mouseDown(at: plusPoint, in: window, allowed: true))
+        XCTAssertEqual(bridge.pressedID, save)
+        try snapshot("pressed")
+        bridge.mouseDragged(at: namePoint, in: window, allowed: true)
+        bridge.mouseUp(at: namePoint, in: window, allowed: true)
+        XCTAssertTrue(bridge.hotkeyEditor?.canConfirm == true)
+        try keyDown(kVK_Escape)
+        try snapshot("escape")
+        XCTAssertTrue(harness.moreExpanded)
+        XCTAssertNil(keys.toolShortcuts[.screenshot])
+        XCTAssertEqual(try frame(help), name)
+        XCTAssertEqual(try frame(pinHelp), plus)
+        try begin(.inputLang)
+        key(kVK_ForwardDelete, all)
+        try snapshot("right")
+        try click(save)
+        XCTAssertEqual(keys.toolShortcuts[.inputLang]?.contents.count, 5)
+        bridge.hoveredMoreControl = .init(surface: .moreTools, tool: .inputLang)
+        try snapshot("long-hover")
+        XCTAssertEqual(focus, Array(repeating: [true, false], count: 4).flatMap { $0 })
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(store.slots, initial)
+        XCTAssertTrue(harness.moreExpanded)
+
+        // A VoiceOver action can originate below the three visible rows.
+        // The entire recorder, including its buttons, must scroll into view.
+        store.replaceEditableSlots(with: [.notes, .screenshot])
+        pump(host, seconds: 0.42)
+        let viewport = try XCTUnwrap(bridge.regionFrame(.moreTools, in: window))
+        XCTAssertTrue(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: store.unpinnedTools.count))
+        XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .quit), in: window))
+        XCTAssertTrue(bridge.editHotkey(for: .quit, in: .moreTools))
+        key(kVK_ANSI_S)
+        pump(host, seconds: 0.3)
+        XCTAssertTrue(viewport.contains(try frame(save)))
+        XCTAssertTrue(viewport.contains(try frame(cancel)))
+        harness.moreExpanded = false
+        pump(host, seconds: 0.22)
+        XCTAssertNil(bridge.hotkeyEditor)
+        XCTAssertNil(bridge.hoveredMoreControl)
+        XCTAssertFalse(HotkeyRecordingCapture.isActive)
+        XCTAssertEqual(keys.toolShortcuts[.quit], .combo(.optionD))
+        XCTAssertTrue(calls.isEmpty)
     }
 }

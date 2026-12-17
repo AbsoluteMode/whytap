@@ -76,9 +76,14 @@ struct AgentRunOptions: Equatable {
     /// "Allow file edits and commands" (Features → Agent), mapped to each
     /// CLI's own permission flags by `AgentHarnessFlags`.
     var allowActions: Bool
+    /// "Bypass mode": actions run without a card in the island.
+    var bypassMode: Bool
+    /// Whether this turn stops and asks before an action.
+    // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    var asksBeforeActions: Bool { allowActions && !bypassMode && onlyTools == nil && codexReadOnly == nil }
     /// The running app's `whytap mcp` helper, added to a Claude Code or Codex
-    /// turn so Whytap's tools (app control, screen capture) work without the
-    /// Coding tools switch. `nil` outside a packaged app.
+    /// turn so app controls work without the Coding tools switch.
+    /// `nil` outside a packaged app.
     var whytapMCPCommand: [String]?
     /// MCP servers of the harness the user switched off for the Agent.
     var disabledIntegrations: [String] = []
@@ -90,6 +95,12 @@ struct AgentRunOptions: Equatable {
     /// The same unattended run on Codex, which is limited by server and not
     /// by tool name: `chosen` may be read, `off` are kept away for the turn.
     var codexReadOnly: CodexReadOnlyRun?
+    /// The separate screen server is for interactive requests only, even when
+    /// the background check uses the same bundled Whytap executable.
+    var includeScreenTool: Bool {
+        onlyTools == nil && codexReadOnly == nil && whytapMCPCommand?.first != nil
+    }
+
     var openCodeModelSpec: OpenCodeModelSpec?
     var openCodeProvider: OpenCodeModelProvider
     /// `<helper> case mcp` when the built-in agent is registered in Case.
@@ -115,7 +126,7 @@ struct AgentRunOptions: Equatable {
     var outputTokenLimit: Int?
 
     init(model: String? = nil, effort: String? = nil, serviceTier: String? = nil,
-         workingDirectory: URL? = nil, allowActions: Bool = true,
+         workingDirectory: URL? = nil, allowActions: Bool = true, bypassMode: Bool = false,
          whytapMCPCommand: [String]? = nil,
          disabledIntegrations: [String] = [],
          openCodeModelSpec: OpenCodeModelSpec? = nil,
@@ -133,6 +144,7 @@ struct AgentRunOptions: Equatable {
         self.serviceTier = serviceTier
         self.workingDirectory = workingDirectory
         self.allowActions = allowActions
+        self.bypassMode = bypassMode
         self.whytapMCPCommand = whytapMCPCommand
         self.disabledIntegrations = disabledIntegrations
         self.openCodeModelSpec = openCodeModelSpec

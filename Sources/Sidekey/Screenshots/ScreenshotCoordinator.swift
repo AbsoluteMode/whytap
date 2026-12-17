@@ -65,7 +65,7 @@ struct ScreenshotCaptureEnvironment {
 
 /// One in-memory capture session. Files are written only on explicit Download.
 @MainActor
-final class ScreenshotCoordinator: NSObject, NSSharingServicePickerDelegate {
+final class ScreenshotCoordinator: NSObject {
     private var windows: [ScreenshotCapturePanel] = []
     private var toolbarPanel: ScreenshotCapturePanel?
     private var settingsPanel: ScreenshotCapturePanel?
@@ -75,7 +75,6 @@ final class ScreenshotCoordinator: NSObject, NSSharingServicePickerDelegate {
     private var captureDeadlineTask: Task<Void, Never>?
     private var generation: UUID?
     private var previousApp: NSRunningApplication?
-    private var sharePicker: NSSharingServicePicker?
     private var observers: [NSObjectProtocol] = []
     private let environment: ScreenshotCaptureEnvironment
     private var copyWaitReason: String?
@@ -332,14 +331,11 @@ final class ScreenshotCoordinator: NSObject, NSSharingServicePickerDelegate {
         if let toolbarPanel { toolbarPanel.parent?.removeChildWindow(toolbarPanel); toolbarPanel.orderOut(nil); toolbarPanel.close() }
         toolbarPanel = nil; toolbar = nil; selectedCanvas = nil
         for window in windows { window.orderOut(nil); window.close() }; windows.removeAll()
-        sharePicker = nil; activityChanged(false)
+        activityChanged(false)
         let target = previousApp; previousApp = nil
         if restoreFocus, target?.processIdentifier != ProcessInfo.processInfo.processIdentifier { target?.activate(options: []) }
     }
 
-    private func output(_ canvas: ScreenshotCanvas) throws -> CGImage {
-        try ScreenshotRenderer.image(source: canvas.source, size: canvas.documentSize, annotations: canvas.annotations, crop: canvas.selection)
-    }
     private func report(_ text: String, canvas: ScreenshotCanvas) { canvas.message = text; canvas.needsDisplay = true }
 
     private func blur(_ rect: CGRect, mode: ScreenshotBlurMode, canvas: ScreenshotCanvas) {
@@ -386,20 +382,12 @@ final class ScreenshotCoordinator: NSObject, NSSharingServicePickerDelegate {
             return
         }
         canvas.finishTextEditing()
-        do {
-            switch command {
-            case .copy:
-                export(canvas, download: false)
-            case .copyText: copyText(canvas)
-            case .download: export(canvas, download: true)
-            case .share:
-                guard let toolbar else { return }
-                let image = NSImage(cgImage: try output(canvas), size: .zero)
-                let picker = NSSharingServicePicker(items: [image]); picker.delegate = self; sharePicker = picker
-                picker.show(relativeTo: toolbar.bounds, of: toolbar, preferredEdge: .minY)
-            case .cancel: break
-            }
-        } catch { report(error.localizedDescription, canvas: canvas) }
+        switch command {
+        case .copy: export(canvas, download: false)
+        case .copyText: copyText(canvas)
+        case .download: export(canvas, download: true)
+        case .cancel: break
+        }
     }
 
     private func export(_ canvas: ScreenshotCanvas, download: Bool) {
@@ -460,9 +448,5 @@ final class ScreenshotCoordinator: NSObject, NSSharingServicePickerDelegate {
             case .discarded: break
             }
         }
-    }
-
-    nonisolated func sharingServicePicker(_ sharingServicePicker: NSSharingServicePicker, didChoose service: NSSharingService?) {
-        if service != nil { Task { @MainActor [weak self] in self?.cancel() } }
     }
 }

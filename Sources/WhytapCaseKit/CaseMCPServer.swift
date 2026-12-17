@@ -1,7 +1,6 @@
 import Foundation
 
-/// Minimal MCP server (JSON-RPC 2.0, newline-delimited) exposing only key and
-/// project NAMES. It has no code path that requests or returns values.
+/// Local MCP server for Case metadata, empty projects and key drafts. It never requests or returns secret values.
 /// Stdout carries JSON-RPC only; nothing here logs.
 public final class CaseMCPServer {
     private let client: CaseBrokerCalling?
@@ -18,15 +17,22 @@ public final class CaseMCPServer {
         return "'" + path.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
+    static let keyFormInstructions = """
+    Only when the user explicitly asks to create a Case project, call case_create_project with its name directly, without listing projects or keys first. It creates an empty project. Report project_already_exists as "Project already exists". Never overwrite or invent a different name.
+    When the user asks to add a Case key, call case_open_key_form directly with the exact project and any known variable name and short public description. For a new project, do this only after the project is confirmed. If unclear, use case_list_projects or ask which project. Never guess.
+    Never ask for a secret in chat or send it in any argument. The user enters it in Case's secure field and saves it. Form acceptance confirms a draft only. For several keys, wait for the user to finish or cancel each form before opening another.
+    """
+
     public var instructions: String {
         """
         Whytap Case keeps secrets on this Mac. You can see project and key names, never values.
+        \(Self.keyFormInstructions)
         Find a needed key directly with case_list_keys(query: "name or description"); no need to list projects first.
         To use a known key, run in your terminal: \(Self.quoted(executablePath)) case run --only KEY_NAME '<command using $KEY_NAME>'
         Use single quotes so your shell does not expand $KEY_NAME; Case injects values and hides them in output.
         If several projects have that key, Case lists them: rerun with -p <project>, choosing by description or asking the user.
         Case keys are for commands you run. Whytap's own dictation, model and meeting provider keys are separate, in Whytap Settings → Keys & models.
-        Nothing here shows, copies, edits or deletes a key value.
+        No tool returns a secret value.
         """
     }
 
@@ -71,11 +77,13 @@ public final class CaseMCPServer {
               let any = try? JSONSerialization.jsonObject(with: data) else {
             return encode(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32700, "message": "Parse error"]])
         }
-        guard let obj = any as? [String: Any], let method = obj["method"] as? String else {
+        guard let obj = any as? [String: Any], obj["jsonrpc"] as? String == "2.0", let method = obj["method"] as? String else {
             return encode(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32600, "message": "Invalid Request"]])
         }
         let id = obj["id"]
         guard let id else { return nil } // notification: never reply
+        guard id is String || id is NSNull || ((id as? NSNumber).map { CFGetTypeID($0) != CFBooleanGetTypeID() } == true)
+        else { return encode(["jsonrpc": "2.0", "id": NSNull(), "error": ["code": -32600, "message": "Invalid id"]]) }
         let params = obj["params"] as? [String: Any] ?? [:]
 
         func ok(_ result: [String: Any]) -> String? { encode(["jsonrpc": "2.0", "id": id, "result": result]) }
@@ -130,16 +138,60 @@ public final class CaseMCPServer {
                             "properties": ["project": ["type": "string", "description": "Project name (optional)"],
                                            "query": ["type": "string", "description": "Words to find in key name, description or project (optional)"]]],
             "annotations": readOnlyAnnotations,
+        ],
+        [
+            "name": "case_create_project",
+            "description": "Create an empty Case project only on explicit user request. Call directly without listing projects or keys. An existing name returns project_already_exists. To add a requested key, follow with case_open_key_form. Never send secrets.",
+            "inputSchema": [
+                "type": "object", "additionalProperties": false, "required": ["project"],
+                "properties": [
+                    "project": ["type": "string", "minLength": 1, "maxLength": CaseProjectInfo.maxNameCharacters,
+                                "description": "The requested project name on one line."]
+                ]
+            ],
+            "annotations": [
+                "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false
+            ]
+        ],
+        [
+            "name": "case_open_key_form",
+            "description": "Open the Add Key form only when the user asks to add a new Case key. Prefill known public metadata. Never ask for or send the secret. The user enters it and saves in Case. Wait for them to finish each form before opening another.",
+            "inputSchema": [
+                "type": "object", "additionalProperties": false, "required": ["project"],
+                "properties": [
+                    "project": ["type": "string", "minLength": 1, "maxLength": CaseProjectInfo.maxNameCharacters,
+                                "description": "Exact authorized Case project name. Use case_list_projects if needed. Never guess."],
+                    "name": ["type": "string", "maxLength": 64, "pattern": CaseKeyDraft.namePattern,
+                             "description": "Known variable name, e.g. DEPLOY_TOKEN, to start at the value step. Omit if unknown."],
+                    "description": ["type": "string", "minLength": 1, "maxLength": 200,
+                                    "description": "Optional public purpose on one line. No credentials or assignments."]
+                ]
+            ],
+            "annotations": [
+                "readOnlyHint": false, "destructiveHint": false, "idempotentHint": false, "openWorldHint": false
+            ]
         ]
     ]
 
     /// Also called by the unified `whytap mcp` server (AppControlMCPServer):
     /// the same broker requests, the same registration/scope/approval checks.
-    func callTool(name: String, arguments: [String: Any]) -> [String: Any] {
+    func callTool(name: String, arguments: [String: Any], cancellation: AppControlCancellation? = nil) -> [String: Any] {
         let request: CaseBrokerRequest
         switch name {
         case "case_list_projects": request = .listProjects
         case "case_list_keys": request = .listKeys(project: arguments["project"] as? String)
+        case "case_create_project":
+            guard arguments.count == 1, let rawName = arguments["project"] as? String,
+                  let name = CaseProjectInfo.mcpName(rawName)
+            else { return projectError("invalid_project_name", "Provide only a project name of 1–48 characters on one line.") }
+            request = .createProject(name: name)
+        case "case_open_key_form":
+            guard let fields = arguments as? [String: String],
+                  fields.keys.allSatisfy({ ["project", "name", "description"].contains($0) }),
+                  let project = fields["project"] else { return invalidDraft() }
+            let draft = CaseKeyDraft(project: project, name: fields["name"], description: fields["description"])
+            guard draft.isValid else { return invalidDraft() }
+            request = .openKeyForm(draft)
         default: return textResult("Unknown tool.", isError: true)
         }
         guard let client else {
@@ -147,16 +199,52 @@ public final class CaseMCPServer {
             return textResult("Whytap is not available: this whytap command is outside the Whytap app. Use Whytap.app/Contents/Helpers/whytap of the installed app; an MCP entry must point there.", isError: true)
         }
         let response: CaseBrokerResponse
-        do { response = try client.send(request) } catch {
+        do {
+            if let cancellation, let cancellable = client as? CancellableCaseBrokerCalling {
+                response = try cancellable.send(request, cancellation: cancellation)
+            } else {
+                response = try client.send(request)
+            }
+        } catch {
+            if case .createProject = request {
+                return projectError("project_creation_unconfirmed", "Could not confirm project creation. Do not report success.")
+            }
+            if case .openKeyForm = request {
+                return textResult("Could not confirm the Case form. Check Whytap before retrying. Never send a secret in chat.", isError: true)
+            }
             return textResult("Whytap Case is unavailable. Open the Whytap app, unlock Case and try again.", isError: true)
         }
-        switch response {
-        case .projects(let projects):
+        switch (request, response) {
+        case (.createProject(let name), .projectCreated):
+            var result = textResult("Created an empty Case project.", isError: false)
+            result["structuredContent"] = ["project": name, "created": true]
+            return result
+        case (.createProject, .denied(reason: .invalidProjectName)):
+            return projectError("invalid_project_name", "Provide a valid Case project name.")
+        case (.createProject, .denied(reason: .projectAlreadyExists)):
+            return projectError("project_already_exists", CaseCommand.describe(.projectAlreadyExists))
+        case (.createProject, .denied(reason: .projectCreationDenied)):
+            return projectError("access_denied", "Creating projects requires Case access to all current and future projects.")
+        case (.createProject, .denied(reason: .projectSaveFailed)):
+            return projectError("project_save_failed", "Could not save the Case project.")
+        case (.createProject, .denied(reason: .vaultUnavailable)):
+            return projectError("vault_unavailable", "Case is unavailable. Check your connection in Whytap Case.")
+        case (.openKeyForm, .keyFormAccepted):
+            return textResult("Case accepted the draft. Nothing was saved. Unlock Case if prompted, enter the value in Case and choose Add Key.", isError: false)
+        case (.openKeyForm, .denied(reason: .keyFormUnavailable)):
+            return textResult("Case is busy or unavailable. Wait for the user to finish or cancel the current form.", isError: true)
+        case (.openKeyForm, .denied(reason: .unknownProject)):
+            return textResult("No unique authorized project with that exact name. Check case_list_projects. Do not select another project.", isError: true)
+        case (.openKeyForm, .denied(reason: .invalidKeyDraft)):
+            return invalidDraft()
+        case (.openKeyForm, .denied(reason: .vaultUnavailable)):
+            return textResult("Case is unavailable. Open Case in Whytap and check the connection under Connect.", isError: true)
+        case (.listProjects, .projects(let projects)):
             if projects.isEmpty { return textResult("No projects.", isError: false) }
             return textResult(projects.map {
                 "\(Self.oneLine($0.name)) — \(Self.oneLine($0.description)) (\($0.keyCount) keys)"
             }.joined(separator: "\n"), isError: false)
-        case .keys(let keys):
+        case (.listKeys, .keys(let keys)):
             let terms = (arguments["query"] as? String ?? "").split(whereSeparator: \.isWhitespace).map(String.init)
             let matching = keys.filter { key in
                 let metadata = "\(key.name) \(key.description) \(key.project)"
@@ -171,12 +259,84 @@ public final class CaseMCPServer {
                 "\(Self.oneLine($0.name)) — \(Self.oneLine($0.description))"
                     + (arguments["project"] is String ? "" : " [\(Self.oneLine($0.project))]")
             }.joined(separator: "\n"), isError: false)
-        case .denied(let reason):
+        case (_, .denied(let reason)):
             return textResult("Access denied: \(CaseCommand.describe(reason)). "
                 + "Register this app in Whytap -> Case -> Connect.", isError: true)
         default:
             return textResult("Unexpected answer from the Whytap Case broker.", isError: true)
         }
+    }
+
+    static let deletionInstructions = """
+    Only on explicit user request, use case_delete_projects with exact project names and key counts from case_list_projects. Whytap asks the user to confirm the entire selection and its keys. Never confirm for them, retry automatically, or send secret values.
+    """
+
+    static let deletionTool: AppControlValue = .object([
+        "name": .string("case_delete_projects"),
+        "description": .string("Delete selected local Case projects and all their keys after one explicit confirmation in Whytap. Never include General. Use exact names and counts. No patterns."),
+        "inputSchema": .object([
+            "type": .string("object"), "additionalProperties": .bool(false),
+            "required": .array([.string("projects")]),
+            "properties": .object(["projects": .object([
+                "type": .string("array"), "minItems": .int(1), "maxItems": .int(CaseProjectRemoval.maxProjects),
+                "items": .object([
+                    "type": .string("object"), "additionalProperties": .bool(false),
+                    "required": .array([.string("name"), .string("keyCount")]),
+                    "properties": .object([
+                        "name": .object(["type": .string("string"), "minLength": .int(1),
+                                         "maxLength": .int(CaseProjectInfo.maxNameCharacters)]),
+                        "keyCount": .object(["type": .string("integer"), "minimum": .int(0)])
+                    ])
+                ])
+            ])])
+        ]),
+        "annotations": .object(["readOnlyHint": .bool(false), "destructiveHint": .bool(true),
+                                 "idempotentHint": .bool(false), "openWorldHint": .bool(false)])
+    ])
+
+    func deleteProjects(arguments: [String: AppControlValue], cancellation: AppControlCancellation?) -> [String: Any] {
+        let rows = arguments["projects"]?.array ?? []
+        let projects = rows.compactMap { row -> CaseProjectRemoval? in
+            guard let item = row.object, item.count == 2, let name = item["name"]?.string,
+                  let count = item["keyCount"]?.int else { return nil }
+            return CaseProjectRemoval(name: name, keyCount: count)
+        }
+        guard arguments.count == 1, rows.count == projects.count, CaseProjectRemoval.isValid(projects) else {
+            return projectError("invalid_selection", "Provide distinct exact names and current key counts. Do not include General.")
+        }
+        guard let client = client as? CancellableCaseBrokerCalling else {
+            return projectError("unavailable", "This helper cannot request project deletion.")
+        }
+        let response = try? client.send(.deleteProjects(projects), cancellation: cancellation)
+        switch response {
+        case .projectsDeleted:
+            var result = textResult("Deleted \(projects.count) local Case project(s) and their keys.", isError: false)
+            result["structuredContent"] = ["deletedProjects": projects.count]
+            return result
+        case .denied(let reason):
+            let code: String
+            switch reason {
+            case .projectSelectionChanged, .unknownProject: code = "selection_changed"
+            case .userDeclined: code = "declined"
+            case .timedOut: code = "timed_out"
+            case .projectSaveFailed: code = "save_failed"
+            case .vaultUnavailable: code = "vault_unavailable"
+            default: code = "access_denied"
+            }
+            return projectError(code, "Deletion not confirmed. \(CaseCommand.describe(reason)).")
+        default:
+            return projectError("deletion_unconfirmed", "Check case_list_projects. Do not retry automatically.")
+        }
+    }
+
+    private func projectError(_ code: String, _ message: String) -> [String: Any] {
+        var result = textResult(message, isError: true)
+        result["structuredContent"] = ["code": code, "message": message]
+        return result
+    }
+
+    private func invalidDraft() -> [String: Any] {
+        textResult("Use only project, optional name (e.g. DEPLOY_TOKEN) and optional short public description. Enter the secret only in Case.", isError: true)
     }
 
     private static func oneLine(_ s: String) -> String {

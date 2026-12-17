@@ -14,7 +14,7 @@ struct AgentAnswerBodyView: View {
     /// their established proportions regardless of the host's own frame.
     static let panelWidth: CGFloat = 336
     private static let pillSpacing: CGFloat = 6
-    private static let topPadding: CGFloat = 2
+    static let topPadding: CGFloat = 2
     private static let bottomPadding: CGFloat = 8
 
     @ObservedObject var store: AskResponseStore
@@ -39,7 +39,7 @@ struct AgentAnswerBodyView: View {
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
             }
-            if let pillText = toolLabelPillText {
+            if store.displayedPermission == nil, let pillText = toolLabelPillText {
                 ToolLabelPill(
                     text: pillText,
                     shimmer: toolLabelPillShimmer,
@@ -48,7 +48,7 @@ struct AgentAnswerBodyView: View {
                     maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
                 )
             }
-            if !blocks.isEmpty {
+            if store.displayedPermission == nil, !blocks.isEmpty {
                 renderedBlocks(blocks)
                     .fixedSize(horizontal: false, vertical: true)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { blocksHeight = $0 }
@@ -59,7 +59,7 @@ struct AgentAnswerBodyView: View {
     }
 
     private var hasHeader: Bool {
-        store.pendingPermission != nil || shouldShowChatTitlePill
+        store.displayedPermission != nil || shouldShowChatTitlePill
     }
 
     // WHY: .project-docs/decisions/2026-11-21-structured-agent-answers.md
@@ -76,12 +76,11 @@ struct AgentAnswerBodyView: View {
             // gated tool (Bash / network / MCP-write). Rendered at the top
             // of the stack so it is prominent. Allow/Deny resolve the
             // pending ask via AskResponseStore.decide(_:).
-            if let p = store.pendingPermission {
-                PermissionPromptView(
-                    prompt: p,
-                    onAllow: { store.decide(.allow(inputJSON: p.inputJSON)) },
-                    onDeny: { store.decide(.deny(message: "User declined in Whytap")) }
-                )
+            if let p = store.displayedPermission, store.approvalFeedback?.showingCard != false {
+                TimelineView(.animation(minimumInterval: 1 / 60, paused: store.approvalFeedback == nil)) { _ in
+                    PermissionPromptView(prompt: p, keys: store.approvalKeys, feedback: store.approvalFeedback?.frame())
+                }
+                .id(p.id)
             }
 
             // Pill 1: chat title from Nano. Surfaces as soon as a
@@ -93,7 +92,7 @@ struct AgentAnswerBodyView: View {
             // Lives at the TOP of the VStack so that, with the stack
             // bottom-anchored inside a bottom-anchored window, Pill 1
             // sits visually ABOVE Pill 2 (i.e. further from the orb).
-            if shouldShowChatTitlePill {
+            if store.displayedPermission == nil && shouldShowChatTitlePill {
                 ChatTitlePill(
                     text: chatTitlePillText,
                     shimmer: chatTitlePillShimmer,

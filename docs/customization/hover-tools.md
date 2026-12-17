@@ -19,7 +19,10 @@ field above it searches the full catalog and launches a tool without pinning it.
 At most four rows are visible in a 312-point grid viewport; the thirteenth
 and later selections scroll without being removed. New-install defaults have six
 tools, two rows and a 243-point host band; existing selections persist. Every catalog tool can have an optional named shortcut in Settings → Hotkeys,
-independent of whether it is selected or where it appears.
+independent of whether it is selected or where it appears. The Hover context
+menu edits the same binding with **Set Hotkey** on pinned tiles and
+**Bind Hotkey** in **More tools**. Verify that a saved binding still runs the
+tool after pinning and unpinning it.
 
 ## Source map
 
@@ -38,6 +41,7 @@ All paths below start at `Sources/Sidekey/`.
 | Inline brightness strip, backlight hold, Extra boost (display table + EDR trigger) | `Brightness/IslandBrightnessStrip.swift`, `Brightness/ScreenBrightnessController.swift`, `Brightness/GammaBrightnessBoost.swift`, `Brightness/BrightnessHeadroomTrigger.swift` |
 | Brightness keys (event tap, steps, Extra gesture) and the Settings -> Features -> Display settings | `Brightness/BrightnessKeys.swift`, `Brightness/BrightnessKeyEventTap.swift`, `Brightness/DisplayBrightnessSettings.swift` |
 | Measured pointer targets, viewport clipping and down/up ownership | `DynamicIsland/IslandHoverHitBridge.swift`, `DynamicIsland/IslandPanel.swift` |
+| More tools menu and inline shortcut editor | `DynamicIsland/IslandHoverMoreTools.swift`, `DynamicIsland/IslandHoverHotkeyCell.swift`, `DynamicIsland/IslandHoverHotkeyEditor.swift` |
 | Catalog search, aliases, AppKit search field and keyboard commands | `DynamicIsland/IslandHoverToolSearch.swift` |
 | Drag/drop catalog, fixed Add and selected layout | `Settings/ToolboxSettingsView.swift` |
 | Hover screen: ordered list, switches, Move actions | `Settings/Features/HoverFeatureView.swift` |
@@ -94,7 +98,7 @@ python3 scripts/customize.py build
 ```
 
 Inspect one row and multiple rows, add/reorder/remove (in Settings and in the
-drawer: drag a tile until it has fully left the panel, right-click Remove from Hover, More tools strip -> click),
+drawer: drag a tile until it has fully left the panel, right-click Remove from Hover, More tools strip -> +),
 Settings locking, relaunch
 persistence and each tool's own optional hotkey (Settings → Hotkeys → Tools; there
 are no positional shortcuts). Verify that
@@ -129,8 +133,10 @@ the drag did not make ends it
 ([decision](../../.project-docs/decisions/2026-11-25-island-hover-reorder.md)).
 A right-click or Control-click on a tile or a More row is found by
 `contextMenuTarget` in `IslandPanel.sendEvent` and pops `IslandHoverToolMenu`;
-More rows and the footer chevron are the `.moreTools`/`.moreToggle` surfaces,
-accepted while `.tile` is active, each with its own measured region. If the
+The `.moreTools` surface has separate measured targets for launching and
+pinning. The icon and title call `activateTool`. Only the plus button and
+the context menu add the tool before Settings. The footer chevron uses
+`.moreToggle`. Both surfaces accept clicks while `.tile` is active. If the
 drawer closes after removing or adding a tool, inspect `IslandHoverEditHold`:
 it must stay held (`held`, `away`, `reentered`) until a click outside, or the
 pointer leaving, returning and leaving again. For a stuttering add/remove, run

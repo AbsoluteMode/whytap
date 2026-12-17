@@ -80,7 +80,7 @@ enum ConfigBackupRegistry {
         add(.agents, .string, ["agent.native.webSearch", "agent.opencode.model", "agent.claude.model", "agent.claude.effort", "agent.codex.model", "agent.codex.effort", "agent.codex.serviceTier", AgentProviderStore.key])
         // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
         add(.agents, .strings, ["agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations"])
-        add(.agents, .bool, ["agent.opencode.allowActions"])
+        add(.agents, .bool, ["agent.opencode.allowActions", "agent.bypassMode"])
         return result
     }()
 
@@ -276,7 +276,7 @@ enum ConfigBackupRegistry {
         SubtitleAudioTranslate.Choice.defaultsKey,
         "sidekey.translation.textLanguages", "sidekey.translation.textPreviousTarget",
         AgentProviderStore.key,
-        "agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations",
+        "agent.claude.disabledIntegrations", "agent.codex.disabledIntegrations", "agent.bypassMode",
     ]
 
     static func restoreKeys(_ values: [String: ConfigBackupValue], sections: Set<ConfigBackupSection>,

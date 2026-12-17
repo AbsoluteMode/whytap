@@ -97,8 +97,22 @@ Developer ID certificate of Whytap's Apple team, which only maintainers hold,
 and Whytap's Sparkle archive signatures; published releases are also notarized
 by Apple (see `docs/build-and-release.md`).
 
-By contributing you agree that your contribution is licensed under the MIT
-License of this repository. No CLA is required.
+## Contribution terms
+
+Under section 5 of the [Apache License 2.0](LICENSE), contributions you
+intentionally submit for inclusion in the [open-source core](README.md#license)
+use that license without additional conditions unless you explicitly state
+otherwise. Any separate license agreement covering your contributions
+remains in effect.
+
+You retain your copyright. No contributor license agreement is required.
+Make sure you have permission to submit the work, including any permission
+your employer requires.
+
+Earlier contributions keep their [original terms](docs/licenses/Whytap-through-2.3.0.txt).
+For a pull request opened before the change, identify any such material
+before merging. For third-party work, include its origin, license and
+required notices. See [NOTICE](NOTICE).
 
 ## Reporting bugs
 

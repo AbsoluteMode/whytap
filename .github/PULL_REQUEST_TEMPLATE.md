@@ -15,6 +15,11 @@ For documentation-only changes, mark the Swift checks not applicable.
 `[docs: na]` or the paths you updated (`docs/architecture.md`, `docs/hotkey.md`,
 `docs/build-and-release.md`, `docs/decisions/...`).
 
+## Contributions
+
+See the [contribution terms](https://github.com/AbsoluteMode/whytap/blob/main/CONTRIBUTING.md#contribution-terms).
+Identify any third-party material or contributions under earlier terms and include their notices.
+
 <!--
 Maintainers only (feature sessions following
 .project-docs/processes/shared-app-development.md), add:

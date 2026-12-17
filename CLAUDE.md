@@ -19,8 +19,11 @@ this file and the documents it links.
 ## What Whytap is
 
 A native macOS 14.2+ app (Swift, SwiftUI, AppKit, SwiftPM; Apple Silicon and
-Intel) that lives in the notch. MIT, free, no account, no Whytap servers, no
-telemetry. It runs on the user's own provider keys or self-hosted
+Intel) that lives in the notch. The open-source core is free under Apache-2.0
+from version 2.3.1. Keep `NOTICE` and the original terms for earlier material
+in `docs/licenses/Whytap-through-2.3.0.txt`.
+Whytap requires no account and uses no Whytap servers or telemetry.
+It runs on the user's own provider keys or self-hosted
 OpenAI-compatible servers; dictation can also run on the Mac (Apple Silicon,
 one downloaded speech model; there is no on-device LLM). The product is named
 **Whytap**; the Swift module and most internal identifiers are still

@@ -76,6 +76,39 @@ PR. GitHub hosts source and finished release assets; GitHub Actions stays disabl
 Scripts support the Bash 3.2 shipped with macOS; avoid empty-array expansion under
 `set -u`.
 
+## Bundled licenses
+
+Development, local and release builds put [LICENSE](../LICENSE), [NOTICE](../NOTICE),
+the [original MIT license](licenses/Whytap-through-2.3.0.txt), the
+[third-party index](../THIRD_PARTY_LICENSES.md) and its referenced license texts
+in `Contents/Resources/Licenses` before signing. Paths inside that directory
+mirror the repository so the relative links work offline. In Finder, choose
+**Show Package Contents** on the app to read them.
+
+The preflight checks that the required source files exist and contain text.
+Both packaging scripts verify the copies against the source after signing.
+The DMG script repeats the check on the mounted final image before sealing
+the manifest. A mismatch fails the build. Always rebuild after correcting
+a notice. Editing the signed app invalidates its signature.
+
+Run the offline checks from the exact source revision of the app being checked.
+
+```bash
+python3 scripts/bundle-licenses.py check
+python3 scripts/tests/test_bundle_licenses.py
+python3 scripts/bundle-licenses.py verify "/path/to/Whytap.app"
+```
+
+When updating dependencies, check their license and notice files, including
+embedded components. Update `Resources/ThirdPartyLicenses/`, the third-party
+index and the explicit file list in `scripts/bundle-licenses.py` together.
+For editor updates, start with a clean `npm ci` in `scripts/blocknote-src/`.
+Review the modules in Vite's output, including runtime helpers and icon sets,
+and the source links to the MPL packages. Rebuild with
+`scripts/build-blocknote.sh`, compare with the committed output and refresh
+the reviewed JavaScript hash in the test. If MPL sources change locally,
+provide the corresponding modified sources to recipients.
+
 ## Local install of the working app
 
 The builder's local refresh installs the maintainer's one working app without
@@ -113,8 +146,9 @@ below stay universal with a DMG and full provenance.
 ## Publish a community release
 
 Bump `VERSION` and commit the release inputs before building. `Sources/`,
-`Resources/`, `Package.swift`, `Package.resolved`, `VERSION` and `scripts/` must
-be clean. The normal commands are:
+`Resources/`, `Package.swift`, `Package.resolved`, `VERSION`, `scripts/`,
+`LICENSE`, `NOTICE`, `THIRD_PARTY_LICENSES.md` and `docs/licenses/` must be clean.
+Use the normal release commands below.
 
 ```bash
 FLAVOR=prod ./scripts/user-release.sh --dry-run

@@ -1,8 +1,12 @@
 # Trademarks
 
-The Whytap source code is available under the MIT License (see `LICENSE`).
-The license covers the code. It does not grant rights to the project's
-names and visual identity:
+Starting with Whytap 2.3.1, the open-source core uses the
+[Apache License 2.0](LICENSE). Earlier material retains its
+[original terms](docs/licenses/Whytap-through-2.3.0.txt). Section 6 of
+the Apache License allows customary use of names to describe the origin
+of the work and reproduce [NOTICE](NOTICE).
+The code licenses grant no general right to use Whytap’s branding, including
+the following identifiers and artwork.
 
 - the name "Whytap" and the historical names "Exodia" and "Sidekey";
 - the application icon (`Resources/AppIcon.icns`) and the island artwork

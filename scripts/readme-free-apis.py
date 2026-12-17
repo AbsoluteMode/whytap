@@ -222,33 +222,23 @@ def responsive(kind, alt, width):
     )
 
 
-# "My setup": the maintainer's own routes from Settings -> Keys & models, as
-# they are, one column (Maxim asked on 2026-11-22: "just my setup, as it
-# actually is"). Speech runs on ElevenLabs and every text feature on Claude
-# Sonnet 5.5 with an Anthropic key (Maxim, 2026-11-22: "replace OpenRouter
-# with Anthropic"; the mark is the Anthropic one used by the plan cards).
-# The providers appear only in the logo row: column headers and cells name
-# models alone (Maxim, 2026-11-22: "remove the providers everywhere"). Agent stands for the Agent and its voice;
-# Google is the voice search, which needs speech only. Subtitles run on
-# Soniox stt-rt-v6 live translation (since 2026-11-25; the owner confirmed it on
-# 2026-11-26), which hears and translates in one model, so that row spans the
-# speech and model columns and uses the Soniox key
-# (.project-docs/decisions/2026-11-25-subtitle-soniox-engine.md). The
-# keys line names only the keys this set uses, without plan or free claims.
-# Reviewed monthly together with the offers.
-SETUP_CHECKED = "2026-11-26"
+# "My setup" shows the maintainer's own choices, with providers only in the
+# logo row and no plans or prices. Review monthly using the public model names
+# from Whytap's get_state routes and the subtitlesEngine choice in get_settings.
+# Agent voice has a speech route. Its text model follows the selected harness
+# (AIFeature.isActive excludes the old Agent text route).
+SETUP_CHECKED = "2026-12-17"
 SPEECH = "Scribe v3 Live"
-MODEL = "Claude Sonnet 5.5"
-SETUP_KEYS = [("elevenlabs", None, "ElevenLabs"), ("claude-code", "#d97757", "Anthropic"),
-              ("soniox", None, "Soniox")]  # logo, logo colour (None = ink), key
+MODEL = "GPT-6.2 Sol"
+SETUP_KEYS = [("elevenlabs", None, "ElevenLabs"), ("model-openai", None, "OpenAI")]
 SETUP_ROWS = [  # feature, speech model, language model; a one-model row is (feature, text)
     ("Drop Fast", SPEECH, None),
     ("Drop Smart", SPEECH, MODEL),
     ("Meetings", "Scribe v3", MODEL),  # recorded audio, not the live model
-    ("Agent", SPEECH, MODEL),           # voice requests and the Agent itself
+    ("Agent", SPEECH, "Harness model"),
     ("Google", SPEECH, None),           # voice search: speech only
     ("Translation", None, MODEL),
-    ("Subtitles", "stt-rt-v6"),
+    ("Subtitles", "gpt-realtime-translate"),
 ]
 SETUP_COLUMNS = ["Feature", "Speech", "Model"]  # providers only in the logo row (Maxim, 2026-11-22)
 

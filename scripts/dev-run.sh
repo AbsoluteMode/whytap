@@ -298,6 +298,9 @@ if [ -d "${BLOCKNOTE_BUNDLE_DIR}" ]; then
     cp -R "${BLOCKNOTE_BUNDLE_DIR}" "${APP_BUNDLE}/Contents/Resources/blocknote"
 fi
 
+# Stage the notices before signing so the app signature seals them.
+/usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" install "${APP_BUNDLE}"
+
 # --- Bundle the MediaRemote adapter (prompt-free Now Playing source) --------
 # Mirror build-dmg.sh: copy run.pl into Contents/Resources/MediaRemoteAdapter/
 # and the framework into Contents/Frameworks/. Guarded so a dev tree without
@@ -428,6 +431,7 @@ codesign \
 
 echo "▶ Verifying signature..."
 codesign --verify --deep --strict "${APP_BUNDLE}"
+/usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" verify "${APP_BUNDLE}"
 
 # Build-only does not register a worktree in LaunchServices, purge global
 # icon caches, or stop processes. Explicit launch registers its exact URL.

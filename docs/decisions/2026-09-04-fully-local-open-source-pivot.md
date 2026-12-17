@@ -1,5 +1,9 @@
 # Whytap becomes a fully local open-source tool
 
+> [Starting with 2.3.1](../../.project-docs/decisions/2026-12-17-apache-license.md),
+> the open-source core and new contributions use Apache-2.0. Earlier material
+> keeps its [original terms](../licenses/Whytap-through-2.3.0.txt).
+
 > Update 2026-10-18: on-device speech and text models were
 > [removed](../../.project-docs/decisions/2026-10-18-remove-local-models.md). The app stays free and MIT,
 > without an account, Whytap servers or telemetry, and processes speech and

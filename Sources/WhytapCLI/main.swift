@@ -68,7 +68,7 @@ if CommandLine.arguments.dropFirst().first == "todo" {
     exit(TodoCommand(client: directClient).run(args: Array(CommandLine.arguments.dropFirst(2))))
 }
 if CommandLine.arguments.dropFirst().first == "mcp" {
-    // One MCP server for agents: the `app mcp` tools plus the names-only Case
+    // One MCP server for agents: the `app mcp` tools plus the Case project and draft
     // tools of `case mcp`. Both older commands keep working for existing setups.
     // WHY: .project-docs/decisions/2026-11-21-one-whytap-mcp-server.md
     guard CommandLine.arguments.count == 2 else {

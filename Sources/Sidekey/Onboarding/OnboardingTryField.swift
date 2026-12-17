@@ -97,6 +97,11 @@ class OnboardingTryTextView: NSTextView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    override func keyDown(with event: NSEvent) {
+        if SwitchLocalEditor.active?.handle(event, in: self) == true { return }
+        super.keyDown(with: event)
+    }
+
     /// Escape (`cancelOperation:`) has nothing to cancel in this field, and
     /// left unhandled it ends in the alert sound; it is taken quietly. The
     /// completion command (Option-Escape, `complete:`) is a separate command

@@ -83,7 +83,10 @@ final class AutoPasteEngine {
     /// pasteboard read requests (promised data) meanwhile.
     typealias AsyncSleepMsFn = (UInt64) async -> Void
     typealias NowMsFn = () -> UInt64
-    typealias PasteboardSnapshotFn = () -> PasteboardSnapshot
+    /// Only Drop can route around a remote copy. A local empty board
+    /// still has a non-nil snapshot with zero items.
+    typealias PasteboardSnapshotFn = () -> PasteboardSnapshot?
+    typealias DirectInsertFn = (String, pid_t) -> Bool
     typealias PasteboardRestoreFn = (PasteboardSnapshot) -> Void
     typealias SetClipboardSuppressionFn = (Bool) -> Void
     typealias SuppressClipboardThroughFn = (Int) -> Void
@@ -130,12 +133,13 @@ final class AutoPasteEngine {
 
     /// Why the last `paste(_:)` stopped without pasting, when the take can
     /// be retried as is (its text kept): the take's target was not in
-    /// front, or newer content replaced the dictation on the clipboard.
+    /// front, the clipboard changed, or a remote copy prevented a paste.
     /// nil after a paste, or after a refusal that is not retryable (quit,
     /// held modifiers, a failed write).
     enum PasteRefusal: Equatable {
         case targetNotInFront
         case clipboardChanged
+        case remoteClipboard
     }
 
     /// The result of one `paste` operation: whether it pasted, why it was
@@ -149,6 +153,9 @@ final class AutoPasteEngine {
         /// so its Retry goes to the same app even if another capture (a new
         /// History open) changed the remembered target meanwhile.
         let target: RememberedTarget?
+        /// A prefix went to the original process. The focused conversation
+        /// within that process cannot be identified safely for a retry.
+        var partialUnicode = false
     }
     /// The outcome of the most recently finished `paste`, of any kind
     /// (including a Whytap editor insert and an empty text).
@@ -157,6 +164,7 @@ final class AutoPasteEngine {
     var lastPasteTarget: RememberedTarget? { lastOutcome?.target }
     /// The refusal of the operation holding the paste turn.
     private var operationRefusal: PasteRefusal?
+    private var operationPostedUnicode = false
 
     /// When the user's clipboard comes back after a Drop paste.
     struct RestoreTiming: Equatable {
@@ -192,6 +200,9 @@ final class AutoPasteEngine {
     private let nowMs: NowMsFn
     private let logEmit: LogFn
     private let pasteboardSnapshot: PasteboardSnapshotFn
+    private let directInsert: DirectInsertFn
+    private let targetBundleID: (pid_t) -> String?
+    private let postUnicode: DirectInsertFn
     private let pasteboardRestore: PasteboardRestoreFn
     private let setClipboardSuppression: SetClipboardSuppressionFn
     private let suppressClipboardThrough: SuppressClipboardThroughFn
@@ -269,7 +280,10 @@ final class AutoPasteEngine {
                 let type: OSLogType = (level == .error) ? .error : .info
                 os_log("%{public}@", log: log, type: type, message)
             },
-            pasteboardSnapshot: Pasteboard.snapshot,
+            pasteboardSnapshot: { Pasteboard.snapshot(of: .general) },
+            directInsert: TextInserter.insertInFocusedField,
+            targetBundleID: { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier },
+            postUnicode: DropUnicodeInput.post,
             pasteboardRestore: Pasteboard.restore,
             setClipboardSuppression: { flag in suppression.setSuppressed(flag) },
             suppressClipboardThrough: { count in suppression.suppressThrough(changeCount: count) },
@@ -299,6 +313,9 @@ final class AutoPasteEngine {
         nowMs: @escaping NowMsFn,
         logEmit: @escaping LogFn,
         pasteboardSnapshot: @escaping PasteboardSnapshotFn = { PasteboardSnapshot(items: []) },
+        directInsert: @escaping DirectInsertFn = { _, _ in false },
+        targetBundleID: @escaping (pid_t) -> String? = { _ in nil },
+        postUnicode: @escaping DirectInsertFn = { _, _ in false },
         pasteboardRestore: @escaping PasteboardRestoreFn = { _ in },
         setClipboardSuppression: @escaping SetClipboardSuppressionFn = { _ in },
         suppressClipboardThrough: @escaping SuppressClipboardThroughFn = { _ in },
@@ -322,6 +339,9 @@ final class AutoPasteEngine {
         self.nowMs = nowMs
         self.logEmit = logEmit
         self.pasteboardSnapshot = pasteboardSnapshot
+        self.directInsert = directInsert
+        self.targetBundleID = targetBundleID
+        self.postUnicode = postUnicode
         self.pasteboardRestore = pasteboardRestore
         self.setClipboardSuppression = setClipboardSuppression
         self.suppressClipboardThrough = suppressClipboardThrough
@@ -438,8 +458,14 @@ final class AutoPasteEngine {
         // passes on, so a queued take can neither borrow nor overwrite it.
         await acquirePasteTurn()
         operationRefusal = nil
+        operationPostedUnicode = false
         let pasted = await pasteHoldingTurn(text, formatting: formatting, target: boundTarget, generation: generation)
-        let outcome = finish(PasteOutcome(pasted: pasted, refusal: pasted ? nil : operationRefusal, target: boundTarget))
+        // Retry may repeat a complete take only before the first post.
+        // WHY: docs/decisions/2026-12-17-clipboard-and-drop-retry.md
+        let outcome = finish(PasteOutcome(
+            pasted: pasted, refusal: pasted || operationPostedUnicode ? nil : operationRefusal,
+            target: boundTarget, partialUnicode: !pasted && operationPostedUnicode
+        ))
         releasePasteTurn()
         return outcome
     }
@@ -465,11 +491,23 @@ final class AutoPasteEngine {
         // waits for it (the previous target must read its own dictation)
         // and takes over its snapshot: the pasteboard then holds the
         // previous dictation, not the user's clipboard.
-        let (snapshot, inherited) = await takeOverPreviousClaim()
+        let preparation = await takeOverPreviousClaim()
         guard flushGeneration == generation else {
             // The flush already gave back whatever the previous take held.
             logEmit(.error, "autopaste_failed step=paste reason=retired_by_flush")
             return false
+        }
+        let snapshot: PasteboardSnapshot
+        let inherited: Bool
+        switch preparation {
+        case .changed:
+            operationRefusal = .clipboardChanged
+            return false
+        case .remote:
+            return await insertPreservingRemoteCopy(text, formatting: formatting, target: target, generation: generation)
+        case let .local(saved, handedOver):
+            snapshot = saved
+            inherited = handedOver
         }
         logEmit(.info, "autopaste_pasteboard_snapshotted items=\(snapshot.items.count) inherited=\(inherited)")
 
@@ -713,7 +751,64 @@ final class AutoPasteEngine {
         }
     }
 
-    private func takeOverPreviousClaim() async -> (PasteboardSnapshot, inherited: Bool) {
+    /// Leave Universal Clipboard available for a manual paste. Choose one
+    /// insertion method before writing to avoid double delivery.
+    // WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
+    private func insertPreservingRemoteCopy(
+        _ text: String, formatting: SmartFormattingProfile, target: RememberedTarget?, generation: Int
+    ) async -> Bool {
+        guard await waitUntilModifiersReleased() != nil else {
+            operationRefusal = .remoteClipboard
+            return false
+        }
+        guard let target, !isTerminated(target.pid) else {
+            operationRefusal = .targetNotInFront
+            return false
+        }
+        await restoreTargetFocusIfNeeded(target)
+        await asyncSleepMs(UInt64(Self.postFocusSettleMs))
+        guard flushGeneration == generation, !Task.isCancelled else { return false }
+        let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
+        guard frontmostAppInfo()?.pid == target.pid else {
+            operationRefusal = .targetNotInFront
+            return false
+        }
+        if targetBundleID(target.pid) == "com.openai.codex" {
+            guard let chunks = DropUnicodeInput.chunks(plain) else {
+                operationRefusal = .remoteClipboard
+                return false
+            }
+            for (index, chunk) in chunks.enumerated() {
+                if index > 0 { await asyncSleepMs(5) }
+                guard flushGeneration == generation, !Task.isCancelled else { return false }
+                guard !isTerminated(target.pid), frontmostAppInfo()?.pid == target.pid else {
+                    operationRefusal = .targetNotInFront
+                    return false
+                }
+                guard flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty,
+                      postUnicode(chunk, target.pid) else {
+                    operationRefusal = .remoteClipboard
+                    return false
+                }
+                operationPostedUnicode = true
+            }
+            logEmit(.info, "autopaste_remote_unicode_posted")
+            return true
+        }
+        guard directInsert(plain, target.pid) else {
+            operationRefusal = .remoteClipboard
+            return false
+        }
+        return true
+    }
+
+    private enum PastePreparation {
+        case local(PasteboardSnapshot, inherited: Bool)
+        case remote
+        case changed
+    }
+
+    private func takeOverPreviousClaim() async -> PastePreparation {
         if let previous = claim {
             if previous.task != nil {
                 previous.successorWaiting = true
@@ -723,11 +818,15 @@ final class AutoPasteEngine {
             // A handed-over claim stays registered until this take's write
             // replaces it, so a flush in between still gives it back.
             if claim === previous, previous.handedOver, clipboardIsOwned(by: previous) {
-                return (previous.snapshot, true)
+                return .local(previous.snapshot, inherited: true)
             }
             if claim === previous { claim = nil }
         }
-        return (pasteboardSnapshot(), false)
+        let before = currentChangeCount()
+        let snapshot = pasteboardSnapshot()
+        guard before == currentChangeCount() else { return .changed }
+        guard let snapshot else { return .remote }
+        return .local(snapshot, inherited: false)
     }
 
     /// Whether the clipboard still holds this claim's dictation. Another
@@ -742,7 +841,8 @@ final class AutoPasteEngine {
         if count == claim.foreignChangeCount { return false }
         let marker = PromisedPasteboardPayload.transientMarker.rawValue
         let text = Data(claim.plainText.utf8)
-        let holdsDictation = pasteboardSnapshot().items.contains { item in
+        guard let snapshot = pasteboardSnapshot() else { return false }
+        let holdsDictation = snapshot.items.contains { item in
             item[marker] != nil && item[NSPasteboard.PasteboardType.string.rawValue] == text
         }
         // The snapshot itself must not have raced another write.

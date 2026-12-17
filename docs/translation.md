@@ -14,7 +14,7 @@ is also visible. Selecting the tile alone never starts capture or a request.
 
 From the island, both tools open the same floating, resizable window, including over full-screen
 apps. Escape closes it and cancels translation/capture. The borderless text
-palette has no title bar or input hint. Its full-width input band is slightly
+palette has no title bar. Its full-width input band is slightly
 lighter than the result below. Every open returns the caret to the input. Click outside it to close and cancel
 translation; the click still reaches the app you chose. Its context menu stays
 usable. Subtitles stay open when you interact with the video or another app.
@@ -57,7 +57,14 @@ Realtime Translator. Type or paste text and press **Return** (or **Command
 Return**). There is no separate Translate button. The second row shows the
 result, translating status or an actionable error; configuration errors open
 **Keys & models** when clicked. Escape closes the palette and cancels its work.
-Long input scrolls horizontally; long output wraps and scrolls in the second row.
+The floating palette grows as you type or paste, up to about ten visible
+lines of input when the screen allows. It shrinks as you delete. Longer text
+scrolls inside the input. A long translation expands the second row and
+scrolls separately, so you can keep your place in the original.
+
+With Switch enabled, pressing Space can correct the keyboard layout of
+the word you just typed in either the floating or embedded text field.
+Press Backspace immediately to undo the correction.
 
 You can also dictate into the input with Drop. The text is inserted at the
 cursor (replacing a selection) without passing through the clipboard. If the

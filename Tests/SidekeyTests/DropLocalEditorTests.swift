@@ -293,7 +293,7 @@ final class DropLocalEditorTests: XCTestCase {
             )
             let content = try XCTUnwrap(controller.window.contentView)
             content.layoutSubtreeIfNeeded()
-            let field = try XCTUnwrap(DropLocalEditorTests.editableField(in: content), "The Translate input is a native text field")
+            let field = try XCTUnwrap(controller.presentation.inputEditor, "The Translate input is a native text editor")
             XCTAssertTrue(controller.window.makeFirstResponder(field))
             editor = try XCTUnwrap(controller.window.firstResponder as? NSTextView)
         }

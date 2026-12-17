@@ -878,12 +878,24 @@ final class AgentControllerStreamingTests: XCTestCase {
         XCTAssertEqual(escape.stopCalls, 4)
         interactions.hotkeyRecordingActive = false
         XCTAssertEqual(escape.startCalls, 5)
+        let pin = IslandCasePin(projectID: UUID())
+        interactions.casePin = pin
+        XCTAssertEqual(escape.stopCalls, 5)
+        XCTAssertFalse(interactions.canCloseAnswerWithEscape)
+        XCTAssertTrue(flow.answerPanelVisible)
+        interactions.phase = .recording
+        interactions.closeCasePin(pin.id)
+        XCTAssertFalse(interactions.canCloseAnswerWithEscape)
+        XCTAssertEqual(escape.startCalls, 5)
+        interactions.phase = .idle
+        XCTAssertEqual(escape.startCalls, 6)
+        XCTAssertTrue(interactions.canCloseAnswerWithEscape)
 
         escape.fire()
         await waitUntil { !flow.answerPanelVisible }
         interactions.phase = .recording
         interactions.phase = .idle
-        XCTAssertEqual(escape.startCalls, 5, "A dismissed answer must never rearm after Drop")
+        XCTAssertEqual(escape.startCalls, 6, "A dismissed answer must never rearm after Drop")
     }
 
     func testAnswerArrivingDuringDropDoesNotArmEscape() async {

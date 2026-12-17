@@ -394,6 +394,18 @@ final class HistoryMultiPasteTests: XCTestCase {
         XCTAssertEqual(recorder.content, "original")
     }
 
+    func testCopyAfterSnapshotStopsHistoryBeforeFirstWrite() async {
+        let recorder = Recorder()
+        let posted = await recorder.paster().run(
+            HistoryPastePlan.groups(for: [imageCard(1), imageCard(2)]),
+            originalGeneration: recorder.changeCount - 1
+        )
+        XCTAssertEqual(posted, 0)
+        XCTAssertEqual(recorder.content, "original")
+        XCTAssertTrue(recorder.events.isEmpty)
+        XCTAssertTrue(recorder.suppressed.isEmpty)
+    }
+
     func testUserCopyDuringTheSeriesStaysAndStopsTheRest() async {
         let recorder = Recorder()
         recorder.readDelayMs = 300
@@ -585,7 +597,7 @@ final class HistoryMultiPasteTests: XCTestCase {
         let assets = try makeImageAssets(sizes: [2: 20, 3: 30])
         let pasteboard = scratchPasteboard()
         pasteboard.setString("user's clipboard", forType: .string)
-        let original = Pasteboard.snapshot(of: pasteboard)
+        let original = try XCTUnwrap(Pasteboard.snapshot(of: pasteboard))
         let reads = PasteboardReadMonitor()
         var timing = HistoryPasteReadWaiter.Timing.standard
         timing.afterReadMs = 60

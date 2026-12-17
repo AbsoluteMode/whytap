@@ -228,7 +228,7 @@ struct ClaudeIntegrationsReader: Sendable {
         guard let folder = try? workspace() else { throw HarnessIntegrationsError.workspaceUnavailable }
         let process = Process()
         process.executableURL = binary
-        process.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"]
+        process.arguments = ["-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose"] + AgentHarnessFlags.claudeSettings
         process.environment = ClaudeCodeProvider.childEnvironment()
         process.currentDirectoryURL = folder
         let input = Pipe()

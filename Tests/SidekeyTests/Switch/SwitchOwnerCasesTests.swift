@@ -125,10 +125,10 @@ final class SwitchOwnerCasesTests: XCTestCase {
             }
             last = session.keyDown(keyCode: 49, modifiers: .init(), now: 1)
         }
-        XCTAssertEqual(last.edit, SwitchEdit(deleteCount: 1, text: "b ", layout: 1, undoable: true))
+        XCTAssertEqual(last.edit, SwitchEdit(original: "и", text: "b ", layout: 1, undoable: true))
         XCTAssertEqual(session.activeLayout, 1)
         let back = session.keyDown(keyCode: SwitchSession.backspaceKey, modifiers: .init(), now: 2)
-        XCTAssertEqual(back.edit, SwitchEdit(deleteCount: 2, text: "и ", layout: 1, undoable: false))
+        XCTAssertEqual(back.edit, SwitchEdit(original: "b ", text: "и ", layout: 1, undoable: false))
         XCTAssertEqual(session.activeLayout, 1)
     }
 

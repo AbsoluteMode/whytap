@@ -1,0 +1,387 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+/// All keys go straight to a hidden test window. No system events, input
+/// source changes, application activation or clipboard operations.
+@MainActor
+final class SwitchLocalEditorTests: XCTestCase {
+    @MainActor
+    private final class TestTap: SwitchKeyTapping {
+        let session = SwitchSession(switcher: LayoutSwitcher(
+            layouts: SwitchSessionTests.layouts, models: SwitchSessionTests.models, active: 0))
+        func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
+                   applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
+                   onFailure: @escaping @MainActor () -> Void) -> Bool { XCTFail(); return false }
+        func stop() {}
+        var eventCount: Int { 0 }
+        func withSession(_ body: (SwitchSession) -> Void) { body(session) }
+    }
+
+    @MainActor
+    private final class Desk {
+        let tap = TestTap()
+        var session: SwitchSession { tap.session }
+        var layout: Int? = 0
+        var selections: [Int] = []
+        var blocked = false
+        var secure = false
+        var event: NSEvent?
+        var window: NSWindow
+        lazy var router = SwitchLocalEditor(
+            tap: tap, keyWindow: { [unowned self] in window },
+            currentEvent: { [unowned self] in event },
+            secureInput: { [unowned self] in secure }, blocked: { [unowned self] in blocked },
+            layout: { [unowned self] in layout },
+            select: { [unowned self] in layout = $0; selections.append($0) },
+            applied: { _ in })
+
+        init(window: NSWindow? = nil) {
+            _ = NSApplication.shared
+            self.window = window ?? NSWindow(contentRect: NSRect(x: 0, y: 0, width: 580, height: 360),
+                                             styleMask: [.titled], backing: .buffered, defer: false)
+            self.window.isReleasedWhenClosed = false
+            session.destination = .local
+            SwitchLocalEditor.active = router
+        }
+
+        func editors(in view: NSView) -> [NSView] {
+            if let field = view as? NSTextField, field.isEditable { return [field] }
+            if let view = view as? NSTextView, view.isEditable { return [view] }
+            return view.subviews.flatMap(editors)
+        }
+
+        func host(_ view: some View) -> [NSView] {
+            let root = NSHostingView(rootView: view)
+            window.contentView = root
+            root.layoutSubtreeIfNeeded()
+            return editors(in: root)
+        }
+
+        @discardableResult
+        func focus(_ field: NSView) throws -> NSTextView {
+            XCTAssertTrue(window.makeFirstResponder(field))
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+            return try XCTUnwrap(window.firstResponder as? NSTextView)
+        }
+
+        func key(_ code: UInt16, _ chars: String, _ flags: NSEvent.ModifierFlags = []) {
+            event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: flags, timestamp: 1,
+                                     windowNumber: window.windowNumber, context: nil, characters: chars,
+                                     charactersIgnoringModifiers: chars, isARepeat: false, keyCode: code)
+            window.sendEvent(event!)
+            event = nil
+        }
+
+        func typeWord() {
+            for (code, ch) in zip([5, 4, 11, 2, 17, 45], "ghbdtn") { key(UInt16(code), String(ch)) }
+        }
+
+        func verifyCorrectionAndUndo(_ view: NSTextView, binding: @autoclosure () -> String) {
+            typeWord()
+            XCTAssertEqual(view.string, "ghbdtn")
+            key(49, " ")
+            XCTAssertEqual(view.string, "привет ")
+            XCTAssertEqual(binding(), "привет ")
+            XCTAssertEqual(view.selectedRange(), NSRange(location: 7, length: 0))
+            key(51, "\u{7f}")
+            XCTAssertEqual(view.string, "ghbdtn ")
+            XCTAssertEqual(binding(), "ghbdtn ")
+            XCTAssertEqual(selections, [1, 0])
+        }
+    }
+
+    private func composer() throws -> (Desk, NSTextView) {
+        _ = NSApplication.shared
+        let panel = IslandAgentComposerPanel()
+        panel.layoutForTesting(width: 240, height: 30)
+        let desk = Desk(window: panel)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        return (desk, try desk.focus(panel.composerTextViewForTesting))
+    }
+
+    func testSharedAgentTextAndGoogleComposerCorrectsAndUndoes() throws {
+        let (desk, editor) = try composer()
+        desk.verifyCorrectionAndUndo(editor, binding: editor.string)
+    }
+
+    func testEmbeddedTranslateCorrectsAndUndoes() throws {
+        let desk = Desk()
+        let model = TextTranslationModel(makeService: { FixtureTranslator() })
+        let view = TranslationView(text: model,
+                                   subtitles: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() },
+                                                                openTranslator: { _, _ in FixtureSubtitleUpstream() }),
+                                   presentation: .init(), openSettings: { _ in XCTFail() },
+                                   embedded: true, copier: PromptCopier(copy: { _ in XCTFail() }))
+        let fields = desk.host(view)
+        let editor = try desk.focus(XCTUnwrap(fields.first))
+        desk.verifyCorrectionAndUndo(editor, binding: model.input)
+    }
+
+    func testFloatingTranslateCorrectsAndUndoesInNativePanel() throws {
+        _ = NSApplication.shared
+        let suite = "SwitchTranslate-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let board = NSPasteboard(name: .init(suite))
+        defer {
+            board.releaseGlobally()
+            defaults.removePersistentDomain(forName: suite)
+        }
+        let controller = TranslationWindowController(
+            textModel: TextTranslationModel(makeService: { FixtureTranslator() }),
+            subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() },
+                                             openTranslator: { _, _ in FixtureSubtitleUpstream() }),
+            defaults: defaults, pasteboard: board,
+            openSettings: { _ in XCTFail() }, activityChanged: { _ in })
+        defer { controller.window.close() }
+        let desk = Desk(window: controller.window)
+        XCTAssertTrue(desk.window.styleMask.contains(.nonactivatingPanel))
+        desk.window.contentView?.layoutSubtreeIfNeeded()
+        let editor = try XCTUnwrap(controller.presentation.inputEditor)
+        XCTAssertTrue(try desk.focus(editor) === editor)
+        desk.verifyCorrectionAndUndo(editor, binding: controller.text.input)
+    }
+
+    func testTodoAndToolSearchBindings() throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        let model = TodoHoverModel(store: PlannerStore(url: url))
+        let todo = Desk()
+        let input = try XCTUnwrap(todo.host(TodoHoverView(model: model, onBack: {})).first)
+        todo.verifyCorrectionAndUndo(try todo.focus(input), binding: model.draft)
+
+        let search = Desk()
+        var query = ""
+        let field = IslandHoverSearchField(text: Binding(get: { query }, set: { query = $0 }),
+                                           onFocusChange: { _ in }, onCommand: { _ in }).switchLayoutOnTyping()
+        let editor = try search.focus(XCTUnwrap(search.host(field).first))
+        search.verifyCorrectionAndUndo(editor, binding: query)
+    }
+
+    func testMovingBetweenFieldsSharingAnEditorDropsTheWordAndUndo() throws {
+        let desk = Desk()
+        var first = ""
+        var second = "ghbdtn"
+        let fields = desk.host(VStack {
+            TextField("First", text: .init(get: { first }, set: { first = $0 })).switchLayoutOnTyping()
+            TextField("Second", text: .init(get: { second }, set: { second = $0 })).switchLayoutOnTyping()
+        })
+        XCTAssertEqual(fields.count, 2)
+        let editor = try desk.focus(fields[0])
+        desk.typeWord()
+        XCTAssertTrue(try desk.focus(fields[1]) === editor)
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        desk.key(49, " ")
+        XCTAssertEqual(first, "ghbdtn")
+        XCTAssertEqual(second, "ghbdtn ")
+        XCTAssertEqual(desk.selections, [])
+
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertEqual(second, "ghbdtn привет ")
+        XCTAssertTrue(try desk.focus(fields[0]) === editor)
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(first, "ghbdt")
+        XCTAssertEqual(second, "ghbdtn привет ")
+        XCTAssertEqual(desk.selections, [1])
+    }
+
+    func testReturnToTheSameFieldAfterEditingAnotherStartsFresh() throws {
+        let desk = Desk()
+        var draft = ""
+        let fields = desk.host(VStack {
+            TextField("First", text: .init(get: { draft }, set: { draft = $0 })).switchLayoutOnTyping()
+            TextField("Second", text: .constant(""))
+        })
+        try desk.focus(fields[0])
+        desk.typeWord()
+        try desk.focus(fields[1])
+        let editor = try desk.focus(fields[0])
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        desk.key(49, " ")
+        XCTAssertEqual(draft, "ghbdtn ")
+        XCTAssertEqual(desk.selections, [])
+    }
+
+    func testMatchingCaretIsInsufficientWhenSomeoneElseChangedTheText() throws {
+        let (desk, editor) = try composer()
+        desk.typeWord()
+        editor.string = "sample"
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, "sample ")
+        XCTAssertFalse(desk.session.canTakeBack)
+        XCTAssertEqual(desk.selections, [])
+    }
+
+    func testMultibytePrefixAndTextAfterCaretSurvive() throws {
+        let (desk, editor) = try composer()
+        let prefix = "🇫🇷 "
+        editor.string = prefix + "end"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, prefix + "привет end")
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "ghbdtn end")
+    }
+
+    func testDisabledBlockedSecureInputOtherLayoutAndPausedSessionSeeNoKeys() throws {
+        for mode in 0...4 {
+            let (desk, editor) = try composer()
+            switch mode {
+            case 0: SwitchLocalEditor.active = nil
+            case 1: desk.blocked = true
+            case 2: desk.secure = true
+            case 3: desk.layout = nil
+            default: desk.session.destination = .paused
+            }
+            desk.typeWord()
+            desk.key(49, " ")
+            XCTAssertNil(desk.session.counts["keys"])
+            XCTAssertEqual(editor.string, "ghbdtn ")
+            XCTAssertEqual(desk.selections, [])
+        }
+    }
+
+    func testUnmarkedFieldsAndSecureFieldsNeverEnterTheSession() throws {
+        let desk = Desk()
+        var plain = ""
+        let fields = desk.host(VStack {
+            TextField("Ordinary", text: .constant("")).switchLayoutOnTyping()
+            TextField("Unmarked", text: Binding(get: { plain }, set: { plain = $0 }))
+        })
+        let unmarked = try desk.focus(XCTUnwrap(fields.last))
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertEqual(unmarked.string, "ghbdtn ")
+        let secure = NSSecureTextField(frame: .init(x: 0, y: 0, width: 200, height: 30))
+        desk.window.contentView?.addSubview(secure)
+        let fieldEditor = try desk.focus(secure)
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: desk.window.windowNumber, context: nil, characters: "g", charactersIgnoringModifiers: "g",
+            isARepeat: false, keyCode: 5))
+        XCTAssertFalse(desk.router.handle(key, in: fieldEditor))
+        XCTAssertNil(desk.session.counts["keys"])
+        XCTAssertTrue(desk.selections.isEmpty)
+    }
+
+    func testMarkedTextAndSelectionsStayWithAppKit() throws {
+        let (desk, editor) = try composer()
+        let key = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [], timestamp: 1,
+            windowNumber: desk.window.windowNumber, context: nil, characters: " ", charactersIgnoringModifiers: " ",
+            isARepeat: false, keyCode: 49))
+        editor.setMarkedText("仮", selectedRange: NSRange(location: 1, length: 0),
+                             replacementRange: NSRange(location: NSNotFound, length: 0))
+        XCTAssertTrue(editor.hasMarkedText())
+        XCTAssertFalse(desk.router.handle(key))
+        XCTAssertTrue(editor.hasMarkedText())
+        editor.unmarkText()
+        editor.setSelectedRange(NSRange(location: 0, length: 1))
+        XCTAssertFalse(desk.router.handle(key))
+        XCTAssertNil(desk.session.counts["keys"])
+    }
+
+    func testExceptionsAndManualFlip() throws {
+        let (desk, editor) = try composer()
+        desk.session.exceptions = ["ghbdtn"]
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, "ghbdtn ")
+        desk.key(6, "Ω", .option)
+        XCTAssertEqual(editor.string, "привет ")
+        XCTAssertEqual(desk.selections, [1])
+    }
+
+    func testSessionNeverProcessesBothRoutes() throws {
+        let (desk, _) = try composer()
+        for code in [5, 4, 11, 2, 17, 45, 49] as [UInt16] {
+            XCTAssertEqual(desk.session.keyDown(keyCode: code, modifiers: .init(), now: 1), .pass)
+        }
+        XCTAssertNil(desk.session.counts["keys"])
+        desk.session.destination = .external
+        for code in [5, 4, 11, 2, 17, 45] as [UInt16] {
+            XCTAssertEqual(desk.session.keyDown(keyCode: code, modifiers: .init(), now: 1), .pass)
+        }
+        XCTAssertEqual(desk.session.keyDown(keyCode: 49, modifiers: .init(), now: 1).edit?.text, "привет ")
+    }
+
+    func testNonactivatingPanelWinsOnlyWhileItOwnsTheKeyboard() {
+        for front in ["com.apple.Terminal", "com.apple.dt.Xcode", "com.apple.Passwords", "com.apple.ScreenSharing"] {
+            XCTAssertEqual(LayoutSwitchController.destination(front: front, ownsKeyboard: false, otherSwitcher: false), .paused)
+            XCTAssertEqual(LayoutSwitchController.destination(front: front, ownsKeyboard: true, otherSwitcher: false), .local)
+        }
+        XCTAssertEqual(LayoutSwitchController.destination(front: "com.apple.finder", ownsKeyboard: false, otherSwitcher: false), .external)
+        XCTAssertEqual(LayoutSwitchController.destination(front: "com.apple.finder", ownsKeyboard: true, otherSwitcher: true), .paused)
+    }
+
+    func testHotkeyRecorderAndCasePromptKeepTheKeys() throws {
+        let (desk, _) = try composer()
+        let recorder = HotkeyRecordingSession<HoverTool>()
+        recorder.start(.translate, current: nil, monitorsEvents: false) { _, _ in XCTFail() }
+        defer { recorder.stop() }
+        desk.typeWord()
+        desk.key(49, " ")
+        recorder.stop()
+        let wasActive = AppState.shared.caseApprovalActive
+        AppState.shared.caseApprovalActive = true
+        defer { AppState.shared.caseApprovalActive = wasActive }
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertNil(desk.session.counts["keys"])
+        XCTAssertTrue(desk.selections.isEmpty)
+    }
+
+    func testCaseAndSwitchWordListAreNeverOptedIn() throws {
+        let desk = Desk()
+        var draft = ""
+        let fields = desk.host(VStack {
+            CaseApprovalMinutesField(value: 10, onChange: { _ in }, onEditingChange: { _ in }, onValidityChange: { _ in })
+            IslandFillerInputField(text: Binding(get: { draft }, set: { draft = $0 }), isFocused: false, onSubmit: {})
+        })
+        XCTAssertEqual(fields.count, 2)
+        try desk.focus(fields[0])
+        desk.key(18, "1")
+        try desk.focus(fields[1])
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertEqual(draft, "ghbdtn ")
+        XCTAssertNil(desk.session.counts["keys"])
+    }
+
+    func testNativeShotAndTryDropEditors() throws {
+        _ = NSApplication.shared
+        let storage = NSTextStorage()
+        let layout = NSLayoutManager()
+        let container = NSTextContainer(containerSize: CGSize(width: 350, height: 100_000))
+        storage.addLayoutManager(layout)
+        layout.addTextContainer(container)
+        let shot = ScreenshotInlineTextView(frame: .zero, textContainer: container)
+        shot.isRichText = false
+        for editor in [shot, OnboardingTryTextView(frame: .zero)] as [NSTextView] {
+            let desk = Desk()
+            desk.window.contentView = editor
+            try desk.focus(editor)
+            desk.verifyCorrectionAndUndo(editor, binding: editor.string)
+        }
+    }
+
+    func testRefusedReplacementLeavesTheSpaceToTheEditor() throws {
+        let (desk, editor) = try composer()
+        let refusing = RefusingDelegate()
+        editor.delegate = refusing
+        desk.typeWord()
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, "ghbdtn ")
+        XCTAssertTrue(desk.selections.isEmpty)
+        XCTAssertFalse(desk.session.canTakeBack)
+        withExtendedLifetime(refusing) {}
+    }
+
+    private final class RefusingDelegate: NSObject, NSTextViewDelegate {
+        func textView(_ textView: NSTextView, shouldChangeTextIn range: NSRange,
+                      replacementString: String?) -> Bool { range.length == 0 }
+    }
+}

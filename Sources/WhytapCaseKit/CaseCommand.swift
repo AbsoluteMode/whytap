@@ -42,7 +42,7 @@ public struct CaseCommand {
 
     commands:
       ls [-p <project>]                          list key names (no values)
-      mcp                                        serve names (never values) over MCP on stdio
+      mcp                                        list names, create empty projects and open a key form over MCP
       run [-p <project>] [--only A,B] '<cmd>'    run a command with Case keys in its environment
     """
 
@@ -180,6 +180,13 @@ public struct CaseCommand {
         case .unknownKey: return "unknown key"
         case .untrustedHelper: return "this helper is not trusted"
         case .vaultUnavailable: return "the vault is locked or unavailable"
+        case .invalidKeyDraft: return "invalid Case key metadata"
+        case .projectAlreadyExists: return "Project already exists"
+        case .projectCreationDenied: return "this client cannot create Case projects"
+        case .invalidProjectName: return "invalid Case project name"
+        case .projectSaveFailed: return "could not save the Case project"
+        case .projectSelectionChanged: return "the selection is invalid or Case changed during review"
+        case .keyFormUnavailable: return "the Case form is busy or unavailable"
         }
     }
 

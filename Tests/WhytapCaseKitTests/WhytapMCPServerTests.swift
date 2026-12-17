@@ -1,7 +1,7 @@
 import XCTest
 @testable import WhytapCaseKit
 
-/// `whytap mcp`: one server with the application tools and the names-only Case
+/// `whytap mcp`: one server with the application tools and the Case metadata and draft
 /// tools. Case calls are the same broker requests `whytap case mcp` sends, so
 /// the broker's registration, scope and approval checks are unchanged.
 // WHY: .project-docs/decisions/2026-11-21-one-whytap-mcp-server.md
@@ -9,7 +9,7 @@ final class WhytapMCPServerTests: XCTestCase {
     private let helperPath = "/Applications/Whytap.app/Contents/Helpers/whytap"
 
     /// Answers application controls; Case listings answer `caseAnswer`.
-    private final class Broker: CaseBrokerCalling, @unchecked Sendable {
+    private final class Broker: CancellableCaseBrokerCalling, @unchecked Sendable {
         private let lock = NSLock()
         private var sent: [CaseBrokerRequest] = []
         let caseAnswer: CaseBrokerResponse
@@ -19,6 +19,9 @@ final class WhytapMCPServerTests: XCTestCase {
             lock.withLock { sent.append(request) }
             if case .appControl = request { return .appControl(.success(.object(["build": .string("test-build")]))) }
             return caseAnswer
+        }
+        func send(_ request: CaseBrokerRequest, cancellation: AppControlCancellation?) throws -> CaseBrokerResponse {
+            try send(request)
         }
     }
 
@@ -38,10 +41,10 @@ final class WhytapMCPServerTests: XCTestCase {
     }
 
     /// No request the unified server sends may ask for a value or run a command.
-    private func assertNamesOrAppControlOnly(_ requests: [CaseBrokerRequest], file: StaticString = #filePath, line: UInt = #line) {
+    private func assertNoCommandExecution(_ requests: [CaseBrokerRequest], file: StaticString = #filePath, line: UInt = #line) {
         for request in requests {
             switch request {
-            case .appControl, .listKeys, .listProjects: break
+            case .appControl, .listKeys, .listProjects, .openKeyForm, .createProject, .deleteProjects: break
             case .resolveRun: XCTFail("The MCP server must never resolve a run", file: file, line: line)
             }
         }
@@ -49,30 +52,30 @@ final class WhytapMCPServerTests: XCTestCase {
 
     // MARK: One server, both sets of tools
 
-    func test_one_server_lists_every_app_tool_and_both_case_tools() throws {
+    func test_one_server_lists_every_app_and_case_tool() throws {
         let server = unified(Broker(caseAnswer: .projects([])))
         let names = try toolNames(server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
         let appOnly = try toolNames(AppControlMCPServer { _ in .success(.null) }
             .handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
-        XCTAssertEqual(names, appOnly + ["case_list_projects", "case_list_keys"])
+        XCTAssertEqual(names, appOnly + ["case_list_projects", "case_list_keys", "case_create_project", "case_open_key_form", "case_delete_projects"])
         XCTAssertEqual(Set(names).count, names.count, "no tool name twice")
         XCTAssertTrue(names.contains("whytap_meetings_search"))
         XCTAssertTrue(names.contains("whytap_todo_add"))
         XCTAssertFalse(names.contains("whytap_capture_screen"), "screen capture stays in the agent's own server")
         XCTAssertFalse(names.contains { $0.contains("run") || $0.contains("value") || $0.contains("secret") })
 
-        // The Case tools are the Case server's own definitions, unchanged.
+        // The four shared tools are unchanged. Only the cancellable transport can delete.
         let caseServer = CaseMCPServer(client: nil, executablePath: helperPath)
         let caseListing = try decode(caseServer.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
         let unifiedListing = try decode(server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
-        XCTAssertEqual(Array(unifiedListing.object?["result"]?.object?["tools"]?.array?.suffix(2) ?? []),
+        XCTAssertEqual(Array(unifiedListing.object?["result"]?.object?["tools"]?.array?.dropLast().suffix(4) ?? []),
                        caseListing.object?["result"]?.object?["tools"]?.array)
     }
 
     /// Stress test 2026-11-22: without annotations MCP's defaults read as
     /// destructive and open-world, and Codex refused `case_list_keys` without
     /// an approval it could not ask for. Every tool now says what it does;
-    /// only writes and model probes are not read-only.
+    /// opening a form is a UI action, while listing metadata is read-only.
     func test_every_tool_declares_its_effects_and_case_reads_are_read_only() throws {
         let tools = try XCTUnwrap(try decode(unified(Broker(caseAnswer: .projects([])))
             .handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)).object?["result"]?.object?["tools"]?.array)
@@ -80,8 +83,7 @@ final class WhytapMCPServerTests: XCTestCase {
         for tool in tools {
             let name = try XCTUnwrap(tool.object?["name"]?.string)
             let hints = try XCTUnwrap(tool.object?["annotations"]?.object, "\(name) has annotations")
-            // Only taking a named word out of Vocab or Filler deletes anything.
-            XCTAssertEqual(hints["destructiveHint"], .bool(["whytap_vocab_remove", "whytap_filler_remove"].contains(name)), name)
+            XCTAssertEqual(hints["destructiveHint"], .bool(["whytap_vocab_remove", "whytap_filler_remove", "case_delete_projects"].contains(name)), name)
             if hints["readOnlyHint"] == .bool(true) { readOnly.append(name) }
         }
         for name in ["case_list_projects", "case_list_keys"] {
@@ -93,6 +95,7 @@ final class WhytapMCPServerTests: XCTestCase {
                                              "whytap_todo_add", "whytap_todo_update", "whytap_meeting_open",
                                              "whytap_toolbox_set", "whytap_hotkey_set", "whytap_vocab_add", "whytap_filler_add",
                                              "whytap_vocab_remove", "whytap_filler_remove"].contains($0) })
+        XCTAssertTrue(readOnly.contains("whytap_hotkeys_get"))
     }
 
     func test_initialize_names_one_server_and_carries_both_guides() throws {
@@ -103,11 +106,51 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertEqual(result["protocolVersion"], .string("2025-06-18"))
         let instructions = try XCTUnwrap(result["instructions"]?.string)
         XCTAssertTrue(instructions.hasPrefix("Control the running Whytap app"))
+        XCTAssertTrue(instructions.contains(CaseMCPServer.keyFormInstructions))
+        XCTAssertTrue(AppControlMCPServer.agentGuide.contains(CaseMCPServer.keyFormInstructions))
         XCTAssertTrue(instructions.contains("whytap_meetings_search"))
         XCTAssertTrue(instructions.contains("Whytap Case keeps secrets on this Mac. You can see project and key names, never values."))
         XCTAssertTrue(instructions.contains("\(helperPath) case run --only KEY_NAME"))
         XCTAssertTrue(instructions.contains("No key values, clipboard, shell commands or app installation here."))
         XCTAssertFalse(instructions.contains("No keys,"), "key names are offered here, values are not")
+    }
+
+    func test_deletion_requires_exact_counted_selection_and_never_uses_legacy_transport() throws {
+        let broker = Broker(caseAnswer: .projectsDeleted)
+        let server = unified(broker)
+        func line(_ arguments: String) -> String {
+            #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"case_delete_projects","arguments":\#(arguments)}}"#
+        }
+        let valid = #"{"projects":[{"name":"Sample / dev","keyCount":2}]}"#
+        let invalid = [
+            "{}", #"{"projects":[]}"#, #"{"projects":[{"name":"*","keyCount":2}]}"#,
+            #"{"projects":[{"name":"General","keyCount":0}]}"#,
+            #"{"projects":[{"name":"bad\nname","keyCount":1}]}"#,
+            #"{"projects":[{"name":" App","keyCount":1}]}"#,
+            #"{"projects":[{"name":"App","keyCount":true}]}"#,
+            #"{"projects":[{"name":"App","keyCount":1.5}]}"#,
+            #"{"projects":[{"name":"App","keyCount":-1}]}"#,
+            #"{"projects":[{"name":"App","keyCount":1},{"name":"app","keyCount":1}]}"#,
+            #"{"projects":[{"name":"App","keyCount":1,"value":"fixture-private"}]}"#,
+            #"{"projects":[{"name":"App","keyCount":1}],"confirm":true}"#
+        ]
+        for args in invalid {
+            let reply = try XCTUnwrap(server.handle(line: line(args)))
+            XCTAssertTrue(reply.contains("invalid_selection"))
+            XCTAssertFalse(reply.contains("fixture-private"))
+        }
+        let legacy = CaseMCPServer(client: broker, executablePath: helperPath)
+        XCTAssertTrue(try XCTUnwrap(legacy.handle(line: line(valid))).contains("Unknown tool"))
+        XCTAssertTrue(broker.requests.isEmpty)
+        XCTAssertTrue(try XCTUnwrap(server.handle(line: line(valid))).contains(#""deletedProjects":1"#))
+        XCTAssertEqual(broker.requests, [.deleteProjects([.init(name: "Sample / dev", keyCount: 2)])])
+        for outcome: CaseBrokerResponse in [.denied(reason: .userDeclined), .denied(reason: .timedOut),
+                                           .runEnvironment(["K": "fixture-private"]), .projectCreated] {
+            let result = try XCTUnwrap(unified(Broker(caseAnswer: outcome)).handle(line: line(valid)))
+            XCTAssertTrue(result.contains(#""isError":true"#))
+            XCTAssertFalse(result.contains("fixture-private"))
+            XCTAssertFalse(result.contains("deletedProjects"))
+        }
     }
 
     func test_case_tools_send_names_only_requests_and_render_no_values() throws {
@@ -136,7 +179,7 @@ final class WhytapMCPServerTests: XCTestCase {
             #"{"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"case_list_keys"}}"#))
         XCTAssertFalse(out.contains("sk-secret-123"))
         XCTAssertEqual(try decode(out).object?["result"]?.object?["isError"], .bool(true))
-        assertNamesOrAppControlOnly(broker.requests + projects.requests + evil.requests)
+        assertNoCommandExecution(broker.requests + projects.requests + evil.requests)
     }
 
     /// The broker decides who may list Case names, exactly as for `case mcp`.
@@ -163,7 +206,7 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertEqual(try decode(state).object?["result"]?.object?["isError"], .bool(false))
         // One listing each from the new and the old server, then the app read.
         XCTAssertEqual(broker.requests, [.listKeys(project: nil), .listKeys(project: nil), .appControl(AppControlRequest("get_state"))])
-        assertNamesOrAppControlOnly(broker.requests)
+        assertNoCommandExecution(broker.requests)
     }
 
     func test_without_whytap_the_case_tools_say_so_and_nothing_is_sent() throws {
@@ -242,7 +285,7 @@ final class WhytapMCPServerTests: XCTestCase {
             Thread.sleep(forTimeInterval: 0.01)
         }
         XCTAssertEqual(broker.requests.filter { $0 == .appControl(AppControlRequest("request_access")) }.count, 1)
-        assertNamesOrAppControlOnly(broker.requests)
+        assertNoCommandExecution(broker.requests)
     }
 
     // MARK: The older commands keep working
@@ -269,6 +312,8 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertFalse(replies[0].contains("Whytap Case keeps secrets"))
         XCTAssertTrue(replies[1].contains("whytap_get_state"))
         XCTAssertFalse(replies[1].contains("case_list_keys"))
+        XCTAssertFalse(replies[1].contains("case_open_key_form"))
+        XCTAssertFalse(replies[1].contains("case_create_project"))
         XCTAssertTrue(replies[2].contains("Unknown tool"))
         XCTAssertTrue(broker.requests.isEmpty)
     }
@@ -284,6 +329,10 @@ final class WhytapMCPServerTests: XCTestCase {
         CaseMCPServer(client: broker, executablePath: helperPath).run(readLine: { lines.popFirst() }, write: { replies.append($0) })
         XCTAssertEqual(replies.count, 4)
         XCTAssertTrue(replies[0].contains(#""name":"whytap-case""#))
+        XCTAssertTrue(replies[0].contains("case_open_key_form"))
+        XCTAssertTrue(replies[1].contains("case_open_key_form"))
+        XCTAssertTrue(replies[0].contains("case_create_project"))
+        XCTAssertTrue(replies[1].contains("case_create_project"))
         XCTAssertFalse(replies[1].contains("whytap_get_state"))
         XCTAssertTrue(replies[2].contains("OPENAI_KEY — main [App]"))
         XCTAssertTrue(replies[3].contains("Unknown tool."))
@@ -298,5 +347,7 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertEqual(try toolNames(server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#)), ["whytap_capture_screen"])
         XCTAssertTrue(try XCTUnwrap(server.handle(line:
             #"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"case_list_keys"}}"#)).contains("Unknown tool"))
+        XCTAssertTrue(try XCTUnwrap(server.handle(line:
+            #"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"case_open_key_form","arguments":{"project":"P"}}}"#)).contains("Unknown tool"))
     }
 }

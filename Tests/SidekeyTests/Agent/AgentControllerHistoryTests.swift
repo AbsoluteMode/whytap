@@ -55,6 +55,50 @@ final class AgentControllerHistoryTests: XCTestCase {
         XCTAssertEqual(raw.first?.queryText, "foo")
     }
 
+    func testRetiredCommandsStayLocalInTextAndVoiceHistoryEvenWithBypass() async throws {
+        for bypass in [false, true] {
+            for voice in [false, true] {
+                let (chat, history, _) = try makeChatStore()
+                let snapshot = makeSnapshot().withSelectionText(voice ? "selection" : nil)
+                let client = ManualCLIProviderHistory()
+                let monitor = MockRightCmdGestureMonitorHistory()
+                let transcriber = ManualAgentTranscriberHistory()
+                let session = MockAgentVoiceSessionHistory(audio: Data("RIFF".utf8))
+                let response = AskResponseStore()
+                let controller = AgentController(
+                    gestureMonitor: monitor, snapshotProvider: { snapshot },
+                    resolveProvider: { client },
+                    resolveRunOptions: { _ in .init(bypassMode: bypass) },
+                    audioTranscriber: transcriber, voiceSessionFactory: { session },
+                    responseStore: response, chatStackStore: chat,
+                    selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+                    agentEnabled: { true }
+                )
+                let command = voice ? (bypass ? "/SKILL:" : "/forget_skill") : (bypass ? "/Save_Skill" : "/skills:")
+                let input = " \n\(command)  private-name\tprivate-body"
+                if voice {
+                    controller.start()
+                    monitor.onSnapshot?(snapshot)
+                    monitor.onHoldStart?()
+                    await waitUntil { session.startCalls == 1 }
+                    monitor.onHoldEnd?()
+                    await waitUntil { transcriber.audioRequests.count == 1 }
+                    transcriber.complete(input)
+                } else {
+                    controller.submitTextQuery(input, snapshot: snapshot)
+                }
+                await waitUntil { chat.rows.first?.status == .done }
+                XCTAssertTrue(client.calls.isEmpty)
+                XCTAssertEqual(response.streamingText, "This command is unavailable.")
+                let row = try XCTUnwrap(chat.rows.first)
+                XCTAssertEqual(row.queryMode, voice ? .voice : .text)
+                XCTAssertEqual(row.queryText, "Unavailable command")
+                XCTAssertEqual(row.responseMarkdown, "This command is unavailable.")
+                XCTAssertEqual(try history.latestAgentEntries(limit: 1).first?.queryText, "Unavailable command")
+            }
+        }
+    }
+
     // MARK: - history payload
 
     func test_submit_text_query_with_chat_history_calls_provider_once() async throws {

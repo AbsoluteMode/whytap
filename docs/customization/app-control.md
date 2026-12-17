@@ -2,8 +2,10 @@
 
 The local `plugins/whytap` plugin runs one stdio MCP server, `whytap mcp`. It
 serves live application state, models, allowlisted settings, To-do and (after
-the user's Yes) meetings, plus authorized Case project and key names. Case
-never returns secret values over MCP. The server does not need Accessibility,
+the user's Yes) meetings. Authorized clients can also list Case project and
+key names, create empty projects, open the Add Key form and request deletion
+of selected projects with a separate confirmation. Case never returns secret
+values over MCP. The server does not need Accessibility,
 mouse/keyboard automation, a source checkout at runtime, or provider keys in
 the agent's configuration. The plugin requires a Whytap build that includes
 `whytap mcp`; with an older helper use the two older commands below. Source tests do not establish
@@ -11,32 +13,26 @@ that the installed application or a host's plugin connection has been updated.
 
 ## Which client can use what
 
-| Client | Settings, models, languages | To-do | Meetings, Vocab and Filler words | Case key names and `whytap case run` |
+| Client | Settings, models, languages | To-do | Meetings, Vocab and Filler words | Case tools and `whytap case run` |
 | --- | --- | --- | --- | --- |
 | Claude Code | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Claude Code** |
-| Codex | yes | yes | after a one-time Yes in Whytap | no: Case → Connect does not offer Codex, so Case refuses it (access denied) |
+| Codex | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Codex** |
 | Cursor | yes | yes | no (`unsupported_client`): only Claude Code and Codex are recognized | after **Case → Connect → Cursor** |
-| Whytap Agent (built in) | through its own `whytap` tool (next version after 2.2.26) | same | same, without the question (you are at the Mac) | after **Case → Connect → Whytap Agent** |
+| Whytap Agent | through the selected Claude Code or Codex session | same | the same access checks as the selected tool | requires separate Case authorization |
 | Whycode (Developer ID build) | yes | yes | no (`unsupported_client`); after a one-time Yes only the live Drop take, see [Live dictation](#live-dictation-in-an-apps-own-field) | no |
 | A script, terminal or other program | yes, through the CLI or MCP | yes | no (`unsupported_client`) | no |
 
-- Settings and model tools need Whytap running; To-do works while Whytap is
-  closed. Island tools and their hotkeys (`whytap_toolbox_*`,
-  `whytap_hotkey_set`) come with the next version after 2.2.26, and so do
-  `whytap_vocab_add` and `whytap_filler_add`; they need Whytap running and,
-  from a coding tool, the same one-time Yes as meetings.
-- Meetings are recognized only when Claude Code or Codex started the server
-  itself (the helper's direct parent, checked by Apple-vouched signature). A
-  new Codex user can use meetings after the Yes but not Case.
-- The onboarding's **Coding agents** page (next version) and `claude mcp add`
-  / `codex mcp add` only add the MCP server; they do not register the client
-  in Case.
-- With Whytap 2.2.26 or older, use `whytap app mcp` (settings, To-do,
-  meetings) and `whytap case mcp` (Case) as two servers; `whytap mcp` arrives
-  with the next version.
-
-The built-in Whytap Agent is a different mechanism with its own tools,
-including file edits and commands: see [Whytap Agent](../agent.md).
+- Keep Whytap running for settings, models, island tools, hotkeys, Vocab,
+  Filler, meetings and Case. To-do also works while Whytap is closed.
+- The meeting and vocabulary tools require a one-time **Yes** in Whytap
+  for the recognized Claude Code or Codex client. Settings and hotkeys do
+  not need this connection grant. **Case → Connect** controls access to
+  Case separately.
+- Adding the MCP server through onboarding, `claude mcp add` or
+  `codex mcp add` does not register a client in Case.
+- [Whytap Agent](../agent.md) starts Claude Code or Codex with the bundled
+  plugin. The Agent's own confirmation cards are separate from the plugin's
+  access checks.
 
 ## Commands
 
@@ -61,12 +57,13 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_set_provider` | `set-provider` | Validate and pin an endpoint or choose Auto (`null`) |
 | `whytap_set_setting` | `set-setting` | Change one supported setting through its existing store |
 | `whytap_toolbox_get` | — | The island's tools in order and every tool with its hotkey |
-| `whytap_vocab_add` | — | Add words to Vocab for dictation; existing words are reported, not duplicated (needs the Yes) |
+| `whytap_vocab_add` | — | Add words to Vocab for dictation; existing words are reported, not duplicated (requires approval) |
 | `whytap_filler_add` | — | Add words Drop removes from dictation (Filler; needs the Yes) |
-| `whytap_vocab_remove` | — | Coding tools only (not the built-in Agent): remove named Vocab entries (needs the Yes) |
-| `whytap_filler_remove` | — | Coding tools only (not the built-in Agent): remove named Filler entries so Drop keeps them (needs the Yes) |
+| `whytap_vocab_remove` | — | Remove named Vocab entries (requires approval) |
+| `whytap_filler_remove` | — | Remove named Filler entries so Drop keeps them (requires approval) |
 | `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Toolbox |
-| `whytap_hotkey_set` | — | Assign, change or clear one tool's hotkey, as Settings → Hotkeys → Tools |
+| `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
+| `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear a tool's hotkey; as Settings → Hotkeys |
 | `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
 | `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
 | `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`), with `details` where recorded |
@@ -96,20 +93,18 @@ entry already there is reported and left as it is, so a retry is safe. One
 invalid entry (empty, too long, a line break or control character) adds
 nothing (`invalid_term`); joiners such as the Persian zero-width non-joiner
 stay part of a word. A full list answers `list_full`. A coding tool needs
-the user's one-time Yes for these, as for meetings (they change the user's
-speech profile); the built-in Agent adds what your request names.
+the same one-time approval as for meetings to change the speech profile.
 
 `whytap_vocab_add` takes `terms`: 1–20 words or short phrases, at most 50
 characters each; Vocab holds 1,000. A term already there in any letter case
 is `existing` with its saved spelling. Each speech route sends the part of
 Vocab its model supports, so a saved term is not a promise that a given
-model uses it (On this Mac dictation uses no Vocab). The built-in Agent
-shows `Vocab + whytap` above its answer, with the spelling exactly as saved.
+model uses it (On this Mac dictation uses no Vocab).
 
 `whytap_filler_add` takes `terms` (1–20, at most 50 characters; the list
 holds 100): words Drop removes from dictation, Fast and Smart (`um`, `ну`).
 When removing them would leave a Fast take empty, Drop pastes the take
-unfiltered. The Agent shows `Filler + ну`.
+unfiltered.
 
 `whytap_vocab_remove` and `whytap_filler_remove` take `terms` (1–20) and
 remove exactly those entries, matched in any letter case and without
@@ -118,8 +113,7 @@ A removed entry comes back as `removed` with its saved spelling, trimmed; a
 term that is not in the list is `missing`, which changes nothing and is not
 an error. One invalid entry (empty, more than one line or longer than 50
 characters) removes nothing, and there is no way to clear a whole list.
-Only Claude Code, Codex and other connected coding tools get them; the
-built-in Agent can add entries but not remove them. `whytap_filler_remove` makes Drop keep a word
+`whytap_filler_remove` makes Drop keep a word
 again; to cut a word from dictation use `whytap_filler_add`. Coding tools
 need the same one-time Yes.
 
@@ -138,7 +132,7 @@ uses the same layout store as Settings → Toolbox, so the island and Settings
 show the change at once. Removing a tool keeps its hotkey. Settings cannot be
 moved or removed (`not_movable`).
 
-`whytap_hotkey_set` takes `tool`, `keys` (or `null` to clear) and `expected`,
+The legacy form of `whytap_hotkey_set` takes `tool`, `keys` (or `null` to clear) and `expected`,
 the tool's current `keys` (any modifier order) or `null`. Keys follow the
 `whytap://hotkey` link rule: Control or Option plus A–Z, 0–9, F1–F20 or US
 punctuation, so ⌘ and ⇧ shortcuts of macOS and other apps stay free; Quit and
@@ -150,19 +144,104 @@ the nearest free keys (the same key with ⌥, ⌥⇧, ⌃⌥, ⌃⇧ or ⌃). An
 that types a character in text fields (⌥F is ƒ on US) is assigned and the
 reply's `typesInTextFields` names that character; the Hotkeys pane,
 Help and the registered shortcut update at once. A repeated identical request
-answers `changed: false`. Unknown tool ids answer `unknown_tool`. Keys, permissions, security controls,
+answers `changed: false`. Unknown tool ids answer `unknown_tool`. Provider keys, permissions, security controls,
 Case contents, history, clipboard, recording, shell execution,
 installation and quit are outside the application-control server.
+
+In Hover, right-click a pinned tool and choose **Set Hotkey**. In **More tools**,
+right-click an unpinned tool and choose **Bind Hotkey**. The checkmark saves
+the shortcut without changing whether the tool is pinned. Check the result with
+`whytap_hotkeys_get`. An unconfirmed shortcut stays private to the editor.
+
+## Every hotkey
+
+`whytap_hotkeys_get` returns `hotkeys`: every Settings → Hotkeys row, every
+tool and the fixed global keys, and `keysAccepted`, the keys
+`whytap_hotkey_set` takes. Each hotkey has `id`, `title`, `does`, `keys`,
+`display`, `mode`, `modes`, `canChange`, `clearable`, `default`
+(`{keys, display, mode}`) and sometimes `note`.
+
+| id | Settings row | Default |
+| --- | --- | --- |
+| `dropVoice` | Drop voice (dictation) | `space`, hold |
+| `agentText` / `agentVoice` | Agent text / voice | `right_command`, tap / hold |
+| `googleText` / `googleVoice` | Google text / voice | `right_option`, tap / hold |
+| `meetingRecord` | Meeting record | `option+m` |
+| `linkInsert`, `linkOpen`, `linkNext`, `linkPrevious` | Links insert / open / next / previous | `left`, `right`, `down`, `up` |
+| `agentClose` | Agent close | `option+q` |
+| `tool.<tool id>` | Tools | none |
+| `help`, `answerEscape` | — (fixed: ⌥H, Esc) | `canChange: false` |
+
+`mode` is `hold` or `toggle` for the voice rows (Drop, Agent voice, Google
+voice; Settings shows Hold / Toggle) and `tap` for the rest. `modes` is what
+the row accepts now: on Space only `hold`. Keys a Whytap window takes only
+while it is open (screenshot editor, Case prompt, History) are not listed.
+
+`whytap_hotkey_set` with `hotkey` takes `keys` (optional), `mode` (optional),
+`keys: null` (tools only) or `reset: true` (default keys and mode), and
+`expected`, the current `keys`. "Put dictation back on hold Space" is
+`{"hotkey":"dropVoice","keys":"space","mode":"hold","expected":"`"}`;
+"set Drop to `" is `{"hotkey":"dropVoice","keys":"`","expected":"space"}`
+(the mode stays Hold unless `mode` says `toggle`).
+
+It accepts exactly what the Settings recorder accepts for that row and makes
+the change Settings → Features makes (`FeatureHotkey.assign` /
+`setGesture`), saved through `HotkeyPreferences.apply`, the Hotkeys Save
+path: the monitors re-register at once and Settings, Help and the island
+hints follow. There is no rule for the agent that Settings does not have.
+
+- Keys are written as the recorder would record them: any modifiers
+  (`control`, `option`, `shift`, `command`, or none) then one key, joined by
+  `+`: letters, digits, US punctuation (`` ` ``, `-`, `/`…), `f1`–`f20`,
+  `space`, `tab`, `delete`, `forward delete`, `home`, `end`, `page up`,
+  `page down`, `left`/`right`/`up`/`down`; or `right_command` /
+  `right_option` alone. Escape and Return cannot be recorded
+  (`invalid_hotkey`), as in Settings.
+- Space alone is Drop's (`hotkey_not_allowed` elsewhere) and hold-only:
+  Toggle on Space is `invalid_mode`. Space with a modifier is an ordinary
+  combination. Other keys keep the current mode unless `mode` is given;
+  one-shot rows accept only `tap`.
+- One physical key = one action: keys or a mode another action uses (⌥M is
+  Meeting record, ← is Links insert, Toggle on Right ⌘ is Agent text's tap)
+  answer `hotkey_conflict`, naming that action and the nearest free keys.
+  Nothing is taken over.
+- Only tool hotkeys clear; other rows answer `not_clearable`. `help` and
+  `answerEscape` answer `hotkey_not_allowed`; unknown ids answer
+  `unknown_hotkey`; stale `expected` answers `conflict`. A repeated request
+  answers `changed: false`.
+
+A mistaken request is cheap to undo rather than forbidden. The reply has
+`bound` ("Drop voice is Hold `."), `keys` (`{keys, display}`), `mode`,
+`previous` (`{keys, display, mode}`), `undo` (the `whytap_hotkey_set`
+arguments that put the previous keys and mode back in one call) and
+`changed`. When the new keys take something from other apps, `takenEverywhere`
+says so in one line for the agent to tell the user:
+
+- Hold Drop on a bare key keeps typing (`SpaceHoldMonitor` passes the key
+  through and erases it when the hold arms): "A quick press of ` still types
+  “`”; holding it about 0.3 s in a text field starts dictation and erases the
+  typed “`”."
+- Any other bare typing key, Tab or Delete is grabbed globally (Carbon): "` is
+  now taken by Whytap in every app: it no longer types “`” there." Agent close
+  and the link keys say "while an Agent answer is on screen" instead.
+- Shift-only and Command(+Shift) combinations: "⇧⌘D is now taken by Whytap in
+  every app: apps or macOS that use ⇧⌘D no longer get it." An Option
+  combination that types a character also has `typesInTextFields`.
+
+The older form with `tool` instead of `hotkey` keeps its Control-or-Option
+rule above for existing callers; its refusals point to `hotkey: "tool.<id>"`,
+which takes any key Settings accepts for a tool (Quit and coming-soon tools
+included, as in Settings → Hotkeys → Tools).
 
 ## Meetings and access
 
 The meeting tools return the user's notes and transcripts, so Whytap asks
 first. When Claude Code or Codex starts the plugin's server and Whytap is
-running, the island shows "Give Claude Code access to Whytap?". Yes is remembered on
-this Mac; No is remembered too and the tools then answer `access_denied`. If
-Whytap was closed, the question appears with the first meeting request. Each
-tool is asked about separately. Change an answer in Whytap Settings ->
-Integrations -> Coding tools. Turning a tool off holds after a restart even when the
+running, the island asks whether to give that app access to Whytap.
+Press **Y** to connect or **N** to decline, without Option. Whytap remembers
+both answers on this Mac. After a refusal, the tools return `access_denied`. If
+Whytap was closed, the question appears with the first meeting request. Whytap remembers a separate answer for each
+coding app. Change an answer in **Settings → General → Integrations → Coding tools**. Turning a tool off holds after a restart even when the
 Keychain could not save it at that moment; Settings says so until it is
 saved. If Whytap cannot confirm a stored Yes at launch, it asks again.
 
@@ -211,8 +290,7 @@ direct parent, by Apple-vouched Team ID and signing identifier, so an ad-hoc
 signed build, another certificate or a script in that app's terminal gets
 `unsupported_client`. Whytap then asks once in the island ("Let Whycode show
 your dictation?"; VoiceOver reads what that means), with the same Yes/No card
-as for meetings; the answer is listed in Settings -> Integrations -> Coding
-tools with what it allows. That Yes opens this tool only: meetings, Vocab and
+as for meetings; the answer is listed in **Settings → General → Integrations → Coding tools** with what it allows. That Yes opens this tool only: meetings, Vocab and
 Filler writes and Case stay closed to it.
 
 Arguments: `{ "showsLiveText": bool }` (optional). The reply:
@@ -247,12 +325,51 @@ earlier behaviour. Nothing from this tool is logged.
 
 ## Case projects and keys
 
-The same `whytap mcp` server serves the names-only Case tools of `whytap case mcp`:
+Both `whytap mcp` and `whytap case mcp` expose these Case tools.
 
 | MCP tool | Behavior |
 | --- | --- |
 | `case_list_projects` | Authorized project names, descriptions and key counts |
 | `case_list_keys` | Find authorized keys by name, description or project name using `query`; optionally restrict `project` |
+| `case_create_project` | Create one empty project with the requested `project` name. Requires access to all current and future Case projects. |
+| `case_open_key_form` | Open an unsaved Add Key form in an exact, authorized `project`. Pass the public variable `name` and a short public `description` when known. |
+
+Only `whytap mcp` offers `case_delete_projects`. On an explicit request to
+remove local projects, send the exact names and counts from `case_list_projects`,
+for example `{"projects":[{"name":"Sample / dev","keyCount":2}]}`. Each
+request takes 1–128 distinct projects within the client's scope. General
+is protected. Patterns and exclusions are unsupported.
+
+Whytap shows all selected projects and key counts in one scrollable card.
+The user confirms with ⌥Y or cancels with ⌥N or Escape. Bypass and timed
+grants do not apply. If the selection changes, the review times out, or the
+user declines, the request deletes nothing. On an uncertain response, list
+the projects again. Never retry automatically. Remote services are unaffected.
+
+When the user explicitly asks to create a project, call `case_create_project`
+directly with the name, for example `{"project":"Billing"}`. The client needs
+no prior project or key listing. Case trims outer whitespace and checks
+uniqueness without regard to case while saving. A duplicate visible to the
+client returns `isError: true`, `structuredContent.code` of
+`project_already_exists` and “Project already exists”. Nothing changes.
+Clients restricted to selected projects get the same denial for a missing
+name and a hidden project. Creating a project never changes client rights.
+
+When the user asks to add a key, call `case_open_key_form` directly. For a
+new project, wait for the creation response first. For example, for “Add
+DEPLOY_TOKEN to the Billing project in Case”, send only
+`{"project":"Billing","name":"DEPLOY_TOKEN"}`. Use `case_list_projects` to
+resolve the exact name if necessary. Ask which project if it is unclear.
+Never substitute another project. Omit an unknown variable name so the user
+can enter it. The form shows the name and value together. A valid new name
+places the cursor in the value field.
+
+Never ask for the secret in chat or include it in any argument. The user
+unlocks Case if prompted, enters the value in Case and chooses **Add Key**.
+Even in Bypass, a successful response confirms only that Case accepted the
+draft. Wait for the user to finish or cancel each form before opening another.
+A busy form stays intact. If the tool is missing after an app update, start
+a new harness session or reconnect the Whytap MCP server to refresh its tools.
 
 Search directly with `case_list_keys(query: "name or description")`; listing
 projects first is optional. To use a key, run the existing CLI in the agent's
@@ -267,8 +384,8 @@ These are command templates: replace the key and command with the intended
 operation. Add `-p <project>` when the same key name exists in several projects.
 Case injects values into the child environment and masks recognized values in
 output on a best-effort basis. MCP has no command-execution or value-read tool.
-Both Case tools are marked read-only in their MCP annotations, so a host may
-run them without asking; the broker still decides what each client may list.
+The two listing tools are marked read-only. Opening a form is a local UI action
+that requires a registered client and access to the named project.
 Case keys are for the agent's own commands and are separate from the provider
 keys Whytap itself uses for dictation, models and meetings (Settings -> API &
 Models).
@@ -279,7 +396,7 @@ broaden its Case rights. Each Case tool call is the same broker request
 Accept/Bypass policy and approval flow still apply. An unregistered client
 gets "Access denied" from the Case tools and must first be connected in
 Whytap -> Case -> Connect; the application tools of the same server work as
-before. Connect is offered for Claude Code and Cursor and adds this same
+before. Connect is offered for Claude Code, Codex and Cursor and adds this same
 `whytap` server there; Disconnect removes only the older `case` entry it wrote
 and leaves `whytap`. Whytap changes an entry only when it is exactly what
 Whytap writes (`<helper> mcp`, or the older `<helper> case mcp`, with nothing
@@ -290,12 +407,6 @@ filter, `app mcp`, another path, another server) stays as it is: Connect shows
 and connect again. An older `case` entry left in a host still works,
 but shows the Case tools twice next to `whytap`; remove it once `whytap` is
 connected (`claude mcp remove -s user case`, `codex mcp remove case`).
-
-Codex is not in the Connect list (see the 2026-10-21 Case Connect decision).
-Add the server with the `codex mcp add whytap -- … mcp` line above. Its
-application tools work as for any harness; its Case tools answer only if
-Codex already has a registration from an earlier Whytap build (kept and
-editable in Case), and otherwise return "Access denied".
 
 ## Read, change, verify
 

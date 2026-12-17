@@ -1,14 +1,7 @@
 import Foundation
 
-/// A single task extracted from a meeting — a **first-class object**, not just
-/// a line of text. This is the foundation for the future "push this task to
-/// Linear / Jira / Asana" action: the renderer draws each task as a discrete
-/// unit carrying its fields + a stable `id`, so a tap-handler + per-task
-/// integration state slot can be added later without reshaping the data.
-///
-/// `id` is content-derived for now (deterministic across launches for the same
-/// note). A store-assigned id can replace it later
-/// without touching the render/data layer.
+/// A task's identity is local to its meeting. Inserting or reordering other
+/// bullets must not detach a card from the To-do it created.
 struct MeetingTask: Identifiable, Equatable {
     let id: String
     let task: String
@@ -134,8 +127,11 @@ enum MeetingProtocolParser {
             }
         }
 
-        let tasks = (sections.indices.contains(0) ? sections[0] : []).enumerated().map { idx, entry in
-            makeTask(index: idx, text: entry.text, comment: entry.comment)
+        var occurrences: [String: Int] = [:]
+        let tasks = (sections.indices.contains(0) ? sections[0] : []).map { entry in
+            let occurrence = occurrences[entry.text, default: 0]
+            occurrences[entry.text] = occurrence + 1
+            return makeTask(occurrence: occurrence, text: entry.text, comment: entry.comment)
         }
         let decisions = (sections.indices.contains(1) ? sections[1] : []).enumerated().map { idx, entry in
             MeetingProtocolItem(id: "decision-\(idx)-\(entry.text)", text: entry.text, comment: entry.comment)
@@ -164,13 +160,13 @@ enum MeetingProtocolParser {
         return nil
     }
 
-    private static func makeTask(index: Int, text: String, comment: String?) -> MeetingTask {
+    private static func makeTask(occurrence: Int, text: String, comment: String?) -> MeetingTask {
         let parts = text.components(separatedBy: fieldDelimiter)
         let task = parts[0].trimmingCharacters(in: .whitespaces)
         let assignee = parts.count > 1 ? nonEmpty(parts[1]) : nil
         let deadline = parts.count > 2 ? nonEmpty(parts[2]) : nil
         return MeetingTask(
-            id: "task-\(index)-\(task)",
+            id: "task-\(occurrence)-\(text)",
             task: task,
             assignee: assignee,
             deadline: deadline,

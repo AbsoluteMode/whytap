@@ -41,6 +41,10 @@ final class MeetingsDetailView: NSView {
 
     private(set) var currentTab: Tab = .note
     var currentMeetingId: UUID? { model.currentMeetingId }
+    var todoStore: PlannerStore? {
+        get { model.todoStore }
+        set { model.todoStore = newValue }
+    }
 
     /// True while the Note tab's markdown editor is open — the host skips
     /// background reloads so an in-progress edit isn't stomped.
@@ -210,6 +214,7 @@ final class MeetingsDetailView: NSView {
 /// and the edit state for the Note tab.
 @MainActor
 final class MeetingDetailModel: ObservableObject {
+    @Published var todoStore: PlannerStore?
     @Published var noteBlocks: [NoteBlock] = []
     @Published var transcriptBlocks: [NoteBlock] = []
     @Published var hasTranscript = false
@@ -385,7 +390,8 @@ private struct MeetingDetailContentView: View {
             // Canonical structured protocol -> rich structured render.
             MeetingProtocolView(
                 note: note,
-                onTaskTap: nil
+                meetingID: model.currentMeetingId,
+                todoStore: model.todoStore
             )
         } else {
             // Transcript, or legacy / freely-edited note -> generic markdown.
@@ -490,6 +496,7 @@ private struct MeetingDetailContentView: View {
             Rectangle().fill(MacSettingsTheme.sep).frame(height: 1)
 
             TextEditor(text: $draft)
+                .switchLayoutOnTyping()
                 .font(.system(size: 13.5, design: .monospaced))
                 .foregroundStyle(MacSettingsTheme.text)
                 .scrollContentBackground(.hidden)

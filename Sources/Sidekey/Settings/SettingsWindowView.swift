@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Settings shell: one predictable home for every user-facing preference.
@@ -370,6 +371,7 @@ private struct SettingsNotesUnavailableView: View {
 final class SettingsWindowSelection: ObservableObject {
     @Published var selectedTab: SettingsWindowTab
     @Published var notesController: MeetingsContentController?
+    @Published private var notesAtOverview = true
     /// The feature row Keys & models scrolls to and highlights; the tab clears it once shown.
     @Published var focusedFeature: AIFeature?
     /// The tool Toolbox selects on appear (a `whytap://tool/` link); Toolbox clears it.
@@ -392,6 +394,10 @@ final class SettingsWindowSelection: ObservableObject {
         self.selectedTab = availableTab
         if let feature = selectedTab.featureScreen { shownFeature = feature }
         previousNonNotesTab = availableTab == .notes ? SettingsWindowTab.defaultAvailable : availableTab
+        $notesController
+            .map { $0?.atOverviewPublisher ?? Just(true).eraseToAnyPublisher() }
+            .switchToLatest()
+            .assign(to: &$notesAtOverview)
     }
 
     func select(_ tab: SettingsWindowTab) {
@@ -431,7 +437,7 @@ final class SettingsWindowSelection: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     var backLink: (title: String, tab: SettingsWindowTab, feature: AppFeature?)? {
         switch selectedTab {
-        case .notes: return ("Meeting Notes", .features, .meetings)
+        case .notes: return notesAtOverview ? ("Meeting Notes", .features, .meetings) : nil
         case .toolbox: return ("Hover", .features, .hover)
         case .integrations, .backup: return ("General", .other, nil)
         case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications: return nil

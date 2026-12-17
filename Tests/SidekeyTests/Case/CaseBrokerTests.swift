@@ -58,20 +58,31 @@ private let allFakeValues = [
 private final class BrokerMemoryStore: CaseVaultStoring {
     var payload: CaseVaultPayload
     var loadError: Error?
+    var saveError: Error?
     private(set) var loadCount = 0
+    private(set) var saveCount = 0
     init(_ payload: CaseVaultPayload) { self.payload = payload }
     func load(using key: SymmetricKey) throws -> CaseVaultPayload {
         loadCount += 1
         if let loadError { throw loadError }
         return payload
     }
-    func save(_ payload: CaseVaultPayload, using key: SymmetricKey) throws { self.payload = payload }
+    func save(_ payload: CaseVaultPayload, using key: SymmetricKey) throws {
+        if let saveError { throw saveError }
+        saveCount += 1
+        self.payload = payload
+    }
     func reset() throws {}
+}
+
+private final class NoBrokerPasteboard: CasePasteboardWriting {
+    func writeString(_ value: String) { XCTFail("No clipboard writes expected") }
 }
 
 private struct BrokerKeys: CaseVaultKeyProviding {
     static let key = SymmetricKey(size: .bits256)
     func readOrCreateKey() throws -> SymmetricKey { Self.key }
+    func readExistingKey() throws -> SymmetricKey? { Self.key }
 }
 
 private final class ScriptedResolver: CaseCallerResolving {
@@ -124,6 +135,7 @@ final class CaseBrokerTests: XCTestCase {
     private var approvals: FakeApprovals!
     private var auth: FakeAuthenticator!
     private var broker: CaseBroker!
+    private var drafts: CaseKeyDraftPresenter!
 
     private func makeBroker(caller: CaseCaller, payload: CaseVaultPayload? = nil) {
         var apps: [CaseAppRegistration] = []
@@ -138,9 +150,10 @@ final class CaseBrokerTests: XCTestCase {
         resolver = ScriptedResolver(caller)
         approvals = FakeApprovals()
         auth = FakeAuthenticator()
+        drafts = CaseKeyDraftPresenter()
         broker = CaseBroker(
             service: service, resolver: resolver, approvals: approvals, authenticator: auth,
-            now: { [unowned self] in self.clock })
+            now: { [unowned self] in self.clock }, keyDraftPresenter: drafts)
     }
 
     private func run(project: String? = nil, only: [String]? = nil, command: String = "npm test") async -> CaseBrokerResponse {
@@ -196,6 +209,365 @@ final class CaseBrokerTests: XCTestCase {
         let reply = try await Self.call(dir.appendingPathComponent("b.sock"), .appControl(AppControlRequest("get_state")))
         XCTAssertEqual(reply, .appControl(.success(.string("get_state"))))
         XCTAssertEqual(store.loadCount, 0)
+    }
+
+    private nonisolated static func mcp(_ socket: URL, tool: String, _ args: String, unified: Bool) async throws -> String {
+        let line = #"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"\#(tool)","arguments":\#(args)}}"#
+        let response = await Task.detached {
+            let client = UnixSocketBrokerClient(socketURL: socket, timeout: 5)
+            let cases = CaseMCPServer(client: client, executablePath: "/nonexistent/whytap")
+            if unified {
+                return AppControlMCPServer(caseServer: cases, call: AppControlCommand(client: client).call).handle(line: line)
+            }
+            return cases.handle(line: line)
+        }.value
+        let text = try XCTUnwrap(response)
+        for value in allFakeValues { XCTAssertFalse(text.contains(value)) }
+        return text
+    }
+
+    func test_delete_projects_reviews_all_94_once_and_retains_encrypted_data_outside_the_selection() async throws {
+        var caller = registration(.bypass, name: "Example")
+        var restricted = registration(.approve)
+        var data = CaseVaultPayload()
+        let kept = UUID()
+        data.projects.append(project(kept, "Kept", ""))
+        var selections: [CaseProjectRemoval] = []
+        func addKeys(_ count: Int, to id: UUID) {
+            for index in 0..<count {
+                let key = secret("TEST_KEY_\(index)", in: id)
+                data.secrets.append(key)
+                data.values.append(CaseSecretValue(secretID: key.id, value: "private-fixture-\(index)"))
+            }
+        }
+        addKeys(6, to: kept)
+        let preserved = data
+        for index in 0..<94 {
+            let id = UUID()
+            let name = "Test \(index) / dev"
+            let count = index == 0 ? 0 : (index == 1 ? 2 : (index < 32 ? 10 : 9))
+            data.projects.append(project(id, name, ""))
+            caller.projectModes[id] = .bypass
+            addKeys(count, to: id)
+            selections.append(.init(name: name, keyCount: count))
+        }
+        caller.projectModes[kept] = .approve
+        restricted.allowedProjectIDs = Set(data.projects.dropFirst(2).map(\.id))
+        data.apps = [caller, restricted]
+        let dir = try tempSocketDir()
+        let vault = CaseVaultStore(fileURL: dir.appendingPathComponent("mock/vault.enc"))
+        try vault.save(data, using: BrokerKeys.key)
+        service = CaseVaultService(store: vault, keyProvider: BrokerKeys())
+        approvals = FakeApprovals()
+        broker = CaseBroker(service: service, resolver: ScriptedResolver(.registered(caller)),
+                            approvals: approvals, authenticator: FakeAuthenticator())
+        let server = makeServer(dir: dir, inspector: ServerInspector())
+        try server.start()
+        defer { server.stop() }
+        let encoded = try JSONEncoder().encode(["projects": selections])
+        let result = try await Self.mcp(dir.appendingPathComponent("b.sock"), tool: "case_delete_projects",
+                                        String(decoding: encoded, as: UTF8.self), unified: true)
+        XCTAssertTrue(result.contains(#""deletedProjects":94"#))
+        XCTAssertFalse(result.contains("private-fixture"))
+        XCTAssertFalse(result.contains("TEST_KEY_"))
+        XCTAssertEqual(approvals.requests.count, 1)
+        let prompt = try XCTUnwrap(approvals.requests.first)
+        XCTAssertEqual(prompt.timedMinutes, 0)
+        XCTAssertEqual(prompt.projectsToDelete, selections)
+        XCTAssertEqual(CaseApprovalView.deletionTitle(selections), "Delete 94 projects and 860 keys?")
+        XCTAssertEqual(CaseApprovalView.deletionList(selections).split(separator: "\n").count, 94)
+        let after = try vault.load(using: BrokerKeys.key)
+        XCTAssertEqual(after.projects, preserved.projects)
+        XCTAssertEqual(after.secrets, preserved.secrets)
+        XCTAssertEqual(after.values, preserved.values)
+        XCTAssertEqual(after.apps[0].projectModes, [kept: .approve])
+        XCTAssertNil(after.apps[0].allowedProjectIDs)
+        XCTAssertEqual(after.apps[1].allowedProjectIDs, [])
+        XCTAssertEqual(try CaseVaultStore.decode(envelope: Data(contentsOf: vault.backupFileURL),
+                                                using: BrokerKeys.key), data)
+    }
+
+    func test_delete_projects_only_exact_in_scope_names_and_counts_and_never_general() async {
+        var app = registration(.bypass)
+        app.allowedProjectIDs = [alphaID, CaseProject.generalID]
+        makeBroker(caller: .registered(app))
+        let start = store.payload
+        let target = CaseProjectRemoval(name: "alpha", keyCount: 2)
+        for bad: [CaseProjectRemoval] in [
+            [], [target, target], [.init(name: "ALPHA", keyCount: 2)], [.init(name: "alpha", keyCount: 1)],
+            [target, .init(name: "beta", keyCount: 2)], [.init(name: "absent", keyCount: 2)],
+            [.init(name: "General", keyCount: 1)]
+        ] {
+            let result = await broker.handle(.deleteProjects(bad), peerPID: 900)
+            XCTAssertEqual(result, .denied(reason: .projectSelectionChanged))
+        }
+        XCTAssertEqual(approvals.requests.count, 0)
+        XCTAssertEqual(store.saveCount, 0)
+        XCTAssertEqual(store.payload, start)
+        let success = await broker.handle(.deleteProjects([target]), peerPID: 900)
+        XCTAssertEqual(success, .projectsDeleted)
+        XCTAssertEqual(store.payload.projects.map(\.id), [CaseProject.generalID, betaID])
+        XCTAssertEqual(store.payload.values.count, 3)
+        XCTAssertEqual(approvals.requests.count, 1)
+    }
+
+    func test_delete_projects_fails_closed_after_denial_timeout_cancellation_revocation_or_save_error() async throws {
+        let request = CaseBrokerRequest.deleteProjects([.init(name: "alpha", keyCount: 2), .init(name: "beta", keyCount: 2)])
+        for caller: CaseCaller in [.human, .knownUnregisteredAI(name: "Unknown")] {
+            makeBroker(caller: caller)
+            let result = await broker.handle(request, peerPID: 900)
+            XCTAssertEqual(result, .denied(reason: .notRegistered))
+            XCTAssertTrue(approvals.requests.isEmpty)
+        }
+        let app = registration(.bypass)
+        makeBroker(caller: .registered(app))
+        let original = store.payload
+        for choice: CaseApprovalOutcome in [.deny, .timedOut, .allowTimed(minutes: 15)] {
+            approvals.outcome = choice
+            let result = await broker.handle(request, peerPID: 900)
+            XCTAssertEqual(result, .denied(reason: choice == .timedOut ? .timedOut : .userDeclined))
+        }
+        approvals.outcome = .allow
+        store.saveError = CaseVaultServiceError.invalidPayload
+        let error = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(error, .denied(reason: .projectSaveFailed))
+        XCTAssertEqual(store.payload, original)
+        XCTAssertEqual(service.payload, original)
+        store.saveError = nil
+        useMutatingApprovals(.allow) { withUnsafeCurrentTask { $0?.cancel() } }
+        let task = Task { await self.broker.handle(request, peerPID: 900) }
+        let cancelled = await task.value
+        XCTAssertEqual(cancelled, .denied(reason: .userDeclined))
+        XCTAssertEqual(store.saveCount, 0)
+        useMutatingApprovals(.allow) { try self.service.mutate { $0.values[0].value = "fixture-replaced" } }
+        let changed = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(changed, .denied(reason: .projectSelectionChanged))
+        useMutatingApprovals(.allow) { try self.service.mutate { $0.apps[0].allowedProjectIDs = [alphaID] } }
+        let revoked = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(revoked, .denied(reason: .projectSelectionChanged))
+        useMutatingApprovals(.allow) { self.resolver.caller = .human }
+        let swapped = await broker.handle(.deleteProjects([.init(name: "alpha", keyCount: 2)]), peerPID: 900)
+        XCTAssertEqual(swapped, .denied(reason: .notRegistered))
+        XCTAssertEqual(store.payload.projects, original.projects)
+        XCTAssertEqual(store.payload.secrets, original.secrets)
+        XCTAssertEqual(store.saveCount, 2)
+    }
+
+    func test_create_project_duplicate_and_pinned_key_form_through_both_mcp_routes() async throws {
+        for unified in [true, false] {
+            makeBroker(caller: .registered(registration(unified ? .approve : .bypass)))
+            let initial = store.payload
+            let model = CaseViewModel(service: service, authenticator: auth, pasteboard: NoBrokerPasteboard())
+            if unified { try await model.unlock() }
+            let state = AppState()
+            drafts.onPresent = state.acceptCaseDraft
+            let dir = try tempSocketDir()
+            let server = makeServer(dir: dir, inspector: ServerInspector())
+            try server.start()
+            defer { server.stop() }
+            let socket = dir.appendingPathComponent("b.sock")
+            let created = try await Self.mcp(socket, tool: "case_create_project", #"{"project":"Example"}"#, unified: unified)
+            XCTAssertTrue(created.contains(#""isError":false"#))
+            let saved = try XCTUnwrap(store.payload.projects.first { $0.name == "Example" })
+            XCTAssertEqual(saved.description, "")
+            XCTAssertEqual(store.payload.projects, initial.projects + [saved])
+            XCTAssertEqual(store.payload.secrets, initial.secrets)
+            XCTAssertEqual(store.payload.values, initial.values)
+            XCTAssertEqual(store.payload.apps, initial.apps)
+            XCTAssertEqual(service.payload, store.payload)
+            XCTAssertNil(state.casePin)
+            XCTAssertEqual(model.isUnlocked, unified)
+            if unified {
+                XCTAssertEqual(model.projectSections.first { $0.id == saved.id }?.keyCount, 0)
+                XCTAssertTrue(model.accessProjects.contains(saved))
+            } else {
+                XCTAssertTrue(model.projectSections.isEmpty)
+            }
+
+            let beforeDuplicate = store.payload
+            for name in ["Example", "  EXAMPLE  "] {
+                let duplicate = try await Self.mcp(socket, tool: "case_create_project", #"{"project":"\#(name)"}"#, unified: unified)
+                let reply = try JSONDecoder().decode(AppControlValue.self, from: Data(duplicate.utf8))
+                let result = try XCTUnwrap(reply.object?["result"]?.object)
+                XCTAssertEqual(result["isError"], .bool(true))
+                XCTAssertEqual(result["structuredContent"]?.object?["code"], .string("project_already_exists"))
+                XCTAssertEqual(result["content"]?.array?.first?.object?["text"], .string("Project already exists"))
+                XCTAssertEqual(store.payload, beforeDuplicate)
+            }
+            let draft = try await Self.mcp(socket, tool: "case_open_key_form", #"{"project":"Example","name":"TEST_TOKEN"}"#, unified: unified)
+            XCTAssertTrue(draft.contains(#""isError":false"#))
+            XCTAssertEqual(state.casePin?.projectID, saved.id)
+            XCTAssertEqual(state.casePin?.pending, .add(.init(projectID: saved.id, name: "TEST_TOKEN", description: nil)))
+            XCTAssertEqual(store.saveCount, 1)
+            XCTAssertEqual(store.payload, beforeDuplicate)
+            XCTAssertEqual(auth.reasons.count, unified ? 1 : 0)
+            XCTAssertTrue(approvals.requests.isEmpty)
+            XCTAssertEqual(broker.grants, CaseTimedGrants())
+        }
+    }
+
+    func test_concurrent_mcp_project_creations_have_one_winner_and_one_explicit_duplicate() async throws {
+        makeBroker(caller: .registered(registration(.approve)))
+        let dir = try tempSocketDir()
+        let server = makeServer(dir: dir, inspector: ServerInspector())
+        try server.start()
+        defer { server.stop() }
+        let socket = dir.appendingPathComponent("b.sock")
+        async let first = Self.mcp(socket, tool: "case_create_project", #"{"project":"Race"}"#, unified: true)
+        async let second = Self.mcp(socket, tool: "case_create_project", #"{"project":"race"}"#, unified: false)
+        let responses = try await [first, second]
+        XCTAssertEqual(responses.filter { $0.contains(#""isError":false"#) }.count, 1)
+        XCTAssertEqual(responses.filter { $0.contains("project_already_exists") }.count, 1)
+        XCTAssertEqual(store.payload.projects.filter { $0.name.lowercased() == "race" }.count, 1)
+        XCTAssertEqual(store.saveCount, 1)
+    }
+
+    func test_project_creation_enforces_current_scope_without_disclosing_hidden_projects() async throws {
+        let app = registration(.bypass)
+        makeBroker(caller: .registered(app))
+        try service.mutate { $0.apps[0].allowedProjectIDs = [alphaID] }
+        let initial = store.payload
+        func create(_ name: String) async -> CaseBrokerResponse {
+            await broker.handle(.createProject(name: name), peerPID: 900)
+        }
+        let visible = await create("ALPHA")
+        XCTAssertEqual(visible, .denied(reason: .projectAlreadyExists))
+        for name in ["beta", "General", "unknown"] {
+            let denied = await create(name)
+            XCTAssertEqual(denied, .denied(reason: .projectCreationDenied))
+        }
+        for caller in [CaseCaller.human, .knownUnregisteredAI(name: "Codex"), .registered(registration(.bypass))] {
+            resolver.caller = caller
+            let denied = await create("alpha")
+            XCTAssertEqual(denied, .denied(reason: .notRegistered))
+        }
+        XCTAssertEqual(store.saveCount, 1, "only the scope change")
+        XCTAssertEqual(store.payload, initial)
+        XCTAssertEqual(service.payload, initial)
+        XCTAssertTrue(auth.reasons.isEmpty)
+    }
+
+    func test_project_create_invalid_name_missing_vault_cancellation_and_failed_save_never_publish() async throws {
+        makeBroker(caller: .registered(registration(.approve)))
+        let initial = store.payload
+        let request = CaseBrokerRequest.createProject(name: "Example")
+        store.loadError = CaseVaultStoreError.missingFile
+        let missing = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(missing, .denied(reason: .vaultUnavailable))
+        XCTAssertNil(service.payload)
+        store.loadError = nil
+        for name in [" ", "one\ntwo", String(repeating: "a", count: 49)] {
+            let invalid = await broker.handle(.createProject(name: name), peerPID: 900)
+            XCTAssertEqual(invalid, .denied(reason: .invalidProjectName))
+        }
+        let task = Task { await self.broker.handle(request, peerPID: 900) }
+        task.cancel()
+        let cancelled = await task.value
+        XCTAssertEqual(cancelled, .denied(reason: .userDeclined))
+        store.saveError = CaseVaultStoreError.invalidEnvelope
+        let failure = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(failure, .denied(reason: .projectSaveFailed))
+        XCTAssertEqual(store.saveCount, 0)
+        XCTAssertEqual(store.payload, initial)
+        XCTAssertEqual(service.payload, initial)
+    }
+
+    func test_both_mcp_routes_require_ui_acknowledgement_and_never_save_or_return_values() async throws {
+        makeBroker(caller: .registered(registration(.bypass)))
+        let initial = store.payload
+        let dir = try tempSocketDir()
+        let server = makeServer(dir: dir, inspector: ServerInspector())
+        try server.start()
+        defer { server.stop() }
+        let socket = dir.appendingPathComponent("b.sock")
+        var active: CaseKeyDraftPresenter.Request?
+        drafts.onPresent = { request in
+            guard active == nil else { return false }
+            active = request
+            return true
+        }
+        func send(_ args: String, unified: Bool) async throws -> String {
+            try await Self.mcp(socket, tool: "case_open_key_form", args, unified: unified)
+        }
+        let first = try await send(#"{"project":"beta","name":"DEPLOY_TOKEN","description":"Деплой"}"#, unified: true)
+        XCTAssertTrue(first.contains(#""isError":false"#))
+        XCTAssertTrue(first.contains("Nothing was saved"))
+        let expected = CaseKeyDraftPresenter.Request(projectID: betaID, name: "DEPLOY_TOKEN", description: "Деплой")
+        XCTAssertEqual(active, expected)
+
+        let second = try await send(#"{"project":"alpha"}"#, unified: false)
+        XCTAssertTrue(second.contains(#""isError":true"#))
+        XCTAssertTrue(second.contains("busy"))
+        XCTAssertEqual(active, expected, "another request cannot replace an active form")
+        active = nil
+        let third = try await send(#"{"project":"alpha"}"#, unified: false)
+        XCTAssertTrue(third.contains(#""isError":false"#))
+        XCTAssertEqual(active, .init(projectID: alphaID, name: nil, description: nil))
+        XCTAssertEqual(store.saveCount, 0)
+        XCTAssertEqual(service.payload, initial)
+        XCTAssertEqual(broker.grants, CaseTimedGrants())
+        XCTAssertTrue(approvals.requests.isEmpty)
+    }
+
+    func test_draft_requires_current_registration_and_unique_exact_project_in_scope() async throws {
+        var app = registration(.approve)
+        app.allowedProjectIDs = [alphaID]
+        makeBroker(caller: .registered(app))
+        var opened: [UUID] = []
+        drafts.onPresent = { opened.append($0.projectID); return true }
+        func open(_ project: String) async -> CaseBrokerResponse {
+            await broker.handle(.openKeyForm(.init(project: project)), peerPID: 900)
+        }
+        for project in ["beta", "General", "al", "Alpha", "missing"] {
+            let refusal = await open(project)
+            XCTAssertEqual(refusal, .denied(reason: .unknownProject))
+        }
+        for caller in [CaseCaller.human, .knownUnregisteredAI(name: "Codex"), .registered(registration(.bypass))] {
+            resolver.caller = caller
+            let refusal = await open("alpha")
+            XCTAssertEqual(refusal, .denied(reason: .notRegistered))
+        }
+        resolver.caller = .registered(app)
+        let malformed = await broker.handle(.openKeyForm(.init(project: "alpha", name: "KEY=bogus")), peerPID: 900)
+        XCTAssertEqual(malformed, .denied(reason: .invalidKeyDraft))
+        XCTAssertTrue(opened.isEmpty)
+        let accepted = await open("alpha")
+        XCTAssertEqual(accepted, .keyFormAccepted)
+        XCTAssertEqual(store.saveCount, 0)
+        try service.mutate { $0.apps[0].allowedProjectIDs = [] }
+        let revoked = await open("alpha")
+        XCTAssertEqual(revoked, .denied(reason: .unknownProject))
+        try service.mutate {
+            $0.apps[0].allowedProjectIDs = nil
+            $0.projects.append(project(UUID(), "alpha", "duplicate"))
+        }
+        let duplicate = await open("alpha")
+        XCTAssertEqual(duplicate, .denied(reason: .unknownProject))
+        try service.mutate { $0.apps.removeAll() }
+        let disconnected = await open("beta")
+        XCTAssertEqual(disconnected, .denied(reason: .notRegistered))
+        XCTAssertEqual(opened, [alphaID])
+        XCTAssertTrue(auth.reasons.isEmpty)
+        XCTAssertTrue(approvals.requests.isEmpty)
+    }
+
+    func test_draft_does_not_create_vault_or_master_key_or_succeed_without_ui() async {
+        makeBroker(caller: .registered(registration(.approve)))
+        let request = CaseBrokerRequest.openKeyForm(.init(project: "alpha"))
+        let keys = CaseVaultKeyStore(readKeyDataForTesting: { nil }, saveKeyDataForTesting: { _ in XCTFail("created a key") })
+        let noKey = CaseBroker(service: CaseVaultService(store: store, keyProvider: keys), resolver: resolver,
+                               approvals: approvals, authenticator: auth, keyDraftPresenter: drafts)
+        let missingKey = await noKey.handle(request, peerPID: 900)
+        XCTAssertEqual(missingKey, .denied(reason: .vaultUnavailable))
+        XCTAssertEqual(store.loadCount, 0)
+        store.loadError = CaseVaultStoreError.missingFile
+        let missingVault = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(missingVault, .denied(reason: .vaultUnavailable))
+        XCTAssertNil(service.payload)
+        store.loadError = nil
+        let absent = await broker.handle(request, peerPID: 900)
+        XCTAssertEqual(absent, .denied(reason: .keyFormUnavailable))
+        XCTAssertEqual(store.saveCount, 0)
     }
 
     func test_cancelling_control_socket_cancels_the_pending_app_task() async throws {
@@ -815,6 +1187,10 @@ final class CaseBrokerTests: XCTestCase {
 
         let controls = try await Self.call(socketURL, .appControl(AppControlRequest("get_state")))
         XCTAssertEqual(controls, .denied(reason: .untrustedHelper))
+        let draft = try await Self.call(socketURL, .openKeyForm(.init(project: "alpha")))
+        XCTAssertEqual(draft, .denied(reason: .untrustedHelper))
+        let create = try await Self.call(socketURL, .createProject(name: "Example"))
+        XCTAssertEqual(create, .denied(reason: .untrustedHelper))
         XCTAssertEqual(store.loadCount, 0, "untrusted app controls must never reach the broker")
 
         // A peer that sends nothing still gets the answer at once: the
@@ -947,7 +1323,8 @@ private final class SilentApprovalKeyTap: CaseApprovalKeyIntercepting {
     func start(onKey: @escaping @MainActor (CaseApprovalKey) -> Void,
                onUnarmedKeyDown: @escaping @MainActor () -> Void) throws {}
     func stop() {}
-    func setArmed(_ armed: Bool) {}
+    let optionHeld = false
+    func setArmed(_ armed: Bool, mode: CaseApprovalKeyMode) {}
 }
 
 @MainActor

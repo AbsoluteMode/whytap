@@ -46,6 +46,11 @@ Voice flow (Drop / dictation):
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the
             latch, never the current preference
+       -> StreamingAudioEngine reads the hardware input format for each tap
+            and binds a 16 kHz mono converter to it. On a device change the
+            same stream survives up to four restart attempts. Stopping or
+            finishing capture prevents further attempts. WHY:
+            docs/decisions/2026-12-15-streaming-input-format.md
        -> realtime STT via TranscriptionSessionFactory
             (route of the take's feature, Settings -> Keys & models):
             FeatureRouteResolver turns the feature's route (provider account +
@@ -233,7 +238,20 @@ Voice flow (Drop / dictation):
        catalog lists; any other saved name is "other" and a user's own server
        "custom". WHY:
        .project-docs/decisions/2026-11-24-smart-minimal-reasoning.md
-       -> AutoPasteEngine.paste: snapshot the clipboard -> pasteboard write
+       -> AutoPasteEngine.paste: before reading bytes, check the board and
+            every item for com.apple.is-remote-clipboard. For a remote copy,
+            keep the clipboard intact and insert plain text in the original
+            app. ChatGPT (com.openai.codex) receives Unicode events addressed
+            to its PID. Other editors use AXSelectedText. Choose one method
+            before insertion. If no text was posted, a refusal can offer Retry.
+            After a partial Unicode post, save the full take in History → Drop
+            and report partial delivery without replaying text or audio.
+            A remote copy arriving during restore ends Drop's claim. Agent
+            selection fallback, Shot text copy and History multi-paste share
+            the same snapshot guard and leave remote copies untouched.
+            docs/decisions/2026-12-16-drop-remote-clipboard.md
+            docs/decisions/2026-12-17-clipboard-and-drop-retry.md
+       -> Local clipboard: snapshot the clipboard -> pasteboard write
             (promised data + org.nspasteboard.TransientType marker,
             PromisedPasteboardPayload) -> Post Event preflight -> wait for
             modifiers released -> restore target focus -> settle ->
@@ -630,7 +648,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  Claude Code and Codex (ClaudeCodeProvider, CodexProvider) run Right Command:
+  Right Command uses InteractiveHarness around ClaudeCodeProvider and
+  CodexProvider. A gesture starts the selected CLI, with no user message.
+  Compatible follow-ups reuse Claude stream-json or a Codex app-server
+  thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
+  handles local counts and arithmetic, and routes screen questions to the screen tool.
+  WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
   AppDelegate dispatches only to the harness in AgentProviderStore
   (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
   (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
@@ -650,8 +673,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   harness's own MCP servers (HarnessIntegrationsModel): Claude Code is asked
   with `mcp_status` control requests and no user message
   (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
-  (CodexIntegrationsReader). Only names, states and tool counts are decoded,
-  never a server's configuration. Everything is on; a switch stores the name
+  (CodexIntegrationsReader). Direct launch metadata stays in memory for
+  To-do. Everything is on; a switch stores the name
   in `agent.claude.disabledIntegrations` / `agent.codex.disabledIntegrations`
   and a turn adds `--disallowedTools mcp__<server>` or
   `-c mcp_servers.<name>.enabled=false` (only for a server in the user's
@@ -659,7 +682,39 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   removes or signs in to a server; "Write your own integration" is a prompt
   for a coding agent. WHY:
   .project-docs/decisions/2026-11-29-agent-harness-integrations.md
-  Every turn maps Allow file
+  With Allow file edits and commands on, a turn asks before it acts unless
+  Bypass mode (`agent.bypassMode`, off by default) is on. Claude Code runs with
+  --permission-mode manual --permission-prompt-tool stdio; ClaudeActionGate
+  answers the questions about reading (one `mcp_status` request tells which tools
+  a server marks as read-only). Codex is asked by CodexApprovals inside
+  CodexConversation (`codex app-server`); `codex exec` cannot ask, so
+  CodexProvider refuses such a turn instead of running it without a card. Its sandbox writes only in
+  the Agent's folder, without network. AgentActionPolicy holds the rules: a
+  read is allowed, anything unknown becomes a PermissionPrompt card in the
+  answer slot. AgentHarnessFlags limits Claude Code settings to user scope
+  and marks the working directory untrusted for the Codex process. Whytap
+  asks about harness files and links even inside the draft directory.
+  AgentNameIndex scopes Telegram lookups to chat records for the current
+  connection and falls back to the literal destination on conflict. InteractiveHarness keeps one process for the
+  conversation, holds ProcessIdleWatchdog while a card waits and starts another
+  process when Bypass mode changes.
+  AgentApprovalHotkeys registers ⌥Y and ⌥N only while a card is shown.
+  AgentApprovalKeys samples the modifier during presentation and shares one
+  immediate, single-use decision across Carbon, key-window fallback and clicks.
+  AskResponseStore keeps ApprovalFeedback separate from its pending queue.
+  PermissionPromptView fades out and IslandAgentWingView draws the decision
+  in place of its close controls. The answer remains logically open for Escape.
+  Only a visible, unanswered request enables decision keys. New requests and
+  results wait for the mark to fade. Reset cancels the timer.
+  ApprovalTool maps declared server and tool names to local marks and action
+  symbols. ApprovalFields groups arguments, retaining unfamiliar fields.
+  GmailApprovalPreview reads MIME parts using the system libxml2 HTML parser
+  offline. Only presentation changes. The CLI receives the original input
+  or a single decision for the waiting Codex request.
+  AppControlMCPServer supplies the default plugin guide and command index.
+  `/screen` expands to a request for the screen tool in the same conversation.
+  WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+  Bypass and Off map Allow file
   edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
   bypass. Claude On: --permission-mode auto; Off: dontAsk, Bash/PowerShell/
   Monitor/Edit/Write/NotebookEdit removed, Read/Grep/Glob/WebSearch/WebFetch and
@@ -668,8 +723,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   approvals_reviewer auto_review; Off: read-only, approval_policy never; all as
   -c overrides that exec resume also takes. Each turn adds the running app's
   `whytap mcp` helper as the `whytap` server (--mcp-config / -c mcp_servers),
-  replacing the Coding tools entry for that turn; the user's own servers, hooks
-  and skills load as in their terminal. Codex reads the prompt from stdin (`-`),
+  replacing the Coding tools entry for that turn. The CLI loads the user's
+  usual terminal configuration. Normal requests, including resumed
+  sessions with edits off, also get `whytap app screen-mcp` as `whytap_screen`.
+  It exposes only `whytap_capture_screen`. Claude Code with edits off allows
+  that exact tool. Accept proposals and To-do checks omit the server.
+  Codex reads the prompt from stdin (RPC or exec with `-`),
   never argv. The Claude model list is Claude Code's own `initialize` answer
   (ClaudeModelCatalogReader: no model request, no user message, account fields
   not decoded); a saved model is sent verbatim, none means the CLI default, and
@@ -686,7 +745,11 @@ Translation tools:
   floating window (TranslationWindowController). Text mode is a compact two-row
   palette: plain input submits on Return/Command-Return; output includes loading
   and errors. A full-width lighter input band meets the darker result with no
-  gap or inset field container. Each floating Text show requests input focus,
+  gap or inset field container. TranslationInputEditor measures its wrapped
+  TextKit lines. TranslationPaletteLayout shares the visible height between
+  the two independent scrollers. The floating panel follows both measurements
+  within the display's visible frame, leaving live resizing to AppKit.
+  Each floating Text show requests input focus,
   guarded against late focus after dismissal/mode changes. The empty input
   shows the hint "Type your text here"; it has no border and text mode has no
   window title bar. The idle result row holds the target chips instead of a
@@ -847,6 +910,11 @@ Meeting Notes:
   origin; the Settings Meetings entry and direct note links return to overview.
   Both use MeetingListModel and retain refresh, status and confirmed deletion.
   Load failures preserve existing rows and offer Retry.
+  MeetingTaskTodo saves one explicitly chosen card through PlannerStore.editTasks.
+  Both note surfaces observe the same archive for Added. A Meeting Notes source
+  reference combines the meeting UUID with a digest of the task line and its
+  occurrence among identical lines. TodoTree.add matches these by reference
+  alone so an unrelated task with the same title stays separate.
   UI rationale and behavior: docs/DESIGN.md.
   Turning Meeting Notes off hides automatic suggestions. An active recording
   keeps its island and shortcut controls. The coordinator keeps one consumer
@@ -1066,10 +1134,26 @@ Case secrets manager:
   Schema 2 migrates without changing existing access; older apps refuse schema 3.
   WHY: docs/decisions/2026-10-20-case-connect-and-scope.md. `Contents/Helpers/whytap`
   exposes `case ls`, `case run [-p project] [--only A,B] '<command>'` and
-  names-only `case mcp` (also served by `whytap mcp`; `WhytapCaseKit` / `WhytapCLI`). `case_list_keys(query:)`
+  `case mcp` (also served by `whytap mcp`; `WhytapCaseKit` / `WhytapCLI`). `case_list_keys(query:)`
   searches authorized key names/descriptions and project names directly; a known
-  key uses `case run --only KEY` without listing projects first. The app's local Unix
-  socket broker accepts only its bundled helper by audit-token cdhash and
+  key uses `case run --only KEY` without listing projects first.
+  `case_create_project` creates an empty project directly for a registered
+  client with all-project access. The Case editor and the broker use the same
+  main-actor vault mutation for case-insensitive uniqueness, save and publish.
+  A visible duplicate returns `project_already_exists`. Clients limited to
+  selected projects receive identical denials for hidden and unknown names.
+  This operation never updates registrations, grants or key values.
+  The unified plugin's `case_delete_projects` accepts exact names with
+  expected counts. Only this transport can withdraw a pending review on
+  cancellation or EOF. The broker always asks for one explicit decision,
+  rechecks the caller and vault revision and removes the selected projects,
+  values and registration references in a single mutation. General is protected.
+  `case_open_key_form` requires a registered client and a unique exact project
+  name in its current scope. The broker passes only the resolved project UUID,
+  optional variable name and public description to `CaseKeyDraftPresenter`.
+  An accepted draft still requires the user to unlock Case if needed, enter
+  the value and save. This path cannot grant access or create a vault.
+  The app's local Unix socket broker accepts only its bundled helper by audit-token cdhash and
   dynamic validity. It validates every bundled architecture and compares the
   running peer with a valid signed slice, including x86_64 under Rosetta. It
   resolves the caller from its process ancestry; Developer ID identities
@@ -1078,21 +1162,22 @@ Case secrets manager:
   grant after authentication/approval, the broker revalidates the current
   caller, registration and project. Revoking or rebinding a registration
   invalidates its pending requests, including queued approvals.
-  Approve uses a non-activating island panel with physical Y (allow once),
-  N/Escape (deny) and A (temporary Bypass). Only the minutes field accepts
-  digits, rejecting letters and mixed pastes before insertion. The panel's
-  default first responder is the neutral card; opening a prompt does not select
-  the duration. WHY: docs/decisions/2026-10-21-case-approval-minutes-input.md. It keeps
+  Case Accept uses a non-activating island panel with physical ⌥Y (allow once),
+  ⌥N/Escape (deny) and ⌥A (temporary access). A key request takes precedence
+  over Agent approval shortcuts. Harness connection keeps plain Y/N.
+  The minutes field accepts digits only and rejects mixed pastes before
+  insertion. The neutral card takes initial focus so opening a prompt
+  leaves the duration unselected. WHY: docs/decisions/2026-10-21-case-approval-minutes-input.md. It keeps
   300 ms of keyboard quiet before arming, a 60 s timeout and memory-only timed
-  grants. Temporary Bypass is a separate button beside a native editable
-  1–240 minute field (default 15), without stepper arrows; the bottom row has
-  Deny/Allow only. The command's native hover help contains its full original
-  text. While editing minutes the approval keys are suspended; Return commits
-  the edit and Escape restores its starting value. Invalid drafts disable timed
+  grants. The temporary action includes an independent native editor
+  for 1–240 minutes (default 15). The header holds Allow/Deny and the
+  full command wraps in a scrollable review. Editing minutes suspends approval
+  shortcuts. Return commits the edit and Escape restores its starting value.
+  Invalid drafts disable timed
   approval and revert to the last valid value on blur. Explicit field focus is
   released on prompt replacement/hide. Buttons expose hover/pressed/focus and
-  disabled states. Each new prompt resets its duration. Registration configures the client's names-only MCP entry. The
-  helper injects authorized values into the child command's environment and
+  disabled states. Each new prompt resets its duration. Registration configures
+  the client's MCP entry. The helper injects authorized values into the child command's environment and
   applies best-effort masking to stdout/stderr. Deliberately transformed
   output, files and values shorter than four bytes can expose values; this is
   protection against accidental transcript leaks, not a command sandbox.
@@ -1899,6 +1984,14 @@ input-source changes, pauses while Punto Switcher or Caramba runs and in
 terminals, code editors, password managers and remote desktops
 (`quietApps`), and publishes the layout code the island shows in the Drop
 Mode status slot. Replacement happens only at a space, never on Return.
+When a Whytap window has the keyboard, including a nonactivating island
+panel above another app, the tap leaves all typing to AppKit. Only ordinary
+editors that opt in via `switchLayoutOnTyping()` or their own `keyDown`
+feed the same session through `SwitchLocalEditor`. Agent Text and Google
+share the native composer. A replacement or undo requires the same editor,
+field owner, caret and exact typed suffix. It uses one synchronous
+`insertText` with a UTF-16 range and never posts keys. Secure Input, marked
+text, shortcut recording, Case, credentials and Switch word lists stay out.
 WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 
 History (AppFeature.history, tool clipboard), Display (display, tool
@@ -1978,6 +2071,24 @@ until release (saveLayout); a cancel restores the screen only; any Settings
 Sync reload (externalReloads) ends the drag. WHY:
 .project-docs/decisions/2026-11-25-island-hover-reorder.md
 
+Set Hotkey on a pinned tile and Bind Hotkey in More tools share
+IslandHoverHotkeyCell through the native menu and VoiceOver actions.
+IslandHoverHitBridge checks that the tool still belongs to the original
+grid and clips review buttons to that grid's viewport. A long shortcut in
+More tools can cover a disabled neighbour without moving its frame.
+IslandHoverHitBridge defers recording
+until menu tracking ends and the panel can take keyboard focus. It routes
+only the review buttons while the editor holds the drawer. The shared
+HotkeyRecordingSession handles local events and Carbon edges redirected by
+HotkeyRecordingCapture. Drop, modifier actions and Switch leave these keys
+to the editor. The checkmark verifies the current binding and calls
+HotkeyPreferences.assignToolShortcut. Resigning key, losing the grid or
+cancelling releases capture. Help, saved keycaps and MCP read the same
+named tool map. The drawer tracks one hovered capsule and clears it on
+exit, closing, navigation, reordering or editing. An exit from a previous
+capsule cannot clear the new one. VoiceOver reads the shortcut independently.
+WHY: docs/decisions/2026-12-15-hover-set-hotkey.md
+
 Island pin/unpin and More tools: throwing a tile out of the drawer (above)
 is the primary way to remove it; a right-click or Control-click on a tile is
 found geometrically in IslandPanel.sendEvent (IslandHoverHitBridge
@@ -1989,8 +2100,11 @@ on the left, the chevron on the right. It opens IslandHoverMoreToolsSection
 below the strip, mounted 0.45 s after the drawer appears and opened by height
 and opacity in the same transaction as the drawer's height: HoverLayoutStore
 .unpinnedTools in catalog order, three per row, three visible rows then
-scrolling; a click or "Add to Hover" calls HoverLayoutStore.pin (end of the
-island, before Settings) and the grid scrolls to it. Its rows and chevron are
+scrolling. Each row has two native buttons. The symbol and title use
+activateTool just like a pinned tile. The trailing plus and the Add to Hover
+menu command call HoverLayoutStore.pin before Settings, and the grid scrolls
+to the new tile. Each button has its own measured target, so dragging
+between the two cancels the click. The rows and chevron are
 hit surfaces .moreTools/.moreToggle, accepted together with .tile; the band
 grows with the section (controlsHoverPanelHeight moreTools). The chevron is
 hidden when every tool is in the island; search and drawer close collapse the
@@ -2244,6 +2358,15 @@ To-do opens a compact inline hover list with Return-to-add, click-to-complete/re
 and a History mode with completion date/time. Completed tasks move below active
 ones for the current opening, then appear only in History. Native tooltips expose
 full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
+The measured title region uses IslandHoverHitBridge to retain the drag after
+the inline view disappears. TodoFloatingController hosts TodoHoverView in one
+nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
+the drag to finish and the cursor to leave the pill. Closing the panel parks
+the existing model until an explicit To-do request. Unsaved input continues
+to defer updates. The panel follows screenshot protection and rechecks
+screen bounds when displays change. Only the frame is stored in preferences.
+WHY: .project-docs/decisions/2026-12-16-floating-todo.md
+
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
 switch stays: false closes Calendar again as "Soon" (tile, search row, Toolbox
 pane and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter
@@ -2348,17 +2471,9 @@ the task was closed. `todo log` / whytap_todo_log append a history line; a full
 history refuses it (a longer thread is another task). The row shows the source's
 mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
 and the sender on a line above the title; the opened task shows summary, history, Open in
-<source> and Add a step. Ask agent on a hovered top-level row marks the task for
-the Agent (TodoAgentContext, in memory, at most five) and opens the Agent's text
-field as a Right Command tap does (AgentController.openTextComposer; the orb
-takes the Agent colours, shows the count of marked tasks, and the field's hint
-reads "Ask + 1 task…"); the button then reads Attached and a click takes the
-mark off. AgentController puts the
-marked open tasks, with history, steps and ids, into the next request's prompt
-as evidence and clears the marks. A mark lives only for that question: the
-Agent going idle without a request (the field closed), a Drop starting, the
-task being closed by anyone, the field not opening (Agent off) and 120 seconds
-passing all drop it (TodoAgentContext.observe/prune/expire). Older builds drop `details` when they save.
+<source> and Add a step. The row and its context menu omit Ask agent in all
+builds. TodoAgentContext.shared rejects attachments and leaves the Agent
+composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
 To-do's check of the user's services (Settings → Features → To-do → Connectors,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
@@ -2444,7 +2559,7 @@ Backup work, staged restore and pending maintenance also block new connection
 changes so restore cannot overwrite a newly connected account.
 Live accounts require provider setup and separate acceptance. Encrypted backups
 include local Planner content, calendar metadata and saved credentials. Old backups
-preserve current calendar settings. A visible Calendar/Planner, inline To-do, or retained task draft
+preserve current calendar settings. A visible Calendar/Planner, inline or floating To-do, or retained task draft
 defers update restart and restore; ordinary backups still run. Closing the panel
 stops calendar polling; another tool hotkey preserves an attached editor. Tests
 use fake providers and temporary stores. Guide:
@@ -2462,10 +2577,10 @@ configuration, project contents or credentials with the source.
 
 Application control: `plugins/whytap` runs one local stdio MCP server,
 `Contents/Helpers/whytap mcp`: the app controls of `whytap app mcp` plus the
-authorized Case project/key names and descriptions (never values) of
-`whytap case mcp`; both older commands keep working for existing setups. Each
-Case tool call is the same broker request as before, so Case keeps its
-registrations, project scope and approvals; an unregistered client gets only
+Case metadata, empty project creation and Add Key form of `whytap case mcp`.
+Only the unified server offers `case_delete_projects`, which always requires
+confirmation in Whytap. Both older commands keep working for existing setups. Case keeps its own client registrations,
+project scope and approvals. An unregistered client gets only
 the app tools. Case -> Connect writes this `whytap` entry and removes its older
 `case` entry; Disconnect removes only that older entry. Secret use stays in
 `whytap case run` through the agent's own terminal. WHY:
@@ -2671,6 +2786,22 @@ only suggests the tool with its current hotkey ("Press ⌥S — that's Shot"),
 or the hover/search and an offer to set one; never ⇧⌘3/⇧⌘4 or
 capture_screen for a screenshot; no operation opens or starts a tool. WHY:
 .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md
+Every hotkey (Agent and `whytap mcp`, AppControlHotkeys): whytap_hotkeys_get
+lists each Settings → Hotkeys row (dropVoice, agentText, agentVoice,
+googleText, googleVoice, meetingRecord, linkInsert/Open/Next/Previous,
+agentClose), every tool as tool.<id> and the fixed Help ⌥H / Escape close,
+with keys, display, mode (hold/toggle for voice, tap otherwise), allowed
+modes, canChange, clearable and default. whytap_hotkey_set with hotkey sets
+keys and/or mode, clears a tool or resets: it parses exactly what the
+recorder records (any modifiers or none + one key, right_command/right_option
+alone, space alone for Drop), applies FeatureHotkey.assign/setGesture (Space
+is Drop's alone and forces Hold) and saves through HotkeyPreferences.apply,
+so the conflict model and the monitors' published observers are the Settings
+ones and the change is live at once. No agent-only key rule: replies carry
+bound, previous, a one-call undo and a takenEverywhere line for keys taken
+from other apps (a hold Drop on a bare key still types on a quick press). The
+older tool form keeps the ⌃/⌥ link rule. WHY:
+.project-docs/decisions/2026-11-28-agent-all-hotkeys.md
 Drop lists from the Agent and `whytap mcp` (AppControlDropLists): Vocab
 (whytap_vocab_add, VocabularyCache.add/validate) and Filler
 (whytap_filler_add, FillerTermsStore.add/validate), 1–20 entries each, the
@@ -2965,8 +3096,8 @@ without selection does nothing, double-click does not select a full display,
 and the passive instruction strip is removed. Return copies the selected area
 and closes, waiting for pending Blur. Download writes collision-safe timestamped
 PNG files into Downloads and shows the actual filename without closing. Arrow,
-Shape, Pen, Text, Blur, Numbered steps, Copy text and system sharing remain on the main
-toolbar. Pen with Shift held draws one straight line from the press, snapped to
+Shape, Pen, Text, Blur, Numbered steps and Copy text remain on the main toolbar.
+Pen with Shift held draws one straight line from the press, snapped to
 45 degrees and shortened (never bent) at the crop edge. There is no Select/crop button or V shortcut; initial area selection
 remains a drag. Clicking the active tool again stops drawing and permits
 selection/annotation adjustment without an extra selector. Highlighter,
@@ -2989,7 +3120,8 @@ The whole pair shares its border, hover, pressed, focus and drop target; wider g
 Drag a toolbar tool/action or an existing assignment onto a pair to replace
 only that destination, or click anywhere in the pair for a native assignment menu and per-arrow
 reset. Changes save immediately through HotkeyPreferences.screenshotArrowBindings;
-Help and settings backups share it. Custom mappings survive this placement change; the previous unmodified stock map
+Help and settings backups share it. A saved Share action falls back to the
+default for that arrow. Other custom mappings survive. The previous unmodified stock map
 migrates once to the new four drawing defaults.
 The earlier Settings-only assignment surface is removed. Bare arrows use those actions.
 An arrow assigned to another tool also switches from a new empty label.
@@ -3013,7 +3145,7 @@ is separate from the removed app-managed speech/LLM models. Guide:
 
 ## Permissions
 
-- **Screen Recording** for explicit screenshot capture (Screenshot tool only).
+- **Screen Recording** for Shot and requested Agent screen context.
   Settings -> Permissions shows a green circled checkmark when granted, or
   the same Allow button used by the other permissions when missing, without
   status chips or an action on a granted row. Only explicit capture or Allow

@@ -59,6 +59,9 @@ protocol EscapeCloseTapDriving: AnyObject {
 
 @MainActor
 private final class SystemEscapeCloseTap: EscapeCloseTapDriving {
+    private let priority: Bool
+    init(priority: Bool) { self.priority = priority }
+
     private let thread = SpaceHoldMonitor.TapThread(queueLabel: "com.rootwise.sidekey.agent-escape-tap")
 
     func install(callback: @escaping CGEventTapCallBack) -> Bool {
@@ -66,7 +69,8 @@ private final class SystemEscapeCloseTap: EscapeCloseTapDriving {
         guard Bundle.main.bundleURL.pathExtension == "app" else { return false }
         // Capture/approval taps keep priority, including the interval before
         // their main-thread activity flag arrives.
-        return thread.installTap(placement: .tailAppendEventTap, callback: callback) != nil
+        let placement: CGEventTapPlacement = priority ? .headInsertEventTap : .tailAppendEventTap
+        return thread.installTap(placement: placement, callback: callback) != nil
     }
 
     func enable(_ enabled: Bool) { thread.enableTap(enabled) }
@@ -80,17 +84,21 @@ enum EscapeCloseEventMonitorError: Error { case unavailable }
 @MainActor
 final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
     private let tap: EscapeCloseTapDriving
+    private let priority: Bool
+    private let slot: OSAllocatedUnfairLock<EscapeCloseTapSession?>
     private let escapeIsDown: () -> Bool
     private let canReenable: () -> Bool
     private var session: EscapeCloseTapSession?
     private var releaseTimer: Timer?
     private var onHotkey: (() -> Void)?
 
-    init(tap: EscapeCloseTapDriving? = nil, escapeIsDown: @escaping () -> Bool = {
+    init(priority: Bool = false, tap: EscapeCloseTapDriving? = nil, escapeIsDown: @escaping () -> Bool = {
         // Read hardware state, upstream of the session tap's consumption.
         CGEventSource.keyState(.hidSystemState, key: CGKeyCode(53))
     }, canReenable: @escaping () -> Bool = AXIsProcessTrusted) {
-        self.tap = tap ?? SystemEscapeCloseTap()
+        self.priority = priority
+        self.slot = priority ? pinnedEscapeSession : activeEscapeCloseTapSession
+        self.tap = tap ?? SystemEscapeCloseTap(priority: priority)
         self.escapeIsDown = escapeIsDown
         self.canReenable = canReenable
     }
@@ -99,7 +107,7 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
         releaseTimer?.invalidate()
         if let session {
             session.filter.withLock { $0.hideAnswer(); $0.releasePress() }
-            activeEscapeCloseTapSession.withLock { if $0 === session { $0 = nil } }
+            slot.withLock { if $0 === session { $0 = nil } }
             // TapThread has no actor-bound work; dispose directly at teardown.
             session.dispose()
         }
@@ -127,13 +135,14 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
         next.dispose = { [tap] in
             DispatchQueue.main.async { MainActor.assumeIsolated { tap.enable(false) } }
         }
-        guard activeEscapeCloseTapSession.withLock({ active in
+        guard slot.withLock({ active in
             guard active == nil else { return false }
             active = next
             return true
         }) else { throw EscapeCloseEventMonitorError.unavailable }
-        guard tap.install(callback: escapeCloseTapCallback) else {
-            activeEscapeCloseTapSession.withLock { if $0 === next { $0 = nil } }
+        let callback: CGEventTapCallBack = priority ? pinnedEscapeTapCallback : escapeCloseTapCallback
+        guard tap.install(callback: callback) else {
+            slot.withLock { if $0 === next { $0 = nil } }
             tap.enable(false)
             throw EscapeCloseEventMonitorError.unavailable
         }
@@ -173,7 +182,7 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
         guard session === source, !source.filter.withLock({ $0.needsTap }) else { return }
         releaseTimer?.invalidate()
         releaseTimer = nil
-        activeEscapeCloseTapSession.withLock { if $0 === source { $0 = nil } }
+        slot.withLock { if $0 === source { $0 = nil } }
         session = nil
         tap.enable(false)
     }
@@ -194,6 +203,8 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
 
 private let activeEscapeCloseTapSession = OSAllocatedUnfairLock<EscapeCloseTapSession?>(initialState: nil)
 
+private let pinnedEscapeSession = OSAllocatedUnfairLock<EscapeCloseTapSession?>(initialState: nil)
+
 private final class EscapeCloseTapSession: @unchecked Sendable {
     let filter = OSAllocatedUnfairLock(initialState: EscapeCloseKeyFilter())
     let reenables = OSAllocatedUnfairLock(initialState: 0)
@@ -204,8 +215,27 @@ private final class EscapeCloseTapSession: @unchecked Sendable {
 
 private func escapeCloseTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                                     userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    handleEscapeEvent(type, event, session: activeEscapeCloseTapSession.withLock { $0 })
+}
+
+private func pinnedEscapeTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
+                                     userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
+    handleEscapeEvent(type, event, session: pinnedEscapeSession.withLock { $0 })
+}
+
+/// A Drop or approval tap may have been installed after the pinned wing.
+/// Route the very same press through its owner before any secondary action.
+func pinnedCaseConsumesEscape(_ type: CGEventType, _ event: CGEvent) -> Bool {
+    guard type == .keyDown || type == .keyUp,
+          event.getIntegerValueField(.keyboardEventKeycode) == 53,
+          let session = pinnedEscapeSession.withLock({ $0 }) else { return false }
+    return handleEscapeEvent(type, event, session: session) == nil
+}
+
+private func handleEscapeEvent(_ type: CGEventType, _ event: CGEvent,
+                               session: EscapeCloseTapSession?) -> Unmanaged<CGEvent>? {
     let unchanged = Unmanaged.passUnretained(event)
-    guard let session = activeEscapeCloseTapSession.withLock({ $0 }) else { return unchanged }
+    guard let session else { return unchanged }
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         let attempt = session.reenables.withLock { $0 += 1; return $0 }
         DispatchQueue.main.async {

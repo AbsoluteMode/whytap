@@ -16,7 +16,9 @@ private final class QuietKeyTap: CaseApprovalKeyIntercepting {
     }
 
     func stop() { onKey = nil; onUnarmedKeyDown = nil }
-    func setArmed(_ armed: Bool) { self.armed = armed }
+    var optionHeld = false
+    private(set) var mode: CaseApprovalKeyMode?
+    func setArmed(_ armed: Bool, mode: CaseApprovalKeyMode) { self.mode = mode; self.armed = armed }
     func press(_ key: CaseApprovalKey) { if armed { onKey?(key) } else { onUnarmedKeyDown?() } }
 }
 
@@ -96,6 +98,7 @@ final class HarnessAccessPromptTests: XCTestCase {
         let answer = ask(claude)
         await shown()
         XCTAssertEqual(controller.current?.harness, claude)
+        XCTAssertEqual(tap.mode, .connection)
         XCTAssertFalse(controller.offersTimed, "there is no temporary Yes")
 
         // The person is typing in their editor: Y does not answer.
@@ -109,6 +112,7 @@ final class HarnessAccessPromptTests: XCTestCase {
         XCTAssertEqual(outcome, .allow)
         XCTAssertNil(controller.current)
         XCTAssertEqual(controller.connected, claude)
+        XCTAssertNil(controller.keyDecision)
         clock.advance(by: CaseApprovalController.connectedDuration)
         XCTAssertNil(controller.connected)
     }
@@ -123,11 +127,13 @@ final class HarnessAccessPromptTests: XCTestCase {
         XCTAssertTrue(geometry.contains(".combineLatest(approvals.$connected)"), "the island would round its corners under the confirmation")
         XCTAssertTrue(geometry.contains("AppState.shared.caseCardAttached = attached"))
         let islandView = try String(contentsOf: Self.repository.appendingPathComponent("Sources/Sidekey/DynamicIsland/IslandView.swift"), encoding: .utf8)
-        XCTAssertTrue(islandView.contains("|| appState.caseApprovalActive || appState.caseCardAttached"))
+        XCTAssertTrue(geometry.contains("$0?.harness != nil || $1 != nil"))
+        XCTAssertTrue(islandView.contains("|| appState.caseCardAttached"))
+        XCTAssertFalse(islandView.contains("|| appState.caseApprovalActive || appState.caseCardAttached"))
 
         let island = NSRect(x: 600, y: 1_000, width: 312, height: 32)
         for card in [NSHostingView(rootView: AnyView(CaseApprovalConnectedView(client: claude, width: 312, fixedStep: 4))).fittingSize.height, 120] {
-            let frame = CaseApprovalPanel.frame(islandFrame: island, cardHeight: card, meetingNudgeVisible: false)
+            let frame = CaseApprovalPanel.frame(islandFrame: island, cardHeight: card, meetingNudgeVisible: false, attached: true)
             XCTAssertEqual(frame.maxY, island.minY + CaseApprovalView.islandSeam)
             XCTAssertGreaterThan(CaseApprovalView.islandSeam, 0)
         }
@@ -175,6 +181,7 @@ final class HarnessAccessPromptTests: XCTestCase {
             let outcome = await answer.value
             XCTAssertEqual(outcome, .deny)
             XCTAssertNil(controller.connected)
+            XCTAssertNil(controller.keyDecision)
         }
     }
 

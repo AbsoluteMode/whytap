@@ -14,6 +14,8 @@ import Foundation
 final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     static let armingDelay: TimeInterval = 0.3
     static let timeout: TimeInterval = 60
+    // Allow time to scroll through a large list before the 120s socket timeout.
+    static let deletionTimeout: TimeInterval = 100
 
     typealias Schedule = (TimeInterval, @escaping @MainActor () -> Void) -> () -> Void
 
@@ -35,6 +37,9 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// no other prompt is waiting.
     @Published private(set) var connected: HarnessClient?
     static let connectedDuration: TimeInterval = 1.9
+
+    @Published private(set) var keyDecision: ApprovalFeedback?
+    private var feedbackTask: Task<Void, Never>?
 
     private struct Entry {
         let id: UUID
@@ -67,8 +72,28 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// Visible plus waiting prompts.
     var queuedCount: Int { (active == nil ? 0 : 1) + queue.count }
 
-    /// The temporary Bypass answer exists only for a positive N.
-    var offersTimed: Bool { (current?.timedMinutes ?? 0) > 0 }
+    var offersTimed: Bool {
+        guard let current, current.harness == nil, current.projectsToDelete == nil else { return false }
+        return CaseViewModel.timedApprovalRange.contains(current.timedMinutes)
+    }
+
+    private var recordingShortcut = false
+    private var keysArmed: Bool {
+        isArmed && !isEditingMinutes && (current?.harness != nil || !recordingShortcut)
+    }
+
+    var optionHeld: Bool { keysArmed && keyTap.optionHeld }
+
+    func setRecordingShortcut(_ recording: Bool) {
+        guard recordingShortcut != recording else { return }
+        recordingShortcut = recording
+        if let current, current.harness == nil { updateTap() }
+    }
+
+    private func updateTap() {
+        let mode: CaseApprovalKeyMode = current?.harness == nil ? .keys(timed: offersTimed) : .connection
+        keyTap.setArmed(keysArmed, mode: mode)
+    }
 
     func requestApproval(_ r: CaseApprovalRequest) async -> CaseApprovalOutcome {
         let id = UUID()
@@ -98,7 +123,35 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         if case .allowTimed(let minutes) = outcome {
             guard offersTimed, CaseViewModel.timedApprovalRange.contains(minutes) else { return }
         }
+        let isKeyRequest = active?.request.harness == nil
         resolve(outcome)
+        // Only a person's choice reaches this path. Resolve first so a
+        // queued prompt can take precedence, including after a timed grant.
+        guard isKeyRequest, active == nil else { return }
+        switch outcome {
+        case .allow, .allowTimed: showDecision(allow: true)
+        case .deny: showDecision(allow: false)
+        case .timedOut: break
+        }
+    }
+
+    private func showDecision(allow: Bool) {
+        let feedback = ApprovalFeedback(allow: allow)
+        keyDecision = feedback
+        feedbackTask = feedback.animate { [weak self, id = feedback.id] next in
+            guard let self, self.keyDecision?.id == id else { return }
+            if next == nil {
+                self.feedbackTask = nil
+            }
+            self.keyDecision = next
+        }
+    }
+
+    private func clearDecision() {
+        guard keyDecision != nil else { return }
+        feedbackTask?.cancel()
+        feedbackTask = nil
+        keyDecision = nil
     }
 
     func setTimedMinutes(_ minutes: Int) {
@@ -106,11 +159,11 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         selectedTimedMinutes = minutes
     }
 
-    /// Editing the duration must never consume Y/N/A/Escape as approval answers.
+    /// Editing the duration suspends approval shortcuts, including Escape.
     func setEditingMinutes(_ editing: Bool) {
-        guard active != nil, offersTimed else { return }
+        guard active != nil, offersTimed, editing != isEditingMinutes else { return }
         isEditingMinutes = editing
-        keyTap.setArmed(isArmed && !editing)
+        updateTap()
     }
 
     /// Answers the visible prompt and shows the next one.
@@ -146,6 +199,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
 
     /// Denies every prompt, visible and waiting (app quit).
     func cancelAll() {
+        clearDecision()
         let waiting = queue
         queue.removeAll()
         resolve(.deny)
@@ -176,9 +230,12 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// covered by it, so they are allowed instead of asking again.
     private func allowWaiting(coveredBy granted: CaseApprovalRequest) {
         guard let appID = granted.appID, let projectID = granted.projectID else { return }
-        let covered = queue.filter { $0.request.appID == appID && $0.request.projectID == projectID }
+        func isCovered(_ entry: Entry) -> Bool {
+            entry.request.projectsToDelete == nil && entry.request.appID == appID && entry.request.projectID == projectID
+        }
+        let covered = queue.filter(isCovered)
         guard !covered.isEmpty else { return }
-        queue.removeAll { $0.request.appID == appID && $0.request.projectID == projectID }
+        queue.removeAll(where: isCovered)
         pendingCount = queue.count
         for entry in covered { entry.continuation.resume(returning: .allow) }
     }
@@ -187,7 +244,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private var acceptsAnswer: Bool { active != nil && isArmed }
 
     private func handleKey(_ key: CaseApprovalKey) {
-        guard !isEditingMinutes else { return }
+        guard keysArmed else { return }
         switch key {
         case .yes: choose(.allow)
         case .no, .escape: choose(.deny)
@@ -199,6 +256,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         guard !queue.isEmpty else { return }
         let entry = queue.removeFirst()
         // A new question replaces the confirmation of the previous answer.
+        clearDecision()
         cancelConnected?()
         cancelConnected = nil
         connected = nil
@@ -207,15 +265,16 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         isArmed = false
         isEditingMinutes = false
         pendingCount = queue.count
-        deadline = shown.addingTimeInterval(Self.timeout)
+        let duration = entry.request.projectsToDelete == nil ? Self.timeout : Self.deletionTimeout
+        deadline = shown.addingTimeInterval(duration)
         promptSerial += 1
         current = entry.request
         selectedTimedMinutes = entry.request.timedMinutes
         startTapIfNeeded()
-        keyTap.setArmed(false)
+        updateTap()
         // Timers carry their prompt's serial, so a late one never touches the next prompt.
         let serial = promptSerial
-        cancelTimeout = schedule(Self.timeout) { [weak self] in
+        cancelTimeout = schedule(duration) { [weak self] in
             guard let self, self.promptSerial == serial else { return }
             self.resolve(.timedOut)
         }
@@ -229,7 +288,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         cancelArming = schedule(Self.armingDelay) { [weak self] in
             guard let self, self.active != nil, self.promptSerial == serial else { return }
             self.isArmed = true
-            self.keyTap.setArmed(!self.isEditingMinutes)
+            self.updateTap()
         }
     }
 
@@ -247,7 +306,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     }
 
     private func stopTap() {
-        keyTap.setArmed(false)
+        updateTap()
         guard tapRunning else { return }
         keyTap.stop()
         tapRunning = false

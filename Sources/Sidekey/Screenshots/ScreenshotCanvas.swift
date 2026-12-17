@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-enum ScreenshotCommand: Hashable { case cancel, copy, copyText, download, share }
+enum ScreenshotCommand: Hashable { case cancel, copy, copyText, download }
 
 @MainActor
 final class ScreenshotCanvas: NSView, NSTextViewDelegate {
@@ -535,7 +535,6 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         case .copy: if !selection.isEmpty { onCommand?(.copy) }
         case .copyText: if !selection.isEmpty { onCommand?(.copyText) }
         case .download: if !selection.isEmpty { onCommand?(.download) }
-        case .share: if !selection.isEmpty { onCommand?(.share) }
         case .cancel: cancelOperation(nil)
         case .deleteAnnotation:
             guard let id = selectedAnnotation else { return }

@@ -1,12 +1,12 @@
 import AppKit
+import Combine
 import Foundation
 import os.log
 
 /// Shared Meetings overview → history or editor. The list host preserves its
 /// current page while a note is open, so Back returns to the caller's context.
 /// The `NotesTopBar` + navigation live here, so the Settings > Notes tab and the
-/// standalone Meetings window get the same experience. `onExit` is injected by
-/// the host (Settings → leave Notes; standalone → close window).
+/// standalone Meetings window get the same experience.
 @MainActor
 final class MeetingsContentController: NSViewController {
 
@@ -37,7 +37,7 @@ final class MeetingsContentController: NSViewController {
     private let editorContainer = NSView()
 
     private enum Mode { case list, editor }
-    private var mode: Mode = .list
+    @Published private var mode: Mode = .list
     private var currentTitle = ""
     /// The last meeting the user explicitly selected. Async markdown/transcript
     /// completions must match this id before touching the detail model, otherwise
@@ -51,6 +51,14 @@ final class MeetingsContentController: NSViewController {
     var currentMeetingId: UUID? { detailView.currentMeetingId }
     var detailPane: MeetingsDetailView { detailView }
     var listPage: MeetingListModel.Page { sidebarController.page }
+
+    /// History and the editor have their own Back control. Only the overview
+    /// needs the host to provide one.
+    var atOverviewPublisher: AnyPublisher<Bool, Never> {
+        $mode.combineLatest(sidebarController.pagePublisher) { $0 == .list && $1 == .overview }
+            .removeDuplicates()
+            .eraseToAnyPublisher()
+    }
 
     init(
         source: MeetingsSidebarSource,
@@ -192,8 +200,7 @@ final class MeetingsContentController: NSViewController {
         returnToMeetingList()
     }
 
-    private func showEditor(title: String) {
-        currentTitle = title
+    private func showEditor() {
         mode = .editor
         listContainer.isHidden = true
         editorContainer.isHidden = false
@@ -202,7 +209,7 @@ final class MeetingsContentController: NSViewController {
         dividerHeight.constant = 0.5
         topBar.configure(
             mode: .editor,
-            title: title,
+            title: currentTitle,
             currentTab: detailView.currentTab.rawValue,
             transcribeEnabled: false
         )
@@ -240,15 +247,14 @@ final class MeetingsContentController: NSViewController {
     func selectMeeting(id: UUID) {
         // Notifications and the island open a note directly, with Meetings as
         // their parent rather than an archive left open during an earlier visit.
-        sidebarController.showOverview()
         let generation = prepareDetailForSelection(id: id)
+        sidebarController.showOverview()
+        sidebarController.selectMeeting(id: id)
         sidebarController.refresh()
         Task { [weak self] in
             guard let self else { return }
             try? await self.sidebarController.awaitLoad()
             guard self.requestedMeetingId == id, self.detailLoadGeneration == generation else { return }
-            self.sidebarController.selectMeeting(id: id)
-            self.showEditor(title: self.meetingTitle(for: id))
             await self.loadMarkdownIfNeeded(for: id, generation: generation)
         }
     }
@@ -425,6 +431,8 @@ final class MeetingsContentController: NSViewController {
             message: "Loading this meeting…",
             isLoading: true
         )
+        // Direct links also need a working Back button before the list loads.
+        showEditor()
         return detailLoadGeneration
     }
 
@@ -513,7 +521,6 @@ final class MeetingsContentController: NSViewController {
 extension MeetingsContentController: MeetingsSidebarDelegate {
     func sidebarDidSelectMeeting(id: UUID) {
         let generation = prepareDetailForSelection(id: id)
-        showEditor(title: meetingTitle(for: id))
         Task { [weak self] in
             await self?.loadMarkdownIfNeeded(for: id, generation: generation)
         }

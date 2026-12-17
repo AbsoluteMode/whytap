@@ -22,6 +22,16 @@
 
 </div>
 
+<details>
+<summary><b>What’s new in Whytap 2.3.0</b></summary>
+
+- **[Agent](docs/agent.md)** runs on Claude Code or Codex. Review messages, commands and file edits in the island. Press **⌥Y** to allow once or **⌥N** to decline. Bypass mode is off by default.
+- **[Case](docs/customization/app-control.md#case-projects-and-keys)** can open an Add Key form from your coding tool. Enter the secret in Case. Deleting projects through the plugin always requires your confirmation.
+- **[Meeting Notes and To-do](docs/planner.md#tasks-and-whytap-events)** work together. Click **Add to-do** beside a meeting task. Drag the To-do title out of the island to keep your list above other windows.
+- **[More tools](docs/hotkey.md#tool-hotkeys)** lets you run a tool by clicking its name, pin it with **+** or right-click and choose **Bind Hotkey** without pinning it.
+
+</details>
+
 ## Tools
 
 <details name="tool-demo">
@@ -163,9 +173,9 @@ codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 
 ## File an issue in one request
 
-<p align="center">Ask <a href="https://whytap.ai">whytap.ai</a> anything about Whytap. It answers from the code, and when Whytap can't do it yet, it drafts the GitHub issue for you.</p>
+<p align="center">Ask <a href="https://whytap.ai/help/">whytap.ai</a> anything about Whytap. It answers from the code, and when Whytap can't do it yet, it drafts the GitHub issue for you.</p>
 
-<p align="center"><a href="https://whytap.ai"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp"><img alt="whytap.ai Ask: typing the question “Add support for the Qwen provider”, then an answer from the code, Ask next questions and a drafted issue with a Suggest it on GitHub button" src="docs/assets/readme/demo-ask.webp" width="100%" loading="lazy"></picture></a></p>
+<p align="center"><a href="https://whytap.ai/help/"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/assets/readme/demo-ask-still.webp"><img alt="whytap.ai Ask: typing the question “Add support for the Qwen provider”, then an answer from the code, Ask next questions and a drafted issue with a Suggest it on GitHub button" src="docs/assets/readme/demo-ask.webp" width="100%" loading="lazy"></picture></a></p>
 
 ## Free to use
 

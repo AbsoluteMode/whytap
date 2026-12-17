@@ -7,6 +7,10 @@ final class CaseBrokerProtocolTests: XCTestCase {
             .listProjects,
             .listKeys(project: nil),
             .listKeys(project: "My\nProject"),
+            .openKeyForm(.init(project: "App", name: "API_KEY", description: "API access")),
+            .openKeyForm(.init(project: "App")),
+            .createProject(name: "App"),
+            .deleteProjects([.init(name: "App / dev", keyCount: 2)]),
             .resolveRun(project: "App", only: ["A_B", "C"], command: "echo \"hi\"\nls", cwd: "/tmp/a b"),
             .resolveRun(project: nil, only: nil, command: "", cwd: "")
         ]
@@ -20,6 +24,9 @@ final class CaseBrokerProtocolTests: XCTestCase {
         let responses: [CaseBrokerResponse] = [
             .projects([p]), .projects([]),
             .keys([CaseKeyInfo(name: "K", description: "d", project: "A")]),
+            .keyFormAccepted, .denied(reason: .keyFormUnavailable), .denied(reason: .invalidKeyDraft),
+            .projectCreated, .denied(reason: .projectAlreadyExists), .denied(reason: .projectCreationDenied),
+            .projectsDeleted, .denied(reason: .projectSelectionChanged),
             .runEnvironment(["K": "multi\nline\u{2028}value"]),
             .ambiguous(key: "K", projects: [p]),
             .denied(reason: .touchIDFailed)

@@ -56,12 +56,15 @@ let package = Package(
         .target(
             name: "Sidekey",
             dependencies: [
+                "WhytapAudioTap",
                 "WhytapCaseKit",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "FluidAudio", package: "FluidAudio")
             ],
             path: "Sources/Sidekey"
         ),
+        // Keep AVFAudio's tap-install exception inside Objective-C.
+        .target(name: "WhytapAudioTap"),
         // The binary users install as Whytap.
         .executableTarget(
             name: "SidekeyApp",

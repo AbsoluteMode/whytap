@@ -7,12 +7,32 @@ import os
 enum CaseApprovalKey: Equatable {
     case yes, no, timed, escape
 
+    var contents: [KeycapContent] {
+        self == .escape ? [.text(keycap)] : [.text(HotkeyGlyph.option), .text(keycap)]
+    }
+
     var keycap: String {
         switch self {
         case .no: "N"
         case .yes: "Y"
         case .timed: "A"
         case .escape: "Esc"
+        }
+    }
+}
+
+enum CaseApprovalKeyMode: Equatable {
+    case connection
+    case keys(timed: Bool)
+
+    func accepts(_ key: CaseApprovalKey, flags: CGEventFlags) -> Bool {
+        switch self {
+        case .connection:
+            return key != .timed && flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
+        case .keys(let timed):
+            guard key != .timed || timed else { return false }
+            let modifiers = flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn])
+            return modifiers == (key == .escape ? [] : .maskAlternate)
         }
     }
 }
@@ -31,7 +51,8 @@ protocol CaseApprovalKeyIntercepting: AnyObject {
                onUnarmedKeyDown: @escaping @MainActor () -> Void) throws
     func stop()
     /// Unarmed, every key goes through untouched (until the keyboard is quiet for 300 ms).
-    func setArmed(_ armed: Bool)
+    func setArmed(_ armed: Bool, mode: CaseApprovalKeyMode)
+    var optionHeld: Bool { get }
 }
 
 /// Pure per-event decision of the approval tap: which events are swallowed and
@@ -60,7 +81,8 @@ struct CaseApprovalKeyFilter {
     }
 
     mutating func decide(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool,
-                         armed: Bool) -> Decision {
+                         armed: Bool, mode: CaseApprovalKeyMode, sourceTag: Int64 = 0) -> Decision {
+        guard sourceTag != SpaceHoldMonitor.syntheticEventTag else { return Self.pass }
         switch type {
         case .keyUp:
             return held.remove(keyCode) != nil ? Decision(swallow: true, key: nil) : Self.pass
@@ -69,8 +91,7 @@ struct CaseApprovalKeyFilter {
             if held.contains(keyCode) { return Decision(swallow: true, key: nil) }
             // A repeat of a key held down before the prompt (or before arming) stays with the app.
             guard !isRepeat, armed else { return Self.pass }
-            // Command/Control/Option shortcuts belong to the active app; Shift still answers.
-            guard flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty else { return Self.pass }
+            guard mode.accepts(key, flags: flags) else { return Self.pass }
             held.insert(keyCode)
             return Decision(swallow: true, key: key)
         default:
@@ -109,8 +130,14 @@ final class CaseApprovalKeyTap: CaseApprovalKeyIntercepting {
         session.thread.enableTap(false)
     }
 
-    func setArmed(_ armed: Bool) {
-        session?.armed.withLock { $0 = armed }
+    var optionHeld: Bool { session != nil && NSEvent.modifierFlags.contains(.option) }
+
+    func setArmed(_ armed: Bool, mode: CaseApprovalKeyMode) {
+        session?.input.withLock {
+            $0.armed = armed
+            $0.mode = mode
+            $0.revision &+= 1
+        }
     }
 
     fileprivate func tapWasDisabled(_ disabled: CaseApprovalKeyTapSession, attempt: Int) {
@@ -133,8 +160,13 @@ private final class CaseApprovalKeyTapSession: @unchecked Sendable {
     let thread = SpaceHoldMonitor.TapThread(queueLabel: "com.rootwise.sidekey.case-approval-tap")
     let onKey: @MainActor (CaseApprovalKey) -> Void
     let onUnarmedKeyDown: @MainActor () -> Void
-    let armed = OSAllocatedUnfairLock(initialState: false)
-    let filter = OSAllocatedUnfairLock(initialState: CaseApprovalKeyFilter())
+    struct Input {
+        var armed = false
+        var mode = CaseApprovalKeyMode.connection
+        var revision = 0
+        var filter = CaseApprovalKeyFilter()
+    }
+    let input = OSAllocatedUnfairLock(initialState: Input())
     let reenables = OSAllocatedUnfairLock(initialState: 0)
     /// Main thread only.
     weak var owner: CaseApprovalKeyTap?
@@ -164,26 +196,24 @@ private func caseApprovalKeyTapCallback(proxy: CGEventTapProxy, type: CGEventTyp
     // A key Whytap typed itself (Switch retyping a word, Drop's Backspaces) is
     // not the person's answer: Switch types letters with the key code of "A".
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
-    guard event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag else {
-        return unchanged
-    }
+    let tag = event.getIntegerValueField(.eventSourceUserData)
+    guard tag != SpaceHoldMonitor.syntheticEventTag else { return unchanged }
+    if pinnedCaseConsumesEscape(type, event) { return nil }
     session.reenables.withLock { $0 = 0 }
-    let armed = session.armed.withLock { $0 }
-    let decision = session.filter.withLock {
-        $0.decide(type: type,
-                  keyCode: event.getIntegerValueField(.keyboardEventKeycode),
-                  flags: event.flags,
-                  isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
-                  armed: armed)
+    let (decision, armed, revision) = session.input.withLock { state in
+        let decision = state.filter.decide(
+            type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+            flags: event.flags, isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+            armed: state.armed, mode: state.mode, sourceTag: tag)
+        return (decision, state.armed, state.revision)
     }
-    if let key = decision.key {
+    if decision.key != nil || (type == .keyDown && !armed) {
         DispatchQueue.main.async {
-            MainActor.assumeIsolated { session.onKey(key) }
-        }
-    } else if type == .keyDown, !armed {
-        // Someone is typing: the prompt waits for a quiet keyboard before it arms.
-        DispatchQueue.main.async {
-            MainActor.assumeIsolated { session.onUnarmedKeyDown() }
+            // A click, editor transition or queue advance may have won the race.
+            guard activeCaseApprovalKeyTapSession.withLock({ $0 === session }),
+                  session.input.withLock({ $0.revision == revision }) else { return }
+            if let key = decision.key { session.onKey(key) }
+            else { session.onUnarmedKeyDown() }
         }
     }
     return decision.swallow ? nil : unchanged

@@ -53,12 +53,10 @@ final class ClaudePermissionStreamingTests: XCTestCase {
             locate: { URL(fileURLWithPath: "/usr/bin/true") },
             runOneShot: { _, _ in nil },
             runStreaming: { _, args, _, onLine, _ in
-                // The user's actions policy, never a blanket bypass, and do
-                // NOT register the stdio prompt tool (no UI answers it yet).
+                // Questions come to the island; never a blanket bypass.
                 XCTAssertTrue(args.contains("--permission-mode"))
                 XCTAssertFalse(args.contains("bypassPermissions"))
-                XCTAssertFalse(args.contains("--permission-prompt-tool"),
-                               "must not register the stdio prompt tool")
+                XCTAssertTrue(args.contains("--permission-prompt-tool"))
                 XCTAssertFalse(args.contains("acceptEdits"))
                 XCTAssertTrue(args.contains("--input-format"))
                 captured = onLine
@@ -73,7 +71,7 @@ final class ClaudePermissionStreamingTests: XCTestCase {
         XCTAssertTrue(fake.lines.first?.contains("\"do it\"") ?? false)
 
         // Feed a can_use_tool line; expect a .permissionRequest event out.
-        captured?(#"{"type":"control_request","request_id":"r9","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"ls"},"description":"List"}}"#)
+        captured?(#"{"type":"control_request","request_id":"r9","request":{"subtype":"can_use_tool","tool_name":"Bash","input":{"command":"rm a.txt"},"description":"Remove"}}"#)
         let ev = await iterator.next()
         guard case .permissionRequest(let id, _, _, _)? = ev else { return XCTFail("expected permissionRequest, got \(String(describing: ev))") }
         XCTAssertEqual(id, "r9")

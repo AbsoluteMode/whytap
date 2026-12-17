@@ -63,8 +63,11 @@ enum StreamJSONParser {
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
               let type = obj["type"] as? String else { return [] }
 
+        // Nested agent prose must not be presented as the main assistant's answer.
+        let nested = obj["parent_tool_use_id"] is String
         switch type {
         case "stream_event":
+            guard !nested else { return [] }
             if let event = obj["event"] as? [String: Any],
                let delta = event["delta"] as? [String: Any],
                delta["type"] as? String == "text_delta",
@@ -89,7 +92,7 @@ enum StreamJSONParser {
             for block in content {
                 switch block["type"] as? String {
                 case "text":
-                    if let text = block["text"] as? String,
+                    if !nested, let text = block["text"] as? String,
                        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         events.append(.assistantText(text))
                     }
@@ -133,8 +136,14 @@ enum StreamJSONParser {
             let input = req["input"] as? [String: Any] ?? [:]
             let inputData = (try? JSONSerialization.data(withJSONObject: input, options: [.sortedKeys]))
                 ?? Data("{}".utf8)
-            let summary = (req["description"] as? String)
-                ?? (req["display_name"] as? String) ?? toolName
+            // The one-shot fallback has no chat index. Never treat a
+            // free-form tool description as a resolved Telegram recipient.
+            let summary: String
+            if ApprovalTool(name: toolName)?.service == "Telegram" {
+                summary = AgentNameIndex.targetKey(in: input).flatMap { AgentNameIndex.scalar(input[$0]) } ?? ""
+            } else {
+                summary = (req["description"] as? String) ?? (req["display_name"] as? String) ?? toolName
+            }
             return [.permissionRequest(requestId: requestId, toolName: toolName,
                                        summary: summary,
                                        inputJSON: String(decoding: inputData, as: UTF8.self))]

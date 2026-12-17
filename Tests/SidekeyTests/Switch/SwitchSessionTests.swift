@@ -15,7 +15,7 @@ final class SwitchSessionTests: XCTestCase {
         (46, "m", "ь"), (43, ",", "б"), (47, ".", "ю"),
     ]
 
-    private static let layouts: [KeyboardLayout] = {
+    static let layouts: [KeyboardLayout] = {
         var english: [LayoutKeyPress: String] = [:]
         var russian: [LayoutKeyPress: String] = [:]
         for letter in letters {
@@ -33,7 +33,7 @@ final class SwitchSessionTests: XCTestCase {
     }()
 
     /// The shipped tables, read from the repository as the app reads them from its bundle.
-    private static let models: [LayoutLanguageModel] = {
+    static let models: [LayoutLanguageModel] = {
         let root = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().appendingPathComponent("Resources/Switch")
@@ -462,7 +462,7 @@ final class SwitchSessionTests: XCTestCase {
 
     func testPausedOrOutsideThePairNothingHappens() {
         let paused = Desk(layout: 0)
-        paused.session.paused = true
+        paused.session.destination = .paused
         paused.type("привет ", keysOf: 1)
         XCTAssertEqual(paused.text, "ghbdtn ")
 

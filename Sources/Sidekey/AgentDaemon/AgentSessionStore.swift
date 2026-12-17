@@ -24,6 +24,7 @@ final class AgentSessionStore: AgentSessionStoring {
         var claudeUpdatedAt: Date?
         var codex: String?
         var codexUpdatedAt: Date?
+        var codexScopedMemory: Bool?
         var opencode: String?
         var opencodeUpdatedAt: Date?
     }
@@ -48,6 +49,8 @@ final class AgentSessionStore: AgentSessionStoring {
         case .claude:
             stored = (snapshot.claude, snapshot.claudeUpdatedAt)
         case .codex:
+            // Older threads may already contain the personal Codex memory summary.
+            guard snapshot.codexScopedMemory == true else { return nil }
             stored = (snapshot.codex, snapshot.codexUpdatedAt)
         case .opencode:
             stored = (snapshot.opencode, snapshot.opencodeUpdatedAt)
@@ -72,6 +75,7 @@ final class AgentSessionStore: AgentSessionStoring {
         case .codex:
             snapshot.codex = normalized
             snapshot.codexUpdatedAt = updatedAt
+            snapshot.codexScopedMemory = true
         case .opencode:
             snapshot.opencode = normalized
             snapshot.opencodeUpdatedAt = updatedAt

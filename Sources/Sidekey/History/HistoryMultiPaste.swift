@@ -179,6 +179,7 @@ enum HistoryPasteboardWriter {
         assetsDirectory: URL,
         reads: PasteboardReadMonitor
     ) -> HistoryPasteWrite {
+        let generation = pasteboard.changeCount
         let readsBefore = reads.readCount
         let ledger = PasteboardWriteLedger()
         switch group {
@@ -190,12 +191,15 @@ enum HistoryPasteboardWriter {
         case .attachments(let items):
             if items.count == 1, case .image(let image) = items[0] {
                 guard let payload = imagePayload(image, assetsDirectory: assetsDirectory) else { return .nothing }
+                // A new copy can arrive during image decoding and conversion.
+                guard generation == pasteboard.changeCount else { return .failed(clearedChangeCount: nil) }
                 guard let written = PromisedPasteboardPayload.write(payload, to: pasteboard, reads: reads, ledger: ledger)
                 else { return .failed(clearedChangeCount: ledger.takeFailedWrite()) }
                 return .written(.init(changeCount: written.after, readsBefore: readsBefore))
             }
             let objects = items.compactMap { pasteboardObject(for: $0, assetsDirectory: assetsDirectory) }
             guard !objects.isEmpty else { return .nothing }
+            guard generation == pasteboard.changeCount else { return .failed(clearedChangeCount: nil) }
             let owned = pasteboard.clearContents()
             guard pasteboard.writeObjects(objects) else { return .failed(clearedChangeCount: owned) }
             return .written(.init(changeCount: owned, readsBefore: nil))
@@ -400,13 +404,13 @@ struct HistoryMultiPaster {
     /// pasteboard still holds the series' own last generation: a copy made
     /// meanwhile (by the user or another app) is never overwritten.
     @discardableResult
-    func run(_ groups: [HistoryPasteGroup]) async -> Int {
+    func run(_ groups: [HistoryPasteGroup], originalGeneration: Int? = nil) async -> Int {
         var posted = 0
         // The series' own generation still expected on the pasteboard, if any.
         var owned: Int?
         series: for group in groups {
             guard targetIsCurrent(posted == 0) else { break }
-            if let owned, changeCount() != owned { return posted }
+            if let expected = owned ?? originalGeneration, changeCount() != expected { return posted }
             switch write(group) {
             case .nothing:
                 continue

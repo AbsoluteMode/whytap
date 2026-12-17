@@ -26,8 +26,8 @@ final class NotesTopBar: NSView {
         super.init(frame: .zero)
         wantsLayer = true
 
-        backButton.isBordered = false
-        backButton.bezelStyle = .regularSquare
+        backButton.bezelStyle = .accessoryBarAction
+        backButton.showsBorderOnlyWhileMouseInside = true
         backButton.imagePosition = .imageLeading
         backButton.font = .systemFont(ofSize: 13, weight: .semibold)
         backButton.contentTintColor = MacSettingsTheme.NS.text

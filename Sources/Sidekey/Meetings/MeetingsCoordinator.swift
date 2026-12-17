@@ -81,6 +81,7 @@ final class MeetingsCoordinator {
     /// Optional because the early-stage tests construct the coordinator
     /// without a store.
     private let meetingsStore: MeetingsStore?
+    private let todoStore: (@MainActor () -> PlannerStore)?
     /// Direct BYOK meeting processor. When the user has a full direct stack
     /// (BYOK STT + direct LLM), finalized meeting audio is transcribed and
     /// summarized through the user's own providers.
@@ -318,6 +319,7 @@ final class MeetingsCoordinator {
         )
         _meetingsWindowController = controller
         controller.contentController.notesRecovery = notesRecovery(store: store)
+        controller.contentController.detailPane.todoStore = todoStore?()
         installEditPipeline(for: controller.contentController)
         return controller
     }
@@ -348,6 +350,7 @@ final class MeetingsCoordinator {
             topBarLeadingInset: 16
         )
         controller.notesRecovery = notesRecovery(store: store)
+        controller.detailPane.todoStore = todoStore?()
         _settingsMeetingsContentController = controller
         installEditPipeline(for: controller)
         return controller
@@ -394,6 +397,7 @@ final class MeetingsCoordinator {
         recorderFactory: RecorderFactory? = nil,
         stagingRoot: (() -> URL)? = nil,
         meetingsStore: MeetingsStore? = nil,
+        todoStore: (@MainActor () -> PlannerStore)? = nil,
         directProcessor: (any MeetingDirectProcessing)? = nil,
         meetingsEnabled: @escaping @MainActor () -> Bool = { UserPreferencesCache.shared.currentMeetingsEnabled },
         enableMeetingsCapability: @escaping @MainActor () -> Void = { UserPreferencesCache.shared.setMeetingsEnabled(true) },
@@ -409,6 +413,7 @@ final class MeetingsCoordinator {
         self.recorderFactory = recorderFactory
         self.stagingRootProvider = stagingRoot
         self.meetingsStore = meetingsStore
+        self.todoStore = todoStore
         self.directProcessor = directProcessor
         let (acceptStream, acceptContinuation) = AsyncStream<AcceptEvent>.makeStream()
         self.acceptEvents = acceptStream

@@ -190,10 +190,13 @@ final class MeetingContinuationRefreshTests: XCTestCase {
         _ = try await store.storeProcessedRecording(recordingId: id, startedAt: start,
             endedAt: start.addingTimeInterval(42), duration: 42, title: "Meeting", markdown: original,
             transcript: [.init(speaker: "Speaker 1", start: 0, end: 42, text: "First")], continuation: nil)
+        let planner = PlannerStore(url: root.appendingPathComponent("planner.json"))
         let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: defaults),
-            detector: StubbedMeetingDetector(), meetingsStore: store, meetingsEnabled: { true })
+            detector: StubbedMeetingDetector(), meetingsStore: store, todoStore: { planner }, meetingsEnabled: { true })
         let settings = try XCTUnwrap(coordinator.settingsMeetingsContentController)
         let window = try XCTUnwrap(coordinator.meetingsWindowController)
+        XCTAssertTrue(settings.detailPane.todoStore === planner)
+        XCTAssertTrue(window.contentController.detailPane.todoStore === planner)
         defer { window.window?.close() }
         let (_, settingsModel) = try detail(settings)
         let (standaloneView, standaloneModel) = try detail(window.contentController)

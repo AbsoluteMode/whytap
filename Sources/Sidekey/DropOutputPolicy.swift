@@ -75,6 +75,18 @@ struct DropPasteRetry {
     let formatting: SmartFormattingProfile
     /// The app the refused take was bound to; Retry pastes only there.
     let target: AutoPasteEngine.RememberedTarget?
+    /// A later partial Retry must not create another history row.
+    private var historySaved = false
+
+    @discardableResult
+    mutating func recordHistoryIfNeeded(using recorder: DropHistoryRecorder?, targetApp: String?) -> Bool {
+        if !historySaved {
+            historySaved = recorder?.record(
+                rawTranscript: rawTranscript, formattedText: text, targetApp: targetApp
+            ) == true
+        }
+        return historySaved
+    }
 
     /// The kept take after `engine` refused its paste in a retryable way,
     /// or nil when the last paste was not a retryable refusal (it pasted,
@@ -85,7 +97,7 @@ struct DropPasteRetry {
         rawTranscript: String,
         formatting: SmartFormattingProfile
     ) -> (retry: DropPasteRetry, refusal: AutoPasteEngine.PasteRefusal)? {
-        guard !outcome.pasted, let refusal = outcome.refusal else { return nil }
+        guard !outcome.pasted, !outcome.partialUnicode, let refusal = outcome.refusal else { return nil }
         let retry = DropPasteRetry(
             text: text, rawTranscript: rawTranscript, formatting: formatting, target: outcome.target
         )
@@ -108,6 +120,7 @@ struct DropPasteRetry {
     static func message(for refusal: AutoPasteEngine.PasteRefusal) -> String {
         switch refusal {
         case .targetNotInFront: return "Couldn't paste — app not in front"
+        case .remoteClipboard: return "Clipboard from another device — retry later"
         case .clipboardChanged: return "Couldn't paste — clipboard changed"
         }
     }

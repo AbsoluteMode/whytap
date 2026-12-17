@@ -107,8 +107,8 @@ final class CodexProvider: CLIProvider {
 
     func discoverBinary() -> URL? { locate() }
 
-    /// Codex v1 runs commands inside its own sandbox; there are no
-    /// approval prompts, so permission decisions are no-ops here.
+    /// `codex exec` cannot ask, so there is nothing to answer here: a turn
+    /// that asks runs in `InteractiveHarness`.
     func respondToPermission(requestId: String, decision: PermissionDecision) {}
 
     /// `codex login status` prints "Logged in using ChatGPT" / "Logged in using
@@ -148,6 +148,16 @@ final class CodexProvider: CLIProvider {
                 return
             }
 
+            // `exec` would act without the card, so such a turn never runs here.
+            // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+            guard !options.asksBeforeActions else {
+                continuation.yield(.error(code: "codex_error",
+                                          message: "Codex couldn't start in the mode that asks before actions. Try again, or update Codex.",
+                                          retryable: true))
+                continuation.finish()
+                return
+            }
+
             // Arg order: exec [resume] --json --skip-git-repo-check <flags>
             //     [<thread_id>] -
             // `codex exec resume` takes no -s/--sandbox, -C/--cd or
@@ -159,19 +169,19 @@ final class CodexProvider: CLIProvider {
             // them. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
             var args = ["exec"]
             if resumeSessionID != nil { args.append("resume") }
-            args += ["--json", "--skip-git-repo-check"]
+            args += ["--json", "--skip-git-repo-check"] + AgentHarnessFlags.codexWorkspace(workingDir)
             if let readOnly = options.codexReadOnly {
                 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
                 args += AgentHarnessFlags.codex(readOnly: readOnly)
             } else {
-                args += AgentHarnessFlags.codex(allowActions: options.allowActions)
+                args += AgentHarnessFlags.codexMemory + AgentHarnessFlags.codex(allowActions: options.allowActions)
                 if !options.disabledIntegrations.isEmpty {
                     args += AgentHarnessFlags.codexDisabledIntegrations(options.disabledIntegrations,
                                                                         configured: CodexIntegrationsReader.configuredServers())
                 }
             }
             if let command = options.whytapMCPCommand {
-                args += AgentHarnessFlags.codexMCPConfig(command: command)
+                args += AgentHarnessFlags.codexMCPConfig(command: command, includeScreen: options.includeScreenTool)
             }
             if let model = options.model { args += ["-m", model] }
             if let effort = options.effort { args += ["-c", "model_reasoning_effort=\(effort)"] }

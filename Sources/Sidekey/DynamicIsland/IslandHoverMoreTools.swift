@@ -51,6 +51,8 @@ struct IslandHoverEditHold: Equatable {
 /// What a right-click or Control-click on a tool offers.
 enum IslandHoverToolMenu {
     enum Item: Equatable {
+        case setHotkey(HoverTool)
+        case bindHotkey(HoverTool)
         case remove(HoverTool)
         case add(HoverTool)
         /// Settings is the way back to every tool; shown disabled.
@@ -58,13 +60,18 @@ enum IslandHoverToolMenu {
 
         var title: String {
             switch self {
+            case .setHotkey: return "Set Hotkey"
+            case .bindHotkey: return "Bind Hotkey"
             case .remove: return "Remove from Hover"
             case .add: return "Add to Hover"
             case .settingsStays: return "Settings always stays in Hover"
             }
         }
 
-        var isEnabled: Bool { self != .settingsStays }
+        var isEnabled: Bool {
+            if case .bindHotkey(let tool) = self { return !tool.isComingSoon }
+            return self != .settingsStays
+        }
     }
 
     static func items(for target: IslandHoverHitTargetID, slots: [HoverTool]) -> [Item] {
@@ -72,9 +79,9 @@ enum IslandHoverToolMenu {
         switch target.surface {
         case .tile:
             guard slots.contains(tool) else { return [] }
-            return HoverLayoutStore.canUnpin(tool) ? [.remove(tool)] : [.settingsStays]
+            return [.setHotkey(tool), HoverLayoutStore.canUnpin(tool) ? .remove(tool) : .settingsStays]
         case .moreTools:
-            return HoverLayoutStore.canUnpin(tool) && !slots.contains(tool) ? [.add(tool)] : []
+            return HoverLayoutStore.canUnpin(tool) && !slots.contains(tool) ? [.bindHotkey(tool), .add(tool)] : []
         default:
             return []
         }
@@ -84,6 +91,8 @@ enum IslandHoverToolMenu {
     @discardableResult
     static func perform(_ item: Item, bridge: IslandHoverHitBridge) -> Bool {
         switch item {
+        case .setHotkey(let tool): return bridge.editHotkey(for: tool)
+        case .bindHotkey(let tool): return bridge.editHotkey(for: tool, in: .moreTools)
         case .remove(let tool): return bridge.unpin(tool)
         case .add(let tool): return bridge.pin(tool)
         case .settingsStays: return false
@@ -164,6 +173,7 @@ struct IslandHoverMoreToolsStrip: View {
     let expanded: Bool
     /// The hovered tool's description, or nil.
     let description: String?
+    var shortcut: HotkeyShortcut? = nil
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
     let action: () -> Void
@@ -182,7 +192,12 @@ struct IslandHoverMoreToolsStrip: View {
                     .lineLimit(2)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .animation(.easeInOut(duration: 0.15), value: description)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.15), value: description)
+                if let shortcut {
+                    IslandHoverHotkeyHint(contents: shortcut.contents,
+                        width: IslandHoverHotkeyHint.naturalWidth(shortcut.contents), saved: false)
+                        .accessibilityHidden(true)
+                }
                 Image(systemName: "chevron.down")
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(.white.opacity(hovering || pressed ? 0.9 : 0.6))
@@ -201,7 +216,7 @@ struct IslandHoverMoreToolsStrip: View {
         }
         .buttonStyle(.plain)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: expanded)
-        .animation(.easeOut(duration: 0.12), value: hovering)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: hovering)
         .onHover { hovering = $0 }
         .islandHoverHitTarget(bridge: bridge, id: .moreToolsToggle, context: hitContext, action: action)
         .accessibilityLabel(Self.title)
@@ -210,16 +225,21 @@ struct IslandHoverMoreToolsStrip: View {
     }
 }
 
-/// The tools that are not in the island. A click adds one at the end of the
-/// island (before Settings); it leaves this list at once.
+/// The capsule runs the tool through the drawer's normal router. Only its
+/// trailing button or the context menu changes the saved layout.
+// WHY: docs/decisions/2026-12-16-more-tools-actions.md
 @MainActor
 struct IslandHoverMoreToolsSection: View {
     let tools: [HoverTool]
     let panelWidth: CGFloat
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
-    let onHover: (HoverTool, Bool) -> Void
+    let mode: TranscriptionMode
+    @Binding var hovered: IslandHoverHitTargetID?
+    var shortcut: (HoverTool) -> HotkeyShortcut? = { _ in nil }
+    let onActivate: (HoverTool) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     static let emptyMessage = "Every tool is in Hover."
 
     var body: some View {
@@ -238,14 +258,8 @@ struct IslandHoverMoreToolsSection: View {
                                                          rowSpacing: IslandHoverMoreToolsLayout.rowSpacing,
                                                          rowHeight: IslandHoverMoreToolsLayout.rowHeight) {
                         ForEach(tools, id: \.self) { tool in
-                            IslandHoverMoreToolRow(
-                                tool: tool,
-                                width: IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth),
-                                bridge: bridge,
-                                hitContext: hitContext,
-                                onHover: { onHover(tool, $0) }
-                            )
-                            .transition(IslandDropModeHoverPanel.tileTransition)
+                            cell(tool)
+                                .transition(IslandDropModeHoverPanel.tileTransition)
                         }
                     }
                     .padding(.horizontal, IslandHoverControlsLayout.horizontalInset)
@@ -253,7 +267,13 @@ struct IslandHoverMoreToolsSection: View {
                     // A scroll container only when the rows overflow; laid out
                     // directly it costs nothing extra per animation frame.
                     if IslandHoverMoreToolsLayout.requiresScrolling(toolCount: tools.count) {
-                        ScrollView(.vertical) { rows }
+                        ScrollViewReader { scroll in
+                            ScrollView(.vertical) { rows }
+                                .scrollDisabled(bridge.hotkeyEditor != nil)
+                                .onChange(of: bridge.hotkeyEditor?.tool) { _, tool in
+                                    if let tool, tools.contains(tool) { scroll.scrollTo(tool) }
+                                }
+                        }
                     } else {
                         rows.frame(maxHeight: .infinity, alignment: .top)
                     }
@@ -267,45 +287,164 @@ struct IslandHoverMoreToolsSection: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(IslandHoverMoreToolsStrip.title)
     }
+
+    private func cell(_ tool: HoverTool) -> some View {
+        let width = IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth)
+        let editing = bridge.hotkeyEditor?.tool == tool
+        return ZStack {
+            if let editor = bridge.hotkeyEditor, editing {
+                let column = (tools.firstIndex(of: tool) ?? 0) % HoverLayoutStore.columns
+                IslandHoverHotkeyCell(editor: editor, bridge: bridge, context: hitContext,
+                                      width: width, expandLeft: column == HoverLayoutStore.columns - 1)
+                    .transition(.opacity)
+            } else {
+                IslandHoverMoreToolRow(tool: tool, width: width, bridge: bridge, hitContext: hitContext,
+                                       mode: mode, hovered: $hovered, shortcut: shortcut(tool), onActivate: onActivate)
+                    .disabled(bridge.hotkeyEditor != nil)
+                    .accessibilityHidden(bridge.hotkeyEditor != nil)
+                    .transition(.opacity)
+            }
+        }
+        .animation(IslandHoverHotkeyCell.transitionAnimation(reduceMotion: reduceMotion), value: editing)
+        .zIndex(editing ? 1 : 0)
+    }
+}
+
+/// Reserve the full pin target before fitting the label. Longer names use
+/// two whole words on separate lines, or a smaller symbol for a single word.
+struct IslandHoverMoreToolMetrics {
+    let pinWidth: CGFloat
+    let iconSize: CGFloat
+    let title: String
+    static let spacing: CGFloat = 3
+    static let leading: CGFloat = 6
+
+    init(width: CGFloat, title: String) {
+        // Fractional column positions can round a target down by one pixel.
+        pinWidth = width >= 108 ? 27 : 25
+        let available = width - pinWidth - Self.leading - Self.spacing
+        let font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        let textWidth = ceil((title as NSString).size(withAttributes: [.font: font]).width)
+        let wrap = title.contains(" ") && textWidth + 13 > ceil(available)
+        self.title = wrap ? title.replacingOccurrences(of: " ", with: "\n") : title
+        let preferred: CGFloat = width >= 108 ? 18 : 16
+        iconSize = wrap ? preferred : min(preferred, max(13, floor(available - textWidth)))
+    }
 }
 
 @MainActor
 private struct IslandHoverMoreToolRow: View {
     let tool: HoverTool
     let width: CGFloat
-    @ObservedObject var bridge: IslandHoverHitBridge
+    let bridge: IslandHoverHitBridge
     let hitContext: String
-    let onHover: (Bool) -> Void
-    @State private var hovering = false
+    let mode: TranscriptionMode
+    @Binding var hovered: IslandHoverHitTargetID?
+    let shortcut: HotkeyShortcut?
+    let onActivate: (HoverTool) -> Void
+    @FocusState private var focused: IslandHoverHitTargetID?
 
     var body: some View {
         let info = HoverToolRegistry.info(for: tool)
-        let id = IslandHoverHitTargetID(surface: .moreTools, tool: tool)
-        let pressed = bridge.pressedID == id
-        let add: () -> Void = { _ = bridge.pin(tool) }
-        Button { add() } label: {
-            HStack(spacing: 5) {
-                Image(systemName: hovering ? "plus.circle.fill" : info.sfSymbol)
-                    .font(.system(size: 11, weight: .medium))
-                    .frame(width: 14)
-                Text(info.title)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
+        let metrics = IslandHoverMoreToolMetrics(width: width, title: info.title)
+        let open = IslandHoverHitTargetID(surface: .moreTools, tool: tool)
+        let pin = IslandHoverHitTargetID(pin: tool)
+        let smartOnly = tool == .outputLang && mode == .fast
+        let hint = smartOnly ? IslandOutputLanguageControl.smartOnlyNotice : info.description
+        let spoken = shortcut.map { " Hotkey \(HotkeySettingRow.spokenKeys($0.contents))" } ?? ""
+        HStack(spacing: 0) {
+            button(open, width: width - metrics.pinWidth, action: {
+                // A just-pinned row can still be fading out in this grid.
+                guard bridge.layoutStore?.slots.contains(tool) != true else { return }
+                onActivate(tool)
+            }) {
+                HStack(spacing: IslandHoverMoreToolMetrics.spacing) {
+                    Image(systemName: info.sfSymbol)
+                        .resizable()
+                        .scaledToFit()
+                        .frame(width: metrics.iconSize, height: metrics.iconSize)
+                    Text(metrics.title)
+                        .font(.system(size: metrics.title.contains("\n") ? 10.5 : 11, weight: .medium))
+                        .multilineTextAlignment(.leading)
+                        .lineLimit(metrics.title.contains("\n") ? 2 : 1)
+                        .minimumScaleFactor(0.82)
+                }
+                .padding(.leading, IslandHoverMoreToolMetrics.leading)
+                .opacity(smartOnly ? 0.62 : 1)
             }
-            .foregroundStyle(.white.opacity(tool.isComingSoon ? 0.45 : 0.9))
-            .padding(.horizontal, 6)
-            .frame(width: width, height: IslandHoverMoreToolsLayout.rowHeight)
-            .background(Capsule().fill(.white.opacity(pressed ? 0.24 : (hovering ? 0.16 : 0.08))))
-            .contentShape(Capsule())
+            .accessibilityActions {
+                Button("Bind Hotkey") { bridge.editHotkey(for: tool, in: .moreTools) }
+            }
+            .disabled(tool.isComingSoon)
+            .accessibilityLabel(info.title)
+            .accessibilityHint(hint + spoken)
+
+            button(pin, width: metrics.pinWidth, action: { bridge.pin(tool) }) {
+                Image(systemName: "plus")
+                    .font(.system(size: 10, weight: .bold))
+                    .frame(width: 17, height: 17)
+            }
+            .accessibilityLabel("Add \(info.title) to Hover")
         }
-        .buttonStyle(.plain)
-        .onHover { inside in
-            hovering = inside
-            onHover(inside)
+        .background(Capsule().fill(.white.opacity(0.085)))
+        .clipShape(Capsule())
+        .accessibilityElement(children: .contain)
+    }
+
+    private func button<Label: View>(_ id: IslandHoverHitTargetID, width: CGFloat,
+                                    action: @escaping () -> Void,
+                                    @ViewBuilder label: () -> Label) -> some View {
+        Button(action: action) {
+            label()
+                .frame(width: width, height: IslandHoverMoreToolsLayout.rowHeight)
+                .contentShape(Rectangle())
         }
-        .islandHoverHitTarget(bridge: bridge, id: id, context: hitContext, action: { add() })
-        .accessibilityLabel("Add \(info.title) to Hover")
-        .accessibilityHint(info.description)
+        .buttonStyle(MoreActionStyle(id: id, hovered: $hovered, focused: focused == id))
+        .focused($focused, equals: id)
+        .islandHoverHitTarget(bridge: bridge, id: id, context: hitContext, action: action)
+    }
+
+    private struct MoreActionStyle: ButtonStyle {
+        let id: IslandHoverHitTargetID
+        @Binding var hovered: IslandHoverHitTargetID?
+        let focused: Bool
+        @Environment(\.isEnabled) private var enabled
+        @Environment(\.islandHoverNativePressed) private var nativePressed
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+        func makeBody(configuration: Configuration) -> some View {
+            let pressing = enabled && (configuration.isPressed || nativePressed)
+            let inside = enabled && hovered == id
+            let leading: CGFloat = id.isPin ? 3 : 15
+            let trailing: CGFloat = id.isPin ? 15 : 3
+            let inverted = id.isPin && (inside || pressing || (enabled && focused))
+            let tint: Color = inverted ? .black.opacity(0.84) : .white.opacity(enabled ? 0.97 : 0.42)
+            let surface: Color = pressing ? .black.opacity(0.24) : .white.opacity(inside ? 0.09 : 0)
+            let diskOpacity: Double = pressing ? 0.72 : inverted ? 0.95 : 0.14
+            configuration.label
+                .foregroundStyle(tint)
+                .background {
+                    if id.isPin {
+                        Circle().fill(.white.opacity(diskOpacity))
+                            .frame(width: 17, height: 17)
+                    }
+                }
+                .background(surface)
+                .overlay {
+                    if enabled && focused {
+                        UnevenRoundedRectangle(topLeadingRadius: leading, bottomLeadingRadius: leading,
+                                               bottomTrailingRadius: trailing, topTrailingRadius: trailing)
+                            .strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .onHover(perform: updateHover)
+                .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: inside)
+        }
+
+        private func updateHover(_ inside: Bool) {
+            if inside && enabled { hovered = id }
+            else if hovered == id { hovered = nil }
+        }
     }
 }

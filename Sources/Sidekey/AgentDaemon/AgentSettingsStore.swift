@@ -31,6 +31,9 @@ final class AgentSettingsStore: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
     @Published var claudeDisabledIntegrations: [String] { didSet { defaults.set(claudeDisabledIntegrations, forKey: Keys.claudeDisabledIntegrations) } }
     @Published var codexDisabledIntegrations: [String] { didSet { defaults.set(codexDisabledIntegrations, forKey: Keys.codexDisabledIntegrations) } }
+    /// "Bypass mode": the Agent acts without asking in the island. Off by
+    /// default. WHY: .project-docs/decisions/2026-12-13-agent-accept.md
+    @Published var bypassMode: Bool { didSet { defaults.set(bypassMode, forKey: Keys.bypassMode) } }
     /// "Allow file edits and commands". Stored under the key the earlier
     /// agents used, so the user's choice carries over unchanged.
     /// WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
@@ -47,6 +50,7 @@ final class AgentSettingsStore: ObservableObject {
         static let codexServiceTier = "agent.codex.serviceTier"
         static let claudeDisabledIntegrations = "agent.claude.disabledIntegrations"
         static let codexDisabledIntegrations = "agent.codex.disabledIntegrations"
+        static let bypassMode = "agent.bypassMode"
         static let allowActions = "agent.opencode.allowActions"
         static let webSearchChoice = AgentSettingsStore.webSearchChoiceKey
     }
@@ -78,6 +82,7 @@ final class AgentSettingsStore: ObservableObject {
         self.injectedRouting = routing
         self.injectedCatalogs = catalogs
         self.whytapMCPCommand = whytapMCPCommand
+        self.bypassMode = defaults.bool(forKey: Keys.bypassMode)
         self.allowActions = defaults.object(forKey: Keys.allowActions) as? Bool ?? true
         self.claudeDisabledIntegrations = defaults.stringArray(forKey: Keys.claudeDisabledIntegrations) ?? []
         self.codexDisabledIntegrations = defaults.stringArray(forKey: Keys.codexDisabledIntegrations) ?? []
@@ -107,6 +112,7 @@ final class AgentSettingsStore: ObservableObject {
                 model: claudeRunModel,
                 effort: claudeRunEffort,
                 allowActions: allowActions,
+                bypassMode: bypassMode,
                 whytapMCPCommand: whytapMCPCommand(),
                 disabledIntegrations: claudeDisabledIntegrations
             )
@@ -116,6 +122,7 @@ final class AgentSettingsStore: ObservableObject {
                 effort: selectedCodexOption?.resolvedEffort(codexEffort),
                 serviceTier: selectedCodexOption?.resolvedTier(codexServiceTier ?? codexConfig.serviceTier),
                 allowActions: allowActions,
+                bypassMode: bypassMode,
                 whytapMCPCommand: whytapMCPCommand(),
                 disabledIntegrations: codexDisabledIntegrations
             )

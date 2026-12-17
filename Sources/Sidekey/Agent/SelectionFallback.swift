@@ -135,23 +135,21 @@ enum SelectionFallback {
             Int(targetPID)
         )
 
-        // 2. Snapshot first so we can always restore. If anything
-        //    between here and the restore call fails, the user's
-        //    clipboard is still returned to its original state.
-        let snap = env.pasteboardSnapshot()
+        // A remote copy cannot be read to preserve it. Do not send Cmd+C
+        // over it or a generation that arrived during snapshot capture.
+        let changeCountBeforeCopy = env.currentChangeCount()
+        guard let snap = env.pasteboardSnapshot(),
+              env.currentChangeCount() == changeCountBeforeCopy,
+              env.frontmostPID() == targetPID else {
+            completion(nil)
+            return
+        }
 
         // 3. Raise the suppression flag BEFORE any pasteboard mutation
         //    so `ClipboardWatcher`'s next 500 ms poll skips the synth
         //    copy AND the restore. The flag is cleared via
         //    `scheduleUnsuppress` after a delay > one poll interval.
         env.setSuppressed(true)
-
-        // 3a. Baseline the pasteboard changeCount BEFORE the synthetic
-        //     Cmd+C — the only reliable signal that a copy actually
-        //     happened. Cmd+C with no selection is a no-op that leaves
-        //     the pasteboard (and changeCount) untouched, so the read
-        //     below would otherwise return the user's STALE clipboard.
-        let changeCountBeforeCopy = env.currentChangeCount()
 
         // 4. Post Cmd+C in the target app's context. The 4-event
         //    sequence mirrors `AutoPasteEngine.postCmdV` reversed —
@@ -168,12 +166,21 @@ enum SelectionFallback {
         //    clears + writes the pasteboard, bumping `changeCount` (even
         //    when the copied text equals the prior clipboard). If it did
         //    not move, there was no selection and `raw` below is stale.
-        let didCopy = env.currentChangeCount() != changeCountBeforeCopy
-
-        // 6b. Read the pasteboard. May be nil (password / secure field
-        //     where Cmd+C is blocked) or empty (no selection) — the
-        //     guard below handles both, plus the `didCopy` check.
-        let raw = env.readPasteboardString()
+        let settled = env.currentChangeCount()
+        let didCopy = settled != changeCountBeforeCopy
+        // Another device can take ownership while waiting for Cmd+C.
+        // Leave that copy available and never use it as agent context.
+        guard env.canReadPasteboard(), env.currentChangeCount() == settled else {
+            env.setSuppressed(false)
+            completion(nil)
+            return
+        }
+        let raw = didCopy ? env.readPasteboardString() : nil
+        guard env.currentChangeCount() == settled else {
+            env.setSuppressed(false)
+            completion(nil)
+            return
+        }
 
         // 7. Restore the user's clipboard immediately. Restore even
         //    when `raw` is nil — we still wrote (or attempted to write)
@@ -272,7 +279,8 @@ extension SelectionFallback {
     struct Env {
         let frontmostPID: () -> pid_t
         let canCopy: (pid_t) -> Bool
-        let pasteboardSnapshot: () -> PasteboardSnapshot
+        let pasteboardSnapshot: () -> PasteboardSnapshot?
+        let canReadPasteboard: () -> Bool
         let pasteboardRestore: (PasteboardSnapshot) -> Void
         let setSuppressed: (Bool) -> Void
         let scheduleUnsuppress: (TimeInterval, @escaping () -> Void) -> Void
@@ -304,7 +312,8 @@ extension SelectionFallback {
                     SelectionCopyAvailability.isCopyEnabled(targetPID: targetPID)
                 }
             },
-            pasteboardSnapshot: Pasteboard.snapshot,
+            pasteboardSnapshot: { Pasteboard.snapshot(of: .general) },
+            canReadPasteboard: { Pasteboard.localItems(of: .general) != nil },
             pasteboardRestore: Pasteboard.restore,
             setSuppressed: { flag in
                 // ClipboardSuppression is @MainActor. The dance always

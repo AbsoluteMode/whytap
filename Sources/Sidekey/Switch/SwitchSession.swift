@@ -4,7 +4,9 @@ import Foundation
 /// characters before the cursor, type `text`, make `layout` (0 English, 1 the
 /// other language) the active one.
 struct SwitchEdit: Equatable {
-    let deleteCount: Int
+    /// Only this exact suffix can be changed inside a Whytap editor.
+    let original: String
+    var deleteCount: Int { original.unicodeScalars.count }
     let text: String
     let layout: Int
     /// Backspace takes this change back for a few seconds.
@@ -86,9 +88,12 @@ final class SwitchSession {
     static let noKey: UInt16 = 45
 
     private let switcher: LayoutSwitcher
-    /// Another switcher is running, the app in front is one Switch stays out
-    /// of, or the feature is waiting: keys pass and nothing is remembered.
-    var paused = false { didSet { if paused { forget() } } }
+    /// Only one source can feed a word. When Whytap owns the keyboard the
+    /// global tap must not inspect or retype its keys.
+    enum Destination { case external, local, paused }
+    var destination: Destination = .external { didSet { forget() } }
+    /// Focus can change while a global edit waits for the main thread.
+    private(set) var focusRevision = 0
     /// False while macOS uses a layout outside the pair.
     private var layoutInPair = true
     var flipShortcut = SwitchShortcut.standard
@@ -158,6 +163,7 @@ final class SwitchSession {
     /// A click, another app in front, focus elsewhere: the text before the
     /// cursor is no longer what was typed.
     func forget() {
+        focusRevision &+= 1
         count("forgot")
         switcher.reset()
         // A word taken back stays as typed only where it was taken back: the
@@ -192,7 +198,9 @@ final class SwitchSession {
 
     /// `printed` is the character the key event carries; it is compared with
     /// the core's layout for diagnostics only.
-    func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval) -> SwitchKeyOutcome {
+    func keyDown(keyCode: UInt16, modifiers: Modifiers, printed: String? = nil, now: TimeInterval,
+                 local: Bool = false) -> SwitchKeyOutcome {
+        guard destination == (local ? .local : .external) else { return .pass }
         let couldTakeBack = canTakeBack
         var outcome = handle(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
         if couldTakeBack, !canTakeBack, outcome.edit == nil { outcome.undoEnded = true }
@@ -204,7 +212,7 @@ final class SwitchSession {
 
     private func handle(keyCode: UInt16, modifiers: Modifiers, printed: String?, now: TimeInterval) -> SwitchKeyOutcome {
         count("keys")
-        if asking, !paused, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
+        if asking, modifiers.option, !modifiers.command, !modifiers.control, !modifiers.shift,
            keyCode == Self.yesKey || keyCode == Self.noKey {
             return SwitchKeyOutcome(swallow: true, answer: keyCode == Self.yesKey)
         }
@@ -219,7 +227,6 @@ final class SwitchSession {
                 count("eventDisagrees")
             }
         }
-        guard !paused else { count("paused"); return .pass }
         guard layoutInPair else { count("otherLayout"); return .pass }
         // The hand-flip shortcut turns the last word Switch left alone.
         // Taking a change back is Backspace's job only (the owner's choice).
@@ -227,7 +234,7 @@ final class SwitchSession {
             lastChange = nil
             guard let flipped = switcher.flipLast() else { return SwitchKeyOutcome(swallow: true) }
             return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
-                deleteCount: flipped.deleteCount, text: flipped.insert, layout: flipped.layout, undoable: false))
+                original: flipped.original, text: flipped.insert, layout: flipped.layout, undoable: false))
         }
         // A shortcut of the app in front, or an Option character the tables do not cover.
         if modifiers.command || modifiers.control || modifiers.option {
@@ -257,7 +264,7 @@ final class SwitchSession {
         // The replacement ends the word: the space is typed with it, so the
         // person's own space is not let through a second time.
         return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
-            deleteCount: replacement.deleteCount, text: replacement.insert + " ", layout: replacement.layout,
+            original: replacement.original, text: replacement.insert + " ", layout: replacement.layout,
             undoable: true))
     }
 
@@ -284,7 +291,7 @@ final class SwitchSession {
             note("UNDO dragged")
             return SwitchKeyOutcome(
                 swallow: true,
-                edit: SwitchEdit(deleteCount: whole.insert.unicodeScalars.count + 1, text: mixed + " ", layout: whole.layout, undoable: true),
+                edit: SwitchEdit(original: whole.insert + " ", text: mixed + " ", layout: whole.layout, undoable: true),
                 suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                     && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                     ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
@@ -295,7 +302,7 @@ final class SwitchSession {
         if Self.remembers(change.replacement.original) { undoCounts[key, default: 0] += 1 }
         return SwitchKeyOutcome(
             swallow: true,
-            edit: SwitchEdit(deleteCount: change.replacement.insert.unicodeScalars.count + 1,
+            edit: SwitchEdit(original: change.replacement.insert + " ",
                              text: change.replacement.original + " ",
                              layout: change.replacement.previousLayout, undoable: false),
             suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)

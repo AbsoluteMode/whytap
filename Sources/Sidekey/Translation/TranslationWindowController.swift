@@ -25,6 +25,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         @Published var isTextPresented = false
         @Published var inputFocusRequest: UInt64 = 0
 
+        weak var inputEditor: TranslationInputEditor?
+
         func requestInputFocus() { inputFocusRequest &+= 1 }
     }
     let text: TextTranslationModel
@@ -62,6 +64,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     /// nil until the first layout: a restored frame says nothing about its mode.
     private var laidOutMode: Mode?
     private var applyingLayout = false
+    private var textHeight = TranslationPaletteLayout.compactHeight
+    private var pendingTextFit = false
+    /// The user's chosen centre outlives temporary clamping at a screen edge.
+    private var preferredTextCenter: NSPoint?
+    private var fittedTextFrame: NSRect?
 
     var window: NSWindow { panel }
 
@@ -76,7 +83,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         self.defaults = defaults
         let storedWidth = defaults.double(forKey: Self.textWidthKey)
         textWidth = storedWidth >= 360 ? CGFloat(storedWidth) : Self.defaultTextWidth
-        panel = TranslationPanel(contentRect: NSRect(x: 0, y: 0, width: 560, height: 140),
+        panel = TranslationPanel(contentRect: NSRect(x: 0, y: 0, width: Self.defaultTextWidth,
+                                                     height: TranslationPaletteLayout.compactHeight),
                                  styleMask: [.borderless, .resizable, .nonactivatingPanel],
                                  backing: .buffered, defer: false)
         super.init()
@@ -110,7 +118,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
             close: { [weak self] in self?.dismiss() },
             hitTargets: hitTargets,
             copier: copier,
-            scroll: scroll
+            scroll: scroll,
+            fitPalette: { [weak self] height in
+                self?.textHeight = height
+                self?.fitTextPalette()
+            }
         ))
         panel.hitTargets = hitTargets
         panel.frameTracker = frameTracker
@@ -141,12 +153,6 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
             applyingLayout = true
             panel.setFrame(subtitleFrame(), display: false)
             applyingLayout = false
-        } else if !panel.isVisible {
-            let frame = IslandScreenResolver.currentVisibleFrame()
-            let width = min(panel.frame.width, frame.width - 32)
-            let height = min(panel.frame.height, frame.height - 48)
-            panel.setFrame(NSRect(x: frame.midX - width / 2, y: mode == .subtitles ? frame.minY + 72 : frame.midY - height / 2,
-                                  width: width, height: height), display: false)
         }
         if mode == .text {
             panel.makeKeyAndOrderFront(nil)
@@ -203,17 +209,9 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         // problem with its fix and the caption.
         // WHY: .project-docs/decisions/2026-11-25-subtitle-overlay-move-resize-scroll.md
         panel.minSize = isText ? NSSize(width: Self.minimumWidth, height: 120) : SubtitleOverlayFrame.minimumSize
-        let screen = IslandScreenResolver.currentVisibleFrame()
         var frame = panel.frame
-        if laidOutMode == .text { rememberTextWidth(frame.width) }
         if isText {
-            let top = frame.maxY
-            frame.size = NSSize(width: max(textWidth, panel.minSize.width), height: 140)
-            if laidOutMode == .text {
-                frame.origin.y = top - frame.height
-            } else {
-                frame.origin = NSPoint(x: screen.midX - frame.width / 2, y: screen.midY - frame.height / 2)
-            }
+            frame = textFrame(opening: laidOutMode != .text || !panel.isVisible)
         } else if laidOutMode != .subtitles || !panel.isVisible {
             // Entering subtitles places the overlay where the user left it
             // (at first the bottom of the screen); a repeated show of the
@@ -223,12 +221,49 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         frameTracker.isEnabled = !isText
         if laidOutMode != mode { scroll.reset() }
         laidOutMode = mode
-        applyingLayout = true
-        panel.setFrame(frame, display: panel.isVisible)
-        applyingLayout = false
+        applyFrame(frame)
         presentation.isTextPresented = isText && panel.isVisible
         if presentation.isTextPresented { presentation.requestInputFocus() }
         updateOutsideClickMonitors(for: mode)
+    }
+
+    private func applyFrame(_ frame: NSRect) {
+        applyingLayout = true
+        panel.setFrame(frame, display: panel.isVisible)
+        fittedTextFrame = laidOutMode == .text ? panel.frame : nil
+        applyingLayout = false
+    }
+
+    private func textFrame(opening: Bool) -> NSRect {
+        let current = panel.frame
+        let display = opening ? nil : SubtitleOverlayFrame.screen(for: current, among: screens)
+        let screen = display ?? islandScreen()
+        if display == nil {
+            preferredTextCenter = nil
+        } else if current != fittedTextFrame {
+            // Only a move or resize outside our layout picks a new centre.
+            // Compare AppKit's actual frames so pixel rounding cannot drift.
+            preferredTextCenter = NSPoint(x: current.midX, y: current.midY)
+        }
+        let anchor = preferredTextCenter ?? NSPoint(x: screen.midX, y: screen.midY)
+        let visible = screen.insetBy(dx: 16, dy: 24)
+        let width = max(panel.minSize.width, min(textWidth, visible.width))
+        let height = max(panel.minSize.height, min(textHeight, visible.height))
+        let x = min(max(anchor.x - width / 2, visible.minX), visible.maxX - width)
+        let y = min(max(anchor.y - height / 2, visible.minY), visible.maxY - height)
+        return NSRect(x: x, y: y, width: width, height: height)
+    }
+
+    /// A live resize owns the frame until mouse-up.
+    private func fitTextPalette() {
+        guard laidOutMode == .text, presentation.isTextPresented, !applyingLayout else { return }
+        guard !panel.inLiveResize else { pendingTextFit = true; return }
+        let frame = textFrame(opening: false)
+        if frame != panel.frame { applyFrame(frame) }
+    }
+
+    func windowDidChangeScreen(_ notification: Notification) {
+        fitTextPalette()
     }
 
     private func configureChrome(for mode: Mode) {
@@ -325,6 +360,10 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
 
     /// AppKit's own resize of the overlay (outside the tracker) is kept too.
     func windowDidEndLiveResize(_ notification: Notification) {
+        if pendingTextFit {
+            pendingTextFit = false
+            fitTextPalette()
+        }
         guard !applyingLayout, laidOutMode == .subtitles, !frameTracker.isTracking else { return }
         rememberSubtitleFrame(panel.frame)
     }

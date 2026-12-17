@@ -1,11 +1,12 @@
 import Foundation
+import WhytapCaseKit
 
 /// A named bucket of keys. Every secret belongs to exactly one project;
 /// keys that had no group in schema 1 live in the fixed built-in General.
 struct CaseProject: Identifiable, Codable, Equatable {
     static let generalID = UUID(uuidString: "00000000-0000-0000-0000-00000000CA5E")!
     static let generalName = "General"
-    static let maxNameCharacters = 48
+    static let maxNameCharacters = CaseProjectInfo.maxNameCharacters
 
     var id: UUID
     var name: String
@@ -139,6 +140,10 @@ struct CaseVaultPayload: Codable, Equatable {
 
     func value(for secretID: UUID) -> String? {
         values.first { $0.secretID == secretID }?.value
+    }
+
+    func hasProject(named name: String, excluding excludedID: UUID? = nil) -> Bool {
+        projects.contains { $0.id != excludedID && $0.name.caseInsensitiveCompare(name) == .orderedSame }
     }
 
     func project(_ id: UUID) -> CaseProject? {

@@ -283,10 +283,11 @@ public enum TodoTree {
     // MARK: Changes
 
     /// Adds items (with subtasks) under `parent`. An active sibling with the same
-    /// title is reused, so a retry adds nothing; a given status is applied to it.
+    /// title is normally reused. Set matchByTitle to false when distinct source
+    /// references can have the same title, as with tasks from two meetings.
     @discardableResult
     public static func add(_ items: [TodoItem], under parent: UUID?, to nodes: inout [TodoNode],
-                           now: Date) throws -> [PlannerTodoFile.Planned] {
+                           now: Date, matchByTitle: Bool = true) throws -> [PlannerTodoFile.Planned] {
         var working = nodes
         var depth = 1
         if let parent {
@@ -315,7 +316,9 @@ public enum TodoTree {
                         working.firstIndex { $0.details?.ref == ref && $0.details?.source == details.source }
                     }
                 }
-                if let index = byRef ?? working.firstIndex(where: { !$0.completed && $0.parentID == parent && $0.title == item.title }) {
+                if let index = byRef ?? (matchByTitle ? working.firstIndex(where: {
+                    !$0.completed && $0.parentID == parent && $0.title == item.title
+                }) : nil) {
                     id = working[index].id
                     if !working[index].completed {
                         if let status = item.status { working[index].status = status }

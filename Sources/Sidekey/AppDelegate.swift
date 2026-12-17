@@ -182,6 +182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// user started by abandoning the failed take. Reset when recovery returns.
     private var retryInFlight = false
     private var agentController: AgentController?
+    private var harnessSelection: AnyCancellable?
     /// Retained alongside `agentController`; handles the R-Option Google
     /// gesture (text tap / hold voice). Created in `startAgentIfEnabled`.
     private var googleSearchController: GoogleSearchController?
@@ -1432,7 +1433,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
         let pasted = outcome.pasted
         discardPendingRetry()
-        if !pasted && autoPasteEngine.hasLocalDropTarget {
+        if outcome.partialUnicode {
+            let saved = dropHistoryRecorder?.record(
+                rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp
+            ) == true
+            reportPartialPaste(saved: saved)
+            failDropTurnTelemetry(reason: "partial_unicode_paste")
+        } else if !pasted && autoPasteEngine.hasLocalDropTarget {
             _ = saveUndeliveredLocalDrop(raw: rawTranscript, formatted: cleaned, targetApp: targetApp)
             failDropTurnTelemetry(reason: "local_editor_unavailable")
         } else if let refused = DropPasteRetry.make(
@@ -1441,9 +1448,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The target was not in front, or the clipboard changed under the
             // paste: nothing was pasted elsewhere. Keep the text for Retry.
             // WHY: .project-docs/decisions/2026-11-27-drop-paste-restore-on-read.md
-            dropHistoryRecorder?.record(rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp)
             failDropTurnTelemetry(reason: "paste_refused")
-            parkRefusedPaste(refused.retry, refusal: refused.refusal)
+            parkRefusedPaste(refused.retry, refusal: refused.refusal, targetApp: targetApp)
             return
         } else {
             if !pasted {
@@ -1458,8 +1464,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         AppState.shared.phase = .idle
     }
 
-    private func parkRefusedPaste(_ retry: DropPasteRetry, refusal: AutoPasteEngine.PasteRefusal) {
-        pendingPasteRetry = retry
+    private func reportPartialPaste(saved: Bool) {
+        let notice = LocalNotificationEvent(
+            id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
+            title: "Dictation partially pasted",
+            body: saved ? "Find the full text in History → Drop." : "Couldn’t save the full text to History.",
+            link: nil, timestamp: Date()
+        )
+        Task { await LocalNotificationHub.shared.receive(notice) }
+    }
+
+    private func parkRefusedPaste(_ retry: DropPasteRetry, refusal: AutoPasteEngine.PasteRefusal, targetApp: String?) {
+        var pending = retry
+        pending.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: targetApp)
+        pendingPasteRetry = pending
         AppState.shared.dropDeliveryFailureMessage = DropPasteRetry.message(for: refusal)
         AppState.shared.phase = .deliveryFailed
     }
@@ -1787,6 +1805,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         switch effect {
         case .openPanel(let panel):
+            if panel == .tasks, TodoFloatingController.shared.reveal() { return }
             // Inline-panel tools render their sub-panel INSIDE the drawer, so
             // they need programmatic expansion (still gated on `allowsExpansion`
             // in `IslandView`, D4).
@@ -1878,6 +1897,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerIslandHotkeyActivity()
         switch destination {
         case .hoverPanel(let panel):
+            if panel == .tasks, TodoFloatingController.shared.reveal() { return }
             AppState.shared.programmaticHoverExpansion = true
             hoverPanelRequestToken += 1
             AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
@@ -2023,7 +2043,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // A Drop paste still waiting to give the clipboard back would
             // otherwise leave its dictation in our snapshot.
             await engine.waitForPendingRestore()
-            let original = Pasteboard.snapshot()
+            let originalGeneration = pasteboard.changeCount
+            guard let original = Pasteboard.snapshot(of: pasteboard) else {
+                await LocalNotificationHub.shared.receive(LocalNotificationEvent(
+                    id: UUID().uuidString, source: "builtin.history", sourceName: "History",
+                    title: "Couldn’t paste multiple items",
+                    body: "Can’t preserve the clipboard right now. Try again later.",
+                    link: nil, timestamp: Date()
+                ))
+                return
+            }
             var waits: [HistoryPasteWaitOutcome] = []
             let paster = HistoryMultiPaster(
                 targetIsCurrent: { isFirst in
@@ -2041,10 +2070,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 },
                 awaitConsumed: { receipt in waits.append(await waiter.wait(for: receipt)) },
                 changeCount: { pasteboard.changeCount },
-                restore: { Pasteboard.restore(original) },
+                restore: { Pasteboard.restore(original, into: pasteboard) },
                 suppressOwn: { suppression.suppressThrough(changeCount: $0) }
             )
-            let posted = await paster.run(groups)
+            let posted = await paster.run(groups, originalGeneration: originalGeneration)
             os_log(
                 "history_multi_paste_done groups=%{public}d posted=%{public}d read=%{public}d timeout=%{public}d gap=%{public}d replaced=%{public}d",
                 log: Self.log, type: .info,
@@ -2125,8 +2154,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startAgentIfEnabled() {
         guard AgentFeatureGate.isEnabled,
               agentController == nil else { return }
-        let claudeProvider: any CLIProvider = ClaudeCodeProvider()
-        let codexProvider: any CLIProvider = CodexProvider()
+        let claudeProvider = InteractiveHarness(ClaudeCodeProvider())
+        let codexProvider = InteractiveHarness(CodexProvider())
+        harnessSelection = AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
+            .sink { [weak claudeProvider, weak codexProvider] selected in
+                if selected != .claude { claudeProvider?.shutdown() }
+                if selected != .codex { codexProvider?.shutdown() }
+            }
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets
@@ -3542,12 +3576,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // clipboard changed): keep this text for Retry instead of
                 // re-transcribing audio or dropping it.
                 guard let self, generation == self.streamingSetupGeneration,
-                      let outcome = rawOutcome.value,
-                      let refused = DropPasteRetry.make(
-                        from: outcome, text: raw, rawTranscript: raw, formatting: .plain
-                      ) else { return false }
-                self.dropHistoryRecorder?.record(rawTranscript: raw, formattedText: raw, targetApp: targetApp)
-                self.parkRefusedPaste(refused.retry, refusal: refused.refusal)
+                      let outcome = rawOutcome.value else { return false }
+                if outcome.partialUnicode {
+                    // A second transcription from retained PCM would replay
+                    // the posted prefix too. Finish without arming either Retry.
+                    let saved = self.dropHistoryRecorder?.record(
+                        rawTranscript: raw, formattedText: raw, targetApp: targetApp
+                    ) == true
+                    self.reportPartialPaste(saved: saved)
+                    AppState.shared.phase = .idle
+                    return true
+                }
+                guard let refused = DropPasteRetry.make(
+                    from: outcome, text: raw, rawTranscript: raw, formatting: .plain
+                ) else { return false }
+                self.parkRefusedPaste(refused.retry, refusal: refused.refusal, targetApp: targetApp)
                 return true
             },
             saveUndeliveredPartial: { [weak self] raw in
@@ -3691,8 +3734,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let pasted = outcome.pasted
             self.retryInFlight = false
             if !pasted, let refusal = outcome.refusal {
-                self.parkRefusedPaste(pending, refusal: refusal)
+                self.parkRefusedPaste(pending, refusal: refusal, targetApp: pending.target?.name)
                 return
+            }
+            if outcome.partialUnicode {
+                var retry = pending
+                let saved = retry.recordHistoryIfNeeded(using: self.dropHistoryRecorder, targetApp: pending.target?.name)
+                self.reportPartialPaste(saved: saved)
             }
             self.discardPendingRetry()
             if pasted { self.noteDeliveredDropForLanguageOffer(pending.rawTranscript) }
@@ -4167,6 +4215,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recorderFactory: recorderFactory,
             stagingRoot: { stagingRoot },
             meetingsStore: store,
+            todoStore: { .shared },
             directProcessor: MeetingBYOKProcessor(),
             meetingsEnabled: { UserPreferencesCache.shared.currentMeetingsEnabled },
             enableMeetingsCapability: { UserPreferencesCache.shared.setMeetingsEnabled(true) }
@@ -4253,17 +4302,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let approvals = CaseApprovalController()
         caseApprovalController = approvals
         caseApprovalPanel = CaseApprovalPanel(controller: approvals)
+        approvals.$keyDecision.assign(to: &AppState.shared.$caseDecision)
         // The interactive prompt only: Escape, idle-hide and the drawer
         // follow it, and its key tap stops with the answer.
         caseApprovalCancellable = approvals.$current
             .map { $0 != nil }
             .removeDuplicates()
             .sink { active in AppState.shared.caseApprovalActive = active }
+        approvals.$current
+            .map { $0 != nil && $0?.harness == nil }
+            .removeDuplicates()
+            .assign(to: &AppState.shared.$caseKeyApprovalActive)
         // The connected confirmation is the same attached card: the island
         // keeps its square bottom edge until it leaves too. Geometry only.
         caseCardCancellable = approvals.$current
             .combineLatest(approvals.$connected)
-            .map { $0 != nil || $1 != nil }
+            .map { $0?.harness != nil || $1 != nil }
             .removeDuplicates()
             .sink { attached in AppState.shared.caseCardAttached = attached }
         // Answers are per Mac, in this app's Keychain.
@@ -4562,6 +4616,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
+            caseDecisionVisible: appState.caseDecision != nil || appState.casePin != nil,
             caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         )
     }

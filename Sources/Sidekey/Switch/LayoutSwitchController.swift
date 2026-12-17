@@ -79,6 +79,10 @@ final class LayoutSwitchController: ObservableObject {
 
     private let defaults: UserDefaults
     private let tap: SwitchKeyTapping
+    private var localEditor: SwitchLocalEditor?
+    var recordingFlipShortcut = false {
+        didSet { if recordingFlipShortcut { localEditor?.forget() } }
+    }
     private let loadModels: @Sendable (String) -> [LayoutLanguageModel]?
     /// The language the loaded tables are for.
     private var modelsLanguage: String?
@@ -348,6 +352,9 @@ final class LayoutSwitchController: ObservableObject {
         session.forced = Set(always)
         session.flipShortcut = flipShortcut
         if active == nil { session.systemLayoutChanged(to: nil) }
+        // Until focus is resolved, no event (including a key in a secret field)
+        // should reach the new session.
+        session.destination = .paused
         let started = tap.start(
             session: session,
             select: { [weak self] index in self?.select(index) },
@@ -357,7 +364,16 @@ final class LayoutSwitchController: ObservableObject {
                 self?.state = .needsKeyboardControl
             })
         state = started ? .working : .needsKeyboardControl
-        if started { updatePause() }
+        if started {
+            updatePause()
+            localEditor = SwitchLocalEditor(
+                tap: tap,
+                blocked: { [weak self] in self?.state != .working || self?.recordingFlipShortcut != false },
+                layout: { [weak self] in self?.currentLayoutIndex },
+                select: { [weak self] in self?.select($0) },
+                applied: { [weak self] in self?.applied($0) })
+            SwitchLocalEditor.active = localEditor
+        }
         startDiagnostics()
     }
 
@@ -385,9 +401,14 @@ final class LayoutSwitchController: ObservableObject {
     private var diagnosticsTimer: Timer?
     private var layoutPoll: Timer?
 
+    private var currentLayoutIndex: Int? {
+        let id = SwitchSystemLayouts.currentID()
+        return pair.firstIndex { $0.id == id }
+    }
+
     private func pollLayout() {
         guard state == .working || isPausedByOther else { return }
-        let index = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
+        let index = currentLayoutIndex
         tap.withSession { $0.syncSystemLayout(index) }
     }
 
@@ -409,6 +430,7 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     private func stopListening() {
+        localEditor = nil
         tap.stop()
         // Off means nothing runs: no tap and no timers.
         diagnosticsTimer?.invalidate()
@@ -472,7 +494,7 @@ final class LayoutSwitchController: ObservableObject {
 
     private func systemLayoutChanged() {
         guard state == .working || isPausedByOther else { return }
-        let index = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
+        let index = currentLayoutIndex
         tap.withSession { $0.systemLayoutChanged(to: index) }
     }
 
@@ -495,16 +517,24 @@ final class LayoutSwitchController: ObservableObject {
             (bundleID: $0.bundleIdentifier, name: $0.localizedName)
         })
         let front = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
-        // Whytap's own fields too (Settings, the island's inputs, the word
-        // lists of Switch itself): what is typed there is not for retyping.
-        let own = front != nil && front == Bundle.main.bundleIdentifier
-        let quiet = (front.map(Self.quietApps.contains) ?? false) || own || NSApplication.shared.keyWindow != nil
+        let destination = Self.destination(front: front, ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
+                                           otherSwitcher: other != nil)
         state = other.map { .pausedBy($0) } ?? .working
+        var ended = false
         tap.withSession { session in
-            session.paused = other != nil || quiet
-            // The text in front is another app's now.
-            session.forget()
+            ended = session.canTakeBack
+            session.destination = destination
         }
+        if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
+    }
+
+    /// Nonactivating panels take the keyboard while the previous app stays
+    /// frontmost. Its exclusions still apply when it gets focus back.
+    static func destination(front: String?, ownsKeyboard: Bool, otherSwitcher: Bool) -> SwitchSession.Destination {
+        if otherSwitcher { return .paused }
+        if ownsKeyboard { return .local }
+        if let front, front == Bundle.main.bundleIdentifier || quietApps.contains(front) { return .paused }
+        return .external
     }
 
     /// The name of a running layout switcher, by bundle identifier or app name.

@@ -94,7 +94,7 @@ enum CodexStreamJSONParser {
 
     /// If `raw` is itself a JSON envelope (`{"error":{"message":…}}` or
     /// `{"message":…}`), return the inner text; otherwise return `raw` as-is.
-    private static func unwrapMessage(_ raw: String) -> String {
+    static func unwrapMessage(_ raw: String) -> String {
         guard let data = raw.data(using: .utf8),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
         else { return raw }

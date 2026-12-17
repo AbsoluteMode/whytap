@@ -343,6 +343,7 @@ private struct TodoConnectorRow: View {
             }
             if isOn {
                 MacField(placeholder: TodoConnectorsSection.rulePlaceholder, text: $rule)
+                    .switchLayoutOnTyping()
                     .padding(.leading, 31)
                     .accessibilityLabel("Rule for \(integration.title)")
                 HStack(spacing: 8) {

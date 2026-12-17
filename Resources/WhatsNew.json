@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "2.3.0",
+      "date": "2026-12-17",
+      "items": [
+        {
+          "title": "Meeting tasks in To-do",
+          "body": "Click Add to-do beside a task in Meeting Notes. Once saved, it shows Added even after you reopen the note.",
+          "symbol": "checklist"
+        },
+        {
+          "title": "Keep To-do on top",
+          "body": "Drag the title out of the island to keep your list above other windows. Click × to dock it again.",
+          "symbol": "doc.text"
+        },
+        {
+          "title": "Review Agent actions",
+          "body": "When the Agent asks to send a message, press ⌥Y to allow it once or ⌥N to decline. Bypass mode is off by default.",
+          "symbol": "checkmark.circle"
+        },
+        {
+          "title": "Delete selected Case projects",
+          "body": "Review each project and its key count in one card. Deletion through the plugin needs confirmation even in Bypass mode.",
+          "symbol": "trash.fill"
+        },
+        {
+          "title": "Shortcuts without pinning",
+          "body": "Right-click a tool in More tools and choose Bind Hotkey. Record your shortcut and click the checkmark.",
+          "symbol": "keyboard"
+        }
+      ]
+    },
+    {
       "version": "2.2.35",
       "date": "2026-12-10",
       "items": [

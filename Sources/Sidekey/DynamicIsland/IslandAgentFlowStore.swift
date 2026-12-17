@@ -242,7 +242,7 @@ final class IslandAgentFlowStore: ObservableObject {
             // dismiss — matching the orb-era panel, which stayed open after
             // `done`. Only force the panel closed when there is nothing left to
             // show (e.g. cancel/silence paths reset the store before idle).
-            if !hasAnswerContent {
+            if !hasAnswerContent && responseStore.displayedPermission == nil {
                 answerPanelVisible = false
                 queryText = ""
             }
@@ -346,13 +346,19 @@ final class IslandAgentFlowStore: ObservableObject {
 
     /// Re-reads the response store (also wired to objectWillChange).
     func refreshFromResponseStore() {
-        if responseStore.pendingPermission != nil || hasAnswerContent {
-            // Answer panel opens once and stays until the cycle ends. A
-            // turn-terminating event (`done` / `error`) drives the controller
+        if responseStore.displayedPermission != nil || hasAnswerContent {
+            // A terminal event (`done` / `error`) drives the controller
             // to `.idle` synchronously, so the deferred refresh that carries
             // the final content runs with `phase == .idle`; still open the
             // panel then so a completed turn's answer (or error) is visible.
             answerPanelVisible = true
+        } else if phase == .idle && answerPanelVisible {
+            // An empty terminal reply may have reached idle during feedback.
+            answerPanelVisible = false
+            queryText = ""
+        } else if phase == .executing, responseStore.currentToolLabel != nil {
+            // A tool can retract an early preview. Restore the progress wing.
+            answerPanelVisible = false
         }
         activityLabel = AgentActivityCategorizer.label(
             toolLabel: responseStore.currentToolLabel,

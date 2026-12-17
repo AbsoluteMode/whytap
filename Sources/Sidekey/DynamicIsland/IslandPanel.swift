@@ -568,8 +568,10 @@ enum IslandPanelMouseEventPolicy {
     /// reservation left a tall empty band below short answers that ate clicks
     /// for windows underneath the screenSaver-level island. `.zero` until the
     /// card is measured (and when hidden) so no premature dead zone opens.
-    static func agentAnswerHitSize(visible: Bool, contentHeight: CGFloat, width: CGFloat) -> CGSize {
-        guard visible, contentHeight > 0 else { return .zero }
+    static func agentAnswerHitSize(visible: Bool, contentHeight: CGFloat, width: CGFloat,
+                                   showingDecision: Bool = false) -> CGSize {
+        // Release the card area as soon as the choice moves into the wing.
+        guard visible, !showingDecision, contentHeight > 0 else { return .zero }
         return CGSize(width: width, height: contentHeight)
     }
 }
@@ -595,6 +597,7 @@ final class IslandPanel: NSPanel {
     /// controllable).
     static func setScreenshotProtectionEnabled(_ enabled: Bool) {
         shared.sharingType = enabled ? .none : .readOnly
+        TodoFloatingController.shared.panel?.sharingType = enabled ? .none : .readOnly
     }
 
     private var isShown: Bool = false
@@ -603,6 +606,15 @@ final class IslandPanel: NSPanel {
     /// compact/expanded hit-test sizes on screen changes.
     private var host: ClickThroughHostingView<IslandView>!
     private var acceptsKeyboardFocus = false
+    private var casePinObservation: AnyCancellable?
+    private var casePinID: UUID?
+    private var caseClosePress: UUID?
+    private let caseEscape = EscapeCloseEventMonitor(priority: true)
+
+    private var permissionObservation: AnyCancellable?
+    private var approvalKeys: AgentApprovalKeys { agentFlow.responseStoreForViews.approvalKeys }
+    private let approvalHotkeys = AgentApprovalHotkeys()
+    private var approvalFocusObservation: AnyCancellable?
     private let hoverHitBridge = IslandHoverHitBridge()
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
@@ -779,6 +791,16 @@ final class IslandPanel: NSPanel {
         // was reported as 3 regardless of what we assigned earlier.
         self.level = .screenSaver
 
+        hoverHitBridge.requestHotkeyFocus = { [weak self] acquire in
+            guard let self else { return false }
+            if acquire {
+                guard self.allowsHoverPointerDispatch, self.makeFirstResponder(nil) else { return false }
+                self.setKeyboardFocusRequested(true)
+                if self.isKeyWindow { return true }
+            }
+            if self.acceptsKeyboardFocus { self.setKeyboardFocusRequested(false) }
+            return false
+        }
         let rootView = self.makeRootView(layout: layout)
         let host = ClickThroughHostingView(rootView: rootView)
         // CRITICAL: without this, `NSHostingView`'s default `.standardBounds`
@@ -820,8 +842,14 @@ final class IslandPanel: NSPanel {
         // hittable while a track is active (combined with the hover state).
         // `dropFirst()` skips the initial value — the initial host state below
         // already assumes no track.
+        casePinObservation = AppState.shared.$casePin
+            .map { $0?.id }
+            .removeDuplicates()
+            .sink { [weak self] id in self?.setCasePin(id) }
+
         musicStripCancellable = AppState.shared.$nowPlaying
-            .map { $0 != nil }
+            .combineLatest(AppState.shared.$casePin)
+            .map { track, pin in track != nil && pin == nil }
             .removeDuplicates()
             .dropFirst()
             .receive(on: RunLoop.main)
@@ -853,7 +881,8 @@ final class IslandPanel: NSPanel {
         // the main actor already, and each deferred hop added a runloop turn
         // to the hover-wake — see the AppDelegate visibility sink note.
         idleVisibilityCancellable = AppState.shared.$idleVisibility
-            .map { $0 == .hiddenIdle }
+            .combineLatest(AppState.shared.$casePin)
+            .map { visibility, pin in visibility == .hiddenIdle && pin == nil }
             .removeDuplicates()
             .dropFirst()
             .sink { [weak self] hidden in
@@ -935,6 +964,10 @@ final class IslandPanel: NSPanel {
     /// streamed answer text dispatch through the responder chain here while
     /// the panel is on screen.
     private func subscribeToAgentAnswerEditingMonitor() {
+        permissionObservation = agentFlow.responseStoreForViews.$pendingPermission
+            .combineLatest(agentFlow.responseStoreForViews.$approvalFeedback, agentFlow.$answerPanelVisible)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.syncApproval() }
         agentAnswerVisibleCancellable = agentFlow.$answerPanelVisible
             .removeDuplicates()
             .receive(on: RunLoop.main)
@@ -947,17 +980,60 @@ final class IslandPanel: NSPanel {
             }
     }
 
+    private func syncApproval() {
+        let store = agentFlow.responseStoreForViews
+        let prompt = isShown && casePinID == nil && agentFlow.answerPanelVisible ? store.actionablePermission : nil
+        guard approvalKeys.prompt != prompt || (prompt == nil && approvalFocusObservation != nil) else { return }
+        if approvalFocusObservation != nil { stopApproval() }
+        guard let prompt else { return }
+        approvalKeys.present(prompt, flags: {
+            AppState.shared.caseKeyApprovalActive ? [] : NSEvent.modifierFlags
+        }) { [weak self] allow in
+            guard let self else { return }
+            guard self.allowsAnswerPointerDispatch, self.agentFlow.answerPanelVisible else {
+                self.stopApproval()
+                return
+            }
+            self.stopApproval()
+            self.agentFlow.responseStoreForViews.respond(to: prompt, allow: allow)
+            self.syncAgentSurfaces()
+        }
+        let ticket = approvalKeys.presentation
+        let listening = approvalHotkeys.start { [weak self] allow in
+            guard let self, self.allowsAnswerPointerDispatch, self.agentFlow.answerPanelVisible else { return }
+            // Recheck after Carbon's asynchronous hop. The key-use prompt
+            // owns shortcuts even before arming and while editing its minutes.
+            guard !AppState.shared.caseKeyApprovalActive else { return }
+            self.approvalKeys.choose(allow, for: ticket)
+        }
+        // The global shortcut needs no focus. Clear stale modifier feedback
+        // when switching apps, including when the panel was never key.
+        approvalFocusObservation = NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.didActivateApplicationNotification)
+            .merge(with: NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: self))
+            .sink { [weak self] _ in self?.approvalKeys.clearModifier() }
+        if !listening { setKeyboardFocusRequested(true) }
+    }
+
+    private func stopApproval() {
+        approvalFocusObservation = nil
+        approvalHotkeys.stop()
+        approvalKeys.dismiss()
+        setKeyboardFocusRequested(false)
+    }
+
     private func installAgentAnswerEditingMonitor() {
         guard agentAnswerEditingMonitor == nil else { return }
         agentAnswerEditingMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown]
-        ) { event in
+        ) { [weak self] event in
+            guard self?.agentFlow.responseStoreForViews.approvalFeedback == nil else { return event }
             // Pure classifier (Cmd+C → copy, Cmd+A → selectAll;
             // layout-independent on keyCode). Forward the matched action
             // down the responder chain — `nil` target walks it from the
             // first responder, exactly what the missing Edit menu would
             // have done.
-            guard let action = AgentEditingAction.action(for: event) else {
+            guard !HotkeyRecordingCapture.isActive, let action = AgentEditingAction.action(for: event) else {
                 return event
             }
             if NSApp.sendAction(action, to: nil, from: nil) {
@@ -983,6 +1059,10 @@ final class IslandPanel: NSPanel {
     /// (`active: false`, zero sizes) when the flow is idle, so the no-agent
     /// layout stays untouched.
     private func syncAgentSurfaces() {
+        if casePinID != nil {
+            setAgentSurfaces(active: false, wingWidth: 0, answerSize: .zero)
+            return
+        }
         let wingWidth = IslandFrameLayout.agentWingExtension(faceWidth: agentFlow.wingFaceWidth)
         setAgentSurfaces(
             active: agentFlow.isActive,
@@ -994,7 +1074,8 @@ final class IslandPanel: NSPanel {
             answerSize: IslandPanelMouseEventPolicy.agentAnswerHitSize(
                 visible: agentFlow.answerPanelVisible,
                 contentHeight: agentAnswerContentHeight,
-                width: IslandFrameLayout.agentAnswerPanelWidth
+                width: IslandFrameLayout.agentAnswerPanelWidth,
+                showingDecision: agentFlow.responseStoreForViews.approvalFeedback != nil
             ),
             retryActive: {
                 if case .deliveryFailed = agentFlow.wing { return true }
@@ -1026,9 +1107,82 @@ final class IslandPanel: NSPanel {
             && host?.agentAnswerSize != .zero
     }
 
+    // A non-activating panel can miss SwiftUI's first mouse. Route this wing
+    // before the Agent hit zone and keep the press tied to this opening.
+    private func handleCasePin(_ event: NSEvent) -> Bool {
+        guard casePinID != nil || caseClosePress != nil else { return false }
+        let state = AppState.shared
+        if let id = casePinID, event.type == .keyDown,
+           EscapeCloseEventMonitor.isBareEscape(keyCode: event.keyCode, modifierFlags: event.modifierFlags) {
+            if !event.isARepeat { state.closeCasePin(id) }
+            return true
+        }
+        let compact = convertFromScreen(Self.computeLayout().compactFrame)
+        let inside = IslandCasePin.closeFrame(in: compact).contains(event.locationInWindow)
+        switch event.type {
+        case .leftMouseDown where inside:
+            caseClosePress = casePinID
+            state.caseClosePressed = true
+            return true
+        case .leftMouseDragged where caseClosePress != nil:
+            if !inside { state.caseClosePressed = false }
+            return true
+        case .leftMouseUp where caseClosePress != nil:
+            let id = caseClosePress
+            caseClosePress = nil
+            let click = inside && state.caseClosePressed
+            state.caseClosePressed = false
+            if click, let id { state.closeCasePin(id) }
+            refreshMouseEventRouting()
+            return true
+        case .leftMouseDown where event.locationInWindow.y < compact.minY && !isKeyWindow:
+            makeKey()
+        default: break
+        }
+        return false
+    }
+
+    private func setCasePin(_ id: UUID?) {
+        guard casePinID != id else { return }
+        casePinID = id
+        if let id {
+            caseEscape.setOnHotkey { AppState.shared.closeCasePin(id) }
+            try? caseEscape.start()
+            acceptsKeyboardFocus = true
+        } else {
+            caseEscape.stop()
+            if AppState.shared.caseClosePressed { AppState.shared.caseClosePressed = false }
+        }
+        syncAgentSurfaces()
+        syncApproval()
+        syncAgentComposerPanel()
+    }
+
     override func sendEvent(_ event: NSEvent) {
+        if handleCasePin(event) { return }
+        if isKeyWindow, allowsAnswerPointerDispatch, agentFlow.answerPanelVisible,
+           approvalKeys.prompt != nil, event.type == .keyDown,
+           approvalKeys.handle(keyCode: UInt32(event.keyCode), flags: event.modifierFlags,
+                               repeating: event.isARepeat, caseKeyActive: AppState.shared.caseKeyApprovalActive) { return }
         // Use measured control frames instead of the inactive SwiftUI first-
         // mouse bridge. One owned down/drag/up sequence invokes at most once.
+        // A click beside the review buttons dismisses the draft without
+        // opening an underlying tool, starting a drag or focusing search.
+        if let editor = hoverHitBridge.hotkeyEditor {
+            switch event.type {
+            case .leftMouseDown:
+                if !hoverHitBridge.mouseDown(at: event.locationInWindow, in: self, allowed: allowsHoverPointerDispatch),
+                   hoverHitBridge.regionFrame(.hotkeyEditor, in: self)?.contains(event.locationInWindow) != true {
+                    editor.cancel()
+                }
+                return
+            case .rightMouseDown, .otherMouseDown:
+                editor.cancel()
+                return
+            case .scrollWheel: return
+            default: break
+            }
+        }
         switch event.type {
         // Right-click or Control-click on a tool: Remove from Hover / Add to Hover.
         // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
@@ -1070,7 +1224,8 @@ final class IslandPanel: NSPanel {
         // geometrically against the ✕ hotspot and dismisses directly.
         // See docs/bugs/2026-09-04-island-answer-close-first-mouse.md.
         if event.type == .leftMouseDown,
-           let host, host.agentActive, host.agentAnswerSize != .zero {
+           let host, host.agentActive, agentFlow.answerPanelVisible,
+           agentFlow.responseStoreForViews.approvalFeedback == nil {
             let zones = IslandAgentHitZones(
                 boundsSize: frame.size,
                 compactSize: host.compactSize,
@@ -1095,7 +1250,7 @@ final class IslandPanel: NSPanel {
         // hotspot — derived from the SAME computed strip rect the hit zone uses
         // + the `IslandMusicStrip` layout constants — and invokes the matching
         // action directly. Mirror of the ✕ close hotspot above.
-        if event.type == .leftMouseDown, let strip = transportStripRect() {
+        if casePinID == nil, event.type == .leftMouseDown, let strip = transportStripRect() {
             let isLive = host?.musicIsLive ?? false
             let rects = IslandMusicStripHitZone.transportButtonRects(
                 stripRect: strip,
@@ -1189,6 +1344,12 @@ final class IslandPanel: NSPanel {
     // focus from the app the user was typing in. Inline editors and an explicitly
     // clicked hover search field request key focus only while entering text.
     // Agent text entry uses the separate `IslandAgentComposerPanel`.
+    override func resignKey() {
+        if hoverHitBridge.hotkeyEditor != nil { acceptsKeyboardFocus = false }
+        super.resignKey()
+        hoverHitBridge.hotkeyEditor?.cancel()
+    }
+
     override var canBecomeKey: Bool { acceptsKeyboardFocus }
     override var canBecomeMain: Bool { false }
 
@@ -1203,7 +1364,7 @@ final class IslandPanel: NSPanel {
     }
 
     private func syncAgentComposerPanel() {
-        guard agentKeyboardEnabled,
+        guard casePinID == nil, agentKeyboardEnabled,
               case .composing = agentFlow.wing,
               let frame = composingFieldScreenFrame()
         else {
@@ -1299,11 +1460,21 @@ final class IslandPanel: NSPanel {
         refreshMouseEventRouting()
         orderFrontRegardless()
         isShown = true
+        CaseKeyDraftPresenter.shared.onPresent = { [weak self] request in
+            guard let self, self.isShown, !self.agentComposerPanel.isVisible,
+                  !self.hoverHitBridge.holdsDrawer else { return false }
+            return AppState.shared.acceptCaseDraft(request)
+        }
+        syncApproval()
     }
 
     func hide() {
+        CaseKeyDraftPresenter.shared.onPresent = nil
+        if casePinID != nil { AppState.shared.casePin = nil }
+        if approvalFocusObservation != nil { stopApproval() }
         // Eligibility belongs to the live view; orderOut does not guarantee an
         // onDisappear/onAppear pair when this same panel is shown again.
+        hoverHitBridge.hotkeyEditor?.cancel()
         hoverHitBridge.discardSequence()
         stopMouseEventRouting()
         agentComposerPanel.hide()
@@ -1596,6 +1767,9 @@ final class IslandPanel: NSPanel {
     }
 
     private func setKeyboardFocusRequested(_ wantsFocus: Bool) {
+        // A pin permits a click to return to the field. Merely hovering,
+        // receiving a harness request or updating the vault never takes focus.
+        guard casePinID == nil else { return }
         acceptsKeyboardFocus = wantsFocus
         if wantsFocus {
             makeKey()
@@ -1764,9 +1938,13 @@ final class IslandPanel: NSPanel {
             hoverFrames: hoverPanelHitZone(layout: layout).activeFrames
         )
 
+        if hoverHitBridge.blocksPillAfterTodoDrag {
+            hoverHitBridge.updateTodoDragExit(insidePill: layout.compactFrame.contains(NSEvent.mouseLocation))
+        }
+
         // Keep delivery of the mouse-up we own even after a drag leaves the
         // control. The bridge cancels activation on that first exit.
-        let shouldIgnore = !hoverHitBridge.consumesPointerSequence
+        let shouldIgnore = caseClosePress == nil && !hoverHitBridge.consumesPointerSequence
             && IslandPanelMouseEventPolicy.shouldIgnoreMouseEvents(
                 cursor: NSEvent.mouseLocation,
                 activeFrames: activeFrames

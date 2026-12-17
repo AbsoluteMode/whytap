@@ -30,7 +30,7 @@ outside the crop where space permits, flips above a bottom-edge crop and is
 never included in the image.
 
 The main toolbar exposes Arrow, Shape, Pen, Text, **Blur**, Numbered steps,
-**Copy text**, Share, Undo, Redo, **Download**, **Copy & exit ↩**, and Cancel. There is no More
+**Copy text**, Undo, Redo, **Download**, **Copy & exit ↩**, and Cancel. There is no More
 menu or separate Select/crop control. Initial region selection is still a drag;
 Highlighter, Spotlight, Pin above windows and Output size are removed.
 Copy & exit shows Return in a separate centered keycap within the same button.
@@ -86,10 +86,9 @@ small or unusual text, and blur does not promise irreversible anonymization.
 No detections or an analysis error leaves the image unchanged and offers a
 retry/entire-area message. Editing/export wait for processing; Escape cancels.
 
-Numbered steps places consecutive numbers. Share uses macOS's picker and sends
-only the edited image to the service the user selects.
+Numbered steps places consecutive numbers.
 
-**Copy text** (the text viewfinder beside Share) recognizes text and numbers
+**Copy text** (the text viewfinder) recognizes text and numbers
 from the selected, edited area on this Mac, copies plain text and closes the
 editor. It reads the same flattened pixels as image export, including Blur and
 placed labels; text outside the crop is excluded. Accurate system recognition
@@ -131,7 +130,8 @@ assignment onto another; the source remains. Click anywhere in a pair for the na
 menu of every tool/command and Reset this arrow. Assignments save immediately,
 without leaving the editor, copying the screenshot or cancelling capture. The
 physical arrow keys execute those assignments; Tab and Space reach the menus.
-Copy text is also available in the assignment menu and as a drag source; custom assignments remain saved.
+You can assign Copy text from the menu or drag it onto an arrow. If you assigned
+Share in an earlier version, that arrow returns to its default. Other assignments stay in place.
 Shift-arrows move the crop 10 points; Option-arrows resize it. Move crop can
 also be assigned to a bare arrow for 1-point movement. Screenshot owns arrows
 before Agent; text fields keep native cursor movement. Closing Screenshot
@@ -152,6 +152,4 @@ finish. Returning to idle alone never restarts Whytap.
 
 Implementation: `Sources/Sidekey/Screenshots/`. Tests use generated images and
 unshown windows. Real capture, permissions, multi-display compositing, clipboard
-delivery, Downloads access and share dialogs require acceptance in the single
-installed app
-after builder promotion.
+delivery and Downloads access require verification in the installed app.

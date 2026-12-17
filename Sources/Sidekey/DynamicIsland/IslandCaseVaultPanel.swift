@@ -33,27 +33,39 @@ struct IslandCaseVaultPanel: View {
 
     var onDismiss: () -> Void = {}
     var onOpenAccessScreen: (() -> Void)?
+    // Only the island supplies a binding and reserves its wing.
+    var pinBinding: Binding<IslandCasePin?>?
+    var shortcutState: AppState?
+    private var casePin: IslandCasePin? {
+        get { pinBinding?.wrappedValue }
+        nonmutating set { pinBinding?.wrappedValue = newValue }
+    }
+    var onBusyChange: (Bool) -> Void = { _ in }
+    @State private var keyDescription = ""
+    @State private var includesDescription = false
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var isEnabled
 
+    enum Creation: Equatable { case project, key(UUID) }
+    @State var creation: Creation? = nil
+    @State private var creationError: String?
     @State private var valueDraft = ""
     @State private var nameDraft = ""
     @State private var editSecretID: UUID?
     @State private var editName = ""
     @State private var editValue = ""
     @State private var editDescription = ""
-    @State private var addingProjectID: UUID?
-    @State private var projectEditor: ProjectEditor?
+    @State private var editProjectID: UUID?
     @State private var projectNameDraft = ""
     @State private var projectDescriptionDraft = ""
-    @State private var pendingDeleteProjectID: UUID?
+    @State private var pendingDeletion: CaseProjectDeletion?
     @State private var dragState = CaseDragState()
     @State private var lastError: String?
     @StateObject private var copyFeedback = CaseCopyFeedback()
     @State private var showingAccess = false
     @State private var accessAppID: UUID?
-    private enum InputFocus: Hashable { case search, newKey }
+    private enum InputFocus: Hashable { case search, projectName, projectDescription, keyName, keyValue, keyDescription }
     @FocusState private var inputFocused: InputFocus?
 
     private let topScrollID = "case-list-top"
@@ -64,7 +76,9 @@ struct IslandCaseVaultPanel: View {
     var body: some View {
         Group {
             if viewModel.isUnlocked {
-                if showingAccess {
+                if let casePin {
+                    pinnedPanel(casePin)
+                } else if showingAccess {
                     IslandCaseAccessPanel(viewModel: viewModel, onBack: {
                         viewModel.dismissClientSetupProblems()
                         showingAccess = false
@@ -77,11 +91,32 @@ struct IslandCaseVaultPanel: View {
             }
         }
         .onExitCommand {
-            if !viewModel.isSystemInteractionActive { onDismiss() }
+            if casePin != nil { casePin = nil }
+            else if !viewModel.isSystemInteractionActive { onDismiss() }
+        }
+        .onChange(of: viewModel.query) { _, _ in pendingDeletion = nil }
+        .onChange(of: showingAccess) { _, _ in pendingDeletion = nil }
+        .onChange(of: busy, initial: true) { _, busy in onBusyChange(busy) }
+        .onChange(of: casePin, initial: true) { old, new in
+            if old != nil, new == nil { clearPin() }
+            if new?.pending != nil { openRequestedDraft() }
+        }
+        .onChange(of: viewModel.isUnlocked) { _, unlocked in
+            if unlocked {
+                openRequestedDraft()
+            } else {
+                clearPin()
+                casePin = nil
+            }
+        }
+        .onDisappear {
+            pendingDeletion = nil
+            onBusyChange(false)
+            if pinBinding != nil, casePin == nil { clearPin() }
         }
         .onAppear {
             DispatchQueue.main.async {
-                inputFocused = .search
+                if creation == nil, casePin == nil { inputFocused = .search }
             }
             // Clear any stale armed-reset state from a previous panel open so
             // the user always starts the two-step confirm fresh.
@@ -165,19 +200,167 @@ struct IslandCaseVaultPanel: View {
         .overlay(Capsule().stroke(IslandInk.color.opacity(0.20), lineWidth: 0.8))
     }
 
+    private var busy: Bool {
+        isCreatingOrEditing || editProjectID != nil || showingAccess || isUnlocking || pendingDeletion != nil
+    }
+
+    private var isCreatingOrEditing: Bool { creation != nil || editSecretID != nil }
+
+    private func clearPin() {
+        pendingDeletion = nil
+        creation = nil
+        creationError = nil
+        editSecretID = nil
+        editName = ""
+        editValue = ""
+        editDescription = ""
+        nameDraft = ""
+        valueDraft = ""
+        keyDescription = ""
+        includesDescription = false
+        lastError = nil
+        inputFocused = nil
+        if viewModel.inputMode != .name { viewModel.abandonKeyDraft() }
+    }
+
+    private func openRequestedDraft() {
+        guard viewModel.isUnlocked, let pin = casePin, let intent = pin.pending, !isCreatingOrEditing else { return }
+        casePin?.pending = nil
+        guard viewModel.accessProjects.contains(where: { $0.id == pin.projectID }) else { return }
+        if case let .edit(id) = intent {
+            if let row = viewModel.secretRows(inProject: pin.projectID).first(where: { $0.id == id }) {
+                startEditingSecret(row)
+            } else {
+                lastError = "Key not found"
+            }
+            return
+        }
+        guard case let .add(request) = intent, request.projectID == pin.projectID else { return }
+        startAddingKey(to: request.projectID)
+        keyDescription = request.description ?? ""
+        includesDescription = !keyDescription.isEmpty
+        nameDraft = request.name ?? ""
+        if !nameDraft.isEmpty {
+            do { try viewModel.submitName(nameDraft, projectID: request.projectID) }
+            catch { creationError = caseErrorMessage(for: error) }
+        }
+    }
+
+    /// The form and the scroll content report their intrinsic heights. Only
+    /// the key list can scroll once their sum reaches the drawer limit.
+    private struct PinnedHeight: PreferenceKey {
+        static let defaultValue: CGFloat = 0
+        static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) { value += nextValue() }
+    }
+
+    private var measurePinnedContent: some View {
+        GeometryReader { proxy in
+            Color.clear.preference(key: PinnedHeight.self, value: proxy.size.height)
+        }
+    }
+
+    @ViewBuilder
+    private func pinnedPanel(_ pin: IslandCasePin) -> some View {
+        if let section = viewModel.projectSections.first(where: { $0.id == pin.projectID }) {
+            VStack(alignment: .leading, spacing: 7) {
+                VStack(alignment: .leading, spacing: 7) {
+                    if let creation {
+                        creationForm(creation)
+                    } else if let editSecretID, let row = section.secrets.first(where: { $0.id == editSecretID }) {
+                        pinnedEditor(row)
+                    } else {
+                        keyContext(section.id)
+                            .padding(.vertical, 4)
+                    }
+                    if let lastError {
+                        Text(lastError)
+                            .font(.system(size: 12, weight: .medium))
+                            .foregroundStyle(Color(red: 1, green: 0.57, blue: 0.54))
+                    }
+                    if !isCreatingOrEditing {
+                        addKeyRow(section)
+                    }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .background(measurePinnedContent)
+                if !section.secrets.isEmpty {
+                    ScrollView(.vertical, showsIndicators: false) {
+                        LazyVStack(spacing: 4) {
+                            ForEach(section.secrets) { row in
+                                IslandCaseSecretRow(
+                                    row: row, isCopied: copyFeedback.copiedSecretID == row.id,
+                                    canModify: !isCreatingOrEditing,
+                                    onEdit: { startEditingSecret(row) },
+                                    onCopy: {
+                                        if runCaseAction({ try viewModel.copySecret(row.id) }) {
+                                            copyFeedback.copied(row.id)
+                                        }
+                                    },
+                                    onDelete: { runCaseAction { try viewModel.deleteSecret(row.id) } }
+                                )
+                            }
+                        }
+                        .background(measurePinnedContent)
+                    }
+                }
+            }
+            .onPreferenceChange(PinnedHeight.self) { height in
+                guard height > 0, casePin?.id == pin.id else { return }
+                let insets = 2 * IslandCaseVaultStyle.topPadding + (section.secrets.isEmpty ? 0 : 7)
+                let updated: CGFloat = min((height + insets).rounded(.up), IslandCaseVaultStyle.panelHeight)
+                if casePin?.panelHeight != updated { casePin?.panelHeight = updated }
+            }
+            .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
+            .padding(.vertical, IslandCaseVaultStyle.topPadding)
+            .onChange(of: section.secrets.map(\.id)) { _, ids in
+                if let editSecretID, !ids.contains(editSecretID) {
+                    cancelSecretEdit()
+                    lastError = "Key not found"
+                }
+            }
+        } else {
+            Text("Project not found")
+                .font(.system(size: 13, weight: .medium))
+                .foregroundStyle(IslandInk.color)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .onAppear { if casePin?.pending == nil { clearPin() } }
+        }
+    }
+
+    private func pinnedEditor(_ row: CaseDisplayRow) -> some View {
+        let canSave = !editName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && (editName != row.displayName || !editValue.isEmpty || editDescription != row.description)
+        return VStack(alignment: .leading, spacing: 6) {
+            keyContext(row.projectID, editing: row.displayName)
+            creationField("Key name", text: $editName, focus: .keyName)
+            creationField("New value (optional)", text: $editValue, focus: .keyValue)
+            creationField("Description (optional)", text: $editDescription, focus: .keyDescription)
+            formActions(title: "Save Changes", enabled: canSave, cancelID: "case.edit.cancel",
+                        cancel: cancelSecretEdit, submit: { saveSecretEdit(row) })
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(IslandInk.color.opacity(0.07)))
+        .onSubmit { if canSave { saveSecretEdit(row) } }
+        .onAppear { inputFocused = .keyValue }
+    }
+
+    private func cancelSecretEdit() {
+        editSecretID = nil
+        editName = ""
+        editValue = ""
+        editDescription = ""
+        lastError = nil
+    }
+
     private var unlockedPanel: some View {
         VStack(spacing: IslandCaseVaultStyle.rowSpacing) {
             inputBar
                 .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
                 .padding(.top, IslandCaseVaultStyle.topPadding)
 
-            if addingProjectID != nil {
-                keyCreationBar
-                    .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
-            }
-
-            if projectEditor == .create {
-                projectEditorControls(isGeneral: false)
+            if let creation {
+                creationForm(creation)
                     .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
             }
 
@@ -226,7 +409,7 @@ struct IslandCaseVaultPanel: View {
                     .focused($inputFocused, equals: .search)
             }
             .frame(height: IslandCaseVaultStyle.inputHeight)
-            .background(Capsule().fill(IslandInk.color.opacity(0.13)))
+            .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.13)))
             .modifier(CaseVaultFieldFeedback(focused: inputFocused == .search, border: inputBorderColor))
             .contentShape(Capsule())
             .onTapGesture { if isEnabled { inputFocused = .search } }
@@ -239,60 +422,156 @@ struct IslandCaseVaultPanel: View {
                     .fixedSize()
                     .padding(.horizontal, 9)
                     .frame(height: IslandCaseVaultStyle.inputHeight)
-                    .background(Capsule().fill(IslandInk.color.opacity(0.10)))
-                    .overlay(Capsule().stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
+                    .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.10)))
+                    .overlay(Capsule(style: .circular).stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
             }
             .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.inputHeight / 2))
             .accessibilityIdentifier("case.project.create")
+            .disabled(creation != nil)
         }
     }
 
-    private var keyCreationBar: some View {
-        HStack(spacing: 6) {
+    private var canSubmitCreation: Bool {
+        switch creation {
+        case .project: return !projectNameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        case .key:
+            return !nameDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !valueDraft.isEmpty
+        case nil: return false
+        }
+    }
+
+    // Keep creation above the scroll view. Only existing items use the inline edit controls.
+    // WHY: docs/DESIGN.md — Case creation forms.
+    private func creationForm(_ creation: Creation) -> some View {
+        return VStack(alignment: .leading, spacing: 6) {
+            switch creation {
+            case let .key(projectID):
+                keyContext(projectID)
+                creationField("New key name", text: $nameDraft, focus: .keyName)
+                creationField("Key value", text: $valueDraft, focus: .keyValue)
+                if includesDescription {
+                    creationField("Description (optional)", text: $keyDescription, focus: .keyDescription)
+                }
+            case .project:
+                creationField("Project name", text: $projectNameDraft, focus: .projectName)
+                creationField("Description (optional)", text: $projectDescriptionDraft, focus: .projectDescription)
+            }
+
+            if let creationError {
+                Text(creationError)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color(red: 1, green: 0.57, blue: 0.54))
+                    .padding(.horizontal, 4)
+                    .accessibilityIdentifier("case.creation.error")
+            }
+
+            formActions(title: creation == .project ? "Create Project" : "Add Key", enabled: canSubmitCreation,
+                        cancelID: creation == .project ? "case.project.cancel" : "case.input.cancel",
+                        cancel: cancelCreation, submit: submitCreation)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 7)
+        .background(RoundedRectangle(cornerRadius: 15, style: .continuous).fill(IslandInk.color.opacity(0.07)))
+        .onSubmit {
+            if case .key = creation, valueDraft.isEmpty, inputFocused == .keyName {
+                inputFocused = .keyValue
+            } else {
+                submitCreation()
+            }
+        }
+        .onAppear {
+            switch creation {
+            case .project: inputFocused = .projectName
+            case .key: inputFocused = nameDraft.isEmpty || creationError != nil ? .keyName : .keyValue
+            }
+        }
+    }
+
+    private func formActions(title: String, enabled: Bool, cancelID: String,
+                             cancel: @escaping () -> Void, submit: @escaping () -> Void) -> some View {
+        HStack(spacing: 7) {
+            Spacer(minLength: 0)
+            Button(action: cancel) {
+                Text("Cancel")
+                    .foregroundStyle(IslandInk.color.opacity(0.94))
+                    .padding(.horizontal, 12)
+                    .frame(height: 28)
+                    .background(Capsule().fill(IslandInk.color.opacity(0.10)))
+                    .contentShape(Capsule())
+            }
+            .accessibilityIdentifier(cancelID)
+
+            Button(action: submit) {
+                Text(title)
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 14)
+                    .frame(minWidth: 72, minHeight: 28)
+                    .background(Capsule().fill(Color(red: 0.10, green: 0.33, blue: 0.83)))
+                    .contentShape(Capsule())
+            }
+            .disabled(!enabled)
+            .accessibilityIdentifier("case.creation.submit")
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+    }
+
+    private func keyContext(_ projectID: UUID, editing: String? = nil) -> some View {
+        // Searching may hide the target project from the list while its form is open.
+        let project = viewModel.projectSections.first { $0.id == projectID }?.name
+            ?? viewModel.accessProjects.first { $0.id == projectID }?.name
+        let contextName = editing
+        return HStack(spacing: 6) {
+            Image(systemName: "folder").accessibilityHidden(true)
+            Text(project ?? "Project not found")
+            if let name = contextName {
+                Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).accessibilityHidden(true)
+                Text(name).fontDesign(.monospaced)
+            }
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(IslandInk.color.opacity(0.92))
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .padding(.horizontal, 4)
+    }
+
+    private func creationField(_ title: String, text: Binding<String>, focus: InputFocus) -> some View {
+        let binding = Binding(get: { text.wrappedValue }, set: {
+            text.wrappedValue = $0
+            creationError = nil
+            if focus == .keyName, editSecretID == nil, viewModel.inputMode != .name {
+                viewModel.abandonKeyDraft()
+            }
+            if editSecretID != nil { lastError = nil }
+        })
+        return ZStack(alignment: .leading) {
+            if text.wrappedValue.isEmpty {
+                Text(title)
+                    .foregroundStyle(IslandInk.color.opacity(0.75))
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             Group {
-                switch viewModel.inputMode {
-                case .name:
-                    TextField("New key name", text: $nameDraft)
-                        .accessibilityLabel("New key name")
-                case .value:
-                    SecureField("Key value", text: $valueDraft)
-                        .accessibilityLabel("Key value")
+                if focus == .keyValue {
+                    SecureField("", text: binding)
+                } else {
+                    TextField("", text: binding)
                 }
             }
+            .accessibilityLabel(title)
+            .focused($inputFocused, equals: focus)
             .textFieldStyle(.plain)
-            .font(.system(size: IslandCaseVaultStyle.inputFontSize, weight: .medium))
-            .foregroundStyle(IslandInk.color.opacity(0.92))
-            .padding(.horizontal, 10)
-            .frame(height: IslandCaseVaultStyle.inputHeight)
-            .background(Capsule().fill(IslandInk.color.opacity(0.10)))
-            .modifier(CaseVaultFieldFeedback(focused: inputFocused == .newKey, border: inputBorderColor))
-            .focused($inputFocused, equals: .newKey)
-            .contentShape(Capsule())
-            .onTapGesture { if isEnabled { inputFocused = .newKey } }
-            .onSubmit(submitInput)
-            Button(action: submitInput) {
-                Image(systemName: "arrow.right.circle")
-                    .frame(width: 24, height: 28)
-            }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: 7))
-            .foregroundStyle(IslandInk.color.opacity(0.92))
-            .accessibilityLabel(viewModel.inputMode == .name ? "Next: key value" : "Add key")
-            IslandCaseIconButton(action: Self.cancelInputAction) {
-                valueDraft = ""
-                nameDraft = ""
-                addingProjectID = nil
-                viewModel.cancelInput()
-                lastError = nil
-                inputFocused = .search
-            }
+            .foregroundStyle(IslandInk.color)
         }
+        .font(.system(size: 13))
+        .padding(.horizontal, 12)
+        .frame(height: IslandCaseVaultStyle.inputHeight)
+        .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.08)))
+        .modifier(CaseVaultFieldFeedback(focused: inputFocused == focus, border: IslandInk.color.opacity(0.40)))
+        .contentShape(Capsule())
+        .onTapGesture { if isEnabled { inputFocused = focus } }
     }
-
-    private static let cancelInputAction = IslandCaseRowAction(
-        systemImage: "xmark",
-        accessibilityIdentifier: "case.input.cancel",
-        accessibilityLabel: "Cancel new key"
-    )
 
     private var inputBorderColor: Color {
         lastError == nil ? IslandInk.color.opacity(0.18) : Color.red.opacity(0.60)
@@ -324,6 +603,9 @@ struct IslandCaseVaultPanel: View {
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
                 }
+                .onChange(of: pendingDeletion?.id) { _, ticket in
+                    if let ticket { proxy.scrollTo(ticket) }
+                }
                 .onContinuousHover { phase in
                     // Never reset here: the pointer can leave and re-enter mid-drag.
                     if case let .active(location) = phase {
@@ -352,9 +634,11 @@ struct IslandCaseVaultPanel: View {
             isExpanded: isExpanded,
             isDropTargeted: dragState.dropTargetProjectID == section.id,
             onToggle: { toggleProject(section.id) },
+            canAdd: creation == nil,
+            onAdd: { startAddingKey(to: section.id) },
             onEdit: { startEditingProject(section) },
             onDelete: {
-                pendingDeleteProjectID = pendingDeleteProjectID == section.id ? nil : section.id
+                pendingDeletion = pendingDeletion?.projectID == section.id ? nil : CaseProjectDeletion(section)
                 lastError = nil
             }
         )
@@ -362,35 +646,33 @@ struct IslandCaseVaultPanel: View {
             handleDrop(onProject: section.id)
         }
 
-        if pendingDeleteProjectID == section.id, !section.isGeneral {
+        if let question = pendingDeletion, question.matches(section) {
             IslandCaseProjectDeleteConfirmation(
-                name: section.name,
-                keyCount: section.keyCount,
-                onConfirm: { confirmDeleteProject(section.id) },
-                onCancel: { pendingDeleteProjectID = nil }
+                name: question.name, keyCount: question.count,
+                onConfirm: { resolve(question, delete: true) },
+                onCancel: { resolve(question, delete: false) }
             )
+            .background(CaseProjectDeleteKeys { key in
+                let state = shortcutState ?? .shared
+                guard !state.caseApprovalActive, !state.caseKeyApprovalActive,
+                      !state.hotkeyRecordingActive, state.agentAnswerCardHeight == 0,
+                      state.casePin == nil else { return false }
+                return resolve(question, delete: key == .yes)
+            })
+            .id(question.id)
         }
 
-        if projectEditor == .edit(section.id) {
+        if editProjectID == section.id {
             projectEditorControls(isGeneral: section.isGeneral)
         }
 
         if isExpanded {
-            // First under the project name: a project can hold a hundred keys.
-            // WHY: docs/DESIGN.md — Case add-key position.
-            IslandCaseAddKeyRow(projectName: section.name) {
-                startAddingKey(to: section.id)
-            }
-            .onDrop(of: [UTType.text], isTargeted: nil) { _ in
-                handleDrop(onProject: section.id)
-            }
-            .padding(.leading, IslandCaseVaultStyle.childIndent)
-
             ForEach(section.secrets) { secret in
                 VStack(spacing: 3) {
                     IslandCaseSecretRow(
                         row: secret,
                         isCopied: copyFeedback.copiedSecretID == secret.id,
+                        canModify: pinBinding == nil || creation == nil,
                         onEdit: { startEditingSecret(secret) },
                         onCopy: {
                             // Only a copy that reached the clipboard is confirmed.
@@ -462,7 +744,7 @@ struct IslandCaseVaultPanel: View {
             editButtons(
                 onSave: saveProjectEditor,
                 onCancel: {
-                    projectEditor = nil
+                    editProjectID = nil
                     lastError = nil
                 }
             )
@@ -518,7 +800,7 @@ struct IslandCaseVaultPanel: View {
             do {
                 try await viewModel.unlock()
                 lastError = nil
-                inputFocused = .search
+                if casePin == nil { inputFocused = .search }
             } catch {
                 lastError = nil
             }
@@ -552,42 +834,83 @@ struct IslandCaseVaultPanel: View {
         unlock()
     }
 
-    private func submitInput() {
+    private func submitCreation() {
+        guard let creation, canSubmitCreation else { return }
         do {
-            switch viewModel.inputMode {
-            case .name:
-                // Return in search only searches; adding requires the explicit + Key action.
-                guard let addingProjectID else { return }
-                try viewModel.submitName(nameDraft, projectID: addingProjectID)
+            switch creation {
+            case .project:
+                try viewModel.createProject(name: projectNameDraft, description: projectDescriptionDraft)
+            case let .key(projectID):
+                // A preset is editable. Validate the current name and project
+                // again on every save, even after an earlier failed value.
+                try viewModel.submitName(nameDraft, projectID: projectID)
+                try viewModel.submitValue(valueDraft, description: keyDescription)
+                keyDescription = ""
+                includesDescription = false
                 valueDraft = ""
-                // Name accepted -> inputMode flips to .value and the field
-                // rebuilds as a SecureField. Re-assert focus on the next runloop
-                // tick so the cursor lands in the value field without a click.
-                DispatchQueue.main.async { inputFocused = .newKey }
-            case .value:
-                try viewModel.submitValue(valueDraft)
-                valueDraft = ""
-                addingProjectID = nil
                 nameDraft = ""
-                inputFocused = .search
             }
-            lastError = nil
+            self.creation = nil
+            creationError = nil
+            inputFocused = casePin == nil ? .search : nil
         } catch {
-            lastError = caseErrorMessage(for: error)
+            creationError = caseErrorMessage(for: error, isProjectAction: creation == .project)
         }
     }
 
+    private func cancelCreation() {
+        if case .key = creation {
+            valueDraft = ""
+            nameDraft = ""
+            viewModel.cancelInput()
+        }
+        creation = nil
+        creationError = nil
+        keyDescription = ""
+        includesDescription = false
+        inputFocused = casePin == nil ? .search : nil
+    }
+
+    private func addKeyRow(_ section: CaseProjectSection) -> some View {
+        IslandCaseAddKeyRow(projectName: section.name) { startAddingKey(to: section.id) }
+    }
+
     private func startAddingKey(to projectID: UUID) {
+        guard creation == nil, casePin == nil || casePin?.projectID == projectID else { return }
+        if pinBinding != nil, casePin == nil {
+            casePin = IslandCasePin(projectID: projectID, pending: .add(.init(
+                projectID: projectID, name: nil, description: nil
+            )))
+            return
+        }
+        if casePin != nil {
+            editSecretID = nil
+            editValue = ""
+            editProjectID = nil
+            pendingDeletion = nil
+        }
         viewModel.expandedProjectIDs.insert(projectID)
-        addingProjectID = projectID
+        creation = .key(projectID)
         nameDraft = ""
         valueDraft = ""
         viewModel.cancelInput()
         lastError = nil
-        inputFocused = .newKey
+        creationError = nil
     }
 
     private func startEditingSecret(_ row: CaseDisplayRow) {
+        if pinBinding != nil, casePin == nil {
+            guard creation == nil else { return }
+            casePin = IslandCasePin(projectID: row.projectID, pending: .edit(row.id))
+            return
+        }
+        if casePin != nil {
+            creation = nil
+            editProjectID = nil
+            pendingDeletion = nil
+            viewModel.expandedProjectIDs.insert(row.projectID)
+            viewModel.cancelInput()
+        }
         editSecretID = editSecretID == row.id ? nil : row.id
         editName = row.displayName
         editValue = ""
@@ -613,56 +936,59 @@ struct IslandCaseVaultPanel: View {
     }
 
     private func startCreatingProject() {
-        if projectEditor == .create {
-            projectEditor = nil
-            return
-        }
-        projectEditor = .create
+        guard creation == nil else { return }
+        editProjectID = nil
+        creation = .project
+        creationError = nil
         projectNameDraft = ""
         projectDescriptionDraft = ""
-        pendingDeleteProjectID = nil
+        pendingDeletion = nil
         lastError = nil
     }
 
     private func startEditingProject(_ section: CaseProjectSection) {
-        if projectEditor == .edit(section.id) {
-            projectEditor = nil
+        if editProjectID == section.id {
+            editProjectID = nil
             return
         }
-        projectEditor = .edit(section.id)
+        if creation == .project { cancelCreation() }
+        editProjectID = section.id
         projectNameDraft = section.name
         projectDescriptionDraft = section.description
-        pendingDeleteProjectID = nil
+        pendingDeletion = nil
         lastError = nil
     }
 
     private func saveProjectEditor() {
-        guard let projectEditor else { return }
+        guard let projectID = editProjectID else { return }
         runCaseAction(isProjectAction: true) {
-            switch projectEditor {
-            case .create:
-                try viewModel.createProject(name: projectNameDraft, description: projectDescriptionDraft)
-            case let .edit(projectID):
-                let current = viewModel.projectSections.first { $0.id == projectID }
-                if projectID != CaseProject.generalID, projectNameDraft != current?.name {
-                    try viewModel.renameProject(projectID, name: projectNameDraft)
-                }
-                if projectDescriptionDraft != current?.description {
-                    try viewModel.setProjectDescription(projectID, projectDescriptionDraft)
-                }
+            let current = viewModel.projectSections.first { $0.id == projectID }
+            if projectID != CaseProject.generalID, projectNameDraft != current?.name {
+                try viewModel.renameProject(projectID, name: projectNameDraft)
             }
-            self.projectEditor = nil
+            if projectDescriptionDraft != current?.description {
+                try viewModel.setProjectDescription(projectID, projectDescriptionDraft)
+            }
+            editProjectID = nil
         }
     }
 
-    private func confirmDeleteProject(_ projectID: UUID) {
+    @discardableResult
+    private func resolve(_ question: CaseProjectDeletion, delete: Bool) -> Bool {
+        guard pendingDeletion == question, casePin == nil, !showingAccess,
+              viewModel.isUnlocked, !viewModel.isSystemInteractionActive,
+              viewModel.projectSections.contains(where: question.matches) else { return false }
+        pendingDeletion = nil
+        guard delete else { return true }
+        let projectID = question.projectID
         runCaseAction {
             try viewModel.deleteProject(projectID)
-            pendingDeleteProjectID = nil
-            if addingProjectID == projectID {
-                addingProjectID = nil
+            if creation == .key(projectID) {
+                creation = nil
+                creationError = nil
             }
         }
+        return true
     }
 
     private func dropTargetBinding(_ projectID: UUID) -> Binding<Bool> {
@@ -744,6 +1070,8 @@ struct IslandCaseVaultPanel: View {
             return "Only A-Z, 0-9 and separators"
         case CaseNameValidationError.normalizedTooLong:
             return "Name is too long after formatting"
+        case CaseNameValidationError.leadingDigit:
+            return "Key names can’t start with a digit"
         case CaseViewModelError.duplicateName:
             return isProjectAction ? "This project already exists" : "This key already exists"
         case CaseViewModelError.emptyValue:
@@ -766,12 +1094,6 @@ struct IslandCaseVaultPanel: View {
     }
 }
 
-private enum ProjectEditor: Equatable {
-    case create
-    case edit(UUID)
-}
-
-
 /// Shared field feedback changes drawing only; bindings and submission stay with callers.
 // WHY: docs/DESIGN.md — Case English copy and interaction feedback.
 private struct CaseVaultFieldFeedback: ViewModifier {
@@ -782,8 +1104,8 @@ private struct CaseVaultFieldFeedback: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .overlay(Capsule().strokeBorder(enabled && focused ? IslandInk.color.opacity(0.8)
-                : enabled && hovered ? IslandInk.color.opacity(0.5) : border, lineWidth: 1)
+            .overlay(Capsule(style: .circular).strokeBorder(enabled && focused ? IslandInk.color.opacity(hovered ? 1 : 0.8)
+                : enabled && hovered ? IslandInk.color.opacity(0.55) : border, lineWidth: 1)
                 .allowsHitTesting(false))
             .opacity(enabled ? 1 : 0.4)
             .onHover { hovered = enabled && $0 }

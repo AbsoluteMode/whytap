@@ -230,6 +230,7 @@ struct PlannerEventEditor: View {
         VStack(alignment: .leading, spacing: 18) {
             Text("Whytap event").font(.title2.bold())
             TextField("Event title", text: $event.title).textFieldStyle(.roundedBorder).accessibilityLabel("Event title")
+                .switchLayoutOnTyping()
             Form {
                 Toggle("All day", isOn: $event.allDay)
                 DatePicker("Start", selection: Binding(get: { event.start }, set: { event.moveStart(to: $0) }),
@@ -237,10 +238,12 @@ struct PlannerEventEditor: View {
                 if event.allDay { DatePicker("Last day", selection: lastDay, displayedComponents: [.date]) }
                 else { DatePicker("End", selection: $event.end, displayedComponents: [.date, .hourAndMinute]) }
                 TextField("Location", text: $event.location)
+                    .switchLayoutOnTyping()
                 TextField("Meeting link (https)", text: $meetingLink)
             }
             Text("Notes").font(.callout.weight(.medium))
             TextEditor(text: $event.notes).frame(height: 85).border(Color.secondary.opacity(0.2)).accessibilityLabel("Notes")
+                .switchLayoutOnTyping()
             Text("Saved in Whytap on this Mac. Connected calendars are shown alongside it; they are read-only.")
                 .font(.caption).foregroundStyle(MacSettingsTheme.text2)
             if let message = validationMessage ?? store.errorMessage { Text(message).font(.caption).foregroundStyle(.red) }

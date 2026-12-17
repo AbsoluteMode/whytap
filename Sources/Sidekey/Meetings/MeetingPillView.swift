@@ -256,6 +256,13 @@ final class MeetingPillPanel: NSPanel {
         // Mirror the state -> visibility hook from CopiedToastPanel.
         // Recording / paused chrome now lives in the Dynamic Island's
         // right band; the panel remains hidden for those states.
+        AppState.shared.$casePin.map { $0 != nil }.removeDuplicates().dropFirst()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isVisible else { return }
+                self.refreshFrame(for: self.controller.state)
+            }
+            .store(in: &cancellables)
         controller.$state
             .receive(on: DispatchQueue.main)
             .sink { [weak self] newState in
@@ -306,7 +313,8 @@ final class MeetingPillPanel: NSPanel {
         let targetFrame: NSRect
         switch state {
         case .suggesting, .suggestingReconnect:
-            targetFrame = Self.suggestionFrame(on: screen)
+            targetFrame = IslandCasePin.anchor(below: Self.suggestionFrame(on: screen),
+                                               pinned: AppState.shared.casePin != nil)
         case .hidden, .recording, .paused:
             targetFrame = Self.topCenterFrame(
                 on: screen,

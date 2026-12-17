@@ -52,8 +52,8 @@ enum ScreenshotTextCopy {
                                write: ((String, NSPasteboard) -> Bool)?) -> Bool {
         let originalCount = board.changeCount
         let items = board.pasteboardItems ?? []
-        let snapshot = Pasteboard.snapshot(of: board)
-        guard snapshot.items.count == items.count,
+        guard let snapshot = Pasteboard.snapshot(of: board),
+              snapshot.items.count == items.count,
               (board.types ?? []).isEmpty || !items.isEmpty,
               zip(items, snapshot.items).allSatisfy({ item, data in
                   Set(item.types.map(\.rawValue)) == Set(data.keys)

@@ -60,7 +60,7 @@ final class IslandHoverUnpinTests: XCTestCase {
             HStack(spacing: 0) {
                 ForEach(more, id: \.self) { tool in
                     Color.clear.frame(width: width, height: 40)
-                        .islandHoverHitTarget(bridge: bridge, id: .init(surface: .moreTools, tool: tool), context: "grid",
+                        .islandHoverHitTarget(bridge: bridge, id: .init(pin: tool), context: "grid",
                                               action: { bridge.pin(tool) })
                 }
                 Spacer(minLength: 0)
@@ -174,12 +174,12 @@ final class IslandHoverUnpinTests: XCTestCase {
     func testRightClickOnATileOffersRemoveAndSettingsStays() {
         let notes = bridge.contextMenuTarget(at: point(row: 0, column: 1), in: window, allowed: true)
         XCTAssertEqual(notes, IslandHoverHitTargetID(surface: .tile, tool: .notes))
-        XCTAssertEqual(notes.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) }, [.remove(.notes)])
+        XCTAssertEqual(notes.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) }, [.setHotkey(.notes), .remove(.notes)])
 
         let settings = bridge.contextMenuTarget(at: point(row: 0, column: 3), in: window, allowed: true)
         let items = settings.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) } ?? []
-        XCTAssertEqual(items, [.settingsStays])
-        XCTAssertFalse(items[0].isEnabled, "Settings is the way back to every tool")
+        XCTAssertEqual(items, [.setHotkey(.settings), .settingsStays])
+        XCTAssertFalse(items[1].isEnabled, "Settings is the way back to every tool")
 
         XCTAssertNil(bridge.contextMenuTarget(at: point(row: 1, column: 0), in: window, allowed: true),
                      "The chevron has no tool menu")
@@ -250,7 +250,7 @@ final class IslandHoverUnpinTests: XCTestCase {
         XCTAssertTrue(activatedTiles.isEmpty)
         let target = bridge.contextMenuTarget(at: calendar, in: window, allowed: true)
         XCTAssertEqual(target, IslandHoverHitTargetID(surface: .tile, tool: .calendar))
-        XCTAssertEqual(target.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) }, [.remove(.calendar)])
+        XCTAssertEqual(target.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) }, [.setHotkey(.calendar), .remove(.calendar)])
         XCTAssertTrue(IslandHoverToolMenu.perform(.remove(.calendar), bridge: bridge))
         XCTAssertFalse(store.slots.contains(.calendar))
         XCTAssertTrue(store.unpinnedTools.contains(.calendar), "It goes back to More")
@@ -332,7 +332,7 @@ final class IslandHoverUnpinTests: XCTestCase {
         XCTAssertFalse(IslandHoverHitBridge.isCompanion(.moreTools, of: .navigation))
     }
 
-    func testClickingAMoreRowAddsItBeforeSettingsAndHoldsTheDrawer() {
+    func testClickingTheMorePlusAddsItBeforeSettingsAndHoldsTheDrawer() {
         click(point(row: 2, column: 0))
         XCTAssertEqual(store.slots, [.inputLang, .notes, .monitor, .calendar, .vocab, .settings])
         XCTAssertFalse(store.unpinnedTools.contains(.vocab), "It leaves More at once")
@@ -342,7 +342,7 @@ final class IslandHoverUnpinTests: XCTestCase {
 
     func testRightClickOnAMoreRowOffersAdd() {
         let target = bridge.contextMenuTarget(at: point(row: 2, column: 1), in: window, allowed: true)
-        XCTAssertEqual(target.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) }, [.add(.filler)])
+        XCTAssertEqual(target.map { IslandHoverToolMenu.items(for: $0, slots: store.slots) }, [.bindHotkey(.filler), .add(.filler)])
         XCTAssertTrue(IslandHoverToolMenu.perform(.add(.filler), bridge: bridge))
         XCTAssertEqual(store.slots.suffix(2), [.filler, .settings])
     }

@@ -69,6 +69,44 @@ new server's first check and 16 models (scrolling) in light and dark, plus
 the tiles. Real pointer,
 keyboard focus order and VoiceOver in the installed app remain acceptance.
 
+## More tools in Hover — 2026-12-16
+
+- Each 30 pt capsule retains its symbol and name. The main button launches
+  the tool. A separate circular plus at the right adds it before Settings.
+  The footer explains the action under the pointer, including Quit Whytap
+  and Add Quit to Hover.
+- Reserve 25–27 pt for the plus. The symbol fits a 13–18 pt square, sized
+  from the column and the title. A two-word title can wrap between words.
+  Hover and press leave all three columns and the glass panel in place.
+- Only the active side highlights. Pressing darkens it. The plus switches
+  to a light disk with a dark glyph on hover or focus. Each native button
+  has its own focus ring and accessible name. Reduce Motion skips the fade.
+  A tool marked Soon cannot launch. Its plus still controls placement.
+- Bind Hotkey replaces the capsule in place. The strip above the grid names
+  the tool or explains a conflict. One or two keycaps and the 21 pt cancel
+  and confirm buttons fit in a single column. Longer combinations extend
+  over one disabled neighbour, to the left in the last column. The rounded
+  outline clips to the capsule. Rows and panel bounds stay fixed.
+- Hovering the main button shows saved keycaps beside the description in
+  the strip. Moving onto the plus or away from the tool clears them.
+
+## Set Hotkey in Hover — 2026-12-15
+
+- The selected capsule becomes a 62 pt recorder in its 68 pt row. Its
+  centre and column width stay fixed so the rest of the grid stays still.
+- A keyboard symbol and “Press keys” give way to live keycaps. On release
+  the same cell shows Cancel and a cyan checkmark in 26 pt targets. The
+  footer names the tool because its title is temporarily hidden.
+- A conflict turns the outline orange, dims the unavailable checkmark
+  and names the owner in the footer. Pressing another chord retries.
+- Each button highlights on hover, darkens on press and has a separate
+  keyboard focus ring. Reduce Motion skips the 150 ms crossfade.
+- Updated 2026-12-16. Only the capsule under the pointer shows keycaps
+  2 pt above it. They disappear in the gaps, while editing and on close.
+  Switching tools replaces the hint immediately, without a crossfade.
+  VoiceOver includes the shortcut in the tool description. Long shortcuts
+  scale within the column. The overlay leaves all hit targets in place.
+
 ## Toolbox: tool hotkey and selected tile — 2026-11-22
 
 The user selects a tool in Toolbox and wants to give it a key there, then
@@ -293,7 +331,7 @@ copy or download the result. First see the crop and every tool on the main bar.
 Then change the selected tool's settings in an adjacent accessory and finish
 with the visible **Copy & exit ↩** action or Enter.
 
-- Expose Arrow, Shape, Pen, Text, Blur, Numbered steps, Share, Undo, Redo,
+- Expose Arrow, Shape, Pen, Text, Blur, Numbered steps, Copy text, Undo, Redo,
   Download, Copy & exit and Cancel. Remove More and the Select/crop control;
   keep the initial area drag. Clicking the active tool again stops drawing
   and restores direct selection/annotation adjustment without another button.
@@ -301,7 +339,7 @@ with the visible **Copy & exit ↩** action or Enter.
   windows and Output size are removed, including their hidden commands and
   shortcuts. Why: the user chose a smaller annotation-focused tool set after
   reviewing every action; full pixel resolution remains automatic.
-- Restore Copy text beside Share, using the text viewfinder symbol and the same
+- Show Copy text with the text viewfinder symbol and the same
   native button, whole-area hover, pressed, focus and disabled behavior. It is
   also assignable to the four arrow slots without changing saved assignments.
   Why: on 21 October the user found a use for extracting screenshot text and
@@ -791,6 +829,15 @@ meetings, then they can open a note or browse the complete history.
   scrolling. Back from a note returns to the page that opened it; the Settings
   Meetings entry and direct note links use the overview as their parent.
   Why: browsing older notes must not repeatedly reset the user's context.
+- In Settings each screen offers one step back. The overview links to Meeting
+  Notes settings. History links to Meetings. A note keeps Back beside Note and
+  Transcribe, including while loading. Removing the outer row on nested screens
+  keeps the destination clear and the top of the pane available for navigation.
+- Each task has Add to-do at bottom right. The assignee and deadline can stack
+  and wrap beside it. The button has hover, press and keyboard focus feedback.
+  A saved task gets a green checkmark and Added in the same space. A failed
+  save keeps the button available with a retry message on that task alone.
+  This lets readers choose individual commitments and see which ones they kept.
 - Use the current adaptive Settings tokens and the system font. Screen title is
   23 pt semibold, section headings 13 pt semibold, titles 13 pt medium, dates
   and statuses 12 pt. Titles wrap to two lines; full text is available through
@@ -914,7 +961,42 @@ in SwiftUI; the native app does not acquire a React runtime or npm dependencies.
   movements; Reduce Transparency uses an opaque white thumb. Native glass is
   guarded for macOS 26, with a simple highlighted thumb on macOS 14/15.
 
-### Agent permissions wording
+### Agent confirmation in the island — 2026-12-13
+
+The user checks who will receive a message, reads the exact text, then decides.
+The answer slot shows one dark card with a 12 pt service and action label, a
+16 pt recipient, title or file name and 14 pt literal text. Only the body scrolls
+so long messages never push the buttons offscreen. Known services use local
+marks, including the Gmail M and Telegram plane. Other tools use an action
+symbol. On narrow cards the service and action can occupy separate lines.
+Gmail puts recipients above the subject and shows copy recipients, attachments,
+readable body text and link destinations. Group related fields with indentation
+and put permissions and destructive flags before prose. Keep scheduled times
+in the supplied zone. Commands and file changes use 12 pt monospaced text. The
+agent's own words about a command come after it, marked as a note. No clickable
+links in a draft.
+
+The header keeps ⌥Y and ⌥N visible at the right edge. Each pair uses the island
+hit bridge, a 46 × 30 pt target, hover, pressed and focus feedback. The recipient
+stays visible unless the name itself needs to scroll. An inline path shows the
+folder in gray and the file name in semibold. Long drafts have a scroll hint and
+character count. Yes waits half a second, so a key meant for something else does
+not confirm. The shortcuts work from any app and the card takes no keyboard
+focus. Holding Option lights both modifier caps. A keypress or click sends the
+choice immediately. The selected pair lights up as the content fades. The
+Esc hint and close glyph disappear before a matte ring fades into the right
+wing. The ring and the strokes inside it share one solid color, green for a
+check and red for a cross. The mark stays still for 3.25 seconds before a
+400 ms fade. It shares the 76 pt face with the close controls.
+It acknowledges the decision only. The card releases its hit area immediately.
+The mark is passive. Escape and VoiceOver can still close the answer while
+the pointer close target is hidden. Reduce Motion fades in the full mark.
+
+Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
+exception instead: **Bypass mode** under Allow file edits and commands, with an
+orange triangle and the consequence in words, hidden while actions are off.
+
+### Earlier OpenCode permission wording
 
 - The existing action switch is named **Bypass mode**. The person comes to
   let the agent work without interruptions; the label matches that intent
@@ -1258,13 +1340,13 @@ rights. No alternative composition or decorative screen is needed.
 
 | Component | Behavior and reason |
 | --- | --- |
-| Search | Finds project and key names/descriptions, including empty projects and General. A project match shows all its keys; a key match shows just matching keys under its project. The project with the best match (own or a key's) comes first; equal ones keep project order. A query word that starts a word of a project name lets the rest of the query match that project's keys. + Key stays available in project results. Return cannot create a key; name/value fields open separately after + Key. Empty results say Nothing found. |
+| Search | Finds project and key names/descriptions, including empty projects and General. A project match shows all its keys; a key match shows just matching keys under its project. The project with the best match (own or a key's) comes first; equal ones keep project order. A query word that starts a word of a project name lets the rest of the query match that project's keys. The + in a project header opens both key fields together. Return in search cannot create a key. Empty results say Nothing found. |
 | Connected icons | Open the selected registration directly. Connect stays visible beside the horizontally scrolling strip, including when empty. Codex/OpenAI uses blue, Claude/Anthropic orange, Cursor a white halo. Hover/focus change color and glow without changing geometry; keyboard focus has an outline. Reduce Motion removes the short opacity/color transition. |
 | Client picker | Discovers Whytap Agent and installed Claude Code, Codex and Cursor only after Connect. Shows bundled brand marks (Whytap Agent: the Agent orb in colour, since 2026-11-23), loading, no installed clients or already-connected states. Selecting a client opens a draft; nothing is registered until Connect on the rights screen. The arbitrary program picker is removed. |
 | Rights | Default Accept asks before use; Bypass allows use without prompts. All projects includes future projects (explained in native help); Selected shows searchable checkboxes and denies unchecked projects at the broker. Filtering preserves the full draft selection. Existing per-project overrides remain visible/editable. An empty saved scope closes access; a new connection needs at least one project or All. |
 | Save | One transaction stores mode and scope; registration, widening access and enabling Bypass require Touch ID. Pending authentication disables edits and Back. Failure preserves the draft and explains recovery; connector errors remain visible after registration, with Retry setup reusing the same registration and rights. |
 | Back / disconnect | Back discards unsaved rights. Disconnect revokes access before editing client config. Existing island outside-click and Escape dismissal still apply. |
-| Approval | The request shows the command, app, project and key names. A native digits-only field changes temporary Bypass to 1–240 minutes without arrows; the separate temporary Bypass button and physical A use that value. The bottom row contains Deny (N)/Allow (Y) only; Escape also denies outside editing. Default 15 is restored for the next request without selecting the field. Grants are scoped to app/project and disappear at expiry, policy change or restart. |
+| Approval | The header identifies the caller and offers ⌥Y once or ⌥N to deny. Escape also denies outside editing. Keys and project appear together above the complete command. The secondary row offers ⌥A with inline editable minutes (1–240, default 15). Editing alone grants nothing. Grants are scoped to app/project and disappear at expiry, policy change or restart. |
 
 Display metadata and project sections are rebuilt when the vault changes and
 reused for renders. Search only filters/ranks metadata; values never enter its
@@ -1283,30 +1365,44 @@ reported lag may have been concurrent build load, not a confirmed app fault.
 A newly created empty project must be findable before it has keys. The user's
 report corrects the earlier key-only interpretation: search is separate from
 creation and includes projects too. Project matches reuse cached full sections;
-key-only matches remain filtered. Search results expose + Key so the found
+key-only matches remain filtered. Search results expose + so the found
 project can be used without clearing the query manually. Adding explicitly
 expands that project before leaving search; existing cached metadata and
 lazy rendering remain.
 
-### Case add-key position — 2026-11-24
+### Case project actions — 2026-12-16
 
-The maintainer added a key to a project with more than a hundred keys and had
-to scroll the whole list to reach + Key, which had stood after the last key
-since the first Case version for no recorded reason. He asked to move it up.
+The full rounded project header highlights on hover. Its name toggles the
+section, while +, pencil and trash are separate buttons. The + opens the key
+form even when the project is collapsed. General has no delete button.
+The ordinary list has no extra add row. The pinned project keeps + Key above
+its list so the next key can be entered without scrolling. A newly saved key
+appears first until the vault locks, then returns to its alphabetical position.
 
-- + Key in <project> is the first row of an expanded project, directly under
-  the project name and above its keys, in the island and in Settings (one
-  panel). The name and value fields stay in the fixed bar above the list, so
-  they are in view wherever the list is scrolled.
-- Keys are listed by name, so a saved key could land far below. The key just
-  saved is therefore listed first in its project, right under + Key, until Case
-  locks; after that it takes its place by name. Only the panel's order changes:
-  stored data, search ranking and what the broker lists are untouched.
-- A key dragged onto + Key moves into that project, like a drop on the project
-  name or on one of its keys, so the row is not a dead spot between them.
-- Rejected: scrolling the list to the saved key. `ScrollViewProxy.scrollTo`
-  does nothing in the offscreen fixture windows, so it could not be checked
-  without launching an app, which feature sessions do not do.
+The project deletion question shows the project name and key count. The grey
+⌥N button cancels and the red ⌥Y button confirms. Only the current visible
+question in the focused window accepts these shortcuts. Agent and Case
+approval prompts retain their own shortcuts.
+
+### Case creation forms — 2026-12-16
+
+Project and key creation use a fixed form above the list. The 32 pt fields
+use 13 pt text. Both the editable key name and secure value are visible at
+once, followed by Cancel and Add Key. The pinned drawer and its pointer
+region fit the form and rows up to 320 pt. Only longer lists scroll.
+Errors stay in the form. Return invokes the enabled action.
+Project editing and Case in Settings keep their inline editors.
+
+In the island, + and the key pencil pin the selected project, clear the
+search filter and replace the project list with that project's keys. The editor
+stays mounted above the list when focus moves to another app. Save or Cancel
+returns to + Key in the same project. Esc and × in the right wing close the pin.
+A vault lock discards the draft and removes the pin.
+
+A connected harness can request the same form by project ID with a suggested
+key name and description. A valid name focuses the empty secure field. Saving revalidates the current name.
+Requests leave an active draft or another pinned project untouched. The user
+enters the value and confirms the save. The editor never reads the clipboard.
 
 ### Case search ranking — 2026-10-21
 
@@ -1337,6 +1433,21 @@ Later query parts that start a key-name word add to a partial match; parts of th
   Use an opaque charcoal surface for the bubble so its white text stays
   legible over light and dark windows behind the island.
   User feedback 2026-11-03: hover must show the whole text, as in History.
+
+## Floating To-do — 2026-12-16
+
+Drag the existing title and the space beside it, between Back and History.
+Inset both To-do and History by 8 pt inside the same full-width drag region.
+The highlight, press and keyboard ring never move the text. A four-point
+drag closes Hover immediately and moves the list without animation. A new
+pill entry can open Hover again. × closes quietly until the next To-do call.
+Clip the frame and host to the glass's 16 pt corners and omit the rectangular
+window shadow so activation cannot expose a second outline.
+Back becomes × in the same 32 × 24 pt slot. This keeps History and the input
+in their original positions and leaves the island free. Use the same glass
+and tree, a 310 × 210 pt minimum, and extra space for the scrolling rows.
+The detached panel only requests keyboard focus from an explicit click.
+A new drag keeps the last size. Keyboard detachment recalls the position too.
 
 ## Compact To-do in hover — 2026-10-20
 
@@ -1501,19 +1612,27 @@ terms. Why: Case was the only Russian surface in an English app and website.
 
 ## Case approval controls — 2026-10-21
 
-The person reviews a key-use request, then declines, allows once or grants
-short temporary access. First they see the agent, project/key names and command.
-The user chose a separate temporary Bypass button beside its numeric duration,
-with only Deny and Allow in the final row. Keep the native black island card.
+Agent actions and Case key-use requests share `ApprovalCard` and
+`ApprovalChoices`. Both cards match the island width and sit 22 pt below
+its rounded edge when the space is free. Only harness connection keeps
+the joined black card with its own confirmation.
 
-- Keep the 310/312 pt width and system type roles (12.5 pt header, 11.5 pt keys
-  and buttons, 11 pt monospaced command). The command stays one line; native
-  hover help and accessibility expose the full original string including line
-  breaks. Why: the compact summary must remain inspectable before approval.
-- Temporary Bypass is an actual capsule button with the physical A
-  hint. The duration is a 34×24 pt native text field followed by min, without
-  arrows. Default 15 and supported 1–240 stay unchanged. Why: direct typing
-  replaces repeated stepper clicks and removes the third competing bottom action.
+- Explicit key-use decisions reuse the Agent mark in the right wing for 3.25 s.
+  Allow and temporary access show a green check. Deny shows a red cross.
+  A new question replaces the mark immediately. Agent, meeting, update and
+  mode statuses take priority. Automatic grants and technical dismissals stay
+  silent. Connecting a harness keeps its separate confirmation.
+- The 12 pt header names the caller and action. Both cards use ⌥Y and ⌥N.
+  Case key use has keyboard priority when both are open. Holding Option
+  highlights the available ⌥ caps. The queue badge stays beside the choices.
+  Key names lead the review with the project inline in secondary text.
+  The full command wraps in 12 pt monospaced text with line breaks intact.
+  Long content scrolls independently of the choices and duration field.
+- “Allow for 15 min” and ⌥A form one left-aligned group. The native minutes
+  editor has a visible fill and border at rest. Clicking the number or its
+  border selects the duration for replacement. Only the 46×30 pt ⌥A button
+  after “min” accepts a click for temporary access. Labels and gaps are inert.
+  The default is 15 minutes and the supported range is 1–240.
 - Invalid/empty drafts remain editable, show warning text color and disable the
   temporary action. They never change the grant duration; blur/Return restores
   the last valid number. Escape restores the pre-edit number and does not deny
@@ -1526,10 +1645,10 @@ with only Deny and Allow in the final row. Keep the native black island card.
   timeout, hide or replacement by a queued prompt releases the old field editor
   and key status. Why: numeric entry must not trigger approval answers or trap later
   typing in a panel that no longer contains the original field.
-- Buttons visibly highlight their full capsule on hover, change fill while
+- Buttons visibly highlight their full target on hover, change fill while
   pressed and show a keyboard-focus outline. Disabled/unarmed buttons dim and
   suppress active hover/pressed feedback. The number field shows hover and focus
-  borders. No geometry shifts or new motion are added; the existing arming fade
+  feedback. No geometry shifts or new motion are added; the existing arming fade
   respects Reduce Motion. Why: every interactive target must show feedback.
 - Tool ergonomics: names-only `case_list_keys(query:)` matches all query words
   across authorized key name, description and project name, ignoring case and
@@ -1549,13 +1668,13 @@ not validate this new UI. No secret value was printed or sent over the network.
 
 Numeric approval follow-up — 2026-10-21, superseded: the earlier change to
 1/2/3 misunderstood the request. The user meant numeric-only duration input,
-while keeping Y/N/A answer keys. The correction below owns current behavior.
+while keeping Y/N/A answer keys. The Case approval controls above define current shortcuts.
 
 
 Case English copy and interaction feedback — builder review,2026-10-21:
 Use English for Case panels, creation/editing/recovery messages and approval
 copy while preserving IDs, rights, authentication, timing and data. Answer keys
-follow the later corrected Y/N/A contract below.
+follow the Case approval controls above.
 The translated project headers, add-key rows, icon actions, reset/retry,
 create/submit and delete-confirm controls use the existing Case access button
 feedback: full-area hover, press and keyboard focus; disabled controls dim and
@@ -1568,8 +1687,8 @@ without the original key. The two-step reset and its handlers are unchanged.
 Final English offscreen fixtures and the combined full suite are builder gates;
 physical pointer/keyboard/VoiceOver and the real Touch ID panel remain separate.
 
-Approval minutes correction — 2026-10-21: restore Y for Allow, N for Deny and A
-for temporary Bypass; Escape denies outside duration editing. Only the minutes
+Approval minutes correction — 2026-10-21 (shortcuts updated 2026-12-16):
+⌥Y allows, ⌥N denies and ⌥A grants temporary access. Escape denies outside duration editing. Only the minutes
 editor rejects letters and mixed pastes, using native partial-string validation.
 Empty/out-of-range digit drafts retain existing recovery; Return confirms and
 Escape restores the previous duration, without answering the request.
@@ -1793,8 +1912,8 @@ restoring the old tall form. These dimensions are implementation choices.
 
 Return submits; Command-Return remains supported. Each floating Text show or
 return from Subtitles issues a fresh focus request after the panel becomes key.
-Reset/reapply SwiftUI focus after a yield; a visibility/generation guard rejects
-requests after dismissal or a mode change. Embedded panes retain their own focus.
+Focus the native editor after a yield. A visibility and generation check
+rejects requests after dismissal or a mode change. Embedded panes retain their own focus.
 This restores the caret even after selecting output and reopening the palette.
 The user rejected the input hint and blue outline after seeing the installed
 window; on 2026-11-29 the user asked for the hint back ("Type your text here")
@@ -1815,8 +1934,14 @@ Return copies the whole result when it has keyboard focus. A drag still
 selects part of it (2026-11-24, user request). Subtitles do not copy on click.
 Loading, empty, over-limit and failure messages replace the second row rather
 than adding rows. Setup failures are actionable with full-area hover/press and
-keyboard focus feedback. Long source text stays in the native horizontal field;
-long translations wrap and scroll in their row. Escape uses the panel’s existing
+keyboard focus feedback. The floating palette grows with the actual wrapped
+input and result (2026-12-16). Keep about ten lines of each before scrolling
+each band independently. Reserve room for the language chips, and share the
+available height on short displays. Grow equally above and below the centre
+of the display’s usable area, or the centre chosen by dragging the palette.
+Near an edge, shift only as far as needed to fit and return to the chosen
+centre when the text shrinks. Preserve a manual scroll when the result arrives. The embedded Toolbox field keeps its
+existing height. Escape uses the panel’s existing
 close/cancellation path. An outside mouse click dismisses only the floating text
 palette, cancels its request and still reaches its original target. Local and
 global pointer observers are installed only while it is visible and removed on

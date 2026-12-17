@@ -88,6 +88,7 @@ final class MeetingsSidebarController: NSViewController {
     /// bucketing contract can be asserted without touching view internals.
     var sections: [MeetingListSectionItem] { model.sections }
     var page: MeetingListModel.Page { model.page }
+    var pagePublisher: Published<MeetingListModel.Page>.Publisher { model.$page }
 
     init(
         source: MeetingsSidebarSource,

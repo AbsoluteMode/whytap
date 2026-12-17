@@ -18,6 +18,51 @@ final class ToolboxPaneBackgroundTests: XCTestCase {
         try String(contentsOf: root().appendingPathComponent(path), encoding: .utf8)
     }
 
+    private let casePanel = "Sources/Sidekey/DynamicIsland/IslandCaseVaultPanel.swift"
+
+    /// Only the Case submit label has its own opaque background. Match the
+    /// whole modifier chain so a nearby capsule cannot cover a different label.
+    private func hasSafeWhiteInk(_ text: String, in path: String) -> Bool {
+        let white = text.matches(of: #/\.\s*white\b/#)
+        guard path == casePanel else { return white.isEmpty }
+        let submit = #/
+            Button\(action:\s*submit\)\s*\{\s*
+                Text\(title\)\s*\.foregroundStyle\(\.white\)\s*
+                (?:\.(?:padding|frame)\([^(){}]*\)\s*)*
+                \.background\(Capsule\(\)\.fill\(Color\(
+                    red:\s*([0-9.]+),\s*green:\s*([0-9.]+),\s*blue:\s*([0-9.]+)
+                \)\)\)\s*\.contentShape\(Capsule\(\)\)\s*
+            \}\s*\.disabled\(!enabled\)\s*\.accessibilityIdentifier\("case\.creation\.submit"\)
+            /#
+        guard white.count == 1, let match = text.firstMatch(of: submit),
+              let red = Double(match.1), let green = Double(match.2), let blue = Double(match.3),
+              [red, green, blue].allSatisfy({ (0...1).contains($0) }),
+              blue > red, blue > green else { return false }
+
+        // Relative luminance of the actual sRGB fill, with normal-size white text.
+        func linear(_ value: Double) -> Double {
+            value <= 0.04045 ? value / 12.92 : pow((value + 0.055) / 1.055, 2.4)
+        }
+        let luminance = 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+        return 1.05 / (luminance + 0.05) >= 4.5
+    }
+
+    func test_white_ink_requires_the_case_submit_labels_own_contrasting_fill() throws {
+        let panel = try source(casePanel)
+        let ordinary = #"Text("Title").foregroundStyle(.white)"#
+        XCTAssertTrue(hasSafeWhiteInk("name.trimmingCharacters(in: .whitespacesAndNewlines)", in: "other"))
+        XCTAssertFalse(hasSafeWhiteInk(ordinary, in: "other"))
+        XCTAssertFalse(hasSafeWhiteInk(panel + "\n" + ordinary, in: casePanel))
+        XCTAssertFalse(hasSafeWhiteInk(panel, in: "other"))
+        XCTAssertTrue(hasSafeWhiteInk(panel, in: casePanel))
+        for replacement in ["Color.clear", "Color.blue.opacity(0.5)",
+                            "Color(red: 0.80, green: 0.85, blue: 1.0)"] {
+            let changed = panel.replacingOccurrences(
+                of: "Color(red: 0.10, green: 0.33, blue: 0.83)", with: replacement)
+            XCTAssertFalse(hasSafeWhiteInk(changed, in: casePanel), replacement)
+        }
+    }
+
     func test_embedded_panes_have_no_dark_card_or_forced_dark_scheme() throws {
         let toolbox = try source("Sources/Sidekey/Settings/ToolboxSettingsView.swift")
         XCTAssertFalse(toolbox.contains("#1C1C1E"), "no pane draws its own dark card")
@@ -33,20 +78,21 @@ final class ToolboxPaneBackgroundTests: XCTestCase {
         for path in [
             "Sources/Sidekey/DynamicIsland/IslandVocabularyEditorPanel.swift",
             "Sources/Sidekey/DynamicIsland/IslandFillerEditorPanel.swift",
-            "Sources/Sidekey/DynamicIsland/IslandCaseVaultPanel.swift",
+            casePanel,
             "Sources/Sidekey/DynamicIsland/NotifyHoverPanel.swift",
             "Sources/Sidekey/Monitor/MonitorHoverPanel.swift",
             "Sources/Sidekey/History/HistoryHoverView.swift",
         ] {
             let text = try source(path)
-            for forbidden in [".white", "NSColor(white: 1", "Color.black", "Color(red: 0.12"] {
+            XCTAssertTrue(hasSafeWhiteInk(text, in: path), "\(path) has unsafe white ink")
+            for forbidden in ["NSColor(white: 1", "Color.black", "Color(red: 0.12"] {
                 XCTAssertFalse(text.contains(forbidden), "\(path) still has \(forbidden)")
             }
         }
         let island = try source("Sources/Sidekey/DynamicIsland/IslandView.swift")
         let start = try XCTUnwrap(island.range(of: "struct IslandLanguagePickerPanel"))
         let end = try XCTUnwrap(island.range(of: "struct IslandDetachedHoverPanelBackground"))
-        XCTAssertFalse(island[start.lowerBound..<end.lowerBound].contains("Color.white"))
+        XCTAssertTrue(hasSafeWhiteInk(String(island[start.lowerBound..<end.lowerBound]), in: "language picker"))
     }
 
     /// Review finding: a notification without a link was a disabled button,

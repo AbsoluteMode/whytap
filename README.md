@@ -22,20 +22,6 @@
 
 </div>
 
-<details>
-<summary><b>What’s new in Whytap 2.3.1</b></summary>
-
-Whytap remains free. The open-source core now uses [Apache-2.0](#license).
-
-**Introduced in 2.3.0**
-
-- **[Agent](docs/agent.md)** runs on Claude Code or Codex. Review messages, commands and file edits in the island. Press **⌥Y** to allow once or **⌥N** to decline. Bypass mode is off by default.
-- **[Case](docs/customization/app-control.md#case-projects-and-keys)** can open an Add Key form from your coding tool. Enter the secret in Case. Deleting projects through the plugin always requires your confirmation.
-- **[Meeting Notes and To-do](docs/planner.md#tasks-and-whytap-events)** work together. Click **Add to-do** beside a meeting task. Drag the To-do title out of the island to keep your list above other windows.
-- **[More tools](docs/hotkey.md#tool-hotkeys)** lets you run a tool by clicking its name, pin it with **+** or right-click and choose **Bind Hotkey** without pinning it.
-
-</details>
-
 ## Tools
 
 <details name="tool-demo">

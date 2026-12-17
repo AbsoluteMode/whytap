@@ -1,6 +1,17 @@
 {
   "releases": [
     {
+      "version": "2.3.1",
+      "date": "2026-12-17",
+      "items": [
+        {
+          "title": "Apache 2.0 for the open-source core",
+          "body": "Whytap stays free. Earlier releases keep their original license.",
+          "symbol": "doc.text"
+        }
+      ]
+    },
+    {
       "version": "2.3.0",
       "date": "2026-12-17",
       "items": [

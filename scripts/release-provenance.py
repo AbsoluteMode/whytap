@@ -12,7 +12,10 @@ import subprocess
 import sys
 import tempfile
 
-BUILD_INPUTS = ("Sources", "Resources", "Package.swift", "Package.resolved", "VERSION", "scripts")
+BUILD_INPUTS = (
+    "Sources", "Resources", "Package.swift", "Package.resolved", "VERSION", "scripts",
+    "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md", "docs/licenses",
+)
 BUNDLE_IDS = {"prod": "com.rootwise.sidekey", "beta": "com.rootwise.sidekey.beta"}
 # adhoc, developer-id, the Apple team of a Developer ID build,
 # or the SHA-1 of the self-signed community certificate.

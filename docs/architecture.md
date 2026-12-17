@@ -18,7 +18,10 @@ sessions share one installed app is a separate team runbook,
 
 Native macOS client (Swift + SwiftUI + AppKit, SwiftPM). BYOK: the
 user's provider keys or their own OpenAI-compatible endpoints, plus optional
-dictation on this Mac (one downloaded speech model, no on-device LLM); free, MIT. Two hotkeys: hold Space in an editable
+dictation on this Mac (one downloaded speech model, no on-device LLM).
+The open-source core is free under [Apache-2.0](../LICENSE) from 2.3.1.
+Earlier material retains its [original terms](licenses/Whytap-through-2.3.0.txt). See [NOTICE](../NOTICE).
+Two hotkeys: hold Space in an editable
 field -> voice -> paste; Right Command tap (text) / hold (voice) -> local
 native Whytap Agent -> the user's selected model/provider -> answer in the island. No account, no Whytap servers,
 no telemetry. The project and product name is **Whytap**, reaffirmed by the user
@@ -3291,8 +3294,10 @@ printed. WHY:
 `.project-docs/decisions/2026-10-19-community-signing-identity.md`,
 `.project-docs/decisions/2026-10-21-developer-id-team-signing.md`.
 
-Release provenance is required: commit and clean Sources, Resources, Package.swift,
-Package.resolved, VERSION and scripts before building. Capture build-time HEAD;
+Before building, commit all [release inputs](build-and-release.md#publish-a-community-release)
+and keep them clean. These include `Sources/`, `Resources/`, `Package.swift`,
+`Package.resolved`, `VERSION`, `scripts/`, `LICENSE`, `NOTICE`,
+`THIRD_PARTY_LICENSES.md` and `docs/licenses/`. Capture the build-time HEAD and
 seal archive SHA-256/size, version, build, flavor, code-signing identity and
 notarization in `<DMG>.manifest.json`.
 Upload-only requires the adjacent manifest. Reject missing/inconsistent

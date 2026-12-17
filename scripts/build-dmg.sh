@@ -322,6 +322,8 @@ if [ ! -f "${SPARKLE_PUBKEY_FILE}" ]; then
     exit 1
 fi
 
+/usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" check
+
 # Meeting Notes BlockNote viewer bundle (Stage 8a). Committed to the repo
 # under Resources/blocknote/ so this check should rarely trip on a clean
 # checkout; if it does, the developer needs Node installed to regenerate.
@@ -950,6 +952,9 @@ if [ ! -f "${MRA_PL_SRC}" ] || [ ! -d "${MRA_FW_SRC}" ]; then
     exit 1
 fi
 
+# Stage the notices before signing so the app signature seals them.
+/usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" install "${APP_BUNDLE}"
+
 echo "▶ Bundling MediaRemoteAdapter (run.pl + framework)..."
 mkdir -p "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter"
 cp "${MRA_PL_SRC}" "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
@@ -1155,6 +1160,7 @@ codesign \
 
 echo "▶ Verifying signature..."
 codesign --verify --deep --strict --verbose=2 "${APP_BUNDLE}"
+/usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" verify "${APP_BUNDLE}"
 if [ -n "${SIGNER_REQUIREMENT}" ]; then
     verify_release_signature "${APP_BUNDLE}"
     echo "  ok: designated requirement ${EXPECTED_DESIGNATED_REQUIREMENT}"
@@ -1395,6 +1401,10 @@ fi
 APP_PRESENT=0
 if [ -d "${DMG_MOUNT_POINT}/${APP_BUNDLE_NAME}.app" ]; then
     APP_PRESENT=1
+fi
+if ! /usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" verify "${DMG_MOUNT_POINT}/${APP_BUNDLE_NAME}.app"; then
+    detach_dmg_mount "${DMG_MOUNT_POINT}" 3 >/dev/null 2>&1 || true
+    exit 1
 fi
 # Read the final archive's records, positions and on-volume background alias.
 # Missing/corrupt metadata must fail before signing, notarization or sealing.

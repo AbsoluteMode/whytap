@@ -2,6 +2,13 @@ import CryptoKit
 import XCTest
 
 final class PackagingRebrandTests: XCTestCase {
+    func test_bundledAndPluginLicenses() throws {
+        let suite = try projectRoot().appendingPathComponent("scripts/tests/test_bundle_licenses.py")
+        let result = try runTool(URL(fileURLWithPath: "/usr/bin/python3"),
+            arguments: [suite.path], environment: ["PATH": "/usr/bin:/bin"])
+        XCTAssertEqual(result.status, 0, result.output)
+    }
+
     func test_buildDmgUsesWhytapBundleNamesButKeepsStableIdentity() throws {
         let source = try readProjectFile("scripts/build-dmg.sh")
 
@@ -1029,7 +1036,11 @@ final class PackagingRebrandTests: XCTestCase {
         for relative in ["scripts/build-dmg.sh", "scripts/dmg-layout.py", "scripts/_vendor",
                          "VERSION", "Package.resolved", "Resources/dmg-background.png",
                          "Resources/Info.plist.template", "Resources/sparkle-public-ed-key.txt",
-                         "Resources/blocknote/index.html"] {
+                         "Resources/blocknote/index.html", "scripts/bundle-licenses.py",
+                         "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md", "docs/licenses",
+                         "Resources/Fonts/OFL.txt", "Resources/Fonts/PlayfairDisplay-OFL.txt",
+                         "Resources/MediaRemoteAdapter/THIRD_PARTY_NOTICE.md",
+                         "Resources/OnboardingGlobe/LICENSE.md", "Resources/ThirdPartyLicenses"] {
             let destination = temporary.appendingPathComponent(relative)
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
                 withIntermediateDirectories: true)

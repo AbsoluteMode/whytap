@@ -459,6 +459,11 @@ Use a local marketplace to install it in Codex. The package is not publicly
 published and does not require a hosted Whytap service. Other MCP hosts can
 configure the helper command with the single argument `mcp`.
 
+The local plugin includes [Apache-2.0](../../plugins/whytap/LICENSE),
+the [original terms for earlier material](../../plugins/whytap/LICENSE-MIT)
+and [NOTICE](../../plugins/whytap/NOTICE). Keep these files with the plugin
+when copying its directory.
+
 Claude Code needs no checkout; on each Mac run once:
 
 ```sh

@@ -170,8 +170,9 @@ controls whether the harness can edit files and run commands. See the
 
 ## What it costs
 
-Whytap is free (MIT) and has no plans, accounts or credits of its own. It is
-built for people and teams who already have one of these:
+Whytap is free. Its [open-source core](../README.md#license) uses Apache 2.0
+from version 2.3.1. Whytap has no plans, accounts or credits of its own.
+It is built for people and teams who already have one of these:
 
 - **Provider keys**, billed by the provider per use. Speech providers include
   Soniox, Deepgram, ElevenLabs and OpenAI. Language model providers include

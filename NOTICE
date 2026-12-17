@@ -1,0 +1,15 @@
+Whytap
+Copyright (c) 2026 Maxim Butorin and Whytap contributors
+
+Starting with version 2.3.1, Whytap distributes its open-source core under
+the Apache License, Version 2.0 (LICENSE).
+
+Whytap through version 2.3.0 (tag v2.3.0, commit
+a73cac381a29a02987b89f6fa160faa19e8b81f1) was distributed under the MIT
+License. The material carried forward from those releases is also available
+under its original MIT terms (docs/licenses/Whytap-through-2.3.0.txt).
+The change preserves existing rights and leaves the terms of previously
+accepted contributions unchanged.
+
+Third-party software and assets retain their own terms. See
+THIRD_PARTY_LICENSES.md for their notices and license references.

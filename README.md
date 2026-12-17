@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <sub><b>macOS 14.2+</b> &nbsp;·&nbsp; <b>Apple Silicon &amp; Intel</b> &nbsp;·&nbsp; <a href="docs/install.md#download-and-open"><b>Developer ID Signed &amp; Notarized</b></a> &nbsp;·&nbsp; <a href="docs/privacy.md"><b>No Account &amp; Zero Telemetry</b></a> &nbsp;·&nbsp; <a href="LICENSE"><b>MIT License</b></a></sub>
+  <sub><b>macOS 14.2+</b> &nbsp;·&nbsp; <b>Apple Silicon &amp; Intel</b> &nbsp;·&nbsp; <a href="docs/install.md#download-and-open"><b>Developer ID Signed &amp; Notarized</b></a> &nbsp;·&nbsp; <a href="docs/privacy.md"><b>No Account &amp; Zero Telemetry</b></a> &nbsp;·&nbsp; <a href="LICENSE"><b>Apache-2.0</b></a></sub>
 </p>
 
 <p align="center">
@@ -23,7 +23,11 @@
 </div>
 
 <details>
-<summary><b>What’s new in Whytap 2.3.0</b></summary>
+<summary><b>What’s new in Whytap 2.3.1</b></summary>
+
+Whytap remains free. The open-source core now uses [Apache-2.0](#license).
+
+**Introduced in 2.3.0**
 
 - **[Agent](docs/agent.md)** runs on Claude Code or Codex. Review messages, commands and file edits in the island. Press **⌥Y** to allow once or **⌥N** to decline. Bypass mode is off by default.
 - **[Case](docs/customization/app-control.md#case-projects-and-keys)** can open an Add Key form from your coding tool. Enter the secret in Case. Deleting projects through the plugin always requires your confirmation.
@@ -197,7 +201,20 @@ codex mcp add whytap -- /Applications/Whytap.app/Contents/Helpers/whytap mcp
 <a href="https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-plan-claude-max-ultra-wide-light.svg"><img alt="Claude Max &amp; Ultra: $100–200 API credit each month" src="docs/assets/readme/free-api-plan-claude-max-ultra-wide-dark.svg" width="410"></picture></a>
 </p>
 
-<p align="center"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-setup-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-setup-wide-light.svg"><img alt="My setup. Keys: ElevenLabs, Anthropic, Soniox. Drop Fast: Scribe v3 Live; Drop Smart: Scribe v3 Live + Claude Sonnet 5.5; Meetings: Scribe v3 + Claude Sonnet 5.5; Agent: Scribe v3 Live + Claude Sonnet 5.5; Google: Scribe v3 Live; Translation: Claude Sonnet 5.5; Subtitles: stt-rt-v6 (speech and translation in one model). Updated monthly, last checked November 26, 2026." src="docs/assets/readme/free-api-setup-wide-dark.svg" width="100%"></picture></p>
+<p align="center"><picture><source media="(max-width: 640px) and (prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-phone-dark.svg"><source media="(max-width: 640px)" srcset="docs/assets/readme/free-api-setup-phone-light.svg"><source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/free-api-setup-wide-dark.svg"><source media="(prefers-color-scheme: light)" srcset="docs/assets/readme/free-api-setup-wide-light.svg"><img alt="My setup. Keys: ElevenLabs, OpenAI. Drop Fast: Scribe v3 Live; Drop Smart: Scribe v3 Live + GPT-6.2 Sol; Meetings: Scribe v3 + GPT-6.2 Sol; Agent: Scribe v3 Live + Harness model; Google: Scribe v3 Live; Translation: GPT-6.2 Sol; Subtitles: gpt-realtime-translate (speech and translation in one model). Updated monthly, last checked December 17, 2026." src="docs/assets/readme/free-api-setup-wide-dark.svg" width="100%"></picture></p>
+
+## License
+
+Starting with 2.3.1, Whytap distributes its open-source core under the
+[Apache License 2.0](LICENSE). The core consists of Whytap’s source code
+in this repository. It excludes third-party material and separately
+distributed modules outside this repository.
+
+Releases through 2.3.0 keep their [original terms](docs/licenses/Whytap-through-2.3.0.txt).
+Material carried forward from those releases is also available under those terms.
+
+See [NOTICE](NOTICE), [third-party licenses](THIRD_PARTY_LICENSES.md) and
+[trademarks](TRADEMARK.md) before redistributing Whytap.
 
 ## You may also like
 

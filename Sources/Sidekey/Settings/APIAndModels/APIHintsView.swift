@@ -146,7 +146,7 @@ struct APIHintsView: View {
             access: .noCard,
             detail: "Speech recognition credit for new accounts. It does not expire. No card needed to start.",
             url: URL(string: "https://deepgram.com/pricing")!,
-            checked: "2026-11-21"
+            checked: "2026-12-01"
         ),
         Hint(
             category: .speech,
@@ -157,7 +157,7 @@ struct APIHintsView: View {
             access: .noCard,
             detail: "The Free plan includes Speech to Text, for non-commercial use with attribution. Speech to Text spends credits per minute of audio.",
             url: URL(string: "https://elevenlabs.io/pricing")!,
-            checked: "2026-11-21"
+            checked: "2026-12-01"
         ),
         Hint(
             category: .models,
@@ -168,7 +168,7 @@ struct APIHintsView: View {
             access: .noCard,
             detail: "Choose a :free model. Limit: 20 requests a minute; buying $10 of credit once raises the daily limit to 1,000. Model availability varies.",
             url: URL(string: "https://openrouter.ai/models?max_price=0")!,
-            checked: "2026-11-21"
+            checked: "2026-12-01"
         ),
         // List only offers whose key works in Whytap as it is: Groq and Cloudflare
         // wait for their own provider support (user decision, 2026-11-19).
@@ -181,7 +181,7 @@ struct APIHintsView: View {
             access: .paidPlan,
             detail: "Max includes $100 and Ultra includes $200. After seven days, link a Console organization in Claude's billing settings. Use its Anthropic key for text features. Credits expire each cycle.",
             url: URL(string: "https://support.claude.com/en/articles/17154008-monthly-api-credits-for-max-ultra-and-team-plans")!,
-            checked: "2026-11-21"
+            checked: "2026-12-01"
         ),
         Hint(
             category: .models,
@@ -192,7 +192,7 @@ struct APIHintsView: View {
             access: .paidPlan,
             detail: "Pro tiers: $100, $200 or $500; Business: up to $500 per workspace. After seven days, claim it in ChatGPT's billing settings and link an API organization you own. Use its OpenAI key for text and speech features. Credits expire each cycle.",
             url: URL(string: "https://developers.openai.com/api/docs/guides/chatgpt-api-credits")!,
-            checked: "2026-11-21"
+            checked: "2026-12-01"
         ),
     ]
 

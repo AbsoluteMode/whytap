@@ -271,9 +271,9 @@ final class ModelProbeTests: XCTestCase {
             (400, refusal, .failed(reason: "Provider refused: model: claude-nope not found")),
             (404, refusal, .failed(reason: "Provider refused: model: claude-nope not found")),
             (401, Data(), .inconclusive(reason: "Key problem")),
-            (402, Data(), .inconclusive(reason: "Key problem")),
-            (403, Data(), .inconclusive(reason: "Key problem")),
-            (429, Data(), .inconclusive(reason: "No answer from the provider")),
+            (402, Data(), .inconclusive(reason: "Check Anthropic billing")),
+            (403, Data(), .inconclusive(reason: "Access denied (HTTP 403)")),
+            (429, Data(), .inconclusive(reason: "Anthropic usage limit reached")),
             (529, Data(), .inconclusive(reason: "No answer from the provider")),
         ]
         for (status, data, expected) in table {

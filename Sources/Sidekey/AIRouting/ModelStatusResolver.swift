@@ -5,6 +5,7 @@ enum ModelRowStatus: Equatable {
     case ok
     case notSet
     case keyProblem
+    case billingProblem(String)
     case notVerified
     case removedByProvider
     case deprecatedAlias(of: String)
@@ -134,7 +135,10 @@ struct ModelStatusResolver {
         let credential = credential(of: account)
         if credential == .missing { return .notSet }
         if credential == .unreadable { return .keyProblem }
-        if case .rejected = keyStatuses.record(for: account)?.status { return .keyProblem }
+        if case .rejected(let reason) = keyStatuses.record(for: account)?.status {
+            if account == .anthropic, reason == .outOfCredit { return .billingProblem(KeyRejection.anthropicBillingMessage) }
+            return .keyProblem
+        }
 
         guard let use = feature.modelUse(on: account.kind) else {
             return .notSupported(reason: "\(account.kind.displayName) can't serve \(feature.title)")
@@ -484,7 +488,10 @@ struct ModelStatusResolver {
 
     private func keyProblem(of account: ProviderAccount) -> String? {
         if credential(of: account) == .unreadable { return "Couldn't read the key" }
-        if case .rejected = keyStatuses.record(for: account)?.status { return "Key not accepted" }
+        if case .rejected(let reason) = keyStatuses.record(for: account)?.status {
+            if account == .anthropic, reason == .outOfCredit { return KeyRejection.anthropicBillingMessage }
+            return "Key not accepted"
+        }
         return nil
     }
 

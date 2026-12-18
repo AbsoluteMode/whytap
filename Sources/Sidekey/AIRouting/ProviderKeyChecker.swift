@@ -3,6 +3,8 @@ import os
 
 /// Why a provider turned a key down.
 enum KeyRejection: String, Codable {
+    static let anthropicBillingMessage = "Check Anthropic billing"
+
     /// The provider does not know the key.
     case invalidKey
     /// The key is fine but the account has no credit left.
@@ -103,11 +105,18 @@ struct ProviderKeyChecker: ProviderKeyChecking {
             }
             return Self.interpret(answer, forbidden: .unreachable, paymentRequired: .rejected(.outOfCredit))
         case .anthropic:
-            // The free models list. 403 is a permission or limit refusal.
             guard let key else { return .rejected(.invalidKey) }
             let answer = await get(ModelCatalogFetcher.anthropicModelsPage(after: nil),
                                    headers: ModelCatalogFetcher.anthropicHeaders(apiKey: key))
-            return Self.interpret(answer, forbidden: .rejected(.outOfCredit), paymentRequired: .rejected(.outOfCredit))
+            // Anthropic's permission_error applies to the model list alone.
+            // A proxy's HTML 403 says nothing about the key or its balance.
+            // WHY: docs/decisions/2026-12-18-anthropic-key-status.md
+            if case .status(403, let body) = answer,
+               let object = try? JSONSerialization.jsonObject(with: body) as? [String: Any],
+               let error = object["error"] as? [String: Any], error["type"] as? String == "permission_error" {
+                return .limited
+            }
+            return Self.interpret(answer, forbidden: .unreachable, paymentRequired: .rejected(.outOfCredit))
         case .openAI:
             guard let key else { return .rejected(.invalidKey) }
             let answer = await get(ModelCatalogFetcher.openAIModelsURL, header: "Authorization", value: "Bearer \(key)")

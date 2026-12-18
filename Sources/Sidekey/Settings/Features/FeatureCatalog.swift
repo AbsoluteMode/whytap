@@ -760,6 +760,8 @@ enum FeatureCatalog {
         case .keyProblem:
             return .unmet(reason: "Its provider key isn't working",
                           action: snapshot.modelAlternatives.contains(feature) ? .chooseModel(feature) : .fixKey(feature))
+        case .billingProblem(let message):
+            return .unmet(reason: message, action: snapshot.modelAlternatives.contains(feature) ? .chooseModel(feature) : nil)
         case .removedByProvider:
             return .unmet(reason: "Its model was removed by the provider",
                           action: missingModelAction(feature, snapshot: snapshot))
@@ -923,6 +925,9 @@ enum FeatureCatalog {
                             snapshot: FeatureSetupSnapshot) -> String {
         let name = info(for: feature).name
         let subject = feature == .agent ? "The Agent" : name
+        if case .model(let route) = check.requirement.kind, case .billingProblem = snapshot.modelStatus(route) {
+            return "Check your provider’s billing settings to use this model."
+        }
         switch check.requirement.kind {
         case .model(.dropFast), .model(.dropSmart):
             // Which dictation stops: all of Drop in its active mode, or only

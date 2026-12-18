@@ -48,8 +48,10 @@ struct MeetingNotesFailure: Error, CustomStringConvertible, Equatable {
             reason = "The key of the Meeting notes provider is missing. Add it in Settings > Keys & models."
         case .missingBaseURL, .invalidBaseURL:
             reason = "The Meeting notes server has no usable address. Check it in Settings > Keys & models."
-        case .unexpectedStatus(401, _), .unexpectedStatus(403, _):
+        case .unexpectedStatus(401, _):
             reason = "The Meeting notes provider refused the key. Check it in Settings > Keys & models."
+        case .unexpectedStatus(403, _):
+            reason = "Meeting notes access denied (403). Try another model in Settings > Keys & models."
         case .unexpectedStatus(402, _):
             reason = "The Meeting notes provider is out of credit."
         case .unexpectedStatus(429, _):

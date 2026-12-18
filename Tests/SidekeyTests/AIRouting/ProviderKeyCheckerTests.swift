@@ -153,7 +153,7 @@ final class ProviderKeyCheckerTests: XCTestCase {
         XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
 
         let table: [(Int, KeyStatus)] = [
-            (401, .rejected(.invalidKey)), (403, .rejected(.outOfCredit)),
+            (401, .rejected(.invalidKey)), (402, .rejected(.outOfCredit)), (403, .unreachable),
             (429, .unreachable), (500, .unreachable), (529, .unreachable),
         ]
         for (code, expected) in table {
@@ -164,6 +164,21 @@ final class ProviderKeyCheckerTests: XCTestCase {
         let noKey = await check(missing, .anthropic, key: nil)
         XCTAssertEqual(noKey, .rejected(.invalidKey))
         XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
+    }
+
+    func test_anthropic_only_a_structured_permission_error_means_limited_catalog_access() async {
+        let cases: [(String, KeyStatus)] = [
+            (#"{"type":"error","error":{"type":"permission_error","message":"private"}}"#, .limited),
+            ("<html>permission_error</html>", .unreachable),
+            (#"{"error":{"message":"permission_error"}}"#, .unreachable),
+        ]
+        for (body, expected) in cases {
+            let result = await check(checker(status: 403, body: body), .anthropic, paidProbe: true)
+            XCTAssertEqual(result, expected)
+            XCTAssertEqual(StubURLProtocol.capturedRequests.map { $0.url?.path }, ["/v1/models"])
+        }
+        let offline = await check(makeChecker { _ in throw URLError(.notConnectedToInternet) }, .anthropic)
+        XCTAssertEqual(offline, .unreachable)
     }
 
     func test_server_codes() async {

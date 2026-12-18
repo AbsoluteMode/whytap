@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "2.3.2",
+      "date": "2026-12-18",
+      "items": [
+        {
+          "title": "More reliable OpenAI dictation",
+          "body": "Fixed a crash when the connection drops. Whytap now closes stalled connections when you stop dictating.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "Retry in Fast and Smart",
+          "body": "If a second transcription attempt fails, Whytap keeps the audio in memory for Retry without pasting partial text.",
+          "symbol": "arrow.clockwise"
+        },
+        {
+          "title": "Clearer Anthropic messages",
+          "body": "Whytap now distinguishes restricted model access from billing issues and rejected API keys.",
+          "symbol": "key"
+        }
+      ]
+    },
+    {
       "version": "2.3.1",
       "date": "2026-12-17",
       "items": [

@@ -551,6 +551,10 @@ opens its inline form with only Save and Remove. Validation stays automatic;
 the only result message is a brief Key accepted / Key not accepted notice. Failed or unreachable checks preserve the
 previous key and keep the form open. OpenAI and Anthropic are available to all
 LLM routes with their own provider keys.
+Anthropic checks distinguish authentication, billing and model access.
+A denied catalog request can leave a saved model usable. A temporary
+failure keeps the previous key status. See the [Anthropic key status
+decision](decisions/2026-12-18-anthropic-key-status.md).
 Model results show the provider's date when known: Anthropic `Released`, OpenAI
 `Created`, OpenRouter `Added to OpenRouter`, Deepgram `Updated` (newest model
 version). Soniox and ElevenLabs show `Released` for exact stable IDs with
@@ -702,6 +706,17 @@ Soniox file API (`stt-async-v6`), Deepgram pre-recorded, ElevenLabs
 speech-to-text (`scribe_v3`), self-hosted `/v1/audio/transcriptions` на хосте
 своего сервера. Без маршрута фичи, ключа или recorded-модели batch недоступен;
 другой провайдер не подставляется.
+
+Если после обрыва запрос на распознавание записи завершился ошибкой или
+превысил 30 секунд, Drop сохраняет запись в памяти и показывает Retry.
+То же происходит при временной недоступности ключа или модели на маршруте,
+поддерживающем повтор. После изменения адреса своего сервера Retry ждёт
+возврата исходного адреса, даже если идентификатор сервера тот же.
+Fast и Smart в этом случае не вставляют промежуточный текст. Retry повторяет
+распознавание всей записи. При следующей ошибке она остаётся доступной.
+После пробуждения уже доступный Retry сохраняется. Закрытие ошибки или новая
+диктовка удаляют предыдущую запись, её текст и цель вставки. Запоздалый
+ответ по старой записи не влияет на новую.
 
 **Screenshot gating (не всегда):** идея для будущего контекста агента, не для
 Drop: Smart не отправляет модели ни скриншотов, ни текста экрана

@@ -187,6 +187,17 @@ final class FeatureCatalogTests: XCTestCase {
                        "Drop can’t type what you say: its provider key isn't working.")
     }
 
+    func testSmartBillingIssueDoesNotAskForAReplacementKey() {
+        var snapshot = readyDrop()
+        snapshot.dropMode = .smart
+        snapshot.models = [.dropSmart: .ok, .dropSmartCleanup: .billingProblem("Check Anthropic billing")]
+        let status = FeatureCatalog.status(for: .drop, snapshot: snapshot)
+        XCTAssertEqual(status.reason, "Check Anthropic billing")
+        XCTAssertEqual(actions(status), [nil])
+        snapshot.modelAlternatives = [.dropSmartCleanup]
+        XCTAssertEqual(actions(FeatureCatalog.status(for: .drop, snapshot: snapshot)), [.chooseModel(.dropSmartCleanup)])
+    }
+
     func testModelStatesThatStillRunCountAsSet() {
         for running in [ModelRowStatus.notVerified, .deprecatedAlias(of: "x"), .expiring(Date())] {
             var snapshot = readyDrop()

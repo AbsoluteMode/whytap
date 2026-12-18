@@ -134,10 +134,7 @@ final class ProviderFailureTests: XCTestCase {
         XCTAssertEqual(recorder.retained, audio)
     }
 
-    /// Break caught: Settings opened and the key went red although the take's
-    /// live partial was then pasted. The sink is told about the failure, but
-    /// the take does not end undelivered, so nothing may be applied.
-    func test_refused_batch_whose_partial_is_pasted_never_reaches_the_failed_phase() async {
+    func testRefusedBatchWithLiveWordsReportsTheReasonAndKeepsAudioForRetry() async {
         let recorder = Recorder()
         var sink = recorder.sink()
         var pasted: [String] = []
@@ -150,9 +147,12 @@ final class ProviderFailureTests: XCTestCase {
             sink: sink
         )
 
-        XCTAssertEqual(pasted, ["hello there"])
-        XCTAssertFalse(recorder.phases.contains(.deliveryFailed), "the reason is applied only on this phase")
-        XCTAssertEqual(recorder.noted.count, 1)
+        XCTAssertTrue(pasted.isEmpty)
+        XCTAssertTrue(recorder.delivered.isEmpty)
+        XCTAssertEqual(recorder.retained, audio)
+        XCTAssertEqual(recorder.phases.last, .deliveryFailed)
+        XCTAssertEqual(recorder.order, ["noted", "failed"])
+        XCTAssertEqual(recorder.noted.map { ProviderFailure($0) }, [.keyRefused])
     }
 
     func test_a_timed_out_retry_is_reported_so_an_older_reason_is_cleared() async {

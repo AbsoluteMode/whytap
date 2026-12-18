@@ -119,11 +119,12 @@ final class APIAndModelsViewModelTests: XCTestCase {
             account.keychainAccount(in: routing).map { keys.lookup(account: $0) }
         }
 
-        func makeViewModel(probeOverride: (any ModelProbing)? = nil) -> APIAndModelsViewModel {
+        func makeViewModel(probeOverride: (any ModelProbing)? = nil,
+                           checkerOverride: (any ProviderKeyChecking)? = nil) -> APIAndModelsViewModel {
             let now = self.now
             return APIAndModelsViewModel(
                 routing: routing, keys: keys, catalogs: catalogs, checks: checks, keyStatuses: keyStatuses,
-                keyChecker: checker, probe: probeOverride ?? probe, now: { now },
+                keyChecker: checkerOverride ?? checker, probe: probeOverride ?? probe, now: { now },
                 inputLanguage: { [unowned self] in self.language }
             )
         }
@@ -702,6 +703,109 @@ final class APIAndModelsViewModelTests: XCTestCase {
         XCTAssertEqual(env.lookup(.openRouter), .key("key"))
         XCTAssertEqual(env.checker.calls.count, 1)
         XCTAssertFalse(env.checker.calls[0].paid)
+    }
+
+    func test_anthropic_transient_check_keeps_last_result_and_its_original_date() async throws {
+        let env = try makeEnv(keyed: [.anthropic])
+        let vm = env.makeViewModel()
+        env.checker.set(.unreachable, for: .anthropic)
+        for previous in [KeyStatus.valid, .limited, .rejected(.invalidKey)] {
+            env.keyStatuses.set(previous, for: .anthropic, at: env.now.addingTimeInterval(-90_000))
+            let before = env.keyStatuses.record(for: .anthropic)
+            await vm.onAppear()
+            XCTAssertEqual(env.keyStatuses.record(for: .anthropic), before)
+            await vm.checkKey(.anthropic)
+            XCTAssertEqual(env.keyStatuses.record(for: .anthropic), before)
+            let current = await vm.checkSavedKey(.anthropic)
+            XCTAssertEqual(current, previous == .rejected(.invalidKey) ? previous : .unreachable)
+            XCTAssertEqual(env.keyStatuses.record(for: .anthropic), before)
+        }
+    }
+
+    func test_anthropic_late_refusal_cannot_mark_a_replacement_key() async throws {
+        struct ReplacingChecker: ProviderKeyChecking {
+            let replace: @MainActor @Sendable () -> Void
+            func check(_ account: ProviderAccount, apiKey: String?, server: ServerEndpoint?, allowPaidProbe: Bool) async -> KeyStatus {
+                guard apiKey == "key" else { return .valid }
+                await replace()
+                return .rejected(.invalidKey)
+            }
+        }
+        for manual in [false, true] {
+            let env = try makeEnv(keyed: [.anthropic])
+            let vm = env.makeViewModel(checkerOverride: ReplacingChecker {
+                try? env.keys.save("replacement", account: ProviderAccount.anthropicKeychainAccount)
+                env.keyStatuses.set(.valid, for: .anthropic, at: env.now)
+            })
+            if manual { await vm.checkKey(.anthropic) } else { await vm.onAppear() }
+            XCTAssertEqual(env.lookup(.anthropic), .key("replacement"))
+            XCTAssertEqual(env.keyStatuses.record(for: .anthropic)?.status, .valid)
+        }
+    }
+
+    func test_anthropic_catalog_permission_and_model_probe_recover_independently_on_the_same_key() async throws {
+        let env = try makeEnv(keyed: [.anthropic])
+        let route = FeatureRoute(account: .anthropic, model: "claude-sonnet-5-5")
+        env.routing.setRoute(route, for: .dropSmartCleanup)
+        // A 403 was recorded as a credit refusal in 2.3.1.
+        env.keyStatuses.set(.rejected(.outOfCredit), for: .anthropic, at: env.now.addingTimeInterval(-301))
+        let config = URLSessionConfiguration.ephemeral
+        config.protocolClasses = [StubURLProtocol.self]
+        let session = URLSession(configuration: config)
+        StubURLProtocol.reset()
+        defer { session.invalidateAndCancel(); StubURLProtocol.reset() }
+        let vm = env.makeViewModel(probeOverride: ModelProbe(session: session),
+                                   checkerOverride: ProviderKeyChecker(session: session))
+        StubURLProtocol.handler = { _ in
+            (403, [:], Data(#"{"type":"error","error":{"type":"permission_error","message":"private"}}"#.utf8))
+        }
+        await vm.onAppear()
+        XCTAssertEqual(vm.chips.first?.statusText, "No model list access")
+        XCTAssertNil(vm.keyRefusal(.anthropic))
+        let section = try XCTUnwrap(vm.sections(for: .dropSmartCleanup).first)
+        XCTAssertNil(section.keyProblem)
+        XCTAssertEqual(section.options.map(\.model), [route.model])
+        XCTAssertEqual(StubURLProtocol.capturedRequests.map { $0.url?.path }, ["/v1/models"])
+
+        await vm.checkNow(.dropSmartCleanup)
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.message, "Couldn't check: Access denied (HTTP 403)")
+        XCTAssertEqual(env.keyStatuses.record(for: .anthropic)?.status, .limited)
+        let check = ModelCheckKey(account: route.account.storageID, model: route.model, use: .chat)
+        XCTAssertNil(env.checks.record(for: check))
+        StubURLProtocol.handler = { _ in (200, [:], Data(#"{"type":"message","content":[]}"#.utf8)) }
+        await vm.checkNow(.dropSmartCleanup)
+        XCTAssertNil(row(.dropSmartCleanup, in: vm)?.message)
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.status, .ok)
+        XCTAssertEqual(env.checks.record(for: check)?.outcome, .passed)
+        XCTAssertEqual(vm.chips.first?.statusText, "No model list access")
+
+        StubURLProtocol.handler = { _ in (429, [:], Data()) }
+        await vm.checkNow(.dropSmartCleanup)
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.message, "Couldn't check: Anthropic usage limit reached")
+        XCTAssertEqual(env.checks.record(for: check)?.outcome, .passed)
+        StubURLProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
+        await vm.checkNow(.dropSmartCleanup)
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.message, "Couldn't check: No connection")
+        XCTAssertEqual(env.checks.record(for: check)?.outcome, .passed)
+        StubURLProtocol.handler = { _ in (200, [:], Data(#"{"type":"message","content":[]}"#.utf8)) }
+        await vm.checkNow(.dropSmartCleanup)
+        XCTAssertNil(row(.dropSmartCleanup, in: vm)?.message)
+
+        StubURLProtocol.handler = { _ in (402, [:], Data()) }
+        await vm.checkKey(.anthropic)
+        XCTAssertEqual(vm.chips.first?.statusText, "Check Anthropic billing")
+        XCTAssertEqual(vm.sections(for: .dropSmartCleanup).first?.keyProblem, "Check Anthropic billing")
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.status, .billingProblem("Check Anthropic billing"))
+        StubURLProtocol.handler = { _ in (401, [:], Data()) }
+        await vm.checkKey(.anthropic)
+        XCTAssertEqual(vm.chips.first?.statusText, "Key not accepted")
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.status, .keyProblem)
+        StubURLProtocol.handler = { _ in (200, [:], Data(#"{"data":[]}"#.utf8)) }
+        await vm.checkKey(.anthropic)
+        XCTAssertEqual(vm.chips.first?.statusText, "Key works")
+        XCTAssertEqual(row(.dropSmartCleanup, in: vm)?.status, .ok)
+        XCTAssertEqual(env.lookup(.anthropic), .key("key"))
+        XCTAssertEqual(env.routing.route(for: .dropSmartCleanup), route)
     }
 
     // MARK: - Banner

@@ -78,6 +78,28 @@ final class SmartMinimalReasoningTests: XCTestCase {
 
     // MARK: Anthropic
 
+    func testSmartAccessDeniedKeepsTheModelAndLetsTheSameKeyRetry() async throws {
+        try route(.anthropic, "claude-sonnet-5-5")
+        routing.setRoute(FeatureRoute(account: .openAI, model: ModelRegistry.openAILiveModel), for: .dropSmart)
+        provider { _, index in
+            index == 0 ? (403, #"{"error":{"type":"permission_error","message":"private"}}"#)
+                       : (200, Self.anthropicReply)
+        }
+        let processor = smart()
+        do {
+            _ = try await dictate(processor)
+            XCTFail("Expected an access refusal")
+        } catch {
+            XCTAssertEqual(DropOutputPolicy.failureMessage(for: error), "Smart failed (403)")
+            XCTAssertTrue(DropOutputPolicy.requiresConfiguration(for: error))
+        }
+        XCTAssertNil(checks.refusedModel(for: .dropSmartCleanup))
+        let retry = try await dictate(processor)
+        XCTAssertEqual(retry.text, Self.cleaned)
+        XCTAssertEqual(urls, Array(repeating: "https://api.anthropic.com/v1/messages", count: 2))
+        XCTAssertEqual(routing.route(for: .dropSmart)?.account, .openAI)
+    }
+
     /// The maintainer's own route: Smart on Claude Sonnet 5.5 through Anthropic.
     func testSmartOnSonnet55AsksLowEffortWithoutUpFrontThinking() async throws {
         try route(.anthropic, "claude-sonnet-5-5")

@@ -606,7 +606,7 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
         // transcript through the normal post-process + paste tail — so a
         // recovered turn pastes exactly once via the SAME tail as the live path.
         XCTAssertTrue(
-            body.contains("sink: dropDeliverySink("),
+            body.contains("let sink = dropDeliverySink(") && body.contains("sink: sink"),
             "recoverViaBatch must deliver through the shared dropDeliverySink."
         )
         XCTAssertTrue(
@@ -614,7 +614,7 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
             "dropDeliverySink.deliver must route through the normal post-process + paste tail."
         )
         // And it arms the manual-retry state on a retained-audio failure.
-        XCTAssertTrue(body.contains("pendingRetryPCM ="))
+        XCTAssertTrue(source.contains("pendingRetry = .audio(pcm, app: targetApp, pid: targetPID)"))
         XCTAssertTrue(body.contains("retryPendingDelivery"))
     }
 
@@ -690,46 +690,35 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
         // recovery that hung / never re-armed turned Retry into a permanent
         // silent no-op (phase stuck `.deliveryFailed`, `pendingRetryPCM == nil`).
         XCTAssertTrue(
-            AppDelegate.shouldBeginRetry(inFlight: false, hasPendingAudio: true),
+            AppDelegate.shouldBeginRetry(inFlight: false, hasPendingRetry: true),
             "Retry with retained audio and nothing in flight must begin."
         )
         XCTAssertFalse(
-            AppDelegate.shouldBeginRetry(inFlight: true, hasPendingAudio: true),
+            AppDelegate.shouldBeginRetry(inFlight: true, hasPendingRetry: true),
             "A second Retry while one is in flight must be blocked (no double-launch / no clobber)."
         )
         XCTAssertFalse(
-            AppDelegate.shouldBeginRetry(inFlight: false, hasPendingAudio: false),
+            AppDelegate.shouldBeginRetry(inFlight: false, hasPendingRetry: false),
             "Retry with nothing retained is a no-op."
         )
         XCTAssertFalse(
-            AppDelegate.shouldBeginRetry(inFlight: true, hasPendingAudio: false)
+            AppDelegate.shouldBeginRetry(inFlight: true, hasPendingRetry: false)
         )
     }
 
     func test_retry_clears_stale_take_when_outcome_did_not_rearm() throws {
-        // Fix C retains the PCM until the OUTCOME decides. The non-re-arming
-        // retry outcomes (no-audio / empty / unauthorized) idle the phase
-        // WITHOUT calling clearPendingRetry — which, now that the PCM is no
-        // longer consumed up front, would leave captured audio + an AX target
-        // retained in memory with no retry UI (a leak Fix C would otherwise
-        // introduce). The retry Task drops the take whenever the outcome did
-        // NOT re-arm `.deliveryFailed`.
         let source = try appDelegateSource()
-        guard let fnRange = source.range(of: "func retryPendingDelivery()") else {
-            XCTFail("retryPendingDelivery() must exist.")
-            return
+        XCTAssertTrue(source.contains("take.finishRetry(generation: generation, phase: AppState.shared.phase)"))
+        XCTAssertTrue(source.contains("DropTake.shared.pauseForSleep(phase: phase)"))
+        for method in ["recoverViaBatch", "resolveViaSink"] {
+            let start = try XCTUnwrap(source.range(of: "private func " + method + "("))
+            let body = source[start.upperBound...].prefix(1050)
+            let sink = try XCTUnwrap(body.range(of: "let sink = dropDeliverySink("))
+            let available = try XCTUnwrap(body.range(of: "await transcriber.isAvailable()"))
+            let check = try XCTUnwrap(body.range(of: "guard sink.isCurrent()"))
+            XCTAssertLessThan(sink.lowerBound, available.lowerBound)
+            XCTAssertLessThan(available.lowerBound, check.lowerBound)
         }
-        let tail = source[fnRange.lowerBound...]
-        let end = try XCTUnwrap(tail.range(of: "    /// The side-effect surface"))
-        let body = String(tail[..<end.lowerBound])
-        XCTAssertTrue(
-            body.contains("AppState.shared.phase != .deliveryFailed"),
-            "The retry Task must detect a non-re-armed outcome."
-        )
-        XCTAssertTrue(
-            body.contains("discardPendingRetry()"),
-            "The retry Task must drop the retained take when the outcome did not re-arm."
-        )
     }
 
     func test_retry_uses_inflight_gate_not_upfront_pcm_consumption() throws {
@@ -744,7 +733,7 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
         // until the recovery OUTCOME decides (success → clearPendingRetry,
         // failure → retainForRetry), so a hung recovery can't strand Retry.
         XCTAssertFalse(
-            body.contains("pendingRetryPCM = nil"),
+            body.contains("pendingRetry = nil"),
             "retryPendingDelivery must not nil the retained PCM up front."
         )
         // Double-launch (and the Fix-A-exposed stale-retry-over-new-turn clobber)
@@ -823,12 +812,8 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
         }
         let helperBody = String(source[helperRange.lowerBound...].prefix(400))
         XCTAssertTrue(
-            helperBody.contains("pendingRetryPCM = nil"),
-            "discardPendingRetry must clear the retained PCM."
-        )
-        XCTAssertTrue(
-            helperBody.contains("pendingRetryTarget = nil"),
-            "discardPendingRetry must clear the retained paste target."
+            helperBody.contains("DropTake.shared.pendingRetry = nil"),
+            "The audio and its target must be discarded together."
         )
 
         // The route handler must drop the parked take and reach the normal

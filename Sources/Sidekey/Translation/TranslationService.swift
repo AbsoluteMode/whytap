@@ -29,8 +29,11 @@ struct TranslationIssue: Equatable {
             case .notConfigured, .missingKey, .missingBaseURL, .invalidBaseURL, .missingModel:
                 return Self(message: "Choose a provider and model for \(feature.title) in Keys & models.", feature: feature)
             case .unexpectedStatus(let status, _):
-                if status == 401 || status == 403 {
+                if status == 401 {
                     return Self(message: "The translation provider refused the API key. Check it in Keys & models.", feature: feature)
+                }
+                if status == 403 {
+                    return Self(message: "Translation access denied (403). Try another model in Keys & models.", feature: feature)
                 }
                 if status == 429 { return Self(message: "The translation provider is busy or its limit was reached. Try again shortly.") }
             default: break

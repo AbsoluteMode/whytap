@@ -679,6 +679,8 @@ struct APIAndModelsView: View {
             return nil
         case .keyProblem:
             return StatusLine(text: "Key problem")
+        case .billingProblem(let message):
+            return StatusLine(text: message)
         case .notVerified:
             return StatusLine(text: "Not verified ·", action: .init(title: "Check now") {
                 Task { await viewModel.checkNow(row.feature) }

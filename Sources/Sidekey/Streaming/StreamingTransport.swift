@@ -1,4 +1,5 @@
 import Foundation
+import os.lock
 
 /// Inbound / outbound WebSocket frame in the shape the BYOK adapters need.
 /// Mirrors `URLSessionWebSocketTask.Message` without coupling tests to
@@ -70,10 +71,25 @@ final class URLSessionWebSocketTransport: StreamingTransporting, @unchecked Send
     }
 
     func sendPing() async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            task.sendPing { error in
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        try await Self.awaitPong(task.sendPing)
+    }
+
+    static func awaitPong(_ send: (@escaping @Sendable (Error?) -> Void) -> Void) async throws {
+        // A socket abort can call the pong handler twice or leave it silent.
+        // Cancellation and all callbacks compete for the same continuation.
+        let pending = OSAllocatedUnfairLock<CheckedContinuation<Void, Error>?>(initialState: nil)
+        let finish: @Sendable (Error?) -> Void = { error in
+            guard let continuation = pending.withLock({ $0.take() }) else { return }
+            if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending.withLock { $0 = continuation }
+                // Cancellation may have run before the continuation was stored.
+                if Task.isCancelled { finish(CancellationError()) } else { send(finish) }
             }
+        } onCancel: {
+            finish(CancellationError())
         }
     }
 

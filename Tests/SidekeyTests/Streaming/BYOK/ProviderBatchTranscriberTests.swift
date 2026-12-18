@@ -210,6 +210,58 @@ final class ProviderBatchFeatureRoutingTests: XCTestCase {
         XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
     }
 
+    func testOpenAIKeyUnavailableAfterStreamingKeepsAudioUntilAccessReturns() async throws {
+        for mode in TranscriptionMode.allCases {
+            let take = DropTake()
+            take.begin(mode: mode, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
+            let batch = ProviderBatchTranscriber.forDrop(take: take, resolver: resolver, session: session)
+            try saveKey("test", for: .openAI)
+            let before = await batch.isAvailable()
+            XCTAssertTrue(before)
+            try keys.delete(account: ProviderAccount.openAIKeychainAccount)
+            let missing = await batch.isAvailable()
+            XCTAssertFalse(missing)
+
+            var pending: Data?
+            var phases = [AppPhase]()
+            var delivered = [String]()
+            let sink = AppDelegate.DropBatchRecoverySink(
+                setPhase: { phases.append($0) },
+                deliver: { delivered.append($0); return true },
+                retainForRetry: { pending = $0 },
+                clearPendingRetry: { pending = nil },
+                failTelemetry: { _ in },
+                pasteRaw: { _ in XCTFail("No partial paste"); return true },
+                requiresProcessingForPartial: mode == .smart,
+                speechAccount: take.route?.account)
+            let unavailable: (Data) async throws -> String = { _ in
+                XCTFail("No request without a key")
+                return ""
+            }
+            await AppDelegate.resolveDelivery(
+                result: .degraded, capturedPCM: pcm, lastPartial: "START",
+                hasBatchTranscriber: missing, transcribe: unavailable, sink: sink)
+            XCTAssertEqual(pending, pcm)
+            await AppDelegate.runBatchRecovery(
+                pcm: try XCTUnwrap(pending), hasBatchTranscriber: await batch.isAvailable(),
+                transcribe: unavailable, sink: sink)
+            XCTAssertEqual(pending, pcm)
+            XCTAssertEqual(phases, [.deliveryFailed, .deliveryFailed])
+            XCTAssertTrue(delivered.isEmpty)
+
+            try saveKey("restored", for: .openAI)
+            await AppDelegate.runBatchRecovery(
+                pcm: try XCTUnwrap(pending), hasBatchTranscriber: await batch.isAvailable(),
+                transcribe: { bytes in
+                    XCTAssertEqual(bytes, self.pcm)
+                    return "START END"
+                }, sink: sink)
+            XCTAssertEqual(delivered, ["START END"])
+            XCTAssertNil(pending)
+            XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
+        }
+    }
+
     func test_drop_batch_without_a_latched_route_is_unavailable() async throws {
         try saveKey("sx-key", for: .soniox)
         routing.setRoute(FeatureRoute(account: .soniox, model: "stt-rt-v6"), for: .dropFast)

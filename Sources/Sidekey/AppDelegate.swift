@@ -89,10 +89,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// after this point is a finalization failure and must not start a new
     /// recording behind the user's back.
     private var streamingStopRequested = false
-    /// Last realtime transcript snapshot for the in-flight Drop turn. Fed by the
-    /// `onTranscriptUpdate` sink; read by `resolveDelivery` as the raw-partial
-    /// salvage rung when both the live terminal and batch recovery are unavailable
-    /// (offline). Reset at turn start. Length only is ever logged (privacy #3).
+    /// Last realtime snapshot for paths that can salvage a partial, such as a
+    /// successful empty batch or missing audio. Reset at turn start.
+    /// Length only is ever logged (privacy #3).
     private var lastDropPartial: String = ""
     /// The live take for allowed dictation clients (`drop_live`).
     // WHY: .project-docs/decisions/2026-11-24-drop-live-for-dictation-clients.md
@@ -158,9 +157,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `panel` — created lazily once the orb panel exists so the
     /// overlay can read its frame.
     private var postProcessor: PostProcessor?
-    /// Resilient-Drop manual-retry state (Task 7). When degraded batch recovery
-    /// also fails (total offline), the captured PCM + its paste target are
-    /// retained here so the user can retry once the network is back. Set on the
+    /// Resilient-Drop manual-retry state (Task 7). Failed or timed-out recovery
+    /// keeps the captured PCM and paste target here for Retry. Set on the
     /// `.degraded` path (resilient-delivery flag on) and RETAINED across a Retry
     /// attempt — the recovery OUTCOME owns it. It is NOT consumed when a retry
     /// launches (that previously stranded Retry as a permanent no-op if recovery
@@ -3470,9 +3468,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// missing-prerequisite branch is unit-tested in isolation — mirrors
     /// `shouldFallbackToRecorderOnStreamingFailure` /
     /// `streamingTranscriptIsEmpty`. Returns `false` when there is no retained
-    /// audio (nothing to transcribe) or no batch transcriber (none is wired);
-    /// the caller then falls to the partial-salvage rungs WITHOUT a batch
-    /// attempt.
+    /// audio or the transcriber is unavailable. The resolver can still
+    /// keep the audio for Retry if OpenAI access was lost.
     static func shouldAttemptBatchRecovery(
         hasAudio: Bool,
         hasBatchTranscriber: Bool
@@ -3598,7 +3595,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       self.autoPasteEngine.hasLocalDropTarget else { return false }
                 return self.saveUndeliveredLocalDrop(raw: raw, formatted: raw, targetApp: targetApp)
             },
-            requiresProcessingForPartial: mode == .smart
+            requiresProcessingForPartial: mode == .smart,
+            speechAccount: DropTake.shared.route?.account
         )
     }
 
@@ -3610,7 +3608,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// is needed here.
     ///
     /// Task 7: surfaces the calm `.finishing` state during recovery and, on a
-    /// total-offline failure, retains the audio + flips to `.deliveryFailed` for
+    /// batch failure, retains the audio + flips to `.deliveryFailed` for
     /// a manual Retry (`retryPendingDelivery`). The transcribe→decide→deliver
     /// state machine lives in `runBatchRecovery` (unit-tested with spies); this
     /// wrapper binds the real side effects. The `(pcm:targetApp:targetPID:)`
@@ -3792,7 +3790,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 targetPID: target?.pid
             )
             // Drop the take unless the outcome re-armed `.deliveryFailed`. The
-            // non-re-arming arms (no-audio / empty / unauthorized) idle the phase
+            // non-re-arming arms (no audio, unsupported route or silence) idle the phase
             // without calling `clearPendingRetry`; since the PCM is no longer
             // consumed up front, skipping this would strand captured audio + an
             // AX target in memory with no retry UI. Re-armed failures keep it.
@@ -3817,7 +3815,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         /// processing owner retained the transcript and displayed a retryable
         /// failure; recovery must not clear it or substitute a raw partial.
         var deliver: (String) async -> Bool
-        /// Retain the captured PCM for a manual Retry (total-offline only).
+        /// Retain the captured PCM for a manual Retry after a failed batch.
         var retainForRetry: (Data) -> Void
         /// Clear any armed retry (on a successful delivery).
         var clearPendingRetry: () -> Void
@@ -3843,6 +3841,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var saveUndeliveredPartial: (String) -> Bool = { _ in false }
         /// A Smart take must process recovered partials before delivering them.
         var requiresProcessingForPartial: Bool = false
+        /// The take's latched provider, even if its key cannot be read now.
+        var speechAccount: ProviderAccount? = nil
     }
 
     /// Pure-ish state machine for degraded-Drop batch recovery (Task 7). Given
@@ -3850,8 +3850,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// injected `transcribe` closure, it drives the `DropBatchRecoverySink`
     /// through the contractual arms:
     ///
-    ///  - no audio / no transcriber → idle + `degraded_no_audio`, no paste, NO
-    ///    retry (nothing to recover);
+    ///  - missing OpenAI access with audio → keep the pending recording;
+    ///  - no audio / unsupported route → idle + `degraded_no_audio`;
     ///  - empty transcript → idle + `degraded_empty`, no paste, NO retry;
     ///  - success → `.finishing` then `deliver` exactly once, then idle, and
     ///    clear any pending retry;
@@ -3872,9 +3872,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hasAudio: !pcm.isEmpty,
             hasBatchTranscriber: hasBatchTranscriber
         ) else {
-            // Nothing to recover — fail to idle WITHOUT pasting or arming retry.
-            sink.failTelemetry("degraded_no_audio")
-            sink.setPhase(.idle)
+            if !pcm.isEmpty, sink.speechAccount == .openAI {
+                parkFailedBatch(BatchTranscriptionUnavailable(), pcm: pcm, sink: sink)
+            } else {
+                sink.failTelemetry("degraded_no_audio")
+                sink.setPhase(.idle)
+            }
             return
         }
         sink.setPhase(.finishing)
@@ -3894,17 +3897,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // (re)delivery clears any armed retry from a prior failed attempt.
             sink.clearPendingRetry()
         } catch {
-            sink.noteBatchFailure(error)
-            // Keep the audio so the user can retry, surface the non-alarming
-            // .deliveryFailed state, and NEVER paste an empty/partial result.
-            // A deadline-cut hang reports its own reason so a stuck decode can
-            // be told from an error.
-            sink.retainForRetry(pcm)
-            sink.failTelemetry(
-                error is BatchRecoveryTimeout ? "degraded_batch_timeout" : "degraded_batch_failed"
-            )
-            sink.setPhase(.deliveryFailed)
+            parkFailedBatch(error, pcm: pcm, sink: sink)
         }
+    }
+
+    /// A live fragment can be minutes behind the audio. Pasting it would
+    /// discard that audio and make an eventual full Retry duplicate words.
+    // WHY: docs/decisions/2026-12-18-drop-audio-retry.md
+    private static func parkFailedBatch(_ error: Error, pcm: Data, sink: DropBatchRecoverySink) {
+        guard !Task.isCancelled else {
+            sink.failTelemetry("cancelled")
+            sink.setPhase(.idle)
+            return
+        }
+        sink.noteBatchFailure(error)
+        sink.retainForRetry(pcm)
+        sink.failTelemetry(error is BatchRecoveryTimeout ? "degraded_batch_timeout" : "degraded_batch_failed")
+        sink.setPhase(.deliveryFailed)
     }
 
     /// Thrown by `withBatchRecoveryDeadline` when the batch-recovery transcribe
@@ -4034,7 +4043,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Rungs 2–4: full batch → raw partial → deliveryFailed/idle.
+    /// Prefer a complete batch. A failed request keeps the audio for Retry.
+    /// A skipped or silent batch can still salvage the live words.
     private static func recoverOrSalvage(
         pcm: Data, lastPartial: String, hasBatchTranscriber: Bool,
         deadline: BatchRecoveryDeadline = .production,
@@ -4102,7 +4112,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hasAudio: !pcm.isEmpty,
             hasBatchTranscriber: hasBatchTranscriber
         ) else {
-            await salvageOrFail(); return
+            // OpenAI supports recorded audio. A missing key at the second
+            // lookup can recover on Retry without changing the take's route.
+            if !pcm.isEmpty, sink.speechAccount == .openAI {
+                parkFailedBatch(BatchTranscriptionUnavailable(), pcm: pcm, sink: sink)
+            } else {
+                await salvageOrFail()
+            }
+            return
         }
         sink.setPhase(.finishing)
         do {
@@ -4119,14 +4136,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
             guard await sink.deliver(raw) else { return }
             sink.clearPendingRetry()
-        } catch let timeout as BatchRecoveryTimeout {
-            sink.noteBatchFailure(timeout)
-            // Stuck decode cut by the deadline: same salvage ladder, but the
-            // reason distinguishes the hang from an ordinary batch error.
-            await salvageOrFail(batchFailureReason: "degraded_batch_timeout")
         } catch {
-            sink.noteBatchFailure(error)
-            await salvageOrFail()
+            parkFailedBatch(error, pcm: pcm, sink: sink)
         }
     }
 

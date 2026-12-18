@@ -2,8 +2,8 @@ import XCTest
 @testable import Sidekey
 
 /// Coverage for the unified Drop delivery ladder (`AppDelegate.resolveDelivery`).
-/// Pure state-machine driven by injected closures (no AppKit). Ladder:
-/// full realtime → batch → raw partial → deliveryFailed → idle.
+/// A failed batch keeps the recording. Missing audio, an unsupported route or
+/// a silent batch can still salvage a partial.
 @MainActor
 final class DropDeliveryResolverTests: XCTestCase {
 
@@ -36,7 +36,10 @@ final class DropDeliveryResolverTests: XCTestCase {
                     return true
                 },
                 retainForRetry: { [weak self] pcm in self?.retainedAudio = pcm },
-                clearPendingRetry: { [weak self] in self?.clearedPending = true },
+                clearPendingRetry: { [weak self] in
+                    self?.clearedPending = true
+                    self?.retainedAudio = nil
+                },
                 failTelemetry: { [weak self] r in self?.failureReasons.append(r) },
                 pasteRaw: { [weak self] t in
                     guard let self else { return false }
@@ -107,9 +110,18 @@ final class DropDeliveryResolverTests: XCTestCase {
         // stale PCM lingers across turns (matters once a Close keeps audio armed).
         let rec = Recorder()
         await AppDelegate.resolveDelivery(
+            result: .degraded, capturedPCM: pcm, lastPartial: "old",
+            hasBatchTranscriber: true, transcribe: { _ in throw URLError(.timedOut) }, sink: rec.sink())
+        XCTAssertEqual(rec.retainedAudio, pcm)
+        XCTAssertEqual(rec.phases.last, .deliveryFailed)
+        XCTAssertEqual(AppDelegate.dropFlowRoute(phase: .deliveryFailed, mode: .fast, hasStreamingSession: false),
+                       .discardFailedTakeAndStart)
+        await AppDelegate.resolveDelivery(
             result: .transcript("hello"), capturedPCM: pcm, lastPartial: "",
             hasBatchTranscriber: true, transcribe: { _ in "SHOULD NOT RUN" }, sink: rec.sink())
         XCTAssertEqual(rec.delivered, ["hello"])
+        XCTAssertTrue(rec.pastedRaw.isEmpty)
+        XCTAssertNil(rec.retainedAudio)
         XCTAssertTrue(
             rec.clearedPending,
             "rung 1 realtime success must clear stale pending retry"
@@ -120,10 +132,32 @@ final class DropDeliveryResolverTests: XCTestCase {
         let rec = Recorder()
         await AppDelegate.resolveDelivery(
             result: .cancelled, capturedPCM: pcm, lastPartial: "abc",
-            hasBatchTranscriber: true, transcribe: { _ in "x" }, sink: rec.sink())
+            hasBatchTranscriber: true, transcribe: { _ in XCTFail("Cancelled"); return "" }, sink: rec.sink())
+        XCTAssertNil(rec.retainedAudio)
         XCTAssertTrue(rec.delivered.isEmpty)
         XCTAssertTrue(rec.pastedRaw.isEmpty)
         XCTAssertEqual(rec.phases.last, .idle)
+    }
+
+    func testCancellingTheRecoveryTaskDoesNotOfferRetryOrDeliverAPartial() async {
+        let rec = Recorder()
+        var started = false
+        let task = Task {
+            await AppDelegate.resolveDelivery(
+                result: .degraded, capturedPCM: pcm, lastPartial: "first words",
+                hasBatchTranscriber: true, transcribe: { bytes in
+                    started = true
+                    return try await Self.hangingTranscribe(bytes)
+                }, sink: rec.sink())
+        }
+        await assertEventually("batch started") { started }
+        task.cancel()
+        await task.value
+        XCTAssertEqual(rec.phases, [.finishing, .idle])
+        XCTAssertEqual(rec.failureReasons, ["cancelled"])
+        XCTAssertTrue(rec.processingAttempts.isEmpty)
+        XCTAssertTrue(rec.pastedRaw.isEmpty)
+        XCTAssertNil(rec.retainedAudio)
     }
 
     func test_degraded_batch_success_delivers_full() async {
@@ -137,31 +171,23 @@ final class DropDeliveryResolverTests: XCTestCase {
         XCTAssertTrue(rec.clearedPending)
     }
 
-    func test_degraded_batch_throws_salvages_raw_partial() async {
-        let rec = Recorder()
-        struct Offline: Error {}
-        await AppDelegate.resolveDelivery(
-            result: .degraded, capturedPCM: pcm, lastPartial: "salvage me",
-            hasBatchTranscriber: true, transcribe: { _ in throw Offline() }, sink: rec.sink())
-        XCTAssertEqual(rec.pastedRaw, ["salvage me"], "Offline batch → raw partial salvage.")
-        XCTAssertTrue(rec.delivered.isEmpty)
-        XCTAssertFalse(rec.phases.contains(.deliveryFailed), "Salvage avoids the paralysis state.")
-    }
-
-    func test_salvage_paste_failure_falls_to_deliveryFailed() async {
-        // Offline batch + non-empty partial, but the raw-partial PASTE fails
-        // (pasteboard write / modifier timeout → AutoPasteEngine.paste == false):
-        // must NOT silently idle — retain the audio + flip to .deliveryFailed so
-        // the user can retry. Never silently lose the dictation.
-        let rec = Recorder()
-        rec.pasteRawSucceeds = false
-        struct Offline: Error {}
-        await AppDelegate.resolveDelivery(
-            result: .degraded, capturedPCM: pcm, lastPartial: "salvage me",
-            hasBatchTranscriber: true, transcribe: { _ in throw Offline() }, sink: rec.sink())
-        XCTAssertEqual(rec.pastedRaw, ["salvage me"], "paste was attempted")
-        XCTAssertEqual(rec.retainedAudio, pcm, "failed salvage paste must retain audio for retry")
-        XCTAssertEqual(rec.phases.last, .deliveryFailed, "failed salvage paste must not silently idle")
+    func testBatchErrorWithLiveTextParksAudioWithoutProcessingOrPaste() async {
+        for result in [StreamingSessionResult.degraded, .failed(.unknown), .transcript("early")] {
+            for smart in [false, true] {
+                let rec = Recorder()
+                rec.requiresProcessingForPartial = smart
+                await AppDelegate.resolveDelivery(
+                    result: result, stopRequested: false, capturedPCM: pcm, lastPartial: "first words",
+                    hasBatchTranscriber: true, transcribe: { _ in throw URLError(.networkConnectionLost) },
+                    sink: rec.sink())
+                XCTAssertTrue(rec.pastedRaw.isEmpty)
+                XCTAssertTrue(rec.processingAttempts.isEmpty)
+                XCTAssertEqual(rec.retainedAudio, pcm)
+                XCTAssertFalse(rec.clearedPending)
+                XCTAssertEqual(rec.failureReasons, ["degraded_batch_failed"])
+                XCTAssertEqual(rec.phases, [.finishing, .deliveryFailed])
+            }
+        }
     }
 
     func testClosedLocalEditorParksRawPartialInHistoryOnce() async {
@@ -178,6 +204,21 @@ final class DropDeliveryResolverTests: XCTestCase {
         XCTAssertNil(rec.retainedAudio)
         XCTAssertEqual(rec.phases.last, .idle)
         XCTAssertEqual(rec.failureReasons, ["local_editor_unavailable"])
+    }
+
+    func testUnsupportedBatchRouteCanStillDeliverLiveText() async {
+        for smart in [false, true] {
+            let rec = Recorder()
+            rec.requiresProcessingForPartial = smart
+            var sink = rec.sink()
+            sink.speechAccount = .openRouter
+            await AppDelegate.resolveDelivery(
+                result: .degraded, capturedPCM: pcm, lastPartial: "live text",
+                hasBatchTranscriber: false, transcribe: { _ in XCTFail(); return "" }, sink: sink)
+            XCTAssertEqual(rec.delivered, smart ? ["live text"] : [])
+            XCTAssertEqual(rec.pastedRaw, smart ? [] : ["live text"])
+            XCTAssertNil(rec.retainedAudio)
+        }
     }
 
     func test_degraded_batch_throws_no_partial_goes_deliveryFailed() async {
@@ -241,11 +282,16 @@ final class DropDeliveryResolverTests: XCTestCase {
     }
 
     func test_failed_with_partial_but_no_audio_salvages_partial() async {
-        let rec = Recorder()
-        await AppDelegate.resolveDelivery(
-            result: .failed(.watchdogTimeout), capturedPCM: Data(), lastPartial: "only partial",
-            hasBatchTranscriber: true, transcribe: { _ in "x" }, sink: rec.sink())
-        XCTAssertEqual(rec.pastedRaw, ["only partial"])
+        for available in [true, false] {
+            let rec = Recorder()
+            var sink = rec.sink()
+            sink.speechAccount = .openAI
+            await AppDelegate.resolveDelivery(
+                result: .failed(.watchdogTimeout), capturedPCM: Data(), lastPartial: "only partial",
+                hasBatchTranscriber: available, transcribe: { _ in XCTFail(); return "" }, sink: sink)
+            XCTAssertEqual(rec.pastedRaw, ["only partial"])
+            XCTAssertNil(rec.retainedAudio)
+        }
     }
 
     func test_empty_realtime_transcript_is_silence_idle() async {
@@ -377,18 +423,18 @@ final class DropDeliveryResolverTests: XCTestCase {
         }
     }
 
-    func test_degraded_batch_timeout_with_partial_salvages_raw() async {
-        // Blackholed batch + a live partial on hand → the deadline must cut the
-        // hang and fall to rung 3 (raw-partial paste), not wedge in .finishing.
+    func testBatchTimeoutWithLiveTextRetainsAudioAndDoesNotDeliverTheFragment() async {
         let rec = Recorder()
         await AppDelegate.resolveDelivery(
-            result: .degraded, capturedPCM: pcm, lastPartial: "Фичи по факту",
+            result: .degraded, capturedPCM: pcm, lastPartial: "first words",
             hasBatchTranscriber: true,
             deadline: Self.instantDeadline,
             transcribe: Self.hangingTranscribe, sink: rec.sink())
-        XCTAssertEqual(rec.pastedRaw, ["Фичи по факту"])
-        XCTAssertEqual(rec.failureReasons, ["salvaged_partial"])
-        XCTAssertEqual(rec.phases.last, .idle)
+        XCTAssertTrue(rec.pastedRaw.isEmpty)
+        XCTAssertTrue(rec.processingAttempts.isEmpty)
+        XCTAssertEqual(rec.retainedAudio, pcm)
+        XCTAssertEqual(rec.failureReasons, ["degraded_batch_timeout"])
+        XCTAssertEqual(rec.phases.last, .deliveryFailed)
     }
 
     func test_degraded_batch_timeout_without_partial_retains_with_timeout_reason() async {
@@ -475,7 +521,7 @@ final class DropDeliveryResolverTests: XCTestCase {
         return sink
     }
 
-    private enum BatchCase: CaseIterable { case failed, empty, noAudio }
+    private enum BatchCase: CaseIterable { case empty, noAudio }
 
     func testFastRefusedPartialIsKeptForRetryIntoItsOwnTargetWithoutAnotherProviderCall() async {
         for batch in BatchCase.allCases {
@@ -499,7 +545,6 @@ final class DropDeliveryResolverTests: XCTestCase {
                     hasBatchTranscriber: true,
                     transcribe: { _ in
                         transcribeCalls += 1
-                        if batch == .failed { throw URLError(.notConnectedToInternet) }
                         return ""
                     },
                     sink: sink

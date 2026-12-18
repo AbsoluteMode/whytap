@@ -74,8 +74,10 @@ Voice flow (Drop / dictation):
             finals kept in commit order; the take ends at the `cleared`
             answer to a clear sent after the final commit (server VAD), and
             only OpenAI's empty-commit refusal of that commit means nothing
-            is left. A pong counts as progress. Each ping accepts only its
-            first callback because a socket abort can trigger another one.
+            is left. A pong counts as progress. The first pong, error or
+            cancellation completes each ping. Closing the session cancels
+            a pending ping even if the socket never calls back. Later
+            callbacks are ignored.
             A refusal (providerRefused)
             degrades Drop to the batch rung (/v1/audio/transcriptions,
             always gpt-transcribe), which names it (credit

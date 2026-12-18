@@ -75,14 +75,21 @@ final class URLSessionWebSocketTransport: StreamingTransporting, @unchecked Send
     }
 
     static func awaitPong(_ send: (@escaping @Sendable (Error?) -> Void) -> Void) async throws {
-        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
-            // A socket abort can call the pong handler again. Only the first
-            // callback for this ping can take its continuation.
-            let pending = OSAllocatedUnfairLock(initialState: Optional(continuation))
-            send { error in
-                guard let continuation = pending.withLock({ $0.take() }) else { return }
-                if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        // A socket abort can call the pong handler twice or leave it silent.
+        // Cancellation and all callbacks compete for the same continuation.
+        let pending = OSAllocatedUnfairLock<CheckedContinuation<Void, Error>?>(initialState: nil)
+        let finish: @Sendable (Error?) -> Void = { error in
+            guard let continuation = pending.withLock({ $0.take() }) else { return }
+            if let error { continuation.resume(throwing: error) } else { continuation.resume() }
+        }
+        try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                pending.withLock { $0 = continuation }
+                // Cancellation may have run before the continuation was stored.
+                if Task.isCancelled { finish(CancellationError()) } else { send(finish) }
             }
+        } onCancel: {
+            finish(CancellationError())
         }
     }
 

@@ -72,7 +72,7 @@ final class InputLanguageSuggestionTests: XCTestCase {
         let tail = source[raw.upperBound...].prefix(260)
         XCTAssertTrue(tail.contains("self.noteDeliveredDropForLanguageOffer(raw)"))
         // A refused paste counts only once its Retry actually pasted.
-        XCTAssertTrue(source.contains("if pasted { self.noteDeliveredDropForLanguageOffer(pending.rawTranscript) }"))
+        XCTAssertTrue(source.contains("if outcome.pasted { noteDeliveredDropForLanguageOffer(pending.rawTranscript) }"))
         XCTAssertEqual(source.components(separatedBy: "noteDeliveredDropForLanguageOffer(").count - 1, 4,
                        "the definition and exactly the three delivered paths")
     }

@@ -298,11 +298,19 @@ Voice flow (Drop / dictation):
             If the editor loses focus, Drop saves the result or recovered
             partial in History and shows the delivery status. WHY:
             .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-       Resilient delivery: local audio is the truth. A degraded stream goes
-            to batch recovery over the retained PCM through the
-            `BatchTranscribing` seam (bounded by BatchRecoveryDeadline, 30s),
-            then rung3 raw partial, then rung4 .deliveryFailed ("Couldn't
-            deliver" + Retry + Close). Close discards the failed take's retained
+       After a stream failure, Drop tries batch recovery over the retained
+            PCM through `BatchTranscribing` (BatchRecoveryDeadline, 30s).
+            A failed or timed-out request keeps that audio in memory and shows
+            .deliveryFailed with Retry and Close. Neither Fast nor Smart
+            delivers a live fragment on that path. Retry reuses the recording
+            and keeps it through further errors. A supported route remains
+            retryable while its key, model or original server URL is unavailable.
+            DropTake holds one pending step (audio, processing or paste).
+            Sleep retires old callbacks and keeps a parked Retry. Each new
+            take clears all pending work. Each batch attempt checks its
+            generation and the original server URL before selecting a route.
+            An unsupported route or successful empty result can still use
+            available live text. Close discards the failed take's retained
             audio/text and paste target only while terminal (never during Retry
             or a new recording). A new take also discards it. The failure face
             hugs the measured message and both controls up to its width cap;
@@ -321,6 +329,7 @@ Voice flow (Drop / dictation):
             host = unavailable, never another provider. Soniox polling stops after
             30s; its file, then its job, are deleted after every outcome.
             WHY:
+            docs/decisions/2026-12-18-drop-audio-retry.md,
             docs/decisions/2026-07-26-empty-batch-is-silence-not-offline.md,
             docs/decisions/2026-06-24-deliveryfailed-escapable-and-retry-robust.md,
             .project-docs/decisions/2026-10-18-provider-batch-transcription.md
@@ -331,8 +340,7 @@ Voice flow (Drop / dictation):
             refused, 429 busy, 5xx or an unfinished job or a timeout not
             responding, no route to the network no connection). It is applied
             only when the take ends undelivered: the failure face shows
-            "<Provider> refused the key" and the like, and a take whose
-            partial was pasted after all changes nothing. A refused key,
+            "<Provider> refused the key" and the like. A refused key,
             missing permission or empty balance also marks the key's tile and
             the feature row (KeyStatusStore) and opens Keys & models on the
             take's row once per take; a 403 is shown but not recorded against

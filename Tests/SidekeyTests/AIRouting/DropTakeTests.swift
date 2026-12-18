@@ -34,4 +34,48 @@ final class DropTakeTests: XCTestCase {
         XCTAssertEqual(take.mode, .smart)
         XCTAssertNil(take.route)
     }
+
+    func testSleepPreservesEachParkedRetryUntilCloseOrNewTake() throws {
+        let paste = try XCTUnwrap(DropPasteRetry.make(
+            from: .init(pasted: false, refusal: .targetNotInFront, target: nil),
+            text: "A", rawTranscript: "A", formatting: .plain))
+        let pending: [DropTake.Retry] = [
+            .audio(Data([1]), app: "First", pid: 1),
+            .processing(.init(rawText: "A", targetApp: "First", targetPID: 1, mode: .smart)),
+            .paste(paste.retry)
+        ]
+        for retry in pending {
+            let take = DropTake()
+            take.begin(mode: .smart, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
+            take.pendingRetry = retry
+            XCTAssertEqual(take.pauseForSleep(phase: .deliveryFailed), .deliveryFailed)
+            XCTAssertNotNil(take.pendingRetry)
+            take.invalidate()
+            XCTAssertNil(take.pendingRetry)
+            XCTAssertEqual(take.pauseForSleep(phase: .idle), .idle)
+
+            take.pendingRetry = retry
+            let generation = take.generation
+            take.retryInFlight = true
+            XCTAssertEqual(take.pauseForSleep(phase: .finishing), .deliveryFailed)
+            XCTAssertFalse(take.retryInFlight)
+            take.begin(mode: .fast, route: FeatureRoute(account: .deepgram, model: "nova-3"))
+            XCTAssertNil(take.pendingRetry)
+            take.pendingRetry = .audio(Data([2]), app: "Second", pid: 2)
+            take.retryInFlight = true
+            take.finishRetry(generation: generation, phase: .idle)
+            XCTAssertTrue(take.retryInFlight)
+            guard case .audio(let bytes, let app, let pid) = take.pendingRetry else {
+                return XCTFail("Only the second recording can own Retry")
+            }
+            XCTAssertEqual(bytes, Data([2]))
+            XCTAssertEqual(app, "Second")
+            XCTAssertEqual(pid, 2)
+            take.finishRetry(generation: take.generation, phase: .deliveryFailed)
+            XCTAssertFalse(take.retryInFlight)
+            XCTAssertNotNil(take.pendingRetry)
+            take.finishRetry(generation: take.generation, phase: .idle)
+            XCTAssertNil(take.pendingRetry)
+        }
+    }
 }

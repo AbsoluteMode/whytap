@@ -210,17 +210,25 @@ final class ProviderBatchFeatureRoutingTests: XCTestCase {
         XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
     }
 
-    func testOpenAIKeyUnavailableAfterStreamingKeepsAudioUntilAccessReturns() async throws {
+    func testLostSpeechKeyKeepsAudioUntilAccessReturns() async throws {
+        for account: ProviderAccount in [.soniox, .deepgram, .elevenLabs, .openAI] {
+            try await checkLostKey(account, lostBeforeFirstAttempt: true)
+            try await checkLostKey(account, lostBeforeFirstAttempt: false)
+        }
+    }
+
+    private func checkLostKey(_ account: ProviderAccount, lostBeforeFirstAttempt: Bool) async throws {
         for mode in TranscriptionMode.allCases {
             let take = DropTake()
-            take.begin(mode: mode, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
-            let batch = ProviderBatchTranscriber.forDrop(take: take, resolver: resolver, session: session)
-            try saveKey("test", for: .openAI)
+            take.begin(mode: mode, route: FeatureRoute(account: account, model: "test-speech"))
+            let batch = batchForTake(take)
+            try saveKey("test", for: account)
             let before = await batch.isAvailable()
             XCTAssertTrue(before)
-            try keys.delete(account: ProviderAccount.openAIKeychainAccount)
-            let missing = await batch.isAvailable()
-            XCTAssertFalse(missing)
+            let slot = try XCTUnwrap(account.keychainAccount(in: routing))
+            if lostBeforeFirstAttempt { try keys.delete(account: slot) }
+            let ready = await batch.isAvailable()
+            XCTAssertEqual(ready, !lostBeforeFirstAttempt)
 
             var pending: Data?
             var phases = [AppPhase]()
@@ -234,24 +242,27 @@ final class ProviderBatchFeatureRoutingTests: XCTestCase {
                 pasteRaw: { _ in XCTFail("No partial paste"); return true },
                 requiresProcessingForPartial: mode == .smart,
                 speechAccount: take.route?.account)
-            let unavailable: (Data) async throws -> String = { _ in
-                XCTFail("No request without a key")
-                return ""
-            }
             await AppDelegate.resolveDelivery(
                 result: .degraded, capturedPCM: pcm, lastPartial: "START",
-                hasBatchTranscriber: missing, transcribe: unavailable, sink: sink)
-            XCTAssertEqual(pending, pcm)
+                hasBatchTranscriber: ready, transcribe: { _ in
+                    XCTAssertFalse(lostBeforeFirstAttempt)
+                    throw URLError(.networkConnectionLost)
+                }, sink: sink)
+            XCTAssertEqual(pending, pcm, "\(account) \(mode)")
+            if !lostBeforeFirstAttempt { try keys.delete(account: slot) }
+            let retry = batchForTake(take)
+            let missing = await retry.isAvailable()
+            XCTAssertFalse(missing)
             await AppDelegate.runBatchRecovery(
-                pcm: try XCTUnwrap(pending), hasBatchTranscriber: await batch.isAvailable(),
-                transcribe: unavailable, sink: sink)
-            XCTAssertEqual(pending, pcm)
-            XCTAssertEqual(phases, [.deliveryFailed, .deliveryFailed])
+                pcm: try XCTUnwrap(pending), hasBatchTranscriber: missing,
+                transcribe: { _ in XCTFail("No request without a key"); return "" }, sink: sink)
+            XCTAssertEqual(pending, pcm, "\(account) \(mode)")
+            XCTAssertEqual(phases.suffix(2), [.deliveryFailed, .deliveryFailed])
             XCTAssertTrue(delivered.isEmpty)
 
-            try saveKey("restored", for: .openAI)
+            try saveKey("restored", for: account)
             await AppDelegate.runBatchRecovery(
-                pcm: try XCTUnwrap(pending), hasBatchTranscriber: await batch.isAvailable(),
+                pcm: try XCTUnwrap(pending), hasBatchTranscriber: await batchForTake(take).isAvailable(),
                 transcribe: { bytes in
                     XCTAssertEqual(bytes, self.pcm)
                     return "START END"
@@ -260,6 +271,101 @@ final class ProviderBatchFeatureRoutingTests: XCTestCase {
             XCTAssertNil(pending)
             XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
         }
+    }
+
+    private func batchForTake(_ take: DropTake) -> ProviderBatchTranscriber {
+        .forDrop(take: take, resolver: resolver, session: session, usageSink: { _ in })
+    }
+
+    func testBatchCannotFollowALaterTakeOrEditedServerURL() async throws {
+        let take = DropTake()
+        let server = routing.addServer(name: "STT", baseURL: "https://first.example")
+        let route = FeatureRoute(account: .server(server.id), model: "test")
+        try saveKey("test", for: route.account)
+        take.begin(mode: .smart, route: route, routing: routing)
+        let batch = batchForTake(take)
+        let original = await batch.isAvailable()
+        XCTAssertTrue(original)
+        _ = routing.updateServer(server.id, name: "STT", baseURL: "https://second.example", models: [])
+        let moved = await batch.isAvailable()
+        XCTAssertFalse(moved, "Audio must not follow an edited URL even with the same server ID")
+        for attempt in [batch, batchForTake(take)] {
+            do {
+                _ = try await attempt.transcribe(audio: pcm, language: nil)
+                XCTFail("No upload to a changed address")
+            } catch { XCTAssertTrue(error is BatchTranscriptionUnavailable) }
+        }
+        var retained: Data?
+        let sink = AppDelegate.DropBatchRecoverySink(
+            setPhase: { XCTAssertEqual($0, .deliveryFailed) }, deliver: { _ in XCTFail(); return false },
+            retainForRetry: { retained = $0 }, clearPendingRetry: { XCTFail() }, failTelemetry: { _ in },
+            speechAccount: route.account)
+        await AppDelegate.runBatchRecovery(
+            pcm: pcm, hasBatchTranscriber: moved, transcribe: { _ in XCTFail(); return "" }, sink: sink)
+        XCTAssertEqual(retained, pcm)
+        XCTAssertTrue(StubURLProtocol.capturedRequests.isEmpty)
+        _ = routing.updateServer(server.id, name: "STT", baseURL: server.baseURL, models: [])
+        StubURLProtocol.handler = { _ in (200, [:], Self.json(["text": "restored"])) }
+        let restored = try await batchForTake(take).transcribe(audio: XCTUnwrap(retained), language: nil)
+        XCTAssertEqual(restored, "restored")
+        XCTAssertEqual(StubURLProtocol.capturedRequests.first?.url?.host, "first.example")
+        XCTAssertEqual(StubURLProtocol.capturedRequests.first?.value(forHTTPHeaderField: "Authorization"), "Bearer test")
+        try saveKey("new", for: .deepgram)
+        take.begin(mode: .fast, route: FeatureRoute(account: .deepgram, model: "nova-3"))
+        let stale = await batch.isAvailable()
+        XCTAssertFalse(stale, "A's batch must never use B's route")
+        XCTAssertEqual(StubURLProtocol.capturedRequests.count, 1)
+    }
+
+    func testFirstAndSecondTakeAndRetryAfterSleepUseTheirOwnProvider() async throws {
+        let take = DropTake()
+        try saveKey("a", for: .openAI)
+        try saveKey("b", for: .deepgram)
+        StubURLProtocol.handler = { request in
+            if request.url?.host == "api.openai.com" { return (200, [:], Self.json(["text": "A"])) }
+            return (200, [:], Self.json(["results": ["channels": [["alternatives": [["transcript": "B"]]]]]]))
+        }
+        take.begin(mode: .smart, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
+        let first = batchForTake(take)
+        let available = await first.isAvailable()
+        XCTAssertTrue(available)
+        take.pendingRetry = .audio(pcm, app: nil, pid: nil)
+        XCTAssertEqual(take.pauseForSleep(phase: .deliveryFailed), .deliveryFailed)
+        let retry = batchForTake(take)
+        let a = try await retry.transcribe(audio: pcm, language: nil)
+        XCTAssertEqual(a, "A")
+        take.begin(mode: .fast, route: FeatureRoute(account: .deepgram, model: "nova-3"))
+        for stale in [first, retry] {
+            do {
+                _ = try await stale.transcribe(audio: pcm, language: nil)
+                XCTFail("Old operation must not send to the new provider")
+            } catch { XCTAssertTrue(error is BatchTranscriptionUnavailable) }
+        }
+        let b = try await batchForTake(take).transcribe(audio: Data([2, 0]), language: nil)
+        XCTAssertEqual(b, "B")
+        XCTAssertEqual(StubURLProtocol.capturedRequests.compactMap { $0.url?.host },
+                       ["api.openai.com", "api.deepgram.com"])
+    }
+
+    func testLateRefusalDoesNotRejectAReplacementKey() async throws {
+        let take = DropTake()
+        take.begin(mode: .fast, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
+        let store = try XCTUnwrap(keys)
+        for replace in [false, true] {
+            try saveKey("old", for: .openAI)
+            StubURLProtocol.handler = { request in
+                XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer old")
+                if replace { try store.save("replacement", account: ProviderAccount.openAIKeychainAccount) }
+                return (401, [:], Data())
+            }
+            do {
+                _ = try await batchForTake(take).transcribe(audio: pcm, language: nil)
+                XCTFail("Expected a failed request")
+            } catch {
+                XCTAssertEqual(ProviderFailure(error), replace ? nil : .keyRefused)
+            }
+        }
+        XCTAssertEqual(StubURLProtocol.capturedRequests.count, 2)
     }
 
     func test_drop_batch_without_a_latched_route_is_unavailable() async throws {
@@ -979,7 +1085,7 @@ final class ProviderBatchWiringTests: XCTestCase {
     func test_appDelegateBindsTheDropBatchTranscriber() throws {
         let source = try appDelegateSource()
         XCTAssertTrue(source.contains(
-            "private let dropBatchTranscriber: any BatchTranscribing = ProviderBatchTranscriber.forDrop()"
+            "private var dropBatchTranscriber: any BatchTranscribing { ProviderBatchTranscriber.forDrop() }"
         ))
         XCTAssertFalse(source.contains("batchTranscriber: any BatchTranscribing = ProviderBatchTranscriber()"))
     }

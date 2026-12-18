@@ -102,6 +102,81 @@ final class DropAudioRetryTests: XCTestCase {
         XCTAssertEqual(delivered, ["START END"])
         XCTAssertEqual(phases.last, .idle)
         XCTAssertNil(pending)
-        XCTAssertFalse(AppDelegate.shouldBeginRetry(inFlight: false, hasPendingAudio: pending != nil))
+        XCTAssertFalse(AppDelegate.shouldBeginRetry(inFlight: false, hasPendingRetry: pending != nil))
+    }
+
+    func testSmartFailureBeforeSleepCannotReplaceFastAudioRetry() async throws {
+        let take = DropTake()
+        take.begin(mode: .smart, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
+        take.pendingRetry = .processing(.init(rawText: "old", targetApp: "A", targetPID: 1, mode: .smart))
+        XCTAssertEqual(take.pauseForSleep(phase: .deliveryFailed), .deliveryFailed)
+        take.begin(mode: .fast, route: FeatureRoute(account: .deepgram, model: "nova-3"))
+        XCTAssertNil(take.pendingRetry)
+        let second = Data([2, 0])
+        var delivered = [String]()
+        let sink = AppDelegate.DropBatchRecoverySink(
+            setPhase: { _ in }, deliver: { delivered.append($0); return true },
+            retainForRetry: { take.pendingRetry = .audio($0, app: "B", pid: 2) },
+            clearPendingRetry: { take.pendingRetry = nil }, failTelemetry: { _ in },
+            speechAccount: take.route?.account)
+        await AppDelegate.resolveDelivery(
+            result: .degraded, capturedPCM: second, lastPartial: "new", hasBatchTranscriber: true,
+            transcribe: { _ in throw URLError(.timedOut) }, sink: sink)
+        guard case .audio(let bytes, let app, let pid) = take.pendingRetry else {
+            return XCTFail("Retry must own B's audio")
+        }
+        XCTAssertEqual(app, "B")
+        XCTAssertEqual(pid, 2)
+        await AppDelegate.runBatchRecovery(
+            pcm: bytes, hasBatchTranscriber: true, transcribe: {
+                XCTAssertEqual($0, second)
+                return "new words"
+            }, sink: sink)
+        XCTAssertEqual(delivered, ["new words"])
+        XCTAssertNil(take.pendingRetry)
+    }
+
+    func testDelayedResponseCannotOverwriteTheNextTake() async {
+        for manual in [false, true] {
+            await checkDelayedResponse(manual: manual, success: false)
+            await checkDelayedResponse(manual: manual, success: true)
+        }
+    }
+
+    private func checkDelayedResponse(manual: Bool, success: Bool) async {
+        let take = DropTake()
+        take.begin(mode: .smart, route: FeatureRoute(account: .openAI, model: "gpt-live-transcribe"))
+        let generation = take.generation
+        let first = Data([1])
+        let second = Data([2])
+        var pending: Data? = first
+        var phase = AppPhase.finishing
+        var failures = [String]()
+        let sink = AppDelegate.DropBatchRecoverySink(
+            setPhase: { phase = $0 }, deliver: { _ in XCTFail(); return true },
+            retainForRetry: { pending = $0 }, clearPendingRetry: { pending = nil },
+            failTelemetry: { failures.append($0) },
+            noteBatchFailure: { _ in failures.append("refusal") },
+            requiresProcessingForPartial: true, speechAccount: .openAI,
+            isCurrent: { take.generation == generation })
+        let delayed: (Data) async throws -> String = { _ in
+            _ = take.pauseForSleep(phase: phase)
+            take.begin(mode: .fast, route: FeatureRoute(account: .deepgram, model: "nova-3"))
+            pending = second
+            phase = .recording
+            if success { return "old words" }
+            throw URLError(.networkConnectionLost)
+        }
+        if manual {
+            await AppDelegate.runBatchRecovery(
+                pcm: first, hasBatchTranscriber: true, transcribe: delayed, sink: sink)
+        } else {
+            await AppDelegate.resolveDelivery(
+                result: .degraded, capturedPCM: first, lastPartial: "A", hasBatchTranscriber: true,
+                transcribe: delayed, sink: sink)
+        }
+        XCTAssertEqual(phase, .recording)
+        XCTAssertEqual(pending, second)
+        XCTAssertTrue(failures.isEmpty)
     }
 }

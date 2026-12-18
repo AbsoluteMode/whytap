@@ -299,8 +299,12 @@ Voice flow (Drop / dictation):
             A failed or timed-out request keeps that audio in memory and shows
             .deliveryFailed with Retry and Close. Neither Fast nor Smart
             delivers a live fragment on that path. Retry reuses the recording
-            and keeps it through further errors. If OpenAI's key becomes
-            unavailable before either attempt, the recording stays retryable.
+            and keeps it through further errors. A supported route remains
+            retryable while its key, model or original server URL is unavailable.
+            DropTake holds one pending step (audio, processing or paste).
+            Sleep retires old callbacks and keeps a parked Retry. Each new
+            take clears all pending work. Each batch attempt checks its
+            generation and the original server URL before selecting a route.
             An unsupported route or successful empty result can still use
             available live text. Close discards the failed take's retained
             audio/text and paste target only while terminal (never during Retry

@@ -15,6 +15,15 @@ enum ProviderBatchRoute: Equatable, Sendable {
     /// The model on this Mac: no request leaves it.
     case onDevice(model: String)
 
+    /// Capability is independent of whether credentials, a model or the
+    /// original server address are available at this instant.
+    static func supportsBatch(_ account: ProviderAccount?) -> Bool {
+        switch account {
+        case .soniox, .deepgram, .elevenLabs, .openAI, .server, .thisMac: return true
+        case .openRouter, .anthropic, nil: return false
+        }
+    }
+
     /// The batch counterpart of a resolved route; nil when the route's provider
     /// has no batch transcription (OpenRouter, Anthropic), the key a hosted provider needs
     /// is missing, or the server has no usable base URL. Never another
@@ -183,7 +192,8 @@ struct ProviderBatchTranscriber: BatchTranscribing {
     }
 
     private init(resolvedRoute: @escaping @MainActor @Sendable () -> ResolvedRoute?, session: URLSession,
-                 pollInterval: Duration, onDevice: any BatchTranscribing) {
+                 pollInterval: Duration, onDevice: any BatchTranscribing,
+                 usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record) {
         self.route = {
             guard let resolved = resolvedRoute(), let route = ProviderBatchRoute.make(for: resolved) else { return nil }
             let model: String
@@ -196,7 +206,7 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             return Selection(route: route, usage: .init(feature: resolved.feature, account: resolved.account, model: model))
         }
         self.session = session; self.pollInterval = pollInterval; self.jobTimeout = .seconds(30)
-        self.usageSink = AIUsageRecorder.record
+        self.usageSink = usageSink
         self.onDevice = onDevice
     }
 
@@ -255,6 +265,12 @@ struct ProviderBatchTranscriber: BatchTranscribing {
             os_log("batch transcription failed provider=%{public}@ ms=%{public}d reason=%{public}@",
                    log: Self.log, type: .error,
                    route.providerName, Self.milliseconds(since: started), Self.reason(error))
+            // A late refusal belongs to the credential used for this request.
+            // Recheck only before a Drop failure would mark the current key.
+            if let feature = selection.usage?.feature, feature == .dropFast || feature == .dropSmart,
+               ProviderFailure(error)?.keyStatus != nil, await self.route()?.route != route {
+                throw BatchTranscriptionUnavailable()
+            }
             throw error
         }
     }
@@ -493,18 +509,21 @@ extension ProviderBatchTranscriber {
         resolver: FeatureRouteResolver = FeatureRouteResolver(),
         session: URLSession = .shared,
         pollInterval: Duration = .milliseconds(500),
-        onDevice: any BatchTranscribing = OnDeviceBatchTranscriber()
+        onDevice: any BatchTranscribing = OnDeviceBatchTranscriber(),
+        usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record
     ) -> ProviderBatchTranscriber {
         let take = take ?? .shared
+        let generation = take.generation
         return ProviderBatchTranscriber(
             resolvedRoute: {
-                guard let latched = take.route,
-                      let resolved = try? resolver.resolve(latched, for: take.feature) else { return nil }
+                guard !Task.isCancelled, generation == take.generation, let latched = take.route,
+                      let resolved = try? resolver.resolve(latched, for: take.feature),
+                      resolved.server?.baseURL == take.serverBaseURL else { return nil }
                 return resolved
             },
             session: session,
             pollInterval: pollInterval,
-            onDevice: onDevice
+            onDevice: onDevice, usageSink: usageSink
         )
     }
 

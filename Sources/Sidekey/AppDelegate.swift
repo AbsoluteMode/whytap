@@ -65,7 +65,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// unavailable and the audio goes nowhere; it never falls back to another
     /// provider.
     /// WHY: .project-docs/decisions/2026-10-18-provider-batch-transcription.md
-    private let dropBatchTranscriber: any BatchTranscribing = ProviderBatchTranscriber.forDrop()
+    private var dropBatchTranscriber: any BatchTranscribing { ProviderBatchTranscriber.forDrop() }
     /// The last batch attempt of the current take failed, and why when a
     /// provider said so. Applied when the take ends undelivered.
     private var dropBatchFailed = false
@@ -110,17 +110,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// through the normal `stopStreamingSession()` finalize path so a
     /// start-then-immediately-stop never leaves the mic recording forever.
     private var streamingPendingStop = false
-    /// Monotonic token identifying WHICH turn owns the current setup window.
-    /// Bumped at the top of every `startStreamingSession()`. The setup Task
-    /// captures its own value and re-checks after `makeStreamingSession()`
-    /// returns: a mismatch means a NEWER turn started while this one was
-    /// suspended (possible after a sleep-cancel set phase back to `.idle` on
-    /// wake) — the stale task must tear down its session and touch nothing
-    /// else, because the flags / phase / telemetry now belong to the new
-    /// turn. Without this token, `streamingSetupInProgress == true` set by
-    /// the new turn would be indistinguishable from "my own window is still
-    /// open".
-    private var streamingSetupGeneration: UInt64 = 0
+    /// Covers setup, recorder fallback, batch recovery and every form of Retry.
+    private var streamingSetupGeneration: UInt64 { DropTake.shared.generation }
     /// Drop "stop automatically": true from the press that starts such a take
     /// until the next take begins. The take has no second press to wait for:
     /// `dropAutoStopRule` ends it.
@@ -157,28 +148,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `panel` — created lazily once the orb panel exists so the
     /// overlay can read its frame.
     private var postProcessor: PostProcessor?
-    /// Resilient-Drop manual-retry state (Task 7). Failed or timed-out recovery
-    /// keeps the captured PCM and paste target here for Retry. Set on the
-    /// `.degraded` path (resilient-delivery flag on) and RETAINED across a Retry
-    /// attempt — the recovery OUTCOME owns it. It is NOT consumed when a retry
-    /// launches (that previously stranded Retry as a permanent no-op if recovery
-    /// hung), so it can be non-nil in both `.deliveryFailed` and the transient
-    /// `.finishing` while a Retry is in flight. Cleared on: a successful
-    /// (re)delivery (`clearPendingRetry`); the user abandoning the take by
-    /// starting a fresh Drop (`discardPendingRetry`); or a Retry that resolves to
-    /// any NON-re-arming outcome (the retry Task drops it unless the outcome
-    /// re-armed `.deliveryFailed`) — so a no-audio/empty/unauthorized retry never
-    /// leaves captured audio stranded in memory.
-    private var pendingRetryPCM: Data?
-    private var pendingProcessingRetry: DropProcessingRetry?
-    private var pendingPasteRetry: DropPasteRetry?
-    private var pendingRetryTarget: (app: String?, pid: pid_t?)?
-    /// True while a manual Retry's batch recovery is in flight. Gates
-    /// `retryPendingDelivery` (via `shouldBeginRetry`) so a second press can't
-    /// launch a concurrent recovery, and — together with the synchronous
-    /// `.finishing` phase — so a stale retry can't paste over a fresh turn the
-    /// user started by abandoning the failed take. Reset when recovery returns.
-    private var retryInFlight = false
     private var agentController: AgentController?
     private var harnessSelection: AnyCancellable?
     /// Retained alongside `agentController`; handles the R-Option Google
@@ -1028,8 +997,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         recorder.cancel()
         // Same reasoning as `applicationWillTerminate` — sleep should not
         // leave a half-open WS task spinning the URLSession.
+        let phase = AppState.shared.phase
+        let paused = DropTake.shared.pauseForSleep(phase: phase)
         cancelStreamingSessionIfNeeded()
-        AppState.shared.phase = .idle
+        if phase != .idle { autoPasteEngine.flushPendingRestore() }
+        failDropTurnTelemetry(reason: "sleep")
+        AppState.shared.phase = paused
         AppState.shared.agentPhase = .idle
 
         // Full-wake path reboots via `startReady() → registerHotkey()`, whose
@@ -1426,9 +1399,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         targetApp: String?,
         formatting: SmartFormattingProfile = .plain
     ) async {
+        let generation = streamingSetupGeneration
         let cleaned = text
         AppState.shared.phase = .inserting
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         let pasted = outcome.pasted
         discardPendingRetry()
         if outcome.partialUnicode {
@@ -1459,6 +1434,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if pasted { noteDeliveredDropForLanguageOffer(rawTranscript) }
         }
         try? await Task.sleep(nanoseconds: 300_000_000)
+        guard generation == streamingSetupGeneration else { return }
         AppState.shared.phase = .idle
     }
 
@@ -1475,7 +1451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func parkRefusedPaste(_ retry: DropPasteRetry, refusal: AutoPasteEngine.PasteRefusal, targetApp: String?) {
         var pending = retry
         pending.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: targetApp)
-        pendingPasteRetry = pending
+        DropTake.shared.pendingRetry = .paste(pending)
         AppState.shared.dropDeliveryFailureMessage = DropPasteRetry.message(for: refusal)
         AppState.shared.phase = .deliveryFailed
     }
@@ -2663,8 +2639,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// or pastes.
     private func cancelDropRecording(streaming: Bool) {
         os_log("drop gesture cancelled streaming=%{public}@", log: Self.log, type: .info, streaming ? "true" : "false")
+        DropTake.shared.invalidate()
         if streaming {
-            streamingSetupGeneration &+= 1
             cancelStreamingSessionIfNeeded()
         } else {
             recorder.cancel()
@@ -2960,14 +2936,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Recorder fallback: transcribe the captured WAV with the batch
         // transcriber (the user's own provider). Without one configured it
         // throws and the take ends here (the audio is never sent anywhere).
+        let generation = streamingSetupGeneration
+        let transcriber = dropBatchTranscriber
         Task { @MainActor in
+            guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
             let startedAt = Date()
             do {
                 let prefs = PrivacyPreferences.shared
-                let raw = try await dropBatchTranscriber.transcribe(
+                let raw = try await transcriber.transcribe(
                     audio: wav,
                     language: prefs.selectedLanguage?.code
                 )
+                guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
                 let transcribeMs = Int(Date().timeIntervalSince(startedAt) * 1000)
                 os_log(
                     "transcribe ok chars=%{public}d latency_ms=%{public}d",
@@ -2981,6 +2961,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 await runPostProcessAndPaste(rawText: raw, targetApp: targetApp, targetPID: targetPID)
             } catch {
+                guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
                 os_log(
                     "pipeline failed: %{public}@",
                     log: Self.log, type: .error,
@@ -3018,11 +2999,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // (Task 7c). Reset any stale pending stop from a prior turn.
         streamingSetupInProgress = true
         streamingPendingStop = false
-        // Claim the window for THIS turn (see `streamingSetupGeneration`).
-        streamingSetupGeneration &+= 1
         let setupGeneration = streamingSetupGeneration
         AppState.shared.phase = .transcribing
         Task { @MainActor in
+            guard streamingSetupGeneration == setupGeneration, !Task.isCancelled else { return }
             let session: any StreamingSessionRunning
             do {
                 // Drop is the only call site where resilient delivery is
@@ -3134,6 +3114,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // store maps the drop phase → wing face on its own (it observes
             // `AppState.phase`), so wiring the transcript is all that's left.
             session.onTranscriptUpdate = { [weak self, usesOnDeviceWindow = onDevice != nil] text in
+                guard self?.streamingSetupGeneration == setupGeneration else { return }
                 // Count inbound tokens (count only — never the text) so the
                 // trace can tell "the STT provider transcribed something" from "WS opened
                 // but nothing arrived". First token also stamps `.firstToken`.
@@ -3423,6 +3404,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // WHY: .project-docs/decisions/2026-11-22-smart-no-window-context.md
                 let snapshot = await SmartFormattingMetadataReader.snapshot(forPID: targetPID)
                 try Task.checkCancellation()
+                guard generation == streamingSetupGeneration else { throw CancellationError() }
                 formatting = SmartFormattingProfile.resolve(
                     bundleID: targetBundleID, appName: targetApp,
                     documentURL: snapshot?.documentURL, focusedRole: snapshot?.focusedRole
@@ -3449,9 +3431,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         } catch {
             guard !Task.isCancelled, generation == streamingSetupGeneration else { return false }
-            pendingProcessingRetry = DropProcessingRetry(
+            DropTake.shared.pendingRetry = .processing(DropProcessingRetry(
                 rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode
-            )
+            ))
             let message = DropOutputPolicy.failureMessage(for: error)
             AppState.shared.dropDeliveryFailureMessage = message
             failDropTurnTelemetry(reason: "smart_cleanup_failed")
@@ -3469,7 +3451,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `shouldFallbackToRecorderOnStreamingFailure` /
     /// `streamingTranscriptIsEmpty`. Returns `false` when there is no retained
     /// audio or the transcriber is unavailable. The resolver can still
-    /// keep the audio for Retry if OpenAI access was lost.
+    /// keep the audio for Retry if access to a supported route was lost.
     static func shouldAttemptBatchRecovery(
         hasAudio: Bool,
         hasBatchTranscriber: Bool
@@ -3477,14 +3459,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hasAudio && hasBatchTranscriber
     }
 
-    /// Whether a manual Retry of a parked total-offline take may begin. Pure so
-    /// the gate is unit-tested without the AppKit-bound delegate. A retry begins
-    /// only when none is already in flight AND there is retained audio — the
-    /// in-flight latch (not consuming the PCM up front) is what keeps a hung
-    /// recovery from stranding Retry as a permanent no-op, and blocks a stale
-    /// retry from clobbering a fresh turn started via `.discardFailedTakeAndStart`.
-    static func shouldBeginRetry(inFlight: Bool, hasPendingAudio: Bool) -> Bool {
-        !inFlight && hasPendingAudio
+    /// One attempt at a time, with an in-memory take still available.
+    static func shouldBeginRetry(inFlight: Bool, hasPendingRetry: Bool) -> Bool {
+        !inFlight && hasPendingRetry
     }
 
     /// Whether a resolved streaming `session.run()` result still owns the turn,
@@ -3513,9 +3490,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The reason is applied only when the take really ends
                 // undelivered: a take whose partial was pasted after all must
                 // not open Settings or mark the key.
-                if phase == .deliveryFailed, let self, generation == self.streamingSetupGeneration {
-                    self.applyDropProviderFailure()
-                }
+                guard let self, generation == self.streamingSetupGeneration else { return }
+                if phase == .deliveryFailed { self.applyDropProviderFailure() }
                 AppState.shared.phase = phase
             },
             deliver: { [weak self] raw in
@@ -3528,8 +3504,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             },
             retainForRetry: { [weak self] pcm in
-                self?.pendingRetryPCM = pcm
-                self?.pendingRetryTarget = (targetApp, targetPID)
+                guard let self, generation == self.streamingSetupGeneration else { return }
+                DropTake.shared.pendingRetry = .audio(pcm, app: targetApp, pid: targetPID)
                 os_log(
                     "batch recover failed; audio retained for manual retry",
                     log: Self.log, type: .error
@@ -3537,11 +3513,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             },
             clearPendingRetry: { [weak self] in
                 guard let self, generation == self.streamingSetupGeneration else { return }
-                self.pendingRetryPCM = nil
-                self.pendingRetryTarget = nil
+                if case .audio = DropTake.shared.pendingRetry { DropTake.shared.pendingRetry = nil }
             },
             failTelemetry: { [weak self] reason in
-                self?.failDropTurnTelemetry(reason: reason)
+                guard let self, generation == self.streamingSetupGeneration else { return }
+                self.failDropTurnTelemetry(reason: reason)
             },
             noteBatchFailure: { [weak self] error in
                 guard let self, generation == self.streamingSetupGeneration else { return }
@@ -3560,6 +3536,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 let outcome = await self.autoPasteEngine.pasteWithOutcome(
                     raw, to: self.autoPasteEngine.currentTarget()
                 )
+                guard generation == self.streamingSetupGeneration, !Task.isCancelled else { return false }
                 rawOutcome.value = outcome
                 let pasted = outcome.pasted
                 if pasted {
@@ -3596,7 +3573,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 return self.saveUndeliveredLocalDrop(raw: raw, formatted: raw, targetApp: targetApp)
             },
             requiresProcessingForPartial: mode == .smart,
-            speechAccount: DropTake.shared.route?.account
+            speechAccount: DropTake.shared.route?.account,
+            isCurrent: { [weak self] in self?.streamingSetupGeneration == generation }
         )
     }
 
@@ -3617,7 +3595,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func recoverViaBatch(pcm: Data, targetApp: String?, targetPID: pid_t?) async {
         let prefs = PrivacyPreferences.shared
         let transcriber = dropBatchTranscriber
+        let sink = dropDeliverySink(targetApp: targetApp, targetPID: targetPID)
         let hasBatchTranscriber = await transcriber.isAvailable()
+        guard sink.isCurrent(), !Task.isCancelled else { return }
         await Self.runBatchRecovery(
             pcm: pcm,
             hasBatchTranscriber: hasBatchTranscriber,
@@ -3629,7 +3609,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 os_log("batch recover ok chars=%{public}d", log: Self.log, type: .info, raw.count)
                 return raw
             },
-            sink: dropDeliverySink(targetApp: targetApp, targetPID: targetPID)
+            sink: sink
         )
     }
 
@@ -3643,7 +3623,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let partial = lastDropPartial
         let prefs = PrivacyPreferences.shared
         let transcriber = dropBatchTranscriber
+        let sink = dropDeliverySink(targetApp: targetApp, targetPID: targetPID)
         let hasBatchTranscriber = await transcriber.isAvailable()
+        guard sink.isCurrent(), !Task.isCancelled else { return }
         await Self.resolveDelivery(
             result: result, stopRequested: stopRequested,
             capturedPCM: capturedPCM, lastPartial: partial,
@@ -3654,7 +3636,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     audio: pcm,
                     language: prefs.selectedLanguage?.code)
             },
-            sink: dropDeliverySink(targetApp: targetApp, targetPID: targetPID))
+            sink: sink)
     }
 
     /// The take ends undelivered after a batch attempt. A provider's refusal
@@ -3695,109 +3677,69 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         KeyStatusStore.shared.forget(account)
     }
 
-    /// Drop the retained total-offline take (Task 7): clears the PCM kept for a
-    /// manual Retry and its captured paste target. Called when the user
-    /// abandons a parked `.deliveryFailed` turn by starting a fresh Drop
-    /// (`.discardFailedTakeAndStart`) — so a later Retry can never resurrect the
-    /// discarded audio and paste it over the new turn's destination.
     private func discardPendingRetry() {
-        pendingRetryPCM = nil
-        pendingRetryTarget = nil
-        pendingProcessingRetry = nil
-        pendingPasteRetry = nil
+        DropTake.shared.pendingRetry = nil
         AppState.shared.dropDeliveryFailureMessage = nil
     }
 
-    /// Explicit close only abandons a terminal failure. A stale click must
-    /// never clear a new recording or a Retry already processing the take.
+    /// Explicit close only abandons a terminal failure.
     func dismissPendingDelivery() {
-        guard AppState.shared.phase == .deliveryFailed, !retryInFlight else { return }
-        discardPendingRetry()
+        guard AppState.shared.phase == .deliveryFailed, !DropTake.shared.retryInFlight else { return }
+        DropTake.shared.invalidate()
+        AppState.shared.dropDeliveryFailureMessage = nil
         AppState.shared.phase = .idle
     }
 
-    /// Retry for a refused paste (`DropPasteRetry`): pastes the kept text
-    /// again, without new processing. A new refusal parks it again.
-    private func retryRefusedPaste(_ pending: DropPasteRetry) {
-        guard !retryInFlight else { return }
-        retryInFlight = true
-        AppState.shared.phase = .inserting
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            // Bound to the refused take's own target, never to whatever was
-            // captured since (a History open, for example).
-            let outcome = await self.autoPasteEngine.pasteWithOutcome(
-                pending.text, formatting: pending.formatting, to: pending.target
-            )
-            let pasted = outcome.pasted
-            self.retryInFlight = false
-            if !pasted, let refusal = outcome.refusal {
-                self.parkRefusedPaste(pending, refusal: refusal, targetApp: pending.target?.name)
-                return
-            }
-            if outcome.partialUnicode {
-                var retry = pending
-                let saved = retry.recordHistoryIfNeeded(using: self.dropHistoryRecorder, targetApp: pending.target?.name)
-                self.reportPartialPaste(saved: saved)
-            }
-            self.discardPendingRetry()
-            if pasted { self.noteDeliveredDropForLanguageOffer(pending.rawTranscript) }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            if AppState.shared.phase == .inserting { AppState.shared.phase = .idle }
-        }
-    }
-
-    /// Manual retry for a total-offline degraded Drop (Task 7). Re-runs
-    /// `recoverViaBatch` with the audio retained when delivery last failed,
-    /// re-validating the paste target through the normal tail. Idempotent: a
-    /// no-op when nothing is pending or a retry is already in flight
-    /// (`shouldBeginRetry`).
-    ///
-    /// The retained PCM is NOT consumed up front — the recovery OUTCOME owns it
-    /// (success → `clearPendingRetry`; failure → `retainForRetry` keeps it). A
-    /// recovery that hangs or never re-arms therefore can't strand Retry as a
-    /// permanent silent no-op (the old up-front nil left `pendingRetryPCM == nil`
-    /// while the phase stayed `.deliveryFailed`). `.finishing` is surfaced
-    /// synchronously so a fast second press — or a fresh Drop — sees an
-    /// in-flight phase (routed to `.noop`), never the escapable terminal: that
-    /// closes the window where a stale retry could paste over a new turn.
-    func retryPendingDelivery() {
-        if let pending = pendingPasteRetry { return retryRefusedPaste(pending) }
-        if let pending = pendingProcessingRetry {
-            guard !retryInFlight else { return }
-            retryInFlight = true
-            AppState.shared.phase = .verifying
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                await self.runPostProcessAndPaste(
-                    rawText: pending.rawText, targetApp: pending.targetApp,
-                    targetPID: pending.targetPID, mode: pending.mode
-                )
-                self.retryInFlight = false
-            }
+    /// A refused paste stays bound to its own target and bypasses processing.
+    private func retryRefusedPaste(_ pending: DropPasteRetry, generation: UInt64) async {
+        let outcome = await autoPasteEngine.pasteWithOutcome(
+            pending.text, formatting: pending.formatting, to: pending.target
+        )
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
+        if !outcome.pasted, let refusal = outcome.refusal {
+            parkRefusedPaste(pending, refusal: refusal, targetApp: pending.target?.name)
             return
         }
-        guard Self.shouldBeginRetry(inFlight: retryInFlight, hasPendingAudio: pendingRetryPCM != nil),
-              let pcm = pendingRetryPCM else { return }
-        let target = pendingRetryTarget
-        retryInFlight = true
-        AppState.shared.phase = .finishing
-        os_log("retrying degraded Drop delivery from retained audio", log: Self.log, type: .info)
+        if outcome.partialUnicode {
+            var retry = pending
+            let saved = retry.recordHistoryIfNeeded(using: dropHistoryRecorder, targetApp: pending.target?.name)
+            reportPartialPaste(saved: saved)
+        }
+        discardPendingRetry()
+        if outcome.pasted { noteDeliveredDropForLanguageOffer(pending.rawTranscript) }
+        try? await Task.sleep(nanoseconds: 300_000_000)
+        guard generation == streamingSetupGeneration else { return }
+        if AppState.shared.phase == .inserting { AppState.shared.phase = .idle }
+    }
+
+    /// Claim the retry synchronously. Sleep or a new turn invalidates the
+    /// claim before the task can start, deliver a result or clear anything.
+    func retryPendingDelivery() {
+        let take = DropTake.shared
+        guard AppState.shared.phase == .deliveryFailed,
+              Self.shouldBeginRetry(inFlight: take.retryInFlight, hasPendingRetry: take.pendingRetry != nil),
+              let pending = take.pendingRetry else { return }
+        let generation = take.generation
+        take.retryInFlight = true
+        switch pending {
+        case .paste: AppState.shared.phase = .inserting
+        case .processing: AppState.shared.phase = .verifying
+        case .audio: AppState.shared.phase = .finishing
+        }
         Task { @MainActor [weak self] in
-            await self?.recoverViaBatch(
-                pcm: pcm,
-                targetApp: target?.app,
-                targetPID: target?.pid
-            )
-            // Drop the take unless the outcome re-armed `.deliveryFailed`. The
-            // non-re-arming arms (no audio, unsupported route or silence) idle the phase
-            // without calling `clearPendingRetry`; since the PCM is no longer
-            // consumed up front, skipping this would strand captured audio + an
-            // AX target in memory with no retry UI. Re-armed failures keep it.
-            if AppState.shared.phase != .deliveryFailed {
-                self?.discardPendingRetry()
+            guard let self, generation == take.generation, !Task.isCancelled else { return }
+            switch pending {
+            case .paste(let paste):
+                await self.retryRefusedPaste(paste, generation: generation)
+            case .processing(let processing):
+                await self.runPostProcessAndPaste(
+                    rawText: processing.rawText, targetApp: processing.targetApp,
+                    targetPID: processing.targetPID, mode: processing.mode
+                )
+            case .audio(let pcm, let app, let pid):
+                await self.recoverViaBatch(pcm: pcm, targetApp: app, targetPID: pid)
             }
-            self?.retryInFlight = false
+            take.finishRetry(generation: generation, phase: AppState.shared.phase)
         }
     }
 
@@ -3843,6 +3785,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var requiresProcessingForPartial: Bool = false
         /// The take's latched provider, even if its key cannot be read now.
         var speechAccount: ProviderAccount? = nil
+        var isCurrent: () -> Bool = { true }
     }
 
     /// Pure-ish state machine for degraded-Drop batch recovery (Task 7). Given
@@ -3850,7 +3793,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// injected `transcribe` closure, it drives the `DropBatchRecoverySink`
     /// through the contractual arms:
     ///
-    ///  - missing OpenAI access with audio → keep the pending recording;
+    ///  - temporarily unavailable transcriber with audio → keep the pending recording;
     ///  - no audio / unsupported route → idle + `degraded_no_audio`;
     ///  - empty transcript → idle + `degraded_empty`, no paste, NO retry;
     ///  - success → `.finishing` then `deliver` exactly once, then idle, and
@@ -3868,11 +3811,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         transcribe: @escaping (Data) async throws -> String,
         sink: DropBatchRecoverySink
     ) async {
+        guard sink.isCurrent() else { return }
         guard shouldAttemptBatchRecovery(
             hasAudio: !pcm.isEmpty,
             hasBatchTranscriber: hasBatchTranscriber
         ) else {
-            if !pcm.isEmpty, sink.speechAccount == .openAI {
+            if !pcm.isEmpty, ProviderBatchRoute.supportsBatch(sink.speechAccount) {
                 parkFailedBatch(BatchTranscriptionUnavailable(), pcm: pcm, sink: sink)
             } else {
                 sink.failTelemetry("degraded_no_audio")
@@ -3883,8 +3827,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sink.setPhase(.finishing)
         do {
             let raw = try await withBatchRecoveryDeadline(deadline) {
-                try await transcribe(pcm)
+                guard sink.isCurrent() else { throw CancellationError() }
+                try Task.checkCancellation()
+                return try await transcribe(pcm)
             }
+            guard sink.isCurrent() else { return }
+            try Task.checkCancellation()
             if streamingTranscriptIsEmpty(raw) {
                 // Empty recovered transcript: nothing to deliver and nothing
                 // worth retrying — fail to idle WITHOUT pasting or arming retry.
@@ -3892,7 +3840,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 sink.setPhase(.idle)
                 return
             }
-            guard await sink.deliver(raw) else { return }
+            guard await sink.deliver(raw), sink.isCurrent() else { return }
             // Delivery owns the phase tail (it ends at .idle); a successful
             // (re)delivery clears any armed retry from a prior failed attempt.
             sink.clearPendingRetry()
@@ -3905,6 +3853,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// discard that audio and make an eventual full Retry duplicate words.
     // WHY: docs/decisions/2026-12-18-drop-audio-retry.md
     private static func parkFailedBatch(_ error: Error, pcm: Data, sink: DropBatchRecoverySink) {
+        guard sink.isCurrent() else { return }
         guard !Task.isCancelled else {
             sink.failTelemetry("cancelled")
             sink.setPhase(.idle)
@@ -3975,6 +3924,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         transcribe: @escaping (Data) async throws -> String,
         sink: DropBatchRecoverySink
     ) async {
+        guard sink.isCurrent() else { return }
         switch result {
         case .transcript(let text), .endpointDetected(let text):
             // A `.transcript` that resolved WITHOUT the user releasing
@@ -4007,7 +3957,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 log: log, type: .info,
                 text.count, latencyMs
             )
-            guard await sink.deliver(text) else { return }             // rung 1
+            guard await sink.deliver(text), sink.isCurrent() else { return }             // rung 1
             // A successful realtime delivery clears any retry armed by a PRIOR
             // failed take (parity with the batch rung), so stale PCM never
             // lingers across turns.
@@ -4066,10 +4016,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // `recoverViaBatch`) re-transcribes the retained PCM in batch.
             if !streamingTranscriptIsEmpty(lastPartial) {
                 if sink.requiresProcessingForPartial {
-                    if await sink.deliver(lastPartial) { sink.clearPendingRetry() }
+                    if await sink.deliver(lastPartial), sink.isCurrent() { sink.clearPendingRetry() }
                     return
                 }
                 let pasted = await sink.pasteRaw(lastPartial)          // rung 3
+                guard sink.isCurrent(), !Task.isCancelled else { return }
                 if pasted {
                     sink.failTelemetry("salvaged_partial")
                 } else if sink.parkRefusedPartial(lastPartial) {
@@ -4108,13 +4059,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if let skipBatchReason {
             await salvageOrFail(batchFailureReason: skipBatchReason); return
         }
+        guard sink.isCurrent() else { return }
         guard shouldAttemptBatchRecovery(
             hasAudio: !pcm.isEmpty,
             hasBatchTranscriber: hasBatchTranscriber
         ) else {
-            // OpenAI supports recorded audio. A missing key at the second
-            // lookup can recover on Retry without changing the take's route.
-            if !pcm.isEmpty, sink.speechAccount == .openAI {
+            // A missing key, model or original server may return before Retry.
+            if !pcm.isEmpty, ProviderBatchRoute.supportsBatch(sink.speechAccount) {
                 parkFailedBatch(BatchTranscriptionUnavailable(), pcm: pcm, sink: sink)
             } else {
                 await salvageOrFail()
@@ -4124,8 +4075,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         sink.setPhase(.finishing)
         do {
             let raw = try await withBatchRecoveryDeadline(deadline) {  // rung 2
-                try await transcribe(pcm)
+                guard sink.isCurrent() else { throw CancellationError() }
+                try Task.checkCancellation()
+                return try await transcribe(pcm)
             }
+            guard sink.isCurrent() else { return }
+            try Task.checkCancellation()
             if streamingTranscriptIsEmpty(raw) {
                 // Batch SUCCEEDED with an empty transcript = no speech in the
                 // audio, not a delivery failure. Salvage a partial if there is
@@ -4134,7 +4089,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await salvageOrFail(batchFailureReason: "degraded_empty", armRetry: false)
                 return
             }
-            guard await sink.deliver(raw) else { return }
+            guard await sink.deliver(raw), sink.isCurrent() else { return }
             sink.clearPendingRetry()
         } catch {
             parkFailedBatch(error, pcm: pcm, sink: sink)

@@ -7,9 +7,18 @@ after pasting the fragment could also duplicate it.
 
 Fast and Smart now keep the original PCM in memory on a batch error or
 timeout. Both use the existing Retry and Close controls. A second failure
-keeps the same recording. OpenAI supports recorded audio, but its key is
-read again before each attempt. If that lookup fails, Drop keeps the audio
-for Retry without sending it anywhere.
+keeps the same recording. For a route that supports batch transcription,
+temporary loss of access leaves the recording available for Retry.
+
+The server UUID can survive an address change. Drop remembers the original
+base URL in memory and checks it on every attempt. It reads a fresh key
+and sends nothing while the address differs. A refusal received after a
+key change must not mark the replacement key as rejected.
+
+A take owns one pending step, including its target. Sleep keeps a parked
+Retry visible but invalidates outstanding callbacks. A new take clears that
+step even when starting from idle. The same generation guards provider
+selection, delivery, diagnostics and the final cleanup of a manual retry.
 The user can retry, close the error or start a new take. A successful batch
 enters the original mode's delivery path once.
 

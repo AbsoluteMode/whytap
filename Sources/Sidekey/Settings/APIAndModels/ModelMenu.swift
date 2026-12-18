@@ -179,7 +179,7 @@ enum ModelPickerSearch {
 
     static func noticeDetail(for section: PickerSection) -> String {
         section.keyProblem != nil
-            ? "Its models show again once the key works. Check it in API keys."
+            ? "Check this provider in API keys."
             : "Its model list couldn't be loaded. It loads again when this list opens."
     }
 

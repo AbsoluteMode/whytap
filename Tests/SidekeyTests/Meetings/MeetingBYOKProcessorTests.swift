@@ -448,6 +448,7 @@ final class MeetingBYOKProcessorTests: XCTestCase {
             (OpenRouterLLMError.notConfigured, "Meeting notes has no model"),
             (OpenRouterLLMError.unexpectedStatus(401, "secret body"), "refused the key"),
             (OpenRouterLLMError.unexpectedStatus(402, "secret body"), "out of credit"),
+            (OpenRouterLLMError.unexpectedStatus(403, "secret body"), "Meeting notes access denied (403)"),
             (OpenRouterLLMError.unexpectedStatus(429, "secret body"), "busy or its limit"),
             (OpenRouterLLMError.unexpectedStatus(503, "secret body"), "not responding (503)"),
             (OpenRouterLLMError.unexpectedStatus(404, "secret body"), "refused the request (404)"),

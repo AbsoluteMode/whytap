@@ -1820,6 +1820,13 @@ or Key not accepted notice reports the result. Failed checks keep the previous k
 .project-docs/decisions/2026-11-27-compact-key-tiles.md;
 .project-docs/decisions/2026-10-20-model-search.md
 
+ProviderKeyChecker treats Anthropic's structured HTTP 403 permission error
+on the model list as limited catalog access. A 401 rejects the key and a
+402 reports a billing issue. APIAndModelsViewModel discards stale replies
+after a key change and preserves the previous Anthropic result on transient
+failures. ModelProbe leaves the route and verification intact on access
+denial. WHY: docs/decisions/2026-12-18-anthropic-key-status.md
+
 Other selection menus use MacMenu/MacPopup: a 30 pt neutral control with 8 pt corners
 and one down chevron, retaining native menu tracking. Provider menus,
 Backup, display, account/key sheets and translation share this label; the

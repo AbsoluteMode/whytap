@@ -111,6 +111,11 @@ final class TranslationTests: XCTestCase {
     }
 
     func testConfigurationAndProviderFailuresDoNotExposeContent() async {
+        let denied = TranslationIssue.from(OpenRouterLLMError.unexpectedStatus(403, "private"), feature: .translation)
+        XCTAssertEqual(denied.message, "Translation access denied (403). Try another model in Keys & models.")
+        XCTAssertEqual(denied.feature, .translation)
+        let refused = TranslationIssue.from(OpenRouterLLMError.unexpectedStatus(401, "private"), feature: .translation)
+        XCTAssertTrue(refused.message.contains("refused the API key"))
         let issue = TranslationIssue.from(OpenRouterLLMError.unexpectedStatus(500, "private submitted content"), feature: .translation)
         XCTAssertFalse(issue.message.contains("private"))
         let model = TextTranslationModel(makeService: { throw OpenRouterLLMError.notConfigured })

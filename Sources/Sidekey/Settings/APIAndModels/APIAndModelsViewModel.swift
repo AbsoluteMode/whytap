@@ -354,13 +354,7 @@ final class APIAndModelsViewModel: ObservableObject {
             guard let access = access(account) else { continue }
             await catalogs.refreshIfStale(account, apiKey: access.apiKey, server: access.server)
             if keyStatuses.needsCheck(account, now: now()) {
-                let status = await keyChecker.check(account, apiKey: access.apiKey, server: access.server, allowPaidProbe: false)
-                // The free check cannot see what a dictation or a paid check
-                // found (a key without the speech permission answers
-                // "limited" here), so it does not clear a refusal on its own.
-                // A dictation that works clears it (`forgetDropKeyRefusal`).
-                if status == .limited, case .rejected = keyStatuses.record(for: account)?.status { continue }
-                keyStatuses.set(status, for: account, at: now())
+                _ = await recheck(account, using: access, allowPaidProbe: false)
             }
         }
         // A picker opened during this refresh can share its in-flight request.
@@ -669,14 +663,33 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Check now in a chip's popover; may spend a paid probe.
     func checkKey(_ account: ProviderAccount) async {
         guard let access = access(account) else { return }
-        let status = await keyChecker.check(account, apiKey: access.apiKey, server: access.server, allowPaidProbe: true)
-        keyStatuses.set(status, for: account, at: now())
+        _ = await recheck(account, using: access, allowPaidProbe: true)
         recompute()
+    }
+
+    /// Settings, manual rechecks and onboarding must all ignore a reply for
+    /// a key that has since been replaced or removed.
+    private func recheck(_ account: ProviderAccount, using checked: Access, allowPaidProbe: Bool) async -> KeyStatus? {
+        let status = await keyChecker.check(account, apiKey: checked.apiKey, server: checked.server, allowPaidProbe: allowPaidProbe)
+        guard let current = access(account), current.apiKey == checked.apiKey, current.server == checked.server else { return nil }
+        if let prior = keyStatuses.record(for: account)?.status {
+            // Keep the original timestamp so a transient failure never delays a retry.
+            if account == .anthropic, status == .unreachable, prior != .unreachable {
+                if case .rejected = prior { return prior }
+                return .unreachable
+            }
+            // A free check cannot clear e.g. a speech permission refusal. Older
+            // builds recorded Anthropic catalog denials as a credit refusal.
+            if !allowPaidProbe, status == .limited, case .rejected = prior,
+               !(account == .anthropic && prior == .rejected(.outOfCredit)) { return prior }
+        }
+        keyStatuses.set(status, for: account, at: now())
+        return status
     }
 
     /// The free check Settings runs on opening, now, for a saved key about to
     /// be used (the onboarding's Continue). `nil` without a readable key. A
-    /// free "limited" does not clear a recorded refusal, as on opening.
+    /// free check follows the same rules as on opening.
     func checkSavedKey(_ account: ProviderAccount) async -> KeyStatus? {
         // An answer counts only for the key it was about: a key replaced in
         // Settings while the request ran is checked again, never marked with
@@ -684,13 +697,7 @@ final class APIAndModelsViewModel: ObservableObject {
         // WHY: .project-docs/decisions/2026-11-21-first-launch-onboarding.md
         for _ in 0..<3 {
             guard let checked = access(account) else { return nil }
-            let status = await keyChecker.check(account, apiKey: checked.apiKey, server: checked.server, allowPaidProbe: false)
-            guard let current = access(account) else { return nil }
-            guard current.apiKey == checked.apiKey else { continue }
-            if status == .limited, case .rejected(let reason) = keyStatuses.record(for: account)?.status {
-                return .rejected(reason)
-            }
-            keyStatuses.set(status, for: account, at: now())
+            guard let status = await recheck(account, using: checked, allowPaidProbe: false) else { continue }
             recompute()
             return status
         }
@@ -1290,9 +1297,10 @@ final class APIAndModelsViewModel: ObservableObject {
     private static func statusText(for status: KeyStatus, account: ProviderAccount) -> String {
         switch status {
         case .valid: return "Key works"
-        case .limited: return "Limited key"
+        case .limited: return account == .anthropic ? "No model list access" : "Limited key"
         case .unreachable: return "Couldn't check"
-        case .rejected(.outOfCredit): return "Out of credit or key limit reached"
+        case .rejected(.outOfCredit):
+            return account == .anthropic ? KeyRejection.anthropicBillingMessage : "Out of credit or key limit reached"
         case .rejected(.missingSpeechPermission): return "No Speech to Text access on this key"
         case .rejected(.invalidKey):
             switch account {

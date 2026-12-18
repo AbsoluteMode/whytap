@@ -551,6 +551,10 @@ opens its inline form with only Save and Remove. Validation stays automatic;
 the only result message is a brief Key accepted / Key not accepted notice. Failed or unreachable checks preserve the
 previous key and keep the form open. OpenAI and Anthropic are available to all
 LLM routes with their own provider keys.
+Anthropic checks distinguish authentication, billing and model access.
+A denied catalog request can leave a saved model usable. A temporary
+failure keeps the previous key status. See the [Anthropic key status
+decision](decisions/2026-12-18-anthropic-key-status.md).
 Model results show the provider's date when known: Anthropic `Released`, OpenAI
 `Created`, OpenRouter `Added to OpenRouter`, Deepgram `Updated` (newest model
 version). Soniox and ElevenLabs show `Released` for exact stable IDs with

@@ -409,8 +409,14 @@ struct ModelProbe: ModelProbing {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
             let message = object.flatMap { Self.providerMessage($0, key: key) } ?? "HTTP \(status)"
             return .failed(reason: "Provider refused: " + message)
-        case 401, 402, 403:
+        case 401:
             return .inconclusive(reason: "Key problem")
+        case 402:
+            return .inconclusive(reason: KeyRejection.anthropicBillingMessage)
+        case 403:
+            return .inconclusive(reason: "Access denied (HTTP 403)")
+        case 429:
+            return .inconclusive(reason: "Anthropic usage limit reached")
         default:
             return .inconclusive(reason: "No answer from the provider")
         }

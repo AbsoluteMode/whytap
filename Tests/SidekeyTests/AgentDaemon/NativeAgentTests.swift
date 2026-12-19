@@ -84,7 +84,7 @@ final class NativeAgentTests: XCTestCase {
             "name": "finish_answer", "strict": true, "parameters": object([
                 "answer": string,
                 "insert_text": string,
-                "status": ["type": "string", "enum": ["answered", "unverified", "needs_clarification"]],
+                "status": ["type": "string", "enum": ["answered", "unverified", "needs_clarification", "done"]],
                 "sources": ["type": "array", "items": object(["title": string, "url": string])],
                 "actions": ["type": "array", "items": ["anyOf": [
                     object(["type": ["type": "string", "enum": ["path"]], "path": string, "description": string]),
@@ -95,6 +95,94 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertEqual(try JSONSerialization.data(withJSONObject: withoutDescriptions(NativeAgentFinalAnswer.definition),
                                                   options: .sortedKeys),
                        try JSONSerialization.data(withJSONObject: expected, options: .sortedKeys))
+    }
+
+    func testPresentationCanCompleteWithoutSavingOrOpeningAnAnswer() async throws {
+        // The native catalog includes Case when the in-process plugin is installed.
+        let presentations = ["whytap_meeting_open", "case_open_key_form"]
+        for name in presentations where NativeAgentAppControl.tool(named: name) != nil {
+            for accepted in [true, false] {
+                let (directory, keys, http) = try fixture()
+                try keys.save("fixture", account: OpenRouterLLMKeyStore.account)
+                let arguments = name == "case_open_key_form" ? #"{"project":"Demo"}"# : #"{"id":"fixture"}"#
+                let json = try JSONSerialization.data(withJSONObject: ["operation": name, "arguments": arguments])
+                var requests = 0
+                StubURLProtocol.handler = { _ in
+                    requests += 1
+                    if requests > 1 { return self.serve(self.completion("", status: "done")) }
+                    return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                        ["id": "present", "type": "function", "function": ["name": "whytap",
+                            "arguments": String(decoding: json, as: UTF8.self)]]
+                    ]], finish: "tool_calls"))
+                }
+                var operations: [String] = []
+                let handler: NativeAgentAppControl.Handler = { request in
+                    operations.append(request.operation)
+                    return accepted ? .success(.object([:])) : .failure("busy", "Unavailable")
+                }
+                let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory },
+                                                   appControl: { handler }, usageSink: { _ in })
+                let store = AskResponseStore()
+                await store.consume(provider.run(prompt: "Open", resumeSessionID: nil,
+                                                 options: .init(model: "model", allowActions: true, bypassMode: true)))
+                XCTAssertEqual(operations, [name == "case_open_key_form" ? name : "meeting_open"])
+                XCTAssertEqual(requests, 2)
+                XCTAssertEqual(store.actionCompleted, accepted, name)
+                XCTAssertEqual(store.errorMessage == nil, accepted, name)
+                let flow = IslandAgentFlowStore(responseStore: store)
+                flow.refreshFromResponseStore()
+                XCTAssertEqual(flow.answerPanelVisible, !accepted, name)
+            }
+        }
+    }
+
+    func testActionOnlyCompletionRequiresRealCommandSuccessAndNoAnswer() async throws {
+        for scenario in ["copy", "convert", "conversionFailed", "open", "failed", "none", "read", "answer"] {
+            let (directory, keys, http) = try fixture()
+            try keys.save("fixture", account: OpenRouterLLMKeyStore.account)
+            // Stand-ins confined to the fixture. Never change the system pasteboard or launch an app.
+            let script = scenario == "failed" ? "echo '[Exit 0]'; exit 1" : "/bin/cat > captured"
+            for name in ["pbcopy", "open"] {
+                let path = directory.appendingPathComponent(name)
+                try Data("#!/bin/sh\n\(script)\n".utf8).write(to: path)
+                try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: path.path)
+            }
+            let command: String
+            switch scenario {
+            case "read": command = "pwd"
+            case "open": command = "./open document"
+            case "convert": command = "set -o pipefail; printf 'abc' | tr a-z A-Z | ./pbcopy"
+            case "conversionFailed": command = "set -o pipefail; false | ./pbcopy"
+            default: command = "printf '42' | ./pbcopy"
+            }
+            var count = 0
+            StubURLProtocol.handler = { _ in
+                count += 1
+                if count == 1, scenario != "none" {
+                    return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                        ["id": "run", "type": "function", "function": ["name": "run_command",
+                            "arguments": "{\"command\":\"\(command)\"}"]]
+                    ]], finish: "tool_calls"))
+                }
+                return self.serve(scenario == "answer" ? self.completion("42") : self.completion("", status: "done"))
+            }
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let store = AskResponseStore()
+            await store.consume(provider.run(prompt: "Fixture", resumeSessionID: nil,
+                                             options: .init(model: "model", allowActions: true, bypassMode: true)))
+            XCTAssertEqual(count, scenario == "none" ? 1 : 2)
+            XCTAssertEqual(store.actionCompleted, ["copy", "convert", "open"].contains(scenario), scenario)
+            XCTAssertEqual(store.streamingText, scenario == "answer" ? "42" : "", scenario)
+            XCTAssertEqual(store.status == .failed, ["failed", "conversionFailed", "none", "read"].contains(scenario), scenario)
+            if scenario == "copy" || scenario == "convert" {
+                XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("captured"), encoding: .utf8),
+                               scenario == "copy" ? "42" : "ABC")
+                XCTAssertNotNil(provider.lastSessionID)
+            }
+        }
+        XCTAssertThrowsError(try NativeAgentFinalAnswer(arguments: finalArguments("warning", status: "done")))
+        XCTAssertThrowsError(try NativeAgentFinalAnswer(arguments: finalArguments("", status: "done",
+            actions: [["type": "copy", "text": "42", "description": "Copy"]])))
     }
 
     func testFirstRequestHasToolsAndExactRouteWithoutBootstrapAndActionsStayOutOfText() async throws {
@@ -895,7 +983,7 @@ final class NativeAgentTests: XCTestCase {
 
     func testShellUsesWorkspaceAndCapsOutput() async throws {
         let (directory, _, _) = try fixture()
-        let result = await NativeAgentCommand().run(command: "pwd; /usr/bin/yes x | /usr/bin/head -c 40000", directory: directory, helper: nil)
+        let result = await NativeAgentCommand().run(command: "pwd; /usr/bin/yes x | /usr/bin/head -c 40000", directory: directory, helper: nil).text
         XCTAssertTrue(result.contains(directory.path)); XCTAssertTrue(result.contains("Output shortened"))
         XCTAssertLessThan(result.utf8.count, 33_000)
         XCTAssertTrue(CaseBuiltInAgentProcesses.shared.pids.isEmpty)
@@ -904,7 +992,7 @@ final class NativeAgentTests: XCTestCase {
     func testShellTimeoutKillsStubbornProcessGroupAndReleasesCaseIdentity() async throws {
         let (directory, _, _) = try fixture()
         let start = ContinuousClock.now
-        let result = await NativeAgentCommand().run(command: "trap '' TERM; while :; do :; done", directory: directory, helper: nil, timeout: .milliseconds(100))
+        let result = await NativeAgentCommand().run(command: "trap '' TERM; while :; do :; done", directory: directory, helper: nil, timeout: .milliseconds(100)).text
         XCTAssertTrue(result.contains("stopped")); XCTAssertLessThan(ContinuousClock.now - start, .seconds(2))
         XCTAssertTrue(CaseBuiltInAgentProcesses.shared.pids.isEmpty)
     }
@@ -914,7 +1002,7 @@ final class NativeAgentTests: XCTestCase {
         let task = Task { await NativeAgentCommand().run(command: "sleep 1; touch late-file", directory: directory, helper: nil) }
         try await Task.sleep(for: .milliseconds(100))
         task.cancel()
-        let result = await task.value
+        let result = await task.value.text
         XCTAssertTrue(result.contains("stopped"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("late-file").path))
     }
@@ -991,7 +1079,7 @@ final class NativeAgentTests: XCTestCase {
         // Let the shell exit naturally. The measured bound checks how long
         // the command waits on the detached child’s open output after that.
         let started = ContinuousClock.now
-        let result = await NativeAgentCommand().run(command: "printf 'before\\n'; '\(binary.path)' '\(ready.path)'; printf 'leader-done\\n'", directory: directory, helper: nil, timeout: .seconds(5))
+        let result = await NativeAgentCommand().run(command: "printf 'before\\n'; '\(binary.path)' '\(ready.path)'; printf 'leader-done\\n'", directory: directory, helper: nil, timeout: .seconds(5)).text
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
         XCTAssertTrue(result.hasPrefix("before\nleader-done\n"), "Preserve output even while a detached process holds the pipe open: \(result)")
         XCTAssertNotNil(result.range(of: "Detached child processes may still be running", options: .caseInsensitive), result)
@@ -1012,7 +1100,7 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: ready.path))
         let started = ContinuousClock.now
         task.cancel()
-        let result = await task.value
+        let result = await task.value.text
         XCTAssertLessThan(ContinuousClock.now - started, .seconds(1))
         XCTAssertTrue(result.contains("stopped waiting"))
         XCTAssertTrue(result.contains("Detached"))
@@ -1026,13 +1114,15 @@ final class NativeAgentTests: XCTestCase {
         defer { try? handle.close() }
         _ = fcntl(handle.fileDescriptor, F_SETFD, 0)
         let command = "if [ -e /dev/fd/\(handle.fileDescriptor) ]; then printf inherited; else printf closed; fi"
-        let result = await NativeAgentCommand().run(command: command, directory: directory, helper: nil)
+        let result = await NativeAgentCommand().run(command: command, directory: directory, helper: nil).text
         XCTAssertTrue(result.hasPrefix("closed"), result)
     }
 
     func testTerminatedShellIsNotReportedAsSuccessfulExit() async throws {
         let (directory, _, _) = try fixture()
-        let result = await NativeAgentCommand().run(command: "kill -KILL $$", directory: directory, helper: nil)
+        let output = await NativeAgentCommand().run(command: "kill -KILL $$", directory: directory, helper: nil)
+        XCTAssertFalse(output.succeeded)
+        let result = output.text
         XCTAssertTrue(result.contains("Terminated by signal 9"))
         XCTAssertFalse(result.contains("[Exit 0]"))
     }

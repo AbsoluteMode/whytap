@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -38,6 +39,108 @@ final class IslandAgentFlowStoreTests: XCTestCase {
     private func drainMain() async {
         await withCheckedContinuation { cont in
             DispatchQueue.main.async { cont.resume() }
+        }
+    }
+
+    func testActionCompletionOnlyUsesCompactWingUntilTimeoutOrInterruption() async throws {
+        let (flow, response) = makeStore()
+        flow.agentPhaseChanged(.executing)
+        let (stream, events) = AsyncStream<AgentSSEEvent>.makeStream()
+        events.yield(.narrationDelta(text: "Working"))
+        for length in 1...AgentActionReceipt.marker.count {
+            events.yield(.answerPreview(text: String(AgentActionReceipt.marker.prefix(length))))
+        }
+        events.yield(.actionCompleted)
+        events.yield(.done(sources: []))
+        events.finish()
+        var previews: [String] = []
+        let observation = response.$streamingText.sink { if !$0.isEmpty { previews.append($0) } }
+        await response.consume(stream)
+        observation.cancel()
+        XCTAssertTrue(previews.isEmpty)
+        flow.agentPhaseChanged(.idle)
+        flow.showActionCompletion(autoDismissDelay: .milliseconds(50))
+        flow.refreshFromResponseStore()
+        XCTAssertEqual(flow.wing, .actionCompleted)
+        XCTAssertEqual(flow.wingFaceWidth, IslandFrameLayout.agentWingInCapsuleWidth)
+        XCTAssertFalse(flow.answerPanelVisible)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertEqual(flow.wing, .hidden)
+        flow.showActionCompletion()
+        flow.dropPhaseChanged(.recording)
+        XCTAssertEqual(flow.wing, .recording(transcript: ""))
+        flow.dropPhaseChanged(.idle)
+        XCTAssertEqual(flow.wing, .hidden)
+        flow.showActionCompletion()
+        flow.agentPhaseChanged(.textInputActive)
+        XCTAssertEqual(flow.wing, .composing)
+        flow.agentPhaseChanged(.idle)
+        XCTAssertEqual(flow.wing, .hidden)
+        response.reset()
+        XCTAssertFalse(response.actionCompleted)
+    }
+
+    func testCompletedActionWingRendersAtCompactWidth() throws {
+        let width = IslandFrameLayout.agentWingInCapsuleWidth
+        let height = IslandFrameLayout.defaultCompactHeight
+        let wing = IslandAgentWingView(wing: .actionCompleted, faceWidth: width,
+                                      activityLabel: "", height: height, onComposingFocusChange: { _ in })
+        let renderer = ImageRenderer(content: wing.background(Color.black))
+        renderer.scale = 2
+        let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        XCTAssertEqual(bitmap.pixelsWide, Int(2 * width))
+        XCTAssertEqual(bitmap.pixelsHigh, Int(2 * height))
+        var ink = 0
+        for x in 0..<bitmap.pixelsWide {
+            for y in 0..<bitmap.pixelsHigh {
+                if let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                   color.greenComponent > 0.4, color.greenComponent > color.redComponent { ink += 1 }
+            }
+        }
+        XCTAssertGreaterThan(ink, 40)
+        if let path = ProcessInfo.processInfo.environment["WHYTAP_CHECK_RENDER_PATH"] {
+            try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
+        }
+    }
+
+    func testApprovalCannotStandInForSuccessOrHideIt() async {
+        for allow in [true, false] {
+            let (flow, response) = makeStore()
+            flow.agentPhaseChanged(.executing)
+            let (stream, events) = AsyncStream<AgentSSEEvent>.makeStream()
+            events.yield(.permissionRequest(id: "c", toolName: "Bash", summary: "open", inputJSON: "{}"))
+            events.yield(.actionCompleted)
+            events.yield(.done(sources: []))
+            events.finish()
+            await response.consume(stream, onPermissionRequest: { prompt in
+                response.respond(to: prompt, allow: allow)
+                XCTAssertFalse(response.actionCompleted)
+            })
+            flow.agentPhaseChanged(.idle)
+            flow.showActionCompletion()
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(flow.wing == .actionCompleted, allow)
+            XCTAssertEqual(response.approvalFeedback == nil, allow)
+            response.reset()
+        }
+    }
+
+    func testEmptyTurnFailureAndRequestedAnswerDoNotGetCheck() async {
+        for events: [AgentSSEEvent] in [
+            [.done(sources: [])], [.actionCompleted],
+            [.actionCompleted, .finalAnswer(text: "42"), .done(sources: [])],
+            [.actionCompleted, .error(code: "failed", message: "Failed", retryable: false), .done(sources: [])]
+        ] {
+            let (flow, response) = makeStore()
+            await response.consume(AsyncStream { continuation in
+                for event in events { continuation.yield(event) }
+                continuation.finish()
+            })
+            flow.refreshFromResponseStore()
+            flow.showActionCompletion()
+            XCTAssertFalse(response.actionCompleted)
+            XCTAssertEqual(flow.answerPanelVisible, events.count == 3)
+            XCTAssertNotEqual(flow.wing, .actionCompleted)
         }
     }
 

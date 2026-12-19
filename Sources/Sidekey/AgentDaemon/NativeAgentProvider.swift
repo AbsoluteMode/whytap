@@ -154,6 +154,7 @@ final class NativeAgentProvider: CLIProvider {
         var accepted = false
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
+        let receipt = AgentActionReceipt()
         var toolCount = 0, searchCount = 0, screenCount = 0
         for _ in 0..<12 {
             try Task.checkCancellation()
@@ -244,6 +245,16 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                if final.status == .done {
+                    guard calls.count == 1, receipt.confirmed, !tainted else {
+                        throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)
+                    }
+                    try? conversation.append(user: prompt, assistant: "✓", directory: directory)
+                    lock.withLock { sessionID = conversation.id }
+                    continuation.yield(.actionCompleted)
+                    continuation.yield(.done(sources: []))
+                    return
+                }
                 // App-owned lines are literal text inside the Markdown answer.
                 let text = (changes.map(NativeAgentAppControl.markdownLiteral) + [final.visibleText]).joined(separator: "\n\n")
                 // Built-in search cited pages but the model listed no sources:
@@ -327,6 +338,14 @@ final class NativeAgentProvider: CLIProvider {
                 try Task.checkCancellation()
                 results.append((call, result))
             }
+            for (call, result) in results {
+                if call.name == "run_command" {
+                    receipt.record(success: result.actionSucceeded,
+                                   action: AgentActionReceipt.command(call.arguments["command"] as? String))
+                } else if call.name == "write_file" || NativeAgentAppControl.operation(of: call)?.writes == true {
+                    receipt.record(success: result.actionSucceeded, action: true)
+                }
+            }
             model.append(results: results)
             if tainted { definitions = catalogNow() }
         }
@@ -346,6 +365,9 @@ final class NativeAgentProvider: CLIProvider {
     conversion or comparison, use the earlier values and answer the new question directly.
     Links and cards supplement an explanation or calculation; they do not replace its answer.
     Complete every turn by calling finish_answer alone with status, answer, sources and actions.
+    \(AgentActionReceipt.instructions)
+    For verified action-only success use status done with empty answer, insert_text, actions and sources.
+    Otherwise use a visible answer.
     Its answer must directly address the question, including uncertainty or a necessary question;
     never return only source headings or ask the user to read links for the answer.
     Use unverified when available evidence cannot confirm the fact; explain what is missing.
@@ -371,6 +393,7 @@ final class NativeAgentProvider: CLIProvider {
     link into finish_answer.sources and every returned file/folder into its actions, so the user
     gets the existing keyboard-selectable cards with insert/open actions. Use copy items for snippets.
     Actions are UI metadata: never print useful.actions JSON in the answer.
+    For a clipboard-only destination, perform the copy and skip the Insert card.
     finish_answer.insert_text is the first card, Insert: it pastes into the field the user came
     from, replacing their selection. Text the user selected or pasted into the request is usually
     meant for use there. When they ask to rewrite, shorten, translate, fix or reformat it, or ask for

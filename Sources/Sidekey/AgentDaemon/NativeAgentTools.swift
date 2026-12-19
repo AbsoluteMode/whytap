@@ -113,7 +113,7 @@ struct NativeAgentTools {
                 guard content.utf8.count <= 128_000 else { throw NativeAgentError.message("File content exceeds 128KB.") }
                 try Task.checkCancellation()
                 try Data(content.utf8).write(to: url, options: .atomic)
-                return .init(text: "Saved \(url.path)")
+                return .init(text: "Saved \(url.path)", actionSucceeded: true)
             case "run_command":
                 let command = try required("command")
                 guard command.count <= 16_000 else { throw NativeAgentError.message("Command exceeds 16000 characters.") }

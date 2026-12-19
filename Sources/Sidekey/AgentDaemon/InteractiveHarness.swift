@@ -37,6 +37,7 @@ final class InteractiveHarness: CLIProvider, @unchecked Sendable {
         let options: AgentRunOptions
         let output: Output
         let registry = ClaudeTaskRegistry()
+        let receipt = AgentActionReceipt()
         var preview = ""
         var lastText = ""
         let started = ProcessInfo.processInfo.systemUptime
@@ -219,7 +220,7 @@ final class InteractiveHarness: CLIProvider, @unchecked Sendable {
             for event in events { deliver(event) }
         } else {
             if let effects = gate?.receive(controlResponse: line) { return perform(effects) }
-            for event in StreamJSONParser.parse(line: line) {
+            for event in StreamJSONParser.parse(line: line, receipt: active?.receipt) {
                 gate?.observe(event)
                 guard let active else {
                     if case .initSession = event { continue }
@@ -246,6 +247,10 @@ final class InteractiveHarness: CLIProvider, @unchecked Sendable {
                     conversationID = id ?? conversationID
                     let fallbackText = active.preview.isEmpty ? active.lastText : active.preview
                     if !isError, text?.isEmpty != false, !fallbackText.isEmpty {
+                        if fallbackText.trimmingCharacters(in: .whitespacesAndNewlines) == AgentActionReceipt.marker {
+                            deliver(.error(code: "action_unconfirmed", message: AgentActionReceipt.unconfirmedMessage, retryable: false))
+                            continue
+                        }
                         for value in ClaudeEventMapper.map(.result(sessionID: id, isError: false, costUSD: nil, text: fallbackText)) {
                             deliver(value)
                         }
@@ -264,7 +269,7 @@ final class InteractiveHarness: CLIProvider, @unchecked Sendable {
                     active.preview = ""
                 default: break
                 }
-                for mapped in ClaudeEventMapper.map(event, registry: active.registry) { deliver(mapped) }
+                for mapped in ClaudeEventMapper.map(event, registry: active.registry) { deliver(active.receipt.resolve(mapped)) }
             }
         }
     }

@@ -260,6 +260,14 @@ struct IslandAgentWingView: View {
                 // between the camera and the "thinking…" ticker.
                 .frame(width: faceWidth, height: height, alignment: .leading)
                 .transition(.identity)
+            case .actionCompleted:
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.green)
+                    .frame(width: faceWidth, height: height)
+                    .accessibilityLabel("Action completed")
+                    .allowsHitTesting(false)
+                    .transition(.identity)
             case .failed(let message):
                 Text(message)
                     .font(.system(size: 12, weight: .medium))

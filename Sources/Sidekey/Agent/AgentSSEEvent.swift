@@ -15,6 +15,8 @@ enum AgentSSEEvent: Decodable, Equatable {
     /// Codex's last `agent_message`). Replaces any prior candidate; revealed
     /// into the pill at `done`.
     case finalAnswer(text: String)
+    /// Local providers only. The store still waits for the terminal done event.
+    case actionCompleted
     case blockComplete(UIBlock)
     case done(sources: [Source])
     case error(code: String, message: String, retryable: Bool)

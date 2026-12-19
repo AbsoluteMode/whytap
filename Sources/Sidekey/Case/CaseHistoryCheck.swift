@@ -22,6 +22,7 @@ final class CaseHistoryCheck: ObservableObject {
     private let home: URL?
     private let defaults: UserDefaults?
     private let interval: Duration
+    let settings: CaseProtectSettings
     private let launchedAt: Date
     private var events: [CaseHistorySource: CaseHistoryEvents] = [:]
     private var positions: [CaseHistorySource: CaseHistoryReader.Positions] = [:]
@@ -31,7 +32,8 @@ final class CaseHistoryCheck: ObservableObject {
     }
 
     init(home: URL? = nil, defaults: UserDefaults? = nil,
-         launchedAt: Date = Date(), interval: Duration = .seconds(15)) {
+         launchedAt: Date = Date(), interval: Duration = .seconds(15), settings: CaseProtectSettings? = nil) {
+        self.settings = settings ?? CaseProtectSettings(defaults: defaults)
         self.launchedAt = launchedAt
         self.home = home
         self.defaults = defaults
@@ -57,6 +59,14 @@ final class CaseHistoryCheck: ObservableObject {
         guard sessions.remove(session) != nil, sessions.isEmpty else { return }
         restart(nil)
         notice = nil
+    }
+
+    func protectionChanged(payload: @autoclosure () -> CaseVaultPayload?) {
+        worker?.cancel()
+        worker = nil
+        notice = nil
+        // Previously delivered Notify rows have their own read/clear lifecycle.
+        if settings.isEnabled, !sessions.isEmpty { restart(payload()) }
     }
 
     func vaultChanged(from old: CaseVaultPayload?, to payload: CaseVaultPayload?) {
@@ -119,7 +129,9 @@ final class CaseHistoryCheck: ObservableObject {
             self.notice = nil
         }
         publishNotifications()
-        worker = Task.detached(priority: .utility) { [weak self, launchedAt, interval, positions, events] in
+        guard settings.isEnabled else { return }
+        let cutoff = max(launchedAt, settings.enabledSince ?? launchedAt)
+        worker = Task.detached(priority: .utility) { [weak self, interval, positions, events] in
             let matcher = CaseHistoryMatcher(payload)
             guard !matcher.isEmpty else { return }
             var cursors = positions
@@ -128,7 +140,7 @@ final class CaseHistoryCheck: ObservableObject {
                 var results: [CaseHistorySource: CaseHistoryReader.Result] = [:]
                 for source in CaseHistorySource.allCases {
                     guard !Task.isCancelled else { return }
-                    let reader = CaseHistoryReader(home: home, source: source, matcher: matcher, launchedAt: launchedAt)
+                    let reader = CaseHistoryReader(home: home, source: source, matcher: matcher, launchedAt: cutoff)
                     results[source] = reader.scan(from: cursors[source] ?? [:], events: seen[source] ?? .init())
                 }
                 guard !Task.isCancelled, self != nil else { return }
@@ -143,7 +155,7 @@ final class CaseHistoryCheck: ObservableObject {
     private func receive(_ results: [CaseHistorySource: CaseHistoryReader.Result]) {
         // Cancellation is checked again after the hop. Discard both the
         // matches and offsets if Case locked or the vault changed mid-pass.
-        guard !Task.isCancelled, !sessions.isEmpty else { return }
+        guard !Task.isCancelled, settings.isEnabled, !sessions.isEmpty else { return }
         var added: [Record] = []
         for source in CaseHistorySource.allCases {
             guard let result = results[source] else { continue }

@@ -1137,12 +1137,16 @@ Case secrets manager:
   locks; then it takes its place by name. Navigation is white and explanations are
   short. Case has no Doppler integration or import screen.
   CaseVaultService owns one CaseHistoryCheck for the drawer and Toolbox.
-  While either CaseViewModel has a normal authenticated session, a detached
-  utility task checks the local Codex and Claude Code JSONL files every
-  15 seconds. Each source has a 20,000-entry discovery budget and an 8 MiB
-  read budget per pass. CaseHistoryReader skips files untouched since
-  process launch and requires a parseable ISO 8601 event timestamp from
-  this run, even for newly discovered or replaced files. CaseHistoryEvents
+  CaseProtectSettings shares one local, default-on preference between
+  Settings → Features → Case and the service. Switching it off cancels the
+  worker and banner immediately, preserving delivered Notify rows. While
+  enabled with either CaseViewModel authenticated, a detached utility task
+  checks the local Codex and Claude Code JSONL files every 15 seconds.
+  Each source has a 20,000-entry discovery budget and an 8 MiB read budget
+  per pass. CaseHistoryReader requires both the modification
+  time and the ISO 8601 event timestamp to be at least as recent as process
+  launch or the latest re-enable time, whichever is later, even for newly
+  discovered or replaced files. CaseHistoryEvents
   keeps a bounded in-memory window per source to coalesce repeated event
   IDs, exact replays and mirrored Codex output across scans and unlocks.
   Only positions persist. CaseHistoryMatcher indexes eligible values by their

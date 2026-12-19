@@ -575,6 +575,123 @@ final class CaseHistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testCaseProtectPersistsOnlyOnThisMacAndCanResumeWhileLocked() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let settings = CaseProtectSettings(defaults: defaults)
+        XCTAssertTrue(settings.isEnabled)
+        XCTAssertFalse(SettingsSyncItem.syncsPreference(CaseProtectSettings.key))
+        XCTAssertNil(ConfigBackupRegistry.entries[CaseProtectSettings.key])
+        settings.isEnabled = false
+        let now = Date()
+        let restored = CaseProtectSettings(defaults: defaults, now: { now.addingTimeInterval(-10) })
+        XCTAssertFalse(restored.isEnabled)
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: now.addingTimeInterval(-60),
+                                     interval: .milliseconds(20), settings: restored)
+        let stubs = Stubs(payload: payload([literal]))
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        let file = try history(home)
+        let claude = try history(home, source: .claude)
+        try record(at: now.addingTimeInterval(-20)).write(to: file)
+        restored.isEnabled = true
+        XCTAssertTrue(CaseProtectSettings(defaults: defaults).isEnabled)
+        try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}", at: now).write(to: claude)
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertFalse(vm.isUnlocked)
+        XCTAssertEqual(stubs.loads, 0)
+        XCTAssertEqual(stubs.unlockCount, 0)
+        XCTAssertTrue(stubs.idle.isEmpty)
+        XCTAssertNil(defaults.data(forKey: "case.history.position.claude"))
+        try await vm.unlock()
+        try await eventually { check.notice != nil }
+        XCTAssertEqual(check.notifications.map(\.source), [.claude])
+        XCTAssertEqual(check.notice?.source, .claude)
+        vm.lock()
+    }
+
+    @MainActor
+    func testCaseProtectStopsBothSourcesAndPreservesDeliveredNotifyRowsThroughLock() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let now = Date()
+        let settings = CaseProtectSettings(defaults: defaults, now: { now.addingTimeInterval(-10) })
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: now.addingTimeInterval(-60),
+                                     interval: .milliseconds(20), settings: settings)
+        let stubs = Stubs(payload: payload([literal]))
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        let hub = LocalNotificationHub(directory: home, caseCheck: check) { _ in XCTFail("No ordinary popup") }
+        let file = try history(home)
+        let claude = try history(home, source: .claude)
+        let message = "{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}"
+        try record(at: now.addingTimeInterval(-40)).write(to: file)
+        try await vm.unlock()
+        try await eventually { check.notice != nil }
+        let previous = hub.caseEntries
+        XCTAssertEqual(previous.count, 1)
+        let cursor = defaults.data(forKey: "case.history.position.codex")
+        settings.isEnabled = false
+        XCTAssertNil(check.notice)
+        XCTAssertEqual(hub.caseEntries, previous)
+        XCTAssertTrue(vm.isUnlocked)
+        XCTAssertEqual(stubs.idle.count, 1)
+        try append(record(at: now.addingTimeInterval(-30)), to: file)
+        try stamped(message, at: now.addingTimeInterval(-20)).write(to: claude)
+        stubs.idle[0]()
+        XCTAssertFalse(vm.isUnlocked)
+        XCTAssertTrue(hub.caseEntries.isEmpty)
+        try await vm.unlock()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(hub.caseEntries, previous)
+        XCTAssertNil(check.notice)
+        XCTAssertEqual(defaults.data(forKey: "case.history.position.codex"), cursor)
+        XCTAssertNil(defaults.data(forKey: "case.history.position.claude"))
+
+        settings.isEnabled = true
+        try await eventually { defaults.data(forKey: "case.history.position.claude") != nil }
+        XCTAssertEqual(hub.caseEntries, previous)
+        XCTAssertNil(check.notice)
+        try append(record(at: now), to: file)
+        try await eventually { check.notice?.source == .codex }
+        check.finishedPresenting(try XCTUnwrap(check.notice?.id))
+        try append(stamped(message, at: now), to: claude)
+        try await eventually { check.notice?.source == .claude }
+        check.finishedPresenting(try XCTUnwrap(check.notice?.id))
+        try await Task.sleep(for: .milliseconds(80))
+        XCTAssertNil(check.notice)
+        XCTAssertEqual(hub.caseEntries.count, 3)
+        XCTAssertEqual(stubs.loads, 1)
+        XCTAssertEqual(stubs.unlockCount, 2)
+        XCTAssertEqual(stubs.idle.count, 2)
+        vm.lock()
+    }
+
+    @MainActor
+    func testCaseProtectRapidOffOnRejectsThePreviousPass() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let now = Date()
+        let settings = CaseProtectSettings(defaults: defaults, now: { now.addingTimeInterval(-10) })
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: now.addingTimeInterval(-60),
+                                     interval: .milliseconds(20), settings: settings)
+        let stubs = Stubs(payload: payload([literal]))
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        let file = try history(home)
+        try record(at: now.addingTimeInterval(-20)).write(to: file)
+        try await vm.unlock()
+        // Cancel before yielding the main actor to the first pass, then resume immediately.
+        settings.isEnabled = false
+        settings.isEnabled = true
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != nil }
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(check.notifications.isEmpty)
+        try append(record(at: now), to: file)
+        try await eventually { check.notice != nil }
+        XCTAssertEqual(check.notifications.count, 1)
+        XCTAssertEqual(stubs.idle.count, 1)
+        vm.lock()
+    }
+
+    @MainActor
     private func renderNotify(_ hub: LocalNotificationHub, home: URL, defaults: UserDefaults, name: String) throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] else { return }
         let directory = URL(fileURLWithPath: output)

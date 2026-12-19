@@ -27,7 +27,7 @@ final class CaseVaultService: ObservableObject {
     static let shared = CaseVaultService(
         store: CaseVaultStore(), keyProvider: CaseVaultKeyStore(),
         historyCheck: CaseHistoryCheck(home: FileManager.default.homeDirectoryForCurrentUser, defaults: .standard,
-                                       launchedAt: NSRunningApplication.current.launchDate ?? Date())
+                                       launchedAt: NSRunningApplication.current.launchDate ?? Date(), settings: .shared)
     )
 
     let historyCheck: CaseHistoryCheck
@@ -59,6 +59,10 @@ final class CaseVaultService: ObservableObject {
         self.store = store
         self.keyProvider = keyProvider
         self.now = now
+        self.historyCheck.settings.onChange = { [weak self] in
+            guard let self else { return }
+            self.historyCheck.protectionChanged(payload: self.payload)
+        }
     }
 
     /// Returns the cached payload or reads the key and vault. With

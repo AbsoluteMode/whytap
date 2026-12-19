@@ -223,11 +223,16 @@ You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
 
-While Case is unlocked, Whytap automatically checks local Codex and
-Claude Code messages and tool output for complete saved values. Only
-events dated from the current Whytap launch count. Reopening an old chat
-does not by itself trigger a warning. A normal unlock catches up on events
-written while Case was locked during this run. Records without a readable
+Case Protect is on by default. While Case is unlocked, it checks local
+Codex and Claude Code messages and tool output for complete saved values.
+Change it in Settings → Features → Case → Case Protect, even while locked.
+The switch applies to both tools on this Mac. Turning it off stops checks
+and dismisses the banner. Existing Notify entries stay available.
+
+Only events dated since Whytap launched or you last turned Case Protect
+back on, whichever is later, count. Reopening an old chat does not by
+itself trigger a warning. A normal unlock catches up on events written
+while Case was locked and Case Protect was on. Records without a readable
 event timestamp are skipped.
 
 A five-second banner below the island shows the source logo, project and
@@ -253,10 +258,10 @@ When Codex writes the same text in different formats without a shared
 event ID, Whytap may count them as one event within two seconds in the
 same file.
 
-Only file positions (numeric file identity, size and byte offset) are kept
-in local preferences, outside Whytap backup and settings sync. The check
-never saves matching text, key values, key fingerprints, file paths or
-findings to disk. Case entries stay out of the Notify archive and its copy
+Only the switch and file positions (numeric file identity, size and byte
+offset) are kept in local preferences, outside Whytap backup and settings
+sync. The check never saves matching text, key values, key fingerprints,
+file paths or findings to disk. Case entries stay out of the Notify archive and its copy
 actions.
 
 ## Encrypted recovery copies

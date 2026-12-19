@@ -241,11 +241,12 @@ formats, encoded values and short or common values can be missed.
 The check skips symbolic links, hard links and network volumes.
 
 Only the selected sources, activation dates and file positions (numeric
-file identity, dates, size and byte offset) are kept in local preferences,
+file identity, size and byte offset) are kept in local preferences,
 outside Whytap backup and settings sync. No matching text, key values,
 key fingerprints, file paths or findings are saved by this feature.
-Dismissed findings stay quiet for that key and source during the current
-run. Turning off a source clears its findings.
+**Dismiss** clears the current findings. Already processed records stay
+quiet. A new message or chat with the same key can warn you again.
+Turning off a source clears its findings.
 
 ## Encrypted recovery copies
 

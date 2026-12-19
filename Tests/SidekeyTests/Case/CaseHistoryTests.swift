@@ -160,10 +160,9 @@ final class CaseHistoryTests: XCTestCase {
         XCTAssertEqual(vm.historyKey(hit.key)?.project, "General")
         XCTAssertFalse(String(describing: check.findings).contains(literal))
         check.dismiss()
-        try append(record(), to: file)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertNil(check.notice)
-        XCTAssertTrue(check.findings.isEmpty, "The same key and source were already dismissed")
+        XCTAssertTrue(check.findings.isEmpty, "A dismissed record must not be replayed")
         vm.lock()
         XCTAssertNil(vm.historyKey(hit.key))
         try await vm.unlock()
@@ -182,7 +181,47 @@ final class CaseHistoryTests: XCTestCase {
         XCTAssertEqual(stubs.idle.count, 3)
         XCTAssertEqual(stubs.loads, 1)
         XCTAssertEqual(try Data(contentsOf: claude), line)
-        XCTAssertEqual(try Data(contentsOf: file), Data("{}\n".utf8) + record() + record() + record())
+        XCTAssertEqual(try Data(contentsOf: file), Data("{}\n".utf8) + record() + record())
+    }
+
+    @MainActor
+    func testDismissSkipsConsumedRecordsButAllowsTheSameKeyInNewMessagesAndSessions() async throws {
+        let home = try temporaryHome()
+        let file = try history(home)
+        try record().write(to: file)
+        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(), interval: .milliseconds(20))
+        let stubs = Stubs(payload: payload([literal]))
+        let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
+        let vm = stubs.model(service)
+        try await vm.unlock()
+        vm.setHistoryCheck(true, for: .codex)
+        try await eventually { check.notice != nil }
+        let first = try XCTUnwrap(check.notice?.id)
+        let hit = try XCTUnwrap(check.findings.first)
+        check.dismiss()
+        vm.lock()
+        try await vm.unlock()
+        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(check.findings.isEmpty)
+        try append(record(), to: file)
+        try await eventually { check.notice != nil }
+        let second = try XCTUnwrap(check.notice?.id)
+        XCTAssertNotEqual(first, second)
+        XCTAssertEqual(check.findings, [hit])
+        check.dismiss()
+        let nextChat = file.deletingLastPathComponent().appendingPathComponent("rollout-new-session.jsonl")
+        try record().write(to: nextChat)
+        try await eventually { check.notice != nil }
+        let third = try XCTUnwrap(check.notice?.id)
+        XCTAssertNotEqual(second, third)
+        XCTAssertEqual(check.findings, [hit])
+        check.dismiss()
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(check.findings.isEmpty)
+        vm.lock()
     }
 
     @MainActor

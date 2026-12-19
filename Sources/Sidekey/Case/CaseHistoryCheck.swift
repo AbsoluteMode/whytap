@@ -21,7 +21,6 @@ final class CaseHistoryCheck: ObservableObject {
     @Published private(set) var findings: Set<Finding> = []
     @Published private(set) var notice: CaseHistoryNotice?
 
-    private var seen: Set<Finding> = []
     private var sessions: Set<UUID> = []
     private var worker: Task<Void, Never>?
     private let home: URL?
@@ -65,7 +64,6 @@ final class CaseHistoryCheck: ObservableObject {
         } else {
             enabledSince[source] = nil
             findings = findings.filter { $0.source != source }
-            seen = seen.filter { $0.source != source }
             status[source] = nil
             if findings.isEmpty { notice = nil }
         }
@@ -76,27 +74,29 @@ final class CaseHistoryCheck: ObservableObject {
 
     func vaultChanged(from old: CaseVaultPayload?, to payload: CaseVaultPayload?) {
         guard !sources.isEmpty else { return }
-        if !seen.isEmpty {
+        if !findings.isEmpty {
             // A locked broker can delete projects. Prune IDs in that case
             // without looking at any secret values during the lock.
             let ids = Set(payload?.secrets.map(\.id) ?? [])
-            seen = seen.filter { ids.contains($0.key) }
+            var currentFindings = findings.filter { ids.contains($0.key) }
             if !sessions.isEmpty {
                 let current = Dictionary((payload?.values ?? []).map { ($0.secretID, $0.value) },
                                          uniquingKeysWith: { first, _ in first })
                 let previous = Dictionary((old?.values ?? []).map { ($0.secretID, $0.value) },
                                           uniquingKeysWith: { first, _ in first })
-                seen = seen.filter { hit in
+                currentFindings = currentFindings.filter { hit in
                     guard let before = previous[hit.key], let after = current[hit.key] else { return false }
                     return before.utf8.elementsEqual(after.utf8)
                 }
             }
-            findings.formIntersection(seen)
+            if currentFindings != findings { findings = currentFindings }
             if findings.isEmpty { notice = nil }
         }
         restart(payload)
     }
 
+    // Keep the checkpoints. Another record can warn again for this key,
+    // but neither a timer tick nor reopening Case replays consumed bytes.
     func dismiss() {
         findings.removeAll()
         notice = nil
@@ -145,7 +145,7 @@ final class CaseHistoryCheck: ObservableObject {
             }
             for id in result.matches {
                 let hit = Finding(source: source, key: id)
-                if seen.insert(hit).inserted { fresh.insert(hit) }
+                if !findings.contains(hit) { fresh.insert(hit) }
             }
         }
         guard !fresh.isEmpty else { return }

@@ -4,7 +4,6 @@ import Foundation
 /// A checkpoint contains filesystem metadata only. It advances the same
 /// way whether the file had a match or not. Never store paths or line data.
 struct CaseHistoryCursor: Codable, Equatable, Sendable {
-    let modified: Date
     let size: Int64
     let offset: Int64
 }
@@ -112,7 +111,9 @@ struct CaseHistoryReader {
         for file in recent {
             guard !Task.isCancelled else { return result }
             let cursor = positions[file.identity]
-            if cursor?.modified == file.modified && cursor?.size == file.info.st_size { continue }
+            // JSONL writers append. A timestamp change alone must not
+            // replay a dismissed record in an otherwise unchanged file.
+            if cursor?.size == file.info.st_size { continue }
             // Read the whole new portion, within a hard limit. A chat that
             // just started may already have a long tool result after a key.
             let active = cursor != nil || file.modified >= enabledSince
@@ -170,6 +171,6 @@ struct CaseHistoryReader {
         }
         // A writer may have flushed half a JSON record. Re-read only that
         // unfinished suffix when the file grows.
-        return CaseHistoryCursor(modified: file.modified, size: size, offset: next)
+        return CaseHistoryCursor(size: size, offset: next)
     }
 }

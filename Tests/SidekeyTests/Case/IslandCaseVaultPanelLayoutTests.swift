@@ -103,6 +103,18 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertNotNil(fixture.deletionTarget)
         try fixture.click(x: 262, y: 198) // red Option Y
         XCTAssertEqual(model.projectSections.map(\.id), [CaseProject.generalID])
+        try fixture.click(x: 283, y: 105)
+        let general = try XCTUnwrap(fixture.deletionTarget)
+        try fixture.saveImage("case-general-confirm")
+        XCTAssertTrue(general.route(try fixture.shortcut(45), in: window))
+        fixture.settle()
+        XCTAssertEqual(model.projectSections.map(\.id), [CaseProject.generalID])
+        try fixture.click(x: 283, y: 105)
+        XCTAssertTrue(try XCTUnwrap(fixture.deletionTarget).route(try fixture.shortcut(16), in: window))
+        fixture.settle()
+        XCTAssertTrue(model.projectSections.isEmpty)
+        XCTAssertNil(fixture.deletionTarget)
+        try fixture.saveImage("case-no-projects")
     }
 
     func test_case_project_scrolled_prompt_cannot_delete_a_project() async throws {
@@ -176,7 +188,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
                 XCTAssertGreaterThan(try fixture.background(x: 160, y: y), baseline + 0.05)
             }
             try fixture.saveImage("case-project-hover-\(Int(width))")
-            for offset in [79, 53, 27] {
+            for offset in [105, 79, 53, 27] {
                 let x = width - CGFloat(offset)
                 let resting = try fixture.background(x: Int(x) + 6, y: 134)
                 try fixture.hover(true, x: x, y: 139, regions: 2)
@@ -187,6 +199,18 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             }
             try fixture.hover(false, x: 90, y: 139, regions: 1)
             XCTAssertEqual(try fixture.background(x: 160, y: 139), baseline, accuracy: 0.01)
+            try fixture.point(.leftMouseDown, x: width - 105, y: 139)
+            try fixture.saveImage("case-star-pressed-\(Int(width))")
+            try fixture.point(.leftMouseUp, x: width - 105, y: 139)
+            fixture.settle(0.35)
+            XCTAssertEqual(model.projectSections.map(\.id), [serversID, CaseProject.generalID, terraID])
+            XCTAssertTrue(model.projectSections[0].isStarred)
+            XCTAssertTrue(model.expandedProjectIDs.isEmpty)
+            try fixture.saveImage("case-starred-\(Int(width))")
+            try fixture.click(x: width - 105, y: 105)
+            fixture.settle(0.35)
+            XCTAssertEqual(model.projectSections.map(\.id), [CaseProject.generalID, serversID, terraID])
+            XCTAssertFalse(model.projectSections[1].isStarred)
             try fixture.point(.leftMouseDown, x: width - 27, y: 139)
             try fixture.saveImage("case-project-press-\(Int(width))")
             try fixture.point(.leftMouseUp, x: width - 27, y: 139) // project trash
@@ -567,7 +591,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_no_copy_all_control() throws {
         let identifiers = IslandCaseSecretRow.actions.map(\.accessibilityIdentifier)
-            + IslandCaseProjectRow.actions(isGeneral: false).map(\.accessibilityIdentifier)
+            + IslandCaseProjectRow.actions(isStarred: false).map(\.accessibilityIdentifier)
         XCTAssertFalse(identifiers.contains { $0.lowercased().contains("all") })
 
         let sources = try panelSources()
@@ -577,12 +601,14 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertFalse(sources.localizedCaseInsensitiveContains("Скопировать все"))
     }
 
-    func test_general_header_has_no_delete() {
-        XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: true).map(\.accessibilityIdentifier),
-                       ["case.project.addKey", "case.project.edit"])
-        XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.accessibilityIdentifier),
-                       ["case.project.addKey", "case.project.edit", "case.project.delete"])
-        XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.systemImage), ["plus", "pencil", "trash"])
+    func test_all_projects_offer_star_and_delete_with_stable_action_positions() {
+        for starred in [true, false] {
+            let actions = IslandCaseProjectRow.actions(isStarred: starred)
+            XCTAssertEqual(actions.map(\.accessibilityIdentifier),
+                           ["case.project.star", "case.project.addKey", "case.project.edit", "case.project.delete"])
+            XCTAssertEqual(actions.map(\.systemImage), [starred ? "star.fill" : "star", "plus", "pencil", "trash"])
+            XCTAssertEqual(actions.first?.accessibilityLabel, starred ? "Unstar project" : "Star project")
+        }
     }
 
     func test_secret_row_has_edit_copy_delete_in_that_order() {

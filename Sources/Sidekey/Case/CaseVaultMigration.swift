@@ -17,7 +17,11 @@ enum CaseVaultMigration {
         case 2, 3:
             var payload = try decoder.decode(CaseVaultPayload.self, from: plaintext)
             payload.schemaVersion = CaseVaultPayload.currentSchemaVersion
-            if !payload.projects.contains(where: { $0.id == CaseProject.generalID }) {
+            if payload.project(CaseProject.generalID) != nil ||
+                payload.secrets.contains(where: { $0.projectID == CaseProject.generalID }) {
+                payload.generalDeleted = false
+            }
+            if !payload.generalDeleted, payload.project(CaseProject.generalID) == nil {
                 payload.projects.insert(.general(now: payload.secrets.map(\.createdAt).min()
                     ?? Date(timeIntervalSinceReferenceDate: 0)), at: 0)
             }

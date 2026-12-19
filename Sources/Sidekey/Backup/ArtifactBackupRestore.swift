@@ -1505,7 +1505,14 @@ enum ArtifactCaseMerge {
             if let existing = projects[project.id], project.updatedAt <= existing.updatedAt { continue }
             projects[project.id] = project
         }
-        if projects[CaseProject.generalID] == nil {
+        // An older empty default project must not undo the local deletion.
+        // A restored key that needs General still takes precedence.
+        let generalDeleted = target.generalDeleted && !secrets.values.contains {
+            $0.projectID == CaseProject.generalID || projects[$0.projectID] == nil
+        }
+        if generalDeleted {
+            projects.removeValue(forKey: CaseProject.generalID)
+        } else if projects[CaseProject.generalID] == nil {
             projects[CaseProject.generalID] = .general(now: secrets.values.map(\.createdAt).min() ?? Date())
         }
         // A secret must always point at an existing project.
@@ -1530,10 +1537,11 @@ enum ArtifactCaseMerge {
         return CaseVaultPayload(
             schemaVersion: CaseVaultPayload.currentSchemaVersion,
             projects: projects.values.sorted { lhs, rhs in
-                if lhs.id == CaseProject.generalID { return true }
+                if lhs.id == CaseProject.generalID { return rhs.id != CaseProject.generalID }
                 if rhs.id == CaseProject.generalID { return false }
                 return lhs.createdAt < rhs.createdAt
             },
+            generalDeleted: generalDeleted,
             secrets: secrets.values.sorted { $0.createdAt < $1.createdAt },
             values: known.compactMap { id in
                 values[id].map { CaseSecretValue(secretID: id, value: $0) }

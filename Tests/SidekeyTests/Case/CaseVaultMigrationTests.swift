@@ -144,6 +144,25 @@ final class CaseVaultMigrationTests: XCTestCase {
 
     // MARK: v2 and newer
 
+    func test_older_vault_defaults_and_encrypted_reopen_after_deleting_general() throws {
+        let project = CaseProject(id: UUID(), name: "Project", description: "", createdAt: t0, updatedAt: t0)
+        let old = CaseVaultPayload(projects: [project])
+        var object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder.caseVault.encode(old)) as? [String: Any])
+        object.removeValue(forKey: "generalDeleted")
+        var projects = try XCTUnwrap(object["projects"] as? [[String: Any]])
+        projects[0].removeValue(forKey: "isStarred")
+        object["projects"] = projects
+        let (store, key) = try storeWithPlaintext(JSONSerialization.data(withJSONObject: object))
+        var payload = try store.load(using: key)
+        XCTAssertEqual(payload.projects.map(\.id), [CaseProject.generalID, project.id])
+        XCTAssertFalse(payload.projects[1].isStarred)
+        payload.projects.removeFirst()
+        payload.generalDeleted = true
+        payload.projects[0].isStarred = true
+        try store.save(payload, using: key)
+        XCTAssertEqual(try CaseVaultStore(fileURL: store.fileURL).load(using: key), payload)
+    }
+
     func test_v2_round_trips_unchanged() throws {
         let pid = UUID()
         let sid = UUID()

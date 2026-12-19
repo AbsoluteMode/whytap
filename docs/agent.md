@@ -25,8 +25,9 @@ The hint lasts eight seconds. It requires Agent voice and an editor that
 exposes the inserted range and selection through Accessibility. Keep the
 caret at the end of the dictation. When the editor supplies letter positions,
 Whytap draws the gradient over the words and covers the selection during
-replacement. Existing Screen Recording access improves the match to your
-editor's fonts and background. [What Edit sends](privacy.md#voice-edits).
+replacement. This works without Screen Recording. The match depends on
+which positions, fonts and background colors the editor shares.
+[What Edit sends](privacy.md#voice-edits).
 
 ## Quick commands
 

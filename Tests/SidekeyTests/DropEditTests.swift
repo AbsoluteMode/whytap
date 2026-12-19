@@ -235,7 +235,20 @@ final class DropEditTests: XCTestCase {
 
     func testVoiceTargetsOnlyLastDropWithoutChatAndOffersAnotherEdit() async throws {
         let editor = Editor()
+        editor.geometry = { r in
+            guard r.length == 1 else { return nil }
+            return CGRect(x: 32 + r.location * 10, y: 170, width: 10, height: 20)
+        }
         let item = try editor.drop("Пришли макет сегодня")
+        var coveredBeforeSelection = false
+        editor.onSelect = { [weak editor] r in
+            coveredBeforeSelection = NSApp.windows.contains { panel in
+                panel.identifier?.rawValue == "DropEditGlow" && panel.isVisible &&
+                    panel.contentView?.layer?.sublayers?.last?.mask?.contents != nil
+            }
+            editor?.range = r
+            return true
+        }
         let voice = FakeRealtimeVoiceSession()
         voice.resultToReturn = .transcript("Сделай мягче")
         let store = AskResponseStore()
@@ -265,6 +278,7 @@ final class DropEditTests: XCTestCase {
         controller.triggerVoiceAgentEnd()
         await until { editor.pastes == 1 && controller.state == .idle }
         await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        XCTAssertTrue(coveredBeforeSelection)
         XCTAssertEqual(editor.value, "📌 Пришли, пожалуйста, макет сегодня.")
         XCTAssertTrue(store.blocks.isEmpty)
         XCTAssertFalse(flow.answerPanelVisible)
@@ -345,6 +359,105 @@ final class DropEditTests: XCTestCase {
         })
         let text = try await DropEditRequest.collect(codex.run(prompt: "payload", resumeSessionID: nil, options: options))
         XCTAssertEqual(text, "Hi")
+    }
+
+    func testGlyphsWithoutBlockGeometryRespectGraphemesAndOffsets() async throws {
+        let editor = Editor()
+        let emoji = "👩🏽‍💻"
+        let second = 3 + emoji.utf16.count
+        var seen = [NSRange]()
+        editor.geometry = { r in
+            seen.append(r)
+            if r.location == 3 && r.length == emoji.utf16.count {
+                return CGRect(x: 7, y: 302, width: 21, height: 18)
+            }
+            if r.location == second && r.length == 2 { return CGRect(x: 28, y: 302, width: 9, height: 18) }
+            return nil
+        }
+        let target = try editor.drop(emoji + "е\u{301}")
+        let lines = await target.lineRects()
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines.first?.origins, [0: 7, emoji.utf16.count: 28])
+        XCTAssertEqual(lines.first?.rect, CGRect(x: 7, y: 302, width: 30, height: 18))
+        XCTAssertEqual(seen, [NSRange(location: 3, length: emoji.utf16.count), NSRange(location: second, length: 2)])
+    }
+
+    func testUseInsertionPositionsWhenLetterBoundsAreMissing() async throws {
+        let editor = Editor()
+        editor.geometry = { r in
+            guard r.length == 0 else { return nil }
+            return CGRect(x: [2, 15, 20, 32][r.location - 3], y: 510, width: 0, height: 19)
+        }
+        let item = try editor.drop("Мак")
+        let caret = editor.range
+        let lines = await item.lineRects()
+        XCTAssertEqual(lines.first?.rect, CGRect(x: 2, y: 510, width: 30, height: 19))
+        XCTAssertEqual(lines.first?.origins, [0: 2, 1: 15, 2: 20])
+        XCTAssertEqual(editor.range, caret)
+        XCTAssertEqual(item.trackingBounds?.minX, 2)
+    }
+
+    func testWaitsForGeometryAndPresentsNonactivatingLayerOverTheLetters() async throws {
+        let editor = Editor()
+        var available = false
+        editor.geometry = { r in
+            guard available, r.length == 1 else { return nil }
+            return CGRect(x: r.location * 10 + 50, y: 100, width: 10, height: 20)
+        }
+        let item = try editor.drop("тест")
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        glow.show(item)
+        try await Task.sleep(for: .milliseconds(10))
+        available = true
+        await glow.waitForLayout()
+        let panel = try XCTUnwrap(glow.panel)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertEqual(panel.frame.minX, 79)
+        XCTAssertEqual(panel.frame.maxY, try XCTUnwrap(NSScreen.screens.first).frame.maxY - 98)
+        let layers = try XCTUnwrap(panel.contentView?.layer?.sublayers)
+        XCTAssertEqual(layers.count, 2)
+        XCTAssertNotNil(layers.last?.mask?.contents)
+        glow.hide()
+        XCTAssertNil(glow.panel)
+        XCTAssertTrue(item.matches())
+    }
+
+    func testCancellationCannotBringBackAGradientDuringLayoutRetry() async throws {
+        let editor = Editor()
+        let item = try editor.drop("тест")
+        let glow = DropEditGlow()
+        glow.show(item)
+        await Task.yield()
+        glow.hide()
+        try await Task.sleep(for: .milliseconds(45))
+        XCTAssertNil(glow.panel)
+    }
+
+    func testDoNotPaintTheWholeFieldWhenEveryLetterReportsTheSameBox() async throws {
+        let editor = Editor()
+        editor.geometry = { _ in CGRect(x: 50, y: 88, width: 570, height: 90) }
+        let target = try editor.drop("только моя фраза")
+        let lines = await target.lineRects()
+        XCTAssertTrue(lines.isEmpty)
+    }
+
+    func testLongDropFallsBackToLineBoundsWithoutQueryingEveryLetter() async throws {
+        let editor = Editor()
+        var queries = 0
+        editor.geometry = { r in
+            queries += 1
+            guard r.length == 1 else { return nil }
+            let offset = r.location - 3
+            return CGRect(x: offset % 80 * 7, y: offset / 80 * 18, width: 7, height: 18)
+        }
+        let target = try editor.drop(String(repeating: "а", count: 800))
+        let lines = await target.lineRects()
+        XCTAssertEqual(lines.count, 10)
+        XCTAssertEqual(lines.last?.local, NSRange(location: 720, length: 80))
+        XCTAssertLessThan(queries, 160)
     }
 
     func testWrappedLinesExcludeAdjacentText() async throws {

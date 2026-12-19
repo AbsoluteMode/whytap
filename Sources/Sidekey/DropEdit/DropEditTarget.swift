@@ -13,7 +13,8 @@ struct DropEditTarget {
         let select: (NSRange) -> Bool
         let bounds: (NSRange) -> CGRect?
         let focused: () -> Bool
-        var attributes: ((NSRange) -> [NSAttributedString.Key: Any]?)?
+        var attributes: ((NSRange) -> NSAttributedString?)?
+        var frame: (() -> CGRect?)?
     }
 
     let recipient: AutoPasteEngine.RememberedTarget
@@ -103,64 +104,6 @@ struct DropEditTarget {
         if selected, matches(selected: true) { _ = field.select(caret) }
         return nil
     }
-
-    struct Line {
-        let rect: CGRect
-        /// UTF-16 offset in the dictated fragment, never the whole field.
-        let local: NSRange
-    }
-
-    /// Global, top-left AX coordinates. Clip the first and last visual lines
-    /// separately so an adjacent word in the same paragraph never lights up.
-    func lineRects() async -> [Line] {
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(350))
-        guard let block = field.bounds(range), !block.isEmpty else { return [] }
-        let ns = text as NSString
-        let first = ns.rangeOfCharacter(from: .whitespacesAndNewlines.inverted)
-        let last = ns.rangeOfCharacter(from: .whitespacesAndNewlines.inverted, options: .backwards)
-        guard first.location != NSNotFound, last.location != NSNotFound,
-              let start = field.bounds(NSRange(location: range.location + first.location, length: first.length)),
-              let end = field.bounds(NSRange(location: range.location + last.location, length: last.length)),
-              !start.isEmpty, !end.isEmpty else { return [] }
-        if end.midY < start.maxY && end.midY >= start.minY {
-            let rect = block.intersection(start.union(end))
-            guard !rect.isEmpty else { return [] }
-            return [Line(rect: rect, local: NSUnionRange(first, last))]
-        }
-        guard start.minY < end.minY else { return [] }
-        // Some web editors expose ranges but no line numbers. Locate visual
-        // breaks by glyph bounds, yielding between AX calls for voice capture.
-        var lines: [Line] = []
-        var cursor = 0
-        while cursor < range.length && lines.count < 64 {
-            await Task.yield()
-            guard !Task.isCancelled, ContinuousClock.now < deadline else { break }
-            let begin = ns.rangeOfCharacter(from: .whitespacesAndNewlines.inverted,
-                                             range: NSRange(location: cursor, length: range.length - cursor))
-            guard begin.location != NSNotFound else { break }
-            let offset = range.location + begin.location
-            guard let head = field.bounds(NSRange(location: offset, length: begin.length)), !head.isEmpty else { return [] }
-            var low = NSMaxRange(ns.rangeOfComposedCharacterSequence(at: begin.location)), high = range.length
-            while low < high {
-                await Task.yield()
-                guard !Task.isCancelled, ContinuousClock.now < deadline else { return lines }
-                let mid = (low + high) / 2
-                let glyph = ns.rangeOfComposedCharacterSequence(at: mid)
-                guard let rect = field.bounds(NSRange(location: range.location + glyph.location, length: glyph.length))
-                else { return [] }
-                if rect.midY < head.maxY { low = NSMaxRange(glyph) } else { high = glyph.location }
-            }
-            guard low > cursor else { return [] }
-            let local = NSRange(location: begin.location, length: low - begin.location)
-            let tail = ns.rangeOfCharacter(from: .whitespacesAndNewlines.inverted, options: .backwards, range: local)
-            guard tail.location != NSNotFound,
-                  let rect = field.bounds(NSRange(location: offset, length: NSMaxRange(tail) - begin.location))
-            else { return [] }
-            if !rect.isEmpty { lines.append(Line(rect: rect, local: NSUnionRange(begin, tail))) }
-            cursor = low
-        }
-        return lines
-    }
 }
 
 extension DropEditTarget.Field {
@@ -224,9 +167,15 @@ extension DropEditTarget.Field {
                   read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
             return true
         }, attributes: { range in
-            guard let styled = query(kAXAttributedStringForRangeParameterizedAttribute, range) as? NSAttributedString,
-                  styled.length > 0 else { return nil }
-            return styled.attributes(at: 0, effectiveRange: nil)
+            query(kAXAttributedStringForRangeParameterizedAttribute, range) as? NSAttributedString
+        }, frame: {
+            var point = CGPoint.zero
+            var size = CGSize.zero
+            guard let origin = read(element, kAXPositionAttribute), CFGetTypeID(origin) == AXValueGetTypeID(),
+                  AXValueGetValue(origin as! AXValue, .cgPoint, &point),
+                  let dimensions = read(element, kAXSizeAttribute), CFGetTypeID(dimensions) == AXValueGetTypeID(),
+                  AXValueGetValue(dimensions as! AXValue, .cgSize, &size) else { return nil }
+            return CGRect(origin: point, size: size)
         })
     }
 }

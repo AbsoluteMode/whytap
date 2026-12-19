@@ -10,19 +10,22 @@ final class DropEditVisualTests: XCTestCase {
         let rect = CGRect(x: 25, y: 15, width: 262, height: 28)
         let box = CGRect(x: 0, y: 0, width: 312, height: 58)
         let line = DropEditTarget.Line(rect: rect, local: NSRange(location: 0, length: text.utf16.count))
-        for dark in [false, true] {
-            let paper: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : .white
+        let tinted = NSColor(srgbRed: 0.86, green: 0.92, blue: 1, alpha: 1)
+        for (name, paper, dark) in [("light", NSColor.white, false), ("dark", NSColor(white: 0.13, alpha: 1), true),
+                                    ("tint", tinted, false)] {
             let ink: NSColor = dark ? .white : .black
-            let image = try XCTUnwrap(DropEditGlow.typeset(text, lines: [line], box: box, attributes: [
+            let style = NSAttributedString(string: text, attributes: [
                 NSAttributedString.Key("AXForegroundColor"): ink.cgColor,
-                NSAttributedString.Key("AXBackgroundColor"): NSColor.clear.cgColor,
+                NSAttributedString.Key("AXBackgroundColor"): name == "tint" ? tinted.cgColor : NSColor.clear.cgColor,
                 NSAttributedString.Key("AXFont"): ["AXFontSize": 23]
-            ]))
-            let stencil = try XCTUnwrap(DropEditStencil.make(image: image, frame: box, lines: [rect]))
+            ])
+            let stencil = try XCTUnwrap(DropEditGlow.typeset(text, lines: [line], box: box, style: style))
+            if name == "tint" { XCTAssertEqual(stencil.background, tinted.cgColor) }
+            let image = stencil.mask
             XCTAssertEqual(stencil.dark, dark)
             let root = CALayer()
             root.frame = box
-            root.sublayers = DropEditGlow.layers(image: image, stencil: stencil, box: box, lines: [rect],
+            root.sublayers = DropEditGlow.layers(stencil: stencil, box: box, lines: [rect],
                                                    reduced: true, finishing: false)
             func frame(selected: Bool) throws -> CGImage {
                 let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
@@ -44,7 +47,7 @@ final class DropEditVisualTests: XCTestCase {
             let shape = try XCTUnwrap(root.sublayers?.first?.mask as? CAShapeLayer)
             XCTAssertFalse(try XCTUnwrap(shape.path).contains(CGPoint(x: 4, y: 20)))
             if let directory = ProcessInfo.processInfo.environment["WHYTAP_EDIT_RENDER"] {
-                try save(selected, directory, dark ? "cover-dark" : "cover-light")
+                try save(selected, directory, "cover-" + name)
             }
         }
     }
@@ -52,20 +55,19 @@ final class DropEditVisualTests: XCTestCase {
     func testInkInLightAndDarkEditorsAndReducedMotion() throws {
         for dark in [false, true] {
             let frame = CGRect(x: 0, y: 0, width: 470, height: 50)
-            let editor = Text("Пришли макет сегодня. Я жду с утра.")
-                .font(.system(size: 23)).foregroundStyle(dark ? .white : .black)
-                .frame(width: frame.width, height: frame.height)
-                .background(dark ? Color(white: 0.13) : .white)
-            let render = ImageRenderer(content: editor)
-            render.scale = 2
-            let image = try XCTUnwrap(render.cgImage)
-            let stencil = try XCTUnwrap(DropEditStencil.make(image: image, frame: frame, lines: [frame]))
+            let text = "Пришли макет сегодня. Я жду с утра."
+            let style = NSAttributedString(string: text, attributes: [
+                NSAttributedString.Key("AXForegroundColor"): (dark ? NSColor.white : .black).cgColor,
+                NSAttributedString.Key("AXFont"): ["AXFontSize": 23]
+            ])
+            let line = DropEditTarget.Line(rect: frame, local: NSRange(location: 0, length: text.utf16.count))
+            let stencil = try XCTUnwrap(DropEditGlow.typeset(text, lines: [line], box: frame, style: style))
             XCTAssertEqual(stencil.dark, dark)
-            XCTAssertEqual(stencil.mask.width, image.width)
-            let data = try XCTUnwrap(stencil.mask.dataProvider?.data)
-            let bytes = data as Data
-            XCTAssertTrue(bytes.contains(0))
-            XCTAssertTrue(bytes.contains(where: { $0 > 200 }))
+            let image = stencil.mask
+            let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
+            let alpha = stride(from: 3, to: bytes.count, by: 4).map { bytes[$0] }
+            XCTAssertTrue(alpha.contains(0))
+            XCTAssertTrue(alpha.contains(where: { $0 > 200 }))
             let moving = DropEditGlow.effect(size: frame.size, dark: dark, reduced: false, finishing: false)
             XCTAssertNotNil(moving.sublayers?.last?.animation(forKey: "sweep"))
             let still = DropEditGlow.effect(size: frame.size, dark: dark, reduced: true, finishing: false)
@@ -74,6 +76,8 @@ final class DropEditVisualTests: XCTestCase {
                 let bitmap = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
                     bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
                 bitmap.scaleBy(x: 2, y: 2)
+                bitmap.setFillColor(stencil.background)
+                bitmap.fill(frame)
                 bitmap.draw(image, in: frame)
                 let mask = CALayer()
                 mask.frame = frame
@@ -83,6 +87,25 @@ final class DropEditVisualTests: XCTestCase {
                 try save(XCTUnwrap(bitmap.makeImage()), directory, dark ? "dark" : "light")
             }
         }
+    }
+
+    func testGlyphPositionsFollowEditorAndPreserveBlankSpace() throws {
+        // A wide gap that stretching the full line would fill with ink.
+        let box = CGRect(x: 412, y: 233, width: 140, height: 28)
+        let line = DropEditTarget.Line(rect: box, local: NSRange(location: 0, length: 3),
+                                       origins: [0: 412, 1: 434, 2: 530])
+        let stencil = try XCTUnwrap(DropEditGlow.typeset("МММ", lines: [line], box: box, style: nil))
+        let mask = stencil.mask
+        let bytes = try XCTUnwrap(mask.dataProvider?.data) as Data
+        func hasInk(_ range: Range<Int>) -> Bool {
+            (0..<mask.height).contains { row in
+                range.contains { x in bytes[row * mask.bytesPerRow + x * 4 + 3] > 100 }
+            }
+        }
+        XCTAssertTrue(hasInk(0..<44))
+        XCTAssertTrue(hasInk(44..<88))
+        XCTAssertFalse(hasInk(92..<230))
+        XCTAssertTrue(hasInk(236..<280))
     }
 
     func testHintAndRecordingAtActualWingWidths() throws {

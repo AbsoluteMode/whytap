@@ -367,9 +367,11 @@ Edit after Drop:
   AutoPasteEngine waits for the selected range before Command-down and
   verifies it again at PID-targeted V-down without restoring focus. If a
   remote clipboard cannot be preserved, Edit stops.
-  DropEditGlow covers the original lines with a click-through copy under
-  the moving ink mask through paste confirmation. It typesets the fragment
-  locally and can refine its appearance with a ScreenCaptureKit crop.
+  DropEditLayout measures grapheme positions through Accessibility, using
+  adjacent insertion positions when needed. Long or slow ranges use a
+  bounded line layout. DropEditGlow shapes each line with Core Text and
+  uses the glyph alpha as a gradient mask. A click-through copy covers
+  the editor selection through paste confirmation without screen capture.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):

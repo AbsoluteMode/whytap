@@ -1939,7 +1939,7 @@ extension AgentController {
         editWatch?.cancel()
         editWatch = Task { [weak self] in
             let start = ContinuousClock.now
-            var bounds = target.field.bounds(target.range)
+            var bounds = active ? target.trackingBounds : nil
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(active ? 150 : 250)) } catch { return }
                 guard let self else { return }
@@ -1950,7 +1950,7 @@ extension AgentController {
                     return
                 }
                 if active {
-                    let updated = target.field.bounds(target.range)
+                    let updated = target.trackingBounds
                     if updated != bounds {
                         bounds = updated
                         self.editGlow.show(target)
@@ -1986,6 +1986,8 @@ extension AgentController {
             // is verified. clearEdit() removes them on every exit path.
             var updated: DropEditTarget?
             if let replacement, self.isCurrentEdit(edit.target, provider: edit.provider) {
+                await self.editGlow.waitForLayout()
+                guard !Task.isCancelled, self.consumeGeneration == generation else { return }
                 updated = await edit.target.replace(with: replacement, using: edit.engine)
             }
             guard !Task.isCancelled, self.consumeGeneration == generation else { return }

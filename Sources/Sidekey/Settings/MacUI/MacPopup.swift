@@ -102,13 +102,15 @@ struct MacPopup<Value: Hashable>: View {
     var minWidth: CGFloat = 90
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
+    var showsFeedback = false
 
     private var currentLabel: String {
         items.first { $0.value == selection }?.label ?? "Choose…"
     }
 
     var body: some View {
-        MacMenu(title: currentLabel, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance) {
+        MacMenu(title: currentLabel, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance,
+                showsFeedback: showsFeedback) {
             ForEach(items) { item in
                 Button {
                     selection = item.value

@@ -143,7 +143,11 @@ struct SourceToolModelClassifier: Sendable {
 
     @MainActor
     static let agentModel = SourceToolModelClassifier { tools in
-        let options = AgentSettingsStore.shared.options(for: .native)
+        // Classification uses the Agent's route, but isn't an interactive Agent turn.
+        // Leave the user's per-turn effort and paid Priority choice out of it.
+        var options = AgentSettingsStore.shared.options(for: .native)
+        options.effort = nil
+        options.serviceTier = nil
         guard options.model != nil, options.openCodeModelSpec?.toolCall != false else { return nil }
         let keys = ProviderKeyStore()
         let account: String

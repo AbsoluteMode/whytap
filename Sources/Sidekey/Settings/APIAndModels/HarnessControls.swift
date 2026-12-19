@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Agent's harness selection, its model, reasoning
-/// and, for Codex, speed. One view for Keys & models → Models → Harness and
+/// and available speed tiers. One view for Keys & models → Models → Harness and
 /// Features → Agent, so both always show the same choice.
 // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
 // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md
@@ -127,6 +127,29 @@ struct HarnessControls: View {
                     HarnessControls.field("Provider") {
                         ProviderMenu(viewModel: models, feature: .agent, choice: choice, width: controlWidth)
                             .disabled(row.isChecking || harness.isChecking)
+                    }
+                }
+                let settings = harness.settings
+                let levels = settings.nativeEfforts
+                if !levels.isEmpty {
+                    HarnessControls.field("Reasoning") {
+                        MacPopup<String>(items: [.init(value: "auto", label: "Auto")]
+                                         + levels.map { .init(value: $0, label: HarnessSettingsModel.effortLabel($0)) },
+                                         selection: Binding(get: { settings.nativeEffort ?? "auto" },
+                                                            set: { settings.nativeEffort = $0 == "auto" ? nil : $0 }),
+                                         minWidth: controlWidth, maxWidth: controlWidth, showsFeedback: true)
+                            .disabled(row.isChecking || harness.isChecking)
+                            .accessibilityLabel("Reasoning")
+                    }
+                }
+                if settings.nativePriorityAvailable {
+                    HarnessControls.field("Speed") {
+                        MacPopup(items: [.init(value: false, label: "Auto"),
+                                         .init(value: true, label: "Priority · Higher cost")],
+                                 selection: Binding(get: { settings.nativePriority }, set: { settings.nativePriority = $0 }),
+                                 minWidth: controlWidth, maxWidth: controlWidth, showsFeedback: true)
+                            .disabled(row.isChecking || harness.isChecking)
+                            .accessibilityLabel("Speed")
                     }
                 }
                 if let message = row.message {

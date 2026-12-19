@@ -33,6 +33,14 @@ Choose a harness in **Settings → Features → Agent → Harness** or
   Pick a model that supports tools under **Harness**. You can reuse a saved
   Agent model or pin an OpenRouter provider. Choosing a harness checks the
   local setup. Selecting a new model can send a test request to the provider.
+  **Reasoning → Auto** asks for the least reasoning the model supports.
+  Pick a level to use it throughout each request, including tool calls.
+  Where available, **Speed → Priority** requests faster processing at a
+  higher price. Speed starts on **Auto**. Whytap remembers these choices
+  for each provider and model on this Mac. OpenRouter offers this menu
+  with **Provider → Auto** when it lists a working Priority endpoint.
+  An explicit provider selection takes precedence. Direct Anthropic
+  accounts use their provider's automatic service tier.
 - For **Claude Code** or **Codex**, install the tool and sign in once in
   Terminal (`claude` or `codex login`). Whytap checks the installation and
   sign-in. Choose a model and reasoning level or keep the tool's defaults.

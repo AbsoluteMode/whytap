@@ -160,7 +160,10 @@ final class HarnessSettingsModel: ObservableObject {
             parts.append(settings.selectedCodexOption?.label ?? settings.selectedCodexModel ?? "Default model")
             if let effort = settings.options(for: .codex).effort { parts.append(Self.effortLabel(effort)) }
             if let tier = speedTier { parts.append(Self.tierName(tier)) }
-        case .native: parts.append(settings.selectedOpenCodeModelLabel ?? "Choose a model")
+        case .native:
+            parts.append(settings.selectedOpenCodeModelLabel ?? "Choose a model")
+            if let effort = settings.nativeEffort { parts.append(Self.effortLabel(effort)) }
+            if settings.nativePriority { parts.append("Priority") }
         case .opencode: break
         }
         return parts
@@ -186,7 +189,7 @@ final class HarnessSettingsModel: ObservableObject {
             switch status(id) {
             case .signedOut: return ("Add the model’s API key in Keys & models → API keys." + suffix, true)
             case .failed(let reason): return (reason + suffix, true)
-            case .ready: return ("Uses your API key. For integrations, choose Claude Code or Codex.", false)
+            case .ready: return ("Uses your API key and the Whytap plugin. For external integrations, choose Claude Code or Codex.", false)
             default: break
             }
         }

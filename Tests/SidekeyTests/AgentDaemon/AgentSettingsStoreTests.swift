@@ -213,6 +213,91 @@ final class AgentSettingsStoreTests: XCTestCase {
         }
     }
 
+    func testNativeEffortAndPaidSpeedAreOptInAndPerModel() throws {
+        let routes = routing(#function)
+        let defaults = freshDefaults(#function + ".settings")
+        let cache = try catalogs([])
+        let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routes, catalogs: cache)
+        routes.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
+        XCTAssertEqual(settings.nativeEfforts, ["low", "medium", "high", "xhigh", "max"])
+        XCTAssertTrue(settings.nativePriorityAvailable)
+        XCTAssertNil(settings.options(for: .native).serviceTier)
+        settings.nativeEffort = "none"
+        XCTAssertNil(settings.options(for: .native).effort)
+        settings.nativeEffort = "high"
+        settings.nativePriority = true
+        let live = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routes, catalogs: cache)
+        XCTAssertEqual(live.options(for: .native).effort, "high")
+        XCTAssertEqual(live.options(for: .native).serviceTier, "priority")
+        XCTAssertNil(live.options(for: .opencode).serviceTier)
+        routes.setRoute(.init(account: .openAI, model: "gpt-5.4-mini-2026-03-17"), for: .agent)
+        XCTAssertTrue(live.nativePriorityAvailable)
+        XCTAssertTrue(live.nativeEfforts.contains("none"))
+        XCTAssertNil(live.options(for: .native).effort)
+        XCTAssertNil(live.options(for: .native).serviceTier)
+        for id in ["gpt-6.2-sol-other", "gpt-future"] {
+            routes.setRoute(.init(account: .openAI, model: id), for: .agent)
+            XCTAssertFalse(live.nativePriorityAvailable)
+            XCTAssertTrue(live.nativeEfforts.isEmpty)
+            live.nativePriority = true
+            XCTAssertFalse(live.nativePriority)
+        }
+        routes.setRoute(.init(account: .anthropic, model: "claude-sonnet-5-5"), for: .agent)
+        XCTAssertFalse(live.nativePriorityAvailable)
+        XCTAssertTrue(live.nativeEfforts.contains("high"))
+        routes.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
+        XCTAssertTrue(live.nativePriority)
+        live.nativePriority = false
+        live.nativeEffort = nil
+        XCTAssertNil(live.options(for: .native).serviceTier)
+        XCTAssertNil(live.options(for: .native).effort)
+    }
+
+    func testOpenRouterUsesLiveCapabilitiesAndPreservesProviderPins() throws {
+        let routes = routing(#function)
+        let defaults = freshDefaults(#function + ".settings")
+        let id = "vendor/agent"
+        let entry = CatalogModel(id: id, reasoning: .init(mandatory: true, supportedEfforts: ["high", "none", "low"]))
+        let cache = try catalogs([entry])
+        let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routes, catalogs: cache)
+        routes.setRoute(.init(account: .openRouter, model: id), for: .agent)
+        XCTAssertEqual(settings.nativeEfforts, ["low", "high"])
+        settings.nativeEffort = "high"
+        XCTAssertEqual(settings.options(for: .native).effort, "high")
+        let list = try OpenRouterEndpointsClient.decode(Data(#"""
+        {"data":{"endpoints":[{"provider_name":"Vendor","tag":"vendor/fast","service_tier":"priority","status":0},
+                              {"provider_name":"Vendor","tag":"vendor","status":0},
+                              {"provider_name":"Other","tag":"other/fast","service_tier":"priority","status":1}]}}
+        """#.utf8))
+        XCTAssertEqual(list.first?.title, "Vendor · Priority")
+        settings.updateNativeEndpoints(list, for: "vendor/another")
+        XCTAssertFalse(settings.nativePriorityAvailable)
+        settings.updateNativeEndpoints(list, for: id)
+        XCTAssertTrue(settings.nativePriorityAvailable)
+        settings.nativePriority = true
+        let live = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routes, catalogs: cache)
+        XCTAssertEqual(live.options(for: .native).serviceTier, "priority")
+        routes.setProvider("vendor", for: .agent)
+        XCTAssertFalse(live.nativePriorityAvailable)
+        XCTAssertEqual(live.options(for: .native).openRouterProvider, "vendor")
+        XCTAssertNil(live.options(for: .native).serviceTier)
+        routes.setProvider(nil, for: .agent)
+        XCTAssertTrue(live.nativePriority)
+        live.updateNativeEndpoints(Array(list.dropFirst()), for: id)
+        XCTAssertFalse(live.nativePriorityAvailable)
+        XCTAssertNil(live.options(for: .native).serviceTier)
+    }
+
+    func testAnthropicEffortChoicesFollowCatalogFlags() throws {
+        let models = try ModelCatalogFetcher.parseAnthropicPage(Data(#"""
+        {"data":[{"id":"claude-new","capabilities":{"effort":{"supported":true,"low":{"supported":true},
+                   "medium":{"supported":false},"high":{"supported":true},"xhigh":{"supported":true},"max":{"supported":false}}}},
+                 {"id":"claude-sonnet-5-5","capabilities":{"effort":{"supported":false}}}], "has_more":false}
+        """#.utf8)).models
+        let choices = models.map { NativeAgentEffort.choices(provider: .anthropic, model: $0.id, entry: $0) }
+        XCTAssertEqual(choices, [["low", "high", "xhigh"], []])
+    }
+
     // MARK: - OpenCode model limits from the OpenRouter catalog
 
     private func catalogs(_ models: [CatalogModel]) throws -> ModelCatalogStore {

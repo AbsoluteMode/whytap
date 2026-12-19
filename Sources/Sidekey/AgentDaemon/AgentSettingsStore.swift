@@ -15,6 +15,12 @@ enum AgentWebSearchChoice: String, Sendable {
 final class AgentSettingsStore: ObservableObject {
     static let shared = AgentSettingsStore()
     static let webSearchChoiceKey = "agent.native.webSearch"
+    // A paid tier is an explicit choice on this Mac, scoped to one provider and model.
+    private static let nativeOptionsKey = "agent.native.modelOptions"
+    @Published private var nativeOptions: [String: String] {
+        didSet { defaults.set(nativeOptions, forKey: Self.nativeOptionsKey) }
+    }
+    @Published private var routerPriority: [String: Bool] = [:]
     /// Claude's reasoning when the user has not picked one and the model takes it.
     static let defaultEffort = "low"
     /// Claude Code's levels, used only until its catalog has loaded; then the
@@ -79,6 +85,7 @@ final class AgentSettingsStore: ObservableObject {
          whytapMCPCommand: @escaping () -> [String]? = { AgentHarnessFlags.bundledWhytapMCPCommand }) {
         self.codexConfig = codexConfig
         self.defaults = defaults
+        self.nativeOptions = defaults.dictionary(forKey: Self.nativeOptionsKey) as? [String: String] ?? [:]
         self.injectedRouting = routing
         self.injectedCatalogs = catalogs
         self.whytapMCPCommand = whytapMCPCommand
@@ -127,7 +134,9 @@ final class AgentSettingsStore: ObservableObject {
                 disabledIntegrations: codexDisabledIntegrations
             )
         case .native:
-            return AgentRunOptions(model: selectedOpenCodeModel, allowActions: allowActions, bypassMode: bypassMode,
+            return AgentRunOptions(model: selectedOpenCodeModel, effort: nativeEffort,
+                                   serviceTier: nativePriority ? "priority" : nil,
+                                   allowActions: allowActions, bypassMode: bypassMode,
                                    openCodeModelSpec: selectedOpenCodeModelSpec,
                                    openCodeProvider: selectedOpenCodeProvider ?? .openRouter,
                                    openRouterProvider: selectedOpenCodeProvider == .openRouter
@@ -149,6 +158,59 @@ final class AgentSettingsStore: ObservableObject {
                                    },
                                    openRouterProvider: selectedOpenCodeProvider == .openRouter
                                        ? routing.route(for: .agent)?.provider : nil)
+        }
+    }
+
+    // WHY: .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
+    private func nativeKey(_ option: String) -> String? {
+        guard let provider = selectedOpenCodeProvider, let model = selectedOpenCodeModel else { return nil }
+        return "\(option):\(provider.rawValue):\(model)"
+    }
+
+    var nativeEfforts: [String] {
+        guard let provider = selectedOpenCodeProvider, let model = selectedOpenCodeModel else { return [] }
+        return NativeAgentEffort.choices(provider: provider, model: model, entry: selectedCatalogEntry)
+    }
+
+    var nativeEffort: String? {
+        get {
+            guard let key = nativeKey("effort"), let value = nativeOptions[key], nativeEfforts.contains(value) else { return nil }
+            return value
+        }
+        set {
+            guard let key = nativeKey("effort") else { return }
+            if let newValue, !nativeEfforts.contains(newValue) { return }
+            nativeOptions[key] = newValue
+        }
+    }
+
+    /// Reuse the provider menu's free metadata. No extra lookup on the turn path.
+    func updateNativeEndpoints(_ endpoints: [OpenRouterEndpoint], for model: String) {
+        let id = OpenCodeEnvironment.normalizeModel(model)
+        let available = endpoints.contains { $0.isUp && $0.isPriority }
+        if routerPriority[id] != available { routerPriority[id] = available }
+    }
+
+    var nativePriorityAvailable: Bool {
+        guard let model = selectedOpenCodeModel, let provider = selectedOpenCodeProvider else { return false }
+        switch provider {
+        case .openAI: return NativeAgentEffort.openAIPriority(model)
+        case .anthropic: return false // Priority contracts are applied automatically.
+        case .openRouter:
+            guard routing.route(for: .agent)?.provider == nil, let key = nativeKey("tier") else { return false }
+            // Preserve a previously verified opt-in across launches until the next refresh.
+            return routerPriority[model] ?? (nativeOptions[key] == "priority")
+        }
+    }
+
+    var nativePriority: Bool {
+        get {
+            guard let key = nativeKey("tier") else { return false }
+            return nativeOptions[key] == "priority" && nativePriorityAvailable
+        }
+        set {
+            guard let key = nativeKey("tier"), !newValue || nativePriorityAvailable else { return }
+            nativeOptions[key] = newValue ? "priority" : nil
         }
     }
 

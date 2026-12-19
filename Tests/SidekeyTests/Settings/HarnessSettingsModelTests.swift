@@ -90,6 +90,7 @@ final class HarnessSettingsModelTests: XCTestCase {
         await model.refresh()
         XCTAssertEqual(store.activeProvider, .native)
         XCTAssertNil(model.attempted)
+        XCTAssertTrue(model.statusLine?.text.contains("Whytap plugin") == true)
         XCTAssertEqual(probed, [.native, .native, .native])
         XCTAssertTrue(catalogLoads.isEmpty)
         outcomes[.claude] = .connected(sessionID: nil)

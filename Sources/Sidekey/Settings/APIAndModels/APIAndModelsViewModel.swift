@@ -963,6 +963,7 @@ final class APIAndModelsViewModel: ObservableObject {
         providerLists[model] = .loading
         do {
             let list = try await endpoints.endpoints(model: model, apiKey: key)
+            agentSettings.updateNativeEndpoints(list, for: model)
             providerLists[model] = .loaded(OpenRouterEndpointsClient.sorted(list), at: now())
         } catch {
             providerLists[model] = .failed

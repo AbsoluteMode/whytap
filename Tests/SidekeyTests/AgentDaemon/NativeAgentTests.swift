@@ -1165,6 +1165,8 @@ final class NativeAgentTests: XCTestCase {
         let routing = AIRoutingStore(defaults: defaults)
         routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
         let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing)
+        settings.nativeEffort = "high"
+        settings.nativePriority = true
         let store = AgentProviderStore(defaults: defaults)
         store.markConnected(.native)
         let model = HarnessSettingsModel(store: store, settings: settings, probe: { _ in .connected(sessionID: nil) })

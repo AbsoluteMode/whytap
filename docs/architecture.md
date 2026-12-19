@@ -449,7 +449,15 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Settings -> Keys & models chooses the exact Agent route/key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
-  Anthropic uses Messages. Every route asks for the least reasoning the model
+  Anthropic uses Messages. AgentSettingsStore reads the local Reasoning and
+  Speed choices for the exact provider and model. Explicit effort stays fixed
+  across tool calls and bypasses Auto's refusal cache and retry. A Priority
+  opt-in sets service_tier on supported OpenAI models and on OpenRouter with
+  an automatic provider and a previously advertised Priority endpoint.
+  The provider menu refreshes endpoint availability. Direct Anthropic keeps
+  automatic service tiers. WHY:
+  .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
+  In Auto every route asks for the least reasoning the model
   accepts (NativeAgentEffort, from the tables Drop Smart uses: OpenAI
   reasoning.effort none, minimal or low; Anthropic output_config.effort low
   plus thinking disabled on Claude Haiku 5.5 and Claude Sonnet 5 and
@@ -468,7 +476,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   turn with the same system, tools and search tool. WHY:
   .project-docs/decisions/2026-11-26-agent-fast-search-answers.md The setting follows the request that starts the turn (after a
   refused provider search, the one without it) and is kept after the first
-  accepted exchange. Before that, any HTTP 400 (or OpenRouter 404 "no
+  accepted exchange. In Auto before that, any HTTP 400 (or OpenRouter 404 "no
   endpoints ... requested parameters") to a request that carried a reasoning
   field, except a refusal of the provider's own web search, without reading
   the error text as in Smart (so an unrelated 400 is sent once more and fails

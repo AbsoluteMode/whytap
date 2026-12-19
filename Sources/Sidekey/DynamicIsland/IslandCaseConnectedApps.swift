@@ -33,8 +33,7 @@ struct IslandCaseConnectedApps: View {
         .frame(height: 30)
     }
 
-    /// The monochrome bundled mark of an outside client. Whytap Agent has
-    /// none: it is drawn as the Agent orb (`usesAgentOrb`).
+    /// Only external clients use bundled artwork. Whytap draws its ring at the slot size.
     static func brandAsset(for identity: CaseAppIdentity) -> String? {
         switch CaseKnownClient(identity: identity) {
         case .claudeCode: return "claude-code"
@@ -44,9 +43,7 @@ struct IslandCaseConnectedApps: View {
         }
     }
 
-    /// Whytap Agent wears the island's own Agent orb, not the OpenCode mark.
-    // WHY: .project-docs/decisions/2026-11-23-case-connect-codex.md
-    static func usesAgentOrb(_ identity: CaseAppIdentity) -> Bool {
+    static func usesAgentRing(_ identity: CaseAppIdentity) -> Bool {
         identity == .builtInOpenCode
     }
 
@@ -117,7 +114,7 @@ struct CaseConnectedAppIcon: View {
 
 }
 
-/// The same bundled brand mark is used for Connect and saved registrations.
+/// Connect and saved registrations share the same brand mark.
 struct CaseAppBrandIcon: View {
     let identity: CaseAppIdentity
     var size: CGFloat = 18
@@ -125,8 +122,8 @@ struct CaseAppBrandIcon: View {
 
     @ViewBuilder
     var body: some View {
-        if IslandCaseConnectedApps.usesAgentOrb(identity) {
-            ProviderBrandIcon(brand: .whytapAgent, size: size, color: color)
+        if IslandCaseConnectedApps.usesAgentRing(identity) {
+            ProviderBrandIcon(brand: .whytapAgent, size: size, color: .white)
         } else if let asset = IslandCaseConnectedApps.brandAsset(for: identity) {
             ProviderBrandIcon(assetName: asset, size: size, color: color)
         } else if case let .executablePath(path) = identity,

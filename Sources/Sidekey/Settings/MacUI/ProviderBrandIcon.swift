@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Compact provider marks for Settings and Case. Whytap keeps its original ring colours.
+/// Compact monochrome provider marks for Settings and Case.
 @MainActor
 struct ProviderBrandIcon: View {
     let assetName: String?
@@ -41,14 +41,9 @@ struct ProviderBrandIcon: View {
 
     @ViewBuilder
     private var icon: some View {
-        if usesWhytapRing, let ring = OrbActionIcon.agent.image() {
-            // The ring occupies the middle of the artwork. Let the glow extend
-            // beyond the slot while keeping the row and its hit area unchanged.
-            Image(nsImage: ring)
-                .renderingMode(.original)
-                .resizable()
-                .scaledToFit()
-                .frame(width: size * 1.6, height: size * 1.6)
+        if usesWhytapRing {
+            // An 18 pt slot holds a 2 pt stroke, including its outer edge.
+            Circle().strokeBorder(lineWidth: size / 9)
         } else if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
             Image(nsImage: image)
                 .resizable()

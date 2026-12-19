@@ -678,7 +678,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   build finds its native connection as it was. Without a harness the island
   shows "Choose a harness" and Settings opens Models with the row expanded.
   Whytap Agent uses NativeAgentProvider directly. The Harness summary,
-  picker and Case share the bundled Agent ring via ProviderBrandIcon.
+  picker and Case share a hollow monochrome ring via ProviderBrandIcon.
+  Its stroke is one ninth of the slot diameter, 2 pt in the 18 pt Case row.
+  Settings supplies adaptive text colours. Case uses white.
   During voice input the ticker still identifies the model author.
   HarnessControls exposes
   the dedicated `.agent` route and optional OpenRouter provider pin. This
@@ -1119,8 +1121,8 @@ Case secrets manager:
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
-  clients show bundled monochrome logos; Whytap Agent shows the island's Agent
-  orb in colour. There is no arbitrary program picker; existing legacy
+  clients show bundled monochrome logos. Whytap Agent shows the same thin
+  ring as the Harness picker. There is no arbitrary program picker. Legacy
   registrations stay editable. WHY:
   .project-docs/decisions/2026-11-23-case-connect-codex.md. Mode
   and project headings have thin horizontal dividers above their controls.

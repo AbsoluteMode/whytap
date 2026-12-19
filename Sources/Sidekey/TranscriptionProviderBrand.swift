@@ -38,8 +38,8 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         }
     }
 
-    /// Settings and Case draw the original colour ring. The monochrome voice
-    /// ticker uses the circle only if there is no model author to identify.
+    /// Settings and Case draw a hollow ring. The voice ticker uses the
+    /// system circle only when there is no model author to identify.
     static let whytapAgent = TranscriptionProviderBrand(systemName: "circle", label: "Whytap Agent")
 
     /// Compatibility fallback when no model route is supplied.

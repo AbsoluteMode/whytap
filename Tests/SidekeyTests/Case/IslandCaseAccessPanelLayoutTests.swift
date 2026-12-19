@@ -66,8 +66,8 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
         }
     }
 
-    private func renderPanel<V: View>(_ panel: V, width: CGFloat, name: String) throws {
-        let height = IslandCaseVaultStyle.panelHeight
+    private func renderPanel<V: View>(_ panel: V, width: CGFloat, name: String,
+                                      height: CGFloat = IslandCaseVaultStyle.panelHeight) throws {
         XCTAssertLessThanOrEqual(measuredWidth(panel, width: width), width)
         let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: width, height: height),
                               styleMask: [.borderless], backing: .buffered, defer: true)
@@ -185,6 +185,62 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
     }
 
+    func test_whytap_mark_is_a_hollow_white_ring_with_a_two_point_stroke() throws {
+        let renderer = ImageRenderer(content: CaseAppBrandIcon(identity: .builtInOpenCode, size: 18))
+        renderer.scale = 2
+        let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+        XCTAssertEqual(image.pixelsWide, 36)
+        XCTAssertEqual(image.pixelsHigh, 36)
+        guard image.pixelsWide == 36, image.pixelsHigh == 36 else { return }
+        for y in 0..<36 {
+            for x in 0..<36 {
+                let radius = hypot(Double(x) - 17.5, Double(y) - 17.5)
+                let pixel = try XCTUnwrap(image.colorAt(x: x, y: y)?.usingColorSpace(.deviceRGB))
+                if radius < 13.25 || radius > 18.75 {
+                    XCTAssertLessThan(pixel.alphaComponent, 0.02)
+                } else if radius > 14.75 && radius < 17.25 {
+                    XCTAssertGreaterThan(min(pixel.redComponent, pixel.greenComponent,
+                                             pixel.blueComponent, pixel.alphaComponent), 0.96)
+                }
+            }
+        }
+        let diameter = try (0..<36).map { try XCTUnwrap(image.colorAt(x: $0, y: 18)).alphaComponent }
+        XCTAssertEqual(diameter.filter { $0 > 0.5 }.count, 8)
+        XCTAssertGreaterThan(diameter[0], 0.9)
+        XCTAssertGreaterThan(diameter[35], 0.9)
+    }
+
+    func test_connected_agents_and_whytap_ring_interaction_states() throws {
+        try withBrandAssets {
+            let clients: [CaseKnownClient] = [.claudeCode, .codex, .builtInOpenCode]
+            let registrations = clients.map {
+                CaseAppRegistration(id: UUID(), displayName: $0.displayName, identity: $0.identity,
+                                    defaultMode: .approve, projectModes: [:], createdAt: Date(timeIntervalSince1970: 0))
+            }
+            let strip = IslandCaseConnectedApps(registrations: registrations, onOpenAccess: { _ in }, onConnect: {})
+                .padding(.top, 6)
+                .overlay(alignment: .top) { Rectangle().fill(.white.opacity(0.10)).frame(height: 0.5) }
+                .padding(.horizontal, 10)
+                .padding(.top, 10)
+            try renderPanel(strip, width: 310, name: "case-connected-agents", height: 64)
+
+            let agent = try XCTUnwrap(registrations.last)
+            let states = [(false, false, false, true), (true, false, false, true),
+                          (true, true, false, true), (false, false, true, true), (true, true, true, false)]
+            let icons = HStack(spacing: 20) {
+                ForEach(Array(states.enumerated()), id: \.offset) { _, state in
+                    let (hover, press, focus, enabled) = state
+                    CaseConnectedAppIcon(app: agent, isHighlighted: enabled && (hover || focus),
+                                         isFocused: enabled && focus)
+                        .overlay(CaseAccessInteractionOverlay(hovering: hover, pressed: press,
+                                                              focused: focus, enabled: enabled, cornerRadius: 14))
+                        .opacity(enabled ? 1 : 0.4)
+                }
+            }
+            try renderPanel(icons, width: 310, name: "case-ring-states", height: 64)
+        }
+    }
+
     func test_client_highlights_render_in_provider_colors() throws {
         try withBrandAssets {
             let date = Date(timeIntervalSince1970: 1_700_000_000)
@@ -227,19 +283,14 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
             root.deleteLastPathComponent()
         }
         ProviderBrandIconAsset.setResourceDirectoryForTesting(root.appendingPathComponent("Resources/UsefulLinkIcons"))
-        OrbActionIcon.setResourceDirectoryForTesting(root.appendingPathComponent("Resources"))
         defer {
             ProviderBrandIconAsset.setResourceDirectoryForTesting(nil)
             ProviderBrandIconAsset.clearCacheForTesting()
-            OrbActionIcon.setResourceDirectoryForTesting(nil)
         }
-        // Whytap Agent wears the island's Agent orb in colour, not the OpenCode mark.
-        XCTAssertTrue(IslandCaseConnectedApps.usesAgentOrb(CaseKnownClient.builtInOpenCode.identity))
+        XCTAssertTrue(IslandCaseConnectedApps.usesAgentRing(CaseKnownClient.builtInOpenCode.identity))
         XCTAssertNil(IslandCaseConnectedApps.brandAsset(for: CaseKnownClient.builtInOpenCode.identity))
-        let orb = try XCTUnwrap(OrbActionIcon.agent.image())
-        XCTAssertFalse(orb.isTemplate, "The orb keeps its violet palette")
         // Every other Connect row draws a bundled brand mark, never the generic fallback.
-        let outside = CaseKnownClient.connectableClients.filter { !IslandCaseConnectedApps.usesAgentOrb($0.identity) }
+        let outside = CaseKnownClient.connectableClients.filter { !IslandCaseConnectedApps.usesAgentRing($0.identity) }
         XCTAssertEqual(outside, [.claudeCode, .codex, .cursor])
         let assets = outside.compactMap { IslandCaseConnectedApps.brandAsset(for: $0.identity) }
         XCTAssertEqual(assets, ["claude-code", "codex", "cursor"])

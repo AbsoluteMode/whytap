@@ -13,6 +13,20 @@ for Agent turns. The first question after this change starts a fresh Codex
 conversation. Your usual login and global Codex instructions still apply.
 The Agent folder’s own AGENTS.md is used.
 
+## Edit your last dictation
+
+After a Fast or Smart Drop, look for **Edit** beside your Agent voice
+shortcut. While it shows, use that shortcut and say “Make it shorter” or
+“Translate it into English”. The words light up and the revision replaces
+them in the same field. You can revise again. Escape cancels an active edit.
+The regular text shortcut still opens the Agent.
+
+The hint lasts eight seconds. It requires Agent voice and an editor that
+exposes the inserted range and selection through Accessibility. Keep the
+caret at the end of the dictation. With Screen Recording access, the
+gradient follows the letters. Otherwise it runs under the text when the
+editor supplies its position. [What Edit sends](privacy.md#voice-edits).
+
 ## Quick commands
 
 Use `/words` or `/chars` to count selected text locally. Simple calculations

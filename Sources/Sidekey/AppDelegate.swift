@@ -1387,6 +1387,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    private func editTarget(for text: String, formatting: SmartFormattingProfile,
+                            recipient: AutoPasteEngine.RememberedTarget?) -> DropEditTarget? {
+        guard agentController?.canOfferDropEdit == true, !autoPasteEngine.hasLocalDropTarget,
+              AIRoutingStore.shared.route(for: .agentVoice) != nil, let recipient,
+              let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
+        let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
+        return DropEditTarget(recipient: recipient, field: field, text: plain)
+    }
+
     private func deliverDropTranscript(
         _ text: String, formatting: SmartFormattingProfile = .plain
     ) async -> AutoPasteEngine.PasteOutcome {
@@ -1402,6 +1411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let generation = streamingSetupGeneration
         let cleaned = text
         AppState.shared.phase = .inserting
+        let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.currentTarget())
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         let pasted = outcome.pasted
@@ -1436,6 +1446,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard generation == streamingSetupGeneration else { return }
         AppState.shared.phase = .idle
+        if pasted, let edit { agentController?.offerDropEdit(edit, using: autoPasteEngine) }
     }
 
     private func reportPartialPaste(saved: Bool) {
@@ -2666,6 +2677,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rememberDropTarget() {
+        agentController?.dismissDropEdit()
         autoPasteEngine.rememberDropTarget()
         AppState.shared.dropTargetsHoverEditor = autoPasteEngine.hasLocalDropTarget && DropLocalEditor.keyWindow is IslandPanel
     }
@@ -3533,6 +3545,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // caller owns the phase (it flips to `.deliveryFailed`).
                 rawOutcome.value = nil
                 guard let self, generation == self.streamingSetupGeneration else { return false }
+                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.currentTarget())
                 let outcome = await self.autoPasteEngine.pasteWithOutcome(
                     raw, to: self.autoPasteEngine.currentTarget()
                 )
@@ -3542,6 +3555,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if pasted {
                     AppState.shared.phase = .idle
                     self.noteDeliveredDropForLanguageOffer(raw)
+                    if let edit { self.agentController?.offerDropEdit(edit, using: self.autoPasteEngine) }
                 }
                 return pasted
             },
@@ -3692,6 +3706,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A refused paste stays bound to its own target and bypasses processing.
     private func retryRefusedPaste(_ pending: DropPasteRetry, generation: UInt64) async {
+        let edit = editTarget(for: pending.text, formatting: pending.formatting, recipient: pending.target)
         let outcome = await autoPasteEngine.pasteWithOutcome(
             pending.text, formatting: pending.formatting, to: pending.target
         )
@@ -3710,6 +3725,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard generation == streamingSetupGeneration else { return }
         if AppState.shared.phase == .inserting { AppState.shared.phase = .idle }
+        if outcome.pasted, let edit { agentController?.offerDropEdit(edit, using: autoPasteEngine) }
     }
 
     /// Claim the retry synchronously. Sleep or a new turn invalidates the
@@ -4532,7 +4548,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IslandPanel.shared.onIslandMouseActivity = { [weak controller] in
             controller?.registerActivity()
         }
-        IslandPanel.shared.onIslandHoverChange = { [weak controller] hovered in
+        IslandPanel.shared.onIslandHoverChange = { [weak self, weak controller] hovered in
+            if hovered { self?.agentController?.dismissEditHint() }
             controller?.setHovered(hovered)
         }
     }

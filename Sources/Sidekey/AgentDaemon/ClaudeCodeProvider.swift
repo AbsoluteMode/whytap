@@ -242,7 +242,10 @@ final class ClaudeCodeProvider: CLIProvider {
         // The user's "Allow file edits and commands" and "Bypass mode",
         // never a blanket bypass of Claude Code's own protection.
         // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-        if let only = options.onlyTools {
+        if options.textEdit {
+            args += ["--tools", "", "--strict-mcp-config", "--disable-slash-commands",
+                     "--no-session-persistence", "--permission-mode", "dontAsk"]
+        } else if let only = options.onlyTools {
             args += AgentHarnessFlags.claude(onlyTools: only)
         } else if options.asksBeforeActions {
             args += AgentHarnessFlags.claudeAsking(disabledIntegrations: options.disabledIntegrations)

@@ -729,6 +729,8 @@ struct IslandView: View {
     /// NOT on every recording delta.
     private var wingFaceID: Int {
         switch agentFlow.wing {
+        case .editHint: return 8
+        case .editVoice: return 9
         case .hidden: return 0
         case .recording: return 1
         case .composing: return 2

@@ -589,6 +589,42 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.systemImage), ["plus", "pencil", "trash"])
     }
 
+    func test_case_protect_glass_only_tints_marked_rows_in_both_appearances() throws {
+        let projectID = UUID()
+        let names = ["DATABASE_URL", "OPENAI_API_KEY", "WHYTAP_WORKFLOW_PRODUCTION_AUTOMATION_ACCOUNT_TOKEN",
+                     "GITHUB_TOKEN", "REDIS_URL"]
+        let rows = names.map { CaseDisplayRow(id: UUID(), kind: .secret, displayName: $0,
+                                              description: "", projectID: projectID) }
+        let section = CaseProjectSection(id: projectID, name: "Whytap", description: "", keyCount: rows.count, secrets: rows)
+        for dark in [true, false] {
+            let list = VStack(spacing: 4) {
+                IslandCaseProjectRow(section: section, isExpanded: true, isDropTargeted: false,
+                                     onToggle: {}, onEdit: {}, onDelete: {})
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    IslandCaseSecretRow(row: row, detectedInAIChat: (1...3).contains(index),
+                                        onEdit: {}, onCopy: {}, onDelete: {})
+                        .padding(.leading, IslandCaseVaultStyle.childIndent)
+                }
+            }
+            .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
+            .padding(.vertical, 11)
+            .frame(width: 310)
+            .background(Color(white: dark ? 0.08 : 1))
+            let output = FeaturesFixture.renderDirectory?.appendingPathComponent("glass-\(dark ? "dark" : "light").png")
+            let bitmap = try FeaturesFixture.render(list, size: NSSize(width: 310, height: 212), dark: dark, to: output)
+            let scale = bitmap.pixelsWide / 310
+            for index in rows.indices {
+                // Both reflections are inside the existing 28 pt row. Sample
+                // clear of the letters and actions, including the long name.
+                let y = 45 + index * 32
+                let top = try XCTUnwrap(bitmap.colorAt(x: 66 * scale, y: (y + 3) * scale)?.usingColorSpace(.sRGB))
+                let bottom = try XCTUnwrap(bitmap.colorAt(x: 214 * scale, y: (y + 25) * scale)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(top.blueComponent - top.redComponent > 0.03, (1...3).contains(index))
+                XCTAssertEqual(bottom.blueComponent - bottom.greenComponent > 0.03, (1...3).contains(index))
+            }
+        }
+    }
+
     func test_detection_hint_is_available_to_hover_and_voiceover() throws {
         XCTAssertEqual(IslandCaseSecretRow.detectedHint, "Detected in AI chat")
         let sources = try panelSources()

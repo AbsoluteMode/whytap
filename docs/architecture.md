@@ -1155,7 +1155,7 @@ Case secrets manager:
   CaseHistoryCheck persists detected UUIDs alongside the switch and file
   positions, outside backup and sync. It accepts a key once across sources
   until deletion or a committed value change. CaseViewModel updates the
-  amber background of IslandCaseSecretRow only for an unlocked session.
+  glass highlight on IslandCaseSecretRow only for an unlocked session.
   IslandPanel presents at most one five-second CaseHistoryAlertPanel per
   batch below the island. The matched file determines the brand.
   LocalNotificationHub exposes the in-memory Case rows only during unlock,

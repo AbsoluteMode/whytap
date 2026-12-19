@@ -40,7 +40,8 @@ enum RealtimeAdapterFactory {
             // OpenAI's own host, explicitly, on the shared OpenAI key.
             // WHY: .project-docs/decisions/2026-11-22-openai-speech-provider.md
             return OpenAIRealtimeAdapter(apiKey: try requiredKey(route), url: BYOKRealtimeURL.openAIHosted,
-                                         model: route.model, dialect: .openAI)
+                                         model: route.model, dialect: .openAI,
+                                         isFastDictation: route.feature == .dropFast)
         case .openRouter, .anthropic:
             // OpenRouter and Anthropic serve text models only.
             throw FeatureRouteError.notSet(route.feature)

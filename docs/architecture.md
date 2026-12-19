@@ -66,7 +66,11 @@ Voice flow (Drop / dictation):
             byok.openAI.api_key) to its explicit host
             (BYOKRealtimeURL.openAIHosted) with two models: gpt-live-transcribe,
             the only live one offered, streams within one turn (one commit at
-            the end), and gpt-transcribe takes recorded audio. A saved route
+            the end), and gpt-transcribe takes recorded audio. For Drop Fast
+            with explicit ru input, the hosted live model receives a fixed
+            dictation prompt and delay=high alongside any Vocab keywords.
+            WHY: docs/decisions/2026-12-19-gpt-live-dictation-context.md
+            A saved route
             on another OpenAI transcription model moves to them by role at
             launch (AIRoutingStore.narrowOpenAISpeechModelsIfNeeded); a
             turn-based model the move could not rewrite still runs with server

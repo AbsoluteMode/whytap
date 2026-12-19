@@ -1177,8 +1177,13 @@ final class NativeAgentTests: XCTestCase {
         // Show the ▶ buttons: look the clips up in the source Resources folder.
         var root = URL(fileURLWithPath: #filePath)
         while !FileManager.default.fileExists(atPath: root.appendingPathComponent("Package.swift").path) { root.deleteLastPathComponent() }
-        FeatureVideo.resourceBundle = try XCTUnwrap(Bundle(url: root.appendingPathComponent("Resources")))
-        defer { FeatureVideo.resourceBundle = .main }
+        let resources = root.appendingPathComponent("Resources")
+        FeatureVideo.resourceBundle = try XCTUnwrap(Bundle(url: resources))
+        OrbActionIcon.setResourceDirectoryForTesting(resources)
+        defer {
+            FeatureVideo.resourceBundle = .main
+            OrbActionIcon.setResourceDirectoryForTesting(nil)
+        }
         for connected in [false, true] {
             if connected { store.markConnected(.native) } else { store.disconnect() }
             for dark in [false, true] {

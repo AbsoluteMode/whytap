@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Tiny monochrome brand mark for dense Settings rows.
+/// Compact provider marks for Settings and Case. Whytap keeps its original ring colours.
 @MainActor
 struct ProviderBrandIcon: View {
     let assetName: String?
     let systemName: String?
     var size: CGFloat
     var color: Color
+    private var usesWhytapRing = false
 
     init(assetName: String, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
         self.assetName = assetName
@@ -24,6 +25,7 @@ struct ProviderBrandIcon: View {
     }
 
     init(brand: TranscriptionProviderBrand, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
+        self.usesWhytapRing = brand == .whytapAgent
         self.assetName = brand.assetName
         self.systemName = brand.systemName
         self.size = size
@@ -39,7 +41,15 @@ struct ProviderBrandIcon: View {
 
     @ViewBuilder
     private var icon: some View {
-        if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
+        if usesWhytapRing, let ring = OrbActionIcon.agent.image() {
+            // The ring occupies the middle of the artwork. Let the glow extend
+            // beyond the slot while keeping the row and its hit area unchanged.
+            Image(nsImage: ring)
+                .renderingMode(.original)
+                .resizable()
+                .scaledToFit()
+                .frame(width: size * 1.6, height: size * 1.6)
+        } else if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
             Image(nsImage: image)
                 .resizable()
                 .renderingMode(.template)

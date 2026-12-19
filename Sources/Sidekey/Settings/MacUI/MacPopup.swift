@@ -28,6 +28,7 @@ struct MacMenu<Content: View>: View {
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
     var showsFeedback = false
+    var leadingBrand: TranscriptionProviderBrand? = nil
     @ViewBuilder var content: Content
     @FocusState private var focused: Bool
 
@@ -44,7 +45,8 @@ struct MacMenu<Content: View>: View {
         Menu {
             content
         } label: {
-            MacPopupLabel(title: title, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance)
+            MacPopupLabel(title: title, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance,
+                          leadingBrand: leadingBrand)
         }
         .menuStyle(.button)
         .menuIndicator(.hidden)
@@ -60,15 +62,19 @@ struct MacPopupLabel: View {
     var minWidth: CGFloat = 90
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
+    var leadingBrand: TranscriptionProviderBrand? = nil
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         HStack(spacing: MacPopupMetrics.spacing) {
-            Text(title)
-                .font(.system(size: MacPopupMetrics.fontSize, weight: .medium))
-                .foregroundStyle(appearance.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(spacing: 6) {
+                if let leadingBrand { ProviderBrandIcon(brand: leadingBrand, size: 14, color: appearance.text) }
+                Text(title)
+                    .font(.system(size: MacPopupMetrics.fontSize, weight: .medium))
+                    .foregroundStyle(appearance.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             Spacer(minLength: 0)
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .semibold))

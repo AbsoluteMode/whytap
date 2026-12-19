@@ -38,6 +38,10 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         }
     }
 
+    /// Settings and Case draw the original colour ring. The monochrome voice
+    /// ticker uses the circle only if there is no model author to identify.
+    static let whytapAgent = TranscriptionProviderBrand(systemName: "circle", label: "Whytap Agent")
+
     /// Compatibility fallback when no model route is supplied.
     static func agent(_ provider: CLIProviderID) -> TranscriptionProviderBrand {
         agent(provider, route: nil)
@@ -56,7 +60,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
                 return brand
             }
             if route?.account == .openRouter { return .openRouter }
-            return TranscriptionProviderBrand(systemName: "sparkle", label: "Whytap Agent")
+            return .whytapAgent
         case .opencode:
             return TranscriptionProviderBrand(systemName: "terminal", label: "OpenCode")
         }

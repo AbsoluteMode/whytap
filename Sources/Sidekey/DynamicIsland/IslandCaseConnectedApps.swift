@@ -123,23 +123,10 @@ struct CaseAppBrandIcon: View {
     var size: CGFloat = 18
     var color: Color = .white
 
-    /// The orb's glow fills its canvas and the ring only the middle of it, so
-    /// the artwork is drawn larger than the slot to match the other marks.
-    static let agentOrbScale: CGFloat = 1.6
-
     @ViewBuilder
     var body: some View {
         if IslandCaseConnectedApps.usesAgentOrb(identity) {
-            if let orb = OrbActionIcon.agent.image() {
-                Image(nsImage: orb)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: size * Self.agentOrbScale, height: size * Self.agentOrbScale)
-                    .frame(width: size, height: size)
-                    .accessibilityHidden(true)
-            } else {
-                ProviderBrandIcon(systemName: "sparkle", size: size, color: color)
-            }
+            ProviderBrandIcon(brand: .whytapAgent, size: size, color: color)
         } else if let asset = IslandCaseConnectedApps.brandAsset(for: identity) {
             ProviderBrandIcon(assetName: asset, size: size, color: color)
         } else if case let .executablePath(path) = identity,

@@ -677,7 +677,10 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   (`agent.harness.chosen` ends it); nothing connects by itself and a rollback
   build finds its native connection as it was. Without a harness the island
   shows "Choose a harness" and Settings opens Models with the row expanded.
-  Whytap Agent uses NativeAgentProvider directly. HarnessControls exposes
+  Whytap Agent uses NativeAgentProvider directly. The Harness summary,
+  picker and Case share the bundled Agent ring via ProviderBrandIcon.
+  During voice input the ticker still identifies the model author.
+  HarnessControls exposes
   the dedicated `.agent` route and optional OpenRouter provider pin. This
   route participates in model and key validation via supportsModelRoute
   while staying out of shared defaults and speech configuration. A failed

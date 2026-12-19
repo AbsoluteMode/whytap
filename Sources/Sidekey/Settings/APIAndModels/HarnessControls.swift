@@ -21,7 +21,8 @@ struct HarnessControls: View {
         VStack(alignment: .leading, spacing: 8) {
             Self.field("Harness") {
                 MacMenu(title: model.displayed.map(HarnessSettingsModel.name) ?? "Choose…",
-                        minWidth: Self.controlWidth, maxWidth: Self.controlWidth, showsFeedback: true) {
+                        minWidth: Self.controlWidth, maxWidth: Self.controlWidth, showsFeedback: true,
+                        leadingBrand: model.displayed == .native ? .whytapAgent : nil) {
                     ForEach(AgentProviderStore.harnesses, id: \.self) { id in
                         Button {
                             Task { await model.choose(id) }

@@ -156,7 +156,7 @@ private struct HarnessMark: View {
         switch id {
         case .claude: ProviderBrandIcon(brand: .agent(.claude), size: 13)
         case .codex: ProviderBrandIcon(brand: .agent(.codex), size: 13)
-        case .native: ProviderBrandIcon(brand: .agent(.native, route: nil), size: 13)
+        case .native: ProviderBrandIcon(brand: .whytapAgent, size: 13)
         case .opencode: EmptyView()
         }
     }

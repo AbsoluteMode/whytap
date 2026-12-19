@@ -4,6 +4,14 @@ import XCTest
 final class TranscriptionProviderBrandTests: XCTestCase {
     // MARK: agent(_:)
 
+    func testWhytapAgentUsesARingWhenThereIsNoModelAuthor() {
+        let brand = TranscriptionProviderBrand.agent(.native)
+        XCTAssertEqual(brand, .whytapAgent)
+        XCTAssertEqual(brand.label, "Whytap Agent")
+        XCTAssertEqual(brand.systemName, "circle")
+        XCTAssertNil(brand.modelBrand)
+    }
+
     func testAgentCodexBrand() {
         let brand = TranscriptionProviderBrand.agent(.codex)
         XCTAssertEqual(brand.assetName, "codex")

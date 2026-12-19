@@ -38,16 +38,19 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
     }
 
-    /// The Search row under Speech and LLM: built-in, Tavily and Off.
-    /// Models with the Harness row: a Mac that has to choose one (closed and
-    /// open), Claude Code ready, and Codex with Fast mode.
+    /// The Harness card before selection and for each connected harness.
     func test_render_harness_row() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose-closed", "choose-open", "claude", "codex"] {
+        let resources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources")
+        OrbActionIcon.setResourceDirectoryForTesting(resources)
+        defer { OrbActionIcon.setResourceDirectoryForTesting(nil) }
+        XCTAssertFalse(try XCTUnwrap(OrbActionIcon.agent.image()).isTemplate)
+        for state in ["choose-closed", "choose-open", "claude", "codex", "native"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
@@ -87,6 +90,10 @@ final class APIAndModelsRenderTests: XCTestCase {
                         isDefault: true)])
                 })
             switch state {
+            case "native":
+                try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
+                routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
+                await harness.choose(.native)
             case "claude":
                 await harness.choose(.claude)
                 settings.claudeEffort = "high"

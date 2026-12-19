@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import CryptoKit
 import Foundation
@@ -25,7 +26,8 @@ enum CaseVaultServiceError: Error, Equatable {
 final class CaseVaultService: ObservableObject {
     static let shared = CaseVaultService(
         store: CaseVaultStore(), keyProvider: CaseVaultKeyStore(),
-        historyCheck: CaseHistoryCheck(home: FileManager.default.homeDirectoryForCurrentUser, defaults: .standard)
+        historyCheck: CaseHistoryCheck(home: FileManager.default.homeDirectoryForCurrentUser, defaults: .standard,
+                                       launchedAt: NSRunningApplication.current.launchDate ?? Date())
     )
 
     let historyCheck: CaseHistoryCheck

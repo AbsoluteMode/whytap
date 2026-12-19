@@ -15,6 +15,9 @@ sources:
     reference: Sources/Sidekey/Case/CaseHistoryCheck.swift
     confirmed_at: 2026-12-19
   - type: repository
+    reference: Sources/Sidekey/Case/CaseHistoryEvents.swift
+    confirmed_at: 2026-12-19
+  - type: repository
     reference: Tests/SidekeyTests/Case/CaseHistoryTests.swift
     confirmed_at: 2026-12-19
 related: []
@@ -39,8 +42,18 @@ after the five-second banner without writing names to disk. The last lock
 removes the banner and named rows. An ordinary unlock resolves the names
 again without replaying the banner.
 
-Polling bounded file tails avoids watching unrelated file activity. Offsets
-advance equally with and without a match, so a local checkpoint contains no
-match signal. A restart can skip previously processed records without saving
-findings, session names or fingerprints of keys. See [coverage and stored
-metadata](../../docs/privacy.md#case-and-ai-assistants).
+Opening an old project can update a file's modification time or replace
+the file entirely. Only the event's timestamp can establish that it was
+written during this run. The cutoff is the process launch time, so a first
+unlock and later unlocks can catch up on events during the same run.
+Missing or unreadable timestamps are skipped to keep startup quiet.
+
+Offsets handle ordinary appends. Replays and multiple representations of
+the same tool call can cross polling boundaries. A bounded in-memory window
+uses process-local hashes of event IDs or timestamped matches. Codex records
+without a shared ID can also be paired across different formats when the
+file, key, kind and normalized text agree within two seconds. A new call
+ID or another message of the same form at a later time can warn again.
+
+Only file positions persist. Offsets advance equally with and without a
+match. See [coverage and stored metadata](../../docs/privacy.md#case-and-ai-assistants).

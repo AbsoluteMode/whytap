@@ -223,8 +223,13 @@ You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
 
-While Case is unlocked, Whytap automatically checks recent local Codex
-and Claude Code messages and tool output for complete saved values.
+While Case is unlocked, Whytap automatically checks local Codex and
+Claude Code messages and tool output for complete saved values. Only
+events dated from the current Whytap launch count. Reopening an old chat
+does not by itself trigger a warning. A normal unlock catches up on events
+written while Case was locked during this run. Records without a readable
+event timestamp are skipped.
+
 A five-second banner below the island shows the source logo, project and
 key name. A match only establishes that the value appeared in local history.
 It cannot tell whether a provider received it. Checking never changes a
@@ -233,10 +238,9 @@ chat, intercepts input, contacts a model, blocks a command or revokes a key.
 Only standard local JSONL files under `${HOME}/.codex/sessions/YYYY/MM/DD`
 (Codex rollouts) and `${HOME}/.claude/projects/<project>` (Claude Code sessions)
 are eligible. Each source covers up to 64 files modified in the last 24
-hours. The first check reads up to the last 512 KiB per older file.
-Checks resume after a normal unlock and can catch up on up to 4 MiB per
-active file. Older entries, incomplete or oversized records, unrecognized
-formats, encoded values and short or common values can be missed.
+hours and since launch. Each check can catch up on up to 4 MiB per active
+file. Older entries, incomplete or oversized records, unrecognized formats,
+encoded values and short or common values can be missed.
 The check skips symbolic links, hard links and network volumes.
 
 Notify shows the project, key name and source while Case is unlocked.
@@ -244,6 +248,10 @@ These entries stay in memory until cleared or Whytap quits. Locking Case
 hides them immediately. Unlocking restores the list without repeating a
 banner for a record already checked. A new message or chat with the same
 value can warn you again. Multiple matches in one check share one banner.
+Whytap remembers recent events in memory to ignore duplicate records.
+When Codex writes the same text in different formats without a shared
+event ID, Whytap may count them as one event within two seconds in the
+same file.
 
 Only file positions (numeric file identity, size and byte offset) are kept
 in local preferences, outside Whytap backup and settings sync. The check

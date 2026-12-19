@@ -98,21 +98,22 @@ final class CaseHistoryTests: XCTestCase {
         XCTAssertEqual(full.matches.count, 1)
         XCTAssertTrue(reader.scan(from: full.positions).matches.isEmpty)
         try line.write(to: file)
-        let truncated = reader.scan(from: full.positions)
-        XCTAssertEqual(truncated.matches.count, 1)
+        let truncated = reader.scan(from: full.positions, events: full.events)
+        XCTAssertTrue(truncated.matches.isEmpty)
         try line.write(to: file, options: .atomic)
-        XCTAssertEqual(reader.scan(from: truncated.positions).matches.count, 1)
+        XCTAssertTrue(reader.scan(from: truncated.positions, events: truncated.events).matches.isEmpty)
     }
 
     func testBoundedTailAndCatchUpWithLargeFollowingOutputAndOtherChats() throws {
         let home = try temporaryHome()
         let file = try history(home)
         let reader = reader(home)
-        let huge = Data(repeating: 65, count: CaseHistoryReader.tail + 200)
-        try (record() + huge + Data([10])).write(to: file)
+        let huge = Data(repeating: 65, count: 600 * 1024)
+        try (record(at: Date(timeIntervalSinceNow: -3600)) + huge + Data([10])).write(to: file)
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)], ofItemAtPath: file.path)
         let cold = reader.scan(from: [:])
-        XCTAssertTrue(cold.matches.isEmpty, "Do not backfill the entire archive")
+        XCTAssertTrue(cold.matches.isEmpty)
+        XCTAssertTrue(cold.positions.isEmpty, "Skip untouched files that predate launch")
         try append(record() + huge + Data([10]), to: file)
         for i in 1...23 {
             let recent = file.deletingLastPathComponent().appendingPathComponent("rollout-\(i).jsonl")
@@ -125,6 +126,173 @@ final class CaseHistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testColdStartLateDiscoveryAndRestartNeverCreateOldAlertsOrUnreadEntries() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let file = try history(home)
+        let late = try history(home, source: .claude)
+        let launch = Date(timeIntervalSinceNow: -30)
+        let old = record(at: launch.addingTimeInterval(-1))
+        let claude = #"{"type":"user","uuid":"old","message":{"content":"Fake:7d3a-Z9/Key"}}"#
+        try old.write(to: file)
+        try stamped(claude, at: launch.addingTimeInterval(-60)).write(to: late)
+        try FileManager.default.setAttributes([.modificationDate: launch.addingTimeInterval(-60)], ofItemAtPath: late.path)
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: launch, interval: .milliseconds(20))
+        let stubs = Stubs(payload: payload([literal]))
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        let hub = LocalNotificationHub(directory: home, caseCheck: check)
+        try await vm.unlock()
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != nil }
+        XCTAssertNil(defaults.data(forKey: "case.history.position.claude"))
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(hub.isHistoryEmpty)
+        XCTAssertEqual(hub.unreadCount, 0)
+        // Merely opening the chat makes an old file recent. Its real events are old.
+        try append(stamped(#"{"type":"user","message":{"content":"ordinary"}}"#), to: late)
+        try await eventually { defaults.data(forKey: "case.history.position.claude") != nil }
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(hub.isHistoryEmpty)
+        XCTAssertEqual(hub.unreadCount, 0)
+
+        let fresh = record(at: launch.addingTimeInterval(10))
+        try append(fresh, to: file)
+        try await eventually { check.notice != nil }
+        let first = try XCTUnwrap(check.notice)
+        check.finishedPresenting(first.id)
+        XCTAssertEqual(hub.unreadCount, 1)
+        vm.lock()
+        try (old + fresh + fresh).write(to: file, options: .atomic)
+        try await vm.unlock()
+        try await eventually {
+            guard let data = defaults.data(forKey: "case.history.position.codex"),
+                  let positions = try? JSONDecoder().decode(CaseHistoryReader.Positions.self, from: data) else { return false }
+            return positions.count == 2
+        }
+        XCTAssertNil(check.notice)
+        XCTAssertEqual(hub.caseEntries, [first])
+        XCTAssertEqual(hub.unreadCount, 1)
+        vm.lock()
+
+        let restart = Date(timeIntervalSinceNow: -5)
+        let later = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: restart, interval: .milliseconds(20))
+        let newHub = LocalNotificationHub(directory: home, caseCheck: later)
+        let next = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: later))
+        let before = defaults.data(forKey: "case.history.position.codex")
+        // The entire snapshot, including the former live match, predates this process.
+        try (old + fresh).write(to: file, options: .atomic)
+        try await next.unlock()
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != before }
+        XCTAssertNil(later.notice)
+        XCTAssertTrue(newHub.isHistoryEmpty)
+        XCTAssertEqual(newHub.unreadCount, 0)
+        try append(record(), to: file)
+        try await eventually { later.notice != nil }
+        XCTAssertEqual(newHub.unreadCount, 1)
+        next.lock()
+    }
+
+    func testCodexAndClaudeRequireRecognizableEventTimesEvenForNewFiles() throws {
+        let home = try temporaryHome()
+        let launch = try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse("2025-01-02T03:04:05.100Z")
+        for source in CaseHistorySource.allCases {
+            let file = try history(home, source: source)
+            let reader = CaseHistoryReader(home: home, source: source, matcher: CaseHistoryMatcher(payload([literal])),
+                                           launchedAt: launch)
+            let body = source == .codex
+                ? #""type":"event_msg","payload":{"type":"user_message","message":"Fake:7d3a-Z9/Key"}"#
+                : #""type":"user","message":{"content":"Fake:7d3a-Z9/Key"}"#
+            for (timestamp, accepted) in [
+                (nil, false), ("not a timestamp", false), ("2025-01-02T03:04:05.099Z", false),
+                ("2025-01-02T03:04:05.123Z", true), ("2025-01-02T03:04:05.123456Z", true),
+                ("2025-01-02T03:04:06Z", true), ("2025-01-02T04:04:06.010+01:00", true)
+            ] as [(String?, Bool)] {
+                let stamp = timestamp.map { "\"timestamp\":\"\($0)\"," } ?? ""
+                try Data("{\(stamp)\(body)}\n".utf8).write(to: file)
+                XCTAssertEqual(!reader.scan(from: [:]).matches.isEmpty, accepted, source.title)
+            }
+        }
+    }
+
+    func testCodexCallMirrorsAcrossPollsAndReplayedBatchStayQuietButNewCallWarns() throws {
+        let home = try temporaryHome()
+        let file = try history(home)
+        let scan = reader(home)
+        let start = Date(timeIntervalSinceNow: -20)
+        let command = #"{"type":"event_msg","payload":{"type":"exec_command_end","call_id":"a","stdout":"Fake:7d3a-Z9/Key","aggregated_output":"Fake:7d3a-Z9/Key"}}"#
+        let output = #"{"type":"response_item","payload":{"type":"function_call_output","call_id":"a","output":"Process exited with code 0\nOutput:\nFake:7d3a-Z9/Key"}}"#
+        let custom = #"{"type":"response_item","payload":{"type":"custom_tool_call_output","call_id":"a","output":[{"type":"input_text","text":"Fake:7d3a-Z9/Key"}]}}"#
+        let first = stamped(command, at: start)
+        let second = stamped(command.replacingOccurrences(of: "\"a\"", with: "\"b\""), at: start.addingTimeInterval(1))
+        try (first + second).write(to: file)
+        var pass = scan.scan(from: [:])
+        XCTAssertEqual(pass.matches.count, 1)
+        for copy in [first, second, stamped(output), stamped(custom)] {
+            try append(copy, to: file)
+            pass = scan.scan(from: pass.positions, events: pass.events)
+            XCTAssertTrue(pass.matches.isEmpty)
+        }
+        try (first + second).write(to: file, options: .atomic)
+        pass = scan.scan(from: pass.positions, events: pass.events)
+        XCTAssertTrue(pass.matches.isEmpty)
+        try append(stamped(output.replacingOccurrences(of: "\"a\"", with: "\"c\"")), to: file)
+        pass = scan.scan(from: pass.positions, events: pass.events)
+        XCTAssertEqual(pass.matches.count, 1)
+    }
+
+    func testThreeCodexOutputFormsWithoutIDsAreOneEventAcrossSeparateScans() throws {
+        let home = try temporaryHome()
+        let file = try history(home)
+        let scan = reader(home)
+        let start = Date(timeIntervalSinceNow: -10)
+        let command = #"{"type":"event_msg","payload":{"type":"exec_command_end","stdout":"Fake:7d3a-Z9/Key"}}"#
+        let output = #"{"type":"response_item","payload":{"type":"function_call_output","output":"Fake:7d3a-Z9/Key"}}"#
+        let custom = #"{"type":"response_item","payload":{"type":"custom_tool_call_output","output":[{"type":"input_text","text":"Output:\nFake:7d3a-Z9/Key"}]}}"#
+        try stamped(command, at: start).write(to: file)
+        var pass = scan.scan(from: [:])
+        XCTAssertEqual(pass.matches.count, 1)
+        for copy in [stamped(output, at: start), stamped(custom, at: start.addingTimeInterval(0.1))] {
+            try append(copy, to: file)
+            pass = scan.scan(from: pass.positions, events: pass.events)
+            XCTAssertTrue(pass.matches.isEmpty)
+        }
+        try append(stamped(output, at: start.addingTimeInterval(0.2)), to: file)
+        pass = scan.scan(from: pass.positions, events: pass.events)
+        XCTAssertEqual(pass.matches.count, 1)
+    }
+
+    func testNoIDCodexMirrorsAndClaudeUUIDsStillAllowANewMessageWithIdenticalText() throws {
+        let home = try temporaryHome()
+        let start = Date(timeIntervalSinceNow: -20)
+        let user = #"{"type":"event_msg","payload":{"type":"user_message","message":"Fake:7d3a-Z9/Key"}}"#
+        let mirror = #"{"type":"response_item","payload":{"type":"message","role":"user","content":[{"type":"input_text","text":"Fake:7d3a-Z9/Key"}]}}"#
+        let command = #"{"type":"event_msg","payload":{"type":"exec_command_end","aggregated_output":"Fake:7d3a-Z9/Key\n"}}"#
+        let output = #"{"type":"response_item","payload":{"type":"function_call_output","output":"Exit code: 0\nOutput:\nFake:7d3a-Z9/Key"}}"#
+        let project = #"{"type":"user","uuid":"m1","message":{"role":"user","content":"Fake:7d3a-Z9/Key"}}"#
+        for (source, original, copy, next) in [
+            (CaseHistorySource.codex, user, mirror, user),
+            (.codex, command, output, command),
+            (.claude, project, project, project.replacingOccurrences(of: "m1", with: "m2"))
+        ] {
+            let file = try history(home, source: source)
+            let scan = CaseHistoryReader(home: home, source: source, matcher: CaseHistoryMatcher(payload([literal])),
+                                         launchedAt: start.addingTimeInterval(-10))
+            let first = stamped(original, at: start)
+            try first.write(to: file)
+            var pass = scan.scan(from: [:])
+            XCTAssertEqual(pass.matches.count, 1)
+            try append(first, to: file)
+            pass = scan.scan(from: pass.positions, events: pass.events)
+            XCTAssertTrue(pass.matches.isEmpty)
+            try append(stamped(copy, at: start.addingTimeInterval(0.1)), to: file)
+            pass = scan.scan(from: pass.positions, events: pass.events)
+            XCTAssertTrue(pass.matches.isEmpty)
+            try append(stamped(next, at: start.addingTimeInterval(0.2)), to: file)
+            pass = scan.scan(from: pass.positions, events: pass.events)
+            XCTAssertEqual(pass.matches.count, 1)
+        }
+    }
+
+    @MainActor
     func testEverySourceIsAutomaticEvenWithObsoleteEmptyOrPartialPreferences() async throws {
         for selection: [String: Date]? in [nil, [:], ["codex": Date()], ["claude": Date()]] {
             let defaults = try temporaryDefaults()
@@ -133,8 +301,8 @@ final class CaseHistoryTests: XCTestCase {
             let file = try history(home)
             let claude = try history(home, source: .claude)
             try record().write(to: file)
-            try Data("{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}\n".utf8).write(to: claude)
-            let check = CaseHistoryCheck(home: home, defaults: defaults, interval: .milliseconds(20))
+            try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}").write(to: claude)
+            let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
             let stubs = Stubs(payload: payload([literal]))
             let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
             try await vm.unlock()
@@ -164,11 +332,11 @@ final class CaseHistoryTests: XCTestCase {
             vault.secrets[index].projectID = project.id
             vault.secrets[index].name = name
         }
-        let codexLine = Data("{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"output\":\"stdout: \(literal)\"}}\n".utf8)
-        let claudeLine = Data("{\"type\":\"user\",\"message\":{\"content\":\"Use \(second)\"}}\n".utf8)
-        try Data("{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"echo $\(name)\"}}\n".utf8).write(to: file)
-        try Data("{\"type\":\"user\",\"message\":{\"content\":\"\(name) [case:hidden]\"}}\n".utf8).write(to: claude)
-        let check = CaseHistoryCheck(home: home, defaults: defaults, interval: .milliseconds(20))
+        let codexLine = stamped("{\"type\":\"response_item\",\"payload\":{\"type\":\"function_call_output\",\"output\":\"stdout: \(literal)\"}}")
+        let claudeLine = stamped("{\"type\":\"user\",\"message\":{\"content\":\"Use \(second)\"}}")
+        try stamped("{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"echo $\(name)\"}}").write(to: file)
+        try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(name) [case:hidden]\"}}").write(to: claude)
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
         let stubs = Stubs(payload: vault)
         let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
         let hub = LocalNotificationHub(directory: home, caseCheck: check) { _ in XCTFail("No ordinary popup or sound") }
@@ -233,7 +401,7 @@ final class CaseHistoryTests: XCTestCase {
         let home = try temporaryHome()
         let file = try history(home)
         let defaults = try temporaryDefaults()
-        let check = CaseHistoryCheck(home: home, defaults: defaults, interval: .milliseconds(20))
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
         let stubs = Stubs(payload: payload([literal]))
         let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
         let line = record()
@@ -248,7 +416,7 @@ final class CaseHistoryTests: XCTestCase {
         let first = try XCTUnwrap(stubs.idle.first)
         first()
         XCTAssertFalse(vm.isUnlocked)
-        let suffix = Data(repeating: 65, count: CaseHistoryReader.tail + 200) + Data([10])
+        let suffix = Data(repeating: 65, count: 600 * 1024) + Data([10])
         try append(line[split...] + suffix, to: file)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertNil(check.notice)
@@ -274,7 +442,7 @@ final class CaseHistoryTests: XCTestCase {
         let home = try temporaryHome()
         let file = try history(home)
         try record().write(to: file)
-        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(), interval: .milliseconds(20))
+        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(), launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
         let stubs = Stubs(payload: payload([literal]))
         let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
         let vm = stubs.model(service)
@@ -314,7 +482,7 @@ final class CaseHistoryTests: XCTestCase {
         let file = try history(home)
         try record().write(to: file)
         let defaults = try temporaryDefaults()
-        let check = CaseHistoryCheck(home: home, defaults: defaults, interval: .milliseconds(20))
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
         let stubs = Stubs(payload: payload([literal]))
         let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
         let drawer = stubs.model(service)
@@ -347,7 +515,7 @@ final class CaseHistoryTests: XCTestCase {
         let home = try temporaryHome()
         let file = try history(home)
         try (record() + record()).write(to: file)
-        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(), interval: .milliseconds(20))
+        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(), launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
         let stubs = Stubs(payload: payload([literal, literal]))
         let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
         let vm = stubs.model(service)
@@ -367,7 +535,7 @@ final class CaseHistoryTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(80))
         XCTAssertNil(check.notice)
         let line = #"{"type":"event_msg","payload":{"type":"agent_message","message":"rotated-demo-value"}}"#
-        try append(Data((line + "\n").utf8), to: file)
+        try append(stamped(line), to: file)
         try await eventually { check.notice != nil }
         XCTAssertEqual(check.notifications.count, 1)
         XCTAssertNotEqual(check.notice?.id, notice)
@@ -382,7 +550,7 @@ final class CaseHistoryTests: XCTestCase {
         let stubs = Stubs(payload: payload([literal]))
         try record().write(to: file)
         for pass in 1...2 {
-            let check = CaseHistoryCheck(home: home, defaults: defaults, interval: .milliseconds(20))
+            let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: pass == 1 ? Date(timeIntervalSinceNow: -30) : Date(), interval: .milliseconds(20))
             let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
             try service.loadIfNeeded()
             try await Task.sleep(for: .milliseconds(60))
@@ -471,17 +639,24 @@ final class CaseHistoryTests: XCTestCase {
         try handle.write(contentsOf: data)
     }
 
-    private func record() -> Data {
-        Data("{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"\(literal)\"}}\n".utf8)
+    private func stamped(_ body: String, at time: Date = Date()) -> Data {
+        let stamp = time.ISO8601Format(Date.ISO8601FormatStyle(includingFractionalSeconds: true))
+        return Data("{\"timestamp\":\"\(stamp)\",\(body.dropFirst())\n".utf8)
+    }
+
+    private func record(at time: Date = Date()) -> Data {
+        stamped("{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"\(literal)\"}}", at: time)
     }
 
     private func reader(_ home: URL) -> CaseHistoryReader {
-        CaseHistoryReader(home: home, source: .codex, matcher: CaseHistoryMatcher(payload([literal])))
+        CaseHistoryReader(home: home, source: .codex, matcher: CaseHistoryMatcher(payload([literal])),
+                          launchedAt: Date(timeIntervalSinceNow: -30))
     }
 
     private func matches(_ line: String, _ source: CaseHistorySource, values: [String]? = nil) -> Int {
+        guard let record = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any] else { return 0 }
         var ids: Set<UUID> = []
-        CaseHistoryMatcher(payload(values ?? [literal])).inspect(Data(line.utf8), from: source, matches: &ids)
+        CaseHistoryMatcher(payload(values ?? [literal])).inspect(record, from: source) { key, _ in ids.insert(key) }
         return ids.count
     }
 

@@ -306,6 +306,10 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
     /// and transparent.
     var agentWingWidth: CGFloat = 0
     var agentAnswerSize: CGSize = .zero
+    var edge: EdgeAnchor?
+    var answerOffset: CGFloat {
+        acceptsExpandedHitTesting ? edge?.answerOffset(compactWidth: compactSize.width) ?? 0 : 0
+    }
     var agentActive: Bool = false
 
     /// Keeps measured Retry/Close targets available while the failure is
@@ -375,7 +379,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
                 answerSize: agentAnswerSize
             )
             if agentWingWidth > 0, zones.wingRect.contains(point) { return true }
-            if agentAnswerSize != .zero, zones.answerRect.contains(point) { return true }
+            if agentAnswerSize != .zero, zones.answerRect.offsetBy(dx: answerOffset, dy: 0).contains(point) { return true }
         }
 
         // The Now Playing player strip is hover-gated: it lives at the top of
@@ -597,6 +601,7 @@ final class IslandPanel: NSPanel {
     /// controllable).
     static func setScreenshotProtectionEnabled(_ enabled: Bool) {
         shared.sharingType = enabled ? .none : .readOnly
+        shared.edgeFan?.sharingType = shared.sharingType
         TodoFloatingController.shared.panel?.sharingType = enabled ? .none : .readOnly
     }
 
@@ -616,6 +621,25 @@ final class IslandPanel: NSPanel {
     private let approvalHotkeys = AgentApprovalHotkeys()
     private var approvalFocusObservation: AnyCancellable?
     private let hoverHitBridge = IslandHoverHitBridge()
+    private var edgeFan: EdgeFanPanel?
+    private var edgePresentation: EdgePresentation?
+
+    private func syncEdgeFan() {
+        let screen = IslandScreenResolver.currentDescriptor()
+        guard isShown, let edge = screen.edge, let status = edgePresentation?.fan else {
+            if edgeFan?.isVisible == true { edgeFan?.hideFan() }
+            return
+        }
+        let fan = edgeFan ?? EdgeFanPanel(flow: agentFlow)
+        edgeFan = fan
+        fan.sharingType = sharingType
+        fan.onAction = { [weak self] target in
+            guard let self, self.isShown, self.edgePresentation?.fan != nil else { return }
+            self.onIslandMouseActivity()
+            self.hoverHitBridge.edgeActions.send(target)
+        }
+        fan.present(anchor: edge, visible: screen.visibleFrame, status: status)
+    }
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
 
@@ -922,6 +946,8 @@ final class IslandPanel: NSPanel {
     /// from where `AgentController` is created. Once a richer wiring exists
     /// it can be folded in.
     func installAgentFlow(_ store: IslandAgentFlowStore) {
+        edgeFan?.hideFan()
+        edgeFan = nil
         agentFlow = store
         subscribeToAgentFlow()
         subscribeToAgentAnswerEditingMonitor()
@@ -1074,7 +1100,9 @@ final class IslandPanel: NSPanel {
             answerSize: IslandPanelMouseEventPolicy.agentAnswerHitSize(
                 visible: agentFlow.answerPanelVisible,
                 contentHeight: agentAnswerContentHeight,
-                width: IslandFrameLayout.agentAnswerPanelWidth,
+                width: EdgeFanPreferences.shared.edge == nil
+                    ? IslandFrameLayout.agentAnswerPanelWidth
+                    : EdgeAnchor.answerWidth,
                 showingDecision: agentFlow.responseStoreForViews.approvalFeedback != nil
             ),
             retryActive: {
@@ -1465,6 +1493,7 @@ final class IslandPanel: NSPanel {
                   !self.hoverHitBridge.holdsDrawer else { return false }
             return AppState.shared.acceptCaseDraft(request)
         }
+        syncEdgeFan()
         syncApproval()
     }
 
@@ -1476,6 +1505,7 @@ final class IslandPanel: NSPanel {
         // onDisappear/onAppear pair when this same panel is shown again.
         hoverHitBridge.hotkeyEditor?.cancel()
         hoverHitBridge.discardSequence()
+        edgeFan?.hideFan()
         stopMouseEventRouting()
         agentComposerPanel.hide()
         ignoresMouseEvents = true
@@ -1498,6 +1528,7 @@ final class IslandPanel: NSPanel {
     /// Bundle of values that vary together when re-laying out the
     /// compact panel.
     private struct Layout {
+        let edge: EdgeAnchor?
         let compactFrame: NSRect
         let expandedHostFrame: NSRect
         /// Expanded host frame grown for the agent surfaces (rightward by
@@ -1581,13 +1612,14 @@ final class IslandPanel: NSPanel {
         let leftNotificationFrame = IslandFrameLayout.leftNotificationFrame(on: screen, expanded: true)
         let metrics = IslandFrameLayout.notchMetrics(on: screen)
         return Layout(
+            edge: screen.edge,
             compactFrame: compactFrame,
             expandedHostFrame: expandedHostFrame,
             agentExpandedHostFrame: agentExpandedHostFrame,
             leftNotificationFrame: leftNotificationFrame,
             compactHeight: compactFrame.height,
             compactSize: compactFrame.size,
-            notchWidth: metrics.width
+            notchWidth: screen.edge == nil ? metrics.width : IslandFrameLayout.syntheticNotchWidth
         )
     }
 
@@ -1608,7 +1640,10 @@ final class IslandPanel: NSPanel {
         // change. Existing animations are not preserved across this
         // swap — acceptable for a PoC since display changes are rare.
         host?.rootView = makeRootView(layout: layout)
+        host?.edge = layout.edge
         syncAgentComposerPanel()
+        syncEdgeFan()
+        refreshMouseEventRouting(layout: layout)
     }
 
     /// Builds the hosted `IslandView` with the current sizing + the panel's
@@ -1623,6 +1658,13 @@ final class IslandPanel: NSPanel {
             compactHeight: layout.compactHeight,
             compactWidth: layout.compactSize.width,
             notchWidth: layout.notchWidth,
+            edge: layout.edge,
+            onEdgeChange: { [weak self] presentation in
+                guard let self, self.edgePresentation != presentation else { return }
+                self.edgePresentation = presentation
+                self.syncEdgeFan()
+                self.refreshMouseEventRouting()
+            },
             onHoverChange: { [weak self] isHovering in
                 self?.setHoverExpanded(isHovering)
             },
@@ -1716,6 +1758,10 @@ final class IslandPanel: NSPanel {
     /// a collapse-triggered `refreshMouseEventRouting` can never self-wake.
     /// No payload (invariant #2).
     private func handleIslandMouseActivity() {
+        if edgeFan?.isVisible == true {
+            if islandHovered { onIslandMouseActivity() }
+            return
+        }
         let zone = IslandPanelMouseEventPolicy.idleWakeZone(
             compactFrame: Self.computeLayout().compactFrame,
             padding: IslandIdleConfig.wakeZonePadding
@@ -1748,6 +1794,7 @@ final class IslandPanel: NSPanel {
         retryActive: Bool = false
     ) {
         let activeChanged = host?.agentActive != active
+        let wingChanged = host?.agentWingWidth != wingWidth
         let hitZonesChanged = host?.agentWingWidth != wingWidth
             || host?.agentAnswerSize != answerSize
         let retryChanged = host?.agentRetryActive != retryActive
@@ -1757,6 +1804,9 @@ final class IslandPanel: NSPanel {
         host?.agentWingWidth = wingWidth
         host?.agentAnswerSize = answerSize
         host?.agentRetryActive = retryActive
+        if wingChanged, EdgeFanPreferences.shared.edge?.opensRight == false {
+            apply(layout: Self.computeLayout(), display: true, expanded: host?.acceptsExpandedHitTesting ?? false)
+        }
         let cardHeight = active ? answerSize.height : 0
         if AppState.shared.agentAnswerCardHeight != cardHeight {
             AppState.shared.agentAnswerCardHeight = cardHeight
@@ -1848,7 +1898,7 @@ final class IslandPanel: NSPanel {
         let targetFrame = layout.windowFrame(
             expandedHitTesting: expanded,
             notificationActive: notificationActive
-        )
+        ).offsetBy(dx: edgeWingOffset(layout), dy: 0)
         setFrame(targetFrame, display: display)
         // WHY: .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
         host?.frame = IslandPanelFramePolicy.hostFrame(
@@ -1912,9 +1962,21 @@ final class IslandPanel: NSPanel {
         }
     }
 
+    private func edgeWingOffset(_ layout: Layout) -> CGFloat {
+        layout.edge?.wingOffset(host?.agentWingWidth ?? 0) ?? 0
+    }
+
     // WHY: docs/decisions/2026-06-16-island-mouse-dead-zone.md
     private func refreshMouseEventRouting(layout: Layout? = nil) {
         let layout = layout ?? Self.computeLayout()
+        if layout.edge != nil, let fan = edgeFan, fan.isVisible {
+            let overFan = fan.route(NSEvent.mouseLocation)
+            if edgePresentation?.showsIsland == false || (overFan && !fan.ignoresMouseEvents) {
+                if !ignoresMouseEvents { ignoresMouseEvents = true }
+                updateIslandHover(cursorOverContent: overFan)
+                return
+            }
+        }
         // The window is permanently agent-sized. It must claim mouse events over
         // EACH rendered surface individually — never a bounding union of them.
         // The empty gap between the pill, wing and answer card must stay
@@ -1925,8 +1987,10 @@ final class IslandPanel: NSPanel {
         // gating mirrors `acceptsEvent` / `hitTest`, so routing claims exactly
         // what hit-testing accepts.
         let expanded = host?.acceptsExpandedHitTesting ?? false
+        let row = layout.edge == nil ? layout.compactFrame
+            : edgePresentation?.row(in: layout.compactFrame) ?? layout.compactFrame
         let activeFrames = IslandPanelMouseEventPolicy.activeFrames(
-            compactFrame: layout.compactFrame,
+            compactFrame: row.offsetBy(dx: edgeWingOffset(layout), dy: 0),
             expandedFrame: expandedMouseFrame(layout: layout),
             leftNotificationFrame: layout.leftNotificationFrame,
             musicStripFrame: musicStripScreenFrame(layout: layout),
@@ -1935,7 +1999,9 @@ final class IslandPanel: NSPanel {
             expanded: expanded,
             notificationActive: notificationActive,
             musicStripActive: musicStripActive,
-            hoverFrames: hoverPanelHitZone(layout: layout).activeFrames
+            hoverFrames: hoverPanelHitZone(layout: layout).activeFrames.map {
+                $0.offsetBy(dx: edgeWingOffset(layout), dy: 0)
+            }
         )
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
@@ -2036,7 +2102,7 @@ final class IslandPanel: NSPanel {
             rects.append(zones.wingRect.offsetBy(dx: origin.x, dy: origin.y))
         }
         if host.agentAnswerSize != .zero {
-            rects.append(zones.answerRect.offsetBy(dx: origin.x, dy: origin.y))
+            rects.append(zones.answerRect.offsetBy(dx: origin.x + host.answerOffset, dy: origin.y))
         }
         return rects
     }

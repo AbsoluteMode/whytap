@@ -226,6 +226,7 @@ struct IslandHoverSearchField: NSViewRepresentable {
     @Binding var text: String
     let onFocusChange: (Bool) -> Void
     let onCommand: (IslandHoverSearchCommand) -> Void
+    var takeFocusRequest: (() -> Bool)? = nil
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
         let field = IslandHoverSearchNativeField(frame: .zero)
@@ -247,6 +248,7 @@ struct IslandHoverSearchField: NSViewRepresentable {
         field.font = NSFont.systemFont(ofSize: 12)
         field.textColor = NSColor.white.withAlphaComponent(0.92)
         field.onFocusChange = onFocusChange
+        field.takeFocusRequest = takeFocusRequest
         return field
     }
 
@@ -328,6 +330,7 @@ final class IslandHoverSearchNativeField: NSSearchField {
     }
 
     var onFocusChange: (Bool) -> Void = { _ in }
+    var takeFocusRequest: (() -> Bool)?
     private var resignKeyObserver: NSObjectProtocol?
     private var searchGlyph: IslandHoverSearchGlyphView?
 
@@ -388,6 +391,12 @@ final class IslandHoverSearchNativeField: NSSearchField {
         super.viewDidMoveToWindow()
         removeWindowObserver()
         guard let window else { return }
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.window === window, window.isVisible,
+                  self.isEnabled, self.takeFocusRequest?() == true else { return }
+            self.onFocusChange(true)
+            if !window.makeFirstResponder(self) { self.onFocusChange(false) }
+        }
         resignKeyObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: window, queue: .main
         ) { [weak self] _ in

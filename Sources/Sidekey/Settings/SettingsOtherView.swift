@@ -25,6 +25,7 @@ struct SettingsOtherView: View {
     private let open: (SettingsWindowTab) -> Void
 
     @State private var islandAutoHideEnabled: Bool
+    @ObservedObject private var placement = EdgeFanPreferences.shared
     @State private var screenshotProtectionEnabled: Bool
 
     init(
@@ -79,10 +80,26 @@ struct SettingsOtherView: View {
                     MacGroupTitle(title: "Island")
                     MacCard {
                         MacRow(
-                            title: "Auto-hide island",
-                            subtitle: "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
+                            title: "Island position",
+                            subtitle: placement.position == .notch
+                                ? "Place Whytap at the top or tuck the orb into a side of the screen."
+                                : "Hover for your first five tools. Click to search or drag the orb to any edge."
                         ) {
-                            FeatureVideoButton(video: .autoHide)
+                            MacPopup(
+                                items: IslandPosition.allCases.map { .init(value: $0, label: $0.title) },
+                                selection: Binding(get: { placement.position }, set: { placement.set($0) })
+                            )
+                            .accessibilityLabel("Island position")
+                        }
+
+                        MacRowSeparator()
+                        MacRow(
+                            title: "Auto-hide island",
+                            subtitle: placement.position == .notch
+                                ? "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
+                                : "Dims the orb when idle. Hover over it to bring it back."
+                        ) {
+                            if placement.position == .notch { FeatureVideoButton(video: .autoHide) }
                         } trailing: {
                             MacSwitch(isOn: islandAutoHideToggleBinding, label: "Auto-hide island")
                         }

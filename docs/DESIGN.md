@@ -69,6 +69,25 @@ new server's first check and 16 models (scrolling) in light and dark, plus
 the tiles. Real pointer,
 keyboard focus order and VoiceOver in the installed app remain acceptance.
 
+## Edge fan — 2026-12-19
+
+The resting orb is a 34 pt circle clipped halfway at the boundary of the
+selected display's usable area. The menu bar and a visible Dock keep their
+space. After 110 ms on the orb, a 48 pt search button slides in. Up to five
+130 × 42 pt glass buttons fan out toward the desktop. On the top and bottom
+edges the buttons sit in two rows with horizontal labels. Crossing a gap
+keeps the fan open and lets the app underneath receive the click.
+
+Hover highlights the entire capsule. Pressing brightens and contracts it.
+Unavailable tools stay dim. Reduce Motion skips the slide. Only an explicit
+click on the orb focuses search. Dragging by 5 pt or more moves the orb and
+snaps it to the nearest edge on release. The display choice stays intact.
+
+The orb follows the voice level during dictation. A red mark indicates
+meeting recording. Hover reveals elapsed time and Stop. A separate button
+appears when the five shortcuts omit Record. Opening tools next
+to a completed answer moves that answer toward the center of the display.
+
 ## More tools in Hover — 2026-12-16
 
 - Each 30 pt capsule retains its symbol and name. The main button launches

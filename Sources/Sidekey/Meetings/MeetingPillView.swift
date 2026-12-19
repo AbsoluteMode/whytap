@@ -189,7 +189,13 @@ final class MeetingPillPanel: NSPanel {
     }
 
     static func suggestionFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        suggestionFrame(
+        if screen.edge != nil {
+            let island = IslandFrameLayout.islandFrame(on: screen)
+            let size = suggestionPanelSize(forIslandFrame: island)
+            return NSRect(x: island.minX, y: island.minY - suggestionGapBelowIsland - size.height,
+                          width: size.width, height: size.height)
+        }
+        return suggestionFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,

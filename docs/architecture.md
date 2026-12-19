@@ -368,8 +368,10 @@ Edit after Drop:
   verifies it again at PID-targeted V-down without restoring focus. If a
   remote clipboard cannot be preserved, Edit stops.
   DropEditLayout measures grapheme positions through Accessibility, using
-  adjacent insertion positions when needed. Long or slow ranges use a
-  bounded line layout. DropEditGlow shapes each line with Core Text and
+  adjacent insertion positions when needed. If the editor reports empty
+  bounds, DropEditTarget can map geometry to verified static text inside
+  the editor. Only the original field handles selection and replacement.
+  Long or slow ranges use a bounded line layout. DropEditGlow shapes each line with Core Text and
   uses the glyph alpha as a gradient mask. A click-through copy covers
   the editor selection through paste confirmation without screen capture.
   WHY: docs/decisions/2026-12-19-drop-edit.md

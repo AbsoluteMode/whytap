@@ -1939,7 +1939,6 @@ extension AgentController {
         editWatch?.cancel()
         editWatch = Task { [weak self] in
             let start = ContinuousClock.now
-            var bounds = active ? target.trackingBounds : nil
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .milliseconds(active ? 150 : 250)) } catch { return }
                 guard let self else { return }
@@ -1950,11 +1949,7 @@ extension AgentController {
                     return
                 }
                 if active {
-                    let updated = target.trackingBounds
-                    if updated != bounds {
-                        bounds = updated
-                        self.editGlow.show(target)
-                    }
+                    self.editGlow.refreshIfMoved(target)
                 } else {
                     if elapsed >= .seconds(1.25) { self.editGlow.hide() }
                     guard case .editHint(let shortcut) = self.islandAgentFlow?.wing,

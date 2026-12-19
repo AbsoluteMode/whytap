@@ -460,6 +460,74 @@ final class DropEditTests: XCTestCase {
         XCTAssertLessThan(queries, 160)
     }
 
+    func testChromiumStaticTextSuppliesPositionsButEditorOwnsReplacement() async throws {
+        let editor = Editor()
+        let phrase = "Привет 👋🏾"
+        let prefix = "Другая строка. 📌 "
+        editor.value = prefix
+        editor.range = NSRange(location: prefix.utf16.count, length: 0)
+        // Chromium reports a zero-size box at the display edge for every range.
+        editor.geometry = { _ in CGRect(x: 0, y: 1117, width: 0, height: 0) }
+        let leafStart = "📌 ".utf16.count
+        var field = editor.field
+        var y: CGFloat = 306
+        var lookups = 0
+        field.nestedBounds = { range, text in
+            lookups += 1
+            let caret = NSRange(location: leafStart + phrase.utf16.count, length: 0)
+            return DropEditTarget.Field.mapBounds(range: range, text: text, caret: caret, string: { local in
+                XCTAssertEqual(local, NSRange(location: leafStart, length: phrase.utf16.count))
+                return phrase
+            }, bounds: { local in
+                XCTAssertGreaterThanOrEqual(local.location, leafStart)
+                XCTAssertLessThanOrEqual(NSMaxRange(local), caret.location)
+                return CGRect(x: CGFloat(300 + 9 * local.location), y: y, width: CGFloat(9 * local.length), height: 19)
+            })
+        }
+        let target = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: field, text: phrase))
+        editor.paste(phrase)
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        glow.show(target)
+        await glow.waitForLayout()
+        let panel = try XCTUnwrap(glow.panel)
+        XCTAssertEqual(panel.frame.minX, CGFloat(300 + 9 * leafStart - 1))
+        XCTAssertTrue(target.matches())
+        let lowerY = panel.frame.minY
+        glow.refreshIfMoved(target)
+        XCTAssertEqual(lookups, 1)
+        XCTAssertTrue(glow.panel === panel)
+        y -= 25
+        glow.refreshIfMoved(target)
+        await glow.waitForLayout()
+        XCTAssertEqual(glow.panel?.frame.minY, lowerY + 25)
+        XCTAssertEqual(lookups, 2)
+        XCTAssertEqual(target.range.location, prefix.utf16.count)
+        let engine = editor.engine()
+        let update = await target.replace(with: "Добрый день", using: engine)
+        XCTAssertEqual(update?.matches(), true)
+        XCTAssertEqual(editor.value, prefix + "Добрый день")
+        await engine.waitForPendingRestore()
+    }
+
+    func testStaticTextRequiresTheExactSuffixAndNeverMeasuresOutsideTheDrop() {
+        let range = NSRange(location: 12, length: 4)
+        func map(_ caret: NSRange?, _ value: String) -> DropEditTarget.Field.Bounds? {
+            DropEditTarget.Field.mapBounds(range: range, text: "тест", caret: caret,
+                string: { _ in value }, bounds: { _ in .zero })
+        }
+        let cursor = NSRange(location: 8, length: 0)
+        XCTAssertNil(map(cursor, "текс"))
+        XCTAssertNil(map(nil, "тест"))
+        XCTAssertNil(map(NSRange(location: 8, length: 1), "тест"))
+        XCTAssertNil(map(NSRange(location: 3, length: 0), "тест"))
+        XCTAssertNil(map(NSRange(location: 17, length: 0), "тест"))
+        let valid = map(cursor, "тест")
+        XCTAssertNotNil(valid?(range))
+        XCTAssertNil(valid?(NSRange(location: 11, length: 1)))
+        XCTAssertNil(valid?(NSRange(location: 15, length: 2)))
+    }
+
     func testWrappedLinesExcludeAdjacentText() async throws {
         let editor = Editor()
         editor.geometry = { range in

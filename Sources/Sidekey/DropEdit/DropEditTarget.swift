@@ -11,14 +11,16 @@ struct DropEditTarget {
         let count: () -> Int?
         let text: (NSRange) -> String?
         let select: (NSRange) -> Bool
-        let bounds: (NSRange) -> CGRect?
+        typealias Bounds = (NSRange) -> CGRect?
+        var bounds: Bounds
         let focused: () -> Bool
         var attributes: ((NSRange) -> NSAttributedString?)?
         var frame: (() -> CGRect?)?
+        var nestedBounds: ((NSRange, String) -> Bounds?)?
     }
 
     let recipient: AutoPasteEngine.RememberedTarget
-    let field: Field
+    private(set) var field: Field
     let text: String
     let range: NSRange
     private var length: Int
@@ -58,6 +60,16 @@ struct DropEditTarget {
     func matches(selected: Bool = false) -> Bool {
         field.focused() && field.selection() == (selected ? range : caret)
             && field.count() == length && field.text(range)?.utf16.elementsEqual(text.utf16) == true
+    }
+
+    /// The focused editor owns all reads and writes. Only bounds queries
+    /// on this temporary copy can be addressed to a descendant.
+    func forDisplay() -> Self {
+        guard let nested = field.nestedBounds, trackingBounds?.isEmpty != false,
+              let bounds = nested(range, text) else { return self }
+        var copy = self
+        copy.field.bounds = bounds
+        return copy
     }
 
     /// The paste event is asynchronous even after the paste engine returns.
@@ -112,14 +124,24 @@ extension DropEditTarget.Field {
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
         let app = AXUIElementCreateApplication(pid)
         AXUIElementSetMessagingTimeout(app, 0.075)
-        func read(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
-            var value: CFTypeRef?
-            guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
-            return value
-        }
         guard let object = read(app, kAXFocusedUIElementAttribute),
               CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
         let element = object as! AXUIElement
+        return editor(element, pid: pid) {
+            guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let current = read(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
+                  read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
+            return true
+        }
+    }
+
+    private static func read(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+
+    static func editor(_ element: AXUIElement, pid: pid_t, focused: @escaping () -> Bool) -> Self? {
         AXUIElementSetMessagingTimeout(element, 0.075)
         var owner: pid_t = 0
         var writable = DarwinBoolean(false)
@@ -133,41 +155,40 @@ extension DropEditTarget.Field {
             var raw = CFRange(location: range.location, length: range.length)
             return AXValueCreate(.cfRange, &raw)
         }
-        func query(_ key: String, _ range: NSRange) -> CFTypeRef? {
+        func query(_ key: String, _ range: NSRange, on node: AXUIElement) -> CFTypeRef? {
             var result: CFTypeRef?
             guard let value = parameter(range),
-                  AXUIElementCopyParameterizedAttributeValue(element, key as CFString, value, &result) == .success
+                  AXUIElementCopyParameterizedAttributeValue(node, key as CFString, value, &result) == .success
             else { return nil }
             return result
         }
-        return Self(selection: {
+        func selection(_ node: AXUIElement) -> NSRange? {
             var raw = CFRange()
-            guard let value = read(element, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
+            guard let value = read(node, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
                   AXValueGetValue(value as! AXValue, .cfRange, &raw) else { return nil }
             return NSRange(location: raw.location, length: raw.length)
-        }, count: {
+        }
+        func string(_ node: AXUIElement, _ range: NSRange) -> String? {
+            if let exact = query(kAXStringForRangeParameterizedAttribute, range, on: node) as? String { return exact }
+            return (query(kAXAttributedStringForRangeParameterizedAttribute, range, on: node) as? NSAttributedString)?.string
+        }
+        func bounds(_ node: AXUIElement, _ range: NSRange) -> CGRect? {
+            var rect = CGRect.zero
+            guard let value = query(kAXBoundsForRangeParameterizedAttribute, range, on: node),
+                  CFGetTypeID(value) == AXValueGetTypeID(),
+                  AXValueGetValue(value as! AXValue, .cgRect, &rect), !rect.isNull, !rect.isInfinite else { return nil }
+            return rect
+        }
+        return Self(selection: { selection(element) }, count: {
             (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
-        }, text: { range in
-            if let exact = query(kAXStringForRangeParameterizedAttribute, range) as? String { return exact }
-            return (query(kAXAttributedStringForRangeParameterizedAttribute, range) as? NSAttributedString)?.string
-        }, select: { range in
+        }, text: { string(element, $0) }, select: { range in
             guard let value = parameter(range) else { return false }
             let result = AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value)
             // A timeout leaves the outcome unknown. Only an exact read-back
             // permits the paste, even if the request itself returned success.
             return result == .success || result == .cannotComplete
-        }, bounds: { range in
-            var rect = CGRect.zero
-            guard let value = query(kAXBoundsForRangeParameterizedAttribute, range), CFGetTypeID(value) == AXValueGetTypeID(),
-                  AXValueGetValue(value as! AXValue, .cgRect, &rect), !rect.isNull, !rect.isInfinite else { return nil }
-            return rect
-        }, focused: {
-            guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
-                  let current = read(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
-                  read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
-            return true
-        }, attributes: { range in
-            query(kAXAttributedStringForRangeParameterizedAttribute, range) as? NSAttributedString
+        }, bounds: { bounds(element, $0) }, focused: focused, attributes: { range in
+            query(kAXAttributedStringForRangeParameterizedAttribute, range, on: element) as? NSAttributedString
         }, frame: {
             var point = CGPoint.zero
             var size = CGSize.zero
@@ -176,6 +197,54 @@ extension DropEditTarget.Field {
                   let dimensions = read(element, kAXSizeAttribute), CFGetTypeID(dimensions) == AXValueGetTypeID(),
                   AXValueGetValue(dimensions as! AXValue, .cgSize, &size) else { return nil }
             return CGRect(origin: point, size: size)
+        }, nestedBounds: { range, text in
+            // Chromium contenteditable returns zero bounds on AXTextArea,
+            // but exposes local caret offsets and letter bounds on AXStaticText.
+            // WHY: docs/decisions/2026-12-19-drop-edit.md
+            var remaining = 48
+            let deadline = ContinuousClock.now.advanced(by: .milliseconds(90))
+            func descend(_ node: AXUIElement, depth: Int) -> Bounds? {
+                guard remaining > 0, depth < 8, ContinuousClock.now < deadline,
+                      !Task.isCancelled else { return nil }
+                remaining -= 1
+                if depth > 0 {
+                    var childPID: pid_t = 0
+                    guard AXUIElementGetPid(node, &childPID) == .success, childPID == pid else { return nil }
+                    AXUIElementSetMessagingTimeout(node, 0.05)
+                    guard let role = read(node, kAXRoleAttribute) as? String else { return nil }
+                    if role == kAXStaticTextRole {
+                        return Self.mapBounds(range: range, text: text, caret: selection(node),
+                                              string: { string(node, $0) }, bounds: { bounds(node, $0) })
+                    }
+                    guard role == kAXGroupRole || role == "AXLink" else { return nil }
+                }
+                var count = 0
+                var values: CFArray?
+                guard AXUIElementGetAttributeValueCount(node, kAXChildrenAttribute as CFString, &count) == .success,
+                      count > 0, AXUIElementCopyAttributeValues(node, kAXChildrenAttribute as CFString,
+                          max(0, count - remaining), min(count, remaining), &values) == .success,
+                      let children = values as? [AXUIElement] else { return nil }
+                for child in children.reversed() {
+                    if let result = descend(child, depth: depth + 1) { return result }
+                }
+                return nil
+            }
+            return descend(element, depth: 0)
         })
+    }
+
+    /// Use the leaf's caret, never a search for the dictated words. Earlier
+    /// paragraphs and inline formatting can change offsets in either direction.
+    static func mapBounds(range: NSRange, text: String, caret: NSRange?,
+                          string: (NSRange) -> String?, bounds: @escaping Bounds) -> Bounds? {
+        guard let caret, caret.length == 0, caret.location >= range.length,
+              caret.location <= NSMaxRange(range) else { return nil }
+        let local = NSRange(location: caret.location - range.length, length: range.length)
+        guard string(local)?.utf16.elementsEqual(text.utf16) == true else { return nil }
+        return { part in
+            guard part.location >= range.location, part.location <= NSMaxRange(range),
+                  part.length >= 0, part.length <= NSMaxRange(range) - part.location else { return nil }
+            return bounds(NSRange(location: local.location + (part.location - range.location), length: part.length))
+        }
     }
 }

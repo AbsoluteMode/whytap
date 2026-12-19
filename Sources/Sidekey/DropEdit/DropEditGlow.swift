@@ -9,10 +9,16 @@ final class DropEditGlow {
     private static let log = Logger(subsystem: "com.rootwise.sidekey", category: "edit-glow")
     private(set) var panel: NSPanel?
     private var layout: Task<Void, Never>?
+    private var placement: (source: DropEditTarget, bounds: CGRect?)?
+
+    func refreshIfMoved(_ target: DropEditTarget) {
+        if let placement, placement.source.trackingBounds != placement.bounds { show(target) }
+    }
 
     func hide() {
         layout?.cancel()
         layout = nil
+        placement = nil
         panel?.orderOut(nil)
         panel = nil
     }
@@ -27,13 +33,16 @@ final class DropEditGlow {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 }
                 guard !Task.isCancelled, target.matches() else { return }
-                let anchor = target.trackingBounds
-                let lines = await target.lineRects()
+                let source = target.forDisplay()
+                let anchor = source.trackingBounds
+                let lines = await source.lineRects()
                 guard !Task.isCancelled else { return }
-                guard !lines.isEmpty, anchor == target.trackingBounds else { continue }
+                guard !lines.isEmpty, anchor == source.trackingBounds else { continue }
+                self?.placement = (source, anchor)
                 self?.present(target, lines: lines, finishing: finishing)
                 return
             }
+            self?.placement = (target, target.trackingBounds)
             Self.log.info("No stable letter geometry")
         }
     }

@@ -23,11 +23,17 @@ final class DropEditTests: XCTestCase {
         var changeCount = 0
         var pastes = 0
         var onSettle: (() -> Void)?
+        var onSelect: ((NSRange) -> Bool)?
+        var onCommandDown: (() -> Void)?
         var geometry: (NSRange) -> CGRect? = { _ in nil }
         var field: DropEditTarget.Field {
             DropEditTarget.Field(selection: { self.range }, count: { self.value.utf16.count },
                                  text: { (self.value as NSString).substring(with: $0) },
-                                 select: { self.range = $0; return true }, bounds: geometry,
+                                 select: { range in
+                                     if let onSelect = self.onSelect { return onSelect(range) }
+                                     self.range = range
+                                     return true
+                                 }, bounds: geometry,
                                  focused: { self.focused })
         }
         func paste(_ text: String) {
@@ -51,6 +57,7 @@ final class DropEditTests: XCTestCase {
                 postEvent: { _, _, _ in XCTFail("No global events for an edit") },
                 postEventToPid: { key, down, _, pid in
                     XCTAssertEqual(pid, self.app.pid)
+                    if down && key == 55 { self.onCommandDown?() }
                     if down && key == 9 { self.pastes += 1; self.paste(self.clipboard) }
                 }, sleepUs: { _ in },
                 asyncSleepMs: { _ in self.onSettle?(); await Task.yield() },
@@ -146,6 +153,65 @@ final class DropEditTests: XCTestCase {
         editor.value = "Hello"
         let rejected = await unexpected.confirmed()
         XCTAssertNil(rejected)
+    }
+
+    func testEditWaitsForPublishedSelectionBeforeCommandDown() async throws {
+        let editor = Editor()
+        let target = try editor.drop("Привет")
+        let engine = editor.engine()
+        var requests = 0
+        editor.onSelect = { [weak editor] range in
+            requests += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(32))
+                editor?.range = range
+            }
+            return true
+        }
+        var commands = 0
+        editor.onCommandDown = { [weak editor] in
+            commands += 1
+            XCTAssertEqual(editor?.range, NSRange(location: 3, length: 6))
+        }
+        let result = await target.replace(with: "Здравствуйте", using: engine)
+        XCTAssertEqual(result?.matches(), true)
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(commands, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(editor.value, "📌 Здравствуйте.")
+        await engine.waitForPendingRestore()
+    }
+
+    func testEditAbortsIfCommandDownChangesSelection() async throws {
+        let editor = Editor()
+        let target = try editor.drop("abc")
+        editor.onCommandDown = { [weak editor] in editor?.range = NSRange(location: 0, length: 0) }
+        let result = await target.replace(with: "wrong", using: editor.engine())
+        XCTAssertNil(result)
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(editor.range, NSRange(location: 0, length: 0))
+        XCTAssertEqual(editor.value, "📌 abc.")
+    }
+
+    func testWaitingForSelectionDoesNotPasteOverANewCopy() async throws {
+        let editor = Editor()
+        let target = try editor.drop("abc")
+        editor.onSelect = { [weak editor] range in
+            if range.length == 0 { editor?.range = range; return true }
+            Task { @MainActor in
+                editor?.clipboard = "new copy"
+                editor?.changeCount += 1
+                editor?.range = range
+            }
+            return true
+        }
+        editor.onCommandDown = { XCTFail("No keys after the clipboard changes") }
+        let result = await target.replace(with: "wrong", using: editor.engine())
+        XCTAssertNil(result)
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(editor.clipboard, "new copy")
+        XCTAssertEqual(editor.range, NSRange(location: 6, length: 0))
+        XCTAssertEqual(editor.value, "📌 abc.")
     }
 
     func testRejectsCaretMovementFocusChangeAndSameLengthMutationDuringPaste() async throws {
@@ -289,7 +355,8 @@ final class DropEditTests: XCTestCase {
         }
         let item = try editor.drop("Hello world")
         let lines = await item.lineRects()
-        XCTAssertEqual(lines, [CGRect(x: 30, y: 0, width: 50, height: 20),
+        XCTAssertEqual(lines.map(\.local), [NSRange(location: 0, length: 5), NSRange(location: 6, length: 5)])
+        XCTAssertEqual(lines.map(\.rect), [CGRect(x: 30, y: 0, width: 50, height: 20),
                                           CGRect(x: 0, y: 20, width: 50, height: 20)])
     }
 }

@@ -4,7 +4,7 @@
 
 Keep attention in the editor. The right wing pairs the actual Agent voice
 shortcut with a 13 pt Edit label. The default face is 92 pt wide. During
-speech, seven colored bars and the live command replace the legend. The
+speech, only the live command replaces the legend. The
 wing withdraws while the gradient travels across the inserted letters.
 Pink, violet and cyan shift to lighter shades on dark backgrounds. A final
 pass marks the verified revision. Reduce Motion keeps the color still.

@@ -38,38 +38,20 @@ struct DropEditHint: View {
 
 struct DropEditVoice: View {
     let transcript: String
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @State private var levels: [Float] = []
 
     static func width(for text: String) -> CGFloat {
         let font = NSFont.systemFont(ofSize: 13, weight: .medium)
         let measured = (text as NSString).size(withAttributes: [.font: font]).width
-        return min(IslandFrameLayout.agentWingRecordingWidth, max(104, ceil(measured) + 60))
+        return min(IslandFrameLayout.agentWingRecordingWidth, max(92, ceil(measured) + 20))
     }
 
     var body: some View {
-        HStack(spacing: 8) {
-            HStack(spacing: 2) {
-                ForEach(0..<7, id: \.self) { i in
-                    let amplitude = reduced || levels.isEmpty ? 0.5 : CGFloat(levels[min(levels.count - 1, i * levels.count / 7)])
-                    let shape = CGFloat(4 - abs(i - 3))
-                    Capsule().frame(width: 2.4, height: 3 + shape * (1.2 + min(3.2, max(0, amplitude * 5))))
-                }
-            }
-            .foregroundStyle(.white)
-            .overlay(LinearGradient(colors: [.cyan, .indigo, .purple, .pink], startPoint: .leading, endPoint: .trailing)
-                .blendMode(.sourceAtop))
-            .compositingGroup()
-            .animation(reduced ? nil : .easeOut(duration: 0.1), value: levels)
-            .accessibilityHidden(true)
-            Text(transcript.isEmpty ? IslandAgentWingView.recordingPlaceholder : transcript)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.white.opacity(transcript.isEmpty ? 0.68 : 1))
-                .lineLimit(1)
-                .truncationMode(.head)
-        }
-        .padding(.horizontal, 8)
-        .onReceive(AppState.shared.$audioLevels) { if !reduced { levels = $0 } }
-        .allowsHitTesting(false)
+        Text(transcript.isEmpty ? IslandAgentWingView.recordingPlaceholder : transcript)
+            .font(.system(size: 13, weight: .medium))
+            .foregroundStyle(.white.opacity(transcript.isEmpty ? 0.68 : 1))
+            .lineLimit(1)
+            .truncationMode(.head)
+            .padding(.horizontal, 8)
+            .allowsHitTesting(false)
     }
 }

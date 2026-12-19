@@ -13,6 +13,7 @@ struct DropEditTarget {
         let select: (NSRange) -> Bool
         let bounds: (NSRange) -> CGRect?
         let focused: () -> Bool
+        var attributes: ((NSRange) -> [NSAttributedString.Key: Any]?)?
     }
 
     let recipient: AutoPasteEngine.RememberedTarget
@@ -80,20 +81,38 @@ struct DropEditTarget {
         guard !Task.isCancelled, matches() else { return nil }
         if replacement == text { return self }
         var selected = false
-        let outcome = await engine.pasteWithOutcome(replacement, to: recipient, selectForEdit: {
+        let selection = AutoPasteEngine.EditSelection(prepare: {
             guard !Task.isCancelled, matches(), field.select(range) else { return false }
             selected = true
-            return matches(selected: true)
+            // Some editors publish the AX range on the next run loop. Wait
+            // only while the original caret is still there. Never reselect.
+            for attempt in 0...15 {
+                guard !Task.isCancelled, field.focused() else { return false }
+                let current = field.selection()
+                if current == range { return matches(selected: true) }
+                guard current == caret, attempt < 15 else { return false }
+                do { try await Task.sleep(for: .milliseconds(12)) } catch { return false }
+            }
+            return false
+        }, isCurrent: {
+            matches(selected: true)
         })
+        let outcome = await engine.pasteWithOutcome(replacement, to: recipient, editSelection: selection)
         let updated = Self(original: self, replacement: replacement)
         if outcome.pasted, let confirmed = await updated.confirmed() { return confirmed }
         if selected, matches(selected: true) { _ = field.select(caret) }
         return nil
     }
 
+    struct Line {
+        let rect: CGRect
+        /// UTF-16 offset in the dictated fragment, never the whole field.
+        let local: NSRange
+    }
+
     /// Global, top-left AX coordinates. Clip the first and last visual lines
     /// separately so an adjacent word in the same paragraph never lights up.
-    func lineRects() async -> [CGRect] {
+    func lineRects() async -> [Line] {
         let deadline = ContinuousClock.now.advanced(by: .milliseconds(350))
         guard let block = field.bounds(range), !block.isEmpty else { return [] }
         let ns = text as NSString
@@ -104,12 +123,14 @@ struct DropEditTarget {
               let end = field.bounds(NSRange(location: range.location + last.location, length: last.length)),
               !start.isEmpty, !end.isEmpty else { return [] }
         if end.midY < start.maxY && end.midY >= start.minY {
-            return [block.intersection(start.union(end))]
+            let rect = block.intersection(start.union(end))
+            guard !rect.isEmpty else { return [] }
+            return [Line(rect: rect, local: NSUnionRange(first, last))]
         }
         guard start.minY < end.minY else { return [] }
         // Some web editors expose ranges but no line numbers. Locate visual
         // breaks by glyph bounds, yielding between AX calls for voice capture.
-        var lines: [CGRect] = []
+        var lines: [Line] = []
         var cursor = 0
         while cursor < range.length && lines.count < 64 {
             await Task.yield()
@@ -135,7 +156,7 @@ struct DropEditTarget {
             guard tail.location != NSNotFound,
                   let rect = field.bounds(NSRange(location: offset, length: NSMaxRange(tail) - begin.location))
             else { return [] }
-            if !rect.isEmpty { lines.append(rect) }
+            if !rect.isEmpty { lines.append(Line(rect: rect, local: NSUnionRange(begin, tail))) }
             cursor = low
         }
         return lines
@@ -188,7 +209,10 @@ extension DropEditTarget.Field {
             return (query(kAXAttributedStringForRangeParameterizedAttribute, range) as? NSAttributedString)?.string
         }, select: { range in
             guard let value = parameter(range) else { return false }
-            return AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value) == .success
+            let result = AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value)
+            // A timeout leaves the outcome unknown. Only an exact read-back
+            // permits the paste, even if the request itself returned success.
+            return result == .success || result == .cannotComplete
         }, bounds: { range in
             var rect = CGRect.zero
             guard let value = query(kAXBoundsForRangeParameterizedAttribute, range), CFGetTypeID(value) == AXValueGetTypeID(),
@@ -199,6 +223,10 @@ extension DropEditTarget.Field {
                   let current = read(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
                   read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
             return true
+        }, attributes: { range in
+            guard let styled = query(kAXAttributedStringForRangeParameterizedAttribute, range) as? NSAttributedString,
+                  styled.length > 0 else { return nil }
+            return styled.attributes(at: 0, effectiveRange: nil)
         })
     }
 }

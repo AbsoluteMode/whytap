@@ -364,10 +364,12 @@ Edit after Drop:
   in IslandAgentFlowStore. AgentController uses the existing Agent voice STT
   and a fresh DropEditRequest on the selected harness. No selection fallback,
   tool dispatch, conversation resume, answer panel or history row.
-  AutoPasteEngine selects the verified range at PID-targeted V-down without
-  restoring focus. If a remote clipboard cannot be preserved, Edit stops.
-  DropEditGlow draws a click-through layer over the target display, using
-  local ScreenCaptureKit contrast masks or a line when capture is unavailable.
+  AutoPasteEngine waits for the selected range before Command-down and
+  verifies it again at PID-targeted V-down without restoring focus. If a
+  remote clipboard cannot be preserved, Edit stops.
+  DropEditGlow covers the original lines with a click-through copy under
+  the moving ink mask through paste confirmation. It typesets the fragment
+  locally and can refine its appearance with a ScreenCaptureKit crop.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):

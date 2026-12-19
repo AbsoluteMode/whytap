@@ -15,10 +15,10 @@ breaks before insertion. Those characters stay on your Mac. Secure fields
 are excluded. Edit creates no Agent chat entry. The original Drop follows
 your usual history settings.
 
-With Screen Recording permission, Whytap uses a cropped image of the target
-app to find the letter shapes for the gradient. The image stays in memory on
-the Mac and is discarded after the mask is made. Edit never sends that image
-to the Agent.
+Whytap draws a temporary copy of the dictated lines using local font and
+color information. With existing Screen Recording permission, a crop of
+the target app can improve the match. The image stays in memory on your
+Mac until the overlay closes. Edit never sends it to the Agent.
 
 ## What stays on the device
 

@@ -1982,7 +1982,8 @@ extension AgentController {
             let replacement = try? await editRequest(input, edit.provider, options)
             guard !Task.isCancelled, let self, self.consumeGeneration == generation else { return }
             self.editWatch?.cancel()
-            self.editGlow.hide()
+            // Keep the original lines over the editor until the replacement
+            // is verified. clearEdit() removes them on every exit path.
             var updated: DropEditTarget?
             if let replacement, self.isCurrentEdit(edit.target, provider: edit.provider) {
                 updated = await edit.target.replace(with: replacement, using: edit.engine)

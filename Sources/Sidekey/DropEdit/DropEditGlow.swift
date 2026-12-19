@@ -1,7 +1,8 @@
 import AppKit
 import ScreenCaptureKit
+import CoreText
 
-/// The bitmap never leaves the Mac. Only the alpha stencil survives capture.
+/// The bitmap never leaves the Mac. The mask and backing image live only for this edit.
 /// All input rects are top-left display coordinates in points.
 struct DropEditStencil {
     let mask: CGImage
@@ -79,8 +80,8 @@ final class DropEditGlow {
         layout = nil
     }
 
-    /// Show a thin glint immediately. With existing permission, replace it
-    /// with the moving ink mask as soon as the single cropped frame arrives.
+    /// Begin on the letters immediately. With existing permission, refine
+    /// the local rendering with a single crop of the target application.
     func show(_ target: DropEditTarget, finishing: Bool = false) {
         hide()
         layout = Task { [weak self] in
@@ -90,8 +91,10 @@ final class DropEditGlow {
         }
     }
 
-    private func present(_ target: DropEditTarget, lines: [CGRect], finishing: Bool) {
-        let box = lines.reduce(CGRect.null) { $0.union($1) }.integral
+    private func present(_ target: DropEditTarget, lines layout: [DropEditTarget.Line], finishing: Bool) {
+        guard let first = layout.first else { return }
+        let lines = layout.map(\.rect)
+        let box = lines.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -1, dy: -2).integral
         guard !box.isEmpty, box.width * box.height <= 1_000_000,
               let screen = NSScreen.screens.first(where: { CGDisplayBounds($0.displayIDForEdit).contains(box) }),
               let primary = NSScreen.screens.first, target.matches() else { return }
@@ -99,6 +102,7 @@ final class DropEditGlow {
         let overlay = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
         overlay.isOpaque = false
+        overlay.animationBehavior = .none
         overlay.backgroundColor = .clear
         overlay.hasShadow = false
         overlay.hidesOnDeactivate = false
@@ -111,18 +115,14 @@ final class DropEditGlow {
         host.wantsLayer = true
         overlay.contentView = host
         guard let root = host.layer else { return }
-        let underline = CAShapeLayer()
-        let path = CGMutablePath()
-        for line in lines {
-            path.addRoundedRect(in: CGRect(x: line.minX - box.minX, y: box.maxY - line.maxY,
-                                           width: line.width, height: 2), cornerWidth: 1, cornerHeight: 1)
-        }
-        underline.path = path
-        underline.frame = host.bounds
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        let effect = Self.effect(size: box.size, dark: true, reduced: reduced, finishing: finishing)
-        effect.mask = underline
-        root.addSublayer(effect)
+        let sample = NSRange(location: target.range.location + first.local.location, length: first.local.length)
+        let style = target.field.attributes?(sample) ?? [:]
+        if let typeset = Self.typeset(target.text, lines: layout, box: box, attributes: style),
+           let stencil = DropEditStencil.make(image: typeset, frame: box, lines: lines) {
+            root.sublayers = Self.layers(image: typeset, stencil: stencil, box: box, lines: lines,
+                                         reduced: reduced, finishing: finishing)
+        }
         panel = overlay
         overlay.orderFrontRegardless()
         guard CGPreflightScreenCaptureAccess() else { return }
@@ -144,16 +144,83 @@ final class DropEditGlow {
                 DropEditStencil.make(image: image, frame: box, lines: lines)
             }.value
             guard !Task.isCancelled, let stencil, let root, self?.panel != nil, target.matches() else { return }
-            let glow = Self.effect(size: box.size, dark: stencil.dark, reduced: reduced, finishing: finishing)
-            let mask = CALayer()
-            mask.frame = glow.bounds
-            mask.contents = stencil.mask
-            glow.mask = mask
             CATransaction.begin()
             CATransaction.setDisableActions(true)
-            root.sublayers = [glow]
+            root.sublayers = Self.layers(image: image, stencil: stencil, box: box, lines: lines,
+                                         reduced: reduced, finishing: finishing)
             CATransaction.commit()
         }
+    }
+
+    /// Rebuild the original lines from the confirmed fragment, even when
+    /// Screen Recording is off. Only font and ink come from Accessibility.
+    static func typeset(_ text: String, lines: [DropEditTarget.Line], box: CGRect,
+                        attributes: [NSAttributedString.Key: Any]) -> CGImage? {
+        guard let first = lines.first, !box.isEmpty, box.width * box.height <= 1_000_000,
+              let context = CGContext(data: nil, width: Int(box.width * 2), height: Int(box.height * 2),
+                                      bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        context.scaleBy(x: 2, y: 2)
+        func color(_ key: String) -> NSColor? {
+            guard let value = attributes[NSAttributedString.Key(key)] as CFTypeRef?,
+                  CFGetTypeID(value) == CGColor.typeID else { return nil }
+            return NSColor(cgColor: value as! CGColor)?.usingColorSpace(.sRGB)
+        }
+        let ink = color("AXForegroundColor") ?? NSColor.textColor.usingColorSpace(.sRGB) ?? .black
+        let paper = color("AXBackgroundColor")
+        let dark = ink.brightnessComponent > 0.6
+        let fallback = dark ? NSColor(white: 0.13, alpha: 1) : .white
+        let background = paper.flatMap { $0.alphaComponent == 1 ? $0 : nil } ?? fallback
+        context.setFillColor(background.cgColor)
+        context.fill(CGRect(origin: .zero, size: box.size))
+        let info = attributes[NSAttributedString.Key("AXFont")] as? [String: Any]
+        let size = (info?["AXFontSize"] as? NSNumber)?.doubleValue ?? first.rect.height * 0.82
+        guard size.isFinite, size > 0, size < 512 else { return nil }
+        let font = (info?["AXFontName"] as? String).flatMap {
+            $0.hasPrefix(".") ? nil : NSFont(name: $0, size: size)
+        } ?? NSFont.systemFont(ofSize: size)
+        for line in lines {
+            let string = (text as NSString).substring(with: line.local)
+            let run = NSAttributedString(string: string, attributes: [.font: font, .foregroundColor: ink])
+            let glyphs = CTLineCreateWithAttributedString(run)
+            var ascent: CGFloat = 0, descent: CGFloat = 0
+            let width = CTLineGetTypographicBounds(glyphs, &ascent, &descent, nil)
+            guard width > 0, ascent + descent > 0 else { continue }
+            let rect = line.rect
+            context.saveGState()
+            context.translateBy(x: rect.minX - box.minX, y: box.maxY - rect.midY)
+            context.scaleBy(x: rect.width / width, y: min(1, rect.height / (ascent + descent)))
+            context.textMatrix = .identity
+            context.textPosition = CGPoint(x: 0, y: (descent - ascent) / 2)
+            CTLineDraw(glyphs, context)
+            context.restoreGState()
+        }
+        return context.makeImage()
+    }
+
+    /// The lower layer is opaque only over the original lines. It hides
+    /// the editor's transient selection while the upper layer colors the ink.
+    static func layers(image: CGImage, stencil: DropEditStencil, box: CGRect, lines: [CGRect],
+                       reduced: Bool, finishing: Bool) -> [CALayer] {
+        let base = CALayer()
+        base.frame = CGRect(origin: .zero, size: box.size)
+        base.contents = image
+        let path = CGMutablePath()
+        for rect in lines {
+            path.addRect(CGRect(x: rect.minX - box.minX, y: box.maxY - rect.maxY,
+                                width: rect.width, height: rect.height).insetBy(dx: -0.5, dy: -1).integral)
+        }
+        let clip = CAShapeLayer()
+        clip.frame = base.bounds
+        clip.path = path
+        base.mask = clip
+        let glow = effect(size: box.size, dark: stencil.dark, reduced: reduced, finishing: finishing)
+        let ink = CALayer()
+        ink.frame = glow.bounds
+        ink.contents = stencil.mask
+        glow.mask = ink
+        return [base, glow]
     }
 
     static func effect(size: CGSize, dark: Bool, reduced: Bool, finishing: Bool) -> CALayer {
@@ -178,7 +245,7 @@ final class DropEditGlow {
             return g
         }
         let base = gradient()
-        base.opacity = reduced ? 0.93 : 0.46
+        base.opacity = reduced ? 0.93 : 0.76
         if !reduced {
             let wave = gradient()
             let sweep = CABasicAnimation(keyPath: "transform.translation.x")

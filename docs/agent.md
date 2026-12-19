@@ -23,9 +23,10 @@ The regular text shortcut still opens the Agent.
 
 The hint lasts eight seconds. It requires Agent voice and an editor that
 exposes the inserted range and selection through Accessibility. Keep the
-caret at the end of the dictation. With Screen Recording access, the
-gradient follows the letters. Otherwise it runs under the text when the
-editor supplies its position. [What Edit sends](privacy.md#voice-edits).
+caret at the end of the dictation. When the editor supplies letter positions,
+Whytap draws the gradient over the words and covers the selection during
+replacement. Existing Screen Recording access improves the match to your
+editor's fonts and background. [What Edit sends](privacy.md#voice-edits).
 
 ## Quick commands
 

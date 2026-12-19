@@ -5,6 +5,50 @@ import XCTest
 
 @MainActor
 final class DropEditVisualTests: XCTestCase {
+    func testEditCoversOnlyTheSelectedLinesWithoutScreenRecording() throws {
+        let text = "Пришли макет сегодня."
+        let rect = CGRect(x: 25, y: 15, width: 262, height: 28)
+        let box = CGRect(x: 0, y: 0, width: 312, height: 58)
+        let line = DropEditTarget.Line(rect: rect, local: NSRange(location: 0, length: text.utf16.count))
+        for dark in [false, true] {
+            let paper: NSColor = dark ? NSColor(white: 0.13, alpha: 1) : .white
+            let ink: NSColor = dark ? .white : .black
+            let image = try XCTUnwrap(DropEditGlow.typeset(text, lines: [line], box: box, attributes: [
+                NSAttributedString.Key("AXForegroundColor"): ink.cgColor,
+                NSAttributedString.Key("AXBackgroundColor"): NSColor.clear.cgColor,
+                NSAttributedString.Key("AXFont"): ["AXFontSize": 23]
+            ]))
+            let stencil = try XCTUnwrap(DropEditStencil.make(image: image, frame: box, lines: [rect]))
+            XCTAssertEqual(stencil.dark, dark)
+            let root = CALayer()
+            root.frame = box
+            root.sublayers = DropEditGlow.layers(image: image, stencil: stencil, box: box, lines: [rect],
+                                                   reduced: true, finishing: false)
+            func frame(selected: Bool) throws -> CGImage {
+                let context = try XCTUnwrap(CGContext(data: nil, width: image.width, height: image.height,
+                    bitsPerComponent: 8, bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                context.scaleBy(x: 2, y: 2)
+                context.setFillColor(paper.cgColor)
+                context.fill(box)
+                if selected {
+                    context.setFillColor(NSColor.systemBlue.cgColor)
+                    context.fill(rect)
+                }
+                root.render(in: context)
+                return try XCTUnwrap(context.makeImage())
+            }
+            let normal = try frame(selected: false)
+            let selected = try frame(selected: true)
+            XCTAssertEqual(try XCTUnwrap(normal.dataProvider?.data) as Data, try XCTUnwrap(selected.dataProvider?.data) as Data)
+            let shape = try XCTUnwrap(root.sublayers?.first?.mask as? CAShapeLayer)
+            XCTAssertFalse(try XCTUnwrap(shape.path).contains(CGPoint(x: 4, y: 20)))
+            if let directory = ProcessInfo.processInfo.environment["WHYTAP_EDIT_RENDER"] {
+                try save(selected, directory, dark ? "cover-dark" : "cover-light")
+            }
+        }
+    }
+
     func testInkInLightAndDarkEditorsAndReducedMotion() throws {
         for dark in [false, true] {
             let frame = CGRect(x: 0, y: 0, width: 470, height: 50)

@@ -68,6 +68,13 @@ final class AutoPasteEngine {
         let name: String
     }
 
+    /// Selection can become visible to Accessibility after the setter returns.
+    /// Never wait for that update with a synthetic modifier held down.
+    struct EditSelection {
+        let prepare: @MainActor () async -> Bool
+        let isCurrent: @MainActor () -> Bool
+    }
+
     typealias FlagsStateFn = () -> CGEventFlags
     typealias FrontmostAppInfoFn = () -> RememberedTarget?
     typealias ActivateFn = (pid_t) -> Bool
@@ -429,7 +436,7 @@ final class AutoPasteEngine {
         _ text: String,
         formatting: SmartFormattingProfile = .plain,
         to boundTarget: RememberedTarget?,
-        selectForEdit: (() -> Bool)? = nil
+        editSelection: EditSelection? = nil
     ) async -> PasteOutcome {
         guard !text.isEmpty else {
             return finish(PasteOutcome(pasted: false, refusal: nil, target: nil))
@@ -440,7 +447,7 @@ final class AutoPasteEngine {
         // clipboard restore below, pasting the user's previous clipboard;
         // and once that editor is gone the keys would reach another app.
         // WHY: .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-        if let dropEditor, selectForEdit == nil {
+        if let dropEditor, editSelection == nil {
             let inserted = dropEditor.insert(text)
             if inserted {
                 logEmit(.info, "autopaste_local_editor_inserted chars=\(text.count)")
@@ -460,7 +467,7 @@ final class AutoPasteEngine {
         await acquirePasteTurn()
         operationRefusal = nil
         operationPostedUnicode = false
-        let pasted = await pasteHoldingTurn(text, formatting: formatting, target: boundTarget, generation: generation, selectForEdit: selectForEdit)
+        let pasted = await pasteHoldingTurn(text, formatting: formatting, target: boundTarget, generation: generation, editSelection: editSelection)
         // Retry may repeat a complete take only before the first post.
         // WHY: docs/decisions/2026-12-17-clipboard-and-drop-retry.md
         let outcome = finish(PasteOutcome(
@@ -481,7 +488,7 @@ final class AutoPasteEngine {
         formatting: SmartFormattingProfile,
         target: RememberedTarget?,
         generation: Int,
-        selectForEdit: (() -> Bool)?
+        editSelection: EditSelection?
     ) async -> Bool {
         guard flushGeneration == generation else {
             logEmit(.error, "autopaste_failed step=paste reason=retired_by_flush")
@@ -506,7 +513,7 @@ final class AutoPasteEngine {
             operationRefusal = .clipboardChanged
             return false
         case .remote:
-            guard selectForEdit == nil else { return false }
+            guard editSelection == nil else { return false }
             return await insertPreservingRemoteCopy(text, formatting: formatting, target: target, generation: generation)
         case let .local(saved, handedOver):
             snapshot = saved
@@ -604,7 +611,7 @@ final class AutoPasteEngine {
         // Step 6: restore focus to the take's target. If that app died or
         // no target was remembered, skip; paste lands wherever focus
         // currently is (acceptable degradation).
-        if selectForEdit == nil { await restoreTargetFocusIfNeeded(target) }
+        if editSelection == nil { await restoreTargetFocusIfNeeded(target) }
         let frontmostBeforeSettle = frontmostAppInfo()
 
         // Step 7: settle.
@@ -658,12 +665,17 @@ final class AutoPasteEngine {
         // alone is not enough on every app (friend's empirical note). The
         // app frontmost now receives it; ownership and that recipient are
         // checked again right before V-down.
-        if let selectForEdit {
-            // Edit never restores focus. Address even the key-up events to
-            // this PID only and select at V-down after the modifier delay.
+        if let editSelection {
             // WHY: docs/decisions/2026-12-19-drop-edit.md
-            guard let liveTarget, !Task.isCancelled,
-                  postCmdV(to: liveTarget, expectedChangeCount: claim.ownedChangeCount, selectForEdit: selectForEdit)
+            guard let liveTarget, !Task.isCancelled, await editSelection.prepare() else {
+                logEmit(.info, "autopaste_edit_stopped step=selection")
+                giveBack(claim, after: "failure")
+                return false
+            }
+            guard !Task.isCancelled, flushGeneration == generation, self.claim === claim,
+                  currentChangeCount() == claim.ownedChangeCount,
+                  flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty,
+                  postCmdV(to: liveTarget, expectedChangeCount: claim.ownedChangeCount, editSelection: editSelection)
             else {
                 giveBack(claim, after: "failure")
                 return false
@@ -1066,7 +1078,7 @@ final class AutoPasteEngine {
     /// target that quit by the end does not count as delivered.
     /// WHY: .project-docs/decisions/2026-11-22-history-multi-paste.md
     private func postCmdV(to target: RememberedTarget, expectedChangeCount: Int? = nil,
-                          selectForEdit: (() -> Bool)? = nil) -> Bool {
+                          editSelection: EditSelection? = nil) -> Bool {
         let steps: [(CGKeyCode, Bool, CGEventFlags)] = [
             (Self.commandKeyCode, true, []),
             (Self.vKeyCode, true, .maskCommand),
@@ -1075,7 +1087,8 @@ final class AutoPasteEngine {
         ]
         for (index, step) in steps.enumerated() {
             if index > 0 { sleepUs(Self.keyEventGapUs) }
-            if index == 1, let selectForEdit, !selectForEdit() {
+            if index == 1, let editSelection, Task.isCancelled || !editSelection.isCurrent() {
+                logEmit(.info, "autopaste_edit_stopped step=selection_changed")
                 postEventToPid(Self.commandKeyCode, false, [], target.pid)
                 return false
             }
@@ -1085,7 +1098,7 @@ final class AutoPasteEngine {
                 logEmit(.info, "autopaste_series_stopped reason=pasteboard_replaced step=\(index)")
                 return false
             }
-            let ready = selectForEdit == nil ? seriesRecipientReady(target)
+            let ready = editSelection == nil ? seriesRecipientReady(target)
                 : (!isTerminated(target.pid) && frontmostAppInfo()?.pid == target.pid)
             guard ready else {
                 // Release what this sequence pressed, in the target only.

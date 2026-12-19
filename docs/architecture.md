@@ -2373,6 +2373,9 @@ sets group order and the displayed name. NotifyHistorySection initially shows
 the newest event and expands older events in archive order. Case notices use
 a separate section above the archive and stay in memory. Expansion is local
 to the view and leaves the queue and archive unchanged.
+Clear on a group removes that source ID from NotifyArchive and from the
+current and queued cards. Other sources keep their history and queue order.
+Case has a separate Clear action that discards its in-memory notices only.
 Unseen events show a red dot only on Notify in
 hover/search until history is opened, including after a restart. Clear All is
 text-only and immediately clears history and current events, preserving sources.

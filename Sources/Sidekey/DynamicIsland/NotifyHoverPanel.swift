@@ -74,11 +74,14 @@ struct NotifyHoverPanel: View {
                     } else {
                         if hub.isHistoryEmpty { empty("No notifications yet", detail: "Notifications from your sources appear here.") }
                         if !hub.caseEntries.isEmpty {
-                            NotifyHistorySection(name: "Case", items: hub.caseEntries, row: caseRow)
+                            NotifyHistorySection(name: "Case", items: hub.caseEntries, row: caseRow,
+                                                 onClear: hub.clearCaseNotifications)
                                 .privacySensitive()
                         }
                         ForEach(NotifyHistoryGroup.grouped(hub.history)) { group in
-                            NotifyHistorySection(name: group.name, items: group.events, row: historyRow)
+                            NotifyHistorySection(name: group.name, items: group.events, row: historyRow) {
+                                Task { await hub.clear(source: group.id) }
+                            }
                         }
                     }
                 }

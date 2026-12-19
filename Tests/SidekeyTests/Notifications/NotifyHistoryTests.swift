@@ -44,6 +44,38 @@ final class NotifyHistoryTests: XCTestCase {
         XCTAssertTrue(NotifyHistoryGroup.grouped(restored.history).isEmpty)
     }
 
+    func testClearUsesSourceIDAndPreservesOtherCardsOnDiskAndInTheQueue() async {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hub = LocalNotificationHub(directory: root)
+        defer { hub.setSuspended(true) }
+        let first = event("1", "work", "CI")
+        let second = event("2", "personal", "Builds")
+        let third = event("3", "work", "Builds")
+        let fourth = event("4", "personal", "Builds")
+        for item in [first, second, third, fourth] { await hub.receive(item) }
+        XCTAssertEqual(hub.current, first)
+        await hub.clear(source: "work")
+        XCTAssertEqual(hub.current, second)
+        XCTAssertEqual(hub.history, [fourth, second])
+        XCTAssertEqual(hub.unreadCount, 2)
+        let restored = LocalNotificationHub(directory: root)
+        await restored.load()
+        XCTAssertEqual(restored.history.map(\.id), [fourth.id, second.id])
+        hub.dismiss()
+        XCTAssertEqual(hub.current, fourth)
+        let deadline = hub.deadline
+        await hub.receive(event("5", "work", "Builds"))
+        await hub.clear(source: "work")
+        XCTAssertEqual(hub.current, fourth)
+        XCTAssertEqual(hub.deadline, deadline)
+        hub.dismiss()
+        XCTAssertNil(hub.current)
+        await hub.receive(first)
+        XCTAssertEqual(hub.current, first)
+        XCTAssertEqual(hub.history, [first, fourth, second])
+    }
+
     func testOnlyTheHeadingTogglesOlderRowsAndEachRowKeepsItsOwnAction() async throws {
         let suite = "NotifyHistoryTests." + UUID().uuidString
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(suite)
@@ -100,7 +132,7 @@ final class NotifyHistoryTests: XCTestCase {
         try capture("expanded")
         try await click(150, 158)
         XCTAssertEqual(selected, [latest.meetingID, older.meetingID])
-        try await click(290, 88)
+        try await click(119, 88)
         try await click(150, 186)
         XCTAssertEqual(selected, [latest.meetingID, older.meetingID, other.meetingID])
         await hub.receive(event("Вторая сборка", "work", "Builds"))
@@ -108,6 +140,20 @@ final class NotifyHistoryTests: XCTestCase {
         try await click(150, 88)
         try await click(150, 158)
         XCTAssertEqual(selected, [latest.meetingID, older.meetingID, other.meetingID, other.meetingID])
+        // Clearing the open group leaves the folded one and its actions intact.
+        try await click(280, 88)
+        XCTAssertEqual(hub.history.map(\.id), [latest.id, older.id])
+        try await click(150, 120)
+        XCTAssertEqual(selected.last, latest.meetingID)
+        await hub.receive(other)
+        try await settle()
+        // Clear the folded second group, then the remaining single-item group.
+        try await click(280, 154)
+        XCTAssertEqual(hub.history.map(\.id), [other.id])
+        try capture("cleared-source")
+        try await click(280, 88)
+        XCTAssertTrue(hub.isHistoryEmpty)
+        XCTAssertEqual(selected.count, 5)
         XCTAssertFalse(window.isKeyWindow)
     }
 }

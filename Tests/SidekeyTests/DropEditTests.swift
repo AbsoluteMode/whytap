@@ -81,6 +81,73 @@ final class DropEditTests: XCTestCase {
         await engine.waitForPendingRestore()
     }
 
+    func testBlankWebComposerOffersEditAfterPlaceholderBreakDisappears() async throws {
+        let editor = Editor()
+        editor.value = "\n"
+        editor.range = NSRange(location: 0, length: 0)
+        let phrase = "Привет, как дела?"
+        let original = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: editor.field, text: phrase))
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store)
+        let controller = AgentController(responseStore: store, agentEnabled: { true }, islandAgentFlow: flow)
+        defer { controller.stop() }
+        let engine = editor.engine()
+
+        // The first paste replaces <p><br></p> with <p>…</p> in WebKit.
+        editor.value = ""
+        editor.paste(phrase)
+        controller.offerDropEdit(original, using: engine)
+        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        let confirmed = await original.confirmed()
+        let target = try XCTUnwrap(confirmed)
+        XCTAssertTrue(target.matches())
+        editor.value += "\n"
+        XCTAssertFalse(target.matches(), "The placeholder exception ends at confirmation")
+        editor.value = phrase
+        let revised = await target.replace(with: "Как ты?", using: engine)
+        XCTAssertEqual(revised?.matches(), true)
+        XCTAssertEqual(editor.value, "Как ты?")
+        await engine.waitForPendingRestore()
+    }
+
+    func testWebComposerEmptyLastParagraphPreservesItsPrefix() async throws {
+        let editor = Editor()
+        let prefix = "Первая строка 👋\n\n"
+        editor.value = prefix + "\n"
+        editor.range = NSRange(location: prefix.utf16.count, length: 0)
+        let original = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: editor.field, text: "Черновик"))
+        editor.value = prefix
+        editor.paste("Черновик")
+        let confirmed = await original.confirmed()
+        let target = try XCTUnwrap(confirmed)
+        let engine = editor.engine()
+        let revised = await target.replace(with: "Вторая строка", using: engine)
+        XCTAssertEqual(revised?.matches(), true)
+        XCTAssertEqual(editor.value, prefix + "Вторая строка")
+        await engine.waitForPendingRestore()
+    }
+
+    func testRealNewlineStaysOutsideEditAndOtherCharactersCannotDisappear() async throws {
+        let editor = Editor()
+        editor.value = "\n"
+        editor.range = NSRange(location: 0, length: 0)
+        let original = try editor.drop("Hello")
+        let confirmed = await original.confirmed()
+        let target = try XCTUnwrap(confirmed)
+        let engine = editor.engine()
+        let revised = await target.replace(with: "Hi", using: engine)
+        XCTAssertEqual(revised?.matches(), true)
+        XCTAssertEqual(editor.value, "Hi\n")
+        await engine.waitForPendingRestore()
+
+        editor.value = "x"
+        editor.range = NSRange(location: 0, length: 0)
+        let unexpected = try editor.drop("Hello")
+        editor.value = "Hello"
+        let rejected = await unexpected.confirmed()
+        XCTAssertNil(rejected)
+    }
+
     func testRejectsCaretMovementFocusChangeAndSameLengthMutationDuringPaste() async throws {
         for change in 0...2 {
             let editor = Editor()

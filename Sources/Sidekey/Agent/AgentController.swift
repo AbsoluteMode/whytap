@@ -1926,7 +1926,7 @@ extension AgentController {
         guard canOfferDropEdit, let provider = resolveProvider()?.id else { return }
         clearEdit()
         editWatch = Task { [weak self] in
-            guard await target.confirmed(), !Task.isCancelled, let self, self.canOfferDropEdit,
+            guard let target = await target.confirmed(), !Task.isCancelled, let self, self.canOfferDropEdit,
                   self.isCurrentEdit(target, provider: provider) else { return }
             self.edit = (target, engine, provider)
             self.islandAgentFlow?.setDropEdit(hint: self.hotkeyPreferences.agentVoiceShortcut)

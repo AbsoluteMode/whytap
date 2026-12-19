@@ -9,7 +9,9 @@ is a verifiable claim rather than a slogan.
 While **Edit** shows, the Agent voice shortcut sends your spoken instruction
 through your Agent voice speech route. The selected Agent receives the
 instruction and the most recent dictated fragment in a separate request.
-Whytap checks the inserted range locally through Accessibility. Secure fields
+Whytap checks the inserted range locally through Accessibility. To recognize
+an empty web paragraph, it may check up to two trailing characters for line
+breaks before insertion. Those characters stay on your Mac. Secure fields
 are excluded. Edit creates no Agent chat entry. The original Drop follows
 your usual history settings.
 

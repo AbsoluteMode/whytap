@@ -19,7 +19,8 @@ struct DropEditTarget {
     let field: Field
     let text: String
     let range: NSRange
-    let length: Int
+    private var length: Int
+    private var mayConsumeEmptyLine = false
 
     init?(recipient: AutoPasteEngine.RememberedTarget, field: Field, text: String) {
         guard !text.isEmpty, text.utf16.count <= 32_000, field.focused(),
@@ -32,6 +33,14 @@ struct DropEditTarget {
         self.text = text
         range = NSRange(location: selection.location, length: text.utf16.count)
         length = count - selection.length + range.length
+        // A blank contenteditable paragraph can expose its placeholder <br>
+        // as a single AX newline. WebKit removes it on the first insertion.
+        // A real newline in a native editor can stay, so verify both outcomes.
+        if selection.length == 0, count - selection.location == 1 {
+            let suffix = min(count, 2)
+            mayConsumeEmptyLine = field.text(NSRange(location: count - suffix, length: suffix))
+                == (suffix == 1 ? "\n" : "\n\n")
+        }
     }
 
     private init(original: Self, replacement: String) {
@@ -50,13 +59,19 @@ struct DropEditTarget {
     }
 
     /// The paste event is asynchronous even after the paste engine returns.
-    func confirmed() async -> Bool {
+    func confirmed() async -> Self? {
         for _ in 0..<12 {
-            if Task.isCancelled { return false }
-            if matches() { return true }
-            do { try await Task.sleep(for: .milliseconds(50)) } catch { return false }
+            if Task.isCancelled { return nil }
+            var candidate = self
+            if mayConsumeEmptyLine, field.count() == NSMaxRange(range) {
+                candidate.length = NSMaxRange(range)
+            }
+            // Pin the observed length for every subsequent check and edit.
+            candidate.mayConsumeEmptyLine = false
+            if candidate.matches() { return candidate }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
         }
-        return false
+        return nil
     }
 
     /// Select only at the posting boundary, after waiting for the clipboard and
@@ -71,7 +86,7 @@ struct DropEditTarget {
             return matches(selected: true)
         })
         let updated = Self(original: self, replacement: replacement)
-        if outcome.pasted, await updated.confirmed() { return updated }
+        if outcome.pasted, let confirmed = await updated.confirmed() { return confirmed }
         if selected, matches(selected: true) { _ = field.select(caret) }
         return nil
     }

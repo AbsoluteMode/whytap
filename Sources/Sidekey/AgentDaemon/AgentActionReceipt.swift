@@ -13,6 +13,8 @@ final class AgentActionReceipt {
     and check it before copying. Use a simple final command such as printf '%s' 'result' | pbcopy
     or pbcopy < file. For shell actions outside pbcopy, open, cp, mv, mkdir, touch or ditto,
     or after any failed tool, give a short visible answer instead.
+    When Case accepts the Add Key form, the handoff is complete. For that request alone,
+    finish without prose. The user enters and saves the secret in Case. Never claim it was saved.
     For multiple steps verify every step, including the final clipboard write. Never suppress
     an answer the user requested, a question, a warning, a refusal, or a partial or uncertain result.
     """

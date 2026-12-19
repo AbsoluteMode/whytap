@@ -342,10 +342,8 @@ final class NativeAgentProvider: CLIProvider {
                 if call.name == "run_command" {
                     receipt.record(success: result.actionSucceeded,
                                    action: AgentActionReceipt.command(call.arguments["command"] as? String))
-                } else if call.name == "write_file" {
+                } else if call.name == "write_file" || NativeAgentAppControl.operation(of: call)?.writes == true {
                     receipt.record(success: result.actionSucceeded, action: true)
-                } else if NativeAgentAppControl.operation(of: call)?.writes == true {
-                    receipt.record(success: result.change != nil, action: true)
                 }
             }
             model.append(results: results)

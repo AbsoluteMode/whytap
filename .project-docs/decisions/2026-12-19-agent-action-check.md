@@ -33,3 +33,9 @@ as “Done”, a copy card, an approval or a missing reply proves nothing.
 The check confirms tool completion. It cannot verify another app’s later
 state or the accuracy of a conversion. Keep failures and requested details
 visible and never retry actions just to obtain a completion signal.
+
+Opening a Case key form or a meeting has no saved change to describe.
+Use the controller’s successful response for those two operations. Case
+accepts the draft for presentation and retains its close button in the
+wing. Only the user can save the key. A rejected or unavailable form
+cannot confirm the action.

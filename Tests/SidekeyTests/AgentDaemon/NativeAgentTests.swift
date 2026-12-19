@@ -97,6 +97,45 @@ final class NativeAgentTests: XCTestCase {
                        try JSONSerialization.data(withJSONObject: expected, options: .sortedKeys))
     }
 
+    func testPresentationCanCompleteWithoutSavingOrOpeningAnAnswer() async throws {
+        // The native catalog includes Case when the in-process plugin is installed.
+        let presentations = ["whytap_meeting_open", "case_open_key_form"]
+        for name in presentations where NativeAgentAppControl.tool(named: name) != nil {
+            for accepted in [true, false] {
+                let (directory, keys, http) = try fixture()
+                try keys.save("fixture", account: OpenRouterLLMKeyStore.account)
+                let arguments = name == "case_open_key_form" ? #"{"project":"Demo"}"# : #"{"id":"fixture"}"#
+                let json = try JSONSerialization.data(withJSONObject: ["operation": name, "arguments": arguments])
+                var requests = 0
+                StubURLProtocol.handler = { _ in
+                    requests += 1
+                    if requests > 1 { return self.serve(self.completion("", status: "done")) }
+                    return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                        ["id": "present", "type": "function", "function": ["name": "whytap",
+                            "arguments": String(decoding: json, as: UTF8.self)]]
+                    ]], finish: "tool_calls"))
+                }
+                var operations: [String] = []
+                let handler: NativeAgentAppControl.Handler = { request in
+                    operations.append(request.operation)
+                    return accepted ? .success(.object([:])) : .failure("busy", "Unavailable")
+                }
+                let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory },
+                                                   appControl: { handler }, usageSink: { _ in })
+                let store = AskResponseStore()
+                await store.consume(provider.run(prompt: "Open", resumeSessionID: nil,
+                                                 options: .init(model: "model", allowActions: true, bypassMode: true)))
+                XCTAssertEqual(operations, [name == "case_open_key_form" ? name : "meeting_open"])
+                XCTAssertEqual(requests, 2)
+                XCTAssertEqual(store.actionCompleted, accepted, name)
+                XCTAssertEqual(store.errorMessage == nil, accepted, name)
+                let flow = IslandAgentFlowStore(responseStore: store)
+                flow.refreshFromResponseStore()
+                XCTAssertEqual(flow.answerPanelVisible, !accepted, name)
+            }
+        }
+    }
+
     func testActionOnlyCompletionRequiresRealCommandSuccessAndNoAnswer() async throws {
         for scenario in ["copy", "convert", "conversionFailed", "open", "failed", "none", "read", "answer"] {
             let (directory, keys, http) = try fixture()

@@ -140,6 +140,9 @@ wing. It disappears after 1.6 seconds. History keeps the check beside your
 request. Ask to see the result as well and the Agent shows the answer.
 Questions, requests for permission and errors still appear in the island.
 
+When you ask to add a Case key, the form itself is the result. Enter the
+value and choose **Add Key** in Case to save it.
+
 Links and returned file or folder paths appear as action cards with keyboard
 shortcuts to select, insert and open them, even when the model returns them as
 ordinary text. Those shortcuts are changed on Settings → Features → Agent (and in

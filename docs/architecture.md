@@ -573,7 +573,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   is on, and NativeAgentSources.offered() ignores it while the gate is off.
   Taint: after a request receives text from a source, write_file, run_command,
   fetch_url, Tavily and the provider's search, read_file/list_directory/
-  search_files, capture_screen, case_list_keys, show_actions and app control
+  search_files, capture_screen, show_actions and all plugin operations
   leave the catalog and are refused for the rest of the request, and
   source_call is narrowed to the sources already read. Source failures reach the
   model only as fixed MCPError.agentMessage text. Both completion paths keep only
@@ -627,7 +627,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   OpenRouter's reported cost includes search; OpenAI stays unpriced.
   WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
   Tools cover bounded file reads/list/search, HTTPS fetch, requested screenshot,
-  structured finish_answer completion and Case key names. The existing action preference
+  structured finish_answer completion and the unified Whytap plugin. The existing action preference
   agent.opencode.allowActions is preserved: Allow file edits and commands is
   on by default. Off rejects commands, file writes and in-app mutations even
   with Bypass on. In review mode NativeAgentProvider maps these calls to
@@ -2761,14 +2761,19 @@ model. The separate screen MCP helper remains for compatibility; the settings
 MCP scope does not accept capture. WHY:
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets every operation of the
-plugin (AppControlMCPServer.tools) through ONE strict tool, whytap, with two
+plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two
 required strings: operation (enum of the MCP names) and arguments (a JSON
 object string following that operation's MCP schema; descriptions and schemas
 are listed in the tool description). Separate strict tools broke Anthropic's
 limits (20 strict tools, 16 unions per request) and OpenAI's nesting depth; a
-test checks every route's first request. NativeAgentAppControl runs them in
-process through the broker's AppControlController (one allowlist, write lock
-and expected-value check). No MCP server or helper. An optional field's null
+test checks every route's first request. NativeAgentAppControl runs app operations
+in process through the broker's AppControlController. Case operations use
+CaseMCPServer's validators and public responses, with a direct call to CaseBroker.
+Only this internal path chooses the built-in registration. It cannot resolve a
+command environment. Drafts require an exact authorized project and never save
+a value. Deletion requires Case confirmation even in Bypass.
+WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
+  An optional field's null
 that its schema does not accept means not given; the controller validates the
 rest. Each confirmed write becomes one app-owned line, built from the saved
 value, shown as the step label and above the answer ("Drop Smart cleanup →
@@ -2825,13 +2830,12 @@ whytap_vocab_remove and whytap_filler_remove take 1–20 named entries out
 through the stores' remove (any letter case, request and saved entries both
 trimmed): removed with the saved spelling, missing when not there (no error),
 at most 50 characters each checked before any change, confirmed against the
-whole saved list, no way to clear a list; they alone carry destructiveHint.
-They are for external harnesses only: NativeAgentAppControl.externalOnly
-keeps them out of the built-in Agent's catalog and dispatch. WHY:
-.project-docs/decisions/2026-11-27-drop-list-removal-mcp.md No read, no
+whole saved list, no way to clear a list. The native Agent and external
+harnesses share these operations.
+WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md No read, no
 per-route promise (each route sends what its model supports).
 External harnesses need HarnessAccessGate's Yes (gatedOperations), with
-HarnessConsent rechecked right before the write; the built-in Agent adds what
+HarnessConsent rechecked right before the write; the built-in Agent adds or removes only entries
 the current request names. App-owned change lines are escaped as Markdown
 literals in the answer ("Vocab + __init__" renders as saved). WHY:
 .project-docs/decisions/2026-11-23-agent-drop-lists.md

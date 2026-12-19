@@ -206,7 +206,9 @@ brightness keys. Key contents are never logged or stored.
 
 ## Case and AI assistants
 
-Case adds no network traffic. AI clients you register talk to Whytap through a
+Whytap Agent calls Case inside the app using its own registration. Names,
+counts and public descriptions returned by Case may be sent to your selected
+model. Enter secret values only in the Case form. External clients talk to Whytap through a
 local Unix socket in Application Support (owner-only); only the bundled
 `whytap` helper, verified by its code hash, is served. An AI sees project names,
 key names and your descriptions, never values: `whytap case run` puts values

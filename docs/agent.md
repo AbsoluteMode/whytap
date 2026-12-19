@@ -48,8 +48,8 @@ answering. It can still see the screen when your question requires it.
 
 ## Whytap plugin and screen
 
-The built-in Whytap plugin teaches Claude Code and Codex which commands
-are available for To-do, meetings, settings, models, island tools, hotkeys,
+Whytap Agent, Claude Code and Codex share the built-in Whytap plugin
+and its commands for To-do, meetings, settings, models, island tools, hotkeys,
 vocabulary, fillers and Case projects. No separate plugin setup is needed.
 The usual app access controls still apply.
 
@@ -159,8 +159,8 @@ lets coding tools use Whytap. Allowing an app connection with **Y** does
 not grant access to secrets. Press **N** or **Escape** to decline a
 connection.
 
-Connect the client separately in **Case → Connect** and choose which projects
-it may use. A registered client sees names and descriptions. The helper
+For the built-in harness, select **Case → Connect → Whytap Agent** and choose
+which projects it may use. Claude Code and Codex have separate registrations. A registered client sees names and descriptions. The helper
 passes secret values to an authorized command through its environment.
 
 - **Use a key.** In Case **Accept** mode, press **⌥Y** to allow one use or
@@ -168,8 +168,9 @@ passes secret values to an authorized command through its environment.
   initially 15), press Return to finish editing, then **⌥A** to grant access
   when offered. Case **Bypass** skips key-use prompts for the app and project.
   This setting is independent of Agent Bypass mode.
-- **Add a key.** Ask your connected coding tool to open the form or click
-  **+** on the project row. Enter the value directly in Case and click
+- **Add a key.** Ask “Open the Add Key form for DEPLOY_TOKEN in my Demo project”
+  or click **+** on the project row. The Agent can fill in the name and a public
+  description. Opening the form leaves the key unsaved. Enter the value directly in Case and click
   **Add Key**. The form stays open while you switch apps. **Esc** or **×**
   closes the pinned project.
 - **Delete projects.** The [plugin](customization/app-control.md#case-projects-and-keys)

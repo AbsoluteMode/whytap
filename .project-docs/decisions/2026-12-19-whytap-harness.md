@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentTests.swift
     confirmed_at: 2026-12-19
-related: [2026-11-27-agent-harness-cli.md, 2026-12-13-agent-accept.md, ../project.md]
+related: [2026-12-19-native-agent-plugin.md, 2026-11-27-agent-harness-cli.md, 2026-12-13-agent-accept.md, ../project.md]
 ---
 
 # Offer Whytap Agent alongside Claude Code and Codex

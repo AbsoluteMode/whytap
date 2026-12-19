@@ -70,6 +70,10 @@ struct CaseCallerResolver {
 
     private func match(pid: pid_t) -> CaseCaller? {
         guard builtInOpenCodePIDs.contains(pid) else { return nil }
+        return Self.builtInAgent(in: registrations)
+    }
+
+    static func builtInAgent(in registrations: [CaseAppRegistration]) -> CaseCaller {
         if let reg = registrations.first(where: { $0.identity == .builtInOpenCode }) {
             return .registered(reg)
         }

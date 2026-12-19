@@ -4260,7 +4260,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // allowlist, one write lock. Its user is at this Mac, so meetings
         // need no harness prompt. WHY:
         // .project-docs/decisions/2026-11-22-native-agent-app-control.md
-        NativeAgentAppControl.installed = { [controls] request in await controls.handle(request) }
         // Connected sources' read tools for the Agent, gated off until the
         // owner decides. WHY: .project-docs/decisions/2026-11-26-agent-sources.md,
         // .project-docs/decisions/2026-11-27-agent-sources-gated.md
@@ -4314,6 +4313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             harnessAccess: { [harnessGate] request, peerPID, perform in
                 await harnessGate.handle(request, peerPID: peerPID, perform: perform)
             })
+        NativeAgentAppControl.installed = NativeAgentAppControl.pluginHandler(controls: controls, broker: broker)
         let server = CaseBrokerServer(
             socketURL: CaseBrokerPaths.socketURL(bundleID: bundleID),
             broker: broker,

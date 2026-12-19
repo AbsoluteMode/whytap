@@ -453,7 +453,7 @@ final class NativeAgentProvider: CLIProvider {
     Check the command against evidence (web_search, or the installed tool when commands are
     enabled) instead of guessing; with several install methods, put the likely one first and
     others in copy actions. Leave insert_text empty when the user only asks about something.
-    Use Case key names via case_list_keys. If actions are enabled, `whytap case run -p PROJECT
+    If actions are enabled, `whytap case run -p PROJECT
     --only KEY 'command'` executes with scoped secrets under existing Case approvals. Never
     read vault files, reveal key values, or bypass access denials. Stop when tools deny access.
     """
@@ -466,7 +466,6 @@ final class NativeAgentProvider: CLIProvider {
         case "show_actions": return "Preparing actions"
         case "run_command": return "Running a command"
         case "write_file": return "Saving a file"
-        case "case_list_keys": return "Checking Case key names"
         default: return "Checking files"
         }
     }

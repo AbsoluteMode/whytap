@@ -117,7 +117,7 @@ final class OpenAIRealtimeAdapterTests: XCTestCase {
         let (tx, input) = try config(stub)
         XCTAssertEqual(tx["languages"] as? [String], ["ru"])
         XCTAssertEqual(tx["keywords"] as? [String], ["Whytap", "Sonioxx"])
-        XCTAssertEqual(tx["delay"] as? String, "high")
+        XCTAssertEqual(tx["delay"] as? String, "medium")
         let prompt = try XCTUnwrap(tx["prompt"] as? String)
         XCTAssertTrue(prompt.contains("английские названия"))
         XCTAssertFalse(prompt.contains("Whytap"))
@@ -133,7 +133,7 @@ final class OpenAIRealtimeAdapterTests: XCTestCase {
         await session.close()
     }
 
-    func testContextIsLimitedToHostedRussianFastLiveDictation() throws {
+    func testHostedLiveUsesMediumForEveryRouteAndLimitsPromptToRussianFastDictation() throws {
         func transcription(_ feature: AIFeature, _ language: String?,
                            model: String = "gpt-live-transcribe") throws -> [String: Any] {
             let route = ResolvedRoute(feature: feature, account: .openAI, model: model, apiKey: "test", server: nil)
@@ -145,13 +145,16 @@ final class OpenAIRealtimeAdapterTests: XCTestCase {
             return try XCTUnwrap(input["transcription"] as? [String: Any])
         }
 
-        let fast = try transcription(.dropFast, "ru")
-        XCTAssertNotNil(fast["prompt"])
-        XCTAssertEqual(fast["delay"] as? String, "high")
-        XCTAssertNil(fast["keywords"])
-        for tx in try [transcription(.dropSmart, "ru"), transcription(.agentVoice, "ru"),
-                       transcription(.voiceSearch, "ru"), transcription(.dropFast, nil),
-                       transcription(.dropFast, "en"), transcription(.dropFast, "ru", model: "gpt-transcribe")] {
+        for feature in [AIFeature.dropFast, .dropSmart, .agentVoice, .voiceSearch] {
+            for language in [nil, "ru", "en"] as [String?] {
+                let tx = try transcription(feature, language)
+                XCTAssertEqual(tx["delay"] as? String, "medium")
+                XCTAssertEqual(tx["prompt"] != nil, feature == .dropFast && language == "ru")
+                XCTAssertNil(tx["keywords"])
+            }
+        }
+        for model in ["gpt-transcribe", "gpt-realtime-whisper", "gpt-4o-transcribe"] {
+            let tx = try transcription(.dropFast, "ru", model: model)
             XCTAssertNil(tx["prompt"])
             XCTAssertNil(tx["delay"])
         }

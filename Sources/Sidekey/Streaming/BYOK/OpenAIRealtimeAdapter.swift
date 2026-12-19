@@ -130,9 +130,9 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
                 let keywords = Self.keywords(from: terms)
                 if !keywords.isEmpty { tx["keywords"] = keywords }
                 // WHY: docs/decisions/2026-12-19-gpt-live-dictation-context.md
+                tx["delay"] = "medium"
                 if isFastDictation, language == "ru" {
                     tx["prompt"] = "Диктовка сообщений на русском языке. В речи встречаются английские названия приложений и технические термины. Говорящий иногда поправляет себя на ходу."
-                    tx["delay"] = "high"
                 }
             } else if !model.hasPrefix(ModelRegistry.openAIRealtimeWhisperModel), !terms.isEmpty {
                 tx["prompt"] = terms.joined(separator: ", ")

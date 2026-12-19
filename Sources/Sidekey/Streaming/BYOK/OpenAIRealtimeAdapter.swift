@@ -40,6 +40,7 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
     typealias TransportFactory = () -> StreamingTransporting
     private let model: String
     private let dialect: OpenAIRealtimeDialect
+    private let isFastDictation: Bool
     private let pingInterval: Duration?
     private let makeTransport: TransportFactory
 
@@ -54,9 +55,11 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
     /// server's `url` comes from `BYOKRealtimeURL.openAIRealtime(baseURL:)`,
     /// OpenAI's from `BYOKRealtimeURL.openAIHosted`; neither falls back to
     /// the other.
-    init(apiKey: String, url: URL, model: String, dialect: OpenAIRealtimeDialect = .server) {
+    init(apiKey: String, url: URL, model: String, dialect: OpenAIRealtimeDialect = .server,
+         isFastDictation: Bool = false) {
         self.model = model
         self.dialect = dialect
+        self.isFastDictation = isFastDictation
         // A user's server keeps its earlier stall behavior: no pings.
         self.pingInterval = dialect == .openAI ? Self.defaultPingInterval : nil
         self.makeTransport = {
@@ -80,10 +83,12 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
     }
 
     /// Test initializer: inject a transport (e.g. StubWebSocketTransport).
-    init(model: String, dialect: OpenAIRealtimeDialect = .server, pingInterval: Duration? = nil,
+    init(model: String, dialect: OpenAIRealtimeDialect = .server, isFastDictation: Bool = false,
+         pingInterval: Duration? = nil,
          transport: @escaping TransportFactory) {
         self.model = model
         self.dialect = dialect
+        self.isFastDictation = isFastDictation
         self.pingInterval = pingInterval
         self.makeTransport = transport
     }
@@ -94,8 +99,7 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
         let session = OpenAIRealtimeSession(transport: transport, dialect: dialect,
                                             turns: OpenAIRealtimeTurns.forModel(model, dialect: dialect),
                                             pingInterval: pingInterval)
-        try await session.start(config: Self.sessionUpdate(model: model, dialect: dialect,
-                                                           language: language, terms: terms))
+        try await session.start(config: sessionUpdate(language: language, terms: terms))
         return session
     }
 
@@ -108,8 +112,7 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
     /// `languages` and the vocabulary as `keywords` or `prompt`;
     /// `gpt-realtime-whisper` takes no prompt; the older models `language`
     /// and `prompt`. A server keeps `language` and `prompt`.
-    static func sessionUpdate(model: String, dialect: OpenAIRealtimeDialect,
-                              language: String?, terms allTerms: [String]) -> [String: Any] {
+    func sessionUpdate(language: String?, terms allTerms: [String]) -> [String: Any] {
         // The prompt and keywords take, in list order, what fits the route's
         // budget; a long Vocab list must not break the session.
         let terms = VocabularyBudget.terms(allTerms, for: .openAIPrompt)
@@ -124,8 +127,13 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
             let takesLanguages = live || model.hasPrefix(ModelRegistry.openAIRecordedModel)
             if let language { tx[takesLanguages ? "languages" : "language"] = takesLanguages ? [language] : language }
             if live {
-                let keywords = keywords(from: terms)
+                let keywords = Self.keywords(from: terms)
                 if !keywords.isEmpty { tx["keywords"] = keywords }
+                // WHY: docs/decisions/2026-12-19-gpt-live-dictation-context.md
+                tx["delay"] = "medium"
+                if isFastDictation, language == "ru" {
+                    tx["prompt"] = "Диктовка сообщений на русском языке. В речи встречаются английские названия приложений и технические термины. Говорящий иногда поправляет себя на ходу."
+                }
             } else if !model.hasPrefix(ModelRegistry.openAIRealtimeWhisperModel), !terms.isEmpty {
                 tx["prompt"] = terms.joined(separator: ", ")
             }

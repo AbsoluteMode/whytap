@@ -600,18 +600,70 @@ final class CaseViewModelTests: XCTestCase {
         XCTAssertEqual(saved.values.map(\.secretID), [outID])
     }
 
-    func test_general_cannot_be_deleted_or_renamed() async throws {
-        let env = TestCaseEnvironment(payload: CaseVaultPayload())
+    func test_stars_survive_search_rename_and_reopening_and_sort_above_general() async throws {
+        let a = group(name: "Alpha"), b = group(name: "Beta"), z = group(name: "Zulu")
+        let env = TestCaseEnvironment(payload: CaseVaultPayload(
+            projects: [.general(now: Date()), z, a, b], secrets: [secret(name: "TOKEN", groupID: z.id)]))
+        let vm = env.makeViewModel()
+        XCTAssertThrowsError(try vm.setProjectStarred(z.id, true))
+        try await vm.unlock()
+        vm.query = "TOKEN"
+        try vm.setProjectStarred(z.id, true)
+        XCTAssertEqual(vm.projectSections.first?.isStarred, true)
+        vm.query = "Zulu"
+        XCTAssertEqual(vm.projectSections.first?.isStarred, true)
+        vm.query = ""
+        try vm.setProjectStarred(b.id, true)
+        XCTAssertEqual(vm.projectSections.map(\.name), ["Beta", "Zulu", "General", "Alpha"])
+        XCTAssertEqual(vm.accessProjects.map(\.id), vm.projectSections.map(\.id))
+        try vm.renameProject(z.id, name: "Apple")
+        let saved = try JSONEncoder.caseVault.encode(XCTUnwrap(env.savedPayload))
+        let reopened = TestCaseEnvironment(payload: try CaseVaultMigration.decodePayload(saved)).makeViewModel()
+        try await reopened.unlock()
+        XCTAssertEqual(reopened.projectSections.map(\.name), ["Apple", "Beta", "General", "Alpha"])
+        try reopened.setProjectStarred(z.id, false)
+        XCTAssertEqual(reopened.projectSections.map(\.name), ["Beta", "General", "Alpha", "Apple"])
+        XCTAssertThrowsError(try reopened.setProjectStarred(UUID(), true))
+    }
+
+    func test_general_deletion_clears_keys_and_permissions_and_allows_an_empty_vault() async throws {
+        let id = CaseProject.generalID
+        let key = secret(name: "TOKEN")
+        let app = CaseAppRegistration(id: UUID(), displayName: "Tool", identity: .executablePath("/test"),
+                                      defaultMode: .approve, projectModes: [id: .bypass], createdAt: Date(),
+                                      allowedProjectIDs: [id])
+        let env = TestCaseEnvironment(payload: CaseVaultPayload(
+            secrets: [key], values: [CaseSecretValue(secretID: key.id, value: "fixture")], apps: [app]))
         let vm = env.makeViewModel()
         try await vm.unlock()
-
-        XCTAssertThrowsError(try vm.deleteProject(CaseProject.generalID)) {
-            XCTAssertEqual($0 as? CaseViewModelError, .invalidProjectOperation)
-        }
         XCTAssertThrowsError(try vm.renameProject(CaseProject.generalID, name: "Other")) {
             XCTAssertEqual($0 as? CaseViewModelError, .invalidProjectOperation)
         }
-        XCTAssertEqual(env.store.payload.project(CaseProject.generalID)?.name, "General")
+        try vm.deleteProject(id)
+        let saved = try XCTUnwrap(env.savedPayload)
+        XCTAssertTrue(saved.generalDeleted)
+        XCTAssertTrue(saved.projects.isEmpty && saved.secrets.isEmpty && saved.values.isEmpty)
+        XCTAssertEqual(saved.apps[0].allowedProjectIDs, [])
+        XCTAssertTrue(saved.apps[0].projectModes.isEmpty)
+        XCTAssertTrue(vm.projectSections.isEmpty && vm.accessProjects.isEmpty)
+        XCTAssertFalse(vm.expandedProjectIDs.contains(id))
+        XCTAssertThrowsError(try vm.submitName("TOKEN"))
+        let fresh = try vm.createProject(name: "Fresh", description: "")
+        try vm.submitName("TOKEN", projectID: fresh)
+        try vm.submitValue("fixture")
+        XCTAssertEqual(vm.projectSections.map(\.id), [fresh])
+        XCTAssertEqual(env.store.payload.secrets.map(\.projectID), [fresh])
+    }
+
+    func test_failed_star_and_general_deletion_leave_display_unchanged() async throws {
+        let env = TestCaseEnvironment(payload: CaseVaultPayload(), saveError: CocoaError(.fileWriteOutOfSpace))
+        let vm = env.makeViewModel()
+        try await vm.unlock()
+        let before = vm.projectSections
+        XCTAssertThrowsError(try vm.setProjectStarred(CaseProject.generalID, true))
+        XCTAssertThrowsError(try vm.deleteProject(CaseProject.generalID))
+        XCTAssertEqual(vm.projectSections, before)
+        XCTAssertNil(env.savedPayload)
     }
 
     func test_move_secret_with_name_clash_is_refused() async throws {

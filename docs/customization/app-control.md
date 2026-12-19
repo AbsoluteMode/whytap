@@ -337,8 +337,8 @@ Both `whytap mcp` and `whytap case mcp` expose these Case tools.
 Only `whytap mcp` offers `case_delete_projects`. On an explicit request to
 remove local projects, send the exact names and counts from `case_list_projects`,
 for example `{"projects":[{"name":"Sample / dev","keyCount":2}]}`. Each
-request takes 1–128 distinct projects within the client's scope. General
-is protected. Patterns and exclusions are unsupported.
+request takes 1–128 distinct projects within the client's scope. Only the
+user can delete General in the Case panel. Patterns and exclusions are unsupported.
 
 Whytap shows all selected projects and key counts in one scrollable card.
 The user confirms with ⌥Y or cancels with ⌥N or Escape. Bypass and timed

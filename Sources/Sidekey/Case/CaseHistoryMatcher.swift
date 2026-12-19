@@ -1,14 +1,9 @@
 import Foundation
 
-enum CaseHistorySource: String, CaseIterable, Sendable {
-    case codex, claude
-
-    var title: String { self == .codex ? "Codex" : "Claude Code" }
-    var folder: String { self == .codex ? ".codex/sessions" : ".claude/projects" }
-
+private extension CaseHistorySource {
     // Only read conversation text and tool output. Identifiers, paths, tool
     // arguments, instructions, reasoning and image data are not chat text.
-    fileprivate func visit(_ record: [String: Any], text: (String) -> Void) {
+    func visit(_ record: [String: Any], text: (String) -> Void) {
         func content(_ value: Any?, toolResults: Bool = false) {
             if let string = value as? String { text(string) }
             guard let blocks = value as? [[String: Any]] else { return }

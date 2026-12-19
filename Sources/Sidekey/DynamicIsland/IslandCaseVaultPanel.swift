@@ -64,7 +64,6 @@ struct IslandCaseVaultPanel: View {
     @State private var lastError: String?
     @StateObject private var copyFeedback = CaseCopyFeedback()
     @State private var showingAccess = false
-    @State private var showingHistory = false
     @State private var accessAppID: UUID?
     private enum InputFocus: Hashable { case search, projectName, projectDescription, keyName, keyValue, keyDescription }
     @FocusState private var inputFocused: InputFocus?
@@ -79,10 +78,6 @@ struct IslandCaseVaultPanel: View {
             if viewModel.isUnlocked {
                 if let casePin {
                     pinnedPanel(casePin)
-                } else if showingHistory {
-                    IslandCaseHistoryPanel(viewModel: viewModel, check: viewModel.historyCheck) {
-                        showingHistory = false
-                    }
                 } else if showingAccess {
                     IslandCaseAccessPanel(viewModel: viewModel, onBack: {
                         viewModel.dismissClientSetupProblems()
@@ -206,7 +201,7 @@ struct IslandCaseVaultPanel: View {
     }
 
     private var busy: Bool {
-        isCreatingOrEditing || editProjectID != nil || showingAccess || showingHistory || isUnlocking || pendingDeletion != nil
+        isCreatingOrEditing || editProjectID != nil || showingAccess || isUnlocking || pendingDeletion != nil
     }
 
     private var isCreatingOrEditing: Bool { creation != nil || editSecretID != nil }
@@ -781,21 +776,15 @@ struct IslandCaseVaultPanel: View {
     )
 
     private var accessRow: some View {
-        HStack(spacing: 5) {
-            IslandCaseHistoryButton(check: viewModel.historyCheck) {
-                pendingDeletion = nil
-                showingHistory = true
-            }
-            IslandCaseConnectedApps(registrations: viewModel.registrations, onOpenAccess: { appID in
-                accessAppID = appID
-                showingAccess = true
-                onOpenAccessScreen?()
-            }, onConnect: {
-                accessAppID = nil
-                showingAccess = true
-                onOpenAccessScreen?()
-            })
-        }
+        IslandCaseConnectedApps(registrations: viewModel.registrations, onOpenAccess: { appID in
+            accessAppID = appID
+            showingAccess = true
+            onOpenAccessScreen?()
+        }, onConnect: {
+            accessAppID = nil
+            showingAccess = true
+            onOpenAccessScreen?()
+        })
         .padding(.top, 6)
         .overlay(alignment: .top) {
             Rectangle().fill(IslandInk.color.opacity(0.10)).frame(height: 0.5)
@@ -986,7 +975,7 @@ struct IslandCaseVaultPanel: View {
 
     @discardableResult
     private func resolve(_ question: CaseProjectDeletion, delete: Bool) -> Bool {
-        guard pendingDeletion == question, casePin == nil, !showingAccess, !showingHistory,
+        guard pendingDeletion == question, casePin == nil, !showingAccess,
               viewModel.isUnlocked, !viewModel.isSystemInteractionActive,
               viewModel.projectSections.contains(where: question.matches) else { return false }
         pendingDeletion = nil

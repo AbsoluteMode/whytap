@@ -47,7 +47,7 @@ struct CaseHistoryReader {
         }
     }
 
-    func scan(from positions: Positions, enabledSince: Date = .distantFuture, now: Date = Date()) -> Result {
+    func scan(from positions: Positions, watchingSince: Date = .distantFuture, now: Date = Date()) -> Result {
         var result = Result(positions: positions)
         guard !matcher.isEmpty else { result.status = .noKeys; return result }
         let root = home.appendingPathComponent(source.folder, isDirectory: true).path
@@ -112,11 +112,11 @@ struct CaseHistoryReader {
             guard !Task.isCancelled else { return result }
             let cursor = positions[file.identity]
             // JSONL writers append. A timestamp change alone must not
-            // replay a dismissed record in an otherwise unchanged file.
+            // replay a consumed record in an otherwise unchanged file.
             if cursor?.size == file.info.st_size { continue }
             // Read the whole new portion, within a hard limit. A chat that
             // just started may already have a long tool result after a key.
-            let active = cursor != nil || file.modified >= enabledSince
+            let active = cursor != nil || file.modified >= watchingSince
             let limit = active ? Self.catchUp : Self.tail
             let previous = cursor.flatMap {
                 $0.size >= 0 && $0.size < file.info.st_size && (0...$0.size).contains($0.offset) ? $0.offset : nil

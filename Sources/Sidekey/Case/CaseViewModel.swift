@@ -171,24 +171,12 @@ final class CaseViewModel: ObservableObject {
     private static let unlockReason = "open Case"
 
     private let sessionID = UUID()
-    var historyCheck: CaseHistoryCheck { service.historyCheck }
 
     @Published private(set) var unlockState: CaseUnlockState = .locked {
         didSet {
-            if isUnlocked { historyCheck.unlocked(sessionID, payload: payload) }
-            else { historyCheck.locked(sessionID) }
+            if isUnlocked { service.historyCheck.unlocked(sessionID, payload: payload) }
+            else { service.historyCheck.locked(sessionID) }
         }
-    }
-
-    func setHistoryCheck(_ enabled: Bool, for source: CaseHistorySource) {
-        guard isUnlocked else { return }
-        historyCheck.setEnabled(enabled, for: source, payload: payload)
-    }
-
-    func historyKey(_ id: UUID) -> (name: String, project: String)? {
-        guard isUnlocked, let row = indexedRows[id],
-              let project = indexedProjects.first(where: { $0.id == row.projectID }) else { return nil }
-        return (row.displayName, project.name)
     }
 
     @Published private(set) var rows: [CaseDisplayRow] = []

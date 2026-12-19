@@ -11,65 +11,6 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     private let serversID = UUID()
     private let terraID = UUID()
 
-    func test_case_history_can_opt_in_view_a_finding_and_turn_off_without_leaving_case() async throws {
-        let root = try XCTUnwrap(realpath(FileManager.default.temporaryDirectory.path, nil))
-        defer { free(root) }
-        let home = URL(fileURLWithPath: String(cString: root)).appendingPathComponent(UUID().uuidString)
-        let dir = home.appendingPathComponent(".codex/sessions/2026/12/01")
-        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: home) }
-        let line = #"{"type":"response_item","payload":{"type":"function_call_output","output":"demo-FAKE-42"}}"#
-        try Data((line + "\n").utf8).write(to: dir.appendingPathComponent("rollout-synthetic.jsonl"))
-        var payload = samplePayload()
-        payload.values[0].value = "demo-FAKE-42"
-        let check = CaseHistoryCheck(home: home)
-        let fixture = try await PanelFixture(payload: payload, height: 320, historyCheck: check)
-        defer { fixture.close() }
-        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
-            return XCTFail("No isolated window")
-        }
-        try fixture.saveImage("history-keys")
-        try fixture.click(x: 24, y: 298)
-        try fixture.saveImage("history-settings")
-        XCTAssertTrue(check.sources.isEmpty)
-        try fixture.click(x: 100, y: 99)
-        XCTAssertEqual(check.sources, [.codex])
-        for _ in 0..<50 where check.notice == nil { try await Task.sleep(for: .milliseconds(20)) }
-        fixture.settle()
-        XCTAssertEqual(check.findings, [.init(source: .codex, key: payload.secrets[0].id)])
-        try fixture.saveImage("history-finding")
-        try fixture.click(x: 26, y: 20)
-        try fixture.saveImage("history-badge")
-        XCTAssertEqual(fixture.fields.count, 1)
-        try fixture.click(x: 24, y: 298)
-        try fixture.click(x: 100, y: 99)
-        XCTAssertTrue(check.sources.isEmpty)
-        XCTAssertTrue(check.findings.isEmpty)
-        XCTAssertNil(check.notice)
-    }
-
-    func test_case_history_hint_waits_for_the_passive_slot_and_never_opens_case() async throws {
-        let state = AppState()
-        let fixture = try await PanelFixture(payload: samplePayload(), height: 360, island: state)
-        defer { fixture.close() }
-        var appearances = 0
-        state.meetingSuggestionActive = true
-        state.meetingSuggestionDeadline = Date().addingTimeInterval(10)
-        state.caseHistoryNotice = CaseHistoryNotice(id: UUID()) { appearances += 1 }
-        fixture.settle()
-        XCTAssertEqual(appearances, 0)
-        state.meetingSuggestionActive = false
-        state.meetingSuggestionDeadline = nil
-        fixture.settle()
-        XCTAssertEqual(appearances, 1)
-        XCTAssertNil(state.casePin)
-        XCTAssertFalse(state.caseApprovalActive)
-        XCTAssertFalse(state.programmaticHoverExpansion)
-        XCTAssertNil(state.programmaticHoverPanelRequest)
-        XCTAssertFalse(fixture.window.isKeyWindow)
-        try fixture.saveImage("history-notice")
-    }
-
     func test_case_pin_height_and_click_boundary_follow_zero_one_and_many_keys() async throws {
         for width in [CGFloat(310), CGFloat(390)] {
             var previous: CGFloat = 0
@@ -983,15 +924,14 @@ private final class PanelFixture {
     private let suite = "CasePinTest.\(UUID().uuidString)"
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,
-         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil,
-         historyCheck: CaseHistoryCheck? = nil) async throws {
+         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil) async throws {
         _ = NSApplication.shared
         var sourceRoot = URL(fileURLWithPath: #filePath)
         while sourceRoot.path != "/", !FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("Package.swift").path) {
             sourceRoot.deleteLastPathComponent()
         }
         ProviderBrandIconAsset.setResourceDirectoryForTesting(sourceRoot.appendingPathComponent("Resources/UsefulLinkIcons"))
-        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys(), historyCheck: historyCheck)
+        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys())
         viewModel = CaseViewModel(
             service: service,
             authenticator: LayoutStubAuthenticator(),

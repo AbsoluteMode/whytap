@@ -223,13 +223,12 @@ You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
 
-The **shield in Case → AI history** lets you enable Codex and Claude Code
-separately. Both start off. While Case is unlocked, Whytap checks recent
-messages and tool output on this Mac for complete saved values. A quiet
-island hint means a key appeared in local history. It cannot tell whether
-a provider received it. Open the shield to see the key name, project and
-source. Checking never changes a chat, intercepts input, contacts a model,
-blocks a command or revokes a key.
+While Case is unlocked, Whytap automatically checks recent local Codex
+and Claude Code messages and tool output for complete saved values.
+A five-second banner below the island shows the source logo, project and
+key name. A match only establishes that the value appeared in local history.
+It cannot tell whether a provider received it. Checking never changes a
+chat, intercepts input, contacts a model, blocks a command or revokes a key.
 
 Only standard local JSONL files under `${HOME}/.codex/sessions/YYYY/MM/DD`
 (Codex rollouts) and `${HOME}/.claude/projects/<project>` (Claude Code sessions)
@@ -240,13 +239,17 @@ active file. Older entries, incomplete or oversized records, unrecognized
 formats, encoded values and short or common values can be missed.
 The check skips symbolic links, hard links and network volumes.
 
-Only the selected sources, activation dates and file positions (numeric
-file identity, size and byte offset) are kept in local preferences,
-outside Whytap backup and settings sync. No matching text, key values,
-key fingerprints, file paths or findings are saved by this feature.
-**Dismiss** clears the current findings. Already processed records stay
-quiet. A new message or chat with the same key can warn you again.
-Turning off a source clears its findings.
+Notify shows the project, key name and source while Case is unlocked.
+These entries stay in memory until cleared or Whytap quits. Locking Case
+hides them immediately. Unlocking restores the list without repeating a
+banner for a record already checked. A new message or chat with the same
+value can warn you again. Multiple matches in one check share one banner.
+
+Only file positions (numeric file identity, size and byte offset) are kept
+in local preferences, outside Whytap backup and settings sync. The check
+never saves matching text, key values, key fingerprints, file paths or
+findings to disk. Case entries stay out of the Notify archive and its copy
+actions.
 
 ## Encrypted recovery copies
 

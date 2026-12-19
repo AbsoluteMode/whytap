@@ -4479,7 +4479,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         islandIdleController = controller
         islandIdleCancellables.removeAll()
-        CaseVaultService.shared.historyCheck.$notice.assign(to: &AppState.shared.$caseHistoryNotice)
 
         // React to the Settings auto-hide toggle: a disable must un-hide the
         // island at once (not wait for the next hover/hotkey), an enable starts
@@ -4583,7 +4582,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             rightModifierHeld: appState.rightCommandHeld || appState.rightOptionHeld,
             programmaticHoverExpansion: appState.programmaticHoverExpansion,
             notificationActive: LocalNotificationHub.shared.current != nil,
-            caseDecisionVisible: appState.caseDecision != nil || appState.casePin != nil || appState.caseHistoryNotice != nil,
+            caseDecisionVisible: appState.caseDecision != nil || appState.casePin != nil,
             caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         )
     }

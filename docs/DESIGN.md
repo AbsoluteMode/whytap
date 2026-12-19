@@ -1296,6 +1296,18 @@ compositor appearance require acceptance on the one installed application. The
 priority of a unified calendar over separate provider windows remains a product
 hypothesis to revisit after ordinary use.
 
+## Notify history — 2026-12-19
+
+A busy source should leave room for the others in the island. Each source
+shows its name and latest notification. The full 22 pt heading opens older
+items in place. Its count and chevron appear only for groups with more than
+one item. The latest row stays visible and keeps its own action. A second
+press on the heading folds the group. Other groups keep their state.
+
+Headings and actionable rows use the shared hover, press and focus treatment
+in both appearances. A single item has a static heading. Empty bodies take
+no extra line since the source is already visible above the row.
+
 # Notification cards — 2026-10-20
 
 The user comes to notice a completed event and open its result. First they see

@@ -94,12 +94,15 @@ final class CaseCopyFeedbackTests: XCTestCase {
     /// which is what an unknown button used to fall through to.
     func testEveryButtonDoesItsOwnActionWhileTheCheckmarkIsShown() {
         for isCopied in [false, true] {
-            var pressed: [String] = []
-            let view = row(isCopied: isCopied) { pressed.append($0) }
-            for action in IslandCaseSecretRow.actions(isCopied: isCopied) {
-                view.perform(action)()
+            for highlighted in [false, true] {
+                var pressed: [String] = []
+                var view = row(isCopied: isCopied) { pressed.append($0) }
+                view.detectedInAIChat = highlighted
+                for action in IslandCaseSecretRow.actions(isCopied: isCopied) {
+                    view.perform(action)()
+                }
+                XCTAssertEqual(pressed, ["edit", "copy", "delete"], "isCopied=\(isCopied), highlighted=\(highlighted)")
             }
-            XCTAssertEqual(pressed, ["edit", "copy", "delete"], "isCopied=\(isCopied)")
         }
     }
 

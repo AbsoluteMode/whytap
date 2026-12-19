@@ -184,14 +184,36 @@ struct FeatureScreens: View {
             }
         case .caseVault:
             FeatureScreenView(feature: feature, context: context) {
-                IslandToolActions(rows: [
-                    .init(title: "Your keys", subtitle: "Add keys, group them by project and choose whether each command asks you first. Opens in the island.",
-                          button: "Open Case") { context.environment.openHoverPanel(.caseVault) },
-                ])
+                CaseFeatureSettings(protection: context.environment.caseProtect) {
+                    context.environment.openHoverPanel(.caseVault)
+                }
             }
         case .drop:
             // Drawn by DropFeatureView; never reached.
             EmptyView()
+        }
+    }
+}
+
+@MainActor
+struct CaseFeatureSettings: View {
+    @ObservedObject var protection: CaseProtectSettings
+    let openCase: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            MacGroupTitle(title: "Use it")
+            MacCard {
+                MacRow(title: "Your keys", subtitle: "Add keys, group them by project and choose whether each command asks you first. Opens in the island.") {
+                    MacButton(title: "Open Case", action: openCase).fixedSize()
+                        .accessibilityLabel("Open Case")
+                }
+                MacRowSeparator()
+                MacRow(title: "Case Protect",
+                       subtitle: "While Case is unlocked, warn me if a saved key appears in local Codex or Claude Code chats.") {
+                    MacSwitch(isOn: $protection.isEnabled, label: "Case Protect")
+                }
+            }
         }
     }
 }

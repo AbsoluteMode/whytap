@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import CryptoKit
 import Foundation
@@ -23,11 +24,20 @@ enum CaseVaultServiceError: Error, Equatable {
 /// `CaseViewModel`. `lock()` on a view model hides UI state only.
 @MainActor
 final class CaseVaultService: ObservableObject {
-    static let shared = CaseVaultService(store: CaseVaultStore(), keyProvider: CaseVaultKeyStore())
+    static let shared = CaseVaultService(
+        store: CaseVaultStore(), keyProvider: CaseVaultKeyStore(),
+        historyCheck: CaseHistoryCheck(home: FileManager.default.homeDirectoryForCurrentUser, defaults: .standard,
+                                       launchedAt: NSRunningApplication.current.launchDate ?? Date(), settings: .shared)
+    )
+
+    let historyCheck: CaseHistoryCheck
 
     /// nil until the first successful load.
     @Published private(set) var payload: CaseVaultPayload? {
-        didSet { revision &+= 1 }
+        didSet {
+            revision &+= 1
+            historyCheck.vaultChanged(from: oldValue, to: payload)
+        }
     }
 
     /// Reject a pending deletion after any mutation or reload, including a
@@ -42,11 +52,17 @@ final class CaseVaultService: ObservableObject {
     init(
         store: CaseVaultStoring,
         keyProvider: CaseVaultKeyProviding,
+        historyCheck: CaseHistoryCheck? = nil,
         now: @escaping () -> Date = Date.init
     ) {
+        self.historyCheck = historyCheck ?? CaseHistoryCheck()
         self.store = store
         self.keyProvider = keyProvider
         self.now = now
+        self.historyCheck.settings.onChange = { [weak self] in
+            guard let self else { return }
+            self.historyCheck.protectionChanged(payload: self.payload)
+        }
     }
 
     /// Returns the cached payload or reads the key and vault. With
@@ -139,6 +155,7 @@ final class CaseVaultService: ObservableObject {
     func reset() throws {
         guard payload == nil else { throw CaseVaultServiceError.resetWhileLoaded }
         try store.reset()
+        historyCheck.vaultReset()
         payload = nil
         key = nil
     }

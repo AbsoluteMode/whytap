@@ -170,7 +170,15 @@ final class CaseViewModel: ObservableObject {
     /// Touch ID reasons complete macOS's "Whytap is trying to <reason>.".
     private static let unlockReason = "open Case"
 
-    @Published private(set) var unlockState: CaseUnlockState = .locked
+    private let sessionID = UUID()
+
+    @Published private(set) var unlockState: CaseUnlockState = .locked {
+        didSet {
+            if isUnlocked { service.historyCheck.unlocked(sessionID, payload: payload) }
+            else { service.historyCheck.locked(sessionID) }
+        }
+    }
+
     @Published private(set) var rows: [CaseDisplayRow] = []
     @Published private(set) var projectSections: [CaseProjectSection] = []
     private var allSections: [CaseProjectSection] = []
@@ -213,6 +221,7 @@ final class CaseViewModel: ObservableObject {
     private var idleLockCancellable: CaseIdleLockCancellable?
     private var idleLockGeneration = 0
     private var serviceSubscription: AnyCancellable?
+    private var detectionSubscription: AnyCancellable?
     private let clients: CaseClientConfiguring
     private var interactionCount = 0
 
@@ -237,6 +246,19 @@ final class CaseViewModel: ObservableObject {
         self.serviceSubscription = service.$payload.dropFirst().sink { [weak self] payload in
             self?.refreshRows(with: payload)
         }
+        detectionSubscription = service.historyCheck.$detectedKeyIDs.dropFirst().sink { [weak self] _ in
+            guard let self, self.isUnlocked else { return }
+            self.objectWillChange.send()
+        }
+    }
+
+    func detectedInAIChat(_ secretID: UUID) -> Bool {
+        isUnlocked && service.historyCheck.detectedKeyIDs.contains(secretID)
+    }
+
+    deinit {
+        let history = service.historyCheck
+        Task { @MainActor [sessionID] in history.locked(sessionID) }
     }
 
     private var payload: CaseVaultPayload? { service.payload }

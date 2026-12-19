@@ -24,6 +24,7 @@ struct FeaturesEnvironment {
     /// language spoken.
     var targetLanguage: () -> AppLanguage?
     var setTargetLanguage: (AppLanguage?) -> Void
+    var caseProtect: CaseProtectSettings
     var volumeDuck: VolumeDuckConfig
     var autoStop: DropAutoStopPreferences
     /// Shows an island panel (the Vocab and Filler editors live there).
@@ -65,6 +66,7 @@ struct FeaturesEnvironment {
          setLanguage: @escaping (AppLanguage?) -> Void = { _ in },
          targetLanguage: @escaping () -> AppLanguage? = { nil },
          setTargetLanguage: @escaping (AppLanguage?) -> Void = { _ in },
+         caseProtect: CaseProtectSettings? = nil,
          volumeDuck: VolumeDuckConfig? = nil,
          autoStop: DropAutoStopPreferences? = nil,
          openHoverPanel: @escaping (HoverInlinePanel) -> Void = { _ in },
@@ -105,6 +107,7 @@ struct FeaturesEnvironment {
         self.setLanguage = setLanguage
         self.targetLanguage = targetLanguage
         self.setTargetLanguage = setTargetLanguage
+        self.caseProtect = caseProtect ?? .shared
         self.volumeDuck = volumeDuck ?? VolumeDuckConfig()
         self.autoStop = autoStop ?? .shared
         self.openHoverPanel = openHoverPanel

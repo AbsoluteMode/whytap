@@ -42,19 +42,19 @@ struct IslandCaseProjectRow: View {
                 HStack(spacing: 5) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.52))
+                        .foregroundStyle(IslandInk.color.opacity(0.52))
                         .frame(width: 10)
 
                     Text(section.name)
                         .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(IslandInk.color.opacity(0.92))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(-1)
 
                     Text("\(section.keyCount)")
                         .font(.system(size: IslandCaseVaultStyle.descriptionFontSize, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.46))
+                        .foregroundStyle(IslandInk.color.opacity(0.46))
                         .fixedSize()
 
                     Spacer(minLength: 4)
@@ -83,8 +83,8 @@ struct IslandCaseProjectRow: View {
         }
         .padding(.trailing, 6)
         .frame(height: IslandCaseVaultStyle.rowHeight)
-        .background(shape.fill(.white.opacity(isDropTargeted || (hovering && isEnabled) ? 0.19 : 0.10)))
-        .overlay(shape.strokeBorder(.white.opacity(isDropTargeted ? 0.30 : 0.10), lineWidth: 0.7)
+        .background(shape.fill(IslandInk.color.opacity(isDropTargeted || (hovering && isEnabled) ? 0.19 : 0.10)))
+        .overlay(shape.strokeBorder(IslandInk.color.opacity(isDropTargeted ? 0.30 : 0.10), lineWidth: 0.7)
             .allowsHitTesting(false))
         .contentShape(shape)
         .background(CaseHoverRegion(active: $hovering))

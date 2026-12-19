@@ -223,6 +223,54 @@ You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
 
+Case Protect is on by default. While Case is unlocked, it checks local
+Codex and Claude Code messages and tool output for complete saved values.
+Change it in Settings → Features → Case → Case Protect, even while locked.
+The switch applies to both tools on this Mac. Turning it off stops checks
+and dismisses the banner. Existing Notify entries stay available.
+
+Only events dated since Whytap launched or you last turned Case Protect
+back on, whichever is later, count. Reopening an old chat does not by
+itself trigger a warning. A normal unlock catches up on events written
+while Case was locked and Case Protect was on. Records without a readable
+event timestamp are skipped.
+
+A five-second banner below the island shows the source logo, project and
+key name. With Screenshot Protection off, screenshots can include those
+details. The banner follows the island's capture setting immediately, and
+Shot excludes the protected banner.
+
+A match only establishes that the value appeared in local history.
+It cannot tell whether a provider received it. Checking never changes a
+chat, intercepts input, contacts a model, blocks a command or revokes a key.
+
+Only standard local JSONL files under `${HOME}/.codex/sessions/YYYY/MM/DD`
+(Codex rollouts) and `${HOME}/.claude/projects/<project>` (Claude Code sessions)
+are eligible. Each source covers up to 64 files modified in the last 24
+hours and since launch. Each check can catch up on up to 4 MiB per active
+file. Older entries, incomplete or oversized records, unrecognized formats,
+encoded values and short or common values can be missed.
+The check skips symbolic links, hard links and network volumes.
+
+The first match for each saved key adds one Notify entry with the project,
+key name and source. If several keys match at once, they share one banner.
+Notify entries stay in memory until cleared or Whytap quits. Locking Case
+hides them immediately. They are excluded from the Notify archive and copy
+actions.
+
+While Case is unlocked, a faint iridescent outline highlights the entire key
+row. The key name shows “Detected in AI chat” on hover and exposes it to
+VoiceOver. The highlight survives clearing Notify, restarting Whytap,
+renaming or moving the key, and switching Case Protect off and on.
+Further matches for that key stay quiet across chats and tools. Saving a
+different value clears the highlight and allows one new warning. Deleting
+the key removes its mark.
+
+Local preferences store the switch, the opaque IDs of marked keys and
+numeric file positions (file identity, size and byte offset). These stay
+outside Whytap backup and settings sync. The check never writes names,
+key values, key fingerprints, file paths or matching text to disk.
+
 ## Encrypted recovery copies
 
 Backup is optional. Whytap encrypts the portable workspace before copying or

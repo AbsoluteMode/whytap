@@ -45,14 +45,19 @@ actor NotifyArchive {
 /// One queue and durable events shared by the pill and Notify history.
 @MainActor
 final class LocalNotificationHub: ObservableObject {
-    static let shared = LocalNotificationHub(directory: NotifyPaths.root, onArrival: {
+    static let shared = LocalNotificationHub(directory: NotifyPaths.root, caseCheck: CaseVaultService.shared.historyCheck, onArrival: {
         NotificationSoundPlayer.shared.play(NotificationSoundSettings.shared.sound(for: $0.source))
     })
     @Published private(set) var history: [LocalNotificationEvent] = []
     @Published private(set) var current: LocalNotificationEvent?
     @Published private(set) var deadline: Date?
     @Published private(set) var error: String?
-    var unreadCount: Int { history.filter { !$0.read }.count }
+    // Only the in-memory Notify surface receives these names. Keep Case
+    // out of NotifyArchive, script events, sound and the regular popup.
+    private let caseCheck: CaseHistoryCheck?
+    @Published private(set) var caseEntries: [CaseHistoryNotice] = []
+    var isHistoryEmpty: Bool { history.isEmpty && caseEntries.isEmpty }
+    var unreadCount: Int { history.filter { !$0.read }.count + caseEntries.filter { !$0.read }.count }
     var openMeeting: ((UUID) -> Void)?
     var setInputLanguage: ((String) -> Void)?
     private let archive: NotifyArchive
@@ -65,9 +70,11 @@ final class LocalNotificationHub: ObservableObject {
     private var hovered = false
     private var timerGeneration = UUID()
 
-    init(directory: URL, onArrival: @escaping (LocalNotificationEvent) -> Void = { _ in }) {
+    init(directory: URL, caseCheck: CaseHistoryCheck? = nil, onArrival: @escaping (LocalNotificationEvent) -> Void = { _ in }) {
         archive = NotifyArchive(url: directory.appendingPathComponent("history.json"))
         self.onArrival = onArrival
+        self.caseCheck = caseCheck
+        caseCheck?.$notifications.assign(to: &$caseEntries)
     }
     func load() async {
         do { updateHistory(try await archive.load()) }
@@ -90,11 +97,14 @@ final class LocalNotificationHub: ObservableObject {
             return true
         } catch { self.error = "Couldn’t save notification history."; return false }
     }
+    func markCaseRead() { caseCheck?.markNotificationsRead() }
     func markRead() async {
+        markCaseRead()
         do { updateHistory(try await archive.markRead()) }
         catch { self.error = "Couldn’t update notification history." }
     }
     func clear() async {
+        caseCheck?.clearNotifications()
         do {
             updateHistory(try await archive.clear())
             // Keep genuinely newer arrivals if their archive receipt overtook

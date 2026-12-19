@@ -1136,6 +1136,36 @@ Case secrets manager:
   The key just saved is listed first in its project, under + Key, until Case
   locks; then it takes its place by name. Navigation is white and explanations are
   short. Case has no Doppler integration or import screen.
+  CaseVaultService owns one CaseHistoryCheck for the drawer and Toolbox.
+  CaseProtectSettings shares one local, default-on preference between
+  Settings → Features → Case and the service. Switching it off cancels the
+  worker and banner immediately, preserving delivered Notify rows. While
+  enabled with either CaseViewModel authenticated, a detached utility task
+  checks the local Codex and Claude Code JSONL files every 15 seconds.
+  Each source has a 20,000-entry discovery budget and an 8 MiB read budget
+  per pass. CaseHistoryReader requires both the modification
+  time and the ISO 8601 event timestamp to be at least as recent as process
+  launch or the latest re-enable time, whichever is later, even for newly
+  discovered or replaced files. CaseHistoryEvents
+  keeps a bounded in-memory window per source to coalesce repeated event
+  IDs, exact replays and mirrored Codex output across scans and unlocks.
+  CaseHistoryMatcher indexes eligible values by their
+  last eight bytes and verifies the entire literal in decoded message and
+  output fields. It skips short values, common placeholders and key names.
+  CaseHistoryCheck persists detected UUIDs alongside the switch and file
+  positions, outside backup and sync. It accepts a key once across sources
+  until deletion or a committed value change. CaseViewModel updates the
+  glass highlight on IslandCaseSecretRow only for an unlocked session.
+  IslandPanel presents at most one five-second CaseHistoryAlertPanel per
+  batch below the island. The matched file determines the brand. Each
+  presentation and live Screenshot Protection change copies the island's
+  sharing type. Shot explicitly excludes visible protected Case banners
+  by window ID.
+  LocalNotificationHub exposes the in-memory Case rows only during unlock,
+  outside NotifyArchive, copy actions, sound and the regular popup queue.
+  No broker, MCP, CLI, input or agent path can request a check or read
+  the findings. Coverage and checkpoints are documented in docs/privacy.md.
+  WHY: .project-docs/decisions/2026-12-19-case-history-check.md
   All explicitly opened hover submenus survive pointer exit until Back, an
   outside click or bare Escape. The root tools grid follows ordinary hover;
   hardware brightness glances still expire. System authentication and native

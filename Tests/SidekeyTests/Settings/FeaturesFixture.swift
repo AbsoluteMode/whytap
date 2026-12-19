@@ -137,6 +137,7 @@ struct FeaturesFixture {
         let clipboard = clipboard
         var environment = FeaturesEnvironment(
             dropMode: { dropMode },
+            caseProtect: CaseProtectSettings(defaults: defaults),
             volumeDuck: VolumeDuckConfig(defaults: defaults),
             autoStop: DropAutoStopPreferences(defaults: defaults),
             agentOn: { usual }, meetingsOn: { false }, googleOn: { usual },

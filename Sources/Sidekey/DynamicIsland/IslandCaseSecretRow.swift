@@ -28,8 +28,10 @@ struct IslandCaseSecretRow: View {
     }
     /// Under a key whose value is too short for `whytap case run` to mask.
     static let notMaskedHint = "Not masked in output"
+    static let detectedHint = "Detected in AI chat"
 
     let row: CaseDisplayRow
+    var detectedInAIChat = false
     var isDropTargeted = false
     /// This key was copied a moment ago: its copy button shows a checkmark.
     var isCopied = false
@@ -41,17 +43,23 @@ struct IslandCaseSecretRow: View {
     var body: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.displayName)
+                let name = Text(row.displayName)
                     .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.88))
+                    .foregroundStyle(IslandInk.color.opacity(0.88))
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .accessibilityIdentifier("case.secret.name")
+                if detectedInAIChat {
+                    name.help(Self.detectedHint)
+                        .accessibilityLabel(Text(verbatim: "\(row.displayName), \(Self.detectedHint)"))
+                } else {
+                    name
+                }
 
                 if !row.description.isEmpty {
                     Text(row.description)
                         .font(.system(size: IslandCaseVaultStyle.descriptionFontSize, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.46))
+                        .foregroundStyle(IslandInk.color.opacity(0.46))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -84,9 +92,10 @@ struct IslandCaseSecretRow: View {
         .padding(.vertical, row.description.isEmpty && !row.valueNotMasked ? 0 : 3)
         .frame(minHeight: IslandCaseVaultStyle.childRowHeight)
         .background(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .fill(Color.white.opacity(isDropTargeted ? 0.14 : 0.06)))
+            .fill(IslandInk.color.opacity(isDropTargeted ? 0.14 : 0.06)))
+        .background { if detectedInAIChat { CaseProtectGlass() } }
         .overlay(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .stroke(Color.white.opacity(0.08), lineWidth: 0.7))
+            .stroke(IslandInk.color.opacity(0.08), lineWidth: 0.7))
         .contentShape(Rectangle())
     }
 
@@ -135,7 +144,13 @@ struct IslandCaseIconButton: View {
     var isConfirmation = false
     let perform: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var buttonFill: Color {
+        if isConfirmation { return Color.green.opacity(0.16) }
+        return colorScheme == .dark ? .white.opacity(0.10) : IslandInk.color.opacity(0.62)
+    }
 
     var body: some View {
         Button(action: perform) {
@@ -144,7 +159,7 @@ struct IslandCaseIconButton: View {
                 .foregroundStyle(isConfirmation ? Color.green.opacity(0.92) : Color.white.opacity(0.74))
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: IslandCaseVaultStyle.iconButtonSize, height: IslandCaseVaultStyle.iconButtonSize)
-                .background(Circle().fill(isConfirmation ? Color.green.opacity(0.16) : Color.white.opacity(0.10)))
+                .background(Circle().fill(buttonFill))
                 .contentShape(Rectangle())
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isConfirmation)
         }
@@ -194,5 +209,62 @@ struct CaseHoverRegion: NSViewRepresentable {
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
         override func mouseEntered(with event: NSEvent) { setHovered(true) }
         override func mouseExited(with event: NSEvent) { setHovered(false) }
+    }
+}
+
+/// Keep the reflections behind the normal row, including its drop-target tint.
+private struct CaseProtectGlass: View {
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let dark = scheme == .dark
+        let shape = RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
+        let cool = dark ? Color(red: 0.54, green: 0.86, blue: 1) : Color(red: 0.14, green: 0.48, blue: 0.63)
+        let lilac = dark ? Color(red: 0.84, green: 0.70, blue: 1) : Color(red: 0.46, green: 0.39, blue: 0.72)
+        let pearl = dark ? Color(red: 1, green: 0.86, blue: 0.75) : Color(red: 0.89, green: 0.56, blue: 0.38)
+        return ZStack {
+            LinearGradient(colors: [cool.opacity(0.10), lilac.opacity(0.055), cool.opacity(0.06)],
+                           startPoint: .topLeading, endPoint: .bottomTrailing)
+            GeometryReader { g in
+                let w = g.size.width, h = g.size.height
+                EllipticalGradient(colors: [cool.opacity(dark ? 0.34 : 0.25), cool.opacity(0.13), .clear],
+                                   startRadiusFraction: 0.01, endRadiusFraction: 0.5)
+                    .frame(width: w * 0.62, height: 34)
+                    .rotationEffect(.degrees(-21))
+                    .position(x: w * 0.16, y: 1)
+                EllipticalGradient(colors: [lilac.opacity(dark ? 0.36 : 0.26), lilac.opacity(0.12), .clear],
+                                   startRadiusFraction: 0.01, endRadiusFraction: 0.5)
+                    .frame(width: w * 0.54, height: 35)
+                    .rotationEffect(.degrees(29))
+                    .position(x: w * 0.69, y: h - 1)
+            }
+            LinearGradient(stops: [
+                .init(color: cool.opacity(dark ? 0.18 : 0.14), location: 0),
+                .init(color: .clear, location: 0.28),
+                .init(color: .clear, location: 0.66),
+                .init(color: lilac.opacity(dark ? 0.14 : 0.10), location: 1)
+            ], startPoint: .top, endPoint: .bottom)
+            shape.strokeBorder(LinearGradient(stops: [
+                .init(color: cool.opacity(0.52), location: 0),
+                .init(color: cool.opacity(0.98), location: 0.14),
+                .init(color: lilac.opacity(0.38), location: 0.30),
+                .init(color: pearl.opacity(0.72), location: 0.48),
+                .init(color: lilac.opacity(0.87), location: 0.71),
+                .init(color: cool.opacity(0.34), location: 0.9),
+                .init(color: cool.opacity(0.55), location: 1)
+            ], startPoint: .topLeading, endPoint: .bottomTrailing), lineWidth: 0.9)
+            GeometryReader { g in
+                let w = g.size.width, h = g.size.height
+                EllipticalGradient(colors: [Color.white.opacity(dark ? 0.80 : 0.97), .white.opacity(0.27), .clear],
+                                   endRadiusFraction: 0.5)
+                    .frame(width: w * 0.24, height: 5).position(x: w * 0.16, y: 0)
+                EllipticalGradient(colors: [Color.white.opacity(dark ? 0.80 : 0.97), .white.opacity(0.27), .clear],
+                                   endRadiusFraction: 0.5)
+                    .frame(width: w * 0.19, height: 5).position(x: w * 0.69, y: h)
+            }
+        }
+        .clipShape(shape)
+        .accessibilityHidden(true)
+        .allowsHitTesting(false)
     }
 }

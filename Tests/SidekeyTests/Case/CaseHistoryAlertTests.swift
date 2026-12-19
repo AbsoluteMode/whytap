@@ -42,6 +42,52 @@ final class CaseHistoryAlertTests: XCTestCase {
         }
     }
 
+    func testScreenshotProtectionMatchesIslandBeforePresentationWhileVisibleAndOnReuse() throws {
+        _ = NSApplication.shared
+        let frame = NSRect(origin: OnScreenWindowGuard.beyondEveryDisplay, size: NSSize(width: 310, height: 32))
+        let island = NSPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        defer { island.orderOut(nil) }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(island))
+        let notice = CaseHistoryNotice(id: UUID(), keyID: UUID(), source: .codex,
+            project: "Demo Shop", name: "OPENAI_API_KEY", timestamp: Date(), read: false)
+        let card = CaseHistoryCard(notice: notice, logo: NSImage(size: .init(width: 19, height: 19)), maxWidth: 540)
+        XCTAssertTrue(ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: []).isEmpty)
+
+        for initial: NSWindow.SharingType in [.readOnly, .none] {
+            island.sharingType = initial
+            let opposite: NSWindow.SharingType = initial == .none ? .readOnly : .none
+            var presentations = 0
+            let panel = CaseHistoryAlertPanel { window in
+                XCTAssertEqual(window.sharingType, island.sharingType)
+                XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+                presentations += 1
+            }
+            defer { panel.hide() }
+            func checkVisiblePanel() throws {
+                XCTAssertTrue(panel.isVisible)
+                XCTAssertFalse(panel.isKeyWindow)
+                XCTAssertEqual(panel.sharingType, island.sharingType)
+                let id = try XCTUnwrap(CGWindowID(exactly: panel.windowNumber))
+                let excluded = ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: NSApp.windows)
+                XCTAssertEqual(excluded, island.sharingType == .none ? [id] : [])
+            }
+            panel.show(card, under: frame, matching: island) { XCTFail("Cancelled presentation completed") }
+            try checkVisiblePanel()
+            for mode in [opposite, initial] {
+                island.sharingType = mode
+                panel.matchScreenshotProtection(of: island)
+                try checkVisiblePanel()
+            }
+            XCTAssertEqual(presentations, 1)
+            panel.hide()
+            XCTAssertTrue(ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: [island, panel]).isEmpty)
+            island.sharingType = opposite
+            panel.show(card, under: frame, matching: island) { XCTFail("Cancelled presentation completed") }
+            try checkVisiblePanel()
+            XCTAssertEqual(presentations, 2)
+        }
+    }
+
     func testPassivePanelTimingPlacementAndCancellationWithoutShowingAWindow() async throws {
         _ = NSApplication.shared
         let notice = CaseHistoryNotice(id: UUID(), keyID: UUID(), source: .codex,
@@ -56,21 +102,21 @@ final class CaseHistoryAlertTests: XCTestCase {
         XCTAssertLessThan(CaseHistoryCard.progress(at: 5.5), 1)
         XCTAssertEqual(CaseHistoryCard.progress(at: 5.7), 0)
         let island = NSRect(x: 125, y: 440, width: 310, height: 32)
+        let owner = NSPanel(contentRect: island, styleMask: .borderless, backing: .buffered, defer: false)
         var calls = 0
         let panel = CaseHistoryAlertPanel { _ in calls += 1 }
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.canBecomeMain)
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
         XCTAssertTrue(panel.ignoresMouseEvents)
-        XCTAssertEqual(panel.sharingType, .none)
-        panel.show(card, under: island) { XCTFail("Cancelled presentation completed") }
+        panel.show(card, under: island, matching: owner) { XCTFail("Cancelled presentation completed") }
         XCTAssertEqual(calls, 1)
         XCTAssertEqual(panel.frame.midX, island.midX, accuracy: 0.5)
         XCTAssertEqual(panel.frame.maxY - 32, island.minY - 8, accuracy: 0.5)
         panel.hide()
         let start = ContinuousClock.now
         var elapsed: Duration?
-        panel.show(card, under: island) { elapsed = .now - start }
+        panel.show(card, under: island, matching: owner) { elapsed = .now - start }
         for _ in 0..<90 where elapsed == nil { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(elapsed), .milliseconds(5700))
         XCTAssertEqual(calls, 2)

@@ -1157,7 +1157,10 @@ Case secrets manager:
   until deletion or a committed value change. CaseViewModel updates the
   glass highlight on IslandCaseSecretRow only for an unlocked session.
   IslandPanel presents at most one five-second CaseHistoryAlertPanel per
-  batch below the island. The matched file determines the brand.
+  batch below the island. The matched file determines the brand. Each
+  presentation and live Screenshot Protection change copies the island's
+  sharing type. Shot explicitly excludes visible protected Case banners
+  by window ID.
   LocalNotificationHub exposes the in-memory Case rows only during unlock,
   outside NotifyArchive, copy actions, sound and the regular popup queue.
   No broker, MCP, CLI, input or agent path can request a check or read

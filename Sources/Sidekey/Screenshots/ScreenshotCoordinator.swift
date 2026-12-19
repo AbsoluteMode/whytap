@@ -3,6 +3,16 @@ import ScreenCaptureKit
 import os.log
 
 enum ScreenshotCaptureConfiguration {
+    /// Shot captures our own windows too. Exclude only protected Case banners
+    /// that already exist, without instantiating the island or an alert.
+    @MainActor
+    static func protectedCaseWindowIDs(in windows: [NSWindow]) -> Set<CGWindowID> {
+        Set(windows.compactMap { window in
+            guard window is CaseHistoryAlertPanel, window.isVisible, window.sharingType == .none else { return nil }
+            return CGWindowID(exactly: window.windowNumber)
+        })
+    }
+
     /// ScreenCaptureKit's filter describes points; its scale supplies the source pixels.
     // WHY: .project-docs/decisions/2026-10-20-screenshot-toolbar.md
     static func make(contentRect: CGRect, pointPixelScale: Float) -> SCStreamConfiguration {
@@ -176,7 +186,9 @@ final class ScreenshotCoordinator: NSObject {
                     for screen in NSScreen.screens {
                         guard let id = (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value,
                               let display = content.displays.first(where: { $0.displayID == id }) else { continue }
-                        let filter = SCContentFilter(display: display, excludingWindows: [])
+                        let protected = ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: NSApp.windows)
+                        let excluded = protected.isEmpty ? [] : content.windows.filter { protected.contains($0.windowID) }
+                        let filter = SCContentFilter(display: display, excludingWindows: excluded)
                         let config = ScreenshotCaptureConfiguration.make(contentRect: filter.contentRect, pointPixelScale: filter.pointPixelScale)
                         let image = try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: config)
                         try Task.checkCancellation()

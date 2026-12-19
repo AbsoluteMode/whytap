@@ -236,7 +236,11 @@ while Case was locked and Case Protect was on. Records without a readable
 event timestamp are skipped.
 
 A five-second banner below the island shows the source logo, project and
-key name. A match only establishes that the value appeared in local history.
+key name. With Screenshot Protection off, screenshots can include those
+details. The banner follows the island's capture setting immediately, and
+Shot excludes the protected banner.
+
+A match only establishes that the value appeared in local history.
 It cannot tell whether a provider received it. Checking never changes a
 chat, intercepts input, contacts a model, blocks a command or revokes a key.
 

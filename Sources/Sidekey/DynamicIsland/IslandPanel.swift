@@ -598,6 +598,7 @@ final class IslandPanel: NSPanel {
     static func setScreenshotProtectionEnabled(_ enabled: Bool) {
         shared.sharingType = enabled ? .none : .readOnly
         TodoFloatingController.shared.panel?.sharingType = enabled ? .none : .readOnly
+        shared.caseAlert?.matchScreenshotProtection(of: shared)
     }
 
     private var isShown: Bool = false
@@ -1499,7 +1500,7 @@ final class IslandPanel: NSPanel {
             let card = CaseHistoryCard(notice: item, logo: logo, maxWidth: screen.frame.width - 32)
             let panel = self.caseAlert ?? CaseHistoryAlertPanel()
             self.caseAlert = panel
-            panel.show(card, under: IslandFrameLayout.islandFrame(on: screen)) {
+            panel.show(card, under: IslandFrameLayout.islandFrame(on: screen), matching: self) {
                 check.finishedPresenting(id)
             }
         }

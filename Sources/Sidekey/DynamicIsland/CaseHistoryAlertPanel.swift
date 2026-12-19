@@ -127,7 +127,6 @@ final class CaseHistoryAlertPanel: NSPanel {
         isMovable = false
         ignoresMouseEvents = true
         hidesOnDeactivate = false
-        sharingType = .none
         collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
         // The card rises from behind the island without changing its window.
         level = .init(rawValue: NSWindow.Level.screenSaver.rawValue - 1)
@@ -151,9 +150,15 @@ final class CaseHistoryAlertPanel: NSPanel {
         orderOut(nil)
     }
 
-    func show(_ card: CaseHistoryCard, under island: NSRect, completion: @escaping @MainActor () -> Void) {
+    func matchScreenshotProtection(of island: NSWindow) {
+        sharingType = island.sharingType
+    }
+
+    func show(_ card: CaseHistoryCard, under islandFrame: NSRect, matching island: NSWindow,
+              completion: @escaping @MainActor () -> Void) {
         hide()
-        setFrame(Self.panelFrame(under: island, width: card.width), display: false)
+        matchScreenshotProtection(of: island)
+        setFrame(Self.panelFrame(under: islandFrame, width: card.width), display: false)
         artwork.card = card
         artwork.displayIfNeeded()
         present(self)

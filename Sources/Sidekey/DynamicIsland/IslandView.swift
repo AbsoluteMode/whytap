@@ -1019,6 +1019,7 @@ struct IslandView: View {
                     layoutSwitchStatus: layoutSwitchStatus,
                     agentFlowActive: agentFlow.isActive || isCasePinned,
                     caseDecision: appState.caseDecision,
+                    historyNotice: appState.caseApprovalActive ? nil : appState.caseHistoryNotice,
                     nowPlaying: compactNowPlaying,
                     showsHideButton: isHovering && !isCasePinned,
                     islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
@@ -2066,6 +2067,7 @@ private struct IslandWrapRow: View {
     /// yield to it.
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
+    let historyNotice: CaseHistoryNotice?
     /// Current track (playing or paused), or `nil` when nothing is active.
     /// Drives the music wing, which replaces the passive hints just above
     /// them in priority. Stage 1 publishes this on `AppState.nowPlaying`.
@@ -2162,13 +2164,14 @@ private struct IslandWrapRow: View {
     }
 
     private var showsCaseDecision: Bool { caseDecision != nil && !hasPriorityOverCase }
+    private var showsHistoryNotice: Bool { historyNotice != nil && !hasPriorityOverCase && caseDecision == nil }
 
     /// The music wing replaces the passive hints when a track is active
     /// and no higher-priority slot owns the band. It sits just above the
     /// hints, below every other slot.
     private var showsMusic: Bool {
         IslandRightBandPriority.showsMusic(
-            musicActive: nowPlaying != nil && !showsCaseDecision,
+            musicActive: nowPlaying != nil && !showsCaseDecision && !showsHistoryNotice,
             showsMeetingCountdown: showsMeetingCountdown,
             showsMeetingRecording: meetingOwnsBand,
             showsUpdateAvailable: updateSlotOccupied,
@@ -2178,7 +2181,7 @@ private struct IslandWrapRow: View {
     }
 
     private var hasPriorityRightState: Bool {
-        hasPriorityOverCase || caseDecision != nil || showsMusic
+        hasPriorityOverCase || caseDecision != nil || showsHistoryNotice || showsMusic
     }
 
     private var showsUpdateActions: Bool {
@@ -2333,6 +2336,14 @@ private struct IslandWrapRow: View {
                     .transition(.identity)
                 }
 
+                if showsHistoryNotice, let historyNotice {
+                    IslandCaseHistoryNotice()
+                        .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
+                        .allowsHitTesting(false)
+                        .id(historyNotice.id)
+                        .onAppear { historyNotice.appeared() }
+                }
+
                 if showsMusic, let nowPlaying {
                     IslandMusicWingView(snapshot: nowPlaying)
                         .transition(.opacity.combined(with: .scale(scale: 0.96)))
@@ -2367,6 +2378,7 @@ private struct IslandCompactRow: View {
     let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
+    let historyNotice: CaseHistoryNotice?
     let nowPlaying: NowPlayingSnapshot?
     let showsHideButton: Bool
     let islandHoverWidgetsHidden: Bool
@@ -2392,6 +2404,7 @@ private struct IslandCompactRow: View {
             layoutSwitchStatus: layoutSwitchStatus,
             agentFlowActive: agentFlowActive,
             caseDecision: caseDecision,
+            historyNotice: historyNotice,
             nowPlaying: nowPlaying,
             showsHideButton: showsHideButton,
             islandHoverWidgetsHidden: islandHoverWidgetsHidden,

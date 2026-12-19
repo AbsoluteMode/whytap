@@ -223,6 +223,30 @@ You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
 
+The **shield in Case → AI history** lets you enable Codex and Claude Code
+separately. Both start off. While Case is unlocked, Whytap checks recent
+messages and tool output on this Mac for complete saved values. A quiet
+island hint means a key appeared in local history. It cannot tell whether
+a provider received it. Open the shield to see the key name, project and
+source. Checking never changes a chat, intercepts input, contacts a model,
+blocks a command or revokes a key.
+
+Only standard local JSONL files under `${HOME}/.codex/sessions/YYYY/MM/DD`
+(Codex rollouts) and `${HOME}/.claude/projects/<project>` (Claude Code sessions)
+are eligible. Each source covers up to 64 files modified in the last 24
+hours. The first check reads up to the last 512 KiB per older file.
+Checks resume after a normal unlock and can catch up on up to 4 MiB per
+active file. Older entries, incomplete or oversized records, unrecognized
+formats, encoded values and short or common values can be missed.
+The check skips symbolic links, hard links and network volumes.
+
+Only the selected sources, activation dates and file positions (numeric
+file identity, dates, size and byte offset) are kept in local preferences,
+outside Whytap backup and settings sync. No matching text, key values,
+key fingerprints, file paths or findings are saved by this feature.
+Dismissed findings stay quiet for that key and source during the current
+run. Turning off a source clears its findings.
+
 ## Encrypted recovery copies
 
 Backup is optional. Whytap encrypts the portable workspace before copying or

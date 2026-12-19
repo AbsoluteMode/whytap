@@ -170,7 +170,27 @@ final class CaseViewModel: ObservableObject {
     /// Touch ID reasons complete macOS's "Whytap is trying to <reason>.".
     private static let unlockReason = "open Case"
 
-    @Published private(set) var unlockState: CaseUnlockState = .locked
+    private let sessionID = UUID()
+    var historyCheck: CaseHistoryCheck { service.historyCheck }
+
+    @Published private(set) var unlockState: CaseUnlockState = .locked {
+        didSet {
+            if isUnlocked { historyCheck.unlocked(sessionID, payload: payload) }
+            else { historyCheck.locked(sessionID) }
+        }
+    }
+
+    func setHistoryCheck(_ enabled: Bool, for source: CaseHistorySource) {
+        guard isUnlocked else { return }
+        historyCheck.setEnabled(enabled, for: source, payload: payload)
+    }
+
+    func historyKey(_ id: UUID) -> (name: String, project: String)? {
+        guard isUnlocked, let row = indexedRows[id],
+              let project = indexedProjects.first(where: { $0.id == row.projectID }) else { return nil }
+        return (row.displayName, project.name)
+    }
+
     @Published private(set) var rows: [CaseDisplayRow] = []
     @Published private(set) var projectSections: [CaseProjectSection] = []
     private var allSections: [CaseProjectSection] = []
@@ -237,6 +257,11 @@ final class CaseViewModel: ObservableObject {
         self.serviceSubscription = service.$payload.dropFirst().sink { [weak self] payload in
             self?.refreshRows(with: payload)
         }
+    }
+
+    deinit {
+        let history = service.historyCheck
+        Task { @MainActor [sessionID] in history.locked(sessionID) }
     }
 
     private var payload: CaseVaultPayload? { service.payload }

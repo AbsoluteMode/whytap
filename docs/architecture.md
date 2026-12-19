@@ -1136,6 +1136,18 @@ Case secrets manager:
   The key just saved is listed first in its project, under + Key, until Case
   locks; then it takes its place by name. Navigation is white and explanations are
   short. Case has no Doppler integration or import screen.
+  The shield opens the opt-in AI history check. CaseVaultService owns one
+  CaseHistoryCheck for the drawer and Toolbox. Only unlocked CaseViewModel
+  sessions allow a detached utility task to scan. It polls selected JSONL
+  sources every 15 seconds, with a 20,000-entry discovery budget and an
+  8 MiB read budget per source per pass. CaseHistoryMatcher indexes eligible
+  values by their last eight bytes and verifies the entire literal in decoded
+  message and output fields. It skips short values, common placeholders and
+  key names. A batch produces one passive four-second right-wing hint when
+  higher priority controls yield. The UI resolves names only inside unlocked
+  Case. No broker, MCP, CLI, input or agent path can request a check or read
+  the findings. Coverage and checkpoints are documented in docs/privacy.md.
+  WHY: .project-docs/decisions/2026-12-19-case-history-check.md
   All explicitly opened hover submenus survive pointer exit until Back, an
   outside click or bare Escape. The root tools grid follows ordinary hover;
   hardware brightness glances still expire. System authentication and native

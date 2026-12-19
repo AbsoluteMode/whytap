@@ -119,6 +119,7 @@ final class AppState: ObservableObject {
     @Published var caseKeyApprovalActive = false
     /// Passive right-wing feedback. Never owns Escape, hover or the Agent flow.
     @Published var caseDecision: ApprovalFeedback?
+    @Published var caseHistoryNotice: CaseHistoryNotice?
     /// A harness connection card is attached under the island: the prompt or
     /// the short confirmation after it. Geometry only (the island's square
     /// bottom edge). The confirmation takes no keys, so nothing that yields

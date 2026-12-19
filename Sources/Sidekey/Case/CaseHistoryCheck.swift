@@ -22,14 +22,17 @@ final class CaseHistoryCheck: ObservableObject {
     private let home: URL?
     private let defaults: UserDefaults?
     private let interval: Duration
-    private let watchingSince = Date()
+    private let launchedAt: Date
+    private var events: [CaseHistorySource: CaseHistoryEvents] = [:]
     private var positions: [CaseHistorySource: CaseHistoryReader.Positions] = [:]
 
     private static func positionsKey(_ source: CaseHistorySource) -> String {
         "case.history.position." + source.rawValue
     }
 
-    init(home: URL? = nil, defaults: UserDefaults? = nil, interval: Duration = .seconds(15)) {
+    init(home: URL? = nil, defaults: UserDefaults? = nil,
+         launchedAt: Date = Date(), interval: Duration = .seconds(15)) {
+        self.launchedAt = launchedAt
         self.home = home
         self.defaults = defaults
         self.interval = interval
@@ -116,20 +119,22 @@ final class CaseHistoryCheck: ObservableObject {
             self.notice = nil
         }
         publishNotifications()
-        worker = Task.detached(priority: .utility) { [weak self, watchingSince, interval, positions] in
+        worker = Task.detached(priority: .utility) { [weak self, launchedAt, interval, positions, events] in
             let matcher = CaseHistoryMatcher(payload)
             guard !matcher.isEmpty else { return }
             var cursors = positions
+            var seen = events
             while !Task.isCancelled {
                 var results: [CaseHistorySource: CaseHistoryReader.Result] = [:]
                 for source in CaseHistorySource.allCases {
                     guard !Task.isCancelled else { return }
-                    let reader = CaseHistoryReader(home: home, source: source, matcher: matcher)
-                    results[source] = reader.scan(from: cursors[source] ?? [:], watchingSince: watchingSince)
+                    let reader = CaseHistoryReader(home: home, source: source, matcher: matcher, launchedAt: launchedAt)
+                    results[source] = reader.scan(from: cursors[source] ?? [:], events: seen[source] ?? .init())
                 }
                 guard !Task.isCancelled, self != nil else { return }
                 await self?.receive(results)
                 cursors = results.mapValues(\.positions)
+                seen = results.mapValues(\.events)
                 try? await Task.sleep(for: interval)
             }
         }
@@ -142,6 +147,7 @@ final class CaseHistoryCheck: ObservableObject {
         var added: [Record] = []
         for source in CaseHistorySource.allCases {
             guard let result = results[source] else { continue }
+            events[source] = result.events
             if result.positions != positions[source] ?? [:] {
                 positions[source] = result.positions
                 if let data = try? JSONEncoder().encode(result.positions) {

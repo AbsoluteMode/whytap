@@ -70,9 +70,9 @@ struct CaseHistoryMatcher {
         }
     }
 
-    func inspect(_ line: Data, from source: CaseHistorySource, matches: inout Set<UUID>) {
-        guard !isEmpty, !Task.isCancelled,
-              let record = try? JSONSerialization.jsonObject(with: line) as? [String: Any] else { return }
+    func inspect(_ record: [String: Any], from source: CaseHistorySource, match: (UUID, String) -> Void) {
+        guard !isEmpty, !Task.isCancelled else { return }
+        var matches: Set<UUID> = []
         source.visit(record) { string in
             var text = string
             text.withUTF8 { bytes in
@@ -86,6 +86,7 @@ struct CaseHistoryMatcher {
                         let start = end - key.bytes.count
                         if key.bytes.withUnsafeBytes({ memcmp(buffer.baseAddress! + start, $0.baseAddress!, $0.count) == 0 }) {
                             matches.insert(key.id)
+                            match(key.id, string)
                         }
                     }
                 }

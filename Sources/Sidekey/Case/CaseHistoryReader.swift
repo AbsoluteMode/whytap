@@ -17,6 +17,7 @@ struct CaseHistoryReader {
 
     struct Result {
         var positions: Positions
+        var events: CaseHistoryEvents
         var matches: Set<UUID> = []
         var status: Status = .watching
     }
@@ -24,8 +25,8 @@ struct CaseHistoryReader {
     let home: URL
     let source: CaseHistorySource
     let matcher: CaseHistoryMatcher
+    let launchedAt: Date
 
-    static let tail = 512 * 1024
     static let catchUp = 4 * 1024 * 1024
     private static let maxFiles = 64
     private static let maxBytesPerPass = 8 * 1024 * 1024
@@ -47,11 +48,11 @@ struct CaseHistoryReader {
         }
     }
 
-    func scan(from positions: Positions, watchingSince: Date = .distantFuture, now: Date = Date()) -> Result {
-        var result = Result(positions: positions)
+    func scan(from positions: Positions, events: CaseHistoryEvents = .init(), now: Date = Date()) -> Result {
+        var result = Result(positions: positions, events: events)
         guard !matcher.isEmpty else { result.status = .noKeys; return result }
         let root = home.appendingPathComponent(source.folder, isDirectory: true).path
-        let cutoff = now.addingTimeInterval(-Self.window)
+        let cutoff = max(launchedAt, now.addingTimeInterval(-Self.window))
         var files: [File] = []
         var remaining = Self.maxEntries
         var partial = false
@@ -116,16 +117,14 @@ struct CaseHistoryReader {
             if cursor?.size == file.info.st_size { continue }
             // Read the whole new portion, within a hard limit. A chat that
             // just started may already have a long tool result after a key.
-            let active = cursor != nil || file.modified >= watchingSince
-            let limit = active ? Self.catchUp : Self.tail
             let previous = cursor.flatMap {
                 $0.size >= 0 && $0.size < file.info.st_size && (0...$0.size).contains($0.offset) ? $0.offset : nil
             } ?? 0
-            let start = max(previous, file.info.st_size - Int64(limit + 1))
+            let start = max(previous, file.info.st_size - Int64(Self.catchUp + 1))
             let count = Int(file.info.st_size - start)
             if count > budget { partial = true; continue }
             budget -= count
-            guard let next = read(file, from: start, previous: previous, matches: &result.matches) else {
+            guard let next = read(file, from: start, previous: previous, result: &result) else {
                 partial = true
                 continue
             }
@@ -140,7 +139,7 @@ struct CaseHistoryReader {
         return result
     }
 
-    private func read(_ file: File, from start: Int64, previous: Int64, matches: inout Set<UUID>) -> CaseHistoryCursor? {
+    private func read(_ file: File, from start: Int64, previous: Int64, result: inout Result) -> CaseHistoryCursor? {
         let fd = open(file.path, Self.flags)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -156,13 +155,20 @@ struct CaseHistoryReader {
             let count = bytes.withUnsafeMutableBytes { pread(fd, $0.baseAddress, $0.count, start) }
             guard count == bytes.count else { return nil }
         }
+        let identity = file.identity
         var begin = 0
         var next = previous
         var clipped = start > previous
         while !Task.isCancelled, let end = bytes[begin...].firstIndex(of: 10) {
             if !clipped, end > begin {
                 autoreleasepool {
-                    matcher.inspect(bytes[begin..<end], from: source, matches: &matches)
+                    guard let record = try? JSONSerialization.jsonObject(with: bytes[begin..<end]) as? [String: Any],
+                          let time = CaseHistoryEvents.time(of: record), time >= launchedAt else { return }
+                    matcher.inspect(record, from: source) { key, text in
+                        if result.events.insert(record, at: time, source: source, file: identity, key: key, text: text) {
+                            result.matches.insert(key)
+                        }
+                    }
                 }
             }
             clipped = false

@@ -1140,7 +1140,12 @@ Case secrets manager:
   While either CaseViewModel has a normal authenticated session, a detached
   utility task checks the local Codex and Claude Code JSONL files every
   15 seconds. Each source has a 20,000-entry discovery budget and an 8 MiB
-  read budget per pass. CaseHistoryMatcher indexes eligible values by their
+  read budget per pass. CaseHistoryReader skips files untouched since
+  process launch and requires a parseable ISO 8601 event timestamp from
+  this run, even for newly discovered or replaced files. CaseHistoryEvents
+  keeps a bounded in-memory window per source to coalesce repeated event
+  IDs, exact replays and mirrored Codex output across scans and unlocks.
+  Only positions persist. CaseHistoryMatcher indexes eligible values by their
   last eight bytes and verifies the entire literal in decoded message and
   output fields. It skips short values, common placeholders and key names.
   IslandPanel presents one five-second CaseHistoryAlertPanel per batch below

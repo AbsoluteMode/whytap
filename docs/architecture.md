@@ -2731,13 +2731,22 @@ own; links, paths and commands in its text become cards as for every answer.
 Strict tool schemas and application-required completion preserve the selected route.
 Claude uses auto tool choice directly and through OpenRouter to avoid unsupported
 forced-tool HTTP400s; other Agent routes request required tool choice. In all cases
-local validation rejects missing/unknown fields, empty/source-only answers, invalid
+local validation rejects missing/unknown fields, empty/source-only prose answers, invalid
 cards and mixed final/tool batches. No automatic repair or repeated actions.
 Unverified/clarification statuses are visibly labeled; invalid finals are errors,
 not successful History. Structural checks do not prove factual correctness.
 Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 Legacy CLI compatibility extractors remain separate from native completion.
+
+An action-only turn may end with a compact check in the right wing.
+Native finish_answer uses status done with empty answer, insert_text, actions
+and sources. Claude Code and Codex use an exact final signal. AgentActionReceipt
+requires evidence of a successful operation in this turn. An approval alone
+cannot complete it. AskResponseStore waits for done, then AgentController saves
+✓ in History. IslandAgentFlowStore clears the check after 1.6 seconds or when
+a new turn or Drop needs the wing.
+WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits
 card metadata in a valid final. Explicit metadata wins; destinations deduplicate and cap at 20.

@@ -11,7 +11,7 @@ struct NativeAgentFinalAnswer {
     /// schemas) means none. WHY: .project-docs/decisions/2026-11-22-agent-insert-card.md
     static let insertField = "insert_text"
     static let actionWarning = " Earlier file edits, commands or Whytap changes may have completed; check before retrying."
-    enum Status: String { case answered, unverified, needs_clarification }
+    enum Status: String, CaseIterable { case answered, unverified, needs_clarification, done }
     let status: Status
     let answer: String
     /// The explicit insert_text card, also first in `actions`; nil when none.
@@ -20,7 +20,7 @@ struct NativeAgentFinalAnswer {
 
     var visibleText: String {
         switch status {
-        case .answered: return answer
+        case .answered, .done: return answer
         case .unverified: return "Couldn’t verify\n\n" + answer
         case .needs_clarification: return "Clarification needed\n\n" + answer
         }
@@ -37,9 +37,9 @@ struct NativeAgentFinalAnswer {
         return ["name": toolName, "strict": true,
                 "description": "Finish the turn with the requested answer and at most 20 cards across sources and actions. Call alone, after all evidence and actions have completed. Does not open or execute cards.",
                 "parameters": object([
-                    "status": ["type": "string", "enum": ["answered", "unverified", "needs_clarification"],
-                               "description": "Use unverified when evidence cannot confirm the requested fact; needs_clarification when essential user information is missing."],
-                    "answer": ["type": "string", "description": "Direct, nonempty answer rendered as Markdown in a ~320pt panel. Lead with a plain conclusion. A simple factual question gets 1-3 sentences only. Otherwise use compact tables, numbered steps, fenced code and at most one NOTE or WARNING callout where useful. Explain uncertainty when applicable. Put links in sources."],
+                    "status": ["type": "string", "enum": Status.allCases.map(\.rawValue),
+                               "description": "Use unverified when evidence cannot confirm the requested fact; needs_clarification when essential user information is missing. Use done only after verified action-only success with empty answer, insert_text, sources and actions."],
+                    "answer": ["type": "string", "description": "Empty for done only. Otherwise a direct, nonempty answer rendered as Markdown in a ~320pt panel. Lead with a plain conclusion. A simple factual question gets 1-3 sentences only. Otherwise use compact tables, numbered steps, fenced code and at most one NOTE or WARNING callout where useful. Explain uncertainty when applicable. Put links in sources."],
                     "sources": ["type": "array", "items": source, "description": "Supporting public HTTP(S) links with short titles; empty when no sources are needed."],
                     insertField: ["type": "string", "description": "Ready-to-paste plain text shown first as the Insert card, which pastes into the field the user came from and replaces their selection there. The complete result when the user gave text (selected or in the request) and asked to rewrite, shorten, translate, fix or reformat it, or asked for a message or reply to send; the one exact shell command when they asked how to install, update, run or configure something. No Markdown fence, quotes or commentary. Empty string when nothing is meant to be pasted."],
                     "actions": ["type": "array", "items": ["anyOf": [path, copy]],
@@ -65,7 +65,12 @@ struct NativeAgentFinalAnswer {
         let prose = anthropicCitations ? Self.withoutCitationTags(answer) : answer
         let text = clean(prose).trimmingCharacters(in: .whitespacesAndNewlines)
         let insertField = (arguments[Self.insertField] as? String).map(clean) ?? arguments[Self.insertField]
-        guard !text.isEmpty, text.count <= 32_000, Self.hasAnswerContent(text, hasSources: !sources.isEmpty) else { throw Self.invalid() }
+        if status == .done {
+            guard answer.isEmpty, sources.isEmpty, actions.isEmpty,
+                  arguments[Self.insertField] == nil || arguments[Self.insertField] as? String == "" else { throw Self.invalid() }
+        } else {
+            guard !text.isEmpty, text.count <= 32_000, Self.hasAnswerContent(text, hasSources: !sources.isEmpty) else { throw Self.invalid() }
+        }
         let insert: String
         switch insertField {
         case nil, is NSNull: insert = ""

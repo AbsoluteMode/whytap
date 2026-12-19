@@ -198,6 +198,27 @@ final class AgentControllerHistoryTests: XCTestCase {
         XCTAssertEqual(try history.latestAgentEntries(limit: 1).first?.queryText, transcript)
     }
 
+    func testActionCheckPersistsWithoutOpeningAnAnswer() async throws {
+        let (chat, _, _) = try makeChatStore()
+        let snapshot = makeSnapshot()
+        let provider = ManualCLIProviderHistory()
+        let response = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: response)
+        let controller = makeController(snapshot: snapshot, agentClient: provider,
+                                        chatStackStore: chat, responseStore: response, flow: flow)
+        controller.submitTextQuery("Copy", snapshot: snapshot)
+        await waitUntil { provider.calls.count == 1 }
+        let stream = try XCTUnwrap(provider.continuations.first)
+        stream.yield(.actionCompleted)
+        stream.yield(.done(sources: []))
+        stream.finish()
+        await waitUntil { chat.rows.first?.status == .done }
+        XCTAssertEqual(chat.rows.first?.responseMarkdown, "✓")
+        XCTAssertTrue(response.streamingText.isEmpty)
+        XCTAssertEqual(flow.wing, .actionCompleted)
+        XCTAssertFalse(flow.answerPanelVisible)
+    }
+
     func test_done_event_calls_finalize_chat_with_blocks_and_markdown() async throws {
         let (chatStore, _, _) = try makeChatStore()
         let snapshot = makeSnapshot()
@@ -399,7 +420,8 @@ final class AgentControllerHistoryTests: XCTestCase {
         snapshot: FocusSnapshot,
         agentClient: ManualCLIProviderHistory,
         chatStackStore: ChatStackStore,
-        responseStore: AskResponseStore? = nil
+        responseStore: AskResponseStore? = nil,
+        flow: IslandAgentFlowStore? = nil
     ) -> AgentController {
         AgentController(
             gestureMonitor: MockRightCmdGestureMonitorHistory(),
@@ -407,7 +429,8 @@ final class AgentControllerHistoryTests: XCTestCase {
             resolveProvider: { agentClient },
             responseStore: responseStore,
             chatStackStore: chatStackStore,
-            agentEnabled: { true }
+            agentEnabled: { true },
+            islandAgentFlow: flow
         )
     }
 

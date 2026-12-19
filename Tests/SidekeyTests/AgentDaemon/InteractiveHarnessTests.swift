@@ -25,7 +25,7 @@ final class InteractiveHarnessTests: XCTestCase {
             emit(String(decoding: try! JSONSerialization.data(withJSONObject: object), as: UTF8.self))
         }
 
-        func server(_ line: String, disconnect: Bool = false) {
+        func server(_ line: String, disconnect: Bool = false, action: Bool? = nil) {
             let json = try! JSONSerialization.jsonObject(with: Data(line.utf8)) as! [String: Any]
             guard let id = json["id"] as? Int else { return }
             let params = json["params"] as! [String: Any]
@@ -45,6 +45,15 @@ final class InteractiveHarnessTests: XCTestCase {
                     var p: [String: Any] = tag
                     p.merge(extra) { _, rhs in rhs }
                     reply(["method": method, "params": p])
+                }
+                if let action {
+                    if action {
+                        post("item/started", ["item": ["type": "commandExecution", "id": "C", "command": "pbcopy < result"]])
+                        post("item/completed", ["item": ["type": "commandExecution", "id": "C", "status": "completed", "exitCode": 0] as [String: Any]])
+                    }
+                    post("item/completed", ["item": ["type": "agentMessage", "id": "A", "text": AgentActionReceipt.marker]])
+                    post("turn/completed", ["turn": ["id": turn, "status": "completed"]])
+                    return
                 }
                 post("item/started", ["item": ["type": "agentMessage", "id": "B", "phase": "commentary"]])
                 post("item/agentMessage/delta", ["itemId": "B", "delta": "hidden"])
@@ -127,6 +136,37 @@ final class InteractiveHarnessTests: XCTestCase {
                 XCTAssertEqual(errors, [.error(code: "codex_error", message: "Plan limit", retryable: false)])
                 XCTAssertTrue(rpc.submitted, "No automatic retry after dispatch")
             }
+        }
+    }
+
+    func testOnlyCurrentInteractiveTurnCanConfirmAnAction() async {
+        for base: CLIProvider in [CodexProvider(locate: { self.binary }), ClaudeCodeProvider(locate: { self.binary })] {
+            var performAction = true
+            let harness = InteractiveHarness(base) { _, _, _, _, line, exit in
+                let pipe = Pipe(line, exit)
+                pipe.onSend = { [weak pipe] input in
+                    if base.id == .codex {
+                        pipe?.server(input, action: performAction)
+                        return
+                    }
+                    if performAction {
+                        line(#"{"type":"assistant","message":{"content":[{"type":"tool_use","id":"c","name":"Bash","input":{"command":"open document"}}]}}"#)
+                        line(#"{"type":"user","message":{"content":[{"type":"tool_result","tool_use_id":"c","content":"","is_error":false}]}}"#)
+                    }
+                    pipe?.reply(["type": "result", "session_id": "T", "is_error": false, "result": AgentActionReceipt.marker])
+                }
+                return pipe
+            }
+            for shouldSucceed in [true, false] {
+                performAction = shouldSucceed
+                var events: [AgentSSEEvent] = []
+                for await event in harness.run(prompt: "fixture", resumeSessionID: harness.lastSessionID, options: settings) {
+                    events.append(event)
+                }
+                XCTAssertEqual(events.contains(.actionCompleted), shouldSucceed, base.displayName)
+                XCTAssertEqual(events.contains { if case .error = $0 { return true }; return false }, !shouldSucceed)
+            }
+            harness.shutdownAndWait()
         }
     }
 

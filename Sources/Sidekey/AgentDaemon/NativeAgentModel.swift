@@ -13,6 +13,14 @@ struct NativeAgentToolResult {
     var actions: UsefulActionsBlock? = nil
     /// App-owned line for a confirmed Whytap change ("Drop Smart → model").
     var change: String? = nil
+    /// Set from the write or process status, independently of any output text.
+    var actionSucceeded = false
+}
+
+extension NativeAgentToolResult {
+    init(text command: NativeAgentCommand.Output) {
+        self.init(text: command.text, actionSucceeded: command.succeeded)
+    }
 }
 
 /// Keeps provider-native assistant items intact within a turn, including

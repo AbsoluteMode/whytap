@@ -1020,6 +1020,7 @@ final class AgentController: ObservableObject {
         // resumed. Reinforce language, concise answers, actions and screen
         // discovery each turn, including sessions begun before an app update.
         parts.append(Self.perTurnLanguageInstruction)
+        parts.append(AgentActionReceipt.cliInstructions)
         if asksBeforeActions { parts.append(Self.approvalInstruction) }
         parts.append(WhytapCustomizationContext.notificationInstructions)
         parts.append(query)
@@ -1533,6 +1534,9 @@ final class AgentController: ObservableObject {
                     guard self.consumeGeneration == generation, !Task.isCancelled else { return }
                     if AppState.shared.agentPhase == .executing {
                         self.setAgentPhase(.idle)
+                        if self.responseStore.actionCompleted {
+                            self.islandAgentFlow?.showActionCompletion()
+                        }
                     }
                     // Persist the CLI session id for native resume / auto-compact
                     // continuity on the next turn. Nil means "keep the previous
@@ -1706,7 +1710,8 @@ final class AgentController: ObservableObject {
             if let chatStackStore, let rowId = activeRowId {
                 var blocks = responseStore.blocks
                 let hasText = blocks.contains { if case .textAnswer = $0 { return true }; return false }
-                let answer = responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText
+                let answer = responseStore.actionCompleted ? "✓"
+                    : (responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText)
                 // Native finalAnswer is rendered in the text pill, separately
                 // from action blocks. Persist both parts of the visible answer.
                 // WHY: .project-docs/decisions/2026-10-22-native-agent.md (Follow-up context)

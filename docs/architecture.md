@@ -1555,15 +1555,21 @@ Island display selection (multi-monitor):
   .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
 
 Edge placement (Settings → General → Island position)
-  EdgeFanPreferences stores the edge and fractional position on this Mac.
+  EdgeFanPreferences exposes Notch and Edge. It reads legacy side values
+  and remembers the last position on this Mac across mode changes.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
   EdgeFanLayout supplies the same AppKit coordinates for drawing and input.
   IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
   monitors, mirrors screenshot protection and hides it with the main panel.
   IslandView sends one EdgePresentation for the voice, meeting and drawer
   states. A click reuses HoverSlotRouter and the existing search and editors.
+  EdgeCompanions places the measured notification and the passive
+  EdgeFeedbackPanel around the actual ring, voice, fan and occupied panels.
+  Both follow display changes and the screenshot protection setting.
+  A mode change and a layout change expire independently in Edge.
   A completed answer can use the space alongside the drawer. Composition,
   active approvals and attached prompts keep their existing input ownership.
+  A visible answer takes the space normally used by transient row previews.
   See docs/DESIGN.md and docs/SPEC.md for interaction and geometry.
 
 Now Playing:

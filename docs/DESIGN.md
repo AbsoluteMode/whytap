@@ -71,9 +71,12 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 
 ## Edge fan — 2026-12-19
 
-The resting orb is a 34 pt circle clipped halfway at the boundary of the
+General offers Notch and Edge. The resting orb uses the standard white
+Whytap ring in a 34 pt circle clipped halfway at the boundary of the
 selected display's usable area. The menu bar and a visible Dock keep their
-space. After 110 ms on the orb, a 48 pt search button slides in. Up to five
+space. The center can approach to within 24 pt of each corner. The tools
+turn inward while the ring stays where the user left it.
+After 110 ms on the orb, a 48 pt search button slides in. Up to five
 130 × 42 pt glass buttons fan out toward the desktop. On the top and bottom
 edges the buttons sit in two rows with horizontal labels. Crossing a gap
 keeps the fan open and lets the app underneath receive the click.
@@ -87,6 +90,17 @@ The orb follows the voice level during dictation. A red mark indicates
 meeting recording. Hover reveals elapsed time and Stop. A separate button
 appears when the five shortcuts omit Record. Opening tools next
 to a completed answer moves that answer toward the center of the display.
+
+| Concurrent activity | Presentation in Edge |
+| --- | --- |
+| Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
+| Fast or Smart and a keyboard layout change | A passive capsule shows confirmation and the undo hint. Each expires independently. |
+| Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
+| Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
+| Typing, permission requests and attached prompts | The active editor or prompt retains its usual keyboard and dismissal rules. Passive updates cannot take focus. |
+
+Tool names fit as whole words. A short label occupies one line. A compound
+label such as Output Lang can use two. The grid retains its pointer targets.
 
 ## More tools in Hover — 2026-12-16
 

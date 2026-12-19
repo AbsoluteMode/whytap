@@ -33,6 +33,9 @@ final class EdgeFanPanel: NSPanel {
     private var suppressUntilExit = false
     private var pendingOpen: Task<Void, Never>?
     var onAction: (EdgeFanTarget) -> Void = { _ in }
+    var onLayoutChange: () -> Void = {}
+    var currentAnchor: EdgeAnchor { model.layout.anchor }
+    var isExpanded: Bool { model.expanded }
 
     init(flow: IslandAgentFlowStore) {
         let rect = CGRect(origin: .zero, size: model.layout.size)
@@ -61,7 +64,7 @@ final class EdgeFanPanel: NSPanel {
             guard let self else { return }
             self.collapse()
             self.model.layout = EdgeFanLayout(anchor: self.model.layout.anchor, slots: tools,
-                                              recording: self.model.status.recording)
+                                              recording: self.model.status.recording, in: self.workArea)
         }
     }
 
@@ -75,7 +78,7 @@ final class EdgeFanPanel: NSPanel {
             self.anchor = anchor
             workArea = visible
             model.layout = EdgeFanLayout(anchor: anchor, slots: HoverLayoutStore.shared.slots,
-                                         recording: status.recording)
+                                         recording: status.recording, in: visible)
             setFrame(anchor.fanFrame(in: visible), display: false)
             suppressUntilExit = false
         }
@@ -100,9 +103,11 @@ final class EdgeFanPanel: NSPanel {
         dragging = false
         model.pressed = nil
         model.hovered = nil
+        let changed = model.expanded
         model.expanded = false
         suppressUntilExit = true
         ignoresMouseEvents = true
+        if changed { onLayoutChange() }
     }
 
     private func activate(_ target: EdgeFanTarget) {
@@ -118,8 +123,9 @@ final class EdgeFanPanel: NSPanel {
 
     private func move(to next: EdgeAnchor) {
         model.layout = EdgeFanLayout(anchor: next, slots: HoverLayoutStore.shared.slots,
-                                     recording: model.status.recording)
+                                     recording: model.status.recording, in: workArea)
         setFrame(next.fanFrame(in: workArea), display: true)
+        onLayoutChange()
     }
 
     /// The island's two existing mouse monitors drive this too. Hold the
@@ -127,7 +133,8 @@ final class EdgeFanPanel: NSPanel {
     func route(_ cursor: NSPoint) -> Bool {
         guard isVisible, model.status.voice == nil else { return false }
         if start != nil { return true }
-        if model.expanded && !frame.contains(cursor) { collapse() }
+        if model.expanded && !EdgeFanLayout.retainsFan(at: cursor, frame: frame,
+            notification: IslandNotificationPanel.shared.adjacentFrame) { collapse() }
         let target = hit(cursor)
         if target == nil { suppressUntilExit = false }
         if target != model.hovered { model.hovered = target }
@@ -143,6 +150,7 @@ final class EdgeFanPanel: NSPanel {
                     guard self.isVisible, self.start == nil, self.model.status.permitsHover,
                           self.hit(NSEvent.mouseLocation) == .orb, NSEvent.pressedMouseButtons == 0 else { return }
                     self.model.expanded = true
+                    self.onLayoutChange()
                     self.orderFrontRegardless()
                     _ = self.route(NSEvent.mouseLocation)
                 }
@@ -167,7 +175,7 @@ final class EdgeFanPanel: NSPanel {
                 dragging = true
                 model.expanded = false
                 move(to: EdgeAnchor.nearest(to: cursor, in: workArea))
-            } else if hit(cursor) != model.pressed {
+            } else if model.pressed != .orb, hit(cursor) != model.pressed {
                 model.pressed = nil
             }
         case .leftMouseUp:
@@ -177,8 +185,10 @@ final class EdgeFanPanel: NSPanel {
             model.pressed = nil
             if dragging {
                 dragging = false
-                let placement = model.layout.anchor
+                let placement = EdgeAnchor.nearest(to: cursor, in: workArea)
+                if placement != currentAnchor { move(to: placement) }
                 EdgeFanPreferences.shared.set(placement.side, fraction: placement.fraction)
+                suppressUntilExit = true
             } else if let pressed, pressed == hit(cursor) {
                 activate(pressed)
             }
@@ -191,6 +201,7 @@ final class EdgeFanPanel: NSPanel {
 struct EdgeFanView: View {
     @ObservedObject var model: EdgeFanModel
     let flow: IslandAgentFlowStore
+    var meeting: AppState = .shared
     @State private var duration: TimeInterval = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -210,8 +221,7 @@ struct EdgeFanView: View {
                 }
             }
             if let voice = model.status.voice {
-                EdgeVoiceActivity(flow: flow, mode: voice, layout: model.layout,
-                                  recording: model.status.recording)
+                EdgeVoiceActivity(flow: flow, mode: voice, layout: model.layout)
                     .transition(slide)
             } else {
                 control(.orb)
@@ -219,10 +229,11 @@ struct EdgeFanView: View {
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
         .clipped()
-        .onReceive(AppState.shared.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
+        .onReceive(meeting.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
         .animation(reduceMotion ? nil : .spring(response: 0.24, dampingFraction: 0.86), value: model.expanded)
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: model.status.voice != nil)
         .background(IslandHoverMenuDismissObserver(enabled: model.expanded, consumesEscapeElsewhere: false,
+                                                    ignores: { $0.window is IslandNotificationPanel },
                                                     onDismiss: model.dismiss))
     }
 
@@ -243,20 +254,15 @@ struct EdgeFanView: View {
         } label: {
             ZStack {
                 if center {
-                    Circle()
-                        .fill(RadialGradient(colors: [Color.indigo.opacity(0.55), .black],
-                                             center: .bottomTrailing, startRadius: 2, endRadius: rect.width))
-                        .overlay(Circle().strokeBorder(AngularGradient(
-                            colors: [.indigo, .purple, .pink, .white, .cyan, .blue, .indigo],
-                            center: .center), lineWidth: 3))
-                        .overlay(Circle().strokeBorder(.white.opacity(0.52), lineWidth: 0.7)
-                            .padding(2).offset(x: -1, y: -1))
-                        .padding(3)
-                        .shadow(color: .indigo.opacity(0.9), radius: 4)
+                    VoiceOrbView(mode: .idle, levels: [], isDarkBackground: true)
+                        .frame(width: VoiceOrbView.canvasSize, height: VoiceOrbView.canvasSize)
+                        .scaleEffect((rect.width - 11) / VoiceOrbView.orbSize)
+                        .frame(width: rect.width, height: rect.height)
+                        .allowsHitTesting(false)
                     if model.expanded {
                         Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
                     }
-                    if model.status.recording {
+                    if model.status.recording && !model.expanded {
                         let offset = rect.width / 2 - 5
                         Capsule().fill(.red)
                             .frame(width: side.horizontal ? 23 : 4, height: side.horizontal ? 4 : 23)
@@ -282,7 +288,7 @@ struct EdgeFanView: View {
                 IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
                     nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
                     reduceTransparency: reduceTransparency), cornerRadius: rect.height / 2)
-                Capsule().fill(.black.opacity(center ? 0.66 : 0.47))
+                Capsule().fill(.black.opacity(center ? 0.93 : 0.62))
                 Capsule().fill(.white.opacity(down ? 0.30 : highlighted ? 0.17 : 0))
             }
             .clipShape(Capsule(style: .circular))
@@ -305,7 +311,6 @@ private struct EdgeVoiceActivity: View {
     @ObservedObject var flow: IslandAgentFlowStore
     let mode: VoiceOrbMode
     let layout: EdgeFanLayout
-    let recording: Bool
     @State private var levels: [Float] = []
 
     var body: some View {
@@ -319,8 +324,7 @@ private struct EdgeVoiceActivity: View {
                 .scaleEffect(1.34)
                 .frame(width: 48, height: 48)
                 .background(.black.opacity(0.90), in: Circle())
-                .overlay(Circle().strokeBorder(recording ? Color.red : .white.opacity(0.28),
-                                               lineWidth: recording ? 2 : 1))
+                .overlay(Circle().strokeBorder(.white.opacity(0.28)))
                 .position(x: x, y: y)
             if showsLabel {
                 IslandAgentWingView(wing: flow.wing, faceWidth: width - 10, activityLabel: flow.activityLabel,
@@ -332,7 +336,9 @@ private struct EdgeVoiceActivity: View {
                     .padding(.trailing, 10)
                     .background(.black.opacity(0.90), in: Capsule())
                     .clipShape(Capsule())
-                    .position(x: side.horizontal ? x : x + (side == .right ? -1 : 1) * (width / 2 + 32),
+                    .position(x: side.horizontal
+                              ? min(layout.size.width - width / 2 - 6, max(width / 2 + 6, x))
+                              : x + (side == .right ? -1 : 1) * (width / 2 + 32),
                               y: side.horizontal ? y + (side == .top ? 50 : -50) : y)
             }
         }

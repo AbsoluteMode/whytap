@@ -81,25 +81,28 @@ struct SettingsOtherView: View {
                     MacCard {
                         MacRow(
                             title: "Island position",
-                            subtitle: placement.position == .notch
-                                ? "Place Whytap at the top or tuck the orb into a side of the screen."
-                                : "Hover for your first five tools. Click to search or drag the orb to any edge."
+                            subtitle: placement.mode == .notch
+                                ? "Choose Edge to move Whytap around the screen."
+                                : "Drag the ring to any edge. Hover for tools or click to search."
                         ) {
-                            MacPopup(
-                                items: IslandPosition.allCases.map { .init(value: $0, label: $0.title) },
-                                selection: Binding(get: { placement.position }, set: { placement.set($0) })
-                            )
-                            .accessibilityLabel("Island position")
+                            Picker("Island position", selection: $placement.mode) {
+                                ForEach(IslandPlacement.allCases, id: \.self) { mode in
+                                    Text(mode.rawValue).tag(mode)
+                                }
+                            }
+                            .labelsHidden()
+                            .pickerStyle(.segmented)
+                            .frame(width: 156)
                         }
 
                         MacRowSeparator()
                         MacRow(
                             title: "Auto-hide island",
-                            subtitle: placement.position == .notch
+                            subtitle: placement.mode == .notch
                                 ? "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
                                 : "Dims the orb when idle. Hover over it to bring it back."
                         ) {
-                            if placement.position == .notch { FeatureVideoButton(video: .autoHide) }
+                            if placement.mode == .notch { FeatureVideoButton(video: .autoHide) }
                         } trailing: {
                             MacSwitch(isOn: islandAutoHideToggleBinding, label: "Auto-hide island")
                         }

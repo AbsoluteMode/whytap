@@ -276,6 +276,7 @@ struct IslandView: View {
     @State private var dropMode: TranscriptionMode
     @State private var dropModeStatus: TranscriptionMode?
     @State private var dropModeStatusGeneration = 0
+    @State private var layoutStatusGeneration = 0
     /// Switch changed the layout: its code shows in the same right-band slot.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     @State private var layoutSwitchStatus: LayoutSwitchIslandStatus?
@@ -635,18 +636,22 @@ struct IslandView: View {
         let active = isHoverExpanded || agentFlow.isActive || islandState != .idle
             || appState.phase == .deliveryFailed || attached || appState.caseDecision != nil
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
-            || appState.justUpdatedVersion != nil || dropModeStatus != nil || layoutSwitchStatus != nil
+            || appState.justUpdatedVersion != nil
         let available = !isHoverExpanded && !attached && !agentFlow.answerPanelVisible
         let voice = available && (islandState == .listening || orbMode == .dropProcessing
-                                  || appState.agentPhase == .transcribing) ? orbMode : nil
-        let canOpen = !isHoverExpanded && !attached && (!agentFlow.isActive || canShareAnswer || voice != nil)
+                                  || appState.agentPhase == .transcribing || agentFlow.agentActing) ? orbMode : nil
+        let canOpen = !isHoverExpanded && !attached && (!active || canShareAnswer || voice != nil)
+        let timer = appState.meetingRecordingActive && (agentFlow.isActive || voice != nil || attached || isCasePinned)
         return EdgePresentation(
             fan: canOpen ? EdgeFanStatus(permitsHover: !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden,
                                          voice: voice) : nil,
             showsIsland: active && voice == nil,
             wide: attached,
-            leading: edge.opensRight && !agentFlow.isActive && !isCasePinned
+            leading: edge.opensRight && !agentFlow.isActive && !isCasePinned,
+            feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
+                                   elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
+                                   paused: timer && appState.meetingRecordingPaused)
         )
     }
 
@@ -1097,8 +1102,8 @@ struct IslandView: View {
                     onJustUpdatedDismiss: {
                         appState.updateController?.dismissJustInstalledIndicator()
                     },
-                    dropModeStatus: dropModeStatus,
-                    layoutSwitchStatus: layoutSwitchStatus,
+                    dropModeStatus: edge == nil ? dropModeStatus : nil,
+                    layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentFlow.isActive || isCasePinned,
                     caseDecision: appState.caseDecision,
                     nowPlaying: compactNowPlaying,
@@ -1418,6 +1423,7 @@ struct IslandView: View {
                         .background(IslandHoverMenuDismissObserver(
                             enabled: !isCasePinned && holdsHoverMenu && !(hoverPanelMode == .caseVault && caseViewModel.isSystemInteractionActive)
                                 && !(hoverPanelMode == .calendar && appState.calendarHoverConnectionActive),
+                            ignores: { edge != nil && $0.window is IslandNotificationPanel },
                             onDismiss: dismissHoverMenu
                         ))
                         // After removing or adding a tool, a click outside or Escape
@@ -1506,7 +1512,7 @@ struct IslandView: View {
         // notification zone (300pt ≥ bubble 280 + 8 gap). Purely visual:
         // hit-testing stays off so the window's mouse routing is untouched.
         .overlay(alignment: .topLeading) {
-            if let anchor = historyPreviewAnchor,
+            if let anchor = historyPreviewAnchor, edge == nil || !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .history {
                 HistoryHoverPreviewBubble(
                     card: anchor.card,
@@ -1523,7 +1529,8 @@ struct IslandView: View {
         }
         // To-do's full-text preview uses the same left zone and placement.
         .overlay(alignment: .topLeading) {
-            if let anchor = todoPreview.anchor, isHoverExpanded, hoverPanelMode == .tasks,
+            if let anchor = todoPreview.anchor, edge == nil || !agentFlow.answerPanelVisible,
+               isHoverExpanded, hoverPanelMode == .tasks,
                let task = PlannerStore.shared.archive.tasks.first(where: { $0.id == anchor.taskID }) {
                 TodoHoverPreviewBubble(
                     task: task,
@@ -1539,7 +1546,8 @@ struct IslandView: View {
         }
         // Calendar's event details, same zone; lifted to stay inside the island area.
         .overlay(alignment: .topLeading) {
-            if let anchor = calendarPreview.anchor, isHoverExpanded, hoverPanelMode == .calendar,
+            if let anchor = calendarPreview.anchor, edge == nil || !agentFlow.answerPanelVisible,
+               isHoverExpanded, hoverPanelMode == .calendar,
                CalendarAvailability.isOpen {
                 let area = compactHeight + activeHoverPanelHeight
                 CalendarEventPreviewBubble(content: anchor.content)
@@ -1887,16 +1895,16 @@ struct IslandView: View {
         showDropModeStatus(mode)
     }
 
-    /// The slot shows the latest of the two; the layout code stays as long
-    /// as Backspace still takes the change back.
+    /// The notch has one slot. Edge can acknowledge both changes and must
+    /// keep the Backspace hint until its own undo window ends.
     private func showLayoutSwitchStatus(_ status: LayoutSwitchIslandStatus) {
-        dropModeStatus = nil
+        if edge == nil { dropModeStatus = nil }
         layoutSwitchStatus = status
-        dropModeStatusGeneration += 1
-        let generation = dropModeStatusGeneration
+        layoutStatusGeneration += 1
+        let generation = layoutStatusGeneration
         // Without the Backspace sign the code only confirms the layout: a moment is enough.
         DispatchQueue.main.asyncAfter(deadline: .now() + (status.undoable ? SwitchSession.undoWindow : 1.2)) {
-            guard dropModeStatusGeneration == generation else { return }
+            guard layoutStatusGeneration == generation else { return }
             withAnimation(.easeOut(duration: 0.16)) {
                 layoutSwitchStatus = nil
             }
@@ -1904,7 +1912,7 @@ struct IslandView: View {
     }
 
     private func showDropModeStatus(_ mode: TranscriptionMode) {
-        layoutSwitchStatus = nil
+        if edge == nil { layoutSwitchStatus = nil }
         dropModeStatus = mode
         dropModeStatusGeneration += 1
         let generation = dropModeStatusGeneration
@@ -2557,7 +2565,7 @@ private struct IslandMeetingCountdownView: View {
 
 /// "RU" after Switch retyped a word, with a Backspace mark while Backspace
 /// still takes it back.
-private struct IslandLayoutSwitchStatusView: View {
+struct IslandLayoutSwitchStatusView: View {
     let status: LayoutSwitchIslandStatus
 
     var body: some View {
@@ -2583,7 +2591,7 @@ private struct IslandLayoutSwitchStatusView: View {
 
 // MARK: - Drop mode status
 
-private struct IslandDropModeStatusView: View {
+struct IslandDropModeStatusView: View {
     let mode: TranscriptionMode
 
     var body: some View {

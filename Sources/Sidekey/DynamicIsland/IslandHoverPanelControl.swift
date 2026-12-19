@@ -142,14 +142,21 @@ struct IslandHoverPanelControl: View {
                 .frame(width: Self.iconSize, height: Self.iconSize)
 
             if showsLabel {
-                Text(Self.displayTitle(title))
-                    .font(.system(size: 11, weight: .semibold))
-                    .foregroundStyle(.white.opacity(0.96))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.9)
-                    .layoutPriority(1)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                // SwiftUI can wrap a single word before trying a smaller
+                // font. Fit each word on its own line in a narrow tile.
+                let title = Self.displayTitle(title)
+                ViewThatFits(in: .horizontal) {
+                    Text(title).fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 1) {
+                        ForEach(Array(title.split(separator: " ").enumerated()), id: \.offset) { _, word in
+                            Text(String(word)).lineLimit(1).minimumScaleFactor(0.78)
+                        }
+                    }
+                }
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.96))
+                .layoutPriority(1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             } else {
                 Spacer(minLength: 0)
             }

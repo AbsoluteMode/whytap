@@ -25,6 +25,7 @@ struct SettingsOtherView: View {
     private let open: (SettingsWindowTab) -> Void
 
     @State private var islandAutoHideEnabled: Bool
+    @ObservedObject private var placement = EdgeFanPreferences.shared
     @State private var screenshotProtectionEnabled: Bool
 
     init(
@@ -79,10 +80,22 @@ struct SettingsOtherView: View {
                     MacGroupTitle(title: "Island")
                     MacCard {
                         MacRow(
-                            title: "Auto-hide island",
-                            subtitle: "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
+                            title: "Island position",
+                            subtitle: placement.mode == .notch
+                                ? "Choose Edge to move Whytap around the screen."
+                                : "Drag the ring to any edge. Hover for tools or click to search."
                         ) {
-                            FeatureVideoButton(video: .autoHide)
+                            IslandPlacementControl(selection: $placement.mode)
+                        }
+
+                        MacRowSeparator()
+                        MacRow(
+                            title: "Auto-hide island",
+                            subtitle: placement.mode == .notch
+                                ? "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
+                                : "Dims the orb when idle. Hover over it to bring it back."
+                        ) {
+                            if placement.mode == .notch { FeatureVideoButton(video: .autoHide) }
                         } trailing: {
                             MacSwitch(isOn: islandAutoHideToggleBinding, label: "Auto-hide island")
                         }

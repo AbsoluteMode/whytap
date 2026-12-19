@@ -118,6 +118,17 @@ struct SwitchExceptionSavedView: View {
     }
 }
 
+private struct SwitchCardSurface: View {
+    @Environment(\.islandEdgeStyle) private var edge
+    var body: some View {
+        let radius = CaseApprovalView.bottomCornerRadius
+        UnevenRoundedRectangle(topLeadingRadius: edge ? radius : 0, bottomLeadingRadius: radius,
+                               bottomTrailingRadius: radius, topTrailingRadius: edge ? radius : 0,
+                               style: .continuous)
+            .fill(Color.black)
+    }
+}
+
 private extension View {
     /// The Case prompt's surface: black, attached to the island, round at the bottom.
     func switchExceptionCard(width: CGFloat) -> some View {
@@ -126,10 +137,7 @@ private extension View {
             .padding(.bottom, 12)
             .frame(width: width, alignment: .leading)
             .background(alignment: .top) {
-                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: CaseApprovalView.bottomCornerRadius,
-                                       bottomTrailingRadius: CaseApprovalView.bottomCornerRadius, topTrailingRadius: 0,
-                                       style: .continuous)
-                    .fill(Color.black)
+                SwitchCardSurface()
             }
             .environment(\.colorScheme, .dark)
     }
@@ -191,6 +199,16 @@ final class SwitchExceptionPanel: NSPanel {
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
         contentView = host
+        for event in [NSApplication.didChangeScreenParametersNotification,
+                      IslandScreenResolver.selectionDidChangeNotification] {
+            NotificationCenter.default.publisher(for: event)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.isVisible else { return }
+                    self.position()
+                }
+                .store(in: &cancellables)
+        }
         AppState.shared.$casePin.map { $0 != nil }.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -220,24 +238,31 @@ final class SwitchExceptionPanel: NSPanel {
                 onAnswer: { [controller] in controller.answerSuggestion($0) },
                 onHold: { [controller] in controller.holdQuestion($0) })
                 // A new question is a new card: its bar starts full.
+                .environment(\.islandEdgeStyle, EdgeFanPreferences.shared.edge != nil)
                 .id(suggestion))
         } else if let confirmed {
             host.rootView = AnyView(SwitchExceptionSavedView(suggestion: confirmed, width: islandFrame.width) { [controller] in
                 controller.undoConfirmed()
-            })
+            }.environment(\.islandEdgeStyle, EdgeFanPreferences.shared.edge != nil))
         } else {
+            EdgePopupCoordinator.shared.remove(self, for: .replacement)
             orderOut(nil)
             return
         }
+        position()
+        sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
+        orderFrontRegardless()
+    }
+
+    private func position() {
+        let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
         let height = ceil(host.fittingSize.height)
         let anchor = IslandCasePin.anchor(below: islandFrame, pinned: AppState.shared.casePin != nil)
         let target = CaseApprovalPanel.frame(islandFrame: anchor, cardHeight: max(height, 1),
                                              meetingNudgeVisible: AppState.shared.meetingSuggestionActive,
                                              agentAnswerHeight: AppState.shared.agentAnswerCardHeight)
-        setFrame(target, display: true, animate: false)
+        EdgePopupCoordinator.shared.position(self, for: .replacement, fallback: target)
         host.frame = NSRect(origin: .zero, size: target.size)
-        sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
-        orderFrontRegardless()
     }
 }
 

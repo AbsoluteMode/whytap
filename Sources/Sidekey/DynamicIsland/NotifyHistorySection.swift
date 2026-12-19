@@ -40,10 +40,9 @@ struct NotifyHistorySection<Item: Identifiable, Row: View>: View {
                 Button(action: onClear) {
                     Text("Clear")
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(IslandInk.color.opacity(0.78))
                         .frame(width: 44, height: 22)
                 }
-                .buttonStyle(MacButtonInteractionStyle(highlight: IslandInk.color, focused: focused == .clear))
+                .buttonStyle(NotifyHeadingButtonStyle(restingOpacity: 0.83, focused: focused == .clear))
                 .focused($focused, equals: .clear)
                 .accessibilityLabel("Clear notifications from \(name)")
             }
@@ -67,7 +66,7 @@ struct NotifyHistorySection<Item: Identifiable, Row: View>: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .frame(height: 22)
             }
-            .buttonStyle(MacButtonInteractionStyle(highlight: IslandInk.color, focused: focused == .disclosure))
+            .buttonStyle(NotifyHeadingButtonStyle(restingOpacity: 0.86, focused: focused == .disclosure))
             .focused($focused, equals: .disclosure)
             .accessibilityLabel("\(name), \(items.count) notifications")
             .accessibilityValue(expanded ? "Expanded" : "Collapsed")
@@ -84,5 +83,24 @@ struct NotifyHistorySection<Item: Identifiable, Row: View>: View {
             .font(.system(size: 11, weight: .semibold))
             .lineLimit(1).truncationMode(.middle)
             .help(name)
+    }
+}
+
+/// Keep the entire hit area active while drawing feedback only on the label.
+private struct NotifyHeadingButtonStyle: ButtonStyle {
+    let restingOpacity: Double
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let opacity = enabled && hovered ? 1 : restingOpacity
+        configuration.label
+            .underline(enabled && focused)
+            .opacity(enabled && configuration.isPressed ? 0.69 : opacity)
+            .shadow(color: scheme == .dark ? .black.opacity(0.60) : .clear, radius: 0.6, y: 0.45)
+            .contentShape(Rectangle())
+            .onHover { hovered = $0 }
     }
 }

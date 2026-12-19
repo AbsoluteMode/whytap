@@ -1307,9 +1307,10 @@ press on the heading folds the group. Other groups keep their state.
 Clear sits at the right of every heading, including a single notification.
 Its separate 44 × 22 pt target leaves an 8 pt gap before the disclosure
 button so expanding a group and clearing it are distinct actions.
-Buttons and actionable rows share hover, press and focus feedback in both
-appearances. Empty bodies take no extra line since the source is visible
-above the row.
+Hover anywhere in either target brings its label to full contrast, including
+the count and chevron. Press dims the label and keyboard focus underlines
+the text. The space between the labels stays transparent. Empty bodies take
+no extra line since the source is visible above the row.
 
 # Notification cards — 2026-10-20
 

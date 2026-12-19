@@ -132,7 +132,8 @@ final class NotifyHistoryTests: XCTestCase {
         try capture("expanded")
         try await click(150, 158)
         XCTAssertEqual(selected, [latest.meetingID, older.meetingID])
-        try await click(119, 88)
+        // The transparent space after the chevron still folds the group.
+        try await click(220, 88)
         try await click(150, 186)
         XCTAssertEqual(selected, [latest.meetingID, older.meetingID, other.meetingID])
         await hub.receive(event("Вторая сборка", "work", "Builds"))

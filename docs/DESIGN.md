@@ -1,5 +1,16 @@
 # Interface decisions
 
+## Drop Edit — 2026-12-19
+
+Keep attention in the editor. The right wing pairs the actual Agent voice
+shortcut with a 13 pt Edit label. The default face is 92 pt wide. During
+speech, only the live command replaces the legend. The
+wing withdraws while the gradient travels across the inserted letters.
+Pink, violet and cyan shift to lighter shades on dark backgrounds. A final
+pass marks the verified revision. Reduce Motion keeps the color still.
+Neither the legend nor the overlay is a button. Hovering the island
+dismisses the legend so the tools remain accessible.
+
 ## What's New window — 2026-11-24
 
 Opens once after an update and from the version in Settings. 440 pt wide, as

@@ -358,6 +358,22 @@ Voice flow (Drop / dictation):
             spaces = verbatim join; word-level providers = word-boundary join.
             WHY: docs/decisions/2026-07-22-hub-token-join-and-batch-recovery-deadline.md
 
+Edit after Drop:
+  AppDelegate binds DropEditTarget before paste. A matching focused element,
+  UTF-16 range, character count and caret arm an eight-second voice shortcut
+  in IslandAgentFlowStore. AgentController uses the existing Agent voice STT
+  and a fresh DropEditRequest on the selected harness. No selection fallback,
+  tool dispatch, conversation resume, answer panel or history row.
+  AutoPasteEngine waits for the selected range before Command-down and
+  verifies it again at PID-targeted V-down without restoring focus. If a
+  remote clipboard cannot be preserved, Edit stops.
+  DropEditLayout measures grapheme positions through Accessibility, using
+  adjacent insertion positions when needed. Long or slow ranges use a
+  bounded line layout. DropEditGlow shapes each line with Core Text and
+  uses the glyph alpha as a gradient mask. A click-through copy covers
+  the editor selection through paste confirmation without screen capture.
+  WHY: docs/decisions/2026-12-19-drop-edit.md
+
 Live text in the recording wing (Drop and agent voice):
   IslandLiveTextTicker draws the provider's live transcript instead of a plain
   Text. LiveTextPacer reveals it at the speaker's rate, holding a reserve

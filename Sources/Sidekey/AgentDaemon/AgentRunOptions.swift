@@ -92,6 +92,8 @@ struct AgentRunOptions: Equatable {
     /// only; a harness that cannot enforce it must not be given such a run.
     // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
     var onlyTools: [String]?
+    /// A fresh, text-only Drop Edit. Never used by interactive harness turns.
+    var textEdit = false
     /// The same unattended run on Codex, which is limited by server and not
     /// by tool name: `chosen` may be read, `off` are kept away for the turn.
     var codexReadOnly: CodexReadOnlyRun?

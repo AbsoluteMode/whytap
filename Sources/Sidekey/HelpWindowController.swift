@@ -45,7 +45,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Agent — voice",
-                detail: "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command.",
+                detail: "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command. While Edit shows, revise the last Drop.",
                 iconName: "waveform",
                 prefix: nil,
                 contents: configuration.agentVoiceShortcut.contents

@@ -19,6 +19,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
+| Edit the last Drop while **Edit** is visible | hold <kbd>Right ⌘</kbd> (follows Agent voice) |
 | Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
 | Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
 | Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |

@@ -4,6 +4,22 @@ Whytap has no accounts, no Whytap-operated servers and no telemetry. This
 document lists every way data can leave the Mac, so that "no Whytap servers"
 is a verifiable claim rather than a slogan.
 
+## Voice edits
+
+While **Edit** shows, the Agent voice shortcut sends your spoken instruction
+through your Agent voice speech route. The selected Agent receives the
+instruction and the most recent dictated fragment in a separate request.
+Whytap checks the inserted range locally through Accessibility. To recognize
+an empty web paragraph, it may check up to two trailing characters for line
+breaks before insertion. Those characters stay on your Mac. Secure fields
+are excluded. Edit creates no Agent chat entry. The original Drop follows
+your usual history settings.
+
+Whytap draws the gradient locally using the dictated words and the
+positions, fonts and colors the editor provides through Accessibility.
+Edit never captures your screen, even when Screen Recording is enabled
+for other features.
+
 ## What stays on the device
 
 - Audio captured for dictation (Drop) and for meetings is processed in memory

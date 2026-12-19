@@ -129,6 +129,11 @@ final class AgentController: ObservableObject {
     private var onGoogleTextSubmit: (String) -> Void = { _ in }
     private var consumeTask: Task<Void, Never>?
     private var consumeGeneration = UUID()
+    private var edit: (target: DropEditTarget, engine: AutoPasteEngine, provider: CLIProviderID)?
+    private var editWatch: Task<Void, Never>?
+    private let editGlow = DropEditGlow()
+    var editRequest: @MainActor (DropEditRequest.Input, CLIProviderID, AgentRunOptions) async throws -> String = DropEditRequest.run
+    private var editing: Bool { islandAgentFlow?.editingDrop == true }
     private var voiceSession: (any AgentVoiceSessioning)?
     /// The in-flight realtime voice session, set once the session factory
     /// resolves. `handleHoldEnd` calls `stop()` on it (finalize → transcript);
@@ -450,6 +455,7 @@ final class AgentController: ObservableObject {
     }
 
     func stop() {
+        clearEdit()
         (activeTurnProvider as? InteractiveHarness)?.shutdownAndWait()
         (resolveProvider() as? InteractiveHarness)?.shutdownAndWait()
         hotkeyPreferencesCancellable?.cancel()
@@ -558,7 +564,8 @@ final class AgentController: ObservableObject {
                                                recordingShortcut: flags.3, pinned: pin != nil)
         }
         escapeCloseLifecycleCancellable = Publishers.CombineLatest(
-            islandAgentFlow.$answerPanelVisible, answerOwnsEscape
+            islandAgentFlow.$answerPanelVisible.combineLatest(islandAgentFlow.$editingDrop)
+                .map { $0 || $1 }, answerOwnsEscape
         )
             .map { answerVisible, ownsEscape in answerVisible && ownsEscape }
             .removeDuplicates()
@@ -854,6 +861,7 @@ final class AgentController: ObservableObject {
     /// AppDelegate google-text-tap callback so the shared island surface
     /// (composer wing + orb) shows Google colours.
     func startGoogleTextInputUI() {
+        dismissDropEdit()
         textInputActive = true
         setAgentPhase(.textInputActive)
         // Parity with `handleTap` (line ~981): set the state machine so the
@@ -887,6 +895,7 @@ final class AgentController: ObservableObject {
     /// telemetry / snapshot / voice-session concerns, which the Google flow
     /// (driven by `GoogleSearchController`) must never touch.
     func startGoogleRecordingUI() {
+        dismissDropEdit()
         responseStore.reset()
         responseStore.markLocalStatus(.recording)
         setAgentPhase(.voiceRecording)
@@ -1145,6 +1154,7 @@ final class AgentController: ObservableObject {
     }
 
     private func handleTap() {
+        dismissDropEdit()
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
             onAgentSetupRequired()
@@ -1204,11 +1214,26 @@ final class AgentController: ObservableObject {
             onAgentSetupRequired()
             return
         }
-        prepareHarness()
+        if editing { return }
+        if let edit, case .editHint = islandAgentFlow?.wing {
+            guard isCurrentEdit(edit.target, provider: edit.provider) else {
+                clearEdit()
+                return
+            }
+            invalidateCurrentStream()
+            responseStore.reset()
+            islandAgentFlow?.setDropEdit(recording: true)
+            editGlow.show(edit.target)
+            watchEdit(edit.target, provider: edit.provider, active: true)
+        } else {
+            clearEdit()
+            prepareHarness()
+        }
         // No hotkey/turn events ever leave the machine for the agent path; the
         // local turn state machine (startTurnTelemetry) only feeds os_log.
         startTurnTelemetry(mode: .voice, flow: .agent)
-        ensureSnapshot()
+        if !editing { ensureSnapshot() }
+        let generation = consumeGeneration
 
         if streamingVoiceEnabled, realtimeVoiceEnabled(), let agentVoiceStreamFactory {
             responseStore.markLocalStatus(.recording)
@@ -1221,6 +1246,7 @@ final class AgentController: ObservableObject {
             realtimeRunTask = Task { @MainActor [weak self] in
                 guard let self else { return }
                 guard let session = await agentVoiceStreamFactory() else {
+                    guard !Task.isCancelled, self.consumeGeneration == generation else { return }
                     await self.handleStreamResult(.failed(.transportFailed))
                     return
                 }
@@ -1231,7 +1257,7 @@ final class AgentController: ObservableObject {
                 // here — cancel() resolves its continuation and tears down the
                 // WS + mic tap — and never call run(), which would otherwise
                 // start an orphaned, un-stoppable recording.
-                if Task.isCancelled {
+                if Task.isCancelled || self.consumeGeneration != generation {
                     await session.cancel()
                     return
                 }
@@ -1240,10 +1266,12 @@ final class AgentController: ObservableObject {
                 // requirement lets us wire it without a concrete down-cast.
                 // No-op when no island flow is present.
                 session.onTranscriptUpdate = { [weak self] text in
+                    guard self?.consumeGeneration == generation else { return }
                     self?.islandAgentFlow?.transcriptUpdated(text)
                 }
                 self.realtimeVoiceSession = session
                 let result = await session.run()
+                guard !Task.isCancelled, self.consumeGeneration == generation else { return }
                 await self.handleStreamResult(result)
             }
             return
@@ -1284,6 +1312,10 @@ final class AgentController: ObservableObject {
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             guard !trimmed.isEmpty else {
                 closeVoiceWithoutSubmit()
+                return
+            }
+            if editing {
+                submitDropEdit(trimmed)
                 return
             }
             guard let snapshot = currentSnapshot else {
@@ -1377,13 +1409,15 @@ final class AgentController: ObservableObject {
         // Snapshot duration + peak from the session BEFORE clearing it —
         // both are frozen at `stop()` time, but the session reference is
         // about to be released.
+        let generation = consumeGeneration
         let session = voiceSession
         let audio = await session?.stop()
+        guard generation == consumeGeneration else { return }
         let durationSeconds = session?.elapsedSeconds ?? 0
         let peakEnergy = session?.peakEnergy ?? 0
         voiceSession = nil
 
-        guard let audio, !audio.isEmpty, let snapshot = currentSnapshot else {
+        guard let audio, !audio.isEmpty, editing || currentSnapshot != nil else {
             closeVoiceWithoutSubmit()
             return
         }
@@ -1423,6 +1457,7 @@ final class AgentController: ObservableObject {
                 audioData: audio,
                 language: languageCode
             )
+            guard generation == consumeGeneration else { return }
             // A sub-second voice gesture transcribes to an empty/whitespace
             // string — a gesture misfire, not an error. Skip the agent
             // dispatch silently; the UI returns to idle as if the gesture
@@ -1436,14 +1471,21 @@ final class AgentController: ObservableObject {
                 closeVoiceWithoutSubmit()
                 return
             }
+            if editing {
+                submitDropEdit(text)
+                return
+            }
+            guard let snapshot = currentSnapshot else { closeVoiceWithoutSubmit(); return }
             setAgentPhase(.executing)
             submitQuery(text, snapshot: snapshot, mode: .voice)
         } catch {
+            guard generation == consumeGeneration else { return }
             showTranscriptionError(error)
         }
     }
 
     private func handleCancel() {
+        clearEdit()
         (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
         voiceSession?.cancel()
@@ -1469,6 +1511,7 @@ final class AgentController: ObservableObject {
     }
 
     private func closeVoiceWithoutSubmit() {
+        clearEdit()
         // Stage 0b: silence-guard / empty-transcript paths emit
         // `voice_turn_failed` so the started→terminator funnel closes.
         // Reason classifies into a distinct bucket so "user fumbled the
@@ -1496,6 +1539,7 @@ final class AgentController: ObservableObject {
     }
 
     private func beginSubmit(snapshot: FocusSnapshot) {
+        dismissDropEdit()
         (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
         currentSnapshot = snapshot
@@ -1570,6 +1614,7 @@ final class AgentController: ObservableObject {
     }
 
     private func showTranscriptionError(_ error: Error) {
+        clearEdit()
         // Island routing: STT failures surface as a short transient notice in
         // the recording wing rather than a full error answer panel — the turn
         // never reached the agent, so there is nothing to render. The error
@@ -1844,4 +1889,119 @@ final class AgentController: ObservableObject {
 
 private final class AgentControllerSnapshotStore {
     var snapshot: FocusSnapshot?
+}
+
+// MARK: - Inline editing of the most recent verified Drop
+// WHY: docs/decisions/2026-12-19-drop-edit.md
+extension AgentController {
+    var canOfferDropEdit: Bool {
+        agentEnabled() && resolveProvider() != nil && AppState.shared.agentPhase == .idle
+            && islandAgentFlow?.answerPanelVisible == false && AppState.shared.casePin == nil
+    }
+
+    func dismissDropEdit() {
+        if editing { handleCancel() } else { clearEdit() }
+    }
+
+    func dismissEditHint() {
+        if !editing { clearEdit() }
+    }
+
+    private func clearEdit() {
+        editWatch?.cancel()
+        editWatch = nil
+        editGlow.hide()
+        if edit != nil {
+            edit = nil
+            islandAgentFlow?.setDropEdit()
+        }
+    }
+
+    private func isCurrentEdit(_ target: DropEditTarget, provider: CLIProviderID) -> Bool {
+        agentEnabled() && resolveProvider()?.id == provider && AppState.shared.phase == .idle
+            && AppState.shared.casePin == nil && target.matches()
+    }
+
+    func offerDropEdit(_ target: DropEditTarget, using engine: AutoPasteEngine, repeated: Bool = false) {
+        guard canOfferDropEdit, let provider = resolveProvider()?.id else { return }
+        clearEdit()
+        editWatch = Task { [weak self] in
+            guard let target = await target.confirmed(), !Task.isCancelled, let self, self.canOfferDropEdit,
+                  self.isCurrentEdit(target, provider: provider) else { return }
+            self.edit = (target, engine, provider)
+            self.islandAgentFlow?.setDropEdit(hint: self.hotkeyPreferences.agentVoiceShortcut)
+            if repeated { self.editGlow.show(target, finishing: true) }
+            self.watchEdit(target, provider: provider, active: false)
+        }
+    }
+
+    private func watchEdit(_ target: DropEditTarget, provider: CLIProviderID, active: Bool) {
+        editWatch?.cancel()
+        editWatch = Task { [weak self] in
+            let start = ContinuousClock.now
+            var bounds = active ? target.trackingBounds : nil
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .milliseconds(active ? 150 : 250)) } catch { return }
+                guard let self else { return }
+                let elapsed = start.duration(to: .now)
+                guard elapsed < .seconds(active ? 90 : 8),
+                      self.isCurrentEdit(target, provider: provider) else {
+                    self.dismissDropEdit()
+                    return
+                }
+                if active {
+                    let updated = target.trackingBounds
+                    if updated != bounds {
+                        bounds = updated
+                        self.editGlow.show(target)
+                    }
+                } else {
+                    if elapsed >= .seconds(1.25) { self.editGlow.hide() }
+                    guard case .editHint(let shortcut) = self.islandAgentFlow?.wing,
+                          shortcut == self.hotkeyPreferences.agentVoiceShortcut else {
+                        self.clearEdit()
+                        return
+                    }
+                }
+            }
+        }
+    }
+
+    private func submitDropEdit(_ instruction: String) {
+        guard let edit, isCurrentEdit(edit.target, provider: edit.provider) else {
+            handleCancel()
+            return
+        }
+        state = .executing
+        setAgentPhase(.executing)
+        let generation = consumeGeneration
+        let input = DropEditRequest.Input(instruction: instruction, text: edit.target.text)
+        let options = resolveRunOptions(edit.provider)
+        consumeTask = Task { [weak self, editRequest] in
+            guard !Task.isCancelled, self?.consumeGeneration == generation else { return }
+            let replacement = try? await editRequest(input, edit.provider, options)
+            guard !Task.isCancelled, let self, self.consumeGeneration == generation else { return }
+            self.editWatch?.cancel()
+            // Keep the original lines over the editor until the replacement
+            // is verified. clearEdit() removes them on every exit path.
+            var updated: DropEditTarget?
+            if let replacement, self.isCurrentEdit(edit.target, provider: edit.provider) {
+                await self.editGlow.waitForLayout()
+                guard !Task.isCancelled, self.consumeGeneration == generation else { return }
+                updated = await edit.target.replace(with: replacement, using: edit.engine)
+            }
+            guard !Task.isCancelled, self.consumeGeneration == generation else { return }
+            self.consumeTask = nil
+            self.responseStore.reset()
+            self.finishWithoutResponse()
+            self.clearEdit()
+            if let updated {
+                self.emitTurnCompletedTelemetry()
+                self.offerDropEdit(updated, using: edit.engine, repeated: true)
+            } else {
+                self.emitTurnFailedTelemetry(reason: "edit_failed")
+                self.islandAgentFlow?.sttFailed(message: "Couldn’t edit this text")
+            }
+        }
+    }
 }

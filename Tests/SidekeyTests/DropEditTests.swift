@@ -1,0 +1,475 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class DropEditTests: XCTestCase {
+    final class Escape: AgentResponseCloseHotkeyControlling {
+        var callback: (() -> Void)?
+        var active = false
+        func setOnHotkey(_ handler: @escaping () -> Void) { callback = handler }
+        func start() throws { active = true }
+        func stop() { active = false }
+    }
+
+    @MainActor
+    private final class Editor {
+        let app = AutoPasteEngine.RememberedTarget(pid: 477, name: "Test")
+        var value = "📌 old."
+        var range = NSRange(location: 3, length: 3)
+        var focused = true
+        var clipboard = ""
+        var changeCount = 0
+        var pastes = 0
+        var onSettle: (() -> Void)?
+        var onSelect: ((NSRange) -> Bool)?
+        var onCommandDown: (() -> Void)?
+        var geometry: (NSRange) -> CGRect? = { _ in nil }
+        var field: DropEditTarget.Field {
+            DropEditTarget.Field(selection: { self.range }, count: { self.value.utf16.count },
+                                 text: { (self.value as NSString).substring(with: $0) },
+                                 select: { range in
+                                     if let onSelect = self.onSelect { return onSelect(range) }
+                                     self.range = range
+                                     return true
+                                 }, bounds: geometry,
+                                 focused: { self.focused })
+        }
+        func paste(_ text: String) {
+            value = (value as NSString).replacingCharacters(in: range, with: text)
+            range = NSRange(location: range.location + text.utf16.count, length: 0)
+        }
+        func drop(_ text: String) throws -> DropEditTarget {
+            let item = try XCTUnwrap(DropEditTarget(recipient: app, field: field, text: text))
+            paste(text)
+            return item
+        }
+        func engine() -> AutoPasteEngine {
+            AutoPasteEngine(flagsState: { [] }, frontmostAppInfo: { self.app },
+                activate: { _ in XCTFail("Edit must never restore focus"); return false },
+                isTerminated: { _ in false }, permissionGranted: { _ in true },
+                pasteboardWrite: { text in
+                    self.clipboard = text
+                    self.changeCount += 1
+                    return (self.changeCount - 1, self.changeCount)
+                },
+                postEvent: { _, _, _ in XCTFail("No global events for an edit") },
+                postEventToPid: { key, down, _, pid in
+                    XCTAssertEqual(pid, self.app.pid)
+                    if down && key == 55 { self.onCommandDown?() }
+                    if down && key == 9 { self.pastes += 1; self.paste(self.clipboard) }
+                }, sleepUs: { _ in },
+                asyncSleepMs: { _ in self.onSettle?(); await Task.yield() },
+                nowMs: { 0 }, logEmit: { _, _ in },
+                currentChangeCount: { self.changeCount }, restoreTiming: .init(fallbackMs: 1))
+        }
+    }
+
+    private func until(_ predicate: () -> Bool, line: UInt = #line) async {
+        for _ in 0..<100 {
+            if predicate() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTFail("State not reached", line: line)
+    }
+
+    func testExactUTF16FragmentCanBeEditedTwiceWithoutRewritingItsNeighbours() async throws {
+        let editor = Editor()
+        let item = try editor.drop("Привет 👋🏾")
+        let engine = editor.engine()
+        XCTAssertTrue(item.matches())
+        let updated = await item.replace(with: "Добрый день", using: engine)
+        XCTAssertEqual(editor.value, "📌 Добрый день.")
+        let last = await updated?.replace(with: "Hi", using: engine)
+        XCTAssertEqual(editor.value, "📌 Hi.")
+        XCTAssertEqual(last?.matches(), true)
+        XCTAssertEqual(editor.pastes, 2)
+        await engine.waitForPendingRestore()
+    }
+
+    func testBlankWebComposerOffersEditAfterPlaceholderBreakDisappears() async throws {
+        let editor = Editor()
+        editor.value = "\n"
+        editor.range = NSRange(location: 0, length: 0)
+        let phrase = "Привет, как дела?"
+        let original = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: editor.field, text: phrase))
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store)
+        let controller = AgentController(responseStore: store, agentEnabled: { true }, islandAgentFlow: flow)
+        defer { controller.stop() }
+        let engine = editor.engine()
+
+        // The first paste replaces <p><br></p> with <p>…</p> in WebKit.
+        editor.value = ""
+        editor.paste(phrase)
+        controller.offerDropEdit(original, using: engine)
+        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        let confirmed = await original.confirmed()
+        let target = try XCTUnwrap(confirmed)
+        XCTAssertTrue(target.matches())
+        editor.value += "\n"
+        XCTAssertFalse(target.matches(), "The placeholder exception ends at confirmation")
+        editor.value = phrase
+        let revised = await target.replace(with: "Как ты?", using: engine)
+        XCTAssertEqual(revised?.matches(), true)
+        XCTAssertEqual(editor.value, "Как ты?")
+        await engine.waitForPendingRestore()
+    }
+
+    func testWebComposerEmptyLastParagraphPreservesItsPrefix() async throws {
+        let editor = Editor()
+        let prefix = "Первая строка 👋\n\n"
+        editor.value = prefix + "\n"
+        editor.range = NSRange(location: prefix.utf16.count, length: 0)
+        let original = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: editor.field, text: "Черновик"))
+        editor.value = prefix
+        editor.paste("Черновик")
+        let confirmed = await original.confirmed()
+        let target = try XCTUnwrap(confirmed)
+        let engine = editor.engine()
+        let revised = await target.replace(with: "Вторая строка", using: engine)
+        XCTAssertEqual(revised?.matches(), true)
+        XCTAssertEqual(editor.value, prefix + "Вторая строка")
+        await engine.waitForPendingRestore()
+    }
+
+    func testRealNewlineStaysOutsideEditAndOtherCharactersCannotDisappear() async throws {
+        let editor = Editor()
+        editor.value = "\n"
+        editor.range = NSRange(location: 0, length: 0)
+        let original = try editor.drop("Hello")
+        let confirmed = await original.confirmed()
+        let target = try XCTUnwrap(confirmed)
+        let engine = editor.engine()
+        let revised = await target.replace(with: "Hi", using: engine)
+        XCTAssertEqual(revised?.matches(), true)
+        XCTAssertEqual(editor.value, "Hi\n")
+        await engine.waitForPendingRestore()
+
+        editor.value = "x"
+        editor.range = NSRange(location: 0, length: 0)
+        let unexpected = try editor.drop("Hello")
+        editor.value = "Hello"
+        let rejected = await unexpected.confirmed()
+        XCTAssertNil(rejected)
+    }
+
+    func testEditWaitsForPublishedSelectionBeforeCommandDown() async throws {
+        let editor = Editor()
+        let target = try editor.drop("Привет")
+        let engine = editor.engine()
+        var requests = 0
+        editor.onSelect = { [weak editor] range in
+            requests += 1
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(32))
+                editor?.range = range
+            }
+            return true
+        }
+        var commands = 0
+        editor.onCommandDown = { [weak editor] in
+            commands += 1
+            XCTAssertEqual(editor?.range, NSRange(location: 3, length: 6))
+        }
+        let result = await target.replace(with: "Здравствуйте", using: engine)
+        XCTAssertEqual(result?.matches(), true)
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(commands, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(editor.value, "📌 Здравствуйте.")
+        await engine.waitForPendingRestore()
+    }
+
+    func testEditAbortsIfCommandDownChangesSelection() async throws {
+        let editor = Editor()
+        let target = try editor.drop("abc")
+        editor.onCommandDown = { [weak editor] in editor?.range = NSRange(location: 0, length: 0) }
+        let result = await target.replace(with: "wrong", using: editor.engine())
+        XCTAssertNil(result)
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(editor.range, NSRange(location: 0, length: 0))
+        XCTAssertEqual(editor.value, "📌 abc.")
+    }
+
+    func testWaitingForSelectionDoesNotPasteOverANewCopy() async throws {
+        let editor = Editor()
+        let target = try editor.drop("abc")
+        editor.onSelect = { [weak editor] range in
+            if range.length == 0 { editor?.range = range; return true }
+            Task { @MainActor in
+                editor?.clipboard = "new copy"
+                editor?.changeCount += 1
+                editor?.range = range
+            }
+            return true
+        }
+        editor.onCommandDown = { XCTFail("No keys after the clipboard changes") }
+        let result = await target.replace(with: "wrong", using: editor.engine())
+        XCTAssertNil(result)
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(editor.clipboard, "new copy")
+        XCTAssertEqual(editor.range, NSRange(location: 6, length: 0))
+        XCTAssertEqual(editor.value, "📌 abc.")
+    }
+
+    func testRejectsCaretMovementFocusChangeAndSameLengthMutationDuringPaste() async throws {
+        for change in 0...2 {
+            let editor = Editor()
+            let item = try editor.drop("abc")
+            editor.onSettle = {
+                switch change {
+                case 0: editor.range.location -= 1
+                case 1: editor.focused = false
+                default: editor.value = "📌 abd."
+                }
+                editor.onSettle = nil
+            }
+            let result = await item.replace(with: "overwritten", using: editor.engine())
+            XCTAssertNil(result)
+            XCTAssertEqual(editor.pastes, 0)
+            XCTAssertEqual(editor.range.length, 0)
+        }
+    }
+
+    func testVoiceTargetsOnlyLastDropWithoutChatAndOffersAnotherEdit() async throws {
+        let editor = Editor()
+        editor.geometry = { r in
+            guard r.length == 1 else { return nil }
+            return CGRect(x: 32 + r.location * 10, y: 170, width: 10, height: 20)
+        }
+        let item = try editor.drop("Пришли макет сегодня")
+        var coveredBeforeSelection = false
+        editor.onSelect = { [weak editor] r in
+            coveredBeforeSelection = NSApp.windows.contains { panel in
+                panel.identifier?.rawValue == "DropEditGlow" && panel.isVisible &&
+                    panel.contentView?.layer?.sublayers?.last?.mask?.contents != nil
+            }
+            editor?.range = r
+            return true
+        }
+        let voice = FakeRealtimeVoiceSession()
+        voice.resultToReturn = .transcript("Сделай мягче")
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store)
+        let escape = Escape()
+        let engine = editor.engine()
+        let controller = AgentController(snapshotProvider: { XCTFail("No selection needed"); return nil },
+            resolveRunOptions: { _ in .init(model: "chosen") }, responseStore: store,
+            agentEnabled: { true }, streamingVoiceEnabled: true, agentVoiceStreamFactory: { voice },
+            islandAgentFlow: flow, escapeCloseHotkeyFactory: { escape })
+        defer { controller.stop() }
+        controller.editRequest = { input, provider, options in
+            XCTAssertEqual(input.text, "Пришли макет сегодня")
+            XCTAssertEqual(input.instruction, "Сделай мягче")
+            XCTAssertEqual(provider, .claude)
+            XCTAssertEqual(options.model, "chosen")
+            XCTAssertFalse(flow.answerPanelVisible)
+            return "Пришли, пожалуйста, макет сегодня"
+        }
+        controller.offerDropEdit(item, using: engine)
+        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        controller.triggerVoiceAgent()
+        await until { voice.runCalled }
+        voice.emitTranscript("Сделай")
+        XCTAssertEqual(flow.wing, .editVoice("Сделай"))
+        XCTAssertTrue(escape.active)
+        controller.triggerVoiceAgentEnd()
+        await until { editor.pastes == 1 && controller.state == .idle }
+        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        XCTAssertTrue(coveredBeforeSelection)
+        XCTAssertEqual(editor.value, "📌 Пришли, пожалуйста, макет сегодня.")
+        XCTAssertTrue(store.blocks.isEmpty)
+        XCTAssertFalse(flow.answerPanelVisible)
+        XCTAssertFalse(escape.active)
+        await engine.waitForPendingRestore()
+    }
+
+    func testEscapeDuringRewriteRejectsLateReply() async throws {
+        let editor = Editor()
+        let voice = FakeRealtimeVoiceSession()
+        let escape = Escape()
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store)
+        let controller = AgentController(resolveRunOptions: { _ in .init() }, responseStore: store,
+            agentEnabled: { true }, streamingVoiceEnabled: true, agentVoiceStreamFactory: { voice },
+            islandAgentFlow: flow, escapeCloseHotkeyFactory: { escape })
+        defer { controller.stop() }
+        var continuation: CheckedContinuation<String, Never>?
+        controller.editRequest = { _, _, _ in await withCheckedContinuation { continuation = $0 } }
+        controller.offerDropEdit(try editor.drop("original"), using: editor.engine())
+        await until { flow.wing != .hidden }
+        controller.triggerVoiceAgent()
+        await until { voice.runCalled }
+        controller.triggerVoiceAgentEnd()
+        await until { continuation != nil }
+        escape.callback?()
+        continuation?.resume(returning: "too late")
+        for _ in 0..<10 { await Task.yield() }
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(editor.value, "📌 original.")
+        XCTAssertEqual(controller.state, .idle)
+        XCTAssertFalse(flow.editingDrop)
+        XCTAssertEqual(flow.wing, .hidden)
+    }
+
+    func testOnlyCompleteStructuredEditsAccepted() async throws {
+        for reply in ["Done", "{}", "{\"replacement\":\" \"}", "{\"replacement\":\"Hi\",\"action\":\"open\"}"] {
+            XCTAssertThrowsError(try DropEditRequest.decode(reply))
+        }
+        let answer = AgentSSEEvent.finalAnswer(text: #"{"replacement":"one\ntwo"}"#)
+        let events: [[AgentSSEEvent]] = [[answer], [.toolExecuting(tool: "Shell", label: "x"), answer, .done(sources: [])],
+                                        [answer, .error(code: "bad", message: "", retryable: false), .done(sources: [])]]
+        for values in events {
+            do {
+                _ = try await DropEditRequest.collect(AsyncStream { stream in
+                    for value in values { stream.yield(value) }
+                    stream.finish()
+                })
+                XCTFail("Rejected response became an edit")
+            } catch {}
+        }
+        let value = try await DropEditRequest.collect(AsyncStream { stream in
+            stream.yield(answer)
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        XCTAssertEqual(value, "one\ntwo")
+    }
+
+    func testIsolatedCLIOptionsAndStdin() async throws {
+        var options = AgentRunOptions(model: "chosen", workingDirectory: FileManager.default.temporaryDirectory, allowActions: false)
+        options.textEdit = true
+        let args = ClaudeCodeProvider.arguments(options, resumeSessionID: nil)
+        XCTAssertTrue(args.contains("--no-session-persistence"))
+        XCTAssertTrue(args.contains("--strict-mcp-config"))
+        XCTAssertEqual(args[try XCTUnwrap(args.firstIndex(of: "--tools")) + 1], "")
+        let codex = CodexProvider(locate: { URL(fileURLWithPath: "/fake") }, runStreaming: { _, args, _, input, line, exit in
+            XCTAssertTrue(args.contains("--ephemeral"))
+            XCTAssertTrue(args.contains("--ignore-user-config"))
+            XCTAssertTrue(args.contains("features.shell_tool=false"))
+            XCTAssertTrue(args.contains("chosen"))
+            XCTAssertFalse(args.contains("payload"))
+            XCTAssertEqual(input, Data("payload".utf8))
+            line(#"{"type":"item.completed","item":{"type":"agent_message","text":"{\"replacement\":\"Hi\"}"}}"#)
+            line(#"{"type":"turn.completed"}"#)
+            exit(0)
+            return CodexProcessHandle.noop
+        })
+        let text = try await DropEditRequest.collect(codex.run(prompt: "payload", resumeSessionID: nil, options: options))
+        XCTAssertEqual(text, "Hi")
+    }
+
+    func testGlyphsWithoutBlockGeometryRespectGraphemesAndOffsets() async throws {
+        let editor = Editor()
+        let emoji = "👩🏽‍💻"
+        let second = 3 + emoji.utf16.count
+        var seen = [NSRange]()
+        editor.geometry = { r in
+            seen.append(r)
+            if r.location == 3 && r.length == emoji.utf16.count {
+                return CGRect(x: 7, y: 302, width: 21, height: 18)
+            }
+            if r.location == second && r.length == 2 { return CGRect(x: 28, y: 302, width: 9, height: 18) }
+            return nil
+        }
+        let target = try editor.drop(emoji + "е\u{301}")
+        let lines = await target.lineRects()
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines.first?.origins, [0: 7, emoji.utf16.count: 28])
+        XCTAssertEqual(lines.first?.rect, CGRect(x: 7, y: 302, width: 30, height: 18))
+        XCTAssertEqual(seen, [NSRange(location: 3, length: emoji.utf16.count), NSRange(location: second, length: 2)])
+    }
+
+    func testUseInsertionPositionsWhenLetterBoundsAreMissing() async throws {
+        let editor = Editor()
+        editor.geometry = { r in
+            guard r.length == 0 else { return nil }
+            return CGRect(x: [2, 15, 20, 32][r.location - 3], y: 510, width: 0, height: 19)
+        }
+        let item = try editor.drop("Мак")
+        let caret = editor.range
+        let lines = await item.lineRects()
+        XCTAssertEqual(lines.first?.rect, CGRect(x: 2, y: 510, width: 30, height: 19))
+        XCTAssertEqual(lines.first?.origins, [0: 2, 1: 15, 2: 20])
+        XCTAssertEqual(editor.range, caret)
+        XCTAssertEqual(item.trackingBounds?.minX, 2)
+    }
+
+    func testWaitsForGeometryAndPresentsNonactivatingLayerOverTheLetters() async throws {
+        let editor = Editor()
+        var available = false
+        editor.geometry = { r in
+            guard available, r.length == 1 else { return nil }
+            return CGRect(x: r.location * 10 + 50, y: 100, width: 10, height: 20)
+        }
+        let item = try editor.drop("тест")
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        glow.show(item)
+        try await Task.sleep(for: .milliseconds(10))
+        available = true
+        await glow.waitForLayout()
+        let panel = try XCTUnwrap(glow.panel)
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(panel.ignoresMouseEvents)
+        XCTAssertFalse(panel.hidesOnDeactivate)
+        XCTAssertEqual(panel.frame.minX, 79)
+        XCTAssertEqual(panel.frame.maxY, try XCTUnwrap(NSScreen.screens.first).frame.maxY - 98)
+        let layers = try XCTUnwrap(panel.contentView?.layer?.sublayers)
+        XCTAssertEqual(layers.count, 2)
+        XCTAssertNotNil(layers.last?.mask?.contents)
+        glow.hide()
+        XCTAssertNil(glow.panel)
+        XCTAssertTrue(item.matches())
+    }
+
+    func testCancellationCannotBringBackAGradientDuringLayoutRetry() async throws {
+        let editor = Editor()
+        let item = try editor.drop("тест")
+        let glow = DropEditGlow()
+        glow.show(item)
+        await Task.yield()
+        glow.hide()
+        try await Task.sleep(for: .milliseconds(45))
+        XCTAssertNil(glow.panel)
+    }
+
+    func testDoNotPaintTheWholeFieldWhenEveryLetterReportsTheSameBox() async throws {
+        let editor = Editor()
+        editor.geometry = { _ in CGRect(x: 50, y: 88, width: 570, height: 90) }
+        let target = try editor.drop("только моя фраза")
+        let lines = await target.lineRects()
+        XCTAssertTrue(lines.isEmpty)
+    }
+
+    func testLongDropFallsBackToLineBoundsWithoutQueryingEveryLetter() async throws {
+        let editor = Editor()
+        var queries = 0
+        editor.geometry = { r in
+            queries += 1
+            guard r.length == 1 else { return nil }
+            let offset = r.location - 3
+            return CGRect(x: offset % 80 * 7, y: offset / 80 * 18, width: 7, height: 18)
+        }
+        let target = try editor.drop(String(repeating: "а", count: 800))
+        let lines = await target.lineRects()
+        XCTAssertEqual(lines.count, 10)
+        XCTAssertEqual(lines.last?.local, NSRange(location: 720, length: 80))
+        XCTAssertLessThan(queries, 160)
+    }
+
+    func testWrappedLinesExcludeAdjacentText() async throws {
+        let editor = Editor()
+        editor.geometry = { range in
+            if range.length > 6 { return CGRect(x: 0, y: 0, width: 90, height: 40) }
+            return CGRect(x: (range.location % 9) * 10, y: (range.location / 9) * 20, width: range.length * 10, height: 20)
+        }
+        let item = try editor.drop("Hello world")
+        let lines = await item.lineRects()
+        XCTAssertEqual(lines.map(\.local), [NSRange(location: 0, length: 5), NSRange(location: 6, length: 5)])
+        XCTAssertEqual(lines.map(\.rect), [CGRect(x: 30, y: 0, width: 50, height: 20),
+                                          CGRect(x: 0, y: 20, width: 50, height: 20)])
+    }
+}

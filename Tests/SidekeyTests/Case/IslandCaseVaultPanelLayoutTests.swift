@@ -356,7 +356,9 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_pinned_case_edits_from_filtered_results_and_saves_in_place() async throws {
         let state = AppState()
-        let fixture = try await PanelFixture(payload: samplePayload(), height: 360, island: state)
+        let payload = samplePayload()
+        let marked = try XCTUnwrap(payload.secrets.first { $0.name == "NETCUP_IP" })
+        let fixture = try await PanelFixture(payload: payload, height: 360, island: state, detectedIDs: [marked.id])
         defer { fixture.close() }
         let model = fixture.viewModel
         guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
@@ -368,6 +370,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         fixture.type("NETCUP_IP", in: try XCTUnwrap(fixture.fields.first))
         fixture.settle()
         let row = try XCTUnwrap(model.projectSections.first?.secrets.first)
+        XCTAssertTrue(model.detectedInAIChat(row.id))
         try fixture.saveImage("case-pinned-search-310")
         for x in [231, 257, 283] {
             let resting = try fixture.background(x: x + 6, y: 133)
@@ -395,6 +398,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertFalse(state.caseEditorBusy)
         XCTAssertTrue(fixture.fields.isEmpty)
         XCTAssertEqual(model.secretRows(inProject: serversID).map(\.id).filter { $0 == row.id }.count, 1)
+        XCTAssertFalse(model.detectedInAIChat(row.id))
     }
 
     func test_pinned_case_unknown_project_and_duplicate_never_fall_back_to_general() async throws {
@@ -588,8 +592,9 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     func test_detection_hint_is_available_to_hover_and_voiceover() throws {
         XCTAssertEqual(IslandCaseSecretRow.detectedHint, "Detected in AI chat")
         let sources = try panelSources()
-        XCTAssertTrue(sources.contains(".help(Self.detectedHint)"))
-        XCTAssertTrue(sources.contains(".accessibilityLabel(Self.detectedHint)"))
+        XCTAssertTrue(sources.contains("name.help(Self.detectedHint)"))
+        XCTAssertTrue(sources.contains(#".accessibilityLabel(Text(verbatim: "\(row.displayName), \(Self.detectedHint)"))"#))
+        XCTAssertFalse(sources.contains("case.secret.detected"))
     }
 
     func test_secret_row_has_edit_copy_delete_in_that_order() {
@@ -933,14 +938,17 @@ private final class PanelFixture {
     private let suite = "CasePinTest.\(UUID().uuidString)"
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,
-         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil) async throws {
+         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil, detectedIDs: [UUID] = []) async throws {
         _ = NSApplication.shared
         var sourceRoot = URL(fileURLWithPath: #filePath)
         while sourceRoot.path != "/", !FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("Package.swift").path) {
             sourceRoot.deleteLastPathComponent()
         }
         ProviderBrandIconAsset.setResourceDirectoryForTesting(sourceRoot.appendingPathComponent("Resources/UsefulLinkIcons"))
-        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys())
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(detectedIDs.map(\.uuidString), forKey: CaseHistoryCheck.detectedIDsKey)
+        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys(),
+                                   historyCheck: CaseHistoryCheck(defaults: defaults))
         viewModel = CaseViewModel(
             service: service,
             authenticator: LayoutStubAuthenticator(),
@@ -957,7 +965,6 @@ private final class PanelFixture {
         let modelForRendering = viewModel
         let content: AnyView
         if let island {
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             let preferences = DisplayPreferences(defaults: defaults)
             preferences.hideIslandHoverWidgets = true
             content = AnyView(IslandView(compactHeight: 32, compactWidth: width,

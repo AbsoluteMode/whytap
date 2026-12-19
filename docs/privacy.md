@@ -254,10 +254,11 @@ Notify entries stay in memory until cleared or Whytap quits. Locking Case
 hides them immediately. They are excluded from the Notify archive and copy
 actions.
 
-An amber dot beside a key in unlocked Case means “Detected in AI chat”.
-The dot survives clearing Notify, restarting Whytap, renaming or moving the
-key, and switching Case Protect off and on. Further matches for that key
-stay quiet across chats and tools. Saving a different value removes the dot
+Case highlights the entire key row in amber while unlocked. The key name
+shows “Detected in AI chat” on hover and exposes it to VoiceOver. The highlight
+survives clearing Notify, restarting Whytap, renaming or moving the key,
+and switching Case Protect off and on. Further matches for that key stay
+quiet across chats and tools. Saving a different value clears the highlight
 and allows one new warning. Deleting the key removes its mark.
 
 Local preferences store the switch, the opaque IDs of marked keys and

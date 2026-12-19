@@ -30,7 +30,6 @@ struct IslandCaseSecretRow: View {
     static let notMaskedHint = "Not masked in output"
     static let detectedHint = "Detected in AI chat"
 
-    @Environment(\.colorScheme) private var colorScheme
     let row: CaseDisplayRow
     var detectedInAIChat = false
     var isDropTargeted = false
@@ -41,28 +40,26 @@ struct IslandCaseSecretRow: View {
     let onCopy: () -> Void
     let onDelete: () -> Void
 
+    private var rowFill: Color {
+        guard detectedInAIChat else { return IslandInk.color.opacity(isDropTargeted ? 0.14 : 0.06) }
+        let amber = Color(red: 1, green: 0.65, blue: 0.16)
+        return amber.opacity(isDropTargeted ? 0.36 : 0.20)
+    }
+
     var body: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 3) {
-                    Text(row.displayName)
-                        .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold, design: .monospaced))
-                        .foregroundStyle(IslandInk.color.opacity(0.88))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .accessibilityIdentifier("case.secret.name")
-                    if detectedInAIChat {
-                        Circle()
-                            .fill(colorScheme == .dark ? Color(red: 1, green: 0.748, blue: 0.333)
-                                  : Color(red: 0.69, green: 0.36, blue: 0.02))
-                            .frame(width: 6, height: 6)
-                            .frame(width: 14, height: 16)
-                            .contentShape(Rectangle())
-                            .help(Self.detectedHint)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(Self.detectedHint)
-                            .accessibilityIdentifier("case.secret.detected")
-                    }
+                let name = Text(row.displayName)
+                    .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(IslandInk.color.opacity(0.88))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                    .accessibilityIdentifier("case.secret.name")
+                if detectedInAIChat {
+                    name.help(Self.detectedHint)
+                        .accessibilityLabel(Text(verbatim: "\(row.displayName), \(Self.detectedHint)"))
+                } else {
+                    name
                 }
 
                 if !row.description.isEmpty {
@@ -101,7 +98,7 @@ struct IslandCaseSecretRow: View {
         .padding(.vertical, row.description.isEmpty && !row.valueNotMasked ? 0 : 3)
         .frame(minHeight: IslandCaseVaultStyle.childRowHeight)
         .background(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .fill(IslandInk.color.opacity(isDropTargeted ? 0.14 : 0.06)))
+            .fill(rowFill))
         .overlay(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
             .stroke(IslandInk.color.opacity(0.08), lineWidth: 0.7))
         .contentShape(Rectangle())

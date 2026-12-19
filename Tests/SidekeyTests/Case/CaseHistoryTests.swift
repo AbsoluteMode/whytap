@@ -803,7 +803,7 @@ final class CaseHistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testDetectedDotInCaseWithShortAndTruncatedNames() async throws {
+    func testDetectedRowInCaseWithShortAndTruncatedNames() async throws {
         let home = try temporaryHome()
         let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(),
                                      launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))

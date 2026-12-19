@@ -2,7 +2,7 @@
 id: case-history-check
 type: decision
 title: Warn about a Case key in local AI history
-summary: Case Protect checks Codex and Claude Code by default while Case is unlocked. One alert per saved key leaves an amber indicator in Case.
+summary: Case Protect checks Codex and Claude Code by default while Case is unlocked. Each matched key alerts once and its row stays highlighted in Case.
 status: confirmed
 tags: [case, secrets, codex, claude-code, history, privacy]
 canonical_for: [case-history-check]
@@ -15,7 +15,7 @@ sources:
     reference: On 2026-12-19 the owner chose one default-on local Case Protect switch for all supported sources.
     confirmed_at: 2026-12-19
   - type: user-confirmed
-    reference: On 2026-12-19 the owner asked for one warning per saved key and a quiet indicator in Case until the value changes.
+    reference: On 2026-12-19 the owner asked for one warning per saved key and a subtle highlight across its entire row in Case until the value changes.
     confirmed_at: 2026-12-19
   - type: repository
     reference: Sources/Sidekey/Case/CaseProtectSettings.swift

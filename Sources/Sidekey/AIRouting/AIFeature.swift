@@ -49,9 +49,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
 
     var isActive: Bool {
         switch self {
-        // The Agent runs on the user's Claude Code or Codex: its text route is
-        // kept (rollback build, Costs history) but nothing assigns or reads it.
-        // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+        // Harness owns its optional text route outside the general Models list.
         case .agent,
              .dropSmartDecision, .retiredMeetingText, .retiredMeetingAudio,
              .subtitlesAudio, .subtitlesTranslation: return false
@@ -59,6 +57,12 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
         }
     }
     static var activeCases: [AIFeature] { allCases.filter(\.isActive) }
+
+    /// Only the explicit Whytap harness picker uses the separate Agent route.
+    /// Keep it out of shared defaults, onboarding and app-control assignments.
+    // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
+    var supportsModelRoute: Bool { isActive || self == .agent }
+    static var routableCases: [AIFeature] { allCases.filter(\.supportsModelRoute) }
 
     var title: String {
         switch self {
@@ -110,7 +114,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
     /// (`docs/specs/api-and-models.md`, the recorded mode of meetings).
     // WHY: .project-docs/decisions/2026-11-21-recorded-meeting-models.md
     func modelUse(on kind: AIProviderKind) -> ModelUse? {
-        guard isActive else { return nil }
+        guard supportsModelRoute else { return nil }
         switch mode {
         case .realtime:
             switch kind {

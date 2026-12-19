@@ -7,7 +7,7 @@ final class AgentOtherSectionTests: XCTestCase {
     func test_switch_is_on_only_when_enabled_with_a_harness() {
         XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .claude))
         XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .codex))
-        XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: .native), "the in-app agent no longer runs")
+        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .native))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: .opencode))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: nil))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: .claude))

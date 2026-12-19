@@ -143,7 +143,8 @@ final class NativeAgentAppControlTests: XCTestCase {
     /// Runs one native agent turn whose model replies with `steps` in order.
     private func turn(_ e: Env, _ prompt: String, _ steps: [[String: Any]],
                       installed: Bool = true,
-                      options: AgentRunOptions = AgentRunOptions(model: "vendor/agent-model", allowActions: false)) async throws -> Turn {
+                      approve: Bool = true,
+                      options: AgentRunOptions = AgentRunOptions(model: "vendor/agent-model", allowActions: true)) async throws -> Turn {
         var index = 0
         StubURLProtocol.handler = { _ in
             defer { index += 1 }
@@ -159,6 +160,9 @@ final class NativeAgentAppControlTests: XCTestCase {
         var events: [AgentSSEEvent] = []
         for await event in provider.run(prompt: prompt, resumeSessionID: nil, options: options) {
             events.append(event)
+            if case .permissionRequest(let id, _, _, let json) = event {
+                provider.respondToPermission(requestId: id, decision: approve ? .allow(inputJSON: json) : .deny(message: "No"))
+            }
         }
         let bodies = try StubURLProtocol.capturedBodies.map {
             try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
@@ -167,6 +171,23 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     // MARK: Scenarios
+
+    func testNativeSettingsChangeRespectsDenialAndActionsOff() async throws {
+        for enabled in [true, false] {
+            let e = try env()
+            let result = try await turn(e, "Change model", [
+                app("whytap_set_model", ["feature": "dropSmartCleanup", "account": "openRouter",
+                                         "model": "candidate-text", "expected": [
+                                            "account": "openRouter", "model": "old-text", "provider": "old/pin"]], id: "m"),
+                final("Unchanged.")
+            ], approve: false, options: .init(model: "vendor/agent-model", allowActions: enabled, bypassMode: !enabled))
+            XCTAssertEqual(e.routing.route(for: .dropSmartCleanup)?.model, "old-text")
+            XCTAssertEqual(result.events.contains {
+                if case .permissionRequest(_, "mcp__whytap__whytap_set_model", _, _) = $0 { return true }
+                return false
+            }, enabled)
+        }
+    }
 
     func testSwitchDropSmartCleanupModelShowsOneConfirmedLine() async throws {
         let e = try env()
@@ -681,7 +702,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             ["stop_reason": "tool_use", "content": [["type": "tool_use", "id": "v", "name": NativeAgentAppControl.toolName,
                 "input": ["operation": "whytap_vocab_add", "arguments": json(["terms": ["whytap"]])]]]],
             ["stop_reason": "end_turn", "content": [["type": "text", "text": "Добавил whytap в Vocab."]]]
-        ], options: AgentRunOptions(model: "claude-sonnet-5-5", allowActions: false, openCodeProvider: .anthropic))
+        ], options: AgentRunOptions(model: "claude-sonnet-5-5", allowActions: true, bypassMode: true, openCodeProvider: .anthropic))
         XCTAssertEqual(result.finalText, "Vocab + whytap\n\nДобавил whytap в Vocab.")
         XCTAssertEqual(e.vocabulary.terms, ["whytap"])
         XCTAssertEqual(result.bodies.count, 2)

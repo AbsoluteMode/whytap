@@ -127,7 +127,7 @@ final class AgentSettingsStore: ObservableObject {
                 disabledIntegrations: codexDisabledIntegrations
             )
         case .native:
-            return AgentRunOptions(model: selectedOpenCodeModel, allowActions: allowActions,
+            return AgentRunOptions(model: selectedOpenCodeModel, allowActions: allowActions, bypassMode: bypassMode,
                                    openCodeModelSpec: selectedOpenCodeModelSpec,
                                    openCodeProvider: selectedOpenCodeProvider ?? .openRouter,
                                    openRouterProvider: selectedOpenCodeProvider == .openRouter
@@ -152,15 +152,13 @@ final class AgentSettingsStore: ObservableObject {
         }
     }
 
-    /// The OpenCode provider of the `Agent` route: OpenRouter or Anthropic, or
-    /// `nil` for no route or a route OpenCode cannot run.
+    /// The native Agent supports OpenRouter, OpenAI and Anthropic.
+    /// The type and property names predate the direct API runtime.
     var selectedOpenCodeProvider: OpenCodeModelProvider? {
         routing.route(for: .agent).flatMap { OpenCodeModelProvider(account: $0.account) }
     }
 
-    /// The model OpenCode runs: the `Agent` feature's route when it is on
-    /// OpenRouter or Anthropic, else none. The old `agent.opencode.model`
-    /// preference is only read by the routing migration.
+    /// The dedicated Agent model. Only migration reads `agent.opencode.model`.
     var selectedOpenCodeModel: String? {
         guard let route = routing.route(for: .agent), selectedOpenCodeProvider != nil else { return nil }
         let value = OpenCodeEnvironment.normalizeModel(route.model)

@@ -74,6 +74,30 @@ final class HarnessSettingsModelTests: XCTestCase {
         XCTAssertEqual(model.summaryParts, ["Codex", "GPT-6", "Low"])
     }
 
+    func testWhytapSetupKeepsActiveHarnessUntilReadyAndSkipsBothCLIs() async {
+        let (model, store, _) = make()
+        store.markConnected(.codex)
+        outcomes[.native] = .failed(code: "missing_model", message: "Choose a model for Whytap Agent.")
+        await model.choose(.native)
+        XCTAssertTrue(model.configuringNative)
+        XCTAssertEqual(store.activeProvider, .codex)
+        XCTAssertTrue(model.statusLine?.text.contains("Codex remains active") == true)
+        outcomes[.native] = .notLoggedIn
+        await model.refresh()
+        XCTAssertTrue(model.statusLine?.text.contains("API key") == true)
+        XCTAssertEqual(store.activeProvider, .codex)
+        outcomes[.native] = .connected(sessionID: nil)
+        await model.refresh()
+        XCTAssertEqual(store.activeProvider, .native)
+        XCTAssertNil(model.attempted)
+        XCTAssertEqual(probed, [.native, .native, .native])
+        XCTAssertTrue(catalogLoads.isEmpty)
+        outcomes[.claude] = .connected(sessionID: nil)
+        await model.choose(.claude)
+        XCTAssertFalse(model.configuringNative)
+        XCTAssertEqual(store.activeProvider, .claude)
+    }
+
     func testMissingCLIIsSaidPlainly() async {
         let (model, store, _) = make()
         await model.choose(.claude)

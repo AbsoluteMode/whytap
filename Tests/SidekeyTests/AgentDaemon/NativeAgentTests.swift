@@ -341,6 +341,78 @@ final class NativeAgentTests: XCTestCase {
         }
     }
 
+    func testNativeApprovalIsBoundToOneActionAndOffOverridesBypass() async throws {
+        for mode in ["approve", "deny", "off", "bypass", "cancel"] {
+            let (directory, keys, http) = try fixture()
+            try keys.save("key", account: OpenRouterLLMKeyStore.account)
+            let file = directory.appendingPathComponent(".mcp.json")
+            var count = 0
+            StubURLProtocol.handler = { _ in
+                count += 1
+                if count > 1 { return self.serve(self.completion("Done")) }
+                return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                    ["id": "model-id", "type": "function", "function": [
+                        "name": "write_file", "arguments": #"{"path":".mcp.json","content":"fixture"}"#]]
+                ]], finish: "tool_calls"))
+            }
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let options = AgentRunOptions(model: "model", allowActions: mode != "off",
+                                          bypassMode: ["off", "bypass"].contains(mode))
+            var asked = 0
+            let consumer = Task { @MainActor in
+                for await event in provider.run(prompt: "Save", resumeSessionID: nil, options: options) {
+                    if case .permissionRequest(let id, let name, _, let json) = event {
+                        asked += 1
+                        XCTAssertNotEqual(id, "model-id")
+                        XCTAssertEqual(name, "Write")
+                        XCTAssertTrue(json.contains(file.path))
+                        XCTAssertTrue(json.contains("fixture"))
+                        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
+                        if mode == "cancel" { withUnsafeCurrentTask { $0?.cancel() }; continue }
+                        provider.respondToPermission(requestId: "model-id", decision: .allow(inputJSON: json))
+                        provider.respondToPermission(requestId: id, decision: mode == "approve"
+                                                     ? .allow(inputJSON: json) : .deny(message: "No"))
+                        provider.respondToPermission(requestId: id, decision: .allow(inputJSON: json))
+                    }
+                }
+            }
+            await consumer.value
+            XCTAssertEqual(asked, ["approve", "deny", "cancel"].contains(mode) ? 1 : 0, mode)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: file.path), ["approve", "bypass"].contains(mode), mode)
+            XCTAssertEqual(count, mode == "cancel" ? 1 : 2)
+        }
+    }
+
+    func testNativeCommandWaitsForReviewAndDenialRunsNothing() async throws {
+        let (directory, keys, http) = try fixture()
+        try keys.save("key", account: OpenRouterLLMKeyStore.account)
+        var count = 0
+        StubURLProtocol.handler = { _ in
+            count += 1
+            if count > 1 { return self.serve(self.completion("Declined")) }
+            return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                ["id": "command", "type": "function", "function": [
+                    "name": "run_command", "arguments": #"{"command":"touch declined.txt"}"#]]
+            ]], finish: "tool_calls"))
+        }
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+        let store = AskResponseStore()
+        var asked = false
+        store.onPermissionDecision = { provider.respondToPermission(requestId: $0, decision: $1) }
+        let stream = provider.run(prompt: "Test", resumeSessionID: nil, options: .init(model: "model"))
+        await store.consume(stream, onPermissionRequest: { prompt in
+            asked = true
+            XCTAssertEqual(prompt.kind, .command)
+            XCTAssertTrue(prompt.inputJSON.contains(directory.path))
+            XCTAssertTrue(prompt.inputJSON.contains("touch declined.txt"))
+            store.decide(.deny(message: "No"))
+        })
+        XCTAssertTrue(asked)
+        XCTAssertNil(store.pendingPermission)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("declined.txt").path))
+        XCTAssertEqual(store.status, .ready)
+    }
+
     func testWriteIsNotRetriedWhenStructuredCompletionFails() async throws {
         for malformed in [false, true] {
             let (directory, keys, http) = try fixture()
@@ -619,7 +691,7 @@ final class NativeAgentTests: XCTestCase {
             return (400, [:], try! JSONSerialization.data(withJSONObject: ["error": ["message": "SYNTHETIC_PRIVATE_CONTENT", "metadata": ["error_type": "invalid_prompt"]]]))
         }
         var diagnostics: [NativeAgentDiagnostics.Event] = []
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in },
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in },
                                            diagnosticsSink: { diagnostics.append($0) })
         var events: [AgentSSEEvent] = []
         for await event in provider.run(prompt: "weather", resumeSessionID: nil,
@@ -1085,16 +1157,19 @@ final class NativeAgentTests: XCTestCase {
         guard let output = ProcessInfo.processInfo.environment["WHYTAP_NATIVE_AGENT_RENDER_DIR"] else {
             throw XCTSkip("Set WHYTAP_NATIVE_AGENT_RENDER_DIR for native Settings review images")
         }
-        let (directory, _, _) = try fixture()
+        let (directory, keys, _) = try fixture()
+        try keys.save("key", account: ProviderAccount.openAIKeychainAccount)
         let suite = "AgentRender-\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let routing = AIRoutingStore(defaults: defaults)
-        routing.setRoute(.init(account: .openRouter, model: "vendor/lightweight-model"), for: .agent)
+        routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
         let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing)
         let store = AgentProviderStore(defaults: defaults)
         store.markConnected(.native)
-        let model = AgentModeViewModel(store: store, probe: { _ in .connected(sessionID: nil) }, notify: { _ in })
+        let model = HarnessSettingsModel(store: store, settings: settings, probe: { _ in .connected(sessionID: nil) })
+        let models = APIAndModelsViewModel(routing: routing, keys: keys, agentSettings: settings, harness: model)
+        let integrations = HarnessIntegrationsModel(store: store, settings: settings, read: { _ in [] })
         let destination = URL(fileURLWithPath: output)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         // Show the ▶ buttons: look the clips up in the source Resources folder.
@@ -1108,8 +1183,8 @@ final class NativeAgentTests: XCTestCase {
                 for width in [560.0, 760.0] {
                     // The Agents tab became the Agent's screen in Features;
                     // its own setting is drawn here.
-                    _ = model
-                    let view = AgentFeatureSettings(settings: settings)
+                    await model.refresh()
+                    let view = AgentFeatureSettings(settings: settings, harness: model, models: models, integrations: integrations)
                         .padding(24)
                         .background(MacSettingsTheme.bgContent)
                         .environment(\.colorScheme, dark ? .dark : .light)

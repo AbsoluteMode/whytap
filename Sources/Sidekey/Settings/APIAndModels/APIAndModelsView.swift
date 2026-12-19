@@ -257,7 +257,7 @@ struct APIAndModelsView: View {
                 HarnessModelsCard(model: viewModel.harness,
                                   expanded: Binding(get: { expandedGroup == HarnessModelsCard.groupID },
                                                     set: { expandedGroup = $0 ? HarnessModelsCard.groupID : nil }),
-                                  focused: $focusedGroup)
+                                  focused: $focusedGroup, models: viewModel, onAddKey: showKeySetup)
                     .id(HarnessModelsCard.groupID)
                 ForEach(viewModel.groups.filter { $0.audioTranslate != nil }) { group in
                     MacCard(needsSetup: group.needsSetup) {

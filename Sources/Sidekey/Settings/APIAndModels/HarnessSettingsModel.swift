@@ -12,9 +12,8 @@ enum HarnessStatus: Equatable {
     case failed(String)
 }
 
-/// Keys & models → Models → Harness: which of the user's own coding tools runs
-/// the Agent, and its model, reasoning and Fast mode. A pick becomes active only
-/// after its sign-in check passes; nothing is chosen by itself.
+/// Both Harness menus share a selection. Check CLI sign-in or local API setup
+/// before activating a pick.
 // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
 @MainActor
 final class HarnessSettingsModel: ObservableObject {
@@ -60,7 +59,8 @@ final class HarnessSettingsModel: ObservableObject {
         switch id {
         case .claude: return await ClaudeCodeProvider().probe()
         case .codex: return await CodexProvider().probe()
-        case .opencode, .native: return .notInstalled
+        case .native: return await NativeAgentProvider().probe()
+        case .opencode: return .notInstalled
         }
     }
 
@@ -74,10 +74,14 @@ final class HarnessSettingsModel: ObservableObject {
     }
 
     var active: CLIProviderID? { store.activeProvider }
+    /// Keep a failed native pick configurable while the previous harness runs.
+    var configuringNative: Bool { (attempted ?? active) == .native }
+    var displayed: CLIProviderID? { configuringNative ? .native : active }
+
     func status(_ id: CLIProviderID) -> HarnessStatus { statuses[id] ?? .unknown }
     var isChecking: Bool { statuses.values.contains(.checking) }
 
-    /// The user picked a harness in the menu: check its sign-in, then make it
+    /// The user picked a harness in the menu. Check setup, then make it
     /// the Agent's harness. A failed check leaves the previous one in place.
     func choose(_ id: CLIProviderID) async {
         let before = active
@@ -156,7 +160,8 @@ final class HarnessSettingsModel: ObservableObject {
             parts.append(settings.selectedCodexOption?.label ?? settings.selectedCodexModel ?? "Default model")
             if let effort = settings.options(for: .codex).effort { parts.append(Self.effortLabel(effort)) }
             if let tier = speedTier { parts.append(Self.tierName(tier)) }
-        case .opencode, .native: break
+        case .native: parts.append(settings.selectedOpenCodeModelLabel ?? "Choose a model")
+        case .opencode: break
         }
         return parts
     }
@@ -172,10 +177,19 @@ final class HarnessSettingsModel: ObservableObject {
     /// dealing with, in words.
     var statusLine: (text: String, isProblem: Bool)? {
         guard let id = attempted ?? active else {
-            return ("Choose Claude Code or Codex. The Agent runs on the one you already use, with your sign-in.",
+            return ("Choose Whytap Agent with your API key, Claude Code or Codex.",
                     store.needsHarnessChoice)
         }
         let name = Self.name(id)
+        if id == .native {
+            let suffix = active.flatMap { $0 == .native ? nil : " \(Self.name($0)) remains active." } ?? ""
+            switch status(id) {
+            case .signedOut: return ("Add the model’s API key in Keys & models → API keys." + suffix, true)
+            case .failed(let reason): return (reason + suffix, true)
+            case .ready: return ("Uses your API key. For integrations, choose Claude Code or Codex.", false)
+            default: break
+            }
+        }
         switch status(id) {
         case .unknown: return nil
         case .checking: return ("Checking \(name)…", false)

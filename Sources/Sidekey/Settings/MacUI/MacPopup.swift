@@ -27,16 +27,26 @@ struct MacMenu<Content: View>: View {
     var minWidth: CGFloat = 90
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
+    var showsFeedback = false
     @ViewBuilder var content: Content
+    @FocusState private var focused: Bool
 
     var body: some View {
+        if showsFeedback {
+            menu.buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
+                .focused($focused)
+        } else {
+            menu.buttonStyle(.plain)
+        }
+    }
+
+    private var menu: some View {
         Menu {
             content
         } label: {
             MacPopupLabel(title: title, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance)
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityValue(title)

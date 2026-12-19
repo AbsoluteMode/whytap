@@ -10,6 +10,7 @@ struct ModelMenu: View {
     let feature: AIFeature
     let label: String
     let onAddKey: () -> Void
+    var onSelected: (@MainActor () async -> Void)? = nil
     var width: CGFloat? = nil
     @State private var isPresented = false
     @FocusState private var focused: Bool
@@ -31,7 +32,11 @@ struct ModelMenu: View {
                 missingProviderHint: viewModel.missingProviderHint(for: feature),
                 onSelect: { account, model in
                     close()
-                    Task { await viewModel.select(model: model, account: account, for: feature) }
+                    Task {
+                        if await viewModel.select(model: model, account: account, for: feature) {
+                            await onSelected?()
+                        }
+                    }
                 },
                 onRefresh: { await viewModel.refreshModels() },
                 onAddKey: { close(); onAddKey() },

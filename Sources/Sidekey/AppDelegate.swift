@@ -2130,6 +2130,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               agentController == nil else { return }
         let claudeProvider = InteractiveHarness(ClaudeCodeProvider())
         let codexProvider = InteractiveHarness(CodexProvider())
+        let nativeProvider = NativeAgentProvider()
         harnessSelection = AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
             .sink { [weak claudeProvider, weak codexProvider] selected in
                 if selected != .claude { claudeProvider?.shutdown() }
@@ -2150,7 +2151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 switch AgentProviderStore.shared.activeProvider {
                 case .claude: return claudeProvider
                 case .codex: return codexProvider
-                case .opencode, .native, nil: return nil
+                case .native: return nativeProvider
+                case .opencode, nil: return nil
                 }
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),

@@ -193,6 +193,26 @@ final class AgentSettingsStoreTests: XCTestCase {
         XCTAssertNil(s.selectedOpenCodeModel)
     }
 
+    func testNativeOptionsFollowOnlyTheAgentRouteAndActionSettings() throws {
+        let routes = routing(#function)
+        let settings = AgentSettingsStore(defaults: freshDefaults(#function + ".settings"), codexConfig: .init(),
+                                          routing: routes, catalogs: try catalogs([]))
+        XCTAssertNil(settings.options(for: .native).model)
+        settings.allowActions = false
+        settings.bypassMode = true
+        for provider in [OpenCodeModelProvider.openAI, .anthropic, .openRouter] {
+            let model = provider == .openRouter ? "vendor/agent-model" : "agent-model"
+            routes.setRoute(.init(account: provider.account, model: model, provider: "pin"), for: .agent)
+            let options = settings.options(for: .native)
+            XCTAssertEqual(options.model, model)
+            XCTAssertEqual(options.openCodeProvider, provider)
+            XCTAssertEqual(options.openRouterProvider, provider == .openRouter ? "pin" : nil)
+            XCTAssertFalse(options.allowActions)
+            XCTAssertTrue(options.bypassMode)
+            XCTAssertNil(options.whytapMCPCommand)
+        }
+    }
+
     // MARK: - OpenCode model limits from the OpenRouter catalog
 
     private func catalogs(_ models: [CatalogModel]) throws -> ModelCatalogStore {

@@ -138,7 +138,8 @@ final class CaseHistoryTests: XCTestCase {
         try stamped(claude, at: launch.addingTimeInterval(-60)).write(to: late)
         try FileManager.default.setAttributes([.modificationDate: launch.addingTimeInterval(-60)], ofItemAtPath: late.path)
         let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: launch, interval: .milliseconds(20))
-        let stubs = Stubs(payload: payload([literal]))
+        let second = "Fresh-Demo-000002"
+        let stubs = Stubs(payload: payload([literal, second]))
         let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
         let hub = LocalNotificationHub(directory: home, caseCheck: check)
         try await vm.unlock()
@@ -185,8 +186,16 @@ final class CaseHistoryTests: XCTestCase {
         XCTAssertNil(later.notice)
         XCTAssertTrue(newHub.isHistoryEmpty)
         XCTAssertEqual(newHub.unreadCount, 0)
+        let key = stubs.payload.secrets[0].id
+        XCTAssertTrue(next.detectedInAIChat(key))
+        let checkpoint = defaults.data(forKey: "case.history.position.codex")
         try append(record(), to: file)
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != checkpoint }
+        XCTAssertNil(later.notice)
+        XCTAssertTrue(newHub.isHistoryEmpty)
+        try append(record(value: second), to: file)
         try await eventually { later.notice != nil }
+        XCTAssertEqual(later.notice?.keyID, stubs.payload.secrets[1].id)
         XCTAssertEqual(newHub.unreadCount, 1)
         next.lock()
     }
@@ -300,10 +309,11 @@ final class CaseHistoryTests: XCTestCase {
             let home = try temporaryHome()
             let file = try history(home)
             let claude = try history(home, source: .claude)
+            let second = "Claude-Demo-000002"
             try record().write(to: file)
-            try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}").write(to: claude)
+            try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(second)\"}}").write(to: claude)
             let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
-            let stubs = Stubs(payload: payload([literal]))
+            let stubs = Stubs(payload: payload([literal, second]))
             let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
             try await vm.unlock()
             try await eventually { check.notifications.count == 2 }
@@ -438,41 +448,131 @@ final class CaseHistoryTests: XCTestCase {
     }
 
     @MainActor
-    func testConsumedRecordsStayQuietButNewMessagesAndSessionsCanWarnAgain() async throws {
+    func testOnePerKeyAcrossMessagesChatsSourcesClearAndRestart() async throws {
         let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
         let file = try history(home)
+        let secondFile = file.deletingLastPathComponent().appendingPathComponent("rollout-another.jsonl")
         try record().write(to: file)
-        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(), launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
         let stubs = Stubs(payload: payload([literal]))
-        let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
-        let vm = stubs.model(service)
+        let key = stubs.payload.secrets[0].id
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        let hub = LocalNotificationHub(directory: home, caseCheck: check)
         try await vm.unlock()
         try await eventually { check.notice != nil }
         let first = try XCTUnwrap(check.notice)
         check.finishedPresenting(first.id)
+        XCTAssertEqual(defaults.stringArray(forKey: CaseHistoryCheck.detectedIDsKey), [key.uuidString])
+        XCTAssertFalse(SettingsSyncItem.syncsPreference(CaseHistoryCheck.detectedIDsKey))
+        XCTAssertNil(ConfigBackupRegistry.entries[CaseHistoryCheck.detectedIDsKey])
+        XCTAssertTrue(vm.detectedInAIChat(key))
         vm.lock()
-        try await vm.unlock()
-        try FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: file.path)
-        try await Task.sleep(for: .milliseconds(120))
-        XCTAssertNil(check.notice)
-        XCTAssertEqual(check.notifications, [first])
+        XCTAssertFalse(vm.detectedInAIChat(key))
+        XCTAssertTrue(hub.isHistoryEmpty)
         try append(record(), to: file)
+        try record().write(to: secondFile)
+        let claude = try history(home, source: .claude)
+        try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}").write(to: claude)
+        try await vm.unlock()
+        try await eventually { defaults.data(forKey: "case.history.position.claude") != nil }
+        XCTAssertNil(check.notice)
+        XCTAssertEqual(hub.caseEntries, [first])
+        XCTAssertEqual(hub.unreadCount, 1)
+        await hub.clear()
+        XCTAssertTrue(hub.isHistoryEmpty)
+        XCTAssertTrue(vm.detectedInAIChat(key))
+        let cursor = defaults.data(forKey: "case.history.position.codex")
+        try append(record(), to: secondFile)
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != cursor }
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(hub.isHistoryEmpty)
+        vm.lock()
+
+        let later = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -1), interval: .milliseconds(20))
+        let next = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: later))
+        let previous = defaults.data(forKey: "case.history.position.codex")
+        try append(record(), to: file)
+        try await next.unlock()
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != previous }
+        XCTAssertTrue(next.detectedInAIChat(key))
+        XCTAssertNil(later.notice)
+        XCTAssertTrue(later.notifications.isEmpty)
+        next.lock()
+    }
+
+    @MainActor
+    func testDetectionSurvivesMetadataChangesAndFailedSaveButResetsOnRotationAndDeletion() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let file = try history(home)
+        try record().write(to: file)
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
+        let stubs = Stubs(payload: payload([literal]))
+        let key = stubs.payload.secrets[0].id
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        try await vm.unlock()
         try await eventually { check.notice != nil }
-        let second = try XCTUnwrap(check.notice)
-        XCTAssertNotEqual(first.id, second.id)
-        XCTAssertEqual(first.keyID, second.keyID)
-        check.finishedPresenting(second.id)
+        let first = try XCTUnwrap(check.notice)
+        check.finishedPresenting(first.id)
+        stubs.allowChanges = true
+        try vm.renameSecret(key, rawName: "LOCAL_DEMO")
+        try vm.replaceSecret(key, rawName: "TEST_ENDPOINT", newValue: literal)
+        let project = try vm.createProject(name: "New Project", description: "")
+        try vm.moveSecret(key, toProject: project)
+        try vm.setSecretDescription(key, "Synthetic")
+        XCTAssertTrue(vm.detectedInAIChat(key))
+        XCTAssertEqual(check.notifications.map(\.id), [first.id])
+        XCTAssertEqual(check.notifications.first?.project, "New Project")
+        XCTAssertEqual(check.notifications.first?.name, "TEST_ENDPOINT")
+        let updated = "ROTATED-Demo-000002"
+        stubs.failSave = true
+        XCTAssertThrowsError(try vm.replaceSecret(key, rawName: "TEST_ENDPOINT", newValue: updated))
+        XCTAssertTrue(vm.detectedInAIChat(key))
+        stubs.failSave = false
         check.clearNotifications()
-        let nextChat = file.deletingLastPathComponent().appendingPathComponent("rollout-new-session.jsonl")
-        try record().write(to: nextChat)
+        let cursor = defaults.data(forKey: "case.history.position.codex")
+        try append(record(), to: file)
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != cursor }
+        XCTAssertTrue(check.notifications.isEmpty)
+        XCTAssertNil(check.notice)
+        try vm.replaceSecret(key, rawName: "TEST_ENDPOINT", newValue: updated)
+        XCTAssertFalse(vm.detectedInAIChat(key))
+        XCTAssertNil(defaults.object(forKey: CaseHistoryCheck.detectedIDsKey))
+        try append(record(value: updated), to: file)
         try await eventually { check.notice != nil }
-        let third = try XCTUnwrap(check.notice)
-        XCTAssertNotEqual(second.id, third.id)
-        XCTAssertEqual(check.notifications, [third])
-        check.finishedPresenting(third.id)
+        XCTAssertNotEqual(check.notice?.id, first.id)
+        XCTAssertEqual(check.notifications.count, 1)
+        XCTAssertTrue(vm.detectedInAIChat(key))
+        try vm.deleteSecret(key)
+        XCTAssertFalse(vm.detectedInAIChat(key))
+        XCTAssertNil(defaults.object(forKey: CaseHistoryCheck.detectedIDsKey))
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(check.notifications.isEmpty)
+        vm.lock()
+    }
+
+    @MainActor
+    func testEveryKeyInLargeBatchGetsOneRowEvenWhenBothSourcesMatch() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let file = try history(home)
+        let claude = try history(home, source: .claude)
+        let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
+        let stubs = Stubs(payload: payload(Array(repeating: literal, count: 501)))
+        let expected = Set(stubs.payload.secrets.map(\.id))
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        try record().write(to: file)
+        try stamped("{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}").write(to: claude)
+        try await vm.unlock()
+        try await eventually { check.notice != nil }
+        check.finishedPresenting(try XCTUnwrap(check.notice?.id))
+        XCTAssertEqual(check.notifications.count, 501)
+        XCTAssertEqual(Set(check.notifications.map(\.keyID)), expected)
+        XCTAssertEqual(check.detectedKeyIDs, expected)
         try await Task.sleep(for: .milliseconds(100))
         XCTAssertNil(check.notice)
-        XCTAssertEqual(check.notifications, [third])
+        XCTAssertEqual(check.notifications.count, 501)
         vm.lock()
     }
 
@@ -499,9 +599,13 @@ final class CaseHistoryTests: XCTestCase {
         toolbox.lock()
         XCTAssertEqual(check.notifications, [first])
         check.finishedPresenting(first.id)
+        XCTAssertFalse(toolbox.detectedInAIChat(first.keyID))
+        XCTAssertTrue(drawer.detectedInAIChat(first.keyID))
+        let checkpoint = defaults.data(forKey: "case.history.position.codex")
         try append(record(), to: file)
-        try await eventually { check.notice != nil }
-        XCTAssertEqual(check.notifications.count, 2)
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != checkpoint }
+        XCTAssertNil(check.notice)
+        XCTAssertEqual(check.notifications, [first])
         drawer.lock()
         XCTAssertNil(check.notice)
         XCTAssertTrue(check.notifications.isEmpty)
@@ -617,12 +721,14 @@ final class CaseHistoryTests: XCTestCase {
         let settings = CaseProtectSettings(defaults: defaults, now: { now.addingTimeInterval(-10) })
         let check = CaseHistoryCheck(home: home, defaults: defaults, launchedAt: now.addingTimeInterval(-60),
                                      interval: .milliseconds(20), settings: settings)
-        let stubs = Stubs(payload: payload([literal]))
+        let codexValue = "Codex-Demo-000002"
+        let claudeValue = "Claude-Demo-000003"
+        let stubs = Stubs(payload: payload([literal, codexValue, claudeValue]))
         let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
         let hub = LocalNotificationHub(directory: home, caseCheck: check) { _ in XCTFail("No ordinary popup") }
         let file = try history(home)
         let claude = try history(home, source: .claude)
-        let message = "{\"type\":\"user\",\"message\":{\"content\":\"\(literal)\"}}"
+        let message = "{\"type\":\"user\",\"message\":{\"content\":\"\(claudeValue)\"}}"
         try record(at: now.addingTimeInterval(-40)).write(to: file)
         try await vm.unlock()
         try await eventually { check.notice != nil }
@@ -634,7 +740,7 @@ final class CaseHistoryTests: XCTestCase {
         XCTAssertEqual(hub.caseEntries, previous)
         XCTAssertTrue(vm.isUnlocked)
         XCTAssertEqual(stubs.idle.count, 1)
-        try append(record(at: now.addingTimeInterval(-30)), to: file)
+        try append(record(value: codexValue, at: now.addingTimeInterval(-30)), to: file)
         try stamped(message, at: now.addingTimeInterval(-20)).write(to: claude)
         stubs.idle[0]()
         XCTAssertFalse(vm.isUnlocked)
@@ -650,7 +756,12 @@ final class CaseHistoryTests: XCTestCase {
         try await eventually { defaults.data(forKey: "case.history.position.claude") != nil }
         XCTAssertEqual(hub.caseEntries, previous)
         XCTAssertNil(check.notice)
+        let resumed = defaults.data(forKey: "case.history.position.codex")
         try append(record(at: now), to: file)
+        try await eventually { defaults.data(forKey: "case.history.position.codex") != resumed }
+        XCTAssertEqual(hub.caseEntries, previous)
+        XCTAssertNil(check.notice)
+        try append(record(value: codexValue, at: now), to: file)
         try await eventually { check.notice?.source == .codex }
         check.finishedPresenting(try XCTUnwrap(check.notice?.id))
         try append(stamped(message, at: now), to: claude)
@@ -688,6 +799,74 @@ final class CaseHistoryTests: XCTestCase {
         try await eventually { check.notice != nil }
         XCTAssertEqual(check.notifications.count, 1)
         XCTAssertEqual(stubs.idle.count, 1)
+        vm.lock()
+    }
+
+    @MainActor
+    func testDetectedDotInCaseWithShortAndTruncatedNames() async throws {
+        let home = try temporaryHome()
+        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(),
+                                     launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
+        var vault = payload([literal, "Demo-Unmarked-000002", "Demo-Long-000003"])
+        vault.secrets[0].name = "API_KEY"
+        vault.secrets[1].name = "DATABASE_URL"
+        vault.secrets[2].name = "DEMO_SHOP_" + String(repeating: "BACKEND_", count: 5) + "TOKEN"
+        vault.secrets[2].description = "Demo Shop"
+        let stubs = Stubs(payload: vault)
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        try (record() + record(value: vault.values[2].value)).write(to: history(home))
+        try await vm.unlock()
+        defer { vm.lock() }
+        try await eventually { check.detectedKeyIDs.count == 2 }
+        XCTAssertTrue(vm.detectedInAIChat(vault.secrets[0].id))
+        XCTAssertFalse(vm.detectedInAIChat(vault.secrets[1].id))
+        XCTAssertTrue(vm.detectedInAIChat(vault.secrets[2].id))
+        let island = IslandCaseVaultPanel(viewModel: vm)
+            .frame(width: 310, height: IslandCaseVaultStyle.panelHeight)
+            .background(Color(white: 0.08), in: RoundedRectangle(cornerRadius: 18))
+            .padding(20)
+            .background(Color(white: 0.18))
+        try FeaturesFixture.render(island, size: NSSize(width: 350, height: 360), dark: true,
+                                   to: FeaturesFixture.renderDirectory?.appendingPathComponent("case-island.png"))
+        for dark in [false, true] {
+            let card = IslandCaseVaultPanel(viewModel: vm)
+                .settingsIslandPreview()
+                .frame(width: 310, height: IslandCaseVaultStyle.panelHeight)
+                .padding(14)
+                .background(MacSettingsTheme.bgCard, in: RoundedRectangle(cornerRadius: 14))
+                .padding(6)
+                .background(MacSettingsTheme.bgContent)
+            let output = FeaturesFixture.renderDirectory?.appendingPathComponent("case-detected-\(dark ? "dark" : "light").png")
+            try FeaturesFixture.render(card, size: NSSize(width: 350, height: 360), dark: dark, to: output)
+        }
+    }
+
+    @MainActor
+    func testDeletingProjectThroughBrokerWhileLockedRemovesItsLocalMarks() async throws {
+        let home = try temporaryHome()
+        let defaults = try temporaryDefaults()
+        let check = CaseHistoryCheck(home: home, defaults: defaults,
+                                     launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
+        let stubs = Stubs(payload: payload([literal, literal]))
+        let service = CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check)
+        let vm = stubs.model(service)
+        try await vm.unlock()
+        stubs.allowChanges = true
+        let project = try vm.createProject(name: "Temporary", description: "")
+        let deleted = stubs.payload.secrets[0].id
+        let retained = stubs.payload.secrets[1].id
+        try vm.moveSecret(deleted, toProject: project)
+        try record().write(to: history(home))
+        try await eventually { check.notifications.count == 2 }
+        vm.lock()
+        try service.deleteProjects([project])
+        XCTAssertNil(check.notice)
+        XCTAssertTrue(check.notifications.isEmpty)
+        XCTAssertEqual(defaults.stringArray(forKey: CaseHistoryCheck.detectedIDsKey), [retained.uuidString])
+        try await vm.unlock()
+        XCTAssertFalse(vm.detectedInAIChat(deleted))
+        XCTAssertTrue(vm.detectedInAIChat(retained))
+        XCTAssertEqual(check.notifications.map(\.keyID), [retained])
         vm.lock()
     }
 
@@ -761,8 +940,8 @@ final class CaseHistoryTests: XCTestCase {
         return Data("{\"timestamp\":\"\(stamp)\",\(body.dropFirst())\n".utf8)
     }
 
-    private func record(at time: Date = Date()) -> Data {
-        stamped("{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"\(literal)\"}}", at: time)
+    private func record(value: String? = nil, at time: Date = Date()) -> Data {
+        stamped("{\"type\":\"event_msg\",\"payload\":{\"type\":\"user_message\",\"message\":\"\(value ?? literal)\"}}", at: time)
     }
 
     private func reader(_ home: URL) -> CaseHistoryReader {
@@ -795,6 +974,7 @@ private final class Stubs: CaseVaultStoring, CaseVaultKeyProviding, CaseAuthenti
     var unlockCount = 0
     var loads = 0
     var allowChanges = false
+    var failSave = false
     var isCancelled = false
     init(payload: CaseVaultPayload) { self.payload = payload }
 
@@ -812,6 +992,7 @@ private final class Stubs: CaseVaultStoring, CaseVaultKeyProviding, CaseAuthenti
     func load(using key: SymmetricKey) throws -> CaseVaultPayload { loads += 1; return payload }
     func save(_ payload: CaseVaultPayload, using key: SymmetricKey) throws {
         XCTAssertTrue(allowChanges)
+        if failSave { throw CocoaError(.fileWriteUnknown) }
         self.payload = payload
     }
     func reset() throws { XCTFail("Unexpected reset") }

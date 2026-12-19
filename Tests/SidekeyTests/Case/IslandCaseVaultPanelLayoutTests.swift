@@ -585,6 +585,13 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.systemImage), ["plus", "pencil", "trash"])
     }
 
+    func test_detection_hint_is_available_to_hover_and_voiceover() throws {
+        XCTAssertEqual(IslandCaseSecretRow.detectedHint, "Detected in AI chat")
+        let sources = try panelSources()
+        XCTAssertTrue(sources.contains(".help(Self.detectedHint)"))
+        XCTAssertTrue(sources.contains(".accessibilityLabel(Self.detectedHint)"))
+    }
+
     func test_secret_row_has_edit_copy_delete_in_that_order() {
         XCTAssertEqual(IslandCaseSecretRow.actions.map(\.accessibilityIdentifier),
                        ["case.secret.edit", "case.secret.copy", "case.secret.delete"])
@@ -636,6 +643,8 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             ("long header", AnyView(IslandCaseProjectRow(section: long, isExpanded: false, isDropTargeted: true,
                                                          onToggle: {}, onEdit: {}, onDelete: {}))),
             ("secret row", AnyView(IslandCaseSecretRow(row: secretRow, onEdit: {}, onCopy: {}, onDelete: {}))),
+            ("detected key", AnyView(IslandCaseSecretRow(row: secretRow, detectedInAIChat: true,
+                                                        onEdit: {}, onCopy: {}, onDelete: {}))),
             ("short value row", AnyView(IslandCaseSecretRow(
                 row: CaseDisplayRow(id: UUID(), kind: .secret, displayName: longKey, description: longDescription,
                                     projectID: long.id, valueNotMasked: true),

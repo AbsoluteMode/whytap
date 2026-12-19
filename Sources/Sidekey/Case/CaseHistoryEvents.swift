@@ -1,7 +1,7 @@
 import Foundation
 
-/// One bounded, process-local window per source. Only file positions are
-/// persisted. Never put these transient event identifiers in a checkpoint.
+/// One bounded, process-local window per source. Never put these transient
+/// event identifiers in a checkpoint or in the per-key marks.
 struct CaseHistoryEvents: Sendable {
     private enum Form: Sendable { case event, response, custom }
 

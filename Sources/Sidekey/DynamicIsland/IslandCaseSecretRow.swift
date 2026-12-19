@@ -28,8 +28,11 @@ struct IslandCaseSecretRow: View {
     }
     /// Under a key whose value is too short for `whytap case run` to mask.
     static let notMaskedHint = "Not masked in output"
+    static let detectedHint = "Detected in AI chat"
 
+    @Environment(\.colorScheme) private var colorScheme
     let row: CaseDisplayRow
+    var detectedInAIChat = false
     var isDropTargeted = false
     /// This key was copied a moment ago: its copy button shows a checkmark.
     var isCopied = false
@@ -41,17 +44,31 @@ struct IslandCaseSecretRow: View {
     var body: some View {
         HStack(spacing: 6) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(row.displayName)
-                    .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.88))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .accessibilityIdentifier("case.secret.name")
+                HStack(spacing: 3) {
+                    Text(row.displayName)
+                        .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(IslandInk.color.opacity(0.88))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .accessibilityIdentifier("case.secret.name")
+                    if detectedInAIChat {
+                        Circle()
+                            .fill(colorScheme == .dark ? Color(red: 1, green: 0.748, blue: 0.333)
+                                  : Color(red: 0.69, green: 0.36, blue: 0.02))
+                            .frame(width: 6, height: 6)
+                            .frame(width: 14, height: 16)
+                            .contentShape(Rectangle())
+                            .help(Self.detectedHint)
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(Self.detectedHint)
+                            .accessibilityIdentifier("case.secret.detected")
+                    }
+                }
 
                 if !row.description.isEmpty {
                     Text(row.description)
                         .font(.system(size: IslandCaseVaultStyle.descriptionFontSize, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.46))
+                        .foregroundStyle(IslandInk.color.opacity(0.46))
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
@@ -84,9 +101,9 @@ struct IslandCaseSecretRow: View {
         .padding(.vertical, row.description.isEmpty && !row.valueNotMasked ? 0 : 3)
         .frame(minHeight: IslandCaseVaultStyle.childRowHeight)
         .background(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .fill(Color.white.opacity(isDropTargeted ? 0.14 : 0.06)))
+            .fill(IslandInk.color.opacity(isDropTargeted ? 0.14 : 0.06)))
         .overlay(RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-            .stroke(Color.white.opacity(0.08), lineWidth: 0.7))
+            .stroke(IslandInk.color.opacity(0.08), lineWidth: 0.7))
         .contentShape(Rectangle())
     }
 
@@ -135,7 +152,13 @@ struct IslandCaseIconButton: View {
     var isConfirmation = false
     let perform: () -> Void
 
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private var buttonFill: Color {
+        if isConfirmation { return Color.green.opacity(0.16) }
+        return colorScheme == .dark ? .white.opacity(0.10) : IslandInk.color.opacity(0.62)
+    }
 
     var body: some View {
         Button(action: perform) {
@@ -144,7 +167,7 @@ struct IslandCaseIconButton: View {
                 .foregroundStyle(isConfirmation ? Color.green.opacity(0.92) : Color.white.opacity(0.74))
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: IslandCaseVaultStyle.iconButtonSize, height: IslandCaseVaultStyle.iconButtonSize)
-                .background(Circle().fill(isConfirmation ? Color.green.opacity(0.16) : Color.white.opacity(0.10)))
+                .background(Circle().fill(buttonFill))
                 .contentShape(Rectangle())
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isConfirmation)
         }

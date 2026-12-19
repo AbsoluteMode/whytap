@@ -288,7 +288,8 @@ struct IslandCaseVaultPanel: View {
                         LazyVStack(spacing: 4) {
                             ForEach(section.secrets) { row in
                                 IslandCaseSecretRow(
-                                    row: row, isCopied: copyFeedback.copiedSecretID == row.id,
+                                    row: row, detectedInAIChat: viewModel.detectedInAIChat(row.id),
+                                    isCopied: copyFeedback.copiedSecretID == row.id,
                                     canModify: !isCreatingOrEditing,
                                     onEdit: { startEditingSecret(row) },
                                     onCopy: {
@@ -670,7 +671,7 @@ struct IslandCaseVaultPanel: View {
             ForEach(section.secrets) { secret in
                 VStack(spacing: 3) {
                     IslandCaseSecretRow(
-                        row: secret,
+                        row: secret, detectedInAIChat: viewModel.detectedInAIChat(secret.id),
                         isCopied: copyFeedback.copiedSecretID == secret.id,
                         canModify: pinBinding == nil || creation == nil,
                         onEdit: { startEditingSecret(secret) },

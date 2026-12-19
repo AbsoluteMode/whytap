@@ -2,7 +2,7 @@
 id: case-history-check
 type: decision
 title: Warn about a Case key in local AI history
-summary: Case Protect checks Codex and Claude Code by default while Case is unlocked. Matches use a passive banner and a memory-only Notify entry.
+summary: Case Protect checks Codex and Claude Code by default while Case is unlocked. One alert per saved key leaves an amber indicator in Case.
 status: confirmed
 tags: [case, secrets, codex, claude-code, history, privacy]
 canonical_for: [case-history-check]
@@ -13,6 +13,9 @@ sources:
     confirmed_at: 2026-12-19
   - type: user-confirmed
     reference: On 2026-12-19 the owner chose one default-on local Case Protect switch for all supported sources.
+    confirmed_at: 2026-12-19
+  - type: user-confirmed
+    reference: On 2026-12-19 the owner asked for one warning per saved key and a quiet indicator in Case until the value changes.
     confirmed_at: 2026-12-19
   - type: repository
     reference: Sources/Sidekey/Case/CaseProtectSettings.swift
@@ -58,12 +61,19 @@ Protect back on advances it to that instant, so a later unlock can catch
 up on events from the current enabled period without replaying the pause.
 Missing or unreadable timestamps are skipped to keep startup quiet.
 
-Offsets handle ordinary appends. Replays and multiple representations of
-the same tool call can cross polling boundaries. A bounded in-memory window
-uses process-local hashes of event IDs or timestamped matches. Codex records
-without a shared ID can also be paired across different formats when the
-file, key, kind and normalized text agree within two seconds. A new call
-ID or another message of the same form at a later time can warn again.
+Offsets handle ordinary appends. A bounded in-memory window coalesces
+replays and mirrored outputs across passes. Distinct chats, agents and
+launches can still contain the same key. Case Protect remembers only the
+opaque ID of each detected key in a local preference, outside backup and
+sync. One batch can add one Notify row per new key but at most one banner.
+Clearing Notify leaves the mark intact. The number of rows is bounded by
+the number of saved keys.
 
-Alongside the switch, only file positions persist. Offsets advance equally
-with and without a match. See [coverage and stored metadata](../../docs/privacy.md#case-and-ai-assistants).
+A rename, move or copy can also change the key's modification date. After
+a successful edit, Case compares the previous and current value bytes in
+memory and removes the mark only if they differ. Deletion or reset removes
+the corresponding IDs. The scanner never writes the vault. No marks are
+reconstructed from past chats. An external file replacement reusing an ID
+outside Whytap cannot be distinguished without recording extra data.
+
+See [coverage and stored metadata](../../docs/privacy.md#case-and-ai-assistants).

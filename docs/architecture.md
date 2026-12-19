@@ -1149,11 +1149,15 @@ Case secrets manager:
   discovered or replaced files. CaseHistoryEvents
   keeps a bounded in-memory window per source to coalesce repeated event
   IDs, exact replays and mirrored Codex output across scans and unlocks.
-  Only positions persist. CaseHistoryMatcher indexes eligible values by their
+  CaseHistoryMatcher indexes eligible values by their
   last eight bytes and verifies the entire literal in decoded message and
   output fields. It skips short values, common placeholders and key names.
-  IslandPanel presents one five-second CaseHistoryAlertPanel per batch below
-  the island when space is free. The matched file determines the brand.
+  CaseHistoryCheck persists detected UUIDs alongside the switch and file
+  positions, outside backup and sync. It accepts a key once across sources
+  until deletion or a committed value change. CaseViewModel updates the
+  amber indicator on IslandCaseSecretRow only for an unlocked session.
+  IslandPanel presents at most one five-second CaseHistoryAlertPanel per
+  batch below the island. The matched file determines the brand.
   LocalNotificationHub exposes the in-memory Case rows only during unlock,
   outside NotifyArchive, copy actions, sound and the regular popup queue.
   No broker, MCP, CLI, input or agent path can request a check or read

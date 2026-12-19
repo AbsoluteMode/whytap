@@ -248,21 +248,22 @@ file. Older entries, incomplete or oversized records, unrecognized formats,
 encoded values and short or common values can be missed.
 The check skips symbolic links, hard links and network volumes.
 
-Notify shows the project, key name and source while Case is unlocked.
-These entries stay in memory until cleared or Whytap quits. Locking Case
-hides them immediately. Unlocking restores the list without repeating a
-banner for a record already checked. A new message or chat with the same
-value can warn you again. Multiple matches in one check share one banner.
-Whytap remembers recent events in memory to ignore duplicate records.
-When Codex writes the same text in different formats without a shared
-event ID, Whytap may count them as one event within two seconds in the
-same file.
-
-Only the switch and file positions (numeric file identity, size and byte
-offset) are kept in local preferences, outside Whytap backup and settings
-sync. The check never saves matching text, key values, key fingerprints,
-file paths or findings to disk. Case entries stay out of the Notify archive and its copy
+The first match for each saved key adds one Notify entry with the project,
+key name and source. If several keys match at once, they share one banner.
+Notify entries stay in memory until cleared or Whytap quits. Locking Case
+hides them immediately. They are excluded from the Notify archive and copy
 actions.
+
+An amber dot beside a key in unlocked Case means “Detected in AI chat”.
+The dot survives clearing Notify, restarting Whytap, renaming or moving the
+key, and switching Case Protect off and on. Further matches for that key
+stay quiet across chats and tools. Saving a different value removes the dot
+and allows one new warning. Deleting the key removes its mark.
+
+Local preferences store the switch, the opaque IDs of marked keys and
+numeric file positions (file identity, size and byte offset). These stay
+outside Whytap backup and settings sync. The check never writes names,
+key values, key fingerprints, file paths or matching text to disk.
 
 ## Encrypted recovery copies
 

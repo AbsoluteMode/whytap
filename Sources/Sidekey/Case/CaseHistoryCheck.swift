@@ -17,6 +17,10 @@ final class CaseHistoryCheck: ObservableObject {
     private var records: [Record] = []
     private var labels: [UUID: (project: String, name: String)] = [:]
     @Published private(set) var notifications: [CaseHistoryNotice] = []
+    // Notify can be cleared or disappear on quit. The per-key mark lives
+    // separately on this Mac, with no name, source, timestamp or value digest.
+    static let detectedIDsKey = "case.protect.detectedKeyIDs"
+    @Published private(set) var detectedKeyIDs: Set<UUID>
     private var sessions: Set<UUID> = []
     private var worker: Task<Void, Never>?
     private let home: URL?
@@ -38,6 +42,7 @@ final class CaseHistoryCheck: ObservableObject {
         self.home = home
         self.defaults = defaults
         self.interval = interval
+        detectedKeyIDs = Set((defaults?.stringArray(forKey: Self.detectedIDsKey) ?? []).compactMap(UUID.init(uuidString:)))
         for source in CaseHistorySource.allCases {
             if let data = defaults?.data(forKey: Self.positionsKey(source)) {
                 positions[source] = try? JSONDecoder().decode(CaseHistoryReader.Positions.self, from: data)
@@ -69,22 +74,42 @@ final class CaseHistoryCheck: ObservableObject {
         if settings.isEnabled, !sessions.isEmpty { restart(payload()) }
     }
 
+    private func updateDetectedKeys(_ ids: Set<UUID>) {
+        guard ids != detectedKeyIDs else { return }
+        if ids.isEmpty {
+            defaults?.removeObject(forKey: Self.detectedIDsKey)
+        } else {
+            defaults?.set(ids.map(\.uuidString), forKey: Self.detectedIDsKey)
+        }
+        detectedKeyIDs = ids
+    }
+
+    func vaultReset() {
+        updateDetectedKeys([])
+    }
+
     func vaultChanged(from old: CaseVaultPayload?, to payload: CaseVaultPayload?) {
-        if !records.isEmpty || notice != nil {
-            // A locked broker can delete projects. Prune IDs in that case
-            // without looking at any secret values during the lock.
-            var retained = Set(payload?.secrets.map(\.id) ?? [])
-            if !sessions.isEmpty {
-                let previous = Dictionary((old?.values ?? []).map { ($0.secretID, $0.value) },
+        if let payload, !detectedKeyIDs.isEmpty {
+            // A broker can delete projects while locked. Prune by ID alone.
+            var retained = detectedKeyIDs.intersection(payload.secrets.map(\.id))
+            if !sessions.isEmpty, let old {
+                // A successful save has already committed. Copy, rename and
+                // move change updatedAt too, so compare the actual bytes.
+                let previous = Dictionary(old.values.map { ($0.secretID, $0.value) },
                                           uniquingKeysWith: { first, _ in first })
-                for value in payload?.values ?? [] {
+                for value in payload.values where retained.contains(value.secretID) {
                     if previous[value.secretID]?.utf8.elementsEqual(value.value.utf8) != true {
                         retained.remove(value.secretID)
                     }
                 }
             }
+            updateDetectedKeys(retained)
             records.removeAll { !retained.contains($0.key) }
             if let notice, !retained.contains(notice.keyID) { self.notice = nil }
+        } else if payload == nil {
+            // A transient reload failure must not re-arm every key.
+            records.removeAll()
+            notice = nil
         }
         restart(payload)
     }
@@ -157,6 +182,7 @@ final class CaseHistoryCheck: ObservableObject {
         // matches and offsets if Case locked or the vault changed mid-pass.
         guard !Task.isCancelled, settings.isEnabled, !sessions.isEmpty else { return }
         var added: [Record] = []
+        var detected = detectedKeyIDs
         for source in CaseHistorySource.allCases {
             guard let result = results[source] else { continue }
             events[source] = result.events
@@ -166,14 +192,16 @@ final class CaseHistoryCheck: ObservableObject {
                     defaults?.set(data, forKey: Self.positionsKey(source))
                 }
             }
-            // Offsets keep old records quiet. Each new batch can warn again,
-            // even for the same key in a later message from this source.
-            for id in result.matches.sorted(by: { $0.uuidString < $1.uuidString }) where labels[id] != nil {
+            // The first source wins even when both match in one pass.
+            for id in result.matches.sorted(by: { $0.uuidString < $1.uuidString }) {
+                guard labels[id] != nil, detected.insert(id).inserted else { continue }
                 added.append(Record(source: source, key: id))
             }
         }
         guard !added.isEmpty else { return }
-        records = Array((added + records).prefix(500))
+        updateDetectedKeys(detected)
+        // Bounded by the number of saved keys, including large projects.
+        records.insert(contentsOf: added, at: 0)
         publishNotifications()
         // One banner per batch. Notify retains the other findings.
         if notice == nil { notice = notifications.first }

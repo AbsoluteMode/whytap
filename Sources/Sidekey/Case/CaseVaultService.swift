@@ -155,6 +155,7 @@ final class CaseVaultService: ObservableObject {
     func reset() throws {
         guard payload == nil else { throw CaseVaultServiceError.resetWhileLoaded }
         try store.reset()
+        historyCheck.vaultReset()
         payload = nil
         key = nil
     }

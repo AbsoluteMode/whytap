@@ -221,6 +221,7 @@ final class CaseViewModel: ObservableObject {
     private var idleLockCancellable: CaseIdleLockCancellable?
     private var idleLockGeneration = 0
     private var serviceSubscription: AnyCancellable?
+    private var detectionSubscription: AnyCancellable?
     private let clients: CaseClientConfiguring
     private var interactionCount = 0
 
@@ -245,6 +246,14 @@ final class CaseViewModel: ObservableObject {
         self.serviceSubscription = service.$payload.dropFirst().sink { [weak self] payload in
             self?.refreshRows(with: payload)
         }
+        detectionSubscription = service.historyCheck.$detectedKeyIDs.dropFirst().sink { [weak self] _ in
+            guard let self, self.isUnlocked else { return }
+            self.objectWillChange.send()
+        }
+    }
+
+    func detectedInAIChat(_ secretID: UUID) -> Bool {
+        isUnlocked && service.historyCheck.detectedKeyIDs.contains(secretID)
     }
 
     deinit {

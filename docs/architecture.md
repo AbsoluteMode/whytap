@@ -1168,6 +1168,11 @@ Case secrets manager:
   optional variable name and public description to `CaseKeyDraftPresenter`.
   An accepted draft still requires the user to unlock Case if needed, enter
   the value and save. This path cannot grant access or create a vault.
+  A pinned project can open while another app has focus. Its buttons use
+  IslandHoverHitBridge for the first click, scoped to the current pin and
+  key. AppKit handles text entry and native Buttons retain keyboard and
+  accessibility actions. Cancel discards the draft and keeps the project
+  open for another key. Escape or the wing close button closes the pin.
   The app's local Unix socket broker accepts only its bundled helper by audit-token cdhash and
   dynamic validity. It validates every bundled architecture and compares the
   running peer with a valid signed slice, including x86_64 under Rosetta. It

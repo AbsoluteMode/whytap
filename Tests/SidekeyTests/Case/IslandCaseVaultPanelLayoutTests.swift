@@ -202,6 +202,109 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         }
     }
 
+    func test_pinned_case_handles_first_mouse_in_agent_form_without_key_window() async throws {
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 0), width: 325,
+                                             height: 360, island: state)
+        defer { fixture.close() }
+        let presenter = CaseKeyDraftPresenter()
+        presenter.onPresent = state.acceptCaseDraft
+        XCTAssertTrue(presenter.present(projectID: serversID, name: nil, description: "Test description"))
+        fixture.settle(0.55)
+        let pin = try XCTUnwrap(state.casePin)
+        let window = fixture.window
+        let bridge = fixture.bridge
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            fixture.host.convert(CGPoint(x: x, y: y), to: nil)
+        }
+        func click(_ target: CGPoint, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(bridge.mouseDown(at: target, in: window, allowed: fixture.band.expanded),
+                          file: file, line: line)
+            bridge.mouseUp(at: target, in: window, allowed: fixture.band.expanded)
+            fixture.settle()
+        }
+
+        XCTAssertTrue(fixture.band.expanded)
+        XCTAssertFalse(window.isKeyWindow)
+        XCTAssertEqual(fixture.fields.count, 3)
+        try fixture.saveImage("case-first-mouse")
+        let cancel = point(190, 204)
+        let resting = try fixture.background(x: 170, y: 204)
+        try fixture.hover(true, x: 190, y: 204, regions: 1)
+        XCTAssertGreaterThan(try fixture.background(x: 170, y: 204), resting + 0.04)
+        try fixture.hover(false, x: 190, y: 204, regions: 1)
+        let disabled = try fixture.background(x: 237, y: 204)
+        try fixture.hover(true, x: 260, y: 204, regions: 1)
+        XCTAssertEqual(try fixture.background(x: 237, y: 204), disabled, accuracy: 0.01)
+        try fixture.hover(false, x: 260, y: 204, regions: 1)
+        XCTAssertFalse(bridge.mouseDown(at: point(260, 204), in: window, allowed: true), "Add needs a name and value")
+        XCTAssertFalse(bridge.mouseDown(at: point(190, 130), in: window, allowed: true), "Keep text editing native")
+        XCTAssertTrue(bridge.mouseDown(at: cancel, in: window, allowed: true))
+        fixture.settle()
+        XCTAssertTrue(state.caseEditorBusy)
+        XCTAssertGreaterThan(try fixture.background(x: 170, y: 204), resting + 0.08)
+        try fixture.saveImage("case-first-mouse-pressed")
+        bridge.mouseDragged(at: point(80, 204), in: window, allowed: true)
+        bridge.mouseUp(at: cancel, in: window, allowed: true)
+        fixture.settle()
+        XCTAssertTrue(state.caseEditorBusy, "Dragging away cancels the press")
+        click(cancel)
+        XCTAssertEqual(state.casePin?.id, pin.id)
+        XCTAssertFalse(state.caseEditorBusy)
+        XCTAssertTrue(fixture.fields.isEmpty)
+        XCTAssertTrue(fixture.viewModel.secretRows(inProject: serversID).isEmpty)
+        try fixture.saveImage("case-first-mouse-cancelled")
+        click(point(90, 90)) // + Key
+        XCTAssertEqual(fixture.fields.count, 2)
+        fixture.type("FIRST_MOUSE", in: try XCTUnwrap(fixture.fields.first))
+        fixture.type("fixture", in: try XCTUnwrap(fixture.fields.last as? NSSecureTextField))
+        click(point(260, 166)) // Add Key
+        XCTAssertEqual(fixture.viewModel.secretRows(inProject: serversID).map(\.displayName), ["FIRST_MOUSE"])
+        XCTAssertTrue(fixture.fields.isEmpty)
+        XCTAssertFalse(window.isKeyWindow)
+        try fixture.saveImage("case-first-mouse-saved")
+    }
+
+    func test_pinned_case_routes_only_enabled_actions_for_the_current_key() async throws {
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: 325,
+                                             height: 360, island: state)
+        defer { fixture.close() }
+        let bridge = fixture.bridge
+        let window = fixture.window
+        func down(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            bridge.mouseDown(at: fixture.host.convert(CGPoint(x: x, y: y), to: nil),
+                             in: window, allowed: fixture.band.expanded)
+        }
+        func up(_ x: CGFloat, _ y: CGFloat) {
+            bridge.mouseUp(at: fixture.host.convert(CGPoint(x: x, y: y), to: nil),
+                           in: window, allowed: fixture.band.expanded)
+            fixture.settle()
+        }
+        XCTAssertTrue(state.acceptCaseDraft(.init(projectID: serversID, name: nil, description: nil)))
+        fixture.settle(0.55)
+        XCTAssertTrue(down(190, 166))
+        up(190, 166) // Cancel
+        XCTAssertTrue(down(272, 127))
+        up(272, 127) // Copy into the stub pasteboard
+        XCTAssertEqual(fixture.pasteboard.writes, 1)
+        XCTAssertTrue(down(246, 127))
+        up(246, 127) // Edit
+        XCTAssertEqual(fixture.fields.first?.stringValue, "KEY_000")
+        XCTAssertFalse(down(260, 204), "Unchanged edits cannot be saved")
+        XCTAssertFalse(down(298, 248), "Cannot delete while editing")
+        fixture.type("RENAMED", in: try XCTUnwrap(fixture.fields.first))
+        XCTAssertTrue(down(260, 204))
+        up(260, 204) // Save Changes
+        XCTAssertEqual(fixture.viewModel.secretRows(inProject: serversID).first?.displayName, "RENAMED")
+        XCTAssertTrue(down(298, 127))
+        state.closeCasePin(try XCTUnwrap(state.casePin).id)
+        fixture.settle(0.4)
+        up(298, 127)
+        XCTAssertEqual(fixture.viewModel.secretRows(inProject: serversID).count, 1)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
     func test_pinned_case_cancel_add_again_and_explicit_close() async throws {
         let state = AppState()
         let fixture = try await PanelFixture(payload: samplePayload(), height: 360, island: state)
@@ -918,7 +1021,12 @@ private final class PanelFixture {
     let viewModel: CaseViewModel
     let window: NSWindow
     let host: NSHostingView<AnyView>
-    final class Band { var height: CGFloat = 0 }
+    let bridge = IslandHoverHitBridge()
+    let pasteboard = LayoutStubPasteboard()
+    final class Band {
+        var height: CGFloat = 0
+        var expanded = false
+    }
     let band = Band()
     private let service: CaseVaultService
     private let suite = "CasePinTest.\(UUID().uuidString)"
@@ -935,7 +1043,7 @@ private final class PanelFixture {
         viewModel = CaseViewModel(
             service: service,
             authenticator: LayoutStubAuthenticator(),
-            pasteboard: LayoutStubPasteboard(),
+            pasteboard: pasteboard,
             scheduleIdleLock: { _, _ in LayoutStubCancellable() }
         )
         try await viewModel.unlock()
@@ -954,7 +1062,9 @@ private final class PanelFixture {
             content = AnyView(IslandView(compactHeight: 32, compactWidth: width,
                                          notchWidth: width - IslandFrameLayout.leftSideWidth - IslandFrameLayout.rightSideWidth,
                                          appState: island,
+                                         onHoverChange: { [band] in band.expanded = $0 },
                                          onKeyboardFocusRequest: { if $0 && island.casePin != nil { XCTFail("No focus grab on a pin") } },
+                                         hoverHitBridge: bridge,
                                          onHoverPanelBandHeightChange: { [band] in band.height = $0 },
                                          displayPreferences: preferences,
                                          hoverLayout: HoverLayoutStore(defaults: defaults),
@@ -1098,7 +1208,8 @@ private struct LayoutStubAuthenticator: CaseAuthenticating {
 }
 
 private final class LayoutStubPasteboard: CasePasteboardWriting {
-    func writeString(_ value: String) {}
+    private(set) var writes = 0
+    func writeString(_ value: String) { writes += 1 }
 }
 
 private final class LayoutStubCancellable: CaseIdleLockCancellable {

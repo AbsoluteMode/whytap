@@ -203,7 +203,7 @@ struct FeatureRequirement: Equatable, Identifiable {
         case permission(FeaturePermission)
         /// Drop's shortcut is installed and macOS delivers it.
         case dropShortcut
-        /// The Agent's harness: the user's Claude Code or Codex is chosen.
+        /// The Agent's harness: the user has chosen how to run it.
         // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
         case harness
     }
@@ -379,7 +379,7 @@ struct FeatureSetupSnapshot: Equatable {
     var systemAudioHeard = false
     var dropShortcut: DropHotkeyStatus = .ready
     var agentOn = false
-    /// Claude Code or Codex is chosen as the Agent's harness.
+    /// Whytap Agent, Claude Code or Codex is chosen as the Agent's harness.
     var harnessReady = false
     var meetingsOn = false
     var googleOn = false
@@ -658,8 +658,8 @@ enum FeatureCatalog {
             ]
         case .agent:
             return [
-                FeatureRequirement(kind: .harness, title: "Claude Code or Codex",
-                                   detail: "The Agent runs on the coding tool you already use, with your sign-in."),
+                FeatureRequirement(kind: .harness, title: "Whytap Agent, Claude Code or Codex",
+                                   detail: "Use your API key with Whytap Agent or sign in with a coding tool."),
                 FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
                                    detail: "To hear the shortcut and paste the Agent's results."),
                 FeatureRequirement(kind: .model(.agentVoice), title: "Speech-to-text model",
@@ -947,7 +947,7 @@ enum FeatureCatalog {
             let tidy = "Smart mode can’t tidy your text until it has a text model."
             return isFastWorking(snapshot) ? tidy + " Fast mode has a working model: switch to it to dictate without tidying." : tidy
         case .harness:
-            return "The Agent can’t answer until you choose Claude Code or Codex as its harness."
+            return "The Agent can’t answer until you choose a harness."
         case .model(.agentVoice):
             return "Talking to the Agent needs a speech-to-text model. Typing to it works without one."
         case .model(.voiceSearch):

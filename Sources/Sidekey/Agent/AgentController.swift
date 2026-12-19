@@ -976,7 +976,7 @@ final class AgentController: ObservableObject {
             showNotConnected()
             return
         }
-        let query = AgentShortcuts(text)
+        let query = AgentShortcuts(text, screenTool: provider.id == .native ? "capture_screen" : AgentHarnessFlags.screenTool)
         guard query.needsSelection, Self.shouldRunSelectionFallback(snapshot: snapshot) else {
             continueSubmit(query, snapshot: snapshot, mode: mode, provider: provider)
             return
@@ -1109,8 +1109,8 @@ final class AgentController: ObservableObject {
         // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
         responseStore.markErrorBlock(StateErrorBlock(
             title: "Choose a harness",
-            subtitle: "Claude Code or Codex",
-            message: "The Agent runs on your own Claude Code or Codex. Choose one in Settings → Keys & models → Harness.",
+            subtitle: "Whytap Agent, Claude Code or Codex",
+            message: "Choose Whytap Agent, Claude Code or Codex in Settings → Keys & models → Models → Harness.",
             code: "not_connected",
             retryable: false
         ))
@@ -1118,7 +1118,7 @@ final class AgentController: ObservableObject {
         // wing notice. The turn never dispatched, so there is no answer body
         // to open. No-op when no island flow is wired (island is the only
         // answer surface).
-        islandAgentFlow?.sttFailed(message: "Choose Claude Code or Codex in Settings")
+        islandAgentFlow?.sttFailed(message: "Choose a harness in Settings")
         // M9: the "connect an agent" prompt is now visible — fire-and-forget
         // a PII-free user_error classified as a not-connected error (not STT).
         currentSnapshot = nil

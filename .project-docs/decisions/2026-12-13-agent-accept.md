@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/AgentAskingTurnTests.swift
     confirmed_at: 2026-12-15
-related: [2026-12-15-interactive-harness.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md]
+related: [2026-12-19-whytap-harness.md, 2026-12-15-interactive-harness.md, 2026-11-29-agent-harness-integrations.md, 2026-11-27-agent-harness-cli.md]
 ---
 
 # The Agent asks before it acts

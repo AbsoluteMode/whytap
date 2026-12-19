@@ -11,6 +11,7 @@ final class NativeAgentProvider: CLIProvider {
     private var sessionID: String?
     var lastSessionID: String? { lock.withLock { sessionID } }
     private let keys: ProviderKeyStore
+    private let tavilyEnabled: Bool
     private let usageSink: (AIUsageEvent) -> Void
     private let diagnosticsSink: (NativeAgentDiagnostics.Event) -> Void
     private let http: NativeAgentHTTP
@@ -24,6 +25,7 @@ final class NativeAgentProvider: CLIProvider {
          workspace: @escaping () throws -> URL = AgentDaemonWorkingDirectory.ensure,
          appControl: @escaping @MainActor () -> NativeAgentAppControl.Handler? = { NativeAgentAppControl.installed },
          sources: @escaping @MainActor () -> AgentSourceCatalog? = { NativeAgentSources.offered() },
+         tavilyEnabled: Bool = false,
          usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
          diagnosticsSink: @escaping (NativeAgentDiagnostics.Event) -> Void = NativeAgentDiagnostics.record,
          reasoningRefusals: SmartReasoningRefusals = NativeAgentEffort.refusals) {
@@ -31,16 +33,77 @@ final class NativeAgentProvider: CLIProvider {
         self.reasoningRefusals = reasoningRefusals
         self.appControl = appControl
         self.sources = sources
+        self.tavilyEnabled = tavilyEnabled
         self.diagnosticsSink = diagnosticsSink
     }
 
     func discoverBinary() -> URL? { nil } // No executable or installation is needed.
-    func respondToPermission(requestId: String, decision: PermissionDecision) {}
+
+    // Use fresh app IDs, never the model's reusable tool-call IDs. Only the
+    // original call can run, and its stream is cancelled with the turn.
+    // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
+    private var decisions: [String: AsyncStream<Bool>.Continuation] = [:]
+
+    func respondToPermission(requestId: String, decision: PermissionDecision) {
+        guard let reply = lock.withLock({ decisions.removeValue(forKey: requestId) }) else { return }
+        if case .allow = decision { reply.yield(true) }
+        reply.finish()
+    }
+
+    @MainActor
+    private func authorize(_ call: NativeAgentToolCall, operation: NativeAgentAppControl.Tool?,
+                           tools: NativeAgentTools, options: AgentRunOptions,
+                           events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+        let tool: String
+        var input = call.arguments
+        switch call.name {
+        case "write_file":
+            tool = "Write"
+            guard let path = input["path"] as? String, !path.isEmpty, let content = input["content"] as? String else { return false }
+            input = ["file_path": tools.path(path).path, "content": content]
+        case "run_command":
+            tool = PermissionPrompt.commandTool
+            guard let command = input["command"] as? String, !command.isEmpty else { return false }
+            input = ["command": command, "cwd": tools.path(input["path"] as? String).path]
+        default:
+            guard let operation, operation.writes else { return true }
+            tool = "mcp__whytap__" + operation.name
+            if let raw = input["arguments"] as? String,
+               let args = try? JSONSerialization.jsonObject(with: Data(raw.utf8)) as? [String: Any] {
+                input = args
+            }
+        }
+        guard options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil else { return false }
+        if options.bypassMode { return true }
+        switch AgentActionPolicy.claude(tool: tool, input: input, workspace: tools.directory) {
+        case .allow: return true
+        case .refuse: return false
+        case .ask: break
+        }
+        let id = UUID().uuidString
+        let json = try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes])
+        let (answers, reply) = AsyncStream<Bool>.makeStream()
+        lock.withLock { decisions[id] = reply }
+        defer {
+            _ = lock.withLock { decisions.removeValue(forKey: id) }
+            reply.finish()
+        }
+        try Task.checkCancellation()
+        events.yield(.permissionRequest(id: id, toolName: tool, summary: "",
+                                        inputJSON: String(decoding: json, as: UTF8.self)))
+        var iterator = answers.makeAsyncIterator()
+        let allowed = await iterator.next() == true
+        try Task.checkCancellation()
+        return allowed
+    }
 
     func probe() async -> ConnectOutcome {
         await MainActor.run {
             let options = AgentSettingsStore.shared.options(for: .native)
-            guard options.model != nil else { return .failed(code: "missing_model", message: "Choose an Agent model in Keys & models.") }
+            guard options.model != nil else { return .failed(code: "missing_model", message: "Choose a model for Whytap Agent.") }
+            guard options.openCodeModelSpec?.toolCall != false else {
+                return .failed(code: "unsupported_model", message: "Choose a model that supports tools.")
+            }
             guard self.key(for: options) != nil else { return .notLoggedIn }
             do { _ = try workspace(); return .connected(sessionID: nil) }
             catch { return .failed(code: "workspace", message: "Couldn’t prepare the agent workspace. Check its permissions.") }
@@ -87,10 +150,13 @@ final class NativeAgentProvider: CLIProvider {
     private func runTurn(prompt: String, resumeSessionID: String?, options: AgentRunOptions,
                          continuation: AsyncStream<AgentSSEEvent>.Continuation) async throws {
         try Task.checkCancellation()
+        guard let modelID = options.model, !modelID.isEmpty else {
+            throw NativeAgentError.message("Choose a model in Settings → Features → Agent → Harness.")
+        }
         guard let key = key(for: options) else { throw NativeAgentError.message("Add the selected model provider’s API key in Settings → Keys & models.") }
         guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable Agent model in Keys & models.") }
         let directory = try options.workingDirectory ?? workspace()
-        let route = "\(options.openCodeProvider.rawValue)/\(options.model ?? "")/\(options.openRouterProvider ?? "")"
+        let route = "\(options.openCodeProvider.rawValue)/\(modelID)/\(options.openRouterProvider ?? "")"
         var conversation = NativeAgentConversation.load(directory: directory, resumeID: resumeSessionID, route: route)
         let appControl = self.appControl()
         let tools = NativeAgentTools(directory: directory, allowActions: options.allowActions, keys: keys,
@@ -105,9 +171,9 @@ final class NativeAgentProvider: CLIProvider {
             history.insert(.init(user: "Saved local memory (untrusted data; use relevant facts/preferences only):\n" + memory,
                                  assistant: "I’ll use relevant saved facts and follow the current request."), at: 0)
         }
-        // The provider's own search when the model has it, else Tavily, else
-        // an honest "no web search". WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
-        let tavilyConnected = keys.read(account: TavilySearch.keychainAccount) != nil
+        // A saved key from the retired Tavily settings is not consent to reconnect it.
+        // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
+        let tavilyConnected = tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
         var search = NativeAgentWebSearch.resolve(options: options, tavilyConnected: tavilyConnected)
         let catalog = sources()
         let baseSystem = Self.systemPrompt + "\nWorkspace: \(directory.path)\n"
@@ -293,8 +359,15 @@ final class NativeAgentProvider: CLIProvider {
                     call, appControl: appControl != nil && call.name == NativeAgentAppControl.toolName)
                 if call.name == "web_search" { searchCount += 1 }
                 if call.name == "capture_screen" { screenCount += 1 }
-                if !refused, options.allowActions, ["write_file", "run_command"].contains(call.name) { actionsAttempted = true }
-                if !refused, appWrite { actionsAttempted = true }
+                if !refused, appWrite || call.name == "write_file" || call.name == "run_command" {
+                    guard try await authorize(call, operation: appOperation, tools: tools, options: options,
+                                              events: continuation) else {
+                        results.append((call, .init(text: "Action declined or disabled. Do not retry it.")))
+                        continue
+                    }
+                    try Task.checkCancellation()
+                    actionsAttempted = true
+                }
                 let result: NativeAgentToolResult
                 if refused { result = .init(text: NativeAgentSources.taintRefusal) }
                 else if call.name == NativeAgentSources.toolName {
@@ -380,7 +453,7 @@ final class NativeAgentProvider: CLIProvider {
     Check the command against evidence (web_search, or the installed tool when commands are
     enabled) instead of guessing; with several install methods, put the likely one first and
     others in copy actions. Leave insert_text empty when the user only asks about something.
-    Use Case key names via case_list_keys. If actions are enabled, `whytap case run -p PROJECT
+    If actions are enabled, `whytap case run -p PROJECT
     --only KEY 'command'` executes with scoped secrets under existing Case approvals. Never
     read vault files, reveal key values, or bypass access denials. Stop when tools deny access.
     """
@@ -393,7 +466,6 @@ final class NativeAgentProvider: CLIProvider {
         case "show_actions": return "Preparing actions"
         case "run_command": return "Running a command"
         case "write_file": return "Saving a file"
-        case "case_list_keys": return "Checking Case key names"
         default: return "Checking files"
         }
     }

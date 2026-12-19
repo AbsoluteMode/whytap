@@ -111,6 +111,8 @@ struct AgentFeatureSettings: View {
     /// Nil in a context without the harness (older callers, tests): only the
     /// permission switch shows.
     var harness: HarnessSettingsModel?
+    var models: APIAndModelsViewModel?
+    var onAddKey: () -> Void = {}
     var integrations: HarnessIntegrationsModel?
     var copyText: (String) -> Void = FeaturesEnvironment.copyToClipboard
     /// Integrations open at once (pictures in tests); closed for a person.
@@ -118,22 +120,33 @@ struct AgentFeatureSettings: View {
 
     static let ownIntegrationText = "Describe the service. Your coding agent writes a small MCP server for it, adds it to the harness and tells you how to sign in. It then appears in the list above."
 
+    private struct IntegrationControls: View {
+        @ObservedObject var model: HarnessIntegrationsModel
+        let expanded: Bool
+        let copy: (String) -> Void
+
+        var body: some View {
+            if model.active != .native {
+                AgentIntegrationsSection(model: model, initiallyExpanded: expanded)
+                    .padding(.bottom, 18)
+                CodingAgentPromptCard(title: "Write your own integration", text: AgentFeatureSettings.ownIntegrationText,
+                                      prompt: CodingAgentPrompt.integration(harness: model.active), copy: copy)
+                    .padding(.bottom, 18)
+            }
+        }
+    }
+
     /// Whether the Sources section and Add source… appear.
     static var showsSources: Bool { AgentSourcesGate.isEnabled }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             if let harness {
-                AgentHarnessSection(model: harness)
+                AgentHarnessSection(model: harness, models: models, onAddKey: onAddKey)
                     .padding(.bottom, 18)
             }
             if let integrations {
-                AgentIntegrationsSection(model: integrations, initiallyExpanded: integrationsExpanded)
-                    .padding(.bottom, 18)
-                CodingAgentPromptCard(title: "Write your own integration", text: Self.ownIntegrationText,
-                                      prompt: CodingAgentPrompt.integration(harness: integrations.active),
-                                      copy: copyText)
-                    .padding(.bottom, 18)
+                IntegrationControls(model: integrations, expanded: integrationsExpanded, copy: copyText)
             }
             MacGroupTitle(title: "Settings")
             MacCard {

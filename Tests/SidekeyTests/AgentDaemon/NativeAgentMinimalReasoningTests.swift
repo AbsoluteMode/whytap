@@ -97,6 +97,53 @@ final class NativeAgentMinimalReasoningTests: XCTestCase {
         (body["tools"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
     }
 
+    func testManualOptionsReachOnlyTheChosenProvider() async throws {
+        var direct = openAI("gpt-6.2-sol")
+        direct.effort = "high"
+        direct.serviceTier = "priority"
+        let result = try await run("hi", direct, [json(openAIFinal("Hello."))])
+        XCTAssertEqual(result.bodies.map(reasoning), ["high"])
+        XCTAssertEqual(result.bodies.first?["service_tier"] as? String, "priority")
+        direct.model = "gpt-unlisted"
+        let unknown = try await run("hi", direct, [json(openAIFinal("Hello."))])
+        XCTAssertNil(unknown.bodies.first?["service_tier"])
+
+        var claude = anthropic("claude-sonnet-5-5")
+        claude.effort = "xhigh"
+        claude.serviceTier = "priority"
+        let multi = try await run("inspect", claude, [
+            json(["stop_reason": "tool_use", "content": [["type": "tool_use", "id": "t1", "name": "list_directory", "input": ["path": NSNull()]]]]),
+            json(anthropicFinal("Empty."))
+        ])
+        XCTAssertEqual(multi.bodies.map(effort), ["xhigh", "xhigh"])
+        XCTAssertTrue(multi.bodies.allSatisfy { thinking($0) == nil && $0["service_tier"] == nil })
+
+        var router = AgentRunOptions(model: "vendor/model", effort: "medium", serviceTier: "priority", allowActions: false)
+        let auto = try await run("hi", router, [json(routerFinal("Hello."))])
+        XCTAssertEqual(auto.bodies.map(reasoning), ["medium"])
+        XCTAssertEqual(auto.bodies.first?["service_tier"] as? String, "priority")
+        router.openRouterProvider = "vendor"
+        router.effort = "none"
+        let pinned = try await run("hi", router, [json(routerFinal("Hello."))])
+        let body = try XCTUnwrap(pinned.bodies.first)
+        XCTAssertEqual((body["reasoning"] as? [String: Bool])?["enabled"], false)
+        XCTAssertNil(body["service_tier"])
+        XCTAssertEqual((body["provider"] as? [String: Any])?["only"] as? [String], ["vendor"])
+    }
+
+    func testManualRefusalNeverDowngradesOrPoisonsAuto() async throws {
+        var direct = openAI("gpt-5.4")
+        direct.effort = "high"
+        let refusal = json(["error": ["message": "Unsupported value: 'high' is not supported with this model.",
+                                       "type": "invalid_request_error", "param": "reasoning.effort", "code": "unsupported_value"]], status: 400)
+        let refused = try await run("hi", direct, [refusal, json(openAIFinal("Unexpected."))])
+        XCTAssertEqual(refused.bodies.map(reasoning), ["high"])
+        direct.effort = nil
+        let auto = try await run("hi", direct, [json(openAIFinal("Hello."))])
+        XCTAssertEqual(auto.bodies.map(reasoning), ["none"])
+        XCTAssertNil(auto.bodies.first?["service_tier"])
+    }
+
     // MARK: Anthropic
 
     /// A question that needs a tool on Claude Haiku 5.5: thinking is off on

@@ -53,7 +53,7 @@ final class SwitchFeatureScreensTests: XCTestCase {
         await agent.turn(true)?.value
         XCTAssertFalse(agent.isOn)
         XCTAssertFalse(agent.busy)
-        XCTAssertEqual(agent.problem, "Choose Claude Code or Codex under Harness in Keys & models → Models.")
+        XCTAssertEqual(agent.problem, "Choose Whytap Agent, Claude Code or Codex under Harness in Keys & models → Models.")
 
         environment.setAgent = { _ in nil }
         let connected = FeatureSwitchModel(feature: .agent, isOn: false, environment: environment)
@@ -243,7 +243,7 @@ final class SwitchFeatureScreensTests: XCTestCase {
         XCTAssertEqual(toggled, [true, false])
         XCTAssertEqual(store.activeProvider, .codex, "turning the Agent off keeps the harness")
         XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .claude))
-        XCTAssertFalse(AgentOtherSection.isOn(enabled: true, activeProvider: .native), "the native agent no longer counts")
+        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .native))
         XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: .codex))
     }
 }

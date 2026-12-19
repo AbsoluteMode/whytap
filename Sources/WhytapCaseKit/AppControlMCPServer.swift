@@ -293,14 +293,14 @@ public final class AppControlMCPServer {
     // Only the unified transport listens for cancellation and EOF while the
     // person reviews the list. The legacy sequential server cannot offer deletion.
     public static let pluginTools = tools + caseTools + [CaseMCPServer.deletionTool]
+    public static let caseInstructions = CaseMCPServer.keyFormInstructions + "\n" + CaseMCPServer.deletionInstructions
     public static let agentGuide: String = {
         let names = pluginTools.compactMap { $0.object?["name"]?.string }.joined(separator: ", ")
         return """
         Built-in Whytap plugin. Use it for app settings and models, island tools and hotkeys,
         dictation vocabulary and fillers, To-do tasks, meetings and Case.
         Read current settings before changes. Never guess IDs or claim an action ran without a result.
-        \(CaseMCPServer.keyFormInstructions)
-        \(CaseMCPServer.deletionInstructions)
+        \(caseInstructions)
         Available commands: \(names).
         """
     }()

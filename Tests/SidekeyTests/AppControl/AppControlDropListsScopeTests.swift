@@ -4,14 +4,14 @@ import WhytapCaseKit
 
 @MainActor
 final class AppControlDropListsScopeTests: XCTestCase {
-    func testRemovalToolsAreExternalOnly() throws {
+    func testRemovalToolsAreSharedWithTheNativeAgent() throws {
         let external = Set(AppControlMCPServer.tools.compactMap { $0.object?["name"]?.string })
         let definition = try JSONSerialization.data(withJSONObject: NativeAgentAppControl.definition())
         let advertised = String(decoding: definition, as: UTF8.self)
         for name in ["whytap_vocab_remove", "whytap_filler_remove"] {
             XCTAssertTrue(external.contains(name))
-            XCTAssertNil(NativeAgentAppControl.tool(named: name), name)
-            XCTAssertFalse(advertised.contains(name), name)
+            XCTAssertNotNil(NativeAgentAppControl.tool(named: name), name)
+            XCTAssertTrue(advertised.contains(name), name)
         }
         for name in ["whytap_vocab_add", "whytap_filler_add"] {
             XCTAssertNotNil(NativeAgentAppControl.tool(named: name), name)

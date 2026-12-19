@@ -118,6 +118,28 @@ private final class FakeAuthenticator: CaseAuthenticating {
     }
 }
 
+/// In-memory plugin environment for native provider turns. No real vault or UI.
+@MainActor
+struct NativeCaseFixture {
+    let broker: CaseBroker
+    let projectID = UUID()
+    private let store: BrokerMemoryStore
+    var saves: Int { store.saveCount }
+
+    init(state: AppState) {
+        var app = registration(.approve, name: "Whytap Agent")
+        app.identity = .builtInOpenCode
+        var payload = fixturePayload(apps: [app])
+        payload.projects.append(project(projectID, "Demo", "Test project"))
+        store = BrokerMemoryStore(payload)
+        let drafts = CaseKeyDraftPresenter()
+        drafts.onPresent = state.acceptCaseDraft
+        broker = CaseBroker(service: CaseVaultService(store: store, keyProvider: BrokerKeys()),
+                            resolver: ScriptedResolver(.human), approvals: FakeApprovals(),
+                            authenticator: FakeAuthenticator(), keyDraftPresenter: drafts)
+    }
+}
+
 /// Every peer is reported as the test process; trust is scripted.
 private final class ServerInspector: CaseProcessInspecting, @unchecked Sendable {
     var trusted = true
@@ -351,6 +373,78 @@ final class CaseBrokerTests: XCTestCase {
         XCTAssertEqual(store.payload.projects, original.projects)
         XCTAssertEqual(store.payload.secrets, original.secrets)
         XCTAssertEqual(store.saveCount, 2)
+    }
+
+    func testNativePluginUsesOnlyTheAgentsRegistrationAndExactProjectScope() async throws {
+        let other = registration(.bypass)
+        makeBroker(caller: .registered(other))
+        let request = AppControlRequest("case_open_key_form", arguments: ["project": .string("alpha")])
+        let unavailable = await broker.handleAgentTool(request)
+        XCTAssertFalse(unavailable.ok)
+        XCTAssertEqual(resolver.calls, 0)
+        XCTAssertTrue(auth.reasons.isEmpty)
+        var agent = registration(.bypass, name: "Whytap Agent")
+        agent.identity = .builtInOpenCode
+        agent.allowedProjectIDs = [alphaID]
+        makeBroker(caller: .registered(other), payload: fixturePayload(apps: [other, agent]))
+        let state = AppState()
+        drafts.onPresent = state.acceptCaseDraft
+        let projects = await broker.handleAgentTool(.init("case_list_projects"))
+        XCTAssertTrue(projects.ok)
+        XCTAssertTrue(projects.data.object?["message"]?.string?.contains("alpha") == true)
+        XCTAssertFalse(projects.data.object?["message"]?.string?.contains("beta") == true)
+        let keys = await broker.handleAgentTool(.init("case_list_keys", arguments: ["query": .string("openai")]))
+        let listing = try XCTUnwrap(keys.data.object?["message"]?.string)
+        XCTAssertTrue(listing.contains("OPENAI_API_KEY"))
+        XCTAssertFalse(listing.contains("DB_URL"))
+        XCTAssertFalse(listing.contains("beta"))
+        for value in allFakeValues { XCTAssertFalse(listing.contains(value)) }
+        for name in ["Alpha", "beta", "missing"] {
+            let denied = await broker.handleAgentTool(.init("case_open_key_form", arguments: ["project": .string(name)]))
+            XCTAssertFalse(denied.ok)
+            XCTAssertNil(state.casePin)
+        }
+        let create = await broker.handleAgentTool(.init("case_create_project", arguments: ["project": .string("New")]))
+        XCTAssertFalse(create.ok)
+        let accepted = await broker.handleAgentTool(request)
+        XCTAssertTrue(accepted.ok)
+        XCTAssertEqual(state.casePin?.projectID, alphaID)
+        let busy = await broker.handleAgentTool(request)
+        XCTAssertFalse(busy.ok)
+        XCTAssertTrue(busy.data.object?["message"]?.string?.contains("busy") == true)
+        XCTAssertEqual(store.saveCount, 0)
+        XCTAssertEqual(resolver.calls, 0)
+        XCTAssertTrue(auth.reasons.isEmpty)
+        XCTAssertTrue(approvals.requests.isEmpty)
+    }
+
+    func testNativePluginCannotResolveValuesAndDeletionStillNeedsCaseApproval() async throws {
+        var app = registration(.bypass, name: "Whytap Agent")
+        app.identity = .builtInOpenCode
+        makeBroker(caller: .registered(app))
+        for operation in ["case_run", "case_get_key", "resolveRun", "appControl"] {
+            let response = await broker.handleAgentTool(.init(operation))
+            XCTAssertFalse(response.ok)
+        }
+        XCTAssertEqual(store.loadCount, 0)
+        let created = await broker.handleAgentTool(.init("case_create_project", arguments: ["project": .string("New")]))
+        XCTAssertTrue(created.ok)
+        XCTAssertEqual(created.data.object?["created"], .bool(true))
+        let deletion = AppControlRequest("case_delete_projects", arguments: [
+            "projects": .array([.object(["name": .string("New"), "keyCount": .int(0)])])
+        ])
+        approvals.outcome = .deny
+        let declined = await broker.handleAgentTool(deletion)
+        XCTAssertFalse(declined.ok)
+        XCTAssertEqual(approvals.requests.count, 1)
+        XCTAssertEqual(approvals.requests.first?.appName, "Whytap Agent")
+        XCTAssertTrue(store.payload.hasProject(named: "New"))
+        approvals.outcome = .allow
+        let confirmed = await broker.handleAgentTool(deletion)
+        XCTAssertTrue(confirmed.ok)
+        XCTAssertFalse(store.payload.hasProject(named: "New"))
+        XCTAssertEqual(approvals.requests.count, 2)
+        XCTAssertEqual(resolver.calls, 0)
     }
 
     func test_create_project_duplicate_and_pinned_key_form_through_both_mcp_routes() async throws {

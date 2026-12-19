@@ -23,13 +23,18 @@ final class AgentProviderStoreTests: XCTestCase {
         XCTAssertEqual(d.string(forKey: "agent.harness.active"), "codex")
     }
 
-    func testOnlyClaudeCodeAndCodexCanBeChosen() {
+    func testWhytapIsAnExplicitPersistentChoiceAndOpenCodeRemainsUnavailable() {
         let d = defaults()
         let store = AgentProviderStore(defaults: d)
+        XCTAssertEqual(AgentProviderStore.harnesses, [.claude, .codex, .native])
+        store.markConnected(.codex)
         store.markConnected(.native)
         store.markConnected(.opencode)
-        XCTAssertNil(store.activeProvider)
-        XCTAssertNil(d.string(forKey: "agent.harness.active"))
+        XCTAssertEqual(store.activeProvider, .native)
+        XCTAssertEqual(d.string(forKey: "agent.harness.active"), "native")
+        XCTAssertEqual(AgentProviderStore(defaults: d).activeProvider, .native)
+        store.markConnected(.claude)
+        XCTAssertEqual(AgentProviderStore(defaults: d).activeProvider, .claude)
     }
 
     /// Every legacy state lands on "no harness"; an earlier connection asks

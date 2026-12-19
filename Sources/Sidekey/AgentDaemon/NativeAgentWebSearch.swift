@@ -87,15 +87,11 @@ enum NativeAgentWebSearch: Equatable {
             return "Web search: call the web_search function (Tavily) for current external facts, then put the URLs "
                 + "that support the answer into finish_answer.sources."
         case .none:
-            return "Web search is off: this model has no built-in search and Tavily is not connected. When the request "
-                + "asks to search or needs current or recent facts, answer in one line that web search is off for this model "
-                + "and is turned on by adding a Tavily key in Settings → Keys & models → API keys (status unverified); "
-                + "never present recent facts as checked."
+            return "Web search is off for this model. If the request needs current facts, answer in one line "
+                + "that web search is off for this model. Never present recent facts as checked."
         case .refused:
-            return "Web search is unavailable for this request: the provider refused its search tool. When the request "
-                + "needs current or recent facts, answer in one line that web search is unavailable for this model right now "
-                + "and that Tavily can be chosen in Settings → Keys & models → Models → Search (status unverified); "
-                + "never present recent facts as checked."
+            return "Web search is unavailable for this request. If the request needs current facts, answer in one line "
+                + "that web search is unavailable for this model right now. Never present recent facts as checked."
         }
     }
 

@@ -160,6 +160,30 @@ final class APIAndModelsViewModelTests: XCTestCase {
         return env
     }
 
+    func testNativePickerUsesItsOwnToolModelAndPinWithoutChangingVoiceOrSharedLLM() async throws {
+        let env = try makeEnv(snapshots: [.openRouter: fresh([
+            CatalogModel(id: "vendor/agent", uses: [.chat, .chatWithTools]),
+            CatalogModel(id: "vendor/other", uses: [.chat, .chatWithTools])
+        ])], keyed: [.openRouter])
+        let voice = FeatureRoute(account: .soniox, model: "voice")
+        env.routing.setRoute(voice, for: .agentVoice)
+        let vm = env.makeViewModel()
+        let shared = vm.sharedRows
+        let picked = await vm.select(model: "vendor/agent", account: .openRouter, for: .agent)
+        XCTAssertTrue(picked)
+        vm.selectProvider("pin", for: .agent)
+        XCTAssertEqual(vm.agentModelRow?.provider?.pinned, "pin")
+        XCTAssertEqual(vm.agentModelRow?.modelSummary, "vendor/agent")
+        env.probe.answer(.failed(reason: "Unsupported"))
+        let refused = await vm.select(model: "vendor/other", account: .openRouter, for: .agent)
+        XCTAssertFalse(refused)
+        XCTAssertEqual(vm.agentModelRow?.message, "Unsupported")
+        XCTAssertEqual(vm.currentRoute(for: .agent), FeatureRoute(account: .openRouter, model: "vendor/agent", provider: "pin"))
+        XCTAssertEqual(vm.currentRoute(for: .agentVoice), voice)
+        XCTAssertEqual(shared, vm.sharedRows)
+        XCTAssertFalse(vm.rows.contains { $0.feature == .agent })
+    }
+
     private func fresh(_ models: [CatalogModel]) -> CatalogSnapshot {
         CatalogSnapshot(models: models, fetchedAt: Date(), lastRefreshFailed: false, limited: false)
     }
@@ -191,8 +215,7 @@ final class APIAndModelsViewModelTests: XCTestCase {
         }
         let vm = env.makeViewModel()
 
-        // The Agent's text runs on its harness (Claude Code or Codex): only its
-        // voice input is a Models route. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+        // Only voice input belongs to Advanced. The text route lives in Harness.
         XCTAssertEqual(vm.groups.filter { $0.title.hasPrefix("Agent") }.map(\.title), ["Agent voice"])
         func card() throws -> FeatureGroup { try XCTUnwrap(vm.groups.first { $0.title == "Agent voice" }) }
         XCTAssertEqual(try card().rows.map(\.feature), [.agentVoice])

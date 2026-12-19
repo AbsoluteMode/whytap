@@ -1,13 +1,19 @@
 ---
 id: case-connect-codex
 type: decision
-title: Case Connect offers Codex; Whytap Agent wears the Agent orb
-summary: The Connect catalog is Whytap Agent, Claude Code, Codex and Cursor; the Whytap Agent row shows the island's Agent orb instead of the OpenCode mark.
+title: Case Connect offers Codex and uses the Whytap Agent ring
+summary: The Connect catalog is Whytap Agent, Claude Code, Codex and Cursor. Whytap Agent shares a monochrome ring with the Harness picker.
 status: confirmed
 tags: [case, secrets, agents, connect, codex, icons]
 canonical_for: [case-connect-catalog]
-verified_at: 2026-11-23
+verified_at: 2026-12-19
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-19 the maintainer chose a thin empty circle for Whytap Agent in Case and Settings.
+    confirmed_at: 2026-12-19
+  - type: repository
+    reference: Sources/Sidekey/Settings/MacUI/ProviderBrandIcon.swift
+    confirmed_at: 2026-12-19
   - type: user-confirmed
     reference: On 2026-11-23 the user saw only Whytap Agent and Claude Code in Case → Connect, asked where OpenAI was and asked to replace the Whytap Agent logo; offered the Agent orb, the Whytap app icon or a white sparkle, the user chose the Agent orb.
     confirmed_at: 2026-11-23
@@ -20,7 +26,7 @@ sources:
 related: [2026-10-21-case-connect-claude-code.md]
 ---
 
-# Case Connect offers Codex; Whytap Agent wears the Agent orb
+# Case Connect offers Codex and uses the Whytap Agent ring
 
 ## Context
 
@@ -45,12 +51,11 @@ native and is named Whytap Agent, so the mark pointed at another product.
 - The empty picker says "Install Claude Code, Codex or Cursor, then open
   Connect again." It no longer names OpenCode, which a user cannot install to
   make a row appear.
-- Wherever Case draws a client mark (Connect rows, the rights-screen header,
-  the connected-apps strip) Whytap Agent shows `orb-icon-agent`, the same
-  coloured orb the island and Toolbox use for Agent, drawn at 1.6x the slot
-  because its glow fills the canvas. If the PDF is missing it falls back to
-  the `sparkle` symbol the island ticker uses for Whytap Agent. Outside
-  clients keep their monochrome template marks.
+- On 2026-12-19 the maintainer replaced the earlier miniature orb in Case
+  and the Harness picker with an empty circle. Its outer diameter fills the
+  mark slot, with a 2 pt stroke at 18 pt. The circle is white in Case and
+  follows text colour in Settings. The button owns hover, press and focus.
+  The island orb, app icon and outside clients keep their artwork.
 - The stored identity `.builtInOpenCode` and the case name stay: they are a
   vault compatibility contract.
 
@@ -60,9 +65,8 @@ so it needed no change.
 ## Rationale
 
 Codex was hidden by one catalog entry while its whole path was built and
-tested; the user expects every supported harness in one list. The orb is the
-only existing artwork that already means "Agent" in Whytap, so no new asset is
-added and the row matches the island.
+tested. The user expects every supported harness in one list. A geometric
+ring keeps a transparent centre even beside small monochrome marks.
 
 ## What was tested
 
@@ -71,8 +75,9 @@ added and the row matches the island.
   command run and no file written.
 - The picker offers Claude Code and Codex until each is registered and changes
   no saved rights while listing.
-- Whytap Agent resolves to the coloured, non-template orb; the other rows
-  resolve to bundled marks with visible artwork at 22 pt.
+- The Whytap mark has a transparent centre and an 18 pt outer diameter
+  in the connected-apps strip. Other rows resolve to bundled marks with
+  visible artwork at 22 pt.
 - Offscreen picker renders at 310/390 pt with the four rows and a Codex-only
   row.
 
@@ -93,4 +98,4 @@ Supersedes the catalog and the "Codex is not offered" rule of
 [Case Connect offers Claude Code again](2026-10-21-case-connect-claude-code.md);
 its Claude Code locator notes still hold.
 
-Dated 2026-11-23.
+Dated 2026-11-23. Ring choice updated 2026-12-19.

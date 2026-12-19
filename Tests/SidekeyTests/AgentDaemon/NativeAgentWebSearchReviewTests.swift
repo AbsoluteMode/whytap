@@ -25,7 +25,7 @@ extension NativeAgentWebSearchTests {
                 XCTAssertNotEqual(request.url?.host, "api.tavily.com", "\(route)")
                 return (400, [:], error)
             }
-            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
             let events = await run(provider, "q", .init(model: model, openCodeProvider: route))
             // An HTTP 400 on the turn's first request goes once more without
             // the Agent's reasoning fields (the text is not read); OpenRouter
@@ -217,7 +217,7 @@ extension NativeAgentWebSearchTests {
                 modelRequests += 1
                 return (400, [:], Data(error.utf8))
             }
-            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
             _ = await run(provider, "fixture web search", .init(model: modelID, openCodeProvider: route))
             // An HTTP 400 on the turn's first request goes once more without
             // the Agent's reasoning fields (the text is not read); OpenRouter
@@ -310,7 +310,7 @@ extension NativeAgentWebSearchTests {
                 modelRequests += 1
                 return (400, [:], Data(error.utf8))
             }
-            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
             _ = await run(provider, "fixture", .init(model: modelID, openCodeProvider: route))
             // An HTTP 400 on the turn's first request goes once more without
             // the Agent's reasoning fields (the text is not read); OpenRouter
@@ -433,7 +433,7 @@ extension NativeAgentWebSearchTests {
                     ]]]
                 ]]]])
             }
-            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
             let events = await run(provider, "What is two plus two?", .init(model: "openai/gpt-6.2-astra"))
             XCTAssertEqual(finalText(events), "Four.", "A workspace engine restriction does not break the Agent")
             XCTAssertEqual(searchTools.count, 2, "One unbilled 403, one retry")
@@ -499,7 +499,7 @@ extension NativeAgentWebSearchTests {
                 }
                 return (400, [:], try JSONSerialization.data(withJSONObject: ["error": error]))
             }
-            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
             _ = await run(provider, "fixture", .init(model: model, openCodeProvider: route))
             // An HTTP 400 on the turn's first request goes once more without
             // the Agent's reasoning fields (the text is not read); OpenRouter
@@ -573,7 +573,7 @@ extension NativeAgentWebSearchTests {
                         "tool_calls": [["id": "c\(modelRequests)", "type": "function", "function": ["name": name, "arguments": self.arguments(arguments)]]]]]]])
                 }
             }
-            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
             _ = await run(provider, "fixture web search", .init(model: model, openCodeProvider: route))
             XCTAssertFalse(tavilyOffered, "\(route) \(status): \(error)")
             XCTAssertEqual(tavilyRequests, 0, "\(route) \(status): \(error)")

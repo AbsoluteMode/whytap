@@ -161,30 +161,56 @@ final class CaseBroker {
             if let harnessAccess { return .appControl(await harnessAccess(command, peerPID, appControl)) }
             return .appControl(await appControl(command))
         }
+        return await handleCase(request, origin: .helper(peerPID))
+    }
+
+    // Only the in-process plugin can select the built-in identity. No wire field,
+    // PID sentinel or terminal fallback. A metadata call cannot request values.
+    // WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
+    private enum Origin {
+        case helper(pid_t)
+        case whytapAgent
+    }
+
+    func handleAgentTool(_ input: AppControlRequest) async -> AppControlResponse {
+        await CaseMCPServer.callFromAgent(input) { request in
+            await self.handleCase(request, origin: .whytapAgent)
+        }
+    }
+
+    private func resolve(_ origin: Origin, registrations: [CaseAppRegistration]) -> CaseCaller {
+        switch origin {
+        case .helper(let pid): return resolver.resolve(peerPID: pid, registrations: registrations)
+        case .whytapAgent: return CaseCallerResolver.builtInAgent(in: registrations)
+        }
+    }
+
+    private func handleCase(_ request: CaseBrokerRequest, origin: Origin) async -> CaseBrokerResponse {
+        guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
         // Project creation and key drafts require an existing registration.
         // Neither request may create the vault or its master key.
-        let createIfMissing = switch request {
-        case .openKeyForm, .createProject, .deleteProjects: false
+        let createIfMissing = switch (origin, request) {
+        case (.whytapAgent, _), (_, .openKeyForm), (_, .createProject), (_, .deleteProjects): false
         default: true
         }
         guard let payload = try? service.loadIfNeeded(createIfMissing: createIfMissing) else {
             return .denied(reason: .vaultUnavailable)
         }
-        let caller = resolver.resolve(peerPID: peerPID, registrations: payload.apps)
+        let caller = resolve(origin, registrations: payload.apps)
 
         switch request {
         case .appControl:
             return .appControl(.failure("unavailable", "Application controls are unavailable."))
         case .listProjects:
             if let denial = await authorizeListing(caller) { return denial }
-            if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+            if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
             guard let current = service.payload else { return .denied(reason: .vaultUnavailable) }
             let visible = Self.scopedPayload(current, caller: caller)
             return .projects(Self.projectInfos(visible.projects, in: visible))
 
         case .listKeys(let projectName):
             if let denial = await authorizeListing(caller) { return denial }
-            if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+            if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
             guard let current = service.payload else { return .denied(reason: .vaultUnavailable) }
             let visible = Self.scopedPayload(current, caller: caller)
             var secrets = visible.secrets
@@ -201,7 +227,7 @@ final class CaseBroker {
 
         case .createProject(let rawName):
             guard case .registered(let original) = caller else { return .denied(reason: .notRegistered) }
-            if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+            if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
             guard let current = service.payload, let app = current.apps.first(where: { $0.id == original.id })
             else { return .denied(reason: .notRegistered) }
             guard let name = CaseProjectInfo.mcpName(rawName) else { return .denied(reason: .invalidProjectName) }
@@ -223,7 +249,7 @@ final class CaseBroker {
             }
 
         case .deleteProjects(let projects):
-            return await deleteProjects(projects, caller: caller, peerPID: peerPID, payload: payload)
+            return await deleteProjects(projects, caller: caller, origin: origin, payload: payload)
 
         case .openKeyForm(let draft):
             // Only a connected harness may request UI. In particular a missing
@@ -232,7 +258,7 @@ final class CaseBroker {
             guard draft.isValid else { return .denied(reason: .invalidKeyDraft) }
             let projects = Self.scopedPayload(payload, caller: caller).projects.filter { $0.name == draft.project }
             guard projects.count == 1, let project = projects.first else { return .denied(reason: .unknownProject) }
-            if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID, projectID: project.id) { return denial }
+            if let denial = currentAuthorityDenial(for: caller, origin: origin, projectID: project.id) { return denial }
             guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
             // No suspension between authorization and UI handoff. The panel
             // owns unlock and saving, even in Bypass or during a timed grant.
@@ -241,6 +267,7 @@ final class CaseBroker {
             return .keyFormAccepted
 
         case let .resolveRun(projectName, only, command, _):
+            guard case .helper(let peerPID) = origin else { return .denied(reason: .notRegistered) }
             return await resolveRun(
                 caller: caller, peerPID: peerPID, payload: payload, projectName: projectName, only: only,
                 command: command)
@@ -248,9 +275,9 @@ final class CaseBroker {
     }
 
     private func deleteProjects(_ projects: [CaseProjectRemoval], caller: CaseCaller,
-                                peerPID: pid_t, payload: CaseVaultPayload) async -> CaseBrokerResponse {
+                                origin: Origin, payload: CaseVaultPayload) async -> CaseBrokerResponse {
         guard case .registered(let original) = caller else { return .denied(reason: .notRegistered) }
-        if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+        if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
         guard CaseProjectRemoval.isValid(projects),
               let app = payload.apps.first(where: { $0.id == original.id }) else {
             return .denied(reason: .projectSelectionChanged)
@@ -277,7 +304,7 @@ final class CaseBroker {
         guard !Task.isCancelled, decision == .allow else {
             return .denied(reason: decision == .timedOut ? .timedOut : .userDeclined)
         }
-        if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+        if let denial = currentAuthorityDenial(for: caller, origin: origin) { return denial }
         // All project IDs, counts, key contents and scopes must still match.
         // No suspension between this check and the single MainActor mutation.
         guard service.revision == revision else { return .denied(reason: .projectSelectionChanged) }
@@ -318,7 +345,7 @@ final class CaseBroker {
                 guard await authenticate(reason: Self.touchIDListReason) else {
                     return .denied(reason: .touchIDFailed)
                 }
-                if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID) { return denial }
+                if let denial = currentAuthorityDenial(for: caller, origin: .helper(peerPID)) { return denial }
             }
             return response
         }
@@ -370,7 +397,7 @@ final class CaseBroker {
         // Approval is for this principal, not a registration snapshot. No await
         // may separate this check, the grant and value release on the main actor.
         // WHY: docs/decisions/2026-10-19-case-secrets-broker.md
-        if let denial = currentAuthorityDenial(for: caller, peerPID: peerPID, projectID: target.project.id) { return denial }
+        if let denial = currentAuthorityDenial(for: caller, origin: .helper(peerPID), projectID: target.project.id) { return denial }
         // The vault may have changed while the prompt was up: read values now,
         // and only for the secrets that were approved.
         guard let current = service.payload else { return .denied(reason: .vaultUnavailable) }
@@ -445,9 +472,9 @@ final class CaseBroker {
     /// Re-resolve after suspension, preserving the authenticated principal.
     /// A removed custom-path registration must not fall back to a human run;
     /// re-registering the same app also requires a new request and approval.
-    private func currentAuthorityDenial(for caller: CaseCaller, peerPID: pid_t, projectID: UUID? = nil) -> CaseBrokerResponse? {
+    private func currentAuthorityDenial(for caller: CaseCaller, origin: Origin, projectID: UUID? = nil) -> CaseBrokerResponse? {
         guard let current = service.payload else { return .denied(reason: .vaultUnavailable) }
-        let resolved = resolver.resolve(peerPID: peerPID, registrations: current.apps)
+        let resolved = resolve(origin, registrations: current.apps)
         switch (caller, resolved) {
         case (.human, .human):
             return nil

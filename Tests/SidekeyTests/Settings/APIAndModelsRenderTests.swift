@@ -38,16 +38,26 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
     }
 
-    /// The Search row under Speech and LLM: built-in, Tavily and Off.
-    /// Models with the Harness row: a Mac that has to choose one (closed and
-    /// open), Claude Code ready, and Codex with Fast mode.
+    private struct NativeHarnessCard: View {
+        let models: APIAndModelsViewModel
+        let harness: HarnessSettingsModel
+        @FocusState private var focused: String?
+
+        var body: some View {
+            HarnessModelsCard(model: harness, expanded: .constant(true), focused: $focused,
+                              models: models, onAddKey: {}, agentEnabled: { true })
+                .padding(12)
+        }
+    }
+
+    /// The Harness card before selection and for each connected harness.
     func test_render_harness_row() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose-closed", "choose-open", "claude", "codex"] {
+        for state in ["choose-closed", "choose-open", "claude", "codex", "native"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
@@ -87,6 +97,10 @@ final class APIAndModelsRenderTests: XCTestCase {
                         isDefault: true)])
                 })
             switch state {
+            case "native":
+                try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
+                routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
+                await harness.choose(.native)
             case "claude":
                 await harness.choose(.claude)
                 settings.claudeEffort = "high"
@@ -108,6 +122,13 @@ final class APIAndModelsRenderTests: XCTestCase {
                     APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded),
                     size: NSSize(width: 720, height: 980), dark: dark,
                     to: directory.appendingPathComponent("harness-\(state)-\(dark ? "dark" : "light").png"))
+                if state == "native" {
+                    let size = NSSize(width: 590, height: 300)
+                    let card = NativeHarnessCard(models: vm, harness: harness)
+                        .frame(width: size.width, height: size.height)
+                    try await render(card, size: size, dark: dark,
+                                     to: directory.appendingPathComponent("agent-ring-\(dark ? "dark" : "light").png"))
+                }
             }
         }
     }

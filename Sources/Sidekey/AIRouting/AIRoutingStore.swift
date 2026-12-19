@@ -85,7 +85,7 @@ final class AIRoutingStore: ObservableObject {
     // MARK: - Routes
 
     func route(for feature: AIFeature) -> FeatureRoute? {
-        guard feature.isActive else { return nil }
+        guard feature.supportsModelRoute else { return nil }
         // A partial v1 document cannot be rewritten at launch. Expose the
         // same one-time split in memory so configured subtitles keep working
         // before the first real edit commits it (and retains the raw backup).
@@ -95,12 +95,12 @@ final class AIRoutingStore: ObservableObject {
     /// The route the migration chose for `feature`, if any. Not affected by
     /// later changes.
     func migratedRoute(for feature: AIFeature) -> FeatureRoute? {
-        feature.isActive ? state.migratedRoutes[feature.rawValue] : nil
+        feature.supportsModelRoute ? state.migratedRoutes[feature.rawValue] : nil
     }
 
     /// `nil` un-sets the feature.
     func setRoute(_ route: FeatureRoute?, for feature: AIFeature) {
-        guard feature.isActive else { return }
+        guard feature.supportsModelRoute else { return }
         var updated = stateWithSubtitleSeparation
         guard state.routes[feature.rawValue] != route || updated.routes[feature.rawValue] != route else { return }
         updated.routes[feature.rawValue] = route
@@ -121,7 +121,7 @@ final class AIRoutingStore: ObservableObject {
     @discardableResult
     func clearRoutes(using account: ProviderAccount) -> [AIFeature] {
         var updated = stateWithSubtitleSeparation
-        let cleared = AIFeature.activeCases.filter { updated.routes[$0.rawValue]?.account == account }
+        let cleared = AIFeature.routableCases.filter { updated.routes[$0.rawValue]?.account == account }
         guard !cleared.isEmpty else { return [] }
         for feature in cleared {
             updated.routes[feature.rawValue] = nil

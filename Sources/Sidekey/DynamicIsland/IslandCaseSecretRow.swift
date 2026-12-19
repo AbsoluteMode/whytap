@@ -73,7 +73,9 @@ struct IslandCaseSecretRow: View {
 
             HStack(spacing: 4) {
                 ForEach(Self.actions(isCopied: isCopied)) { action in
-                    IslandCaseIconButton(action: action, isConfirmation: action == Self.copied, perform: perform(action))
+                    let activate = perform(action)
+                    IslandCaseIconButton(action: action, isConfirmation: action == Self.copied, perform: activate)
+                        .modifier(IslandCasePinAction(action: .key(row.id, action.id), perform: activate))
                         .disabled(!canModify && action.accessibilityIdentifier != Self.copy.accessibilityIdentifier)
                 }
             }
@@ -126,6 +128,7 @@ struct IslandCaseAddKeyRow: View {
         }
         .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius))
         .accessibilityIdentifier("case.project.addKey")
+        .modifier(IslandCasePinAction(action: .addKey, perform: action))
     }
 }
 
@@ -157,12 +160,14 @@ struct IslandCaseIconButton: View {
     private struct IconStyle: ButtonStyle {
         @Environment(\.isEnabled) private var enabled
         @Environment(\.isFocused) private var focused
+        @Environment(\.islandHoverNativePressed) private var nativePressed
         @State private var hovered = false
 
         func makeBody(configuration: Configuration) -> some View {
-            let highlight = enabled && (configuration.isPressed || hovered)
+            let pressed = configuration.isPressed || nativePressed
+            let highlight = enabled && (pressed || hovered)
             configuration.label
-                .background(Circle().fill(.white.opacity(highlight ? (configuration.isPressed ? 0.38 : 0.21) : 0)))
+                .background(Circle().fill(.white.opacity(highlight ? (pressed ? 0.38 : 0.21) : 0)))
                 .overlay(Circle().strokeBorder(.white.opacity(enabled && focused ? 0.85 : 0), lineWidth: 1)
                     .allowsHitTesting(false))
                 .opacity(enabled ? 1 : 0.4)

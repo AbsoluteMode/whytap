@@ -304,6 +304,7 @@ struct IslandCaseVaultPanel: View {
                     }
                 }
             }
+            .environment(\.islandCasePinID, pin.id)
             .onPreferenceChange(PinnedHeight.self) { height in
                 guard height > 0, casePin?.id == pin.id else { return }
                 let insets = 2 * IslandCaseVaultStyle.topPadding + (section.secrets.isEmpty ? 0 : 7)
@@ -500,6 +501,7 @@ struct IslandCaseVaultPanel: View {
                     .contentShape(Capsule())
             }
             .accessibilityIdentifier(cancelID)
+            .modifier(IslandCasePinAction(action: .cancel(editSecretID), perform: cancel))
 
             Button(action: submit) {
                 Text(title)
@@ -509,6 +511,7 @@ struct IslandCaseVaultPanel: View {
                     .background(Capsule().fill(Color(red: 0.10, green: 0.33, blue: 0.83)))
                     .contentShape(Capsule())
             }
+            .modifier(IslandCasePinAction(action: .submit(editSecretID), perform: submit))
             .disabled(!enabled)
             .accessibilityIdentifier("case.creation.submit")
         }

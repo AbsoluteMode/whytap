@@ -71,7 +71,9 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 
 ## Edge fan — 2026-12-19
 
-General offers Notch and Edge. The resting orb uses the standard white
+General previews Notch and Edge with a display glyph on each segment.
+The thumb follows the selection. Arrow keys move the selection and focus.
+The resting orb uses the standard white
 Whytap ring in a 34 pt circle clipped halfway at the boundary of the
 selected display's usable area. The menu bar and a visible Dock keep their
 space. The center can approach to within 24 pt of each corner. The tools
@@ -81,7 +83,7 @@ After 110 ms on the orb, a 48 pt search button slides in. Up to five
 edges the buttons sit in two rows with horizontal labels. Crossing a gap
 keeps the fan open and lets the app underneath receive the click.
 
-Hover highlights the entire capsule. Pressing brightens and contracts it.
+Hover highlights the entire button. Pressing brightens and contracts it.
 Unavailable tools stay dim. Reduce Motion skips the slide. Only an explicit
 click on the orb focuses search. Dragging by 5 pt or more moves the orb and
 snaps it to the nearest edge on release. The display choice stays intact.
@@ -96,11 +98,20 @@ to a completed answer moves that answer toward the center of the display.
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
 | Fast or Smart and a keyboard layout change | A passive capsule shows confirmation and the undo hint. Each expires independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close, or secondary-click it to search. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
-| Typing, permission requests and attached prompts | The active editor or prompt retains its usual keyboard and dismissal rules. Passive updates cannot take focus. |
+| Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
-Tool names fit as whole words. A short label occupies one line. A compound
-label such as Output Lang can use two. The grid retains its pointer targets.
+Side anchors stack cards above and below the voice line. At the top and
+bottom the timer and Notify can sit on opposite sides of the orb. The
+transcript and larger cards extend toward the center of the display.
+Near a corner or on a short display, the next card can use a free column.
+The usable display frame excludes a visible menu bar and Dock.
+
+The full Edge drawer opens directly to the search field and tools.
+The neutral dark tiles use a single line of text below the icon. Fan,
+grid, search and More tools share highlight and pressed treatments.
+The grid retains its pointer targets and space for shortcut hints.
 
 ## More tools in Hover — 2026-12-16
 

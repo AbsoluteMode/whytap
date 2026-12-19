@@ -556,10 +556,10 @@ enum IslandFrameLayout {
 
     static func notificationPanelFrame(
         on screen: IslandScreenDescriptor, pillWidth: CGFloat = IslandNotificationPill.pillMaxWidth,
-        companions: EdgeCompanions? = nil
+        companions: EdgePopupLayout? = nil
     ) -> NSRect {
         if let edge = screen.edge {
-            let layout = companions ?? EdgeCompanions(anchor: edge)
+            let layout = companions ?? EdgePopupLayout(anchor: edge)
             let pill = layout.place(CGSize(width: ceil(pillWidth), height: IslandNotificationPill.pillHeight),
                                     in: screen.visibleFrame)
             let leading = IslandNotificationPill.panelLeadingOverflow

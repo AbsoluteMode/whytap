@@ -134,16 +134,25 @@ struct EdgeAnchor: Equatable {
     }
 
     func wingOffset(_ width: CGFloat) -> CGFloat { opensRight ? 0 : -width }
+
+    /// Reserve the whole transcript before the first syllable. Starting a
+    /// dictation never moves a link out from under the pointer.
+    func answerFrame(_ size: CGSize, in area: CGRect, expanded: Bool) -> CGRect {
+        EdgePopupLayout(anchor: self, expanded: expanded, voice: true)
+            .place(size, in: area, kind: .answer)
+    }
 }
 
 enum EdgeFanTarget: Hashable {
     case orb
+    case closeAnswer
     case tool(HoverTool)
 }
 
 /// Local AppKit coordinates (y up). Rendering and pointer dispatch share
 /// the exact same rectangles. Only the retention region spans gaps.
 struct EdgeFanLayout: Equatable {
+    static let toolRadius: CGFloat = 12
     let anchor: EdgeAnchor
     let tools: [HoverTool]
     private let axis: CGFloat
@@ -171,7 +180,7 @@ struct EdgeFanLayout: Equatable {
         let side = anchor.side
         let w = size.width, h = size.height
         switch target {
-        case .orb:
+        case .orb, .closeAnswer:
             let d: CGFloat = open ? 48 : 34
             let inset: CGFloat = open ? 24 : 0
             let x = side.horizontal ? axis : (side == .left ? inset : w - inset)
@@ -207,21 +216,23 @@ struct EdgeFanLayout: Equatable {
         }
     }
 
-    func target(at point: CGPoint, open: Bool) -> EdgeFanTarget? {
+    func target(at point: CGPoint, open: Bool, closesAnswer: Bool = false) -> EdgeFanTarget? {
         guard CGRect(origin: .zero, size: size).contains(point) else { return nil }
         // The pointer can be flush against the edge when the circle slides
         // inward. Keep the original half-disc clickable throughout the slide.
-        if open {
+        if open && !closesAnswer {
             let parked = rect(.orb, open: false)
             if hypot(point.x - parked.midX, point.y - parked.midY) <= parked.width / 2 { return .orb }
         }
-        return targets.first { target in
-            let r = rect(target, open: open)
+        let hit = targets.first { target in
+            let r = rect(target, open: open || (closesAnswer && target == .orb))
             guard r.contains(point) else { return false }
-            let radius = r.height / 2
+            let radius = target == .orb ? r.height / 2 : Self.toolRadius
             let x = min(r.maxX - radius, max(r.minX + radius, point.x))
-            return hypot(x - point.x, r.midY - point.y) <= radius
+            let y = min(r.maxY - radius, max(r.minY + radius, point.y))
+            return hypot(x - point.x, y - point.y) <= radius
         }
+        return closesAnswer && hit == .orb ? .closeAnswer : hit
     }
 
     static func retainsFan(at point: CGPoint, frame: CGRect, notification: CGRect?) -> Bool {
@@ -237,6 +248,8 @@ struct EdgePresentation: Equatable {
     let wide: Bool
     let leading: Bool
     var feedback = EdgeFeedback()
+    var showsRow: Bool { showsIsland && fan == nil }
+    var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
 
     func row(in frame: CGRect) -> CGRect {
         guard !wide else { return frame }
@@ -263,42 +276,66 @@ struct EdgeFeedback: Equatable {
 
 /// Visible screen-space rectangles, excluding transparent NSPanel margins.
 /// A new readout never moves an existing notification out from under the pointer.
-struct EdgeCompanions: Equatable {
+struct EdgePopupLayout: Equatable {
     let anchor: EdgeAnchor
     var expanded = false
     var voice = false
+    var answerRing = false
     var occupied: [CGRect] = []
 
+    enum Kind { case answer, request, notification, status }
+
     func place(_ size: CGSize, in area: CGRect, avoiding notification: CGRect? = nil,
-               isFeedback: Bool = false) -> CGRect {
+               kind: Kind = .notification) -> CGRect {
         let origin = anchor.orbCenter(in: area)
         let side = anchor.side
         let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
         let bounds = area.insetBy(dx: 10, dy: 3)
         var blocked = occupied
         if expanded { blocked.append(anchor.fanFrame(in: area)) }
-        let distance: CGFloat = voice ? (side.horizontal ? 100 : 56) : 17
+        // An action stays still when dictation starts mid-click. Passive
+        // messages take the remaining space and never displace a request.
+        let reserveVoice = voice || kind == .request || kind == .answer
+        let distance: CGFloat = reserveVoice ? (side.horizontal ? 100 : 56) : (answerRing ? 48 : 17)
         let x = origin.x + (side.horizontal ? 0 : inward * (distance + 12 + size.width / 2))
         let y = origin.y + (side.horizontal ? inward * (distance + 12 + size.height / 2) : 0)
         var base = CGRect(x: x - size.width / 2, y: y - size.height / 2,
                           width: size.width, height: size.height)
-        if voice && !side.horizontal {
+        if reserveVoice && !side.horizontal {
             // The transcript grows toward the desktop. Keep the two
             // auxiliary rows clear of even its longest live partial.
             blocked.append(CGRect(x: side == .left ? origin.x : origin.x - 212,
                                   y: origin.y - 24, width: 212, height: 48))
             base.origin.x = side == .left ? origin.x + 8 : origin.x - size.width - 8
-            if isFeedback { base.origin.y -= 24 + 9 + size.height / 2 }
+            if kind == .status { base.origin.y -= 24 + 9 + size.height / 2 }
         }
         if let notification { blocked.append(notification) }
         // Put both cards on the inside of a horizontal edge, including
         // when there isn't space to stack them on both sides of the orb.
         if side.horizontal {
-            blocked.append(CGRect(x: area.minX, y: side == .top ? origin.y - distance : origin.y,
-                                  width: area.width, height: distance))
-        } else if !voice {
+            // Leave room beside the transcript on displays too short to
+            // stack a full reply underneath it.
+            let span = reserveVoice ? min(area.width, 290) : area.width
+            let left = min(area.maxX - span, max(area.minX, origin.x - span / 2))
+            if reserveVoice {
+                blocked.append(CGRect(x: origin.x - 24, y: side == .top ? origin.y - 56 : origin.y,
+                                      width: 48, height: 56))
+                blocked.append(CGRect(x: left, y: side == .top ? origin.y - 100 : origin.y + 64,
+                                      width: span, height: 36))
+            } else {
+                blocked.append(CGRect(x: left, y: side == .top ? origin.y - distance : origin.y,
+                                      width: span, height: distance))
+            }
+            if (kind == .status || kind == .notification) && reserveVoice {
+                // A top/bottom anchor has two shoulders beside the ring.
+                // Keep the compact recorder and mode readout on that axis.
+                base.origin.y = side == .top ? area.maxY - 32 - size.height / 2 : area.minY + 32 - size.height / 2
+                let right = kind == .status ? anchor.opensRight : !anchor.opensRight
+                base.origin.x = right ? origin.x + 42 : origin.x - 42 - size.width
+            }
+        } else if !reserveVoice {
             blocked.append(CGRect(x: side == .left ? origin.x : origin.x - distance,
-                                  y: origin.y - 17, width: distance, height: 34))
+                                  y: origin.y - (answerRing ? 24 : 17), width: distance, height: answerRing ? 48 : 34))
         }
         let obstacles = blocked.map { $0.insetBy(dx: -12, dy: -9) }
         let xs = [base.minX] + obstacles.flatMap { [$0.minX - size.width, $0.maxX] }

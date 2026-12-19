@@ -530,7 +530,8 @@ enum IslandPanelMouseEventPolicy {
         expanded: Bool,
         notificationActive: Bool,
         musicStripActive: Bool,
-        hoverFrames: [NSRect]? = nil
+        hoverFrames: [NSRect]? = nil,
+        showsCompact: Bool = true
     ) -> [NSRect] {
         var frames: [NSRect] = []
         // Idle-hidden: the compact pill is faded to the bare notch, so its rect
@@ -539,9 +540,9 @@ enum IslandPanelMouseEventPolicy {
         // while idle, so this simply drops the compact/expanded content frame.
         if !idleHidden {
             if expanded, let hoverFrames {
-                frames.append(compactFrame)
+                if showsCompact { frames.append(compactFrame) }
                 frames.append(contentsOf: hoverFrames)
-            } else {
+            } else if expanded || showsCompact {
                 frames.append(expanded ? expandedFrame : compactFrame)
             }
         }
@@ -652,24 +653,24 @@ final class IslandPanel: NSPanel {
 
     private func syncCompanions() {
         guard isShown, let presentation = edgePresentation, let edge = EdgeFanPreferences.shared.edge else {
-            if isShown { IslandNotificationPanel.shared.follow(nil) }
+            if isShown { EdgePopupCoordinator.shared.follow(nil) }
             return
         }
         let fan = edgeFan?.isVisible == true ? edgeFan : nil
-        var cluster = EdgeCompanions(anchor: fan?.currentAnchor ?? edge, expanded: fan?.isExpanded == true,
-                                     voice: presentation.fan?.voice != nil)
+        var cluster = EdgePopupLayout(anchor: fan?.currentAnchor ?? edge, expanded: fan?.isExpanded == true,
+                                     voice: presentation.fan?.voice != nil,
+                                     answerRing: presentation.fan?.closesAnswer == true)
         if presentation.showsIsland {
             let layout = Self.computeLayout()
             let offset = edgeWingOffset(layout)
             let row = presentation.row(in: layout.compactFrame).offsetBy(dx: offset, dy: 0)
-            cluster.occupied = [row] + agentSurfaceScreenFrames()
+            cluster.occupied = agentSurfaceScreenFrames()
+            if presentation.showsRow { cluster.occupied.append(row) }
             if host?.acceptsExpandedHitTesting == true {
                 cluster.occupied.append(expandedMouseFrame(layout: layout).offsetBy(dx: offset, dy: 0))
-            } else if presentation.wide {
-                cluster.occupied.append(row.union(row.offsetBy(dx: 0, dy: -hoverBandHeight)))
             }
         }
-        IslandNotificationPanel.shared.follow(cluster, feedback: presentation.feedback)
+        EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
     }
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
@@ -1120,7 +1121,8 @@ final class IslandPanel: NSPanel {
             setAgentSurfaces(active: false, wingWidth: 0, answerSize: .zero)
             return
         }
-        let wingWidth = IslandFrameLayout.agentWingExtension(faceWidth: agentFlow.wingFaceWidth)
+        let edge = EdgeFanPreferences.shared.edge != nil
+        let wingWidth = IslandFrameLayout.agentWingExtension(faceWidth: agentFlow.visibleWingWidth(edge: edge))
         setAgentSurfaces(
             active: agentFlow.isActive,
             wingWidth: wingWidth,
@@ -1137,7 +1139,7 @@ final class IslandPanel: NSPanel {
                 showingDecision: agentFlow.responseStoreForViews.approvalFeedback != nil
             ),
             retryActive: {
-                if case .deliveryFailed = agentFlow.wing { return true }
+                if case .deliveryFailed = agentFlow.visibleWing(edge: edge) { return true }
                 return false
             }()
         )
@@ -1283,7 +1285,8 @@ final class IslandPanel: NSPanel {
         // geometrically against the ✕ hotspot and dismisses directly.
         // See docs/bugs/2026-09-04-island-answer-close-first-mouse.md.
         if event.type == .leftMouseDown,
-           let host, host.agentActive, agentFlow.answerPanelVisible,
+           let host, host.agentActive, agentFlow.answerPanelVisible, !host.agentRetryActive,
+           edgePresentation?.showsRow != false,
            agentFlow.responseStoreForViews.approvalFeedback == nil {
             let zones = IslandAgentHitZones(
                 boundsSize: frame.size,
@@ -1537,7 +1540,7 @@ final class IslandPanel: NSPanel {
         hoverHitBridge.hotkeyEditor?.cancel()
         hoverHitBridge.discardSequence()
         edgeFan?.hideFan()
-        IslandNotificationPanel.shared.follow(nil)
+        EdgePopupCoordinator.shared.follow(nil)
         stopMouseEventRouting()
         agentComposerPanel.hide()
         ignoresMouseEvents = true
@@ -1673,6 +1676,7 @@ final class IslandPanel: NSPanel {
         // swap — acceptable for a PoC since display changes are rare.
         host?.rootView = makeRootView(layout: layout)
         host?.edge = layout.edge
+        syncAgentSurfaces()
         syncAgentComposerPanel()
         syncEdgeFan()
         refreshMouseEventRouting(layout: layout)
@@ -1693,7 +1697,12 @@ final class IslandPanel: NSPanel {
             edge: layout.edge,
             onEdgeChange: { [weak self] presentation in
                 guard let self, self.edgePresentation != presentation else { return }
+                let moved = self.edgePresentation?.separateAnswer != presentation?.separateAnswer
                 self.edgePresentation = presentation
+                if moved, layout.edge != nil {
+                    self.apply(layout: Self.computeLayout(), display: true,
+                               expanded: self.host?.acceptsExpandedHitTesting == true)
+                }
                 self.syncEdgeFan()
                 self.refreshMouseEventRouting()
             },
@@ -1837,7 +1846,8 @@ final class IslandPanel: NSPanel {
         host?.agentWingWidth = wingWidth
         host?.agentAnswerSize = answerSize
         host?.agentRetryActive = retryActive
-        if wingChanged, EdgeFanPreferences.shared.edge?.opensRight == false {
+        if (wingChanged && EdgeFanPreferences.shared.edge?.opensRight == false)
+            || edgePresentation?.separateAnswer == true {
             apply(layout: Self.computeLayout(), display: true, expanded: host?.acceptsExpandedHitTesting ?? false)
         }
         let cardHeight = active ? answerSize.height : 0
@@ -1930,10 +1940,19 @@ final class IslandPanel: NSPanel {
         // whether or not the agent flow is active — toggling the agent never
         // resizes the window. Only the hover state (expanded height) and the
         // notification reservation move the frame.
-        let targetFrame = layout.windowFrame(
+        var targetFrame = layout.windowFrame(
             expandedHitTesting: expanded,
             notificationActive: notificationActive
         ).offsetBy(dx: edgeWingOffset(layout), dy: 0)
+        if let edge = layout.edge, !expanded, edgePresentation?.separateAnswer == true,
+           let size = host?.agentAnswerSize, size != .zero {
+            // Move the existing host so text selection, links, event routing
+            // and the measured card all use one window-to-screen transform.
+            let screen = IslandScreenResolver.currentDescriptor()
+            let answer = edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true)
+            targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
+            targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height
+        }
         setFrame(targetFrame, display: display)
         // WHY: .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
         host?.frame = IslandPanelFramePolicy.hostFrame(
@@ -2000,13 +2019,7 @@ final class IslandPanel: NSPanel {
     private func edgeWingOffset(_ layout: Layout) -> CGFloat {
         guard let edge = layout.edge else { return 0 }
         let wing = host?.agentWingWidth ?? 0
-        let dx = edge.wingOffset(wing)
-        guard let fan = edgeFan, fan.isExpanded, edgePresentation?.showsIsland == true else { return dx }
-        // Move the entire answer, including its close control and hit zones,
-        // together while the fan is open.
-        let column = layout.compactFrame.offsetBy(dx: dx, dy: 0)
-        return dx + (edge.opensRight ? max(0, fan.frame.maxX + 8 - column.minX)
-                     : min(0, fan.frame.minX - 8 - column.maxX - wing))
+        return edge.wingOffset(wing)
     }
 
     // WHY: docs/decisions/2026-06-16-island-mouse-dead-zone.md
@@ -2044,7 +2057,8 @@ final class IslandPanel: NSPanel {
             musicStripActive: musicStripActive,
             hoverFrames: hoverPanelHitZone(layout: layout).activeFrames.map {
                 $0.offsetBy(dx: edgeWingOffset(layout), dy: 0)
-            }
+            },
+            showsCompact: edgePresentation?.showsRow != false
         )
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
@@ -2141,7 +2155,7 @@ final class IslandPanel: NSPanel {
         )
         let origin = frame.origin
         var rects: [NSRect] = []
-        if host.agentWingWidth > 0 {
+        if host.agentWingWidth > 0 && edgePresentation?.showsRow != false {
             rects.append(zones.wingRect.offsetBy(dx: origin.x, dy: origin.y))
         }
         if host.agentAnswerSize != .zero {

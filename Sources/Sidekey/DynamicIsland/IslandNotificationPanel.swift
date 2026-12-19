@@ -131,13 +131,13 @@ final class IslandNotificationPanel: NSPanel {
     private var cancellable: AnyCancellable?
     private var isEnabled = false
     private var pillWidth = IslandNotificationPill.pillMaxWidth
-    private var companions: EdgeCompanions?
+    private var companions: EdgePopupLayout?
     private var feedback = EdgeFeedback()
     private var feedbackPanel: EdgeFeedbackPanel?
 
     var adjacentFrame: CGRect? { isVisible ? frame : nil }
 
-    func follow(_ layout: EdgeCompanions?, feedback: EdgeFeedback = EdgeFeedback()) {
+    func follow(_ layout: EdgePopupLayout?, feedback: EdgeFeedback = EdgeFeedback()) {
         guard layout != companions || self.feedback != feedback else { return }
         companions = layout
         self.feedback = feedback
@@ -209,6 +209,6 @@ final class IslandNotificationPanel: NSPanel {
         feedbackPanel = panel
         let notification = LocalNotificationHub.shared.current == nil ? nil : target
         panel.present(feedback, at: companions.place(size, in: screen.visibleFrame, avoiding: notification,
-                                                    isFeedback: true))
+                                                    kind: .status))
     }
 }

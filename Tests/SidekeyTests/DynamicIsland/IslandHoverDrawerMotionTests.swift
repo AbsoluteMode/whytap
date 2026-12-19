@@ -285,6 +285,56 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
 }
 
 extension IslandHoverDrawerMotionTests {
+    func testEdgeToolSurfaces() throws {
+        guard let directory = FeaturesFixture.renderDirectory else { return }
+        suiteName = "IslandEdgeDrawer.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: [.dropMode, .clipboard, .notes, .calendar, .meetingRecord, .caseVault,
+                                          .notifs, .outputLang, .monitor, .tasks, .subtitles])
+        let deps = Deps(hotkeys: HotkeyPreferences(defaults: defaults),
+                        vocab: IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: defaults)),
+                        filler: IslandFillerViewModel(store: FillerTermsStore(defaults: defaults)),
+                        caseVM: CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
+                                              authenticator: NoAuth()))
+        let bridge = IslandHoverHitBridge()
+        bridge.setEnabled(true)
+        bridge.monitorsHotkeyEvents = false
+        let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count)
+            - IslandDropModeControl.detachedPanelGap
+        let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
+                            width: 310, hostHeight: height).environment(\.islandEdgeStyle, true)
+        try FeaturesFixture.render(drawer, size: NSSize(width: 310, height: height), dark: true,
+                                   to: directory.appendingPathComponent("edge-tools.png"))
+        let query = "language"
+        let matches = IslandHoverToolSearch.results(for: query)
+        let results = VStack(spacing: 6) {
+            IslandHoverSearchField(text: .constant(query), onFocusChange: { _ in }, onCommand: { _ in })
+                .frame(height: IslandHoverToolSearch.fieldHeight)
+                .modifier(IslandToolSearchSurface(focused: true))
+                .padding(.horizontal, 10).padding(.top, 6)
+            IslandHoverSearchResultsList(query: query, matches: matches, selectedIndex: 0,
+                                         bridge: bridge, hitContext: "preview", unreadNotifications: 0,
+                                         onActivate: { _ in }, onHover: { _, _, _ in })
+        }
+        .frame(width: 310, height: 240)
+        .islandHoverGlassSurface()
+        .background(Color(white: 0.32))
+        .environment(\.islandEdgeStyle, true)
+        try FeaturesFixture.render(results, size: NSSize(width: 310, height: 240), dark: true,
+                                   to: directory.appendingPathComponent("edge-search.png"))
+        for dark in [true, false] {
+            let view = VStack(spacing: 12) {
+                ForEach(IslandPlacement.allCases, id: \.self) { mode in
+                    IslandPlacementControl(selection: .constant(mode))
+                }
+                IslandPlacementControl(selection: .constant(.edge)).disabled(true)
+            }.padding(16).background(MacSettingsTheme.segSel)
+            try FeaturesFixture.render(view, size: NSSize(width: 226, height: 164), dark: dark,
+                                       to: directory.appendingPathComponent("edge-switch-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     /// Real drawer and hit targets, backed by temporary stores. The test
     /// panel never orders front, claims focus or registers a key.
     func testSetHotkeyInTheRealDrawer() throws {

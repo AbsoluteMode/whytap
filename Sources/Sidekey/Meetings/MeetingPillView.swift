@@ -321,13 +321,14 @@ final class MeetingPillPanel: NSPanel {
         case .suggesting, .suggestingReconnect:
             targetFrame = IslandCasePin.anchor(below: Self.suggestionFrame(on: screen),
                                                pinned: AppState.shared.casePin != nil)
+            EdgePopupCoordinator.shared.position(self, for: .meeting, fallback: targetFrame)
         case .hidden, .recording, .paused:
             targetFrame = Self.topCenterFrame(
                 on: screen,
                 pillSize: Self.recordingPanelSize
             )
+            setFrame(targetFrame, display: true, animate: false)
         }
-        setFrame(targetFrame, display: true, animate: false)
         contentView?.frame = NSRect(origin: .zero, size: targetFrame.size)
     }
 
@@ -335,6 +336,7 @@ final class MeetingPillPanel: NSPanel {
         switch newState {
         case .hidden, .recording, .paused:
             hasShadow = Self.hasWindowShadow(for: newState)
+            EdgePopupCoordinator.shared.remove(self, for: .meeting)
             orderOut(nil)
         case .suggesting, .suggestingReconnect:
             hasShadow = Self.hasWindowShadow(for: newState)

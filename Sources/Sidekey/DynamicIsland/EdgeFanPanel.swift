@@ -7,6 +7,9 @@ struct EdgeFanStatus: Equatable {
     let recording: Bool
     let dimmed: Bool
     var voice: VoiceOrbMode? = nil
+    var closesAnswer = false
+    var hasRequest = false
+    var drawerOpen = false
 }
 
 @MainActor
@@ -82,7 +85,9 @@ final class EdgeFanPanel: NSPanel {
             setFrame(anchor.fanFrame(in: visible), display: false)
             suppressUntilExit = false
         }
-        if status.voice != model.status.voice || (!status.permitsHover && model.expanded) {
+        if status.voice != model.status.voice || status.closesAnswer != model.status.closesAnswer
+            || status.drawerOpen != model.status.drawerOpen || status.hasRequest != model.status.hasRequest
+            || (!status.permitsHover && model.expanded) {
             collapse()
         }
         if model.status != status { model.status = status }
@@ -111,14 +116,16 @@ final class EdgeFanPanel: NSPanel {
     }
 
     private func activate(_ target: EdgeFanTarget) {
-        guard isVisible, model.status.voice == nil, model.layout.targets.contains(target) else { return }
+        guard isVisible, model.status.voice == nil else { return }
+        guard target == .closeAnswer ? model.status.closesAnswer : model.layout.targets.contains(target) else { return }
         if case .tool(let tool) = target, (!model.expanded || tool.isComingSoon) { return }
         collapse()
         onAction(target)
     }
 
     private func hit(_ cursor: NSPoint) -> EdgeFanTarget? {
-        model.layout.target(at: convertPoint(fromScreen: cursor), open: model.expanded)
+        model.layout.target(at: convertPoint(fromScreen: cursor), open: model.expanded,
+                            closesAnswer: model.status.closesAnswer)
     }
 
     private func move(to next: EdgeAnchor) {
@@ -131,7 +138,11 @@ final class EdgeFanPanel: NSPanel {
     /// The island's two existing mouse monitors drive this too. Hold the
     /// fan across gaps, but let the underlying app receive every gap click.
     func route(_ cursor: NSPoint) -> Bool {
-        guard isVisible, model.status.voice == nil else { return false }
+        guard isVisible, model.status.voice == nil,
+              !model.status.hasRequest || model.status.closesAnswer else {
+            if !ignoresMouseEvents { ignoresMouseEvents = true }
+            return false
+        }
         if start != nil { return true }
         if model.expanded && !EdgeFanLayout.retainsFan(at: cursor, frame: frame,
             notification: IslandNotificationPanel.shared.adjacentFrame) { collapse() }
@@ -140,7 +151,7 @@ final class EdgeFanPanel: NSPanel {
         if target != model.hovered { model.hovered = target }
         let ignore = target == nil
         if ignoresMouseEvents != ignore { ignoresMouseEvents = ignore }
-        if target == .orb && !model.expanded && model.status.permitsHover && !suppressUntilExit
+        if (target == .orb || target == .closeAnswer) && !model.expanded && model.status.permitsHover && !suppressUntilExit
             && NSEvent.pressedMouseButtons == 0 {
             if pendingOpen == nil {
                 pendingOpen = Task { @MainActor [weak self] in
@@ -148,7 +159,7 @@ final class EdgeFanPanel: NSPanel {
                     guard let self else { return }
                     self.pendingOpen = nil
                     guard self.isVisible, self.start == nil, self.model.status.permitsHover,
-                          self.hit(NSEvent.mouseLocation) == .orb, NSEvent.pressedMouseButtons == 0 else { return }
+                          self.hit(NSEvent.mouseLocation) == target, NSEvent.pressedMouseButtons == 0 else { return }
                     self.model.expanded = true
                     self.onLayoutChange()
                     self.orderFrontRegardless()
@@ -165,13 +176,15 @@ final class EdgeFanPanel: NSPanel {
     override func sendEvent(_ event: NSEvent) {
         let cursor = convertPoint(toScreen: event.locationInWindow)
         switch event.type {
+        case .rightMouseUp where hit(cursor) == .closeAnswer:
+            activate(.orb)
         case .leftMouseDown:
             guard let target = hit(cursor) else { return }
             start = cursor
             model.pressed = target
         case .leftMouseDragged:
             guard let start, anchor != nil else { return }
-            if model.pressed == .orb, dragging || hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
+            if model.pressed == .orb || model.pressed == .closeAnswer, dragging || hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
                 dragging = true
                 model.expanded = false
                 move(to: EdgeAnchor.nearest(to: cursor, in: workArea))
@@ -224,7 +237,7 @@ struct EdgeFanView: View {
                 EdgeVoiceActivity(flow: flow, mode: voice, layout: model.layout)
                     .transition(slide)
             } else {
-                control(.orb)
+                control(model.status.closesAnswer ? .closeAnswer : .orb)
             }
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
@@ -238,8 +251,11 @@ struct EdgeFanView: View {
     }
 
     private func control(_ target: EdgeFanTarget) -> some View {
-        let rect = model.layout.rect(target, open: model.expanded)
-        let center = target == .orb
+        let closing = target == .closeAnswer
+        let rect = model.layout.rect(target, open: model.expanded || closing)
+        let center = target == .orb || closing
+        let radius = center ? rect.height / 2 : EdgeFanLayout.toolRadius
+        let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         let side = model.layout.anchor.side
         let iconFirst = side != .right
         let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
@@ -259,7 +275,9 @@ struct EdgeFanView: View {
                         .scaleEffect((rect.width - 11) / VoiceOrbView.orbSize)
                         .frame(width: rect.width, height: rect.height)
                         .allowsHitTesting(false)
-                    if model.expanded {
+                    if closing && highlighted {
+                        Image(systemName: "xmark").font(.system(size: 13, weight: .semibold))
+                    } else if model.expanded && !closing {
                         Image(systemName: "magnifyingglass").font(.system(size: 16, weight: .semibold))
                     }
                     if model.status.recording && !model.expanded {
@@ -287,19 +305,22 @@ struct EdgeFanView: View {
             .background {
                 IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
                     nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
-                    reduceTransparency: reduceTransparency), cornerRadius: rect.height / 2)
-                Capsule().fill(.black.opacity(center ? 0.93 : 0.62))
-                Capsule().fill(.white.opacity(down ? 0.30 : highlighted ? 0.17 : 0))
+                    reduceTransparency: reduceTransparency), cornerRadius: radius)
+                shape.fill(.black.opacity(center ? 0.93 : 0.79))
+                EdgeControlSurface(radius: radius, highlighted: highlighted, pressed: down)
             }
-            .clipShape(Capsule(style: .circular))
-            .overlay(Capsule(style: .circular).strokeBorder(.white.opacity(highlighted ? 0.6 : 0.24)))
-            .contentShape(Capsule(style: .circular))
+            .clipShape(shape)
+            .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
-        .accessibilityLabel(title ?? (model.status.recording ? "Search tools, meeting recording" : "Search all tools"))
+        .accessibilityLabel(model.status.drawerOpen ? "Close tools" : closing ? "Close answer"
+                            : title ?? (model.status.recording ? "Search tools, meeting recording" : "Search all tools"))
+        .accessibilityActions {
+            if closing { Button("Search all tools") { model.activate(.orb) } }
+        }
         .opacity(disabled ? 0.45 : (model.status.dimmed && !model.expanded && !highlighted ? 0.54 : 1))
-        .scaleEffect(down ? 0.95 : 1)
+        .scaleEffect(down && !reduceMotion ? 0.95 : 1)
         .shadow(color: .black.opacity(0.26), radius: 6, y: 3)
         .position(x: rect.midX, y: model.layout.size.height - rect.midY)
     }
@@ -312,11 +333,19 @@ private struct EdgeVoiceActivity: View {
     let mode: VoiceOrbMode
     let layout: EdgeFanLayout
     @State private var levels: [Float] = []
+    @State private var textWidth: CGFloat = 0
 
     var body: some View {
+        let drop = mode == .dropVoice || mode == .dropProcessing
+        let face = drop ? flow.dropFace : IslandAgentFlowStore.DropFace(
+            wing: flow.wing, label: flow.activityLabel, provider: flow.recordingProviderBrand)
+        let recording = if case .recording = face.wing { true } else { false }
+        let measured = recording
+            ? IslandAgentWingView.recordingFaceWidth(textWidth: textWidth, providerMarkVisible: face.provider != nil)
+            : IslandAgentWingView.actingFaceWidth(label: face.label, providerMarkVisible: face.provider != nil)
         let side = layout.anchor.side
         let rect = layout.rect(.orb, open: true)
-        let width = min(flow.wingFaceWidth + 10, side.horizontal ? 270 : 148)
+        let width = min(measured + 10, side.horizontal ? 270 : 148)
         let x = rect.midX + (side.horizontal ? 0 : (side == .right ? -8 : 8))
         let y = layout.size.height - rect.midY + (side.horizontal ? (side == .top ? 8 : -8) : 0)
         ZStack(alignment: .topLeading) {
@@ -326,11 +355,15 @@ private struct EdgeVoiceActivity: View {
                 .background(.black.opacity(0.90), in: Circle())
                 .overlay(Circle().strokeBorder(.white.opacity(0.28)))
                 .position(x: x, y: y)
-            if showsLabel {
-                IslandAgentWingView(wing: flow.wing, faceWidth: width - 10, activityLabel: flow.activityLabel,
-                                    recordingProviderBrand: flow.recordingProviderBrand, height: 36,
+            if recording || (face.wing == .acting && !face.label.isEmpty) {
+                IslandAgentWingView(wing: face.wing, faceWidth: width - 10, activityLabel: face.label,
+                                    recordingProviderBrand: face.provider, height: 36,
                                     onComposingFocusChange: { _ in },
-                                    onRecordingTextWidthChange: flow.recordingTextWidthChanged)
+                                    onRecordingTextWidthChange: { width, _ in
+                                        if width.isFinite && width > textWidth && textWidth < 270 {
+                                            textWidth = min(270, ceil(width))
+                                        }
+                                    })
                     .frame(width: width - 10, height: 36, alignment: .leading)
                     .clipped()
                     .padding(.trailing, 10)
@@ -347,8 +380,4 @@ private struct EdgeVoiceActivity: View {
         .allowsHitTesting(false)
     }
 
-    private var showsLabel: Bool {
-        if case .recording(let text) = flow.wing { return !text.isEmpty }
-        return flow.wing == .acting && !flow.activityLabel.isEmpty
-    }
 }

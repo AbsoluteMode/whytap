@@ -85,14 +85,7 @@ struct SettingsOtherView: View {
                                 ? "Choose Edge to move Whytap around the screen."
                                 : "Drag the ring to any edge. Hover for tools or click to search."
                         ) {
-                            Picker("Island position", selection: $placement.mode) {
-                                ForEach(IslandPlacement.allCases, id: \.self) { mode in
-                                    Text(mode.rawValue).tag(mode)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.segmented)
-                            .frame(width: 156)
+                            IslandPlacementControl(selection: $placement.mode)
                         }
 
                         MacRowSeparator()

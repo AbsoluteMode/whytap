@@ -110,11 +110,11 @@ final class EdgeFanTests: XCTestCase {
                         XCTAssertEqual(side == .right ? center.x - idle.maxX + 8 : idle.maxX - 8 - width - center.x, 29)
                         XCTAssertEqual(idle.maxY - 16, center.y)
                     }
-                    for layout in [EdgeCompanions(anchor: edge), EdgeCompanions(anchor: edge, voice: true),
-                                   EdgeCompanions(anchor: edge, expanded: true),
-                                   EdgeCompanions(anchor: edge, occupied: [drawer])] {
+                    for layout in [EdgePopupLayout(anchor: edge), EdgePopupLayout(anchor: edge, voice: true),
+                                   EdgePopupLayout(anchor: edge, expanded: true),
+                                   EdgePopupLayout(anchor: edge, occupied: [drawer])] {
                         let panel = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: width, companions: layout)
-                        let status = layout.place(size, in: area, avoiding: panel, isFeedback: true)
+                        let status = layout.place(size, in: area, avoiding: panel, kind: .status)
                         XCTAssertTrue(area.contains(panel))
                         XCTAssertTrue(area.contains(status))
                         XCTAssertFalse(status.intersects(panel))
@@ -136,7 +136,7 @@ final class EdgeFanTests: XCTestCase {
         for side in sides {
             let edge = EdgeAnchor(side: side, fraction: 0.5)
             let frame = edge.fanFrame(in: area)
-            let cluster = EdgeCompanions(anchor: edge, expanded: true)
+            let cluster = EdgePopupLayout(anchor: edge, expanded: true)
             let message = cluster.place(CGSize(width: 190, height: 32), in: area)
             for step in 0...100 {
                 let t = CGFloat(step) / 100
@@ -267,7 +267,7 @@ final class EdgeFanTests: XCTestCase {
         prefs.hideIslandHoverWidgets = false
         let edge = EdgeAnchor(side: .right, fraction: 0.5)
         var current: EdgePresentation?
-        var opens = 0, stops = 0
+        var opens = 0, stops = 0, closes = 0
         var actions = IslandActions.noOp
         actions.openSettings = { opens += 1 }
         actions.stopMeetingRecording = { stops += 1 }
@@ -276,7 +276,7 @@ final class EdgeFanTests: XCTestCase {
                                           .notifs, .outputLang, .monitor, .tasks, .subtitles], persist: false)
         let view = IslandView(compactHeight: 38, edge: edge, onEdgeChange: { current = $0 },
                               appState: state, hoverHitBridge: bridge, actions: actions,
-                              agentFlow: flow, displayPreferences: prefs,
+                              agentFlow: flow, cancelAgentFlow: { closes += 1 }, displayPreferences: prefs,
                               hoverLayout: tools)
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
@@ -332,7 +332,8 @@ final class EdgeFanTests: XCTestCase {
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertTrue(state.meetingRecordingActive)
-        XCTAssertNil(current?.fan)
+        XCTAssertEqual(current?.fan?.drawerOpen, true)
+        XCTAssertEqual(current?.showsRow, false)
         if let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
             let directory = URL(fileURLWithPath: output, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -354,12 +355,54 @@ final class EdgeFanTests: XCTestCase {
         flow.refreshFromResponseStore()
         try await settle()
         XCTAssertTrue(flow.answerPanelVisible)
-        XCTAssertNotNil(current?.fan)
+        XCTAssertEqual(current?.fan?.closesAnswer, true)
+        XCTAssertEqual(current?.showsRow, false)
+        XCTAssertEqual(current?.showsIsland, true)
+        state.updateMeetingRecordingState(audioLevel: 0.1, duration: 123, paused: false)
+        state.phase = .recording
+        flow.dropPhaseChanged(.recording)
+        try await settle()
+        XCTAssertEqual(current?.fan?.voice, .dropVoice)
+        XCTAssertEqual(flow.dropFace.wing, .recording(transcript: ""))
+        flow.dropTranscriptUpdated("проверь раскладку")
+        state.layoutSwitchCardAttached = true
+        state.publishDropModeHotkeyToggle(.smart)
+        try await settle()
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertEqual(flow.wing, .answerControls)
+        XCTAssertEqual(flow.dropFace.wing, .recording(transcript: "проверь раскладку"))
+        XCTAssertEqual(current?.fan?.voice, .dropVoice)
+        XCTAssertEqual(current?.feedback.mode, .smart)
+        XCTAssertEqual(current?.feedback.elapsed, "02:03")
+        XCTAssertEqual(current?.showsRow, false)
+        XCTAssertEqual(current?.fan?.hasRequest, true)
+        bridge.edgeActions.send(.closeAnswer)
+        XCTAssertEqual(closes, 0)
+        state.layoutSwitchCardAttached = false
+        for phase in [AppPhase.transcribing, .verifying, .inserting] {
+            state.phase = phase
+            flow.dropPhaseChanged(phase)
+            try await settle()
+            XCTAssertEqual(current?.fan?.voice, .dropProcessing)
+            XCTAssertTrue(flow.answerPanelVisible)
+        }
+        state.phase = .deliveryFailed
+        flow.dropPhaseChanged(.deliveryFailed, failureMessage: "Offline")
+        try await settle()
+        XCTAssertEqual(flow.visibleWing(edge: true), .deliveryFailed(message: "Offline"))
+        XCTAssertEqual(flow.visibleWing(edge: false), .answerControls)
+        XCTAssertEqual(current?.showsRow, true)
+        state.phase = .idle
+        flow.dropPhaseChanged(.idle)
+        state.clearMeetingRecordingState()
+        try await settle()
+        XCTAssertEqual(current?.fan?.closesAnswer, true)
+        XCTAssertEqual(flow.dropFace.wing, .hidden)
         bridge.edgeActions.send(.tool(.clipboard))
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertTrue(flow.answerPanelVisible)
-        XCTAssertNil(current?.fan)
+        XCTAssertEqual(current?.fan?.drawerOpen, true)
         if let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
             let directory = URL(fileURLWithPath: output, isDirectory: true)
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -373,6 +416,8 @@ final class EdgeFanTests: XCTestCase {
         try await settle()
         XCTAssertNotNil(current?.fan)
         XCTAssertFalse(bridge.dispatchEnabled)
+        bridge.edgeActions.send(.closeAnswer)
+        XCTAssertEqual(closes, 1)
         XCTAssertFalse(window.isVisible)
     }
 
@@ -405,7 +450,7 @@ final class EdgeFanTests: XCTestCase {
                 flow.agentPhaseChanged(.voiceRecording)
                 flow.transcriptUpdated("Book a table for two")
             }
-            let cluster = EdgeCompanions(anchor: edge, expanded: model.expanded, voice: voice)
+            let cluster = EdgePopupLayout(anchor: edge, expanded: model.expanded, voice: voice)
             let fan = edge.fanFrame(in: area)
             let message = cluster.place(CGSize(width: width, height: 32), in: area)
             let feedback = EdgeFeedback(mode: .fast, elapsed: voice ? "12:45" : nil)
@@ -414,7 +459,7 @@ final class EdgeFanTests: XCTestCase {
                                       width: message.width + IslandNotificationPill.panelLeadingOverflow + 8,
                                       height: message.height + IslandNotificationPill.panelBottomOverflow)
             let status = cluster.place(try XCTUnwrap(feedback.size), in: area,
-                                       avoiding: index == 0 ? nil : notification, isFeedback: true)
+                                       avoiding: index == 0 ? nil : notification, kind: .status)
             let content = ZStack(alignment: .topLeading) {
                 Color(white: 0.96)
                 EdgeFanView(model: model, flow: flow, meeting: meeting).position(x: fan.midX, y: area.height - fan.midY)

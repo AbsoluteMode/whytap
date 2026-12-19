@@ -1563,9 +1563,15 @@ Edge placement (Settings → General → Island position)
   monitors, mirrors screenshot protection and hides it with the main panel.
   IslandView sends one EdgePresentation for the voice, meeting and drawer
   states. A click reuses HoverSlotRouter and the existing search and editors.
-  EdgeCompanions places the measured notification and the passive
-  EdgeFeedbackPanel around the actual ring, voice, fan and occupied panels.
-  Both follow display changes and the screenshot protection setting.
+  EdgePopupLayout places measured cards around the ring, speech, fan,
+  active answer and drawer. EdgePopupCoordinator positions the meeting,
+  Case and Switch panels and passes the occupied frames to Notify and
+  the passive EdgeFeedbackPanel. Each controller owns its lifetime and input.
+  IslandAgentFlowStore.dropFace carries the current take independently
+  of the answer wing. The original host moves with the measured answer
+  and only visible surfaces participate in pointer routing.
+  IslandPlacementControl and the islandEdgeStyle environment value keep
+  placement and Edge-specific presentation separate from Notch.
   A mode change and a layout change expire independently in Edge.
   A completed answer can use the space alongside the drawer. Composition,
   active approvals and attached prompts keep their existing input ownership.

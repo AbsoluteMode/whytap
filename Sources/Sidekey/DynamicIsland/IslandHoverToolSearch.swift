@@ -112,6 +112,7 @@ enum IslandHoverToolSearch {
 // WHY: .project-docs/decisions/2026-11-25-hover-search-row-identity.md
 @MainActor
 struct IslandHoverSearchResultsList: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let query: String
     let matches: [HoverTool]
     let selectedIndex: Int
@@ -173,8 +174,9 @@ struct IslandHoverSearchResultsList: View {
                         .font(.system(size: 12, weight: .medium))
                     Text(label.description)
                         .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(edge ? 0.72 : 0.5))
+                        .lineLimit(edge ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: edge)
                 }
                 Spacer(minLength: 0)
                 if let soon = tool.comingSoonBadge {
@@ -188,11 +190,17 @@ struct IslandHoverSearchResultsList: View {
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(.white.opacity(IslandHoverToolSearch.rowHighlight(
-                        isSelected: isSelected, isPressed: isPressed, isComingSoon: tool.isComingSoon)))
-            )
+            .background {
+                if edge {
+                    if !tool.isComingSoon && (isSelected || isPressed) {
+                        EdgeControlSurface(radius: 9, highlighted: isSelected, pressed: isPressed)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(.white.opacity(IslandHoverToolSearch.rowHighlight(
+                            isSelected: isSelected, isPressed: isPressed, isComingSoon: tool.isComingSoon)))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

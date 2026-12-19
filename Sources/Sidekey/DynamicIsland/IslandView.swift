@@ -631,23 +631,28 @@ struct IslandView: View {
 
     private var edgePresentation: EdgePresentation? {
         guard let edge else { return nil }
-        let attached = appState.meetingSuggestionActive || appState.caseCardAttached
+        let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
         let active = isHoverExpanded || agentFlow.isActive || islandState != .idle
-            || appState.phase == .deliveryFailed || attached || appState.caseDecision != nil
+            || appState.phase == .deliveryFailed || appState.caseDecision != nil
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
             || appState.justUpdatedVersion != nil
-        let available = !isHoverExpanded && !attached && !agentFlow.answerPanelVisible
-        let voice = available && (islandState == .listening || orbMode == .dropProcessing
-                                  || appState.agentPhase == .transcribing || agentFlow.agentActing) ? orbMode : nil
-        let canOpen = !isHoverExpanded && !attached && (!active || canShareAnswer || voice != nil)
-        let timer = appState.meetingRecordingActive && (agentFlow.isActive || voice != nil || attached || isCasePinned)
+        let standaloneAnswer = canShareAnswer && !isHoverExpanded
+        let dictating = orbMode == .dropVoice || orbMode == .dropProcessing
+        let agentVoice = !agentFlow.answerPanelVisible && (islandState == .listening
+            || appState.agentPhase == .transcribing || agentFlow.agentActing)
+        let voice = !isHoverExpanded && (dictating || agentVoice) ? orbMode : nil
+        let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer)
+            && appState.meetingImportStatus == nil && appState.updateAvailable == nil && appState.caseDecision == nil
+        let canOpen = !isHoverExpanded && (!active || standaloneAnswer || voice != nil)
+        let timer = appState.meetingRecordingActive && (agentFlow.isActive || voice != nil || request || tools || isCasePinned)
         return EdgePresentation(
-            fan: canOpen ? EdgeFanStatus(permitsHover: !displayPreferences.hideIslandHoverWidgets,
-                                         recording: appState.meetingRecordingActive, dimmed: isIdleHidden,
-                                         voice: voice) : nil,
-            showsIsland: active && voice == nil,
-            wide: attached,
+            fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
+                                         recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
+                                         voice: voice, closesAnswer: standaloneAnswer, hasRequest: request,
+                                         drawerOpen: tools) : nil,
+            showsIsland: agentFlow.answerPanelVisible || (active && voice == nil),
+            wide: false,
             leading: edge.opensRight && !agentFlow.isActive && !isCasePinned,
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
@@ -656,12 +661,22 @@ struct IslandView: View {
     }
 
     private var canShareAnswer: Bool {
-        edge != nil && agentFlow.answerPanelVisible && agentFlow.wing == .answerControls
+        edge != nil && agentFlow.answerPanelVisible && visibleWing == .answerControls
             && agentFlow.responseStoreForViews.actionablePermission == nil
+            && agentFlow.responseStoreForViews.approvalFeedback == nil
     }
 
     private func openEdgeTarget(_ target: EdgeFanTarget) {
         guard edgePresentation?.fan != nil else { return }
+        if edgePresentation?.fan?.drawerOpen == true {
+            if target == .orb { dismissHoverMenu() }
+            return
+        }
+        if target == .closeAnswer {
+            if canShareAnswer && edgePresentation?.fan?.voice == nil { cancelAgentFlow() }
+            return
+        }
+        guard edgePresentation?.fan?.hasRequest != true else { return }
         var destination: IslandHoverPanelMode = .controls
         let mode = actions.currentDropMode()
         hoverHitBridge.edgeWantsSearch = target == .orb
@@ -804,8 +819,12 @@ struct IslandView: View {
     /// transcript string so the body's layout animation fires on face
     /// transitions (hidden ↔ recording ↔ composing ↔ acting ↔ failed) but
     /// NOT on every recording delta.
+    private var visibleWing: IslandAgentFlowStore.Wing {
+        agentFlow.visibleWing(edge: edge != nil)
+    }
+
     private var wingFaceID: Int {
-        switch agentFlow.wing {
+        switch visibleWing {
         case .hidden: return 0
         case .recording: return 1
         case .composing: return 2
@@ -818,7 +837,7 @@ struct IslandView: View {
 
     /// The part that fits in the compact band's width is drawn there; the
     /// remainder extends the right edge of the capsule.
-    private var activeWingFaceWidth: CGFloat { isCasePinned ? 0 : agentFlow.wingFaceWidth }
+    private var activeWingFaceWidth: CGFloat { isCasePinned ? 0 : agentFlow.visibleWingWidth(edge: edge != nil) }
 
     /// How far the single island surface stretches RIGHTWARD for the current
     /// face — only the face's overflow past the right band
@@ -875,6 +894,7 @@ struct IslandView: View {
             }
         }
         .frame(width: outerWidth, height: outerHeight, alignment: .topTrailing)
+        .environment(\.islandEdgeStyle, edge != nil)
         .opacity(edgePresentation?.showsIsland == false ? 0 : 1)
         .allowsHitTesting(edgePresentation?.showsIsland != false)
         .accessibilityHidden(edgePresentation?.showsIsland == false)
@@ -1215,9 +1235,9 @@ struct IslandView: View {
                                                   pressed: appState.caseClosePressed)
                                 .offset(x: compactWidth - IslandFrameLayout.rightSideWidth)
                                 .transition(.identity)
-                        } else if agentFlow.wing != .hidden {
+                        } else if visibleWing != .hidden {
                             IslandAgentWingView(
-                                wing: agentFlow.wing,
+                                wing: visibleWing,
                                 faceWidth: activeWingFaceWidth,
                                 activityLabel: agentFlow.activityLabel,
                                 recordingProviderBrand: agentFlow.recordingProviderBrand,
@@ -1277,6 +1297,10 @@ struct IslandView: View {
                     )
                     .allowsHitTesting(isCasePinned || agentFlow.wing != .hidden)
                 }
+
+                .opacity(edgePresentation?.showsRow == false ? 0 : 1)
+                .allowsHitTesting(edgePresentation?.showsRow != false)
+                .accessibilityHidden(edgePresentation?.showsRow == false)
 
                 if isHoverExpanded {
                     VStack(spacing: 0) {
@@ -1423,7 +1447,7 @@ struct IslandView: View {
                         .background(IslandHoverMenuDismissObserver(
                             enabled: !isCasePinned && holdsHoverMenu && !(hoverPanelMode == .caseVault && caseViewModel.isSystemInteractionActive)
                                 && !(hoverPanelMode == .calendar && appState.calendarHoverConnectionActive),
-                            ignores: { edge != nil && $0.window is IslandNotificationPanel },
+                            ignores: { edge != nil && ($0.window is IslandNotificationPanel || $0.window is EdgeFanPanel) },
                             onDismiss: dismissHoverMenu
                         ))
                         // After removing or adding a tool, a click outside or Escape
@@ -3007,6 +3031,7 @@ struct IslandDropModeHoverPanel: View {
     // WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md
     @State private var tileFrameBox = IslandHoverTileFrameBox()
     @State private var searchQuery = ""
+    @Environment(\.islandEdgeStyle) private var edgeStyle
     @State private var searchFocused = false
     @State private var selectedSearchIndex = 0
     @State private var historyMode: HistoryStripMode = .clipboard
@@ -3237,10 +3262,9 @@ struct IslandDropModeHoverPanel: View {
             )
             .switchLayoutOnTyping()
             .frame(height: IslandHoverToolSearch.fieldHeight)
+            .modifier(IslandToolSearchSurface(focused: searchFocused))
             .disabled(hoverHitBridge.hotkeyEditor != nil)
             .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
-            .padding(.horizontal, IslandHoverGlass.usesNativeLiquidGlass ? 8 : 0)
-            .islandHoverInputLens(cornerRadius: IslandHoverToolSearch.fieldHeight / 2)
             .padding(.horizontal, 10)
             .padding(.vertical, IslandHoverToolSearch.fieldVerticalInset)
 
@@ -3621,6 +3645,7 @@ struct IslandDropModeHoverPanel: View {
         func stagePicture(_ tool: HoverTool) -> Bool {
             guard let frame = tileFrameBox.frames[tool] else { return false }
             let picture = tileView(for: tool, circleSize: IslandHoverPanelControl.iconSize)
+                .environment(\.islandEdgeStyle, edgeStyle)
                 .frame(height: IslandHoverControlsLayout.rowHeight, alignment: .center)
             stage.begin(tool, content: AnyView(picture), origin: CGPoint(x: frame.midX, y: frame.midY),
                         generation: generation)

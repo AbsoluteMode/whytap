@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import WhytapCaseKit
 
@@ -11,8 +10,7 @@ struct MeetingTaskTodo {
 
     init(meetingID: UUID, task: MeetingTask) {
         self.task = task
-        let digest = SHA256.hash(data: Data(task.id.precomposedStringWithCanonicalMapping.utf8))
-        reference = "\(meetingID.uuidString)/\(Data(digest).base64EncodedString())"
+        reference = "\(meetingID.uuidString)/\(task.id)"
     }
 
     @MainActor

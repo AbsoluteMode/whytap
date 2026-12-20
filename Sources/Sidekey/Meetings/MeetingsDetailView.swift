@@ -46,9 +46,13 @@ final class MeetingsDetailView: NSView {
         set { model.todoStore = newValue }
     }
 
-    /// True while the Note tab's markdown editor is open — the host skips
+    /// True while either editor is open — the host skips
     /// background reloads so an in-progress edit isn't stomped.
-    var isEditing: Bool { model.isEditing }
+    var isEditing: Bool { model.isEditing || model.taskEdit != nil }
+
+    func attachTaskSaver(_ save: @escaping MeetingDetailModel.TaskSaver) {
+        model.onSaveTask = save
+    }
     /// What the Note tab says when the meeting has no note to show.
     var unavailableMessage: String? { model.unavailableMessage }
     /// The button under that message, when there is one.
@@ -201,10 +205,9 @@ final class MeetingsDetailView: NSView {
     private func switchTo(_ tab: Tab) {
         currentTab = tab
         model.activeTab = tab
-        let wasEditing = model.isEditing
-        model.isEditing = false
+        let wasEditing = isEditing
         onTabState?(tab.rawValue, model.hasTranscript)
-        if wasEditing { model.onEditingFinished?() }
+        if wasEditing { model.cancelEdit() }
     }
 }
 
@@ -220,6 +223,9 @@ final class MeetingDetailModel: ObservableObject {
     @Published var hasTranscript = false
     @Published var activeTab: MeetingsDetailView.Tab = .note
     @Published var isEditing = false
+    @Published var taskEdit: MeetingTaskEdit?
+    typealias TaskSaver = (UUID, MeetingTask, MeetingTask) async throws -> (markdown: String, version: Int)?
+    var onSaveTask: TaskSaver?
     @Published private(set) var currentMeetingId: UUID?
     @Published private(set) var unavailableMessage: String?
     @Published private(set) var unavailableIsLoading = false
@@ -275,6 +281,7 @@ final class MeetingDetailModel: ObservableObject {
         self.version = version
         activeTab = .note
         isEditing = false
+        taskEdit = nil
     }
 
     /// Replaces every user-visible field when the selected meeting has no note.
@@ -294,6 +301,7 @@ final class MeetingDetailModel: ObservableObject {
         version = 1
         activeTab = .note
         isEditing = false
+        taskEdit = nil
         onRetryNotes = nil
         notesAction = .retryNotes
     }
@@ -307,7 +315,8 @@ final class MeetingDetailModel: ObservableObject {
     }
 
     /// Commit an edit: re-render locally for an instant update, then persist.
-    func commitEdit(_ markdown: String) {
+    func commitEdit(_ draft: String) {
+        let markdown = MeetingProtocolParser.preservingTaskIDs(in: draft, from: noteMarkdown)
         noteMarkdown = markdown
         noteBlocks = MeetingNoteMarkdownParser.parse(markdown)
         noteProtocol = MeetingProtocolParser.parse(markdown)
@@ -318,7 +327,32 @@ final class MeetingDetailModel: ObservableObject {
 
     func cancelEdit() {
         isEditing = false
+        taskEdit = nil
         onEditingFinished?()
+    }
+
+    func saveTaskEdit() async {
+        guard let edit = taskEdit, !edit.saving, let updated = edit.updated,
+              let id = currentMeetingId, let onSaveTask else { return }
+        guard updated != edit.original else { cancelEdit(); return }
+        edit.saving = true
+        defer { edit.saving = false }
+        do {
+            let saved = try await onSaveTask(id, edit.original, updated)
+            guard taskEdit === edit, currentMeetingId == id else { return }
+            guard let saved else {
+                edit.error = "The task changed. Cancel and reopen it to edit the latest version."
+                return
+            }
+            version = saved.version
+            noteMarkdown = NoteMarkdownStripper.stripTranscript(saved.markdown)
+            noteBlocks = MeetingNoteMarkdownParser.parse(noteMarkdown)
+            noteProtocol = MeetingProtocolParser.parse(noteMarkdown)
+            taskEdit = nil
+            onEditingFinished?()
+        } catch {
+            edit.error = "Couldn’t save the task. Try again."
+        }
     }
 
     func copyTranscript(to pasteboard: NSPasteboard = .general) {
@@ -390,8 +424,7 @@ private struct MeetingDetailContentView: View {
             // Canonical structured protocol -> rich structured render.
             MeetingProtocolView(
                 note: note,
-                meetingID: model.currentMeetingId,
-                todoStore: model.todoStore
+                model: model
             )
         } else {
             // Transcript, or legacy / freely-edited note -> generic markdown.
@@ -450,7 +483,7 @@ private struct MeetingDetailContentView: View {
             .buttonStyle(.plain)
 
             Button {
-                draft = model.noteMarkdown
+                draft = MeetingProtocolParser.editableMarkdown(model.noteMarkdown)
                 model.isEditing = true
             } label: {
                 Label("Edit", systemImage: "pencil")
@@ -461,6 +494,8 @@ private struct MeetingDetailContentView: View {
                     .background(Capsule().fill(MacSettingsTheme.controlBg))
             }
             .buttonStyle(.plain)
+            .disabled(model.taskEdit != nil)
+            .opacity(model.taskEdit == nil ? 1 : 0.42)
         }
         .padding(.top, 10)
         .padding(.trailing, 16)

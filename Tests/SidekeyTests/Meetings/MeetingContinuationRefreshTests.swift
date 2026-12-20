@@ -230,6 +230,18 @@ final class MeetingContinuationRefreshTests: XCTestCase {
         XCTAssertEqual(standaloneModel.noteMarkdown, saved)
         XCTAssertEqual(settingsModel.version, 3)
         XCTAssertTrue(settingsModel.transcriptCopyText.contains("Second"))
+
+        let task = try XCTUnwrap(settingsModel.noteProtocol?.tasks.first)
+        settingsModel.taskEdit = MeetingTaskEdit(task)
+        settingsModel.taskEdit?.text = "Review the layout"
+        XCTAssertTrue(settings.isEditingNote)
+        await settingsModel.saveTaskEdit()
+        XCTAssertFalse(settings.isEditingNote)
+        try await waitUntil { standaloneModel.noteProtocol?.tasks.first?.task == "Review the layout" }
+        XCTAssertEqual(standaloneModel.noteProtocol?.tasks.first?.id, task.id)
+        XCTAssertEqual(standaloneModel.noteProtocol?.tasks.last?.task, "New task")
+        XCTAssertEqual(standaloneView.currentTab, .transcribe)
+        XCTAssertTrue(standaloneModel.transcriptCopyText.contains("Second"))
         await store.close()
     }
     final class Source: MeetingsSidebarSource, @unchecked Sendable {

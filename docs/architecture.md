@@ -930,6 +930,11 @@ Meeting Notes:
   reference combines the meeting UUID with a digest of the task line and its
   occurrence among identical lines. TodoTree.add matches these by reference
   alone so an unrelated task with the same title stays separate.
+  An inline edit saves that digest in a Markdown comment on the edited bullet.
+  MeetingProtocolParser reserves those IDs before numbering duplicate lines
+  and hides them from the note editor and Share. MeetingsStore.updateTask
+  patches the latest note only if the original task still matches, preserving
+  concurrent edits elsewhere in the note and leaving the planner untouched.
   UI rationale and behavior: docs/DESIGN.md.
   Turning Meeting Notes off hides automatic suggestions. An active recording
   keeps its island and shortcut controls. The coordinator keeps one consumer

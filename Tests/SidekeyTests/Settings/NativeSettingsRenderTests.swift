@@ -102,7 +102,7 @@ final class NativeSettingsRenderTests: XCTestCase {
                 tasks: [MeetingTask(id: "fixture", task: "Проверить светлую тему", assignee: "Maxim", deadline: "Friday", comment: "Проверить переключатели и клавиатуру")],
                 decisions: [MeetingProtocolItem(id: "decision", text: "Следовать теме macOS", comment: nil)],
                 other: [], sectionHeaders: ["Задачи", "Решения"])
-            try render(MeetingProtocolView(note: note).background(MacSettingsTheme.bgContent),
+            try render(MeetingProtocolView(note: note, model: MeetingDetailModel()).background(MacSettingsTheme.bgContent),
                        size: NSSize(width: 700, height: 560), dark: dark,
                        to: directory.appendingPathComponent("meeting-protocol-\(dark ? "dark" : "light").png"))
             let blocks = MeetingNoteMarkdownParser.parse("# Meeting notes\n\nA readable paragraph in both appearances.\n\n- Проверить переключатели\n- [x] Светлая тема\n\n---\n\n## Transcription\n\nSpeaker: A long sentence remains readable.")
@@ -142,6 +142,43 @@ final class NativeSettingsRenderTests: XCTestCase {
         try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: url)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(window.isKeyWindow)
+    }
+
+    func testRenderMeetingTaskEditor() throws {
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_NATIVE_SETTINGS_RENDER_DIR"] else {
+            throw XCTSkip("Set EXODIA_NATIVE_SETTINGS_RENDER_DIR to save offscreen review images")
+        }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let scratch = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: scratch) }
+        let planner = PlannerStore(url: scratch.appendingPathComponent("planner.json"))
+        let markdown = """
+        <!-- protocol:v1 -->
+        # Открытие выставки
+        Согласовали макет афиши и план монтажа.
+        ## Задачи
+        - Отправить афишу в печать — Лена — 12 июня
+          - Согласовать тираж с типографией
+        - Проверить освещение в зале — Илья — 14 июня
+        ## Решения
+        - Для афиш выбрали матовую бумагу.
+        """
+        let id = UUID()
+        let model = MeetingDetailModel()
+        model.load(id: id, noteMarkdown: markdown, noteBlocks: [], transcriptBlocks: [], hasTranscript: false, version: 1)
+        let note = try XCTUnwrap(model.noteProtocol)
+        model.todoStore = planner
+        model.onSaveTask = { _, _, _ in nil }
+        model.taskEdit = MeetingTaskEdit(note.tasks[0])
+        try MeetingTaskTodo(meetingID: id, task: note.tasks[0]).add(to: planner)
+        for dark in [false, true] {
+            for width in [460.0, 740.0] {
+                try render(MeetingProtocolView(note: note, model: model).background(MacSettingsTheme.bgContent),
+                           size: NSSize(width: width, height: 538), dark: dark,
+                           to: directory.appendingPathComponent("task-editor-\(dark ? "dark" : "light")-\(Int(width)).png"))
+            }
+        }
     }
 
     func testRenderScreenshotPermissionStates() throws {

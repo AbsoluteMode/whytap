@@ -781,7 +781,10 @@ Transcribe from the start of loading. Both lists retain processing states and
 confirmed deletion.
 Load failures offer Retry without discarding the last loaded list.
 
-Each structured task has an **Add to-do** action. It saves only that task to
+The pencil on a task opens its text, assignee, deadline and comment in the card.
+**Save** requires task text. **Cancel** discards the draft. Changing a task
+keeps its **Added** status and leaves its existing To-do copy unchanged.
+**Add to-do** saves the current text and details of just that task to
 the local To-do list. **✓ Added** reflects the saved task even after reopening
 the note, renaming the To-do or completing it. Deleting the To-do allows adding
 it again. If saving fails, the same card offers another attempt.

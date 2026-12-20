@@ -2377,8 +2377,11 @@ Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
 To-do opens a compact inline hover list with Return-to-add, click-to-complete/reopen
-and a History mode with completion date/time. Completed tasks move below active
-ones for the current opening, then appear only in History. Native tooltips expose
+and a History mode with completion date/time. TodoHoverModel saves immediately.
+In both hosts TodoCompletionTitle strikes the visible lines in order before
+newly completed siblings move below active ones. Overlapping checks move together.
+Reduce Motion skips both animations. Completed rows stay for the current
+opening, then appear only in History. Native tooltips expose
 full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
 The measured title region uses IslandHoverHitBridge to retain the drag after
 the inline view disappears. TodoFloatingController hosts TodoHoverView in one

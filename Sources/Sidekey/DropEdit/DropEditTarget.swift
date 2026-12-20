@@ -16,13 +16,26 @@ struct DropEditTarget {
         let focused: () -> Bool
         var attributes: ((NSRange) -> NSAttributedString?)?
         var frame: (() -> CGRect?)?
-        var nestedBounds: ((NSRange, String) -> Bounds?)?
+        struct Geometry {
+            let bounds: Bounds
+            var block: (() -> TextBlock?)?
+            var localStart: Int = 0
+        }
+        var nestedBounds: ((NSRange, String) -> Geometry?)?
     }
 
+    struct TextBlock {
+        let rect: CGRect
+        let paragraph: CGRect
+        var prefix: CGRect?
+    }
+
+    private(set) var textBlock: (() -> TextBlock?)?
     let recipient: AutoPasteEngine.RememberedTarget
     private(set) var field: Field
     let text: String
     let range: NSRange
+    private var prefix: (length: Int, block: TextBlock)?
     private var length: Int
     private var mayConsumeEmptyLine = false
 
@@ -37,6 +50,14 @@ struct DropEditTarget {
         self.text = text
         range = NSRange(location: selection.location, length: text.utf16.count)
         length = count - selection.length + range.length
+        // A web editor may coalesce our paste with the existing text. Save
+        // just the layout of a one-line prefix, without requesting its value.
+        if count > 0, selection.location == count, selection.length == 0,
+           let nested = field.nestedBounds, field.bounds(selection)?.isEmpty != false,
+           let before = nested(selection, ""), before.localStart > 0,
+           let block = before.block?(), block.rect.height <= 42 {
+            prefix = (before.localStart, block)
+        }
         // A blank contenteditable paragraph can expose its placeholder <br>
         // as a single AX newline. WebKit removes it on the first insertion.
         // A real newline in a native editor can stay, so verify both outcomes.
@@ -50,6 +71,7 @@ struct DropEditTarget {
     private init(original: Self, replacement: String) {
         recipient = original.recipient
         field = original.field
+        prefix = original.prefix
         text = replacement
         range = NSRange(location: original.range.location, length: text.utf16.count)
         length = original.length - original.range.length + range.length
@@ -66,9 +88,22 @@ struct DropEditTarget {
     /// on this temporary copy can be addressed to a descendant.
     func forDisplay() -> Self {
         guard let nested = field.nestedBounds, trackingBounds?.isEmpty != false,
-              let bounds = nested(range, text) else { return self }
+              let geometry = nested(range, text) else { return self }
         var copy = self
-        copy.field.bounds = bounds
+        copy.field.bounds = geometry.bounds
+        if NSMaxRange(range) == length, let block = geometry.block {
+            copy.textBlock = {
+                guard var current = block() else { return nil }
+                if geometry.localStart > 0 {
+                    guard let prefix, prefix.length == geometry.localStart,
+                          prefix.block.paragraph.width == current.paragraph.width,
+                          prefix.block.rect.minX - prefix.block.paragraph.minX ==
+                              current.rect.minX - current.paragraph.minX else { return nil }
+                    current.prefix = prefix.block.rect
+                }
+                return current
+            }
+        }
         return copy
     }
 
@@ -90,12 +125,15 @@ struct DropEditTarget {
 
     /// Select only at the posting boundary, after waiting for the clipboard and
     /// modifiers. Use the editor's own paste so Undo works in web composers too.
-    func replace(with replacement: String, using engine: AutoPasteEngine) async -> Self? {
+    func replace(with replacement: String, using engine: AutoPasteEngine,
+                 beforeSelection: @escaping @MainActor () -> Void = {}) async -> Self? {
         guard !Task.isCancelled, matches() else { return nil }
         if replacement == text { return self }
         var selected = false
         let selection = AutoPasteEngine.EditSelection(prepare: {
-            guard !Task.isCancelled, matches(), field.select(range) else { return false }
+            guard !Task.isCancelled, matches() else { return false }
+            beforeSelection()
+            guard field.select(range) else { return false }
             selected = true
             // Some editors publish the AX range on the next run loop. Wait
             // only while the original caret is still there. Never reselect.
@@ -179,6 +217,33 @@ extension DropEditTarget.Field {
                   AXValueGetValue(value as! AXValue, .cgRect, &rect), !rect.isNull, !rect.isInfinite else { return nil }
             return rect
         }
+        func frame(_ node: AXUIElement) -> CGRect? {
+            var point = CGPoint.zero
+            var size = CGSize.zero
+            guard let origin = read(node, kAXPositionAttribute), CFGetTypeID(origin) == AXValueGetTypeID(),
+                  AXValueGetValue(origin as! AXValue, .cgPoint, &point),
+                  let dimensions = read(node, kAXSizeAttribute), CFGetTypeID(dimensions) == AXValueGetTypeID(),
+                  AXValueGetValue(dimensions as! AXValue, .cgSize, &size) else { return nil }
+            return CGRect(origin: point, size: size)
+        }
+        // Chromium can put the caret on the paragraph boundary, leaving
+        // the text child at zero. Use the editor offset only when the child
+        // accounts for every character. The marker contains no text.
+        func localCaret(_ node: AXUIElement, range: NSRange) -> NSRange? {
+            let caret = selection(node)
+            if let caret, caret.location > 0 { return caret }
+            let end = NSMaxRange(range)
+            var marker: CFTypeRef?
+            var length: CFTypeRef?
+            guard selection(element) == NSRange(location: end, length: 0),
+                  (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue == end,
+                  AXUIElementCopyParameterizedAttributeValue(element, "AXTextMarkerRangeForUIElement" as CFString,
+                                                             node, &marker) == .success, let marker,
+                  AXUIElementCopyParameterizedAttributeValue(element, "AXLengthForTextMarkerRange" as CFString,
+                                                             marker, &length) == .success,
+                  (length as? NSNumber)?.intValue == end else { return nil }
+            return NSRange(location: end, length: 0)
+        }
         return Self(selection: { selection(element) }, count: {
             (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
         }, text: { string(element, $0) }, select: { range in
@@ -190,20 +255,14 @@ extension DropEditTarget.Field {
         }, bounds: { bounds(element, $0) }, focused: focused, attributes: { range in
             query(kAXAttributedStringForRangeParameterizedAttribute, range, on: element) as? NSAttributedString
         }, frame: {
-            var point = CGPoint.zero
-            var size = CGSize.zero
-            guard let origin = read(element, kAXPositionAttribute), CFGetTypeID(origin) == AXValueGetTypeID(),
-                  AXValueGetValue(origin as! AXValue, .cgPoint, &point),
-                  let dimensions = read(element, kAXSizeAttribute), CFGetTypeID(dimensions) == AXValueGetTypeID(),
-                  AXValueGetValue(dimensions as! AXValue, .cgSize, &size) else { return nil }
-            return CGRect(origin: point, size: size)
+            frame(element)
         }, nestedBounds: { range, text in
             // Chromium contenteditable returns zero bounds on AXTextArea,
-            // but exposes local caret offsets and letter bounds on AXStaticText.
+            // but exposes a local caret and at least a frame on AXStaticText.
             // WHY: docs/decisions/2026-12-19-drop-edit.md
             var remaining = 48
             let deadline = ContinuousClock.now.advanced(by: .milliseconds(90))
-            func descend(_ node: AXUIElement, depth: Int) -> Bounds? {
+            func descend(_ node: AXUIElement, parent: AXUIElement, depth: Int) -> Geometry? {
                 guard remaining > 0, depth < 8, ContinuousClock.now < deadline,
                       !Task.isCancelled else { return nil }
                 remaining -= 1
@@ -213,8 +272,15 @@ extension DropEditTarget.Field {
                     AXUIElementSetMessagingTimeout(node, 0.05)
                     guard let role = read(node, kAXRoleAttribute) as? String else { return nil }
                     if role == kAXStaticTextRole {
-                        return Self.mapBounds(range: range, text: text, caret: selection(node),
-                                              string: { string(node, $0) }, bounds: { bounds(node, $0) })
+                        guard let caret = localCaret(node, range: range),
+                              let mapped = Self.mapBounds(range: range, text: text, caret: caret,
+                                string: { string(node, $0) }, bounds: { bounds(node, $0) }) else { return nil }
+                        return Geometry(bounds: mapped, block: {
+                            guard let rect = frame(node), !rect.isEmpty, !rect.isInfinite,
+                                  let paragraph = frame(parent), !paragraph.isEmpty, !paragraph.isInfinite
+                            else { return nil }
+                            return DropEditTarget.TextBlock(rect: rect, paragraph: paragraph)
+                        }, localStart: caret.location - range.length)
                     }
                     guard role == kAXGroupRole || role == "AXLink" else { return nil }
                 }
@@ -225,11 +291,11 @@ extension DropEditTarget.Field {
                           max(0, count - remaining), min(count, remaining), &values) == .success,
                       let children = values as? [AXUIElement] else { return nil }
                 for child in children.reversed() {
-                    if let result = descend(child, depth: depth + 1) { return result }
+                    if let result = descend(child, parent: node, depth: depth + 1) { return result }
                 }
                 return nil
             }
-            return descend(element, depth: 0)
+            return descend(element, parent: element, depth: 0)
         })
     }
 
@@ -240,7 +306,7 @@ extension DropEditTarget.Field {
         guard let caret, caret.length == 0, caret.location >= range.length,
               caret.location <= NSMaxRange(range) else { return nil }
         let local = NSRange(location: caret.location - range.length, length: range.length)
-        guard string(local)?.utf16.elementsEqual(text.utf16) == true else { return nil }
+        guard local.length == 0 || string(local)?.utf16.elementsEqual(text.utf16) == true else { return nil }
         return { part in
             guard part.location >= range.location, part.location <= NSMaxRange(range),
                   part.length >= 0, part.length <= NSMaxRange(range) - part.location else { return nil }

@@ -41,6 +41,9 @@ final class DropEditVisualTests: XCTestCase {
                 root.render(in: context)
                 return try XCTUnwrap(context.makeImage())
             }
+            let cover = try XCTUnwrap(root.sublayers?.first)
+            XCTAssertEqual(cover.isHidden, name != "tint")
+            cover.isHidden = false
             let normal = try frame(selected: false)
             let selected = try frame(selected: true)
             XCTAssertEqual(try XCTUnwrap(normal.dataProvider?.data) as Data, try XCTUnwrap(selected.dataProvider?.data) as Data)

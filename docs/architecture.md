@@ -370,10 +370,13 @@ Edit after Drop:
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty
   bounds, DropEditTarget can map geometry to verified static text inside
-  the editor. Only the original field handles selection and replacement.
-  Long or slow ranges use a bounded line layout. DropEditGlow shapes each line with Core Text and
-  uses the glyph alpha as a gradient mask. A click-through copy covers
-  the editor selection through paste confirmation without screen capture.
+  the editor. When Chromium exposes only the text and paragraph frames,
+  fit Core Text rows to both. Keep a preceding line's dimensions before
+  paste so its letters stay outside the overlay. Only the original field
+  handles selection and replacement. Long or slow ranges use a bounded
+  line layout. DropEditGlow masks a gradient with the shaped glyphs.
+  If the background is unknown, the cover stays hidden until selection.
+  Keep it through paste confirmation without screen capture.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):

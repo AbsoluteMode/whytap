@@ -473,6 +473,7 @@ final class DropEditTests: XCTestCase {
         var y: CGFloat = 306
         var lookups = 0
         field.nestedBounds = { range, text in
+            if text.isEmpty { return nil }
             lookups += 1
             let caret = NSRange(location: leafStart + phrase.utf16.count, length: 0)
             return DropEditTarget.Field.mapBounds(range: range, text: text, caret: caret, string: { local in
@@ -482,7 +483,7 @@ final class DropEditTests: XCTestCase {
                 XCTAssertGreaterThanOrEqual(local.location, leafStart)
                 XCTAssertLessThanOrEqual(NSMaxRange(local), caret.location)
                 return CGRect(x: CGFloat(300 + 9 * local.location), y: y, width: CGFloat(9 * local.length), height: 19)
-            })
+            }).map { .init(bounds: $0) }
         }
         let target = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: field, text: phrase))
         editor.paste(phrase)
@@ -508,6 +509,92 @@ final class DropEditTests: XCTestCase {
         XCTAssertEqual(update?.matches(), true)
         XCTAssertEqual(editor.value, prefix + "Добрый день")
         await engine.waitForPendingRestore()
+    }
+
+    func testDefaultChromiumWithOnlyBlockFramesTracksWrapsAndHidesSelection() async throws {
+        let editor = Editor()
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        let text = "Утром пришлю макет и пару вариантов. Пожалуйста, выбери один до вечера."
+        var field = editor.field
+        field.bounds = { _ in .zero }
+        var top: CGFloat = 290
+        field.nestedBounds = { range, value in
+            XCTAssertEqual(value, text)
+            XCTAssertEqual(range.length, 71)
+            return .init(bounds: { _ in .zero }, block: {
+                .init(rect: CGRect(x: 340, y: top + 3, width: 246, height: 67),
+                      paragraph: CGRect(x: 340, y: top, width: 285, height: 72))
+            })
+        }
+        let target = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: field, text: text))
+        editor.paste(text)
+        let display = target.forDisplay()
+        let lines = await display.lineRects()
+        XCTAssertEqual(lines.map(\.local), [NSRange(location: 0, length: 25), NSRange(location: 26, length: 29),
+                                            NSRange(location: 56, length: 15)])
+        for (i, line) in lines.enumerated() {
+            XCTAssertEqual(line.rect.minY, 293 + 24 * CGFloat(i), accuracy: 0.5)
+            XCTAssertEqual(line.rect.width, [217, 246, 122][i], accuracy: 1)
+            XCTAssertEqual(line.pointSize, 16)
+        }
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        glow.show(target)
+        await glow.waitForLayout()
+        let panel = try XCTUnwrap(glow.panel)
+        let cover = try XCTUnwrap(panel.contentView?.layer?.sublayers?.first)
+        XCTAssertTrue(cover.isHidden)
+        XCTAssertTrue(target.matches())
+        let oldFrame = display.trackingBounds
+        top += 20
+        XCTAssertNotEqual(display.trackingBounds, oldFrame)
+        top -= 20
+        editor.onSelect = { range in
+            XCTAssertFalse(cover.isHidden)
+            editor.range = range
+            return true
+        }
+        defer { editor.onSelect = nil }
+        let engine = editor.engine()
+        let updated = await target.replace(with: "Как ты?", using: engine, beforeSelection: glow.coverSelection)
+        XCTAssertEqual(updated?.matches(), true)
+        XCTAssertEqual(editor.value, "Как ты?")
+        await engine.waitForPendingRestore()
+    }
+
+    func testBlockOnlyLayoutRespectsThePrefixAndRejectsAnUnverifiedOffset() async throws {
+        let editor = Editor()
+        editor.value = "Привет!"
+        editor.range = NSRange(location: 7, length: 0)
+        let text = "Пришли макет сегодня."
+        var field = editor.field
+        field.bounds = { _ in .zero }
+        var start = 7
+        field.nestedBounds = { _, value in
+            .init(bounds: { _ in .zero }, block: {
+                .init(rect: CGRect(x: 340, y: 290, width: value.isEmpty ? 54 : 213, height: 17),
+                      paragraph: CGRect(x: 340, y: 290, width: 470, height: 17))
+            }, localStart: start)
+        }
+        let target = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: field, text: text))
+        editor.paste(text)
+        let lines = await target.forDisplay().lineRects()
+        XCTAssertEqual(lines.count, 1)
+        XCTAssertEqual(lines.first?.rect.minX, 394)
+        XCTAssertEqual(lines.first?.pointSize, 14)
+        start = 6
+        let rejected = await target.forDisplay().lineRects()
+        XCTAssertTrue(rejected.isEmpty)
+        XCTAssertEqual(editor.value, "Привет!" + text)
+    }
+
+    func testBlockOnlyLayoutDoesNotUseAnUnrelatedFieldRectangle() {
+        let block = DropEditTarget.TextBlock(rect: CGRect(x: 0, y: 0, width: 600, height: 17),
+                                             paragraph: CGRect(x: 0, y: 0, width: 600, height: 17))
+        XCTAssertTrue(block.lines(for: "Привет!").isEmpty)
+        XCTAssertTrue(block.lines(for: "  ").isEmpty)
+        XCTAssertTrue(block.lines(for: String(repeating: "A", count: 4097)).isEmpty)
     }
 
     func testStaticTextRequiresTheExactSuffixAndNeverMeasuresOutsideTheDrop() {

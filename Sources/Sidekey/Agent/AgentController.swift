@@ -1983,7 +1983,8 @@ extension AgentController {
             if let replacement, self.isCurrentEdit(edit.target, provider: edit.provider) {
                 await self.editGlow.waitForLayout()
                 guard !Task.isCancelled, self.consumeGeneration == generation else { return }
-                updated = await edit.target.replace(with: replacement, using: edit.engine)
+                updated = await edit.target.replace(with: replacement, using: edit.engine,
+                                                    beforeSelection: self.editGlow.coverSelection)
             }
             guard !Task.isCancelled, self.consumeGeneration == generation else { return }
             self.consumeTask = nil

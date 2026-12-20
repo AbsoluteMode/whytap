@@ -8,6 +8,7 @@ import OSLog
 final class DropEditGlow {
     private static let log = Logger(subsystem: "com.rootwise.sidekey", category: "edit-glow")
     private(set) var panel: NSPanel?
+    private weak var selectionCover: CALayer?
     private var layout: Task<Void, Never>?
     private var placement: (source: DropEditTarget, bounds: CGRect?)?
 
@@ -19,6 +20,7 @@ final class DropEditGlow {
         layout?.cancel()
         layout = nil
         placement = nil
+        selectionCover = nil
         panel?.orderOut(nil)
         panel = nil
     }
@@ -49,6 +51,17 @@ final class DropEditGlow {
 
     func waitForLayout() async {
         await layout?.value
+    }
+
+    /// If the host did not report its background, keep the space between
+    /// letters transparent until the instant its selection needs hiding.
+    func coverSelection() {
+        guard let selectionCover, selectionCover.isHidden else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        selectionCover.isHidden = false
+        CATransaction.commit()
+        CATransaction.flush()
     }
 
     private func present(_ target: DropEditTarget, lines: [DropEditTarget.Line], finishing: Bool) {
@@ -93,6 +106,7 @@ final class DropEditGlow {
         root.sublayers = Self.layers(stencil: stencil, box: box, lines: rects,
                                      reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
                                      finishing: finishing)
+        selectionCover = root.sublayers?.first
         host.layer = root
         host.wantsLayer = true
         overlay.contentView = host
@@ -106,6 +120,7 @@ final class DropEditGlow {
         let mask: CGImage
         let background: CGColor
         let dark: Bool
+        let hasBackground: Bool
     }
 
     /// The alpha channel of the shaped glyphs is the mask. No contrast threshold,
@@ -133,7 +148,7 @@ final class DropEditGlow {
         for line in lines {
             let string = (text as NSString).substring(with: line.local)
             let run = NSMutableAttributedString(string: string, attributes: [
-                .font: NSFont.systemFont(ofSize: min(512, line.rect.height * 0.82)),
+                .font: NSFont.systemFont(ofSize: line.pointSize ?? min(512, line.rect.height * 0.82)),
                 .foregroundColor: ink
             ])
             source?.enumerateAttribute(NSAttributedString.Key("AXFont"), in: line.local) { value, span, _ in
@@ -156,8 +171,13 @@ final class DropEditGlow {
             let natural = ascent + descent
             let leading = rect.height - first.rect.height
             let hasExtraLeading = leading > 1 && abs(first.rect.height - natural) <= 2
-            let baseline = hasExtraLeading ? rect.maxY - floor(descent)
-                : (rect.midY + (ascent - descent) / 2).rounded()
+            let center = rect.midY + (ascent - descent) / 2
+            let baseline: CGFloat
+            if line.pointSize != nil {
+                baseline = floor(center * 2) / 2
+            } else {
+                baseline = hasExtraLeading ? rect.maxY - floor(descent) : center.rounded()
+            }
             context.translateBy(x: rect.minX - box.minX, y: box.maxY - baseline)
             context.textMatrix = .identity
             context.textPosition = .zero
@@ -171,7 +191,8 @@ final class DropEditGlow {
         }
         guard let mask = context.makeImage() else { return nil }
         return Stencil(mask: mask, background: background.cgColor,
-                       dark: (background.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.55)
+                       dark: (background.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.55,
+                       hasBackground: paper?.alphaComponent == 1)
     }
 
     /// Shape the whole line first. Move each cluster as a unit so combining marks,
@@ -207,6 +228,7 @@ final class DropEditGlow {
                        reduced: Bool, finishing: Bool) -> [CALayer] {
         let base = CALayer()
         base.frame = CGRect(origin: .zero, size: box.size)
+        base.isHidden = !stencil.hasBackground
         base.backgroundColor = stencil.background
         base.contents = stencil.mask
         let path = CGMutablePath()

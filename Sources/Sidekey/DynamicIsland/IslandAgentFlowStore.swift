@@ -8,7 +8,7 @@ import Foundation
 @MainActor
 final class IslandAgentFlowStore: ObservableObject {
     enum Wing: Equatable {
-        case editHint(HotkeyShortcut)
+        case editHint(HotkeyShortcut, unchanged: Bool = false)
         case editVoice(String)
         case hidden
         case recording(transcript: String)
@@ -96,7 +96,7 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Shared by the visible surface and AppKit's pointer routing.
     var wingFaceWidth: CGFloat {
         switch wing {
-        case .editHint(let shortcut): return DropEditHint.width(for: shortcut)
+        case .editHint(let shortcut, let unchanged): return DropEditHint.width(for: shortcut, unchanged: unchanged)
         case .editVoice(let text): return DropEditVoice.width(for: text)
         case .hidden: return 0
         case .recording:
@@ -143,10 +143,12 @@ final class IslandAgentFlowStore: ObservableObject {
     /// `AgentProviderStore`. Returns nil when no CLI is connected.
     private let agentProviderBrand: @MainActor () -> TranscriptionProviderBrand?
     private var editShortcut: HotkeyShortcut?
+    private var editUnchanged = false
     @Published private(set) var editingDrop = false
 
-    func setDropEdit(hint: HotkeyShortcut? = nil, recording: Bool = false) {
+    func setDropEdit(hint: HotkeyShortcut? = nil, recording: Bool = false, unchanged: Bool = false) {
         editShortcut = hint
+        editUnchanged = unchanged
         editingDrop = recording
         recompute()
     }
@@ -406,7 +408,7 @@ final class IslandAgentFlowStore: ObservableObject {
         }
         if phase == .idle, dropPhase == .idle, let editShortcut {
             recordingProviderBrand = nil
-            wing = .editHint(editShortcut)
+            wing = .editHint(editShortcut, unchanged: editUnchanged)
             agentActing = false
             return
         }

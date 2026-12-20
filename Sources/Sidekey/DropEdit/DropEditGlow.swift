@@ -10,10 +10,44 @@ final class DropEditGlow {
     private(set) var panel: NSPanel?
     private weak var selectionCover: CALayer?
     private var layout: Task<Void, Never>?
-    private var placement: (source: DropEditTarget, bounds: CGRect?)?
+    private struct Anchor: Equatable {
+        let bounds: CGRect?
+        let field: CGRect?
+        let paragraph: CGRect?
+        let last: CGRect?
+        let displayTop: CGFloat?
+
+        @MainActor init(_ source: DropEditTarget) {
+            bounds = source.trackingBounds
+            field = source.field.frame?()
+            paragraph = source.textBlock?()?.paragraph
+            let tail = (source.text as NSString).rangeOfComposedCharacterSequence(at: source.range.length - 1)
+            last = source.field.bounds(NSRange(location: source.range.location + tail.location, length: tail.length))
+            displayTop = NSScreen.screens.first?.frame.maxY
+        }
+    }
+
+    private var placement: (source: DropEditTarget, anchor: Anchor)?
+    private(set) var isTracking = false
+    private var finishing = false
+    private var retryAfter: CFTimeInterval = 0
+    private var started: CFTimeInterval?
+    private var cycle: CFTimeInterval = 0
+    private var fadeStart: CFTimeInterval?
 
     func refreshIfMoved(_ target: DropEditTarget) {
-        if let placement, placement.source.trackingBounds != placement.bounds { show(target) }
+        guard isTracking, layout == nil else { return }
+        let now = CACurrentMediaTime()
+        if let fadeStart, now >= fadeStart + Self.inkFadeDuration {
+            hide()
+            return
+        }
+        if let placement {
+            guard Anchor(placement.source) != placement.anchor else { return }
+        } else if now < retryAfter {
+            return
+        }
+        measure(target, initial: false)
     }
 
     func hide() {
@@ -23,29 +57,66 @@ final class DropEditGlow {
         selectionCover = nil
         panel?.orderOut(nil)
         panel = nil
+        started = nil
+        fadeStart = nil
+        isTracking = false
     }
 
     func show(_ target: DropEditTarget, finishing: Bool = false) {
         hide()
+        self.finishing = finishing
+        isTracking = true
+        measure(target, initial: true)
+    }
+
+    /// Keep a translated mask intact. A reflow needs fresh glyphs, but never
+    /// starts a new animation or extends the completion glint.
+    private func translate(_ source: DropEditTarget, to next: Anchor) -> Bool {
+        guard let placement, let panel, let before = placement.anchor.bounds,
+              let after = next.bounds, !before.isEmpty, before.size == after.size,
+              placement.anchor.displayTop == next.displayTop else { return false }
+        let dx = after.minX - before.minX, dy = after.minY - before.minY
+        func movesWithText(_ old: CGRect?, _ new: CGRect?) -> Bool {
+            if old?.isEmpty == true && new?.isEmpty == true { return true }
+            return old?.offsetBy(dx: dx, dy: dy) == new
+        }
+        guard movesWithText(placement.anchor.field, next.field),
+              movesWithText(placement.anchor.paragraph, next.paragraph),
+              movesWithText(placement.anchor.last, next.last) else { return false }
+        let frame = panel.frame.offsetBy(dx: dx, dy: -dy)
+        guard NSScreen.screens.contains(where: { $0.frame.intersects(frame) }) else { return false }
+        panel.setFrameOrigin(frame.origin)
+        self.placement = (source, next)
+        return true
+    }
+
+    private func measure(_ target: DropEditTarget, initial: Bool) {
         layout = Task { [weak self] in
-            // A web editor can publish text before its layout. A stale pass must
-            // never cover a different part of the editor, even during a scroll.
-            for delay in [0, 35, 90] {
+            defer { if !Task.isCancelled { self?.layout = nil } }
+            // Web editors can publish text before their layout. Retry the
+            // descendant, even when the editor's own bounds remain zero.
+            for delay in initial ? [0, 35, 90] : [0] {
                 if delay > 0 {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 }
-                guard !Task.isCancelled, target.matches() else { return }
+                guard !Task.isCancelled, let self else { return }
+                guard target.matches() else { self.hide(); return }
                 let source = target.forDisplay()
-                let anchor = source.trackingBounds
+                let anchor = Anchor(source)
+                if self.translate(source, to: anchor) { return }
+                // Do not display outdated letters during a suspended reflow.
+                self.panel?.orderOut(nil)
+                self.placement = nil
                 let lines = await source.lineRects()
                 guard !Task.isCancelled else { return }
-                guard !lines.isEmpty, anchor == source.trackingBounds else { continue }
-                self?.placement = (source, anchor)
-                self?.present(target, lines: lines, finishing: finishing)
-                return
+                guard !lines.isEmpty, anchor == Anchor(source) else { continue }
+                if self.present(target, lines: lines) {
+                    self.placement = (source, anchor)
+                    return
+                }
             }
-            self?.placement = (target, target.trackingBounds)
-            Self.log.info("No stable letter geometry")
+            self?.retryAfter = CACurrentMediaTime() + (initial ? 0.05 : 0.3)
+            if initial { Self.log.info("No stable letter geometry") }
         }
     }
 
@@ -64,7 +135,7 @@ final class DropEditGlow {
         CATransaction.flush()
     }
 
-    private func present(_ target: DropEditTarget, lines: [DropEditTarget.Line], finishing: Bool) {
+    private func present(_ target: DropEditTarget, lines: [DropEditTarget.Line]) -> Bool {
         let rects = lines.map(\.rect)
         var box = rects.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -1, dy: -2).integral
         if let frame = target.field.frame?(), !frame.isEmpty {
@@ -73,20 +144,72 @@ final class DropEditGlow {
         guard !box.isEmpty, box.width * box.height <= 1_000_000,
               let primary = NSScreen.screens.first else {
             Self.log.info("Edit has no usable visible bounds")
-            return
+            return false
         }
-        guard target.matches() else { return }
+        guard target.matches() else { return false }
         let rect = CGRect(x: box.minX, y: primary.frame.maxY - box.maxY, width: box.width, height: box.height)
         guard NSScreen.screens.contains(where: { $0.frame.intersects(rect) }) else {
             Self.log.info("Edit outside visible displays")
-            return
+            return false
         }
         let style = target.field.attributes?(target.range)
         guard let stencil = Self.typeset(target.text, lines: lines, box: box, style: style) else {
             Self.log.info("Edit typesetting unavailable")
-            return
+            return false
         }
-        guard target.matches() else { return }
+        guard target.matches() else { return false }
+        let overlay = panel ?? Self.makePanel(rect)
+        guard let host = overlay.contentView else { return false }
+        let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        overlay.setFrame(rect, display: false)
+        let root = CALayer()
+        root.frame = CGRect(origin: .zero, size: box.size)
+        root.sublayers = Self.layers(stencil: stencil, box: box, lines: rects,
+                                     reduced: reduced, finishing: finishing)
+        selectionCover = root.sublayers?.first
+        host.layer = root
+        host.wantsLayer = true
+        panel = overlay
+        synchronize(root, width: box.width, reduced: reduced)
+        CATransaction.commit()
+        overlay.orderFrontRegardless()
+        overlay.displayIfNeeded()
+        Self.log.info("Edit overlay visible=\(overlay.isVisible) measured=\(lines[0].origins.isEmpty == false)")
+        return true
+    }
+
+    private func synchronize(_ root: CALayer, width: CGFloat, reduced: Bool) {
+        let now = CACurrentMediaTime()
+        let duration = Self.inkDuration(width: width, finishing: finishing)
+        if let started, !finishing {
+            let phase = (now - started).truncatingRemainder(dividingBy: cycle) / cycle
+            self.started = now - phase * duration
+        }
+        cycle = duration
+        let origin = started ?? now
+        started = origin
+        if let wave = root.sublayers?.last?.sublayers?.last,
+           let sweep = wave.animation(forKey: "sweep")?.copy() as? CAAnimation {
+            sweep.beginTime = wave.convertTime(origin, from: nil)
+            wave.add(sweep, forKey: "sweep")
+        }
+        guard finishing else { return }
+        let start = fadeStart ?? origin + Self.inkFadeDelay(width: width, reduced: reduced)
+        fadeStart = start
+        let fade = CABasicAnimation(keyPath: "opacity")
+        fade.fromValue = 1
+        fade.toValue = 0
+        fade.duration = Self.inkFadeDuration
+        fade.beginTime = root.convertTime(start, from: nil)
+        fade.fillMode = .backwards
+        fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+        root.opacity = 0
+        root.add(fade, forKey: "finish")
+    }
+
+    private static func makePanel(_ rect: CGRect) -> NSPanel {
         let overlay = NSPanel(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                               backing: .buffered, defer: false)
         overlay.identifier = NSUserInterfaceItemIdentifier("DropEditGlow")
@@ -100,20 +223,8 @@ final class DropEditGlow {
         overlay.collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .ignoresCycle]
         overlay.level = .floating
         overlay.sharingType = .none
-        let host = NSView(frame: CGRect(origin: .zero, size: box.size))
-        let root = CALayer()
-        root.frame = host.bounds
-        root.sublayers = Self.layers(stencil: stencil, box: box, lines: rects,
-                                     reduced: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
-                                     finishing: finishing)
-        selectionCover = root.sublayers?.first
-        host.layer = root
-        host.wantsLayer = true
-        overlay.contentView = host
-        panel = overlay
-        overlay.orderFrontRegardless()
-        overlay.displayIfNeeded()
-        Self.log.info("Edit overlay visible=\(overlay.isVisible) measured=\(lines[0].origins.isEmpty == false)")
+        overlay.contentView = NSView(frame: CGRect(origin: .zero, size: rect.size))
+        return overlay
     }
 
     struct Stencil {
@@ -148,17 +259,18 @@ final class DropEditGlow {
         for line in lines {
             let string = (text as NSString).substring(with: line.local)
             let run = NSMutableAttributedString(string: string, attributes: [
-                .font: NSFont.systemFont(ofSize: line.pointSize ?? min(512, line.rect.height * 0.82)),
+                .font: line.resolvedFont ?? NSFont.systemFont(ofSize: line.pointSize ?? min(512, line.rect.height * 0.82)),
                 .foregroundColor: ink
             ])
-            source?.enumerateAttribute(NSAttributedString.Key("AXFont"), in: line.local) { value, span, _ in
-                guard let info = value as? [String: Any], let size = (info["AXFontSize"] as? NSNumber)?.doubleValue,
-                      size.isFinite, size > 0, size < 512 else { return }
-                let font = (info["AXFontName"] as? String).flatMap {
-                    $0.hasPrefix(".") ? nil : NSFont(name: $0, size: size)
-                } ?? NSFont.systemFont(ofSize: size)
-                run.addAttribute(.font, value: font,
-                                 range: NSRange(location: span.location - line.local.location, length: span.length))
+            if let kern = line.kern {
+                run.addAttribute(.kern, value: kern, range: NSRange(location: 0, length: run.length))
+            }
+            if line.resolvedFont == nil {
+                source?.enumerateAttribute(NSAttributedString.Key("AXFont"), in: line.local) { value, span, _ in
+                    guard let font = DropEditTarget.font(from: value) else { return }
+                    run.addAttribute(.font, value: font,
+                                     range: NSRange(location: span.location - line.local.location, length: span.length))
+                }
             }
             let glyphs = CTLineCreateWithAttributedString(run)
             var ascent: CGFloat = 0, descent: CGFloat = 0
@@ -246,43 +358,5 @@ final class DropEditGlow {
         ink.contents = stencil.mask
         glow.mask = ink
         return [base, glow]
-    }
-
-    static func effect(size: CGSize, dark: Bool, reduced: Bool, finishing: Bool) -> CALayer {
-        let palette = dark
-            ? [0xcb9aff, 0xf396d4, 0xc69bff, 0x8d99ff, 0x70d6ff, 0xd7feff, 0x7adeff, 0x909dff, 0xb19aff]
-            : [0xba37b0, 0xd12c79, 0xa41bc4, 0x6530ef, 0x245af8, 0x039fac, 0x126ecc, 0x7045ed, 0x5f54e3]
-        let colors = palette.map { rgb in
-            NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
-                    blue: CGFloat(rgb & 255) / 255, alpha: 1).cgColor
-        }
-        let layer = CALayer()
-        layer.frame = CGRect(origin: .zero, size: size)
-        layer.masksToBounds = true
-        func gradient() -> CAGradientLayer {
-            let g = CAGradientLayer()
-            g.frame = layer.bounds
-            g.colors = colors
-            g.locations = [0, 0.16, 0.31, 0.43, 0.55, 0.625, 0.70, 0.81, 1]
-            g.startPoint = CGPoint(x: 0, y: 0.6)
-            g.endPoint = CGPoint(x: 1, y: 0.4)
-            layer.addSublayer(g)
-            return g
-        }
-        let base = gradient()
-        base.opacity = reduced ? 0.93 : 0.88
-        if !reduced {
-            let wave = gradient()
-            wave.colors = colors.enumerated().map { i, color in
-                i == 0 || i == colors.count - 1 ? color.copy(alpha: 0) ?? color : color
-            }
-            let sweep = CABasicAnimation(keyPath: "transform.translation.x")
-            sweep.fromValue = -size.width
-            sweep.toValue = size.width
-            sweep.duration = finishing ? 1.05 : 1.68
-            sweep.repeatCount = .infinity
-            wave.add(sweep, forKey: "sweep")
-        }
-        return layer
     }
 }

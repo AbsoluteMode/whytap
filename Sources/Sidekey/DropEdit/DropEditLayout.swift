@@ -10,6 +10,18 @@ extension DropEditTarget {
         /// Absolute screen X by UTF-16 offset in this line. AX uses top-left points.
         var origins: [Int: CGFloat] = [:]
         var pointSize: CGFloat?
+        var resolvedFont: NSFont?
+        var kern: CGFloat?
+        var paragraphRow = 0
+        var trailingWidth: CGFloat = 0
+    }
+
+    nonisolated static func font(from value: Any?) -> NSFont? {
+        guard let info = value as? [String: Any], let size = (info["AXFontSize"] as? NSNumber)?.doubleValue,
+              size.isFinite, size > 0, size < 512 else { return nil }
+        return (info["AXFontName"] as? String).flatMap {
+            $0.hasPrefix(".") ? nil : NSFont(name: $0, size: size)
+        } ?? NSFont.systemFont(ofSize: size)
     }
 
     /// The editor may support only short ranges, even for wrapped text.
@@ -32,7 +44,7 @@ extension DropEditTarget {
         guard !Task.isCancelled else { return [] }
         let coarse = await coarseLines(until: start.advanced(by: .milliseconds(350)))
         guard coarse.isEmpty, !Task.isCancelled, let block = textBlock?() else { return coarse }
-        return block.lines(for: text)
+        return block.lines(for: text, style: field.attributes?(range))
     }
 
     private func measuredLines(until deadline: ContinuousClock.Instant) async -> [Line]? {
@@ -134,7 +146,7 @@ extension DropEditTarget.TextBlock {
     /// Chromium without inline text boxes can expose only the union of the
     /// ink rows and the containing paragraph. Fit Core Text to both constraints.
     /// WHY: docs/decisions/2026-12-19-drop-edit.md
-    func lines(for text: String) -> [DropEditTarget.Line] {
+    func lines(for text: String, style: NSAttributedString? = nil) -> [DropEditTarget.Line] {
         let ns = text as NSString
         guard ns.length > 0, ns.length <= 4096, !rect.isEmpty, !rect.isInfinite,
               !paragraph.isInfinite, paragraph.insetBy(dx: -1, dy: -1).contains(rect),
@@ -142,27 +154,65 @@ extension DropEditTarget.TextBlock {
         let leading = max(0, paragraph.height - rect.height)
         // Resolve half-point rounding against the paragraph center.
         let top = max(rect.minY - 0.5, min(rect.minY + 0.5, paragraph.minY + leading / 2))
+        let attributes = style?.string.utf16.elementsEqual(text.utf16) == true
+            ? style?.attributes(at: 0, effectiveRange: nil) : nil
+        let reported = DropEditTarget.font(from: attributes?[NSAttributedString.Key("AXFont")])
+        let reportedKern = (attributes?[.kern] as? NSNumber)?.doubleValue
+        let kern = reportedKern.flatMap { abs($0) <= 3 ? $0 : nil } ?? prefix?.kern
+        let firstRow = (prefix?.rows ?? 1) - 1
+        let preferred = prefix?.font ?? reported
         var best: [DropEditTarget.Line] = []
         var bestError = CGFloat.infinity
         // Every row except the last adds one full line advance. The last
         // contributes only its font height to the union of the ink rows.
-        for count in 1...min(64, ns.length) {
+        let likelyCount = paragraph.height / (leading + (preferred?.pointSize ?? 15) * 1.18)
+        let counts = ((firstRow + 1)...min(64, firstRow + ns.length + 1)).sorted {
+            abs(CGFloat($0) - likelyCount) < abs(CGFloat($1) - likelyCount)
+        }
+        // A very tall paragraph must not monopolize the main actor during
+        // voice capture. Start at the most plausible line count.
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(28))
+        for count in counts {
             let advance = paragraph.height / CGFloat(count)
             let height = count == 1 ? rect.height : advance - leading
-            if height < 9 || Task.isCancelled { break }
-            guard height <= 42 else { continue }
-            if let prefix, abs(prefix.height - height) > 1 { continue }
+            guard height >= 9, height <= 42 else { continue }
+            if let prefix, abs(prefix.paragraph.height / CGFloat(prefix.rows) - advance) > 1 { continue }
             let estimate = (height / 1.18).rounded()
-            for size in [estimate, estimate - 1, estimate + 1] {
-                let font = NSFont.systemFont(ofSize: size)
-                let input = NSAttributedString(string: text, attributes: [.font: font])
+            // AX can return the CSS font size before zoom. Use it when it
+            // agrees with the rendered height and the observed line breaks.
+            var fonts = [NSFont]()
+            if let preferred, abs(preferred.pointSize - estimate) <= 2 { fonts.append(preferred) }
+            for delta: CGFloat in [0, -0.5, 0.5, -1, 1] {
+                let font = NSFont.systemFont(ofSize: estimate + delta)
+                if font != preferred { fonts.append(font) }
+            }
+            for font in fonts {
+                if Task.isCancelled { return [] }
+                if ContinuousClock.now >= deadline { return best }
+                var style: [NSAttributedString.Key: Any] = [.font: font]
+                if let kern { style[.kern] = kern }
+                let input = NSAttributedString(string: text, attributes: style)
                 let setter = CTTypesetterCreateWithAttributedString(input)
                 var rows: [DropEditTarget.Line] = []
-                var offset = 0
-                var widest: CGFloat = 0
-                while offset < ns.length, rows.count < count {
-                    let indent = offset == 0 ? prefix?.width ?? 0 : 0
-                    guard indent < paragraph.width else { break }
+                var offset = 0, rowIndex = firstRow
+                var widest = prefix?.rect.width ?? 0
+                var indent = prefix?.lastWidth ?? 0
+                // Core Text sees only the newly dictated suffix. If the
+                // first word wraps as a unit, leave the prior line untouched.
+                if let prefix, prefix.endsInSpace || text.first?.isWhitespace == true {
+                    let start = ns.rangeOfCharacter(from: .whitespacesAndNewlines.inverted)
+                    guard start.location != NSNotFound else { return [] }
+                    let rest = NSRange(location: start.location, length: ns.length - start.location)
+                    let space = ns.rangeOfCharacter(from: .whitespacesAndNewlines, range: rest)
+                    let length = space.location == NSNotFound ? ns.length : space.location
+                    let word = CTTypesetterCreateLine(setter, CFRange(location: 0, length: length))
+                    if indent + CTLineGetTypographicBounds(word, nil, nil, nil) > paragraph.width {
+                        rowIndex += 1
+                        offset = start.location
+                        indent = 0
+                    }
+                }
+                while offset < ns.length, rowIndex < count, indent < paragraph.width {
                     let length = CTTypesetterSuggestLineBreak(setter, offset, paragraph.width - indent)
                     guard length > 0 else { break }
                     let span = NSRange(location: offset, length: length)
@@ -174,22 +224,37 @@ extension DropEditTarget.TextBlock {
                     let line = CTTypesetterCreateLine(setter, CFRange(location: offset, length: local.length))
                     let width = CTLineGetTypographicBounds(line, nil, nil, nil)
                     guard width > 0 else { break }
-                    widest = max(widest, indent + width)
-                    let row = CGRect(x: rect.minX + indent, y: top + CGFloat(rows.count) * advance,
+                    // A terminal space advances the next paste, even though
+                    // the visible letters and their cover end before it.
+                    var trailing: CGFloat = 0
+                    if NSMaxRange(span) == ns.length, local.length < length,
+                       ns.rangeOfCharacter(from: .newlines, range: span).location == NSNotFound {
+                        let full = CTTypesetterCreateLine(setter, CFRange(location: offset, length: length))
+                        trailing = max(0, CTLineGetTypographicBounds(full, nil, nil, nil) - width)
+                    }
+                    let visible = indent + width
+                    let includeSpace = abs(visible + trailing - rect.width) < abs(visible - rect.width)
+                    widest = max(widest, includeSpace ? visible + trailing : visible)
+                    let row = CGRect(x: rect.minX + indent, y: top + CGFloat(rowIndex) * advance,
                                      width: width, height: height)
-                    rows.append(.init(rect: row, local: local, pointSize: size))
+                    rows.append(.init(rect: row, local: local, pointSize: font.pointSize,
+                                      resolvedFont: font, kern: kern, paragraphRow: rowIndex, trailingWidth: trailing))
                     offset += length
+                    rowIndex += 1
+                    indent = 0
                 }
-                let tolerance = prefix == nil ? max(3, rect.width * 0.12) : 2
-                guard rows.count == count, offset == ns.length,
+                let tolerance = prefix == nil ? min(6, max(3, rect.width * 0.02)) : 2
+                guard rowIndex == count, offset == ns.length,
                       abs(widest - rect.width) <= tolerance else { continue }
                 let error = abs(widest - rect.width) + abs(font.ascender - font.descender - height)
+                    + (preferred != nil && preferred != font ? 1 : 0)
                 if error < bestError {
                     bestError = error
                     if prefix == nil, abs(widest - rect.width) > 1 {
                         for i in rows.indices { rows[i].rect.size.width *= rect.width / widest }
                     }
                     best = rows
+                    if font == preferred && abs(widest - rect.width) <= 1 { return best }
                 }
             }
         }

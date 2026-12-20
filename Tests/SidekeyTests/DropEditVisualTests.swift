@@ -92,6 +92,62 @@ final class DropEditVisualTests: XCTestCase {
         }
     }
 
+    func testInkRestsBetweenPassesAndFinishesWithOneReflection() throws {
+        for (width, cycle, finish) in [(140, 1.65, 0.47), (470, 2.87, 0.74)] {
+            let size = CGSize(width: width, height: 80)
+            for finishing in [false, true] {
+                let effect = DropEditGlow.effect(size: size, dark: false, reduced: false, finishing: finishing)
+                let wave = try XCTUnwrap(effect.sublayers?.last)
+                let sweep = try XCTUnwrap(wave.animation(forKey: "sweep") as? CAKeyframeAnimation)
+                XCTAssertEqual(sweep.duration, finishing ? finish : cycle, accuracy: 0.001)
+                XCTAssertEqual(sweep.repeatCount, finishing ? 0 : .infinity)
+                // Both the return to the model layer and the loop seam are outside the letters.
+                let path = try XCTUnwrap(sweep.values as? [CGFloat])
+                XCTAssertLessThanOrEqual(try XCTUnwrap(path.first) + wave.frame.width / 2, 0.001)
+                XCTAssertGreaterThanOrEqual(wave.frame.minX, size.width - 0.001)
+                if !finishing {
+                    XCTAssertEqual(path.suffix(2), [wave.position.x, wave.position.x])
+                }
+                let still = DropEditGlow.effect(size: size, dark: false, reduced: true, finishing: finishing)
+                XCTAssertTrue(try XCTUnwrap(still.sublayers).allSatisfy { $0.animationKeys() == nil })
+            }
+            XCTAssertEqual(DropEditGlow.inkFadeDelay(width: size.width, reduced: false) + 0.055,
+                           finish, accuracy: 0.001)
+        }
+    }
+
+    func testReflectionKeepsOpaqueInkAtTheEdgesInBothThemes() throws {
+        for dark in [false, true] {
+            let effect = DropEditGlow.effect(size: CGSize(width: 470, height: 80), dark: dark,
+                                             reduced: false, finishing: false)
+            let wave = try XCTUnwrap(effect.sublayers?.last)
+            let space = try XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB))
+            func samples() throws -> [[Int]] {
+                let ctx = try XCTUnwrap(CGContext(data: nil, width: 470, height: 80, bitsPerComponent: 8,
+                    bytesPerRow: 470 * 4, space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                effect.render(in: ctx)
+                let bytes = try XCTUnwrap(ctx.data).assumingMemoryBound(to: UInt8.self)
+                return withExtendedLifetime(ctx) {
+                    [5, 235, 465].map { x in
+                        let offset = (40 * 470 + x) * 4
+                        return (0..<4).map { Int(bytes[offset + $0]) }
+                    }
+                }
+            }
+            let base = try samples()
+            wave.position.x = effect.bounds.midX
+            let lit = try samples()
+            XCTAssertEqual(base.first, lit.first)
+            XCTAssertEqual(base.last, lit.last)
+            XCTAssertTrue(lit.allSatisfy { $0[3] == 255 })
+            let highlight = dark ? [252, 252, 255] : [19, 111, 172]
+            for channel in 0..<3 {
+                XCTAssertEqual(lit[1][channel], highlight[channel], accuracy: 5)
+            }
+            XCTAssertGreaterThan(lit[1][1], base[1][1] + 30)
+        }
+    }
+
     func testGlyphPositionsFollowEditorAndPreserveBlankSpace() throws {
         // A wide gap that stretching the full line would fill with ink.
         let box = CGRect(x: 412, y: 233, width: 140, height: 28)
@@ -114,6 +170,7 @@ final class DropEditVisualTests: XCTestCase {
     func testHintAndRecordingAtActualWingWidths() throws {
         let cases: [(String, IslandAgentFlowStore.Wing, CGFloat)] = [
             ("hint", .editHint(.modifier(.rightCommand)), 92),
+            ("unchanged", .editHint(.modifier(.rightCommand), unchanged: true), 146),
             ("voice", .editVoice("Сделай мягче"), DropEditVoice.width(for: "Сделай мягче")),
             ("long", .editVoice(String(repeating: "Сделай мягче ", count: 6)), 260)
         ]

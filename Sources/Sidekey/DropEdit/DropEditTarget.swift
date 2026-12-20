@@ -22,12 +22,38 @@ struct DropEditTarget {
             var localStart: Int = 0
         }
         var nestedBounds: ((NSRange, String) -> Geometry?)?
+        var element: AXUIElement?
     }
 
     struct TextBlock {
         let rect: CGRect
         let paragraph: CGRect
-        var prefix: CGRect?
+        var prefix: Prefix?
+
+        struct Prefix {
+            let length: Int
+            let rect: CGRect
+            let paragraph: CGRect
+            let rows: Int
+            let lastWidth: CGFloat
+            var font: NSFont?
+            var kern: CGFloat?
+            var endsInSpace = false
+        }
+    }
+
+    /// One short-lived measurement, never an editor value or a previous target.
+    /// The width of a wrapped text node is its widest line, not its insertion X.
+    @MainActor final class Continuation {
+        fileprivate struct Measurement {
+            let element: AXUIElement
+            let pid: pid_t
+            let count: Int
+            let prefix: TextBlock.Prefix
+            let expires = ContinuousClock.now.advanced(by: .seconds(90))
+        }
+
+        fileprivate var measurement: Measurement?
     }
 
     private(set) var textBlock: (() -> TextBlock?)?
@@ -35,11 +61,13 @@ struct DropEditTarget {
     private(set) var field: Field
     let text: String
     let range: NSRange
-    private var prefix: (length: Int, block: TextBlock)?
+    private let continuation: Continuation?
+    private var prefix: TextBlock.Prefix?
     private var length: Int
     private var mayConsumeEmptyLine = false
 
-    init?(recipient: AutoPasteEngine.RememberedTarget, field: Field, text: String) {
+    init?(recipient: AutoPasteEngine.RememberedTarget, field: Field, text: String,
+          continuation: Continuation? = nil) {
         guard !text.isEmpty, text.utf16.count <= 32_000, field.focused(),
               let selection = field.selection(), let count = field.count(),
               count >= 0, count <= Int(Int32.max),
@@ -48,15 +76,27 @@ struct DropEditTarget {
         self.recipient = recipient
         self.field = field
         self.text = text
+        self.continuation = continuation
         range = NSRange(location: selection.location, length: text.utf16.count)
         length = count - selection.length + range.length
-        // A web editor may coalesce our paste with the existing text. Save
-        // just the layout of a one-line prefix, without requesting its value.
+        // A web editor may coalesce the paste with the previous Drop. Validate
+        // its measured tail against the live field without reading the prefix.
+        let previous = continuation?.measurement
+        continuation?.measurement = nil
         if count > 0, selection.location == count, selection.length == 0,
            let nested = field.nestedBounds, field.bounds(selection)?.isEmpty != false,
            let before = nested(selection, ""), before.localStart > 0,
-           let block = before.block?(), block.rect.height <= 42 {
-            prefix = (before.localStart, block)
+           let block = before.block?() {
+            if let previous, let element = field.element, CFEqual(previous.element, element),
+               previous.pid == recipient.pid, previous.count == count, previous.expires > .now,
+               previous.prefix.length == before.localStart, previous.prefix.rect.size == block.rect.size,
+               previous.prefix.paragraph.size == block.paragraph.size,
+               previous.prefix.rect.minX - previous.prefix.paragraph.minX == block.rect.minX - block.paragraph.minX {
+                prefix = previous.prefix
+            } else if block.rect.height <= 42 {
+                prefix = .init(length: before.localStart, rect: block.rect, paragraph: block.paragraph,
+                               rows: 1, lastWidth: block.rect.width)
+            }
         }
         // A blank contenteditable paragraph can expose its placeholder <br>
         // as a single AX newline. WebKit removes it on the first insertion.
@@ -71,6 +111,7 @@ struct DropEditTarget {
     private init(original: Self, replacement: String) {
         recipient = original.recipient
         field = original.field
+        continuation = original.continuation
         prefix = original.prefix
         text = replacement
         range = NSRange(location: original.range.location, length: text.utf16.count)
@@ -96,15 +137,34 @@ struct DropEditTarget {
                 guard var current = block() else { return nil }
                 if geometry.localStart > 0 {
                     guard let prefix, prefix.length == geometry.localStart,
-                          prefix.block.paragraph.width == current.paragraph.width,
-                          prefix.block.rect.minX - prefix.block.paragraph.minX ==
+                          prefix.paragraph.width == current.paragraph.width,
+                          prefix.rect.minX - prefix.paragraph.minX ==
                               current.rect.minX - current.paragraph.minX else { return nil }
-                    current.prefix = prefix.block.rect
+                    current.prefix = prefix
                 }
                 return current
             }
         }
         return copy
+    }
+
+    /// Called by the hint watcher after the hint is visible. This also covers
+    /// successive Drops when the user never invokes Edit on the first one.
+    func rememberContinuation() {
+        guard !Task.isCancelled, let continuation, continuation.measurement == nil,
+              let element = field.element, field.nestedBounds != nil,
+              NSMaxRange(range) == length, range.length <= 4096,
+              field.bounds(range)?.isEmpty != false, matches(),
+              let block = forDisplay().textBlock?() else { return }
+        let rows = block.lines(for: text, style: field.attributes?(range))
+        guard let last = rows.last, !Task.isCancelled else { return }
+        let measured = TextBlock.Prefix(length: (block.prefix?.length ?? 0) + range.length,
+                                        rect: block.rect, paragraph: block.paragraph,
+                                        rows: last.paragraphRow + 1,
+                                        lastWidth: last.rect.maxX - block.rect.minX + last.trailingWidth,
+                                        font: last.resolvedFont, kern: last.kern,
+                                        endsInSpace: text.last?.isWhitespace == true)
+        continuation.measurement = .init(element: element, pid: recipient.pid, count: length, prefix: measured)
     }
 
     /// The paste event is asynchronous even after the paste engine returns.
@@ -150,7 +210,10 @@ struct DropEditTarget {
         })
         let outcome = await engine.pasteWithOutcome(replacement, to: recipient, editSelection: selection)
         let updated = Self(original: self, replacement: replacement)
-        if outcome.pasted, let confirmed = await updated.confirmed() { return confirmed }
+        if outcome.pasted, let confirmed = await updated.confirmed() {
+            continuation?.measurement = nil
+            return confirmed
+        }
         if selected, matches(selected: true) { _ = field.select(caret) }
         return nil
     }
@@ -296,7 +359,7 @@ extension DropEditTarget.Field {
                 return nil
             }
             return descend(element, parent: element, depth: 0)
-        })
+        }, element: element)
     }
 
     /// Use the leaf's caret, never a search for the dictated words. Earlier

@@ -132,6 +132,7 @@ final class AgentController: ObservableObject {
     private var edit: (target: DropEditTarget, engine: AutoPasteEngine, provider: CLIProviderID)?
     private var editWatch: Task<Void, Never>?
     private let editGlow = DropEditGlow()
+    let editContinuation = DropEditTarget.Continuation()
     var editRequest: @MainActor (DropEditRequest.Input, CLIProviderID, AgentRunOptions) async throws -> String = DropEditRequest.run
     private var editing: Bool { islandAgentFlow?.editingDrop == true }
     private var voiceSession: (any AgentVoiceSessioning)?
@@ -1922,15 +1923,18 @@ extension AgentController {
             && AppState.shared.casePin == nil && target.matches()
     }
 
-    func offerDropEdit(_ target: DropEditTarget, using engine: AutoPasteEngine, repeated: Bool = false) {
+    enum EditOffer { case dictated, revised, unchanged }
+
+    func offerDropEdit(_ target: DropEditTarget, using engine: AutoPasteEngine, result: EditOffer = .dictated) {
         guard canOfferDropEdit, let provider = resolveProvider()?.id else { return }
         clearEdit()
         editWatch = Task { [weak self] in
             guard let target = await target.confirmed(), !Task.isCancelled, let self, self.canOfferDropEdit,
                   self.isCurrentEdit(target, provider: provider) else { return }
             self.edit = (target, engine, provider)
-            self.islandAgentFlow?.setDropEdit(hint: self.hotkeyPreferences.agentVoiceShortcut)
-            if repeated { self.editGlow.show(target, finishing: true) }
+            self.islandAgentFlow?.setDropEdit(hint: self.hotkeyPreferences.agentVoiceShortcut,
+                                              unchanged: result == .unchanged)
+            if result == .revised { self.editGlow.show(target, finishing: true) }
             self.watchEdit(target, provider: provider, active: false)
         }
     }
@@ -1939,8 +1943,10 @@ extension AgentController {
         editWatch?.cancel()
         editWatch = Task { [weak self] in
             let start = ContinuousClock.now
+            if !active { target.rememberContinuation() }
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(active ? 150 : 250)) } catch { return }
+                let tracking = active || self?.editGlow.isTracking == true
+                do { try await Task.sleep(for: .milliseconds(tracking ? 100 : 250)) } catch { return }
                 guard let self else { return }
                 let elapsed = start.duration(to: .now)
                 guard elapsed < .seconds(active ? 90 : 8),
@@ -1948,14 +1954,20 @@ extension AgentController {
                     self.dismissDropEdit()
                     return
                 }
-                if active {
+                if active || elapsed < .seconds(1.25) {
                     self.editGlow.refreshIfMoved(target)
                 } else {
-                    if elapsed >= .seconds(1.25) { self.editGlow.hide() }
-                    guard case .editHint(let shortcut) = self.islandAgentFlow?.wing,
+                    self.editGlow.hide()
+                }
+                if !active {
+                    if elapsed < .milliseconds(700) { target.rememberContinuation() }
+                    guard case .editHint(let shortcut, let unchanged) = self.islandAgentFlow?.wing,
                           shortcut == self.hotkeyPreferences.agentVoiceShortcut else {
                         self.clearEdit()
                         return
+                    }
+                    if unchanged, elapsed >= .seconds(1.75) {
+                        self.islandAgentFlow?.setDropEdit(hint: shortcut)
                     }
                 }
             }
@@ -1993,7 +2005,10 @@ extension AgentController {
             self.clearEdit()
             if let updated {
                 self.emitTurnCompletedTelemetry()
-                self.offerDropEdit(updated, using: edit.engine, repeated: true)
+                // An unchanged response must not play the replacement glint.
+                // Keep the verified range available for an immediate second try.
+                let unchanged = updated.text == edit.target.text
+                self.offerDropEdit(updated, using: edit.engine, result: unchanged ? .unchanged : .revised)
             } else {
                 self.emitTurnFailedTelemetry(reason: "edit_failed")
                 self.islandAgentFlow?.sttFailed(message: "Couldn’t edit this text")

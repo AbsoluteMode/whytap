@@ -374,7 +374,12 @@ Edit after Drop:
   fit Core Text rows to both. Keep a preceding line's dimensions before
   paste so its letters stay outside the overlay. Only the original field
   handles selection and replacement. Long or slow ranges use a bounded
-  line layout. DropEditGlow masks a gradient with the shaped glyphs.
+  line layout. A short-lived measurement of the previous Drop's last
+  row lets the next Drop start partway across a wrapped paragraph.
+  DropEditGlow moves one panel with the editor and rebuilds the glyph mask
+  at the current animation phase on reflow. DropEditInk draws a single
+  reflection over the letters. Only a verified change gets a final glint.
+  An unchanged response keeps the shortcut available without pasting.
   If the background is unknown, the cover stays hidden until selection.
   Keep it through paste confirmation without screen capture.
   WHY: docs/decisions/2026-12-19-drop-edit.md

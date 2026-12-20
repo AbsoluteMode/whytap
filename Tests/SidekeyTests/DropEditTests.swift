@@ -286,6 +286,45 @@ final class DropEditTests: XCTestCase {
         await engine.waitForPendingRestore()
     }
 
+    func testUnchangedReplyKeepsImmediateRetryWithoutPasteOrFinishGlint() async throws {
+        let editor = Editor()
+        editor.geometry = { CGRect(x: 80 + $0.location * 8, y: 170, width: $0.length * 8, height: 19) }
+        let item = try editor.drop("Original")
+        let engine = editor.engine()
+        let store = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: store)
+        let voices = [FakeRealtimeVoiceSession(), FakeRealtimeVoiceSession()]
+        var index = 0
+        let controller = AgentController(resolveRunOptions: { _ in .init() }, responseStore: store,
+            agentEnabled: { true }, streamingVoiceEnabled: true, agentVoiceStreamFactory: {
+                defer { index += 1 }
+                return voices[index]
+            }, islandAgentFlow: flow, escapeCloseHotkeyFactory: { Escape() })
+        defer { controller.stop() }
+        controller.editRequest = { input, _, _ in input.text }
+        controller.offerDropEdit(item, using: engine)
+        let key = HotkeyPreferences.shared.agentVoiceShortcut
+        await until { flow.wing == .editHint(key) }
+        controller.triggerVoiceAgent()
+        await until { voices[0].runCalled }
+        controller.triggerVoiceAgentEnd()
+        await until { flow.wing == .editHint(key, unchanged: true) }
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertTrue(item.matches())
+        XCTAssertFalse(NSApp.windows.contains { $0.identifier?.rawValue == "DropEditGlow" && $0.isVisible })
+        controller.editRequest = { input, _, _ in
+            XCTAssertEqual(input.text, "Original")
+            return "Updated"
+        }
+        controller.triggerVoiceAgent()
+        await until { voices[1].runCalled }
+        controller.triggerVoiceAgentEnd()
+        await until { flow.wing == .editHint(key) }
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(editor.value, "📌 Updated.")
+        await engine.waitForPendingRestore()
+    }
+
     func testEscapeDuringRewriteRejectsLateReply() async throws {
         let editor = Editor()
         let voice = FakeRealtimeVoiceSession()
@@ -423,6 +462,72 @@ final class DropEditTests: XCTestCase {
         glow.hide()
         XCTAssertNil(glow.panel)
         XCTAssertTrue(item.matches())
+    }
+
+    func testDelayedChildRecoversWhenEditorBoundsStayAtZero() async throws {
+        let editor = Editor()
+        var ready = false
+        var field = editor.field
+        field.bounds = { _ in .zero }
+        field.nestedBounds = { _, _ in
+            guard ready else { return nil }
+            return .init(bounds: { CGRect(x: 40 + $0.location * 9, y: 175, width: $0.length * 9, height: 19) })
+        }
+        let item = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: field, text: "Late"))
+        editor.paste(item.text)
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        glow.show(item)
+        await glow.waitForLayout()
+        XCTAssertNil(glow.panel)
+        ready = true
+        try await Task.sleep(for: .milliseconds(65))
+        glow.refreshIfMoved(item)
+        await glow.waitForLayout()
+        XCTAssertTrue(glow.panel?.isVisible == true)
+        glow.hide()
+        glow.refreshIfMoved(item)
+        await glow.waitForLayout()
+        XCTAssertNil(glow.panel)
+    }
+
+    func testReflowContinuesTheSweepAndCompletionFollowsItsField() async throws {
+        let editor = Editor()
+        var top = 170
+        var advance = 8
+        editor.geometry = { CGRect(x: 80 + $0.location * advance, y: top, width: $0.length * advance, height: 19) }
+        let item = try editor.drop("Updated")
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        for finishing in [false, true] {
+            glow.show(item, finishing: finishing)
+            await glow.waitForLayout()
+            let panel = try XCTUnwrap(glow.panel)
+            let layer = try XCTUnwrap(panel.contentView?.layer)
+            let y = panel.frame.minY
+            top += 16
+            glow.refreshIfMoved(item)
+            await glow.waitForLayout()
+            XCTAssertTrue(glow.panel === panel)
+            XCTAssertTrue(panel.contentView?.layer === layer)
+            XCTAssertEqual(panel.frame.minY, y - 16)
+            func sweep(_ root: CALayer) -> CFTimeInterval? {
+                root.sublayers?.last?.sublayers?.last?.animation(forKey: "sweep")?.beginTime
+            }
+            let origin = sweep(layer)
+            let fade = layer.animation(forKey: "finish")?.beginTime
+            XCTAssertEqual(fade != nil, finishing)
+            advance += 1
+            glow.refreshIfMoved(item)
+            await glow.waitForLayout()
+            let replacement = try XCTUnwrap(glow.panel?.contentView?.layer)
+            XCTAssertTrue(panel === glow.panel)
+            XCTAssertFalse(layer === replacement)
+            XCTAssertEqual(replacement.animation(forKey: "finish")?.beginTime, fade)
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+                XCTAssertEqual(try XCTUnwrap(sweep(replacement)), try XCTUnwrap(origin), accuracy: 0.002)
+            }
+        }
     }
 
     func testCancellationCannotBringBackAGradientDuringLayoutRetry() async throws {

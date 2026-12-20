@@ -3,10 +3,11 @@ import SwiftUI
 /// Passive hotkey legend. It never takes keyboard focus away from the editor.
 struct DropEditHint: View {
     let shortcut: HotkeyShortcut
+    var unchanged = false
 
-    static func width(for shortcut: HotkeyShortcut) -> CGFloat {
+    static func width(for shortcut: HotkeyShortcut, unchanged: Bool = false) -> CGFloat {
         let count = shortcut.contents.count
-        return count == 1 ? 92 : 56 + CGFloat(count) * 20
+        return (count == 1 ? 92 : 56 + CGFloat(count) * 20) + (unchanged ? 54 : 0)
     }
 
     var body: some View {
@@ -25,7 +26,7 @@ struct DropEditHint: View {
                                            startPoint: .topLeading, endPoint: .bottomTrailing), in: outline)
                 .overlay(outline.strokeBorder(Color(red: 0.77, green: 0.80, blue: 1).opacity(0.65)))
                 .shadow(color: .purple.opacity(0.32), radius: 5)
-            Text("Edit")
+            Text(unchanged ? "No changes" : "Edit")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white)
                 .shadow(color: .purple.opacity(0.6), radius: 4)

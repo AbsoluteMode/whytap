@@ -17,6 +17,9 @@ your usual history settings.
 
 Whytap draws the gradient locally using the dictated words and the
 positions, fonts and colors the editor provides through Accessibility.
+To position a second dictation after a wrapped line, Whytap can reuse the
+last line's measurements in the same field for up to 90 seconds. This
+measurement contains no words and stays in memory on your Mac.
 Edit never captures your screen, even when Screen Recording is enabled
 for other features.
 

@@ -18,7 +18,9 @@ The Agent folder’s own AGENTS.md is used.
 After a Fast or Smart Drop, look for **Edit** beside your Agent voice
 shortcut. While it shows, use that shortcut and say “Make it shorter” or
 “Translate it into English”. The words light up and the revision replaces
-them in the same field. You can revise again. Escape cancels an active edit.
+them in the same field. If the Agent returns the same text, the shortcut
+shows **No changes**. You can immediately try another instruction.
+Escape cancels an active edit.
 The regular text shortcut still opens the Agent.
 
 The hint lasts eight seconds. It requires Agent voice and an editor that

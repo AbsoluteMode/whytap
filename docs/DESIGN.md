@@ -6,8 +6,10 @@ Keep attention in the editor. The right wing pairs the actual Agent voice
 shortcut with a 13 pt Edit label. The default face is 92 pt wide. During
 speech, only the live command replaces the legend. The
 wing withdraws while the gradient travels across the inserted letters.
-Pink, violet and cyan shift to lighter shades on dark backgrounds. A final
-pass marks the verified revision. Reduce Motion keeps the color still.
+One soft reflection moves through indigo and blue ink. Dark backgrounds
+use lavender and pale blue. A single shorter pass fades into the editor
+after a verified change. Reduce Motion keeps the ink still. An unchanged
+response briefly pairs the shortcut with “No changes” and skips the glint.
 Neither the legend nor the overlay is a button. Hovering the island
 dismisses the legend so the tools remain accessible.
 

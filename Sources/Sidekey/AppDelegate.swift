@@ -1393,7 +1393,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
               AIRoutingStore.shared.route(for: .agentVoice) != nil, let recipient,
               let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
-        return DropEditTarget(recipient: recipient, field: field, text: plain)
+        return DropEditTarget(recipient: recipient, field: field, text: plain,
+                              continuation: agentController?.editContinuation)
     }
 
     private func deliverDropTranscript(

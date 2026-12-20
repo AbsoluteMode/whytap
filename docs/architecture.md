@@ -2491,8 +2491,11 @@ at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
 history refuses it (a longer thread is another task). The row shows the source's
-mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
-and the sender on a line above the title; the opened task shows summary, history, Open in
+mark and the sender on a line above the title. In the island and floating panel,
+TodoSourceIcon.taskMark uses the bundled Whytap logo for Meeting Notes and
+draws a small ring if the image is missing. Other sources keep their bundled
+glyph, custom Notify logo or initial.
+The opened task shows summary, history, Open in
 <source> and Add a step. The row and its context menu omit Ask agent in all
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.

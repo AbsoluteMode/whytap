@@ -246,6 +246,13 @@ final class DropEditSession {
         return true
     }
 
+    /// Keep a failed repeat's speech until abandonment or a successful Retry,
+    /// whether processing failed at the model or the paste preflight.
+    func processingRetry(for take: DropProcessingRetry, recorder: DropHistoryRecorder?) -> DropTake.Retry {
+        if let active { active.recordOnce(take, result: active.pending, recorder: recorder) }
+        return .processing(take)
+    }
+
     func pauseForRetry() {
         watcher?.cancel()
         watcher = nil

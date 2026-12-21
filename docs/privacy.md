@@ -45,6 +45,10 @@ the same field for up to 90 seconds. These measurements contain no words.
   unreadable, a video without sound). To show its drop area only for
   recordings, Whytap looks at the names of files being dragged anywhere on
   the Mac; they are not stored, logged or sent.
+- Whytap saves custom note instructions on this Mac and sends them with the
+  transcript to the provider you chose for Meeting notes when it writes a
+  note. Preview and Download run on this Mac. The files contain the note
+  without the separate transcript, instructions or internal task identifiers.
 - Transcripts, agent history, clipboard history and meeting notes live in
   SQLite databases under `~/Library/Application Support/`. Delete them from
   Settings, History, or by removing the files.

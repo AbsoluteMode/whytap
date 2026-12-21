@@ -1,18 +1,39 @@
 import Foundation
 
-/// Converts a meeting note into the portable Markdown we hand to the macOS
-/// share sheet. Structured protocol notes are cleaned up for humans; legacy
-/// freeform notes are shared as-is after trimming outer whitespace.
+/// Keep typed fields until formatting. If a protocol has handwritten passages
+/// that the three lists cannot represent, preserve the complete visible text.
+enum MeetingExportSource {
+    case structured(MeetingProtocol)
+    case freeform(String)
+
+    init(_ markdown: String) {
+        let source = NoteMarkdownStripper.stripTranscript(markdown).trimmingCharacters(in: .whitespacesAndNewlines)
+        if let note = MeetingProtocolParser.parse(source), !note.hasAdditionalContent {
+            self = .structured(note)
+            return
+        }
+        let visible = MeetingProtocolParser.editableMarkdown(source)
+        let plain = visible == source ? visible : visible.replacingOccurrences(of: "\\—", with: "—")
+        self = .freeform(plain.replacingOccurrences(of: MeetingProtocolParser.marker, with: "")
+            .trimmingCharacters(in: .whitespacesAndNewlines))
+    }
+}
+
 enum MeetingShareMarkdownFormatter {
+    enum Layout { case share, download }
 
     static func format(noteMarkdown: String) -> String {
-        if let note = MeetingProtocolParser.parse(noteMarkdown) {
-            return format(note)
-        }
-        return noteMarkdown.trimmingCharacters(in: .whitespacesAndNewlines)
+        format(MeetingExportSource(noteMarkdown), layout: .share)
     }
 
-    static func format(_ note: MeetingProtocol) -> String {
+    static func format(_ source: MeetingExportSource, layout: Layout) -> String {
+        switch source {
+        case .structured(let note): return format(note, layout: layout)
+        case .freeform(let text): return text
+        }
+    }
+
+    private static func format(_ note: MeetingProtocol, layout: Layout) -> String {
         var blocks: [String] = []
 
         let name = note.name.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -25,23 +46,29 @@ enum MeetingShareMarkdownFormatter {
             blocks.append(description)
         }
 
+        // Share keeps its established checklist. The downloadable copy uses
+        // the reader's order and the meeting's own language throughout.
+        let decisions = section(title: note.header(at: 1, fallback: "Decisions"), items: note.decisions)
+        if layout == .download, !note.decisions.isEmpty { blocks.append(decisions) }
+
         if !note.tasks.isEmpty {
             var lines = ["## \(note.header(at: 0, fallback: "Tasks"))"]
             for task in note.tasks {
                 lines.append("- [ ] \(task.task)")
-                appendMetadata("Assignee", task.assignee, to: &lines)
-                appendMetadata("Deadline", task.deadline, to: &lines)
-                appendMetadata("Notes", task.comment, to: &lines)
+                switch layout {
+                case .share:
+                    appendMetadata("Assignee", task.assignee, to: &lines)
+                    appendMetadata("Deadline", task.deadline, to: &lines)
+                    appendMetadata("Notes", task.comment, to: &lines)
+                case .download:
+                    appendMetadata(nil, task.comment, to: &lines)
+                    appendMetadata(nil, task.metadata, to: &lines)
+                }
             }
             blocks.append(lines.joined(separator: "\n"))
         }
 
-        if !note.decisions.isEmpty {
-            blocks.append(section(
-                title: note.header(at: 1, fallback: "Decisions"),
-                items: note.decisions
-            ))
-        }
+        if layout == .share, !note.decisions.isEmpty { blocks.append(decisions) }
 
         if !note.other.isEmpty {
             blocks.append(section(

@@ -838,13 +838,24 @@ Transcribe from the start of loading. Both lists retain processing states and
 confirmed deletion.
 Load failures offer Retry without discarding the last loaded list.
 
-The pencil on a task opens its text, assignee, deadline and comment in the card.
+**Instructions** in the reader and **Settings → Features → Meeting Notes →
+Note instructions → Edit…** open the same writing preferences. Save applies
+to future notes, including Make notes and Retry notes. Restore default edits
+the draft. Cancel leaves the saved text untouched. Existing notes keep their
+contents. The title, summary and sections stay available for editing and To-do.
+
+**Download** previews the current note on hover. Click to keep the preview
+open, choose HTML or Markdown and use Save… to pick the destination. Escape
+closes the preview. The HTML file works offline, follows system appearance
+and prints on white. Share keeps its Markdown checklist.
+
+The pencil on a task opens its text, assignee, deadline and comment in the row.
 **Save** requires task text. **Cancel** discards the draft. Changing a task
 keeps its **Added** status and leaves its existing To-do copy unchanged.
 **Add to-do** saves the current text and details of just that task to
 the local To-do list. **✓ Added** reflects the saved task even after reopening
 the note, renaming the To-do or completing it. Deleting the To-do allows adding
-it again. If saving fails, the same card offers another attempt.
+it again. If saving fails, the same row offers another attempt.
 
 **Current continuation behavior (2026-10-20):** Each completed call starts BYOK
 processing immediately. After auto-end, Reconnect is available for three minutes;

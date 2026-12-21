@@ -1037,7 +1037,16 @@ Meeting Notes:
           staged audio, so it is never retried. Model failures remain errors.
           WHY: .project-docs/decisions/2026-10-18-silent-meetings.md,
           .project-docs/decisions/2026-10-18-remove-local-models.md
-       -> MeetingsStore (local SQLite) -> notes window (BlockNote in WKWebView)
+       -> MeetingsStore (local SQLite) -> native SwiftUI reader in MeetingsDetailView
+  MeetingBYOKProcessor reads MeetingNoteInstructions for every notes request.
+  The user can change the writing brief. The system prompt keeps the evidence
+  rules and the three ordered protocol:v1 sections used by Reconnect. A blank
+  section still has a heading. The reader hides empty lists and the old
+  single "- None" placeholder. MeetingExportSource preserves freeform edits
+  that cannot be represented by the three lists. MeetingDownload uses one
+  snapshot for both previews and the file exporter. Only the HTML preview
+  needs a nonpersistent WKWebView with page scripts disabled. The standalone
+  file escapes note content and blocks external resources.
   A transcript is kept as soon as it exists (meeting_pending_transcripts in
   the meetings database), before the notes model is asked. When the note
   fails, the meeting is failed with fixed copy that names the cause
@@ -2055,7 +2064,7 @@ requires a selected harness (AgentOtherSection.turn) and shows a hint if missing
 and commands and things to ask, and its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
-and Open notes (the Meetings tab). whytap://settings/agentMode and the Agent's
+and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode and the Agent's
 setup prompt open the Agent screen (SettingsWindowTab.agentMode resolves to
 Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
 Case (AppFeature.caseVault, raw value "case") are island tools with their own

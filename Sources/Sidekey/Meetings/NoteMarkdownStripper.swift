@@ -18,7 +18,7 @@ enum NoteMarkdownStripper {
 
     static func stripTranscript(_ markdown: String) -> String {
         guard !markdown.isEmpty else { return "" }
-        let lines = markdown.components(separatedBy: "\n")
+        let lines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline).map(String.init)
         guard let cutIndex = lines.firstIndex(where: isTranscriptHeading) else {
             return markdown
         }

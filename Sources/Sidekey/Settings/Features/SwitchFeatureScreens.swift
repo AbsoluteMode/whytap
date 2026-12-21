@@ -178,11 +178,12 @@ struct AgentFeatureSettings: View {
     }
 }
 
-/// Meeting Notes: the ready notification and the way to the notes.
+/// Meeting Notes: notifications, writing preferences and saved notes.
 @MainActor
 struct MeetingsFeatureSettings: View {
     @ObservedObject var notifications: MeetingReadyNotifications
     let openNotes: () -> Void
+    @State private var editingInstructions = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -193,10 +194,19 @@ struct MeetingsFeatureSettings: View {
                     MacSwitch(isOn: $notifications.enabled, label: "Tell me when a note is ready")
                 }
                 MacRowSeparator()
+                MacRow(title: "Note instructions", subtitle: "Choose the focus and style of future notes.") {
+                    MacButton(title: "Edit…") { editingInstructions = true }
+                        .fixedSize()
+                        .accessibilityLabel("Edit note instructions")
+                }
+                MacRowSeparator()
                 MacRow(title: "Your notes", subtitle: "Every note and its transcript, kept on this Mac.") {
                     MacButton(title: "Open notes", action: openNotes).fixedSize()
                 }
             }
+        }
+        .sheet(isPresented: $editingInstructions) {
+            MeetingNoteInstructionsSheet()
         }
     }
 }

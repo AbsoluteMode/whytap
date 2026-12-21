@@ -168,7 +168,9 @@ final class NativeAgentTests: XCTestCase {
             (": > '\(output)'", true, true),
             ("cd . && touch \"\(output)\"", true, true),
             ("test -e '\(output)' || touch '\(output)'", true, true),
-            ("touch -c absent.md", false, false),
+            ("touch -c '\(output)'", false, false),
+            ("touch -c '\(output)' second.md", false, false),
+            ("touch '\(output)' second.md", true, true),
             ("printf '%s' 'touch file.md'", false, false),
             ("touch '\(output)' && false", false, true)
         ] {
@@ -196,6 +198,10 @@ final class NativeAgentTests: XCTestCase {
             let file = folder.appendingPathComponent(output)
             XCTAssertEqual(FileManager.default.fileExists(atPath: file.path), exists, command)
             if exists { XCTAssertEqual(try Data(contentsOf: file).count, 0) }
+            if command.hasSuffix(" second.md") {
+                let second = folder.appendingPathComponent("second.md")
+                XCTAssertEqual(FileManager.default.fileExists(atPath: second.path), exists, command)
+            }
         }
     }
 

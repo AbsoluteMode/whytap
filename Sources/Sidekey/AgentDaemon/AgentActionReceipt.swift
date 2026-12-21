@@ -122,6 +122,12 @@ final class AgentActionReceipt {
               !last.contains("--help"), !last.contains("-h") else { return false }
         let name = (executable as NSString).lastPathComponent
         if pipeline.count == 1 {
+            // touch -c exits successfully even if every path is missing.
+            // Multi-path commands have no separate file creation evidence.
+            if name == "touch" {
+                let options = last.dropFirst().prefix { $0 != "--" }
+                if options.contains(where: { $0.hasPrefix("-") && $0.contains("c") }) { return false }
+            }
             return name == "pbcopy" || (last.count > 1 && ["open", "cp", "mv", "mkdir", "touch", "ditto"].contains(name))
         }
         let first = (pipeline[0][0] as NSString).lastPathComponent

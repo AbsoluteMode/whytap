@@ -18,8 +18,14 @@ final class TodoHoverModel: ObservableObject {
             publishActivity()
         }
     }
-    @Published var showingHistory = false
+    @Published var showingHistory = false {
+        didSet { if showingHistory { resetCompletion() } }
+    }
     @Published private(set) var completedThisOpening: Set<UUID> = []
+    @Published private(set) var striking: Set<UUID> = []
+    private var strokes: Set<UUID> = []
+    @Published private(set) var exiting: Set<UUID> = []
+    var materialized: Set<UUID> = []
     @Published private(set) var validationMessage: String?
     @Published private(set) var lastAddedID: UUID?
     /// The one top-level task shown with its details and subtasks; every other
@@ -42,6 +48,7 @@ final class TodoHoverModel: ObservableObject {
 
     func returnToIsland() {
         guard detached else { return }
+        resetCompletion()
         detached = false
         resumeOpening = true
         visible = false
@@ -78,6 +85,7 @@ final class TodoHoverModel: ObservableObject {
 
     func end() {
         guard !detached else { return }
+        resetCompletion()
         visible = false
         TodoHoverPreviewState.shared.anchor = nil
         publishActivity()
@@ -89,6 +97,10 @@ final class TodoHoverModel: ObservableObject {
     /// opening; the opened task is followed by its whole subtree. History:
     /// closed tasks, newest first, each with its parent's title.
     var rows: [TodoHoverRowModel] {
+        rows(holding: striking.union(exiting))
+    }
+
+    private func rows(holding: Set<UUID>) -> [TodoHoverRowModel] {
         let tasks = store.archive.tasks
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if showingHistory {
@@ -100,11 +112,16 @@ final class TodoHoverModel: ObservableObject {
         let shown: (TodoNode) -> Bool = { !$0.completed || self.completedThisOpening.contains($0.id) }
         let nodes = tasks.map(\.node)
         let unfolded = opened.map { Set(TodoTree.descendants(of: $0, in: nodes) + [$0]) } ?? []
+        var counts: [UUID: Int] = [:]
+        for node in nodes where shown(node) {
+            if let parent = node.parentID { counts[parent, default: 0] += 1 }
+        }
+        let sortedAsDone: (TodoNode) -> Bool = { $0.completed && !holding.contains($0.id) }
         return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) },
-                                before: { $0.completed != $1.completed ? !$0.completed : nil }).compactMap { entry in
+                                before: { sortedAsDone($0) != sortedAsDone($1) ? !sortedAsDone($0) : nil }).compactMap { entry in
             byID[entry.node.id].map {
                 TodoHoverRowModel(task: $0, depth: entry.depth,
-                                  childCount: nodes.filter { $0.parentID == entry.node.id && shown($0) }.count, parentTitle: nil)
+                                  childCount: counts[entry.node.id, default: 0], parentTitle: nil)
             }
         }
     }
@@ -185,13 +202,65 @@ final class TodoHoverModel: ObservableObject {
 
     /// Closing a folder closes its open subtasks; they stay visible, struck
     /// through, until the panel closes, so one click undoes both.
-    func toggle(_ id: UUID, now: Date = Date()) {
+    func toggle(_ id: UUID, now: Date = Date(), animated: Bool = false) {
         guard let task = store.archive.tasks.first(where: { $0.id == id }) else { return }
+        let animate = animated && !showingHistory && !task.completed
+        let token = UUID()
+        var transaction = Transaction(animation: animate ? .timingCurve(0.35, 0, 0.2, 1, duration: 0.34) : nil)
+        if animate {
+            transaction.addAnimationCompletion(criteria: .removed) { [weak self] in
+                guard let self, self.strokes.remove(token) != nil, self.strokes.isEmpty else { return }
+                self.moveCompleted()
+            }
+        }
         let before = Set(store.archive.tasks.filter(\.completed).map(\.id))
-        guard store.setCompleted(id, !task.completed, now: now) else { return }
-        let after = Set(store.archive.tasks.filter(\.completed).map(\.id))
-        completedThisOpening.formUnion(after.subtracting(before))
-        completedThisOpening.subtract(before.subtracting(after))
+        // Keep the save and presentation changes in one transaction. Only
+        // the sibling sort waits until every overlapping stroke has finished.
+        withTransaction(transaction) {
+            guard store.setCompleted(id, !task.completed, now: now) else { return }
+            let after = Set(store.archive.tasks.filter(\.completed).map(\.id))
+            let closed = after.subtracting(before)
+            completedThisOpening.formUnion(closed)
+            completedThisOpening.subtract(before.subtracting(after))
+            striking.formIntersection(after)
+            exiting.formIntersection(after)
+            if animate, !closed.isEmpty {
+                strokes.insert(token)
+                striking.formUnion(closed)
+            }
+        }
+    }
+
+    private func moveCompleted() {
+        guard !striking.isEmpty else { return }
+        let before = rows.map(\.id)
+        let after = rows(holding: []).map(\.id)
+        guard before != after else { striking.removeAll(); return }
+
+        // LazyVStack drops distant destinations from layout. Let such rows
+        // leave through the bottom of the viewport as their slot closes.
+        let last = before.lastIndex(where: materialized.contains)
+        let distant = last.map { Set(after.dropFirst($0 + 1)).intersection(striking) } ?? []
+        if let scrollID, striking.contains(scrollID), let index = before.firstIndex(of: scrollID) {
+            self.scrollID = after[index]
+        }
+        var move = Transaction(animation: .smooth(duration: 0.32))
+        if #available(macOS 15, *) { move.scrollContentOffsetAdjustmentBehavior = .disabled }
+        if !distant.isEmpty {
+            move.addAnimationCompletion(criteria: .logicallyComplete) { [weak self] in
+                self?.exiting.subtract(distant)
+            }
+        }
+        withTransaction(move) {
+            exiting.formUnion(distant)
+            striking.removeAll()
+        }
+    }
+
+    func resetCompletion() {
+        strokes.removeAll()
+        striking.removeAll()
+        exiting.removeAll()
     }
 
     private func publishActivity() {
@@ -233,6 +302,7 @@ struct TodoHoverView: View {
     let floating: TodoFloatingController?
     @Environment(\.islandHoverNavigation) private var navigation
     @State private var panelWidth: CGFloat = 310
+    @State private var listHeight: CGFloat = 0
     @State private var titleHovered = false
     @State private var titlePressed = false
     @FocusState private var titleFocused: Bool
@@ -352,7 +422,7 @@ struct TodoHoverView: View {
 
             ScrollViewReader { scroll in
                 ScrollView {
-                    LazyVStack(spacing: 3) {
+                    LazyVStack(spacing: 0) {
                         let rows = model.rows
                         if rows.isEmpty {
                             Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
@@ -360,13 +430,22 @@ struct TodoHoverView: View {
                                 .frame(maxWidth: .infinity).padding(.vertical, 28)
                         } else {
                             ForEach(rows) { row in
-                                TodoHoverRow(row: row, showingHistory: model.showingHistory, model: model,
-                                             editorFocused: $editorFocused)
-                                    .disabled(!store.canWrite)
-                                if !model.showingHistory, model.editor?.kind == .subtask(parent: row.id) {
-                                    TodoInlineField(placeholder: "Subtask, press Enter", depth: row.depth + 1,
-                                                    model: model, focused: $editorFocused)
+                                VStack(spacing: 3) {
+                                    TodoHoverRow(row: row, showingHistory: model.showingHistory, model: model,
+                                                 editorFocused: $editorFocused)
+                                        .disabled(!store.canWrite)
+                                    if !model.showingHistory, model.editor?.kind == .subtask(parent: row.id) {
+                                        TodoInlineField(placeholder: "Subtask, press Enter", depth: row.depth + 1,
+                                                        model: model, focused: $editorFocused)
+                                    }
                                 }
+                                .padding(.bottom, row.id == rows.last?.id ? 0 : 3)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .frame(height: model.exiting.contains(row.id) ? 0 : nil, alignment: .top)
+                                .offset(y: model.exiting.contains(row.id) ? listHeight + 40 : 0)
+                                .onAppear { model.materialized.insert(row.id) }
+                                .onDisappear { model.materialized.remove(row.id) }
+                                .zIndex(row.task.completed ? 1 : 0)
                             }
                         }
                     }
@@ -376,6 +455,7 @@ struct TodoHoverView: View {
                     if model.detached == (floating != nil) { model.scrollID = $0 }
                 }), anchor: .top)
                 .scrollIndicators(.visible)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(model.showingHistory)
                 .onChange(of: model.lastAddedID) { _, id in
@@ -395,7 +475,9 @@ struct TodoHoverView: View {
         .onChange(of: model.editor?.kind) { _, kind in
             if kind != nil { editorFocused = true }
         }
-        // Rows move immediately, keeping repeated completion/reopen actions precise.
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced { model.resetCompletion() }
+        }
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
     }
 }
@@ -425,6 +507,11 @@ private struct TodoHoverRow: View {
     @State private var hovering = false
     @State private var rowFrame: CGRect = .zero
     @State private var textWidth: CGFloat = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private func toggle() {
+        model.toggle(task.id, animated: !reduceMotion)
+    }
 
     private var task: PlannerTask { row.task }
     private var isOpen: Bool { !showingHistory && model.opened == task.id }
@@ -449,7 +536,7 @@ private struct TodoHoverRow: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 4) {
-            Button { model.toggle(task.id) } label: {
+            Button(action: toggle) {
                 Image(systemName: task.completed ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 14))
                     .foregroundStyle(.white.opacity(task.completed ? 0.76 : 0.9))
@@ -477,8 +564,7 @@ private struct TodoHoverRow: View {
                     TodoInlineField(placeholder: "Task title", depth: 0, model: model, focused: editorFocused)
                 } else {
                     HStack(spacing: 5) {
-                        Text(task.title)
-                            .strikethrough(task.completed)
+                        TodoCompletionTitle(title: task.title, completed: task.completed)
                             .font(.system(size: 12, weight: row.childCount > 0 ? .medium : .regular))
                             .lineLimit(isOpen ? nil : 2).truncationMode(.tail)
                             .fixedSize(horizontal: false, vertical: true)
@@ -488,7 +574,7 @@ private struct TodoHoverRow: View {
                     .contentShape(Rectangle())
                     // A top-level task opens its details; its circle completes it.
                     .onTapGesture {
-                        if row.depth == 0, !showingHistory { model.toggleOpened(task.id) } else { model.toggle(task.id) }
+                        if row.depth == 0, !showingHistory { model.toggleOpened(task.id) } else { toggle() }
                     }
                     .help(task.title)
                     .accessibilityAddTraits(.isButton)
@@ -545,6 +631,9 @@ private struct TodoHoverRow: View {
         .padding(.trailing, 8).padding(.vertical, 7)
         .frame(minHeight: showingHistory ? 46 : 32)
         .background(.white.opacity(isOpen ? 0.08 : (hovering ? 0.14 : 0.035)), in: RoundedRectangle(cornerRadius: 8))
+        .background {
+            TodoMovingRowBackground(progress: task.completed && !model.striking.contains(task.id) ? 1 : 0)
+        }
         .contentShape(Rectangle())
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: { rowFrame = $0 }
         .onHover { hovering = $0; reportPreview() }
@@ -561,7 +650,7 @@ private struct TodoHoverRow: View {
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
             }
-            Button(task.completed ? "Reopen" : "Complete") { model.toggle(task.id) }
+            Button(task.completed ? "Reopen" : "Complete", action: toggle)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
@@ -628,10 +717,12 @@ private struct TodoDetailsBlock: View {
                     }
                     .help(link.absoluteString)
                 }
-                if !task.completed {
+                if !task.completed || model.striking.contains(task.id) {
                     Button {
                         model.beginEditing(.subtask(parent: task.id)); editorFocused.wrappedValue = true
                     } label: { Label("Add a step", systemImage: "plus") }
+                    .disabled(task.completed)
+                    .opacity(task.completed ? 0 : 1)
                 }
             }
             .buttonStyle(TodoDetailsButtonStyle())

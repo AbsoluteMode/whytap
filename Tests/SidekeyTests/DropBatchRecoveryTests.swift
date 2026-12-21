@@ -101,6 +101,28 @@ final class DropBatchRecoveryTests: XCTestCase {
         XCTAssertEqual(rec.failureReasons, ["degraded_batch_failed"])
     }
 
+    func testRecorderWAVSurvivesFailureAndRetryWithoutAnotherHeader() async throws {
+        let wav = TurnAudioBuffer.wav(fromPCM16: samplePCM)
+        let rec = Recorder()
+        await AppDelegate.runBatchRecovery(
+            pcm: wav, hasBatchTranscriber: true,
+            transcribe: { _ in throw URLError(.notConnectedToInternet) }, sink: rec.sink()
+        )
+        XCTAssertEqual(rec.phases.last, .deliveryFailed)
+        XCTAssertTrue(rec.delivered.isEmpty)
+        let retained = try XCTUnwrap(rec.retainedAudio)
+        XCTAssertEqual(retained, wav)
+        await AppDelegate.runBatchRecovery(
+            pcm: retained, hasBatchTranscriber: true,
+            transcribe: {
+                XCTAssertEqual(ProviderBatchTranscriber.wavFile($0), wav)
+                return "Recovered speech"
+            }, sink: rec.sink()
+        )
+        XCTAssertEqual(rec.delivered, ["Recovered speech"])
+        XCTAssertTrue(rec.clearedPending)
+    }
+
     // MARK: - empty transcript → idle, no paste, no retry
 
     func test_empty_transcript_returns_to_idle_without_paste_or_retry() async {

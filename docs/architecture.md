@@ -304,8 +304,11 @@ Voice flow (Drop / dictation):
             If the editor loses focus, Drop saves the result or recovered
             partial in History and shows the delivery status. WHY:
             .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-       After a stream failure, Drop tries batch recovery over the retained
+       If opening the provider connection fails after the microphone starts,
+            Drop keeps capturing through release and the last audio chunk.
+            After a stream failure, Drop tries batch recovery over the retained
             PCM through `BatchTranscribing` (BatchRecoveryDeadline, 30s).
+            The fallback recorder's WAV uses the same batch recovery path.
             A failed or timed-out request keeps that audio in memory and shows
             .deliveryFailed with Retry and Close. Neither Fast nor Smart
             delivers a live fragment on that path. Retry reuses the recording
@@ -335,6 +338,7 @@ Voice flow (Drop / dictation):
             host = unavailable, never another provider. Soniox polling stops after
             30s; its file, then its job, are deleted after every outcome.
             WHY:
+            docs/decisions/2026-12-21-drop-open-failure.md,
             docs/decisions/2026-12-18-drop-audio-retry.md,
             docs/decisions/2026-07-26-empty-batch-is-silence-not-offline.md,
             docs/decisions/2026-06-24-deliveryfailed-escapable-and-retry-robust.md,

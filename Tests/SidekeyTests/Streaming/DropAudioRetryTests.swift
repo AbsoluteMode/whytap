@@ -3,6 +3,145 @@ import XCTest
 
 @MainActor
 final class DropAudioRetryTests: XCTestCase {
+    private struct FailingAdapter: BYOKTranscriptionAdapter {
+        let gate = AsyncStream<Void>.makeStream()
+
+        func open(language: String?, terms: [String]) async throws -> BYOKUpstreamSession {
+            for await _ in gate.stream { break }
+            throw URLError(.cannotConnectToHost)
+        }
+
+        func failOpen() { gate.continuation.finish() }
+    }
+
+    /// The engine keeps bytes when it produces them, including the final
+    /// residual after release. A stopped engine cannot add any more bytes.
+    @MainActor
+    private final class Capture: @preconcurrency StreamingAudioSourcing {
+        private let pipe = AsyncStream<Data>.makeStream()
+        private let pcm = TurnAudioBuffer()
+        private(set) var started = false
+        private(set) var draining = false
+        private(set) var stopped = false
+        private(set) var finishing = false
+        var chunks: AsyncStream<Data> {
+            draining = true
+            return pipe.stream
+        }
+
+        func start() { started = true }
+        func finish() { finishing = true }
+        func stop() {
+            stopped = true
+            pipe.continuation.finish()
+        }
+
+        func record(_ bytes: Data) {
+            guard started, !stopped else { return }
+            pcm.append(bytes)
+            pipe.continuation.yield(bytes)
+        }
+
+        func capturedPCM16() -> Data { pcm.snapshotPCM16() }
+    }
+
+    func testFailedOpenKeepsBeginningContinuationAndReleaseTailForBatchAndRetry() async throws {
+        for stopFirst in [false, true] {
+            let audio = Capture()
+            let adapter = FailingAdapter()
+            let session = DirectProviderStreamingSession(
+                audioEngine: audio, adapter: adapter, language: nil, terms: [], resilient: true)
+            let run = Task { await session.run() }
+            await assertEventually("microphone started before open") { audio.started }
+            audio.record(Data([1, 0]))
+            if stopFirst { await session.stop() }
+            adapter.failOpen()
+            await assertEventually("open completed") { audio.draining || audio.stopped }
+            XCTAssertFalse(audio.stopped)
+            if !stopFirst {
+                audio.record(Data([2, 0]))
+                await session.stop()
+            }
+            XCTAssertTrue(audio.finishing)
+            audio.record(Data([3, 0]))
+            audio.stop()
+            let result = await run.value
+            XCTAssertEqual(result, .degraded)
+            let pcm = session.capturedAudioPCM16()
+            XCTAssertEqual(pcm, stopFirst ? Data([1, 0, 3, 0]) : Data([1, 0, 2, 0, 3, 0]))
+            try await checkRetry(result, pcm: pcm, partial: "", smart: stopFirst, timeout: false)
+        }
+    }
+
+    func testCancelWinsOverFailedOpenBeforeAndAfterTheFailure() async {
+        for cancelFirst in [false, true] {
+            let audio = Capture()
+            let adapter = FailingAdapter()
+            let session = DirectProviderStreamingSession(
+                audioEngine: audio, adapter: adapter, language: nil, terms: [], resilient: true)
+            let run = Task { await session.run() }
+            await assertEventually("microphone started") { audio.started }
+            audio.record(Data([1, 0]))
+            if cancelFirst { await session.cancel() }
+            adapter.failOpen()
+            if !cancelFirst {
+                await assertEventually("open completed") { audio.draining || audio.stopped }
+                await session.cancel()
+            }
+            let result = await run.value
+            XCTAssertEqual(result, .cancelled)
+            XCTAssertTrue(audio.stopped)
+        }
+    }
+
+    func testFailedOpenStillEndsOnMicrophoneFailure() async {
+        let audio = CapturingStubAudioSource(captured: Data([1, 0]))
+        let adapter = FailingAdapter()
+        let session = DirectProviderStreamingSession(
+            audioEngine: audio, adapter: adapter, language: nil, terms: [], resilient: true)
+        let run = Task { await session.run() }
+        await assertEventually("microphone started") { audio.didStart }
+        adapter.failOpen()
+        audio.emitFailure(.restartFailed)
+        await assertEventually("dead mic stopped") { audio.didStop }
+        if !audio.didStop { await session.cancel() }
+        let result = await run.value
+        XCTAssertEqual(result, .failed(.audioEngineFailed))
+    }
+
+    func testFailedOpenBoundsAnUnfinishedTail() async {
+        let audio = Capture()
+        let adapter = FailingAdapter()
+        let session = DirectProviderStreamingSession(
+            audioEngine: audio, adapter: adapter, language: nil, terms: [],
+            stopWatchdog: .milliseconds(50), resilient: true)
+        let run = Task { await session.run() }
+        await assertEventually("microphone started") { audio.started }
+        audio.record(Data([1, 0]))
+        adapter.failOpen()
+        await assertEventually("open completed") { audio.draining || audio.stopped }
+        await session.stop()
+        await assertEventually("watchdog stopped the microphone") { audio.stopped }
+        if !audio.stopped { await session.cancel() }
+        let result = await run.value
+        XCTAssertEqual(result, .degraded)
+        XCTAssertEqual(session.capturedAudioPCM16(), Data([1, 0]))
+    }
+
+    func testNonResilientFailedOpenStillFailsImmediately() async {
+        let audio = Capture()
+        let adapter = FailingAdapter()
+        let session = DirectProviderStreamingSession(
+            audioEngine: audio, adapter: adapter, language: nil, terms: [], resilient: false)
+        adapter.failOpen()
+        let run = Task { await session.run() }
+        await assertEventually("non-resilient capture stopped") { audio.stopped }
+        if !audio.stopped { await session.cancel() }
+        let result = await run.value
+        XCTAssertEqual(result, .failed(.transportFailed))
+        XCTAssertTrue(audio.stopped)
+    }
+
     /// 120 ms of mono PCM16 per frame, with distinct first and last samples.
     /// The stub socket only returns the first word before the connection fails.
     func testOpenAIInterruptionAtFiveAndTenMinutesRetriesTheWholeTakeOnce() async throws {

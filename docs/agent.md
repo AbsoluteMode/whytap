@@ -13,25 +13,6 @@ for Agent turns. The first question after this change starts a fresh Codex
 conversation. Your usual login and global Codex instructions still apply.
 The Agent folder’s own AGENTS.md is used.
 
-## Edit your last dictation
-
-After a Fast or Smart Drop, look for **Edit** beside your Agent voice
-shortcut. With the default **Hold R⌘ Edit** hint, hold Right Command and
-say “Make it shorter” or “Translate it into English”. A colored line moves under the dictation
-and the revision replaces the words in the same field. If the Agent returns
-the same text, the shortcut shows **No changes**. You can immediately
-try another instruction.
-Escape cancels an active edit.
-The regular text shortcut still opens the Agent.
-
-The hint lasts eight seconds. It requires Agent voice and an editor that
-exposes the inserted range and selection through Accessibility. Keep the
-caret at the end of the dictation. Whytap draws only underlines.
-You may briefly see the editor's own selection during replacement.
-If Whytap cannot locate the rows, editing can still proceed without a
-highlight. This works without Screen Recording.
-[What Edit sends](privacy.md#voice-edits).
-
 ## Quick commands
 
 Use `/words` or `/chars` to count selected text locally. Simple calculations

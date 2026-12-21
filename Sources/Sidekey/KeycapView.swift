@@ -25,7 +25,6 @@ enum KeycapSize {
 enum KeycapChrome: Equatable {
     case automatic
     case chip
-    case graphite
 }
 
 /// Compact keycap-style label for a single keyboard key. Internal
@@ -222,7 +221,7 @@ struct KeycapView: View {
     /// rounded cap even at `.tiny` (Hover-slot keycap-pair hints). The larger
     /// tiers always draw the keycap chrome.
     private var drawsCapChrome: Bool {
-        chrome != .automatic || size != .tiny
+        chrome == .chip || size != .tiny
     }
 
     /// Exposed `internal` so unit tests pin the chrome rule without
@@ -238,29 +237,23 @@ struct KeycapView: View {
         }
     }
 
-    private static let graphite = LinearGradient(stops: [
-        .init(color: Color(hexCSS: "#292A2C"), location: 0),
-        .init(color: Color(hexCSS: "#1F2022"), location: 0.68),
-        .init(color: Color(hexCSS: "#1B1C1E"), location: 1)
-    ], startPoint: .top, endPoint: .bottom)
-
     var body: some View {
         ZStack {
-            if chrome == .graphite {
-                let cap = RoundedRectangle(cornerRadius: min(6.5, activeCorner), style: .continuous)
-                cap.fill(Self.graphite.shadow(.inner(color: .white.opacity(0.10), radius: 0.3, y: 0.8)))
-                    .overlay(cap.strokeBorder(Color.white.opacity(0.16), lineWidth: 0.55))
-                    .shadow(color: .black.opacity(0.73), radius: 0.75, y: 1)
-            } else {
-                RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
-                    .fill(.regularMaterial)
-                    .overlay(RoundedRectangle(cornerRadius: activeCorner, style: .continuous).fill(highlight ?? .clear))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
-                            .stroke(Color.primary.opacity(0.18), lineWidth: 0.5)
-                    )
-                    .opacity(drawsCapChrome ? 1 : 0)
-            }
+            // Cap background + border (frosted glass capsule under any
+            // glyph). Drawn behind the content so the frame controls the
+            // visible cap size — content positioning inside is purely
+            // about centring the glyph in the square. Suppressed via
+            // opacity (not removed) for chrome-less caps (`.tiny` with
+            // `.automatic` chrome) so view identity stays stable across
+            // tiers and chrome modes.
+            RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
+                .fill(.regularMaterial)
+                .overlay(RoundedRectangle(cornerRadius: activeCorner, style: .continuous).fill(highlight ?? .clear))
+                .overlay(
+                    RoundedRectangle(cornerRadius: activeCorner, style: .continuous)
+                        .stroke(Color.primary.opacity(0.18), lineWidth: 0.5)
+                )
+                .opacity(drawsCapChrome ? 1 : 0)
 
             // Glyph content. Text glyphs use the monospaced design at
             // `fontSize` so single-letter caps sit visually identical
@@ -281,13 +274,6 @@ struct KeycapView: View {
                     // to a letter cap in the same hint chip.
                     .font(.system(size: activeFontSize, weight: .medium))
                     .foregroundColor(.primary)
-            case .prefixedGlyph(let side, let glyph, _) where chrome == .graphite && size == .regular:
-                HStack(spacing: 2) {
-                    Text(side.prefix(1).uppercased()).font(.system(size: 10, weight: .medium))
-                    Text(glyph).font(.system(size: 13, weight: .medium))
-                }
-                .foregroundStyle(Color(hexCSS: "#DAD9D7"))
-                .frame(width: 28)
             case .prefixedGlyph(let prefix, let glyph, _):
                 // Compact two-element row inside ONE cap — the qualifier
                 // (e.g. "right") sits in front of the modifier glyph at a

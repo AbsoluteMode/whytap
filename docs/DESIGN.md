@@ -1,20 +1,19 @@
 # Interface decisions
 
-## Drop Edit — 2026-12-19
+## Drop Edit · Silk · 2026-12-21
 
-Keep attention in the editor. The right wing pairs the Agent voice shortcut
-on a matte graphite key with a 13 pt medium Edit label. The default
-124 pt face reads Hold R⌘ Edit. Toggle shortcuts omit Hold. During speech,
-only the live command replaces the legend.
-Every editor keeps its own text and selection visible. The tapered line
-beneath each dictated row runs from berry through orchid, violet, blue
-and azure to teal. A pale cyan reflection moves across it. Use 1.5 pt on Retina displays
-and 2 pt at 1×. Keep it below the descenders and narrow it as needed
-between tightly spaced rows. A single shorter pass fades into the editor
-after a verified change. Reduce Motion keeps the ink still. An unchanged
-response briefly pairs the shortcut with “No changes” and skips the glint.
-Neither the legend nor the overlay is a button. Hovering the island
-dismisses the legend so the tools remain accessible.
+Use the same Drop gesture for a follow-up. Keep attention in the editor.
+While the user speaks and the model decides, a continuous reflection
+moves across the underline beneath the verified draft. The gradient runs
+from berry through orchid, violet, blue and azure to teal. Taper the ends.
+Use 1.5 pt on Retina displays and 2 pt at 1× where the row spacing permits.
+The host editor draws all letters and its own selection.
+
+Once the answer arrives, fade unchanged lines and contract the strokes
+under the words being replaced. Remeasure after the native paste. Open
+each new stroke from its center, let a pale glint pass, then fade. An
+addition opens only under the new words. A deletion ends on the old side.
+An unchanged result skips the glint. Reduce Motion keeps the strokes still.
 
 ## What's New window — 2026-11-24
 

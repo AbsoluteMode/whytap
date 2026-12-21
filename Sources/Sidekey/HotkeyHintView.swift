@@ -108,8 +108,6 @@ enum HotkeyHintStyle {
     case container
     case bare
     case keycaps
-    /// Matte keycaps for the passive Edit legend in the dark island.
-    case graphite
 }
 
 /// Standardised hotkey hint: an optional small text label followed by
@@ -247,13 +245,10 @@ struct HotkeyHintView: View {
     /// the rendered tree.
     var showsContainer: Bool { style == .container }
 
-    /// Both keycap styles draw individual keys without an outer container.
+    /// Cap chrome derived from the hint style: `.keycaps` forces per-cap chips,
+    /// the other styles keep the size-tier default. Exposed `internal` for tests.
     var capChrome: KeycapChrome {
-        switch style {
-        case .container, .bare: return .automatic
-        case .keycaps: return .chip
-        case .graphite: return .graphite
-        }
+        style == .keycaps ? .chip : .automatic
     }
 
     /// Back-compat projection of the old boolean `compact` surface — `true`

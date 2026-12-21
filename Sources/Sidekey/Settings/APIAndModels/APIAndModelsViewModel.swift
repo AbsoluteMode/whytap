@@ -824,6 +824,9 @@ final class APIAndModelsViewModel: ObservableObject {
     /// newer choice alone).
     func currentRoute(for feature: AIFeature) -> FeatureRoute? { routing.route(for: feature) }
 
+    /// App Control can run before Settings has refreshed its published rows.
+    func currentModelStatus(for feature: AIFeature) -> ModelRowStatus { resolver.status(for: feature) }
+
     func sharedRow(_ kind: SharedModelKind) -> SharedModelRow? {
         sharedRows.first { $0.kind == kind }
     }

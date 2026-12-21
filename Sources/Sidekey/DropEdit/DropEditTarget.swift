@@ -154,8 +154,7 @@ struct DropEditTarget {
         return copy
     }
 
-    /// Called by the hint watcher after the hint is visible. This also covers
-    /// successive Drops when the user never invokes Edit on the first one.
+    /// Retain the measured tail for a later independent Drop in the same paragraph.
     func rememberContinuation() {
         guard !Task.isCancelled, let continuation, continuation.measurement == nil,
               let element = field.element, field.nestedBounds != nil,
@@ -190,20 +189,53 @@ struct DropEditTarget {
         return nil
     }
 
-    /// Select only at the posting boundary, after waiting for the clipboard and
-    /// modifiers. Use the editor's own paste so Undo works in web composers too.
-    func replace(with replacement: String, using engine: AutoPasteEngine) async -> Self? {
-        guard !Task.isCancelled, matches() else { return nil }
-        if replacement == text { return self }
+    /// Silk and the next repeat both address the visible text. Only a new
+    /// suffix may contain generated Markdown. Never reparse the prior draft.
+    func displayedReplacement(_ replacement: String, appendOnly: Bool, formatting: SmartFormattingProfile) -> String {
+        pastePlan(replacement, appendOnly: appendOnly, formatting: formatting)?.displayed ?? text
+    }
+
+    private func pastePlan(_ replacement: String, appendOnly: Bool, formatting: SmartFormattingProfile)
+        -> (insertion: String, formatting: SmartFormattingProfile, displayed: String)? {
+        guard appendOnly else { return (replacement, .plain, replacement) }
+        guard replacement.utf16.starts(with: text.utf16) else { return nil }
+        let suffix = (replacement as NSString).substring(from: range.length)
+        guard formatting.usesRichPaste, let rich = SmartRichTextPaste.make(suffix) else {
+            return (suffix, .plain, replacement)
+        }
+        // A leading code fence consumes the separator as indentation. If rich
+        // conversion swallowed it, keep the words apart with a plain paste.
+        if suffix.first == " ", rich.plainText.first != " " {
+            let separated = " " + rich.plainText
+            return (separated, .plain, text + separated)
+        }
+        return (suffix, formatting, text + rich.plainText)
+    }
+
+    /// Post once so the editor owns Undo. A continuation leaves previous formatting
+    /// intact by inserting only the suffix, then rebinds the whole confirmed draft.
+    func replace(with replacement: String, using engine: AutoPasteEngine, appendOnly: Bool = false,
+                 formatting: SmartFormattingProfile = .plain,
+                 stillCurrent: @escaping @MainActor () -> Bool = { true }) async -> Self? {
+        guard !Task.isCancelled, stillCurrent(), !replacement.isEmpty,
+              replacement.utf16.count <= 32_000, matches() else { return nil }
+        if replacement.utf16.elementsEqual(text.utf16) { return self }
+
+        guard let plan = pastePlan(replacement, appendOnly: appendOnly, formatting: formatting),
+              plan.displayed.utf16.count <= 32_000 else { return nil }
+
+        // Select only at the posting boundary, after waiting for modifiers
+        // and the clipboard. The take can expire during either wait.
         var selected = false
         let selection = AutoPasteEngine.EditSelection(prepare: {
-            guard !Task.isCancelled, matches() else { return false }
+            guard !Task.isCancelled, stillCurrent(), matches() else { return false }
+            if appendOnly { return true }
             guard field.select(range) else { return false }
             selected = true
             // Some editors publish the AX range on the next run loop. Wait
             // only while the original caret is still there. Never reselect.
             for attempt in 0...15 {
-                guard !Task.isCancelled, field.focused() else { return false }
+                guard !Task.isCancelled, stillCurrent(), field.focused() else { return false }
                 let current = field.selection()
                 if current == range { return matches(selected: true) }
                 guard current == caret, attempt < 15 else { return false }
@@ -211,10 +243,11 @@ struct DropEditTarget {
             }
             return false
         }, isCurrent: {
-            matches(selected: true)
+            stillCurrent() && matches(selected: !appendOnly)
         })
-        let outcome = await engine.pasteWithOutcome(replacement, to: recipient, editSelection: selection)
-        let updated = Self(original: self, replacement: replacement)
+        let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
+                                                    to: recipient, editSelection: selection)
+        let updated = Self(original: self, replacement: plan.displayed)
         if outcome.pasted, let confirmed = await updated.confirmed() {
             continuation?.measurement = nil
             return confirmed

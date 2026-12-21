@@ -1,6 +1,5 @@
 import AppKit
 import CoreText
-import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -189,44 +188,6 @@ final class DropEditVisualTests: XCTestCase {
             XCTAssertEqual(lit[2][channel], expected, accuracy: 5)
         }
         XCTAssertGreaterThan(lit[2][1], base[2][1] + 30)
-    }
-
-    func testHintAndRecordingAtActualWingWidths() throws {
-        let modifier = HotkeyShortcut.modifier(.rightCommand)
-        let hint = DropEditHint(shortcut: modifier, gesture: .hold).hotkey
-        XCTAssertFalse(hint.showsContainer)
-        XCTAssertEqual(hint.capChrome, .graphite)
-        XCTAssertEqual(hint.combinedAccessibilityLabel, "Hold, Right Command key")
-        XCTAssertEqual(DropEditHint(shortcut: .combo(.optionQ), gesture: .hold).hotkey.combinedAccessibilityLabel,
-                       "Hold, Option key, Q key")
-        XCTAssertNil(DropEditHint(shortcut: modifier, gesture: .tap).hotkey.label)
-        XCTAssertNil(DropEditHint(shortcut: modifier, gesture: .hold, unchanged: true).hotkey.label)
-        let cases: [(String, IslandAgentFlowStore.Wing, CGFloat)] = [
-            ("hint", .editHint(modifier, gesture: .hold), 124),
-            ("option", .editHint(.modifier(.rightOption), gesture: .hold), 124),
-            ("combo", .editHint(.combo(.optionQ), gesture: .hold), 124),
-            ("toggle", .editHint(.combo(.optionQ), gesture: .tap), 96),
-            ("unchanged", .editHint(modifier, gesture: .hold, unchanged: true), 146),
-            ("voice", .editVoice("Сделай мягче"), DropEditVoice.width(for: "Сделай мягче")),
-            ("long", .editVoice(String(repeating: "Сделай мягче ", count: 6)), 260)
-        ]
-        for (name, wing, width) in cases {
-            if case .editHint(let shortcut, let gesture, let unchanged) = wing {
-                let legend = DropEditHint(shortcut: shortcut, gesture: gesture, unchanged: unchanged)
-                XCTAssertEqual(legend.width, width)
-                let intrinsic = try XCTUnwrap(ImageRenderer(content: legend).cgImage)
-                XCTAssertLessThanOrEqual(CGFloat(intrinsic.width), width, name)
-            }
-            let render = ImageRenderer(content: IslandAgentWingView(wing: wing, faceWidth: width,
-                activityLabel: "", height: 36, onComposingFocusChange: { _ in })
-                .frame(width: width, height: 36).background(Color.black))
-            render.scale = 3
-            let image = try XCTUnwrap(render.cgImage)
-            XCTAssertEqual(image.width, Int(width * 3))
-            if let directory = ProcessInfo.processInfo.environment["WHYTAP_EDIT_RENDER"] {
-                try save(image, directory, name)
-            }
-        }
     }
 
     private func save(_ image: CGImage, _ directory: String, _ name: String) throws {

@@ -148,6 +148,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// `panel` — created lazily once the orb panel exists so the
     /// overlay can read its frame.
     private var postProcessor: PostProcessor?
+    private let dropEdit = DropEditSession()
     private var agentController: AgentController?
     private var harnessSelection: AnyCancellable?
     /// Retained alongside `agentController`; handles the R-Option Google
@@ -999,6 +1000,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // leave a half-open WS task spinning the URLSession.
         let phase = AppState.shared.phase
         let paused = DropTake.shared.pauseForSleep(phase: phase)
+        if paused != .deliveryFailed { dropEdit.reset() }
         cancelStreamingSessionIfNeeded()
         if phase != .idle { autoPasteEngine.flushPendingRestore() }
         failDropTurnTelemetry(reason: "sleep")
@@ -1389,12 +1391,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func editTarget(for text: String, formatting: SmartFormattingProfile,
                             recipient: AutoPasteEngine.RememberedTarget?) -> DropEditTarget? {
-        guard agentController?.canOfferDropEdit == true, !autoPasteEngine.hasLocalDropTarget,
-              AIRoutingStore.shared.route(for: .agentVoice) != nil, let recipient,
+        guard DropEditPreferences.shared.isEnabled, !autoPasteEngine.hasLocalDropTarget,
+              AIRoutingStore.shared.route(for: .dropSmartCleanup) != nil, let recipient,
               let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
         return DropEditTarget(recipient: recipient, field: field, text: plain,
-                              continuation: agentController?.editContinuation)
+                              continuation: dropEdit.continuation)
+    }
+
+    private func offerDropEdit(_ target: DropEditTarget) {
+        guard let postProcessor else { return }
+        dropEdit.offer(target) { await postProcessor.repeatRoute() }
     }
 
     private func deliverDropTranscript(
@@ -1442,12 +1449,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             completeDropTurnTelemetry()
             dropHistoryRecorder?.record(rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp)
             // The provider's own text: Smart can translate the pasted one.
-            if pasted { noteDeliveredDropForLanguageOffer(rawTranscript) }
+            if pasted {
+                noteDeliveredDropForLanguageOffer(rawTranscript)
+                if let edit {
+                    offerDropEdit(edit)
+                    // A second Toggle press can arrive as soon as the text
+                    // appears. Don't swallow it during the insert animation.
+                    AppState.shared.phase = .idle
+                    return
+                }
+            }
         }
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard generation == streamingSetupGeneration else { return }
         AppState.shared.phase = .idle
-        if pasted, let edit { agentController?.offerDropEdit(edit, using: autoPasteEngine) }
     }
 
     private func reportPartialPaste(saved: Bool) {
@@ -2678,8 +2693,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func rememberDropTarget() {
-        agentController?.dismissDropEdit()
+        let start = ContinuousClock.now
         autoPasteEngine.rememberDropTarget()
+        dropEdit.begin(recipient: autoPasteEngine.hasLocalDropTarget ? nil : autoPasteEngine.currentTarget(), at: start)
         AppState.shared.dropTargetsHoverEditor = autoPasteEngine.hasLocalDropTarget && DropLocalEditor.keyWindow is IslandPanel
     }
 
@@ -2813,6 +2829,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func failDropTurnTelemetry(reason: String) {
+        if dropEdit.hasRepeat {
+            if DropTake.shared.pendingRetry != nil { dropEdit.pauseForRetry() }
+            else { dropEdit.reset() }
+        }
         guard let trace = endDropTurn() else { return }
         os_log(
             "drop turn %{public}@ failed reason=%{public}@ last_phase=%{public}@",
@@ -3387,7 +3407,56 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// Fast bypasses the LLM; Smart either delivers processed text or retains
+    /// The editor must still own the exact text and caret, both before
+    /// sharing the preceding Drop and at the final paste boundary.
+    private func finishRepeatDrop(_ context: DropEditSession.Context, rawText: String, targetApp: String?,
+                                  targetPID: pid_t?, mode: TranscriptionMode, generation: UInt64) async throws -> Bool {
+        func unavailable(_ output: String) -> Bool {
+            discardPendingRetry()
+            dropEdit.reset()
+            _ = saveUndeliveredLocalDrop(raw: rawText, formatted: output, targetApp: targetApp)
+            failDropTurnTelemetry(reason: "edit_target_unavailable")
+            AppState.shared.phase = .idle
+            return false
+        }
+
+        guard targetPID == context.target.recipient.pid, let postProcessor,
+              dropEdit.show(context) else { return unavailable(rawText) }
+        AppState.shared.phase = .verifying
+        var formatting = SmartFormattingProfile.plain
+        if mode == .smart {
+            let metadata = await SmartFormattingMetadataReader.snapshot(forPID: targetPID)
+            formatting = SmartFormattingProfile.resolve(
+                bundleID: targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier },
+                appName: targetApp, documentURL: metadata?.documentURL, focusedRole: metadata?.focusedRole
+            )
+        }
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+        guard DropEditPreferences.shared.isEnabled, context.target.matches() else { return unavailable(rawText) }
+        let result = try await postProcessor.processRepeat(
+            rawText, previous: context.target.text, mode: mode, fillerTerms: FillerTermsStore().terms(),
+            expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
+            outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting
+        )
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+        AppState.shared.phase = .inserting
+        let delivered = await dropEdit.apply(result, to: context, using: autoPasteEngine) { [weak self] in
+            self?.streamingSetupGeneration == generation
+        }
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+        let output = result.action == .append ? result.chunk ?? result.text : result.text
+        guard delivered else { return unavailable(output) }
+        discardPendingRetry()
+        completeDropTurnTelemetry()
+        dropHistoryRecorder?.record(rawTranscript: rawText, formattedText: output, targetApp: targetApp)
+        noteDeliveredDropForLanguageOffer(rawText)
+        AppState.shared.phase = .idle
+        return true
+    }
+
+    /// Ordinary Fast bypasses the LLM. A verified, opted-in repeat gets
+    /// exactly one decision on the Smart route, including when started in Fast.
+    /// Smart either delivers processed text or retains
     /// its transcript for Retry. The mode belongs to the take, not the current
     /// preference when an asynchronous provider happens to finish.
     /// WHY: .project-docs/decisions/2026-10-19-strict-drop-modes.md
@@ -3408,6 +3477,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let targetBundleID = targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
         if mode == .smart { AppState.shared.phase = .verifying }
         do {
+            if dropEdit.hasRepeat {
+                let context = await dropEdit.claim()
+                guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+                if let context {
+                    return try await finishRepeatDrop(context, rawText: rawText, targetApp: targetApp,
+                                                      targetPID: targetPID, mode: mode, generation: generation)
+                }
+            }
             let final = try await policy.prepare(
                 rawText: rawText, fillerTerms: FillerTermsStore().terms(),
                 preservingMarkdown: { formatting != .plain }
@@ -3447,7 +3524,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             DropTake.shared.pendingRetry = .processing(DropProcessingRetry(
                 rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode
             ))
-            let message = DropOutputPolicy.failureMessage(for: error)
+            let message = error is DropEditRequest.Failure || (dropEdit.hasRepeat && error is DecodingError)
+                ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error)
             AppState.shared.dropDeliveryFailureMessage = message
             failDropTurnTelemetry(reason: "smart_cleanup_failed")
             AppState.shared.phase = .deliveryFailed
@@ -3556,7 +3634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if pasted {
                     AppState.shared.phase = .idle
                     self.noteDeliveredDropForLanguageOffer(raw)
-                    if let edit { self.agentController?.offerDropEdit(edit, using: self.autoPasteEngine) }
+                    if let edit { self.offerDropEdit(edit) }
                 }
                 return pasted
             },
@@ -3587,7 +3665,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                       self.autoPasteEngine.hasLocalDropTarget else { return false }
                 return self.saveUndeliveredLocalDrop(raw: raw, formatted: raw, targetApp: targetApp)
             },
-            requiresProcessingForPartial: mode == .smart,
+            requiresProcessingForPartial: mode == .smart || dropEdit.hasRepeat,
             speechAccount: DropTake.shared.route?.account,
             isCurrent: { [weak self] in self?.streamingSetupGeneration == generation }
         )
@@ -3701,6 +3779,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func dismissPendingDelivery() {
         guard AppState.shared.phase == .deliveryFailed, !DropTake.shared.retryInFlight else { return }
         DropTake.shared.invalidate()
+        dropEdit.reset()
         AppState.shared.dropDeliveryFailureMessage = nil
         AppState.shared.phase = .idle
     }
@@ -3722,11 +3801,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             reportPartialPaste(saved: saved)
         }
         discardPendingRetry()
-        if outcome.pasted { noteDeliveredDropForLanguageOffer(pending.rawTranscript) }
+        if outcome.pasted {
+            noteDeliveredDropForLanguageOffer(pending.rawTranscript)
+            if let edit {
+                offerDropEdit(edit)
+                AppState.shared.phase = .idle
+                return
+            }
+        }
         try? await Task.sleep(nanoseconds: 300_000_000)
         guard generation == streamingSetupGeneration else { return }
         if AppState.shared.phase == .inserting { AppState.shared.phase = .idle }
-        if outcome.pasted, let edit { agentController?.offerDropEdit(edit, using: autoPasteEngine) }
     }
 
     /// Claim the retry synchronously. Sleep or a new turn invalidates the
@@ -4549,8 +4634,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IslandPanel.shared.onIslandMouseActivity = { [weak controller] in
             controller?.registerActivity()
         }
-        IslandPanel.shared.onIslandHoverChange = { [weak self, weak controller] hovered in
-            if hovered { self?.agentController?.dismissEditHint() }
+        IslandPanel.shared.onIslandHoverChange = { [weak controller] hovered in
             controller?.setHovered(hovered)
         }
     }

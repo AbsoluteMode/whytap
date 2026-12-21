@@ -31,7 +31,7 @@ enum HelpWindowContent {
         let rows = [
             HelpHotkeyRowSpec(
                 title: "Drop — voice",
-                detail: "\(configuration.normalizedDropGesture.voiceTitle) voice dictation. Transcript is pasted into the active app.",
+                detail: "\(configuration.normalizedDropGesture.voiceTitle) to dictate. With Edit on, repeat within 10 seconds to revise or add text.",
                 iconName: "mic",
                 prefix: nil,
                 contents: configuration.dropVoiceShortcut.contents
@@ -45,7 +45,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Agent — voice",
-                detail: "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command. While Edit shows, revise the last Drop.",
+                detail: "\(configuration.agentVoiceShortcut.title) — \(configuration.agentVoiceGesture.voiceTitle.lowercased()) voice command.",
                 iconName: "waveform",
                 prefix: nil,
                 contents: configuration.agentVoiceShortcut.contents

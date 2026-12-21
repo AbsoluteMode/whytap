@@ -57,17 +57,6 @@ final class NativeAgentProvider: CLIProvider {
         return keys.read(account: account)
     }
 
-    @MainActor
-    func editText(_ payload: String, instructions: String, options: AgentRunOptions) async throws -> String {
-        guard let key = key(for: options) else { throw DropEditRequest.Failure.invalid }
-        var model = NativeAgentModel(options: options, key: key, system: instructions, history: [],
-                                     prompt: payload, http: http, usageSink: usageSink, diagnosticsSink: diagnosticsSink)
-        model.reasoningRefusals = reasoningRefusals
-        let (text, calls) = try await model.next(tools: [])
-        guard calls.isEmpty, !model.awaitingContinuation else { throw DropEditRequest.Failure.invalid }
-        return text
-    }
-
     func run(prompt: String, resumeSessionID: String?, options: AgentRunOptions) -> AsyncStream<AgentSSEEvent> {
         AsyncStream { continuation in
             let task = Task { @MainActor [self] in

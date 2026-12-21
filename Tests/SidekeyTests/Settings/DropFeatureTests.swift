@@ -231,7 +231,42 @@ final class DropFeatureTests: XCTestCase {
         XCTAssertEqual(Row.downloadText(0.42), "Downloading… 42%")
     }
 
+    func testEditIsOptInAndSeparateFromDropMode() async throws {
+        let fixture = try await fixture(.usual)
+        let edit = fixture.environment.dropEdit
+        let reloaded = DropEditPreferences(defaults: fixture.defaults)
+        XCTAssertFalse(edit.isEnabled)
+        XCTAssertEqual(fixture.snapshot.dropMode, .fast)
+        XCTAssertTrue(FeatureCatalog.status(for: .drop, snapshot: fixture.snapshot).isReady)
+        XCTAssertFalse(FeatureCatalog.modelState(.dropSmartCleanup, snapshot: fixture.snapshot).isMet)
+        edit.isEnabled = true
+        XCTAssertTrue(reloaded.isEnabled)
+        XCTAssertEqual(fixture.snapshot.dropMode, .fast)
+        XCTAssertTrue(FeatureCatalog.status(for: .drop, snapshot: fixture.snapshot).isReady)
+        reloaded.isEnabled = false
+        XCTAssertFalse(edit.isEnabled)
+        XCTAssertEqual(ConfigBackupRegistry.entries[DropEditPreferences.enabledDefaultsKey]?.section, .other)
+    }
+
     // MARK: - Offscreen pictures
+
+    func testRenderEditWithSmartTextModelInFastMode() async throws {
+        let fixture = try await fixture(.usual)
+        var snapshot = fixture.snapshot
+        snapshot.models[.dropSmartCleanup] = .ok
+        XCTAssertTrue(FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet)
+        let selection = SettingsWindowSelection()
+        selection.open(.drop)
+        for enabled in [false, true] {
+            fixture.environment.dropEdit.isEnabled = enabled
+            let screen = DropFeatureView(snapshot: snapshot, selection: selection, models: fixture.models,
+                                         permissions: fixture.permissions, environment: fixture.environment)
+                .background(MacSettingsTheme.bgContent)
+            try FeaturesFixture.render(
+                screen, size: NSSize(width: 960 - SettingsSidebarStyle.width - 1, height: 1360), dark: enabled,
+                to: FeaturesFixture.renderDirectory?.appendingPathComponent("drop-full-edit-\(enabled ? "on" : "off").png"))
+        }
+    }
 
     private func screen(_ fixture: FeaturesFixture, editor: FeatureShortcutEditor? = nil) -> some View {
         let selection = SettingsWindowSelection()

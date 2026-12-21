@@ -74,7 +74,10 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_meeting_transcript` | — | Replies by index or around a moment, paged |
 | `whytap_meeting_open` | — | Show the note in Whytap |
 
-Supported settings are `dropMode` (`fast`/`smart`), `inputLanguage` (language
+Supported settings are `dropMode` (`fast`/`smart`), `dropEdit` (boolean,
+off by default, requires a working Smart text model to enable and shares
+the previous Drop on a repeat within ten seconds even in Fast),
+`inputLanguage` (language
 code/`null` for Auto), `outputLanguage` (code/`null` for off; enabling requires
 Smart), `autoHideIsland` (boolean) and `subtitlesEngine` (`soniox`/`openAI`:
 where Subtitles send system audio; `null` until chosen, which runs OpenAI unless

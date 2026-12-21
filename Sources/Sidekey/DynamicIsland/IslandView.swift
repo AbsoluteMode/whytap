@@ -733,8 +733,6 @@ struct IslandView: View {
         case .recording: return 1
         case .composing: return 2
         case .acting: return 3
-        case .editHint: return 8
-        case .editVoice: return 9
         case .failed: return 4
         case .answerControls: return 5
         case .deliveryFailed: return 6

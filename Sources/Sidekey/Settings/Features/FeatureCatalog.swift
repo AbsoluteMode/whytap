@@ -744,7 +744,7 @@ enum FeatureCatalog {
         }
     }
 
-    private static func modelState(_ feature: AIFeature, snapshot: FeatureSetupSnapshot) -> FeatureRequirementState {
+    static func modelState(_ feature: AIFeature, snapshot: FeatureSetupSnapshot) -> FeatureRequirementState {
         let isSpeech = feature.mode == .realtime || feature.mode == .recorded
         switch snapshot.modelStatus(feature) {
         // A model not probed yet, an alias or one that expires later still

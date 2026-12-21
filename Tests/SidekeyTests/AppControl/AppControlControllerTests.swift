@@ -40,6 +40,7 @@ final class AppControlControllerTests: XCTestCase {
     private struct Env {
         let routing: AIRoutingStore
         let preferences: UserPreferencesCache
+        let dropEdit: DropEditPreferences
         let probe: ControlTestProbe
         let controller: AppControlController
         let keys: ProviderKeyStore
@@ -70,13 +71,15 @@ final class AppControlControllerTests: XCTestCase {
             probe: probe, endpoints: ControlTestEndpoints(), inputLanguage: { nil },
             subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
         let preferences = UserPreferencesCache(defaults: defaults)
+        let dropEdit = DropEditPreferences(defaults: defaults)
         let controller = AppControlController(routing: routing, models: models, preferences: preferences,
             languages: PrivacyPreferences(defaults: defaults), idle: IslandIdlePreferences(defaults: defaults),
+            dropEdit: dropEdit,
             identity: AppBuildIdentity(info: ["CFBundleVersion": "test-42", "ExodiaSourceRevision": "fixture-sha"], bundleURL: URL(fileURLWithPath: "/tmp/Whytap.app")),
             activity: { .object(["drop": .string("idle")]) }, googleCalendarReview: googleReview,
             agentWorkspace: { "/tmp/fixture-app-support/whytap/agent" },
             subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
-        return Env(routing: routing, preferences: preferences, probe: probe, controller: controller,
+        return Env(routing: routing, preferences: preferences, dropEdit: dropEdit, probe: probe, controller: controller,
                    keys: keys, subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
     }
 
@@ -221,6 +224,41 @@ final class AppControlControllerTests: XCTestCase {
             XCTAssertFalse(response.ok)
         }
         XCTAssertEqual(e.preferences.currentMode, .smart)
+    }
+
+    func test_drop_edit_requires_an_exact_boolean_and_a_working_model_only_to_enable() async throws {
+        let e = try env()
+        let initial = await e.controller.handle(AppControlRequest("get_settings"))
+        XCTAssertEqual(initial.data.object?["values"]?.object?["dropEdit"], .bool(false))
+        XCTAssertEqual(initial.data.object?["acceptedValues"]?.object?["dropEdit"], .array([.bool(true), .bool(false)]))
+        let enable = AppControlRequest("set_setting", arguments: [
+            "key": .string("dropEdit"), "value": .bool(true), "expected": .bool(false)])
+        e.routing.setRoute(nil, for: .dropSmartCleanup)
+        let missing = await e.controller.handle(enable)
+        XCTAssertEqual(missing.data.object?["code"], .string("not_configured"))
+        XCTAssertFalse(e.dropEdit.isEnabled)
+
+        e.routing.setRoute(FeatureRoute(account: .openRouter, model: "candidate-text"), for: .dropSmartCleanup)
+        let changed = await e.controller.handle(enable)
+        XCTAssertTrue(changed.ok)
+        XCTAssertTrue(e.dropEdit.isEnabled)
+        XCTAssertEqual(NativeAgentAppControl.changeLine("set_setting", changed.data), "Drop Edit → On")
+        let current = await e.controller.handle(AppControlRequest("get_settings"))
+        XCTAssertEqual(current.data.object?["values"]?.object?["dropEdit"], .bool(true))
+        let stale = await e.controller.handle(AppControlRequest("set_setting", arguments: [
+            "key": .string("dropEdit"), "value": .bool(false), "expected": .bool(false)]))
+        XCTAssertEqual(stale.data.object?["code"], .string("conflict"))
+        let invalid = await e.controller.handle(AppControlRequest("set_setting", arguments: [
+            "key": .string("dropEdit"), "value": .int(0), "expected": .bool(true)]))
+        XCTAssertEqual(invalid.data.object?["code"], .string("invalid_arguments"))
+        XCTAssertTrue(e.dropEdit.isEnabled)
+
+        e.routing.setRoute(nil, for: .dropSmartCleanup)
+        let disabled = await e.controller.handle(AppControlRequest("set_setting", arguments: [
+            "key": .string("dropEdit"), "value": .bool(false), "expected": .bool(true)]))
+        XCTAssertTrue(disabled.ok)
+        XCTAssertFalse(e.dropEdit.isEnabled)
+        XCTAssertEqual(e.preferences.currentMode, .fast)
     }
 
     /// Subtitles' engine: read without the Keychain, set only to an engine

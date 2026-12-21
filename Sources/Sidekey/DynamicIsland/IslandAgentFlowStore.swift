@@ -8,8 +8,6 @@ import Foundation
 @MainActor
 final class IslandAgentFlowStore: ObservableObject {
     enum Wing: Equatable {
-        case editHint(HotkeyShortcut, gesture: HotkeyGesture, unchanged: Bool = false)
-        case editVoice(String)
         case hidden
         case recording(transcript: String)
         case composing
@@ -96,9 +94,6 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Shared by the visible surface and AppKit's pointer routing.
     var wingFaceWidth: CGFloat {
         switch wing {
-        case .editHint(let shortcut, let gesture, let unchanged):
-            return DropEditHint(shortcut: shortcut, gesture: gesture, unchanged: unchanged).width
-        case .editVoice(let text): return DropEditVoice.width(for: text)
         case .hidden: return 0
         case .recording:
             return IslandAgentWingView.recordingFaceWidth(
@@ -143,16 +138,6 @@ final class IslandAgentFlowStore: ObservableObject {
     /// tests can supply a fake active provider; the default reads the shared
     /// `AgentProviderStore`. Returns nil when no CLI is connected.
     private let agentProviderBrand: @MainActor () -> TranscriptionProviderBrand?
-    private var editHint: Wing?
-    @Published private(set) var editingDrop = false
-
-    func setDropEdit(hint: HotkeyShortcut? = nil, gesture: HotkeyGesture = .hold,
-                     recording: Bool = false, unchanged: Bool = false) {
-        editHint = hint.map { .editHint($0, gesture: gesture, unchanged: unchanged) }
-        editingDrop = recording
-        recompute()
-    }
-
     private var phase: AgentPhase = .idle
     private var transcript: String = ""
 
@@ -398,18 +383,6 @@ final class IslandAgentFlowStore: ObservableObject {
             wing = .answerControls
             // Escape is already covered by `answerPanelVisible` itself.
             if agentActing { agentActing = false }
-            return
-        }
-        if editingDrop {
-            recordingProviderBrand = nil
-            wing = phase == .voiceRecording ? .editVoice(transcript) : .hidden
-            agentActing = phase == .executing || phase == .transcribing
-            return
-        }
-        if phase == .idle, dropPhase == .idle, let editHint {
-            recordingProviderBrand = nil
-            wing = editHint
-            agentActing = false
             return
         }
         switch phase {

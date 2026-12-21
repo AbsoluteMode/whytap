@@ -171,7 +171,8 @@ Voice flow (Drop / dictation):
             OpenRouter, OpenAI or Anthropic with the user's key / a custom OpenAI-compatible
             server (Ollama, LM Studio, vLLM) through DirectLLMRouteResolver.
             The mode is captured at take start:
-            Fast bypasses AI text processing. Smart makes one request to the
+            Outside an Edit repeat, Fast bypasses AI text processing.
+            Ordinary Smart makes one request to the
             selected cleanup model: a reserved whole-response pass marker keeps
             the transcript verbatim with plain delivery; otherwise use the edited
             message. Only text with nothing to remove, repair or structure
@@ -206,7 +207,7 @@ Voice flow (Drop / dictation):
        requests stay requests; known names are always corrected. The prompt
        does not change selected routes. WHY:
        .project-docs/decisions/2026-11-20-smart-ready-text.md
-       The cleanup request carries Whytap's instructions, the target app's
+       The ordinary cleanup request carries Whytap's instructions, the target app's
        name, the language and mode hints and the transcript; no text of the
        target window is read or sent, with no setting to add it. WHY:
        .project-docs/decisions/2026-11-22-smart-no-window-context.md
@@ -359,14 +360,18 @@ Voice flow (Drop / dictation):
             WHY: docs/decisions/2026-07-22-hub-token-join-and-batch-recovery-deadline.md
 
 Edit after Drop:
-  AppDelegate binds DropEditTarget before paste. A matching focused element,
-  UTF-16 range, character count and caret arm an eight-second voice shortcut
-  in IslandAgentFlowStore. AgentController uses the existing Agent voice STT
-  and a fresh DropEditRequest on the selected harness. No selection fallback,
-  tool dispatch, conversation resume, answer panel or history row.
-  AutoPasteEngine waits for the selected range before Command-down and
-  verifies it again at PID-targeted V-down without restoring focus. If a
-  remote clipboard cannot be preserved, Edit stops.
+  DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
+  before paste. DropEditSession verifies the focused external field, UTF-16
+  range, length and caret. A second Drop starting within ten seconds claims
+  that insertion for the duration of recording and any processing Retry.
+  The same Drop speech route handles both takes. PostProcessor.processRepeat
+  sends the verified draft and new speech once to dropSmartCleanup, including
+  in Fast. DropEditRequest validates edit, append or both. It applies unique,
+  non-overlapping replacements locally and filters only new speech.
+  Append pastes only the suffix. Edit and both use a single native paste
+  over the verified range. AutoPasteEngine checks the selection at
+  PID-targeted V-down and never restores focus for a repeat. Confirmation
+  rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty
   bounds, DropEditTarget can map geometry to verified static text inside
@@ -380,14 +385,10 @@ Edit after Drop:
   In a clipped paragraph, use the prior line advance and the visible edge
   to locate the new rows. Text marker lengths can confirm the end of a new
   paragraph even when the editor counts an extra separator.
-  DropEditHint uses HotkeyHintView's graphite keycaps and the configured
-  Agent voice gesture to show Hold only for a held shortcut.
-  DropEditGlow moves one panel with the editor and preserves the animation
-  phase on reflow. DropEditInk accepts row rectangles only. It animates
-  a single reflection across the underlines even when the editor provides
-  exact character positions. The editor draws the text and selection.
-  Paste can proceed while layout is pending. Only a verified change gets
-  a final glint. An unchanged response keeps the shortcut available.
+  DropEditGlow tracks the editor and preserves the sweep during reflow.
+  DropEditSilkDiff compares old and new words after the reply. DropEditSilk
+  contracts the old strokes, then opens and fades changed strokes after
+  remeasuring the confirmed insertion. The native editor owns all letters.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):

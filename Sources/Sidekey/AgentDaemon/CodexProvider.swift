@@ -170,12 +170,7 @@ final class CodexProvider: CLIProvider {
             var args = ["exec"]
             if resumeSessionID != nil { args.append("resume") }
             args += ["--json", "--skip-git-repo-check"] + AgentHarnessFlags.codexWorkspace(workingDir)
-            if options.textEdit {
-                args += ["--ephemeral", "--ignore-user-config", "--ignore-rules"]
-                args += AgentHarnessFlags.codex(allowActions: false) + AgentHarnessFlags.codexMemory
-                args += AgentHarnessFlags.codexUnattendedOff.flatMap { ["-c", "\($0)=false"] }
-                args += ["-c", #"web_search="disabled""#]
-            } else if let readOnly = options.codexReadOnly {
+            if let readOnly = options.codexReadOnly {
                 // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
                 args += AgentHarnessFlags.codex(readOnly: readOnly)
             } else {

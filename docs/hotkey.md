@@ -18,8 +18,8 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Action | Default |
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |
+| Revise or extend a verified dictation with Edit enabled | start another Drop within 10 seconds using the same shortcut |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
-| Edit the last Drop while **Edit** is visible | hold <kbd>Right ⌘</kbd> (follows Agent voice) |
 | Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
 | Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |
 | Case — allow one use of a key / decline | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
@@ -97,12 +97,11 @@ Modifier glyphs and their VoiceOver pronunciations live on
   `HotkeyHintView` itself — callers don't add their own background,
   padding, or capsule overlay. The floating Keybindings hint, the
   response panel close row, and every Help window row look
-  identical at the chip level for this reason. Three styles omit the
-  outer capsule. `.keycaps` gives each tool shortcut its own mini keys.
-  `.bare` draws loose glyphs at the tiny size. `.graphite` gives the
-  passive Edit hint matte keys and abbreviates “right” as “R” inside
-  the modifier key. The hint says Hold for a held voice shortcut and
-  omits it for a toggle. VoiceOver announces the full shortcut.
+  identical at the chip level for this reason. Two styles opt out
+  of the outer capsule: `.keycaps` (each cap draws its own mini
+  chip — the Tool hotkey hints above the tiles) and `.bare` (loose
+  glyphs, an API option with no production callsites today). Both
+  still route through `HotkeyHintView`.
 - **Every hotkey must appear in the Help window**
   (`Sources/Sidekey/HelpWindowController.swift`). The Help window
   is the canonical place where the user sees every available

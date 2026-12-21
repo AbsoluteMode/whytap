@@ -85,6 +85,57 @@ extension DropEditTarget {
                       width: abs(right.minX - left.minX), height: left.height)
     }
 
+    /// Reuse the full layout, including soft wraps, so narrowing the underline
+    /// cannot change the measured baseline or light up a neighbouring line.
+    func silkStrokes(in lines: [Line], changes: [NSRange]) -> [DropEditSilk.Stroke] {
+        let ns = text as NSString
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(45))
+        var result: [DropEditSilk.Stroke] = []
+        for (index, line) in lines.enumerated() {
+            let nextTop = index + 1 < lines.count ? lines[index + 1].rect.minY : nil
+            for change in changes {
+                if change.location >= NSMaxRange(line.local) { break }
+                let span = NSIntersectionRange(change, line.local)
+                guard span.length > 0 else { continue }
+                guard result.count < 96, !Task.isCancelled, ContinuousClock.now < deadline else { return result }
+                var rect = line.rect
+                if span != line.local {
+                    let part: CGRect
+                    if let font = line.resolvedFont {
+                        // Paragraph-only AX. Shape the *whole row* with the
+                        // fitted tracking, including any leading indentation.
+                        var attributes: [NSAttributedString.Key: Any] = [.font: font]
+                        if let kern = line.kern { attributes[.kern] = kern }
+                        let row = NSAttributedString(string: ns.substring(with: line.local), attributes: attributes)
+                        let ct = CTLineCreateWithAttributedString(row)
+                        let width = CTLineGetTypographicBounds(ct, nil, nil, nil)
+                        guard width > 0 else { continue }
+                        func offset(_ index: Int) -> CGFloat {
+                            let x = CTLineGetOffsetForStringIndex(ct, index - line.local.location, nil)
+                            return rect.minX + x * rect.width / width
+                        }
+                        let a = offset(span.location), b = offset(NSMaxRange(span))
+                        part = CGRect(x: min(a, b), y: rect.minY, width: abs(b - a), height: rect.height)
+                    } else {
+                        let head = ns.rangeOfComposedCharacterSequence(at: span.location)
+                        let tail = ns.rangeOfComposedCharacterSequence(at: NSMaxRange(span) - 1)
+                        guard let left = boundsForCharacter(head),
+                              let right = head == tail ? left : boundsForCharacter(tail),
+                              rect.containsRow(of: left), rect.containsRow(of: right),
+                              left != right || head == tail else { continue }
+                        part = left.union(right)
+                    }
+                    let clip = rect.intersection(part)
+                    guard !clip.isEmpty else { continue }
+                    rect.origin.x = clip.minX
+                    rect.size.width = clip.width
+                }
+                result.append(.init(rect: rect, nextTop: nextTop))
+            }
+        }
+        return result
+    }
+
     /// Global, top-left AX coordinates. Clip the first and last visual lines
     /// separately so an adjacent word in the same paragraph never lights up.
     private func coarseLines(until deadline: ContinuousClock.Instant) async -> [Line] {

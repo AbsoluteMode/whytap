@@ -369,23 +369,6 @@ final class NativeAgentTests: XCTestCase {
         }
     }
 
-    func testDropEditUsesOnlyTheSelectedModelWithoutToolsOrChatHistory() async throws {
-        let (_, keys, http) = try fixture()
-        try keys.save("fake", account: OpenRouterLLMKeyStore.account)
-        StubURLProtocol.handler = { _ in self.serve(self.router(["role": "assistant", "content": #"{"replacement":"Hello"}"#])) }
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { XCTFail("No workspace"); throw CancellationError() },
-                                           usageSink: { _ in })
-        let response = try await provider.editText("payload", instructions: DropEditRequest.rules,
-                                                   options: .init(model: "selected", openRouterProvider: "pin"))
-        XCTAssertEqual(try DropEditRequest.decode(response), "Hello")
-        let request = try body(0)
-        XCTAssertNil(request["tools"])
-        XCTAssertNil(request["tool_choice"])
-        XCTAssertEqual(request["model"] as? String, "selected")
-        XCTAssertEqual((request["messages"] as? [[String: Any]])?.count, 2)
-        XCTAssertNil(provider.lastSessionID)
-    }
-
     func testSharedModelDoesNotRequireToolsUnlessAgentExplicitlyRequestsIt() async throws {
         let (_, _, http) = try fixture()
         StubURLProtocol.handler = { _ in self.serve(self.router(["role": "assistant", "content": "A meeting answer."])) }

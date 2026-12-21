@@ -976,9 +976,10 @@ extension DropEditTests {
         XCTAssertFalse(refused)
         XCTAssertFalse(context.mayHavePosted)
         XCTAssertEqual(editor.pastes, 0)
+        _ = session.processingRetry(for: take, recorder: recorder)
         session.pauseForRetry()
         let retry = try XCTUnwrap(context.pending)
-        context.recordOnce(take, result: retry, recorder: recorder)
+        XCTAssertEqual(try store.latestDropEntries(limit: 10).map(\.formattedText), ["Коротко."])
         editor.onSettle = nil
         editor.focused = true
         let delivered = await session.apply(retry, to: context, using: engine) { true }
@@ -1019,8 +1020,8 @@ extension DropEditTests {
             let store = try SQLiteHistoryStore(path: ":memory:")
             let recorder = DropHistoryRecorder(store: store)
             let take = DropProcessingRetry(rawText: "Сократи", targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+            _ = session.processingRetry(for: take, recorder: recorder)
             session.pauseForRetry()
-            context.recordOnce(take, result: nil, recorder: recorder)
             XCTAssertTrue(try store.latestDropEntries(limit: 10).isEmpty)
             if shouldRetry {
                 let result = DropEditRequest.Result(action: .edit, text: "Готово.", chunk: nil, formatting: .plain)
@@ -1158,5 +1159,57 @@ extension DropEditTests {
         session.reset()
         flow.dropPhaseChanged(.idle)
         XCTAssertEqual(flow.wing, .hidden)
+    }
+}
+
+extension DropEditTests {
+    func testOrdinarySmartFailureKeepsRetryWithoutRecordingInEditHistory() throws {
+        let session = DropEditSession(enabled: { true })
+        let store = try SQLiteHistoryStore(path: ":memory:")
+        let take = DropProcessingRetry(rawText: "One", targetApp: "Test", targetPID: 477, mode: .smart)
+        let retry = session.processingRetry(for: take, recorder: DropHistoryRecorder(store: store))
+        guard case .processing(let pending) = retry else { return XCTFail("Missing Retry") }
+        XCTAssertEqual(pending.rawText, take.rawText)
+        session.reset()
+        XCTAssertTrue(try store.latestDropEntries(limit: 10).isEmpty)
+    }
+
+    func testInvalidModelReplyKeepsSpeechUntilDismissalOrSuccessfulRetry() async throws {
+        for retry in [false, true] {
+            let session = DropEditSession(enabled: { true })
+            let editor = Editor()
+            let context = try await longDraft(in: editor, session: session)
+            let store = try SQLiteHistoryStore(path: ":memory:")
+            let recorder = DropHistoryRecorder(store: store)
+            let drop = DropTake()
+            let take = DropProcessingRetry(rawText: "Сократи", targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+            let request = DropEditRequest(previous: context.target.text, speech: take.rawText, mode: take.mode,
+                                          outputLanguage: nil, formatting: .plain)
+            do {
+                _ = try await request.decode(#"["invalid",[],""]"#, fillerTerms: [])
+                XCTFail("An invalid model reply must park this repeat")
+            } catch DropEditRequest.Failure.invalid {
+                drop.pendingRetry = session.processingRetry(for: take, recorder: recorder)
+                session.pauseForRetry()
+            }
+            guard case .processing(let pending) = drop.pendingRetry else { return XCTFail("Missing Retry") }
+            XCTAssertEqual(pending.rawText, take.rawText)
+            XCTAssertTrue(try store.latestDropEntries(limit: 10).isEmpty)
+            if retry {
+                let engine = editor.engine()
+                let result = try await request.decode(#"["edit",["rewrite","Коротко."],""]"#, fillerTerms: [])
+                let delivered = await session.apply(result, to: context, using: engine) { true }
+                XCTAssertTrue(delivered)
+                context.recordOnce(pending, result: result, recorder: recorder)
+                await engine.waitForPendingRestore()
+            }
+            drop.invalidate()
+            session.reset()
+            session.reset()
+            let rows = try store.latestDropEntries(limit: 10)
+            XCTAssertEqual(rows.map(\.rawTranscript), [take.rawText])
+            XCTAssertEqual(rows.map(\.formattedText), [retry ? "Коротко." : take.rawText])
+            XCTAssertEqual(editor.pastes, retry ? 1 : 0)
+        }
     }
 }

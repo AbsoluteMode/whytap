@@ -3416,8 +3416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func parkRepeat(_ context: DropEditSession.Context, take: DropProcessingRetry,
                             reason: String, message: String) -> Bool {
         guard !context.mayHavePosted else { return false }
-        context.recordOnce(take, result: context.pending, recorder: dropHistoryRecorder)
-        DropTake.shared.pendingRetry = .processing(take)
+        DropTake.shared.pendingRetry = dropEdit.processingRetry(for: take, recorder: dropHistoryRecorder)
         AppState.shared.dropDeliveryFailureMessage = message
         failDropTurnTelemetry(reason: reason)
         AppState.shared.phase = .deliveryFailed
@@ -3482,8 +3481,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var deliveryFormatting = SmartFormattingProfile.plain
         let targetBundleID = targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
         if mode == .smart { AppState.shared.phase = .verifying }
+        let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
         do {
-            let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
             let context = dropEdit.hasRepeat ? await dropEdit.claim() : nil
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
             if let context {
@@ -3555,9 +3554,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return true
         } catch {
             guard !Task.isCancelled, generation == streamingSetupGeneration else { return false }
-            DropTake.shared.pendingRetry = .processing(DropProcessingRetry(
-                rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode
-            ))
+            DropTake.shared.pendingRetry = dropEdit.processingRetry(for: take, recorder: dropHistoryRecorder)
             let message = error is DropEditRequest.Failure || (dropEdit.hasRepeat && error is DecodingError)
                 ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error)
             AppState.shared.dropDeliveryFailureMessage = message

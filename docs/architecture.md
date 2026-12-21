@@ -993,11 +993,15 @@ Meeting Notes:
   keeps its island and shortcut controls. The coordinator keeps one consumer
   per event stream so turning the feature back on restores suggestions and
   actions immediately.
-  Ordinary Quit checkpoints the current recording, flushes captured audio and
-  waits for the local finalizer before exiting. Launch recovery resumes
-  transcription and notes from those chunks. A checkpoint write failure leaves
-  the active recording running and cancels Quit. A microphone still awaiting
-  permission cannot delay quitting.
+  MeetingsCoordinator writes a partial MeetingFinalizeManifest before capture.
+  After a crash it can recover complete WAV chunks in recording order.
+  Ordinary Quit refreshes that checkpoint, flushes captured audio and waits for
+  the local finalizer before exiting. A checkpoint write failure leaves the
+  active recording running and cancels Quit. A microphone still awaiting
+  permission cannot delay quitting. With Meeting Notes on, launch recovery
+  gives an interrupted recording its first processing attempt even after 24 h.
+  A failure then expires in the same pass. WHY:
+  .project-docs/decisions/2026-12-21-interrupted-meetings.md
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
   Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes

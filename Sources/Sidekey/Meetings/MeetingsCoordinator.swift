@@ -443,13 +443,10 @@ final class MeetingsCoordinator {
 
     var hasRecordingInProgress: Bool { isRecording || recorderStartInFlight }
 
-    /// Checkpoint before stopping. If anything interrupts the final manifest
-    /// write, recovery can still use the WAV chunks found beside this one.
-    /// A recorder still acquiring the microphone cannot hold up Quit.
-    func finishRecordingForQuit() async -> Bool {
-        let recorder = activeRecorder
-        guard let id = recorder?.meetingId ?? startingRecorderId else { return true }
-        guard let root = recorderStagingRoot else { return false }
+    /// The recorder rotates chunks independently of the coordinator. A crash
+    /// between rotations must leave a durable identity for the finished WAVs.
+    /// WHY: .project-docs/decisions/2026-12-21-interrupted-meetings.md
+    private func checkpointRecording(_ id: UUID, in root: URL) throws {
         let date = now()
         var checkpoint = MeetingFinalizeManifest(
             recorderMeetingId: id, startedAt: activeRecorderStartedAt ?? date,
@@ -457,8 +454,17 @@ final class MeetingsCoordinator {
             chunkFileNames: [], isFinal: false
         )
         checkpoint.continuation = activeReconnect?.continuation
+        try manifestStore.write(checkpoint, to: root.appendingPathComponent(id.uuidString))
+    }
+
+    /// Refresh the checkpoint with the latest language before stopping.
+    /// A recorder still acquiring the microphone cannot hold up Quit.
+    func finishRecordingForQuit() async -> Bool {
+        let recorder = activeRecorder
+        guard let id = recorder?.meetingId ?? startingRecorderId else { return true }
+        guard let root = recorderStagingRoot else { return false }
         do {
-            try manifestStore.write(checkpoint, to: root.appendingPathComponent(id.uuidString))
+            try checkpointRecording(id, in: root)
         } catch {
             os_log("cannot checkpoint the meeting before Quit", log: Self.log, type: .error)
             return false
@@ -732,20 +738,6 @@ final class MeetingsCoordinator {
             )
             let recordingId = UUID()
             activeReconnect = ActiveReconnect(recordingId: recordingId, continuation: continuation)
-            // Never reuse a directory that the first part's processor can
-            // delete, or its provider checkpoint for a different audio set.
-            if let root = recorderStagingRoot {
-                var manifest = MeetingFinalizeManifest(recorderMeetingId: recordingId,
-                    startedAt: now(), endedAt: now(), durationSeconds: 0,
-                    language: config.preferredLanguage, chunkFileNames: [], isFinal: false)
-                manifest.continuation = continuation
-                do { try manifestStore.write(manifest, to: root.appendingPathComponent(recordingId.uuidString)) }
-                catch {
-                    activeReconnect = nil
-                    stagePendingReconnect(pending)
-                    return
-                }
-            }
             let started = await startRecorder(meetingId: recordingId, prerecordSnapshot: snapshot)
             if !started {
                 activeReconnect = nil
@@ -830,9 +822,22 @@ final class MeetingsCoordinator {
             return false
         }
 
+        let root = recorderStagingRoot
+        if let root {
+            do {
+                try checkpointRecording(meetingId, in: root)
+            } catch {
+                os_log("cannot checkpoint the meeting before capture", log: Self.log, type: .error)
+                return false
+            }
+        }
         do {
             try await recorder.start(prerecordSnapshot: prerecordSnapshot, meetingId: meetingId)
         } catch {
+            // A refused microphone or a cancelled start is not a recording.
+            if let root {
+                manifestStore.delete(in: root.appendingPathComponent(meetingId.uuidString))
+            }
             os_log(
                 "recorder start failed (meetingId: %{public}@): %{public}@",
                 log: Self.log, type: .error,
@@ -1078,9 +1083,12 @@ final class MeetingsCoordinator {
             ))
         }
 
-        if preparingToQuit {
+        if let root = recorderStagingRoot, combinedEvent.chunkURLs.isEmpty || !config.isEnabled {
+            manifestStore.delete(in: root.appendingPathComponent(event.meetingId.uuidString))
+        }
+        if preparingToQuit && config.isEnabled {
             persistFinalizeManifest(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
-                language: language, reconnectMarkers: [], continuation: continuation)
+                language: language, reconnectMarkers: [], continuation: continuation, awaitingFirstAttempt: true)
         } else if config.isEnabled {
             _ = enqueueFinalizedRecording(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
                 reconnectMarkers: [], language: language, continuation: continuation)
@@ -1310,7 +1318,8 @@ final class MeetingsCoordinator {
         endedAt: Date,
         language: String?,
         reconnectMarkers: [TranscriptReconnectMarker],
-        continuation: MeetingContinuation? = nil
+        continuation: MeetingContinuation? = nil,
+        awaitingFirstAttempt: Bool = false
     ) {
         guard let firstChunkURL = event.chunkURLs.first else { return }
         let recorderDir = firstChunkURL.deletingLastPathComponent()
@@ -1323,6 +1332,7 @@ final class MeetingsCoordinator {
             chunkFileNames: event.chunkURLs.map(\.lastPathComponent),
             isFinal: true
         )
+        manifest.awaitingFirstAttempt = awaitingFirstAttempt
         manifest.reconnectMarkers = reconnectMarkers
         manifest.continuation = continuation
         manifest.sourceTitle = event.sourceTitle
@@ -1502,7 +1512,7 @@ final class MeetingsCoordinator {
     /// into the launch flow by `resumePendingProcessingOnLaunch`.
     func recoverFinalizeManifestsOnLaunch() async {
         guard !preparingToQuit, let stagingRoot = recorderStagingRoot else { return }
-        await releaseUnneededStagedRecordings(in: stagingRoot)
+        let overdueFirstAttempts = await releaseUnneededStagedRecordings(in: stagingRoot)
         await failInterruptedNotesRetries(stagingRoot: stagingRoot)
         guard config.isEnabled else { return }
         let entries = manifestStore.scan(stagingRoot: stagingRoot)
@@ -1516,19 +1526,17 @@ final class MeetingsCoordinator {
 
         for scannedEntry in entries.sorted(by: { $0.manifest.startedAt < $1.manifest.startedAt }) {
             guard !preparingToQuit else { return }
-            var entry = scannedEntry
-            let dir = entry.dir
-            // Wake recovery must never consume or clean a live recorder's
-            // partial continuation manifest, including its suspended start.
-            if entry.manifest.recorderMeetingId == activeRecorder?.meetingId
-                || entry.manifest.recorderMeetingId == startingRecorderId
-                || entry.manifest.recorderMeetingId == activeReconnect?.recordingId { continue }
-            if let task = processingTasks[entry.manifest.recorderMeetingId] { await task.value }
+            let dir = scannedEntry.dir
+            // A wake can race capture, a suspended start or an existing job.
+            let id = scannedEntry.manifest.recorderMeetingId
+            guard !isStagedRecordingInUse(id) else { continue }
             // Earlier work can suspend this pass while Stop replaces a partial
             // manifest. Preserve the final chunk list, language and end time.
             guard let data = try? Data(contentsOf: dir.appendingPathComponent(MeetingFinalizeManifest.fileName)),
-                  let latest = try? JSONDecoder().decode(MeetingFinalizeManifest.self, from: data) else { continue }
-            entry = MeetingFinalizeManifestStore.Entry(dir: dir, manifest: latest)
+                  let latest = try? JSONDecoder().decode(MeetingFinalizeManifest.self, from: data),
+                  latest.recorderMeetingId == id else { continue }
+            let overdue = overdueFirstAttempts.contains(id)
+            let entry = MeetingFinalizeManifestStore.Entry(dir: dir, manifest: latest)
             // A meeting that already reached the store (note on disk) needs no
             // re-processing, and its staged recording is the leftover of a run
             // that stopped after the insert: release it and move on.
@@ -1546,7 +1554,13 @@ final class MeetingsCoordinator {
             }
             // Recovered recordings never re-nudge for reconnect: they are
             // processed as-is (the grace window ended with the previous run).
-            guard let event = Self.finalizedEvent(from: entry.manifest, in: dir) else {
+            let interrupted = !latest.isFinal || latest.awaitingFirstAttempt == true || overdue
+            let recovered = await Task.detached(priority: .utility) {
+                Self.finalizedEvent(from: latest, in: dir, validateChunks: interrupted)
+            }.value
+            guard !isStagedRecordingInUse(id), manifestStore.manifestExists(in: dir) else { continue }
+            guard let event = recovered else {
+                if overdue { _ = await expireStagedRecording(entry) }
                 os_log(
                     "manifest recovery skipped — no chunks on disk (dir: %{public}@)",
                     log: Self.log, type: .error,
@@ -1554,12 +1568,16 @@ final class MeetingsCoordinator {
                 )
                 continue
             }
+            guard !preparingToQuit else { return }
+            if interrupted && !meetingsEnabled() {
+                if overdue { _ = await expireStagedRecording(entry) }
+                continue
+            }
             os_log(
                 "manifest recovered (dir: %{public}@)",
                 log: Self.log, type: .info,
                 dir.lastPathComponent
             )
-            guard !preparingToQuit else { return }
             await dispatchFinalizedForProcessing(
                 event: event,
                 startedAt: entry.manifest.startedAt,
@@ -1568,6 +1586,11 @@ final class MeetingsCoordinator {
                 reconnectMarkers: entry.manifest.reconnectMarkers ?? [],
                 language: entry.manifest.language, continuation: entry.manifest.continuation
             )
+            // A first attempt after the retry window gets no new day of
+            // storage. On success the processor already removed the files.
+            if overdue, manifestStore.manifestExists(in: dir), await expireStagedRecording(entry) {
+                refreshOpenWindowIfNeeded()
+            }
         }
     }
 
@@ -1581,7 +1604,8 @@ final class MeetingsCoordinator {
     /// mixed chunk survives the recording is unrecoverable.
     nonisolated static func finalizedEvent(
         from manifest: MeetingFinalizeManifest,
-        in dir: URL
+        in dir: URL,
+        validateChunks: Bool = false
     ) -> MeetingRecorder.FinalizedEvent? {
         let fm = FileManager.default
         let names: [String]
@@ -1589,19 +1613,29 @@ final class MeetingsCoordinator {
             names = manifest.chunkFileNames
         } else {
             names = ((try? fm.contentsOfDirectory(atPath: dir.path)) ?? []).filter {
-                $0.hasPrefix("chunk-") && $0.hasSuffix(".wav")
-            }.sorted()
+                $0.range(of: #"^chunk-[0-9]+(-prerecord)?\.wav$"#, options: .regularExpression) != nil
+            }.sorted { $0.compare($1, options: .numeric) == .orderedAscending }
         }
-        let chunkURLs = names
-            .map { dir.appendingPathComponent($0) }
-            .filter { fm.fileExists(atPath: $0.path) }
+        var pcmBytes = 0
+        let chunkURLs = names.compactMap { name -> URL? in
+            guard name == (name as NSString).lastPathComponent, name.hasSuffix(".wav") else { return nil }
+            let url = dir.appendingPathComponent(name)
+            guard fm.fileExists(atPath: url.path) else { return nil }
+            if !manifest.isFinal || validateChunks {
+                // A torn final chunk must not invalidate earlier, complete
+                // chunks when the provider assembles its request.
+                guard (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                      let pcm = try? MeetingAudioUpload.pcmBody(url), !pcm.isEmpty else { return nil }
+                pcmBytes += pcm.count
+            }
+            return url
+        }
         guard !chunkURLs.isEmpty else { return nil }
         return MeetingRecorder.FinalizedEvent(
             meetingId: manifest.recorderMeetingId,
             chunkURLs: chunkURLs,
-            totalDurationSeconds: manifest.isFinal ? TimeInterval(manifest.durationSeconds) : chunkURLs.reduce(0) {
-                $0 + Double((try? MeetingPCM16WAVReader.readPCM16Data(from: $1).count) ?? 0) / 32_000
-            },
+            totalDurationSeconds: manifest.isFinal ? TimeInterval(manifest.durationSeconds)
+                : Double(pcmBytes) / Double(MeetingAudioUpload.bytesPerSecond),
             reason: .user,
             interruptedBySleep: false,
             sourceTitle: manifest.sourceTitle,
@@ -1853,8 +1887,11 @@ final class MeetingsCoordinator {
     /// its last chunk is deleted, and its meeting keeps a failure saying so.
     /// The active recording, a live Reconnect part, recordings being processed
     /// and directories not named by a recording id are never touched.
+    /// Returns overdue recordings reserved for their first attempt in this
+    /// same recovery pass, in the normal chronological order.
     /// WHY: .project-docs/decisions/2026-10-22-no-retained-meeting-audio.md
-    private func releaseUnneededStagedRecordings(in stagingRoot: URL) async {
+    /// .project-docs/decisions/2026-12-21-interrupted-meetings.md
+    private func releaseUnneededStagedRecordings(in stagingRoot: URL) async -> Set<UUID> {
         let current = now()
         let manifests = manifestStore
         // Listing, dating and removal stay off the main thread; what a
@@ -1876,10 +1913,35 @@ final class MeetingsCoordinator {
         }
 
         var changedRows = false
+        var firstAttempts = Set<UUID>()
         for entry in found.expired {
-            if await expireStagedRecording(entry) { changedRows = true }
+            let id = entry.manifest.recorderMeetingId
+            guard !isStagedRecordingInUse(id) else { continue }
+            if await shouldAttemptBeforeExpiry(entry) {
+                firstAttempts.insert(id)
+            } else if await expireStagedRecording(entry) {
+                changedRows = true
+            }
         }
         if changedRows { refreshOpenWindowIfNeeded() }
+        return firstAttempts
+    }
+
+    /// Older Quit manifests did not flag deferred work. For a first part the
+    /// store creates its progress row before calling the processor. A parent
+    /// row alone cannot tell us whether a legacy continuation was attempted.
+    private func shouldAttemptBeforeExpiry(_ entry: MeetingFinalizeManifestStore.Entry) async -> Bool {
+        let manifest = entry.manifest
+        guard config.isEnabled, meetingsEnabled(), manifest.sourceTitle == nil,
+              UUID(uuidString: entry.dir.lastPathComponent) == manifest.recorderMeetingId else { return false }
+        if !manifest.isFinal { return true }
+        if let pending = manifest.awaitingFirstAttempt { return pending }
+        guard manifest.continuation == nil, let meetingsStore else { return false }
+        do {
+            return try await meetingsStore.progressState(id: manifest.recorderMeetingId) == nil
+        } catch {
+            return false
+        }
     }
 
     /// Deletes one recording whose retry window is over and settles its

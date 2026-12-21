@@ -77,9 +77,8 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
             return XCTFail("The recorder must receive the fake mic samples before Quit")
         }
         XCTAssertTrue(env.coordinator.hasRecordingInProgress)
-        XCTAssertFalse(MeetingFinalizeManifestStore().manifestExists(
-            in: stagingRoot.appendingPathComponent(env.meetingId.uuidString)
-        ))
+        let checkpoint = try XCTUnwrap(MeetingFinalizeManifestStore().scan(stagingRoot: stagingRoot).first)
+        XCTAssertFalse(checkpoint.manifest.isFinal)
 
         let canQuit = await env.coordinator.finishRecordingForQuit()
 
@@ -98,11 +97,120 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("notes"))
         let recovery = MeetingsCoordinator(
             config: MeetingsConfig(defaults: testDefaults), detector: LifecycleStubDetector(),
-            stagingRoot: { root }, meetingsStore: store, directProcessor: processor
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor,
+            meetingsEnabled: { true }
         )
         await recovery.recoverFinalizeManifestsOnLaunch()
         XCTAssertEqual(processor.calls.count, 1)
         XCTAssertEqual(processor.calls.first?.event.meetingId, env.meetingId)
+    }
+
+    func test_quit_waits_for_first_processing_even_when_the_next_launch_is_after_a_day() async throws {
+        let processor = ImportSpyProcessor()
+        let env = try await startActiveRecording(withStagingRoot: true, directProcessor: processor)
+        defer { env.teardown() }
+        try await feedAndFlushAudio(env)
+        let canQuit = await env.coordinator.finishRecordingForQuit()
+        XCTAssertTrue(canQuit)
+        XCTAssertTrue(processor.calls.isEmpty)
+        let entry = try XCTUnwrap(MeetingFinalizeManifestStore().scan(stagingRoot: stagingRoot).first)
+        XCTAssertTrue(entry.manifest.isFinal)
+        XCTAssertEqual(entry.manifest.awaitingFirstAttempt, true)
+        let root: URL = stagingRoot
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("notes"))
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: LifecycleStubDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor,
+            meetingsEnabled: { true }, now: { Date().addingTimeInterval(25 * 3600) }
+        )
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertEqual(processor.calls.map(\.event.meetingId), [env.meetingId])
+        let meetings = try await store.list()
+        XCTAssertEqual(meetings.map(\.id), [env.meetingId])
+        XCTAssertFalse(FileManager.default.fileExists(atPath: entry.dir.path))
+    }
+
+    func test_crash_recovers_flushed_chunks_once_and_ignores_an_incomplete_tail() async throws {
+        let processor = ImportSpyProcessor()
+        let env = try await startActiveRecording(withStagingRoot: true, directProcessor: processor)
+        defer { env.teardown() }
+        try await feedAndFlushAudio(env)
+        await env.coordinator.recoverFinalizeManifestsOnLaunch()
+        XCTAssertTrue(processor.calls.isEmpty, "A full wake cannot take a live recorder's checkpoint")
+        // A fresh coordinator sees exactly the files on disk at the crash.
+        let root = stagingRoot.appendingPathComponent("relaunch")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        let dir = root.appendingPathComponent(env.meetingId.uuidString)
+        try FileManager.default.copyItem(at: stagingRoot.appendingPathComponent(env.meetingId.uuidString), to: dir)
+        let first = try Data(contentsOf: dir.appendingPathComponent("chunk-000.wav"))
+        try first.dropLast(10).write(to: dir.appendingPathComponent("chunk-001.wav"))
+        try first.write(to: dir.appendingPathComponent("chunk-002.wav.tmp"))
+        try first.write(to: dir.appendingPathComponent("chunk-1000.wav"))
+        try first.write(to: dir.appendingPathComponent("chunk-999.wav"))
+        let store = try MeetingsStore(rootDirectory: root.appendingPathComponent("notes"))
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: LifecycleStubDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor,
+            meetingsEnabled: { true }, now: { Date().addingTimeInterval(2 * 3600) }
+        )
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertEqual(processor.calls.map(\.event.meetingId), [env.meetingId])
+        let call = try XCTUnwrap(processor.calls.first)
+        XCTAssertEqual(call.event.chunkURLs.map(\.lastPathComponent),
+                       ["chunk-000.wav", "chunk-999.wav", "chunk-1000.wav"])
+        XCTAssertEqual(call.event.totalDurationSeconds, 15.0, accuracy: 0.0001)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    private func feedAndFlushAudio(_ env: LifecycleTestEnv) async throws {
+        env.mic.feed(Array(repeating: Float(0.5), count: 80_000))
+        await waitFor(condition: {
+            if case .recording(_, let level, _) = env.pill.state { return level > 0 }
+            return false
+        }, timeout: 1.0)
+        await env.coordinator.pauseRecordingIfActive()
+        let chunk = stagingRoot.appendingPathComponent(env.meetingId.uuidString).appendingPathComponent("chunk-000.wav")
+        XCTAssertEqual(try MeetingPCM16WAVReader.readPCM16Data(from: chunk).count, 160_000)
+    }
+
+    func test_dismissal_mic_failure_and_empty_quit_leave_nothing_to_recover() async throws {
+        let root: URL = stagingRoot
+        let config = MeetingsConfig(defaults: testDefaults)
+        let mic = ThrowingMicSource(throwOnSecondStart: true)
+        let sys = LifecycleStubSystemSource()
+        let inUse = LifecycleStubMicInUse()
+        defer { mic.finishStream(); sys.finishStream(); inUse.finishStream() }
+        let processor = ImportSpyProcessor()
+        let coordinator = MeetingsCoordinator(
+            config: config, detector: LifecycleStubDetector(),
+            recorderFactory: { _ in
+                MeetingRecorder(micSource: mic, systemSource: sys, micInUseProbe: inUse, stagingRoot: root)
+            },
+            stagingRoot: { root }, directProcessor: processor, meetingsEnabled: { true }
+        )
+        coordinator.start()
+        await coordinator.handlePillEvent(.dismiss(reason: .user))
+        XCTAssertTrue(MeetingFinalizeManifestStore().scan(stagingRoot: root).isEmpty)
+        XCTAssertEqual(mic.startCalls, 0)
+        // The next start will fail before capture. Even a staged pre-roll
+        // from the accepted suggestion must not become a meeting by itself.
+        try await mic.start()
+        await mic.stop()
+        await coordinator.handlePillEvent(.accept(
+            meetingId: UUID(), bufferSnapshot: TurnAudioBuffer.wav(fromPCM16: Data(repeating: 1, count: 1600))
+        ))
+        XCTAssertFalse(coordinator.isRecording)
+        XCTAssertTrue(MeetingFinalizeManifestStore().scan(stagingRoot: root).isEmpty)
+
+        let env = try await startActiveRecording(withStagingRoot: true, directProcessor: processor)
+        defer { env.teardown() }
+        let canQuit = await env.coordinator.finishRecordingForQuit()
+        XCTAssertTrue(canQuit)
+        XCTAssertTrue(MeetingFinalizeManifestStore().scan(stagingRoot: root).isEmpty)
+        await coordinator.recoverFinalizeManifestsOnLaunch()
+        XCTAssertTrue(processor.calls.isEmpty)
     }
 
     func test_quitLeavesRecordingRunningIfCheckpointCannotBeWritten() async throws {
@@ -110,6 +218,7 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         defer { env.teardown() }
         let blockedManifest = stagingRoot.appendingPathComponent(env.meetingId.uuidString)
             .appendingPathComponent(MeetingFinalizeManifest.fileName)
+        try FileManager.default.removeItem(at: blockedManifest)
         try FileManager.default.createDirectory(at: blockedManifest, withIntermediateDirectories: false)
 
         let canQuit = await env.coordinator.finishRecordingForQuit()
@@ -516,8 +625,8 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
     // MARK: - Staged audio retention
 
     /// Break caught: the retention sweep at a full wake deletes the directory
-    /// of the recording that is still running: it has no manifest until Stop,
-    /// and a paused recording writes nothing for a while.
+    /// of the recording that is still running. A paused recording writes
+    /// nothing for a while, but its checkpoint still belongs to the recorder.
     /// WHY: .project-docs/decisions/2026-10-22-no-retained-meeting-audio.md
     func test_wake_sweep_keeps_the_directory_of_the_active_recording() async throws {
         let env = try await startActiveRecording(withStagingRoot: true)
@@ -525,10 +634,10 @@ final class MeetingsCoordinatorLifecycleTests: XCTestCase {
         let dirs = try FileManager.default.contentsOfDirectory(at: stagingRoot, includingPropertiesForKeys: nil)
         XCTAssertEqual(dirs.count, 1, "the active recording has its staging directory")
         let dir = try XCTUnwrap(dirs.first)
-        let threeHoursAgo = Date().addingTimeInterval(-3 * 3600)
+        let beforeExpiry = Date().addingTimeInterval(-25 * 3600)
         let entries = try FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)
         for url in entries + [dir] {
-            try FileManager.default.setAttributes([.modificationDate: threeHoursAgo], ofItemAtPath: url.path)
+            try FileManager.default.setAttributes([.modificationDate: beforeExpiry], ofItemAtPath: url.path)
         }
 
         await env.coordinator.recoverFinalizeManifestsOnLaunch()

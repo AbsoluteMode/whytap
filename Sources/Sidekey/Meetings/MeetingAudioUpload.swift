@@ -40,7 +40,7 @@ enum MeetingAudioUpload {
         return total
     }
 
-    private static func pcmBody(_ url: URL) throws -> Data {
+    static func pcmBody(_ url: URL) throws -> Data {
         let data = try Data(contentsOf: url)
         func uint(_ offset: Int, _ length: Int) -> UInt32 {
             (0..<length).reduce(0) { $0 | UInt32(data[offset + $1]) << ($1 * 8) }

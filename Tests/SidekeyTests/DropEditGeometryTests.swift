@@ -18,6 +18,7 @@ final class DropEditGeometryTests: XCTestCase {
         var selected = NSRange(location: 0, length: 0)
         var reads: [NSRange] = []
         var ready = true
+        var blankAdvance: CGFloat?
         var field: DropEditTarget.Field {
             DropEditTarget.Field(selection: { self.selected }, count: { self.value.utf16.count },
                 text: {
@@ -29,7 +30,7 @@ final class DropEditGeometryTests: XCTestCase {
                     return .init(bounds: { _ in .zero }, block: {
                         .init(rect: self.frame, paragraph: self.paragraph)
                     }, localStart: range.location)
-                }, element: element)
+                }, element: element, blankLineAdvance: { self.blankAdvance })
         }
 
         func paste(_ text: String) {
@@ -137,6 +138,104 @@ final class DropEditGeometryTests: XCTestCase {
             XCTAssertEqual(row.rect.maxX, end, accuracy: 0.6)
         }
         XCTAssertEqual(try XCTUnwrap(visible.last).rect.maxY, 383.5, accuracy: 0.5)
+    }
+
+    // DOM Range.getClientRects() reference, Chromium 156, system-ui
+    // 14px/20px, letter-spacing: -0.01em, white-space: pre-wrap.
+    private func sample(_ length: Int) -> String {
+        let phrase = "Проверим, как переносится текст внутри небольшого окна. Если строк много, последнюю сложно оценить на глаз. Прошу вас заранее проверить все цифры в таблице. Возможно, потребуется ещё один день на проверку. "
+        return String(String(repeating: phrase, count: 3).prefix(length - 1)) + "."
+    }
+
+    func testLastWordDoesNotJumpOntoPreviousLineAtNormalAndEnlargedZoom() async throws {
+        for enlarged in [false, true] {
+            let editor = Editor()
+            editor.blankAdvance = enlarged ? 25 : 20
+            editor.paragraph = enlarged ? CGRect(x: 350, y: 300, width: 443, height: 150)
+                                        : CGRect(x: 340, y: 290, width: 354, height: 120)
+            editor.frame = enlarged ? CGRect(x: 350, y: 302, width: 441, height: 146)
+                                    : CGRect(x: 340, y: 292, width: 353, height: 116)
+            let first = try editor.drop(sample(234))
+            first.rememberContinuation()
+            let next = try editor.drop(" " + sample(73))
+            editor.paragraph.size.height += enlarged ? 25 : 20
+            editor.frame.size.height += enlarged ? 25 : 20
+            let rows = await next.forDisplay().lineRects()
+            XCTAssertEqual(rows.map(\.paragraphRow), [5, 6])
+            let head = try XCTUnwrap(rows.first)
+            XCTAssertEqual(head.rect.minX, enlarged ? 505.71 : 464.57, accuracy: 0.6)
+            XCTAssertEqual(head.rect.maxX, enlarged ? 744.10 : 655.28, accuracy: 0.6)
+            XCTAssertEqual(try XCTUnwrap(rows.last).rect.maxX, enlarged ? 765.55 : 672.45, accuracy: 0.6)
+            XCTAssertEqual(next.range, NSRange(location: 234, length: 74))
+            XCTAssertTrue(next.matches())
+            XCTAssertEqual(editor.reads, [next.range])
+        }
+    }
+
+    func testLongDropAndItsContinuationKeepVisibleEndsIncludingWhenFirstPasteScrolls() async throws {
+        for scrolled in [false, true] {
+            let editor = Editor()
+            editor.blankAdvance = 20
+            editor.paragraph.size = CGSize(width: 515, height: scrolled ? 130 : 160)
+            editor.frame = CGRect(x: 340, y: scrolled ? 290 : 292, width: 503, height: scrolled ? 128 : 156)
+            let first = try editor.drop(sample(495))
+            let initial = await first.forDisplay().lineRects()
+            XCTAssertEqual(initial.count, 8)
+            let visible = initial.filter { $0.rect.maxY > editor.paragraph.minY }
+            XCTAssertEqual(visible.count, scrolled ? 7 : 8)
+            let ends = [815.36, 838.45, 837.36, 815.36, 838.45, 837.36, 815.36, 458.01]
+            for (row, x) in zip(visible, ends.suffix(visible.count)) {
+                XCTAssertEqual(row.rect.maxX, x, accuracy: 0.6)
+            }
+            first.rememberContinuation()
+            let next = try editor.drop(" " + sample(245))
+            editor.paragraph.size.height = scrolled ? 130 : 220
+            editor.frame.size = CGSize(width: 510, height: scrolled ? 128 : 216)
+            let rows = await next.forDisplay().lineRects()
+            XCTAssertEqual(rows.map(\.paragraphRow), [7, 8, 9, 10])
+            XCTAssertEqual(try XCTUnwrap(rows.first).rect.minX, 458.01, accuracy: 0.6)
+            XCTAssertEqual(try XCTUnwrap(rows.last).rect.maxY, editor.paragraph.maxY - 2, accuracy: 0.5)
+            for (row, x) in zip(rows, [821.34, 822.49, 845.50, 743.09]) {
+                XCTAssertEqual(row.rect.maxX, x, accuracy: 0.6)
+            }
+            XCTAssertEqual(next.range, NSRange(location: 495, length: 246))
+            XCTAssertTrue(next.matches())
+            XCTAssertEqual(editor.reads, [next.range])
+        }
+    }
+
+    func testManualCharactersOnlyAdvanceTheUnderlineOfANewDrop() async throws {
+        let editor = Editor()
+        editor.blankAdvance = 20
+        editor.paragraph.size = CGSize(width: 354, height: 120)
+        editor.frame = CGRect(x: 340, y: 292, width: 353, height: 116)
+        try editor.drop(sample(234)).rememberContinuation()
+        editor.paste(" иа")
+        let next = try editor.drop(" " + sample(73))
+        editor.paragraph.size.height = 140
+        editor.frame.size.height = 136
+        let rows = await next.forDisplay().lineRects()
+        XCTAssertEqual(rows.map(\.paragraphRow), [5, 6])
+        XCTAssertEqual(try XCTUnwrap(rows.first).rect.minX, 483.96, accuracy: 0.6)
+        let first = try XCTUnwrap(rows.first)
+        XCTAssertEqual(first.inkRect.minX, 487.61, accuracy: 0.6)
+        XCTAssertEqual(first.inkRect.maxX, 674.68, accuracy: 0.6)
+        let strokes = next.silkStrokes(in: rows, changes: [NSRange(location: 0, length: next.range.length)])
+        XCTAssertEqual(try XCTUnwrap(strokes.first).rect.minX, first.inkRect.minX, accuracy: 0.01)
+        XCTAssertEqual(try XCTUnwrap(rows.last).rect.maxX, 672.45, accuracy: 0.6)
+        XCTAssertEqual(next.range, NSRange(location: 237, length: 74))
+        next.rememberContinuation()
+        XCTAssertEqual(editor.reads, [NSRange(location: 234, length: 3), next.range])
+
+        let third = try editor.drop(" " + sample(43))
+        editor.paragraph.size.height = 160
+        editor.frame.size.height = 156
+        let tail = await third.forDisplay().lineRects()
+        XCTAssertEqual(tail.map(\.paragraphRow), [7])
+        XCTAssertEqual(try XCTUnwrap(tail.first).rect.maxX, 647.09, accuracy: 0.6)
+        XCTAssertEqual(third.range, NSRange(location: 311, length: 44))
+        XCTAssertTrue(third.matches())
+        XCTAssertEqual(editor.reads, [third.range])
     }
 
     func testFourDropsUseLastRowThenWrapWithoutReadingTheEarlierText() async throws {

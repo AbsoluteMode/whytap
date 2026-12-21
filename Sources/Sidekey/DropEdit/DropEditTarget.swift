@@ -25,12 +25,14 @@ struct DropEditTarget {
         var nestedBounds: ((NSRange, String) -> Geometry?)?
         var element: AXUIElement?
         var insertDirect: (@MainActor (String) -> Bool)?
+        var blankLineAdvance: (() -> CGFloat?)?
     }
 
     struct TextBlock {
         let rect: CGRect
         let paragraph: CGRect
         var prefix: Prefix?
+        var blankLineAdvance: CGFloat?
 
         struct Prefix {
             let length: Int
@@ -68,6 +70,7 @@ struct DropEditTarget {
     let range: NSRange
     private let continuation: Continuation?
     private var prefix: TextBlock.Prefix?
+    private var blankLineAdvance: CGFloat?
     private var length: Int
     private var mayConsumeEmptyLine = false
 
@@ -93,12 +96,23 @@ struct DropEditTarget {
            let before = nested(selection, ""), before.localStart > 0,
            let block = before.block?() {
             if let previous, let element = field.element, CFEqual(previous.element, element),
-               previous.pid == recipient.pid, previous.count == count, previous.expires > .now,
-               previous.prefix.length == before.localStart, previous.prefix.rect.size == block.rect.size,
+               previous.pid == recipient.pid, previous.expires > .now,
                previous.prefix.paragraph.size == block.paragraph.size,
                previous.prefix.rect.minX - previous.prefix.paragraph.minX == block.rect.minX - block.paragraph.minX {
-                prefix = previous.prefix
-            } else if block.rect.height <= 42 {
+                let added = count - previous.count
+                if added == 0, previous.prefix.length == before.localStart,
+                   previous.prefix.rect.size == block.rect.size {
+                    prefix = previous.prefix
+                } else if (1...32).contains(added), before.localStart == previous.prefix.length + added,
+                          previous.prefix.rect.height == block.rect.height, previous.prefix.rows > 1,
+                          let gap = field.text(NSRange(location: previous.count, length: added)),
+                          gap.utf16.count == added {
+                    // Only the measured gap between these two end carets is
+                    // relevant. Never retain it or add it to the edit range.
+                    prefix = block.extending(previous.prefix, by: gap)
+                }
+            }
+            if prefix == nil, block.rect.height <= 42 {
                 prefix = .init(length: before.localStart, rect: block.rect, paragraph: block.paragraph,
                                rows: 1, lastWidth: block.rect.width)
             }
@@ -111,6 +125,11 @@ struct DropEditTarget {
             mayConsumeEmptyLine = field.text(NSRange(location: count - suffix, length: suffix))
                 == (suffix == 1 ? "\n" : "\n\n")
         }
+        // The first paste can already exceed the scroll viewport. The empty
+        // paragraph still gives us the real distance between two baselines.
+        if selection.location == 0, count == 0 || mayConsumeEmptyLine {
+            blankLineAdvance = field.blankLineAdvance?()
+        }
     }
 
     private init(original: Self, replacement: String) {
@@ -118,6 +137,7 @@ struct DropEditTarget {
         field = original.field
         continuation = original.continuation
         prefix = original.prefix
+        blankLineAdvance = original.blankLineAdvance
         text = replacement
         range = NSRange(location: original.range.location, length: text.utf16.count)
         length = original.length - original.range.length + range.length
@@ -194,6 +214,7 @@ struct DropEditTarget {
                               current.rect.minX - current.paragraph.minX else { return nil }
                     current.prefix = prefix
                 }
+                current.blankLineAdvance = blankLineAdvance
                 return current
             }
         }
@@ -471,6 +492,17 @@ extension DropEditTarget.Field {
         }, element: element, insertDirect: { text in
             guard focused() else { return false }
             return AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+        }, blankLineAdvance: {
+            // Read only the first empty paragraph, never the field's padded frame.
+            var values: CFArray?
+            var childPID: pid_t = 0
+            guard AXUIElementCopyAttributeValues(element, kAXChildrenAttribute as CFString, 0, 1, &values) == .success,
+                  let paragraph = (values as? [AXUIElement])?.first,
+                  AXUIElementGetPid(paragraph, &childPID) == .success, childPID == pid else { return nil }
+            AXUIElementSetMessagingTimeout(paragraph, 0.05)
+            guard read(paragraph, kAXRoleAttribute) as? String == kAXGroupRole,
+                  let height = frame(paragraph)?.height, (9...60).contains(height) else { return nil }
+            return height
         })
     }
 

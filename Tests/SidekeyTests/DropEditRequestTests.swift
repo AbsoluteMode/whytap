@@ -1,0 +1,183 @@
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class DropEditRequestTests: XCTestCase {
+    private final class Client: OpenRouterLLMClienting {
+        var reply = ""
+        var models: [String] = []
+        var messages: [OpenRouterChatMessage] = []
+
+        func listModels(endpoint: OpenAICompatibleLLMEndpoint) async throws -> [OpenRouterModelOption] { [] }
+
+        func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String {
+            models.append(model)
+            self.messages = messages
+            return reply
+        }
+    }
+
+    private func processor(_ client: Client) -> (PostProcessor, AIRoutingStore, ServerEndpoint) {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
+        let routing = AIRoutingStore(defaults: defaults)
+        let server = routing.addServer(name: "Test", baseURL: "http://localhost:8000/v1")
+        routing.setRoute(.init(account: .server(server.id), model: "cleanup"), for: .dropSmartCleanup)
+        let box = InMemoryTokenStore.Box()
+        let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
+        let processor = PostProcessor(
+            llmRoute: .init(feature: .dropSmartCleanup, routing: routing, keys: keys),
+            openRouterClient: client, checks: ModelCheckStore(defaults: defaults)
+        )
+        return (processor, routing, server)
+    }
+
+    func testOneSmartRequestForEditAndAppendCarriesOnlyDropTextAndRawSpeechWithHints() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let previous = "📌 Meet on Monday.\n\nKeep \"this\"."
+        let speech = "Ну, замени понедельник на вторник. И добавь проверь timeout."
+        client.reply = #"["both",[["Monday","Tuesday"]],"Check `timeout` ."]"#
+        let route = await processor.repeatRoute()
+        let output = try await processor.processRepeat(
+            speech, previous: previous, mode: .smart, fillerTerms: ["timeout", "Keep"],
+            expectedRoute: XCTUnwrap(route), targetApp: "Notes", language: "ru",
+            outputLanguage: "en", formatting: .commonMark
+        )
+        XCTAssertEqual(output.action, .both)
+        XCTAssertEqual(output.chunk, "Check `timeout`.")
+        XCTAssertEqual(output.text, "📌 Meet on Tuesday.\n\nKeep \"this\". Check `timeout`.")
+        XCTAssertEqual(output.formatting, .commonMark)
+        XCTAssertEqual(client.models, ["cleanup"])
+        XCTAssertEqual(client.messages.map(\.role), ["system", "user"])
+        let system = try XCTUnwrap(client.messages.first?.content)
+        XCTAssertTrue(system.contains(PostProcessor.writingRules))
+        XCTAssertTrue(system.contains(PostProcessor.terminology))
+        XCTAssertTrue(system.contains("CommonMark"))
+        let user = try XCTUnwrap(client.messages.last?.content)
+        let hints = "Active app: Notes\n\nInput language hint: ru\n\nOutput language hint: en\n\nTranscription mode: smart\n\n"
+        XCTAssertTrue(user.hasPrefix(hints))
+        let input = try JSONDecoder().decode([String: String].self, from: Data(user.dropFirst(hints.count).utf8))
+        XCTAssertEqual(input, ["previous": previous, "speech": speech])
+    }
+
+    func testFastAppendUsesActualSpeechAndNeverFiltersPreviousText() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        client.reply = #"["append",[],""]"#
+        let route = await processor.repeatRoute()
+        let previous = "Эм, как дела ?\n"
+        let output = try await processor.processRepeat(
+            "Эм, ну проверь отчёт !", previous: previous, mode: .fast, fillerTerms: ["эм"],
+            expectedRoute: XCTUnwrap(route), outputLanguage: "fr", formatting: .slack
+        )
+        XCTAssertEqual(client.models, ["cleanup"])
+        XCTAssertFalse(client.messages[0].content.contains(PostProcessor.writingRules))
+        XCTAssertFalse(client.messages[1].content.contains("Output language hint"))
+        XCTAssertEqual(output.action, .append)
+        XCTAssertEqual(output.text, previous + "Ну проверь отчёт!")
+        XCTAssertEqual(output.chunk, "Ну проверь отчёт!")
+        XCTAssertEqual(output.formatting, .plain)
+    }
+
+    func testFastBothRecoversOnlyAnUnambiguousSpokenChunk() async throws {
+        func decode(_ speech: String, _ addition: String) async throws -> DropEditRequest.Result {
+            let request = DropEditRequest(
+                previous: "Встреча в среду.", speech: "замени среду на пятницу и допиши " + speech,
+                mode: .fast, outputLanguage: nil, formatting: .plain
+            )
+            let reply = #"["both",[["среду","пятницу"]],"\#(addition)"]"#
+            return try await request.decode(reply, fillerTerms: [])
+        }
+        let mixed = try await decode("приходите пораньше", "Приходите пораньше.")
+        XCTAssertEqual(mixed.chunk, "приходите пораньше")
+        XCTAssertEqual(mixed.text, "Встреча в пятницу. приходите пораньше")
+        let punctuation = try await decode("приходите пораньше!", "приходите пораньше.")
+        XCTAssertEqual(punctuation.chunk, "приходите пораньше!")
+        for speech in ["приходите позже", "приходите ПОраньше", "неприходите пораньше",
+                       "приходите пораньше дважды приходите пораньше"] {
+            do {
+                _ = try await decode(speech, "Приходите пораньше.")
+                XCTFail("Accepted different or ambiguous words")
+            } catch DropEditRequest.Failure.invalid {}
+        }
+    }
+
+    func testChangedEndpointOrRemovedKeyDoesNotReceiveThePreviousDrop() async throws {
+        let client = Client()
+        let (processor, routing, server) = processor(client)
+        let prior = await processor.repeatRoute()
+        let route = try XCTUnwrap(prior)
+        _ = routing.updateServer(server.id, name: server.name, baseURL: "http://localhost:8001/v1", models: [])
+        do {
+            _ = try await processor.processRepeat(
+                "new", previous: "private", mode: .fast, fillerTerms: [], expectedRoute: route
+            )
+            XCTFail("The new server must not receive the previous Drop")
+        } catch OpenRouterLLMError.notConfigured {}
+        routing.setRoute(.init(account: .openRouter, model: "cleanup"), for: .dropSmartCleanup)
+        let missing = await processor.repeatRoute()
+        XCTAssertNil(missing)
+        XCTAssertTrue(client.models.isEmpty)
+    }
+
+    func testPartialEditPreservesLongPrefixAndSuffixIncludingUnicodeAndBlankLines() async throws {
+        let block = String(repeating: "🔏 Имена и числа 123.  \n\n", count: 420)
+        let request = DropEditRequest(
+            previous: block + "В пятницу, в 14:00." + block, speech: "В среду, в 20:30",
+            mode: .smart, outputLanguage: nil, formatting: .plain
+        )
+        let output = try await request.decode(
+            #"["edit",[["14:00","20:30"],["пятницу","среду"]],""]"#, fillerTerms: ["Имена"]
+        )
+        XCTAssertEqual(output.action, .edit)
+        XCTAssertNil(output.chunk)
+        XCTAssertEqual(Array(output.text.utf16), Array((block + "В среду, в 20:30." + block).utf16))
+    }
+
+    func testSmartAppendAndPassHaveDistinctFormatting() async throws {
+        let request = DropEditRequest(previous: "Start.", speech: "Next.", mode: .smart, outputLanguage: nil, formatting: .github)
+        let edited = try await request.decode(#"["append",[],"Next step."]"#, fillerTerms: [])
+        XCTAssertEqual(edited.text, "Start. Next step.")
+        XCTAssertEqual(edited.formatting, .github)
+        let pass = try await request.decode(#"["append",[],"<WHYTAP_PASS>"]"#, fillerTerms: [])
+        XCTAssertEqual(pass.text, "Start. Next.")
+        XCTAssertEqual(pass.formatting, .plain)
+    }
+
+    func testWholeRewriteAndCombinedRichChunkPreserveLiteralPrefix() async throws {
+        let request = DropEditRequest(
+            previous: "**draft** Tomorrow.", speech: "Replace tomorrow with Friday and add check the file.",
+            mode: .smart, outputLanguage: nil, formatting: .slack
+        )
+        let rewritten = try await request.decode(#"["edit",["rewrite","On Friday."],""]"#, fillerTerms: [])
+        XCTAssertEqual(rewritten.text, "On Friday.")
+        let mixed = try await request.decode(#"["both",[["Tomorrow","Friday"]],"Check the **file**."]"#, fillerTerms: [])
+        XCTAssertEqual(mixed.text, "**draft** Friday. Check the file.")
+        XCTAssertEqual(mixed.formatting, .plain)
+    }
+
+    func testRejectsAmbiguousOverlappingOrIncompleteRepliesAndEmptyReplacements() async throws {
+        let request = DropEditRequest(
+            previous: "aaa xyz", speech: "new", mode: .smart, outputLanguage: "en", formatting: .plain
+        )
+        let invalid = [
+            "Done", "[]", #"{"replacement":"old contract"}"#, #"["execute",[],"new"]"#,
+            #"["edit",[["a","b"]],""]"#, #"["edit",[["aa","b"]],""]"#, #"["edit",[["missing","b"]],""]"#,
+            #"["edit",[["xy","b"],["yz","c"]],""]"#, #"["edit",[["aaa xyz",""]],""]"#,
+            #"["edit",["rewrite","  "],""]"#, #"["edit",["rewrite","x\u0000"],""]"#, #"["edit",[],"extra"]"#,
+            #"["edit","missing rewrite tag",""]"#, #"["append",["rewrite","x"],"new"]"#,
+            #"["both",[],"added"]"#, #"["both",[["xyz","b"]],""]"#, #"["append","changed","new"]"#,
+            #"["append",[["xyz","b"]],"new"]"#, #"["append",[],"<WHYTAP_PASS>"]"#,
+            #"["append",[],""]"#, #"["append",[],"added","other"]"#,
+            "[\"edit\",[\"rewrite\",\"\(String(repeating: "x", count: 32_001))\"],\"\"]"
+        ]
+        for reply in invalid {
+            do {
+                _ = try await request.decode(reply, fillerTerms: [])
+                XCTFail("Accepted invalid reply")
+            } catch {}
+        }
+    }
+}

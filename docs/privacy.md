@@ -4,6 +4,25 @@ Whytap has no accounts, no Whytap-operated servers and no telemetry. This
 document lists every way data can leave the Mac, so that "no Whytap servers"
 is a verifiable claim rather than a slogan.
 
+## Edit with a second Drop
+
+**Settings → Features → Drop → Edit** is off by default. When enabled,
+starting another Drop within ten seconds in the same supported field sends
+the new transcript and the last verified Drop to your Smart text model,
+even in Fast. It also receives the normal app name, mode and language hints.
+Each successful revision or addition starts a new ten-second window and
+the next request includes the updated chain of dictated words. Earlier
+text in the field stays out of the request. The Agent is independent.
+Your usual Drop history setting applies. A pending Retry keeps its original
+target and transcript in memory until retried or discarded.
+
+Whytap verifies the field, text, length and caret locally using Accessibility.
+It may check up to two trailing characters for a blank web paragraph before
+insertion. Those characters stay on your Mac. Secure fields are excluded.
+The underline uses local positions and font metrics without screenshots.
+For wrapped paragraphs, Whytap can reuse the last line's measurements in
+the same field for up to 90 seconds. These measurements contain no words.
+
 ## What stays on the device
 
 - Audio captured for dictation (Drop) and for meetings is processed in memory
@@ -71,7 +90,7 @@ is a verifiable claim rather than a slogan.
   text) stay on the Mac.
 - Smart sends the cleanup model you chose the transcript of your dictation,
   the name of the app you dictate into, Whytap's own instructions and your
-  language settings. It does not read or send the text of that app's window.
+  language settings. Only an opted-in Edit repeat includes a previous Drop.
   To pick a destination format (Markdown, Slack, Telegram) it reads, on
   the Mac, only the focused field's Accessibility role and the document's
   address; these are not sent with the request or logged.
@@ -169,7 +188,8 @@ Data-use policies depend on the selected provider and its account settings.
 - Accessibility: Switch, only when it is switched on (reading the keys of the
   word being typed and retyping it); global hotkeys (hold Space, Right Command), detecting an
   editable text field before recording, the focused field's role and
-  document address for Smart formatting (never the window's text) and, only
+  document address for Smart formatting, verification of the dictated range
+  and its position for Edit and, only
   when Brightness keys is switched on in Settings → Toolbox → Display, the
   Mac's brightness keys.
 - Microphone: dictation and meetings.

@@ -21,6 +21,7 @@ struct DropFeatureView: View {
     @State private var targetLanguage: AppLanguage?
     @State private var volumeDuck = false
     @State private var autoStop = false
+    @State private var edit = false
 
     init(snapshot: FeatureSetupSnapshot, selection: SettingsWindowSelection, models: APIAndModelsViewModel,
          permissions: PermissionsSettingsViewModel, environment: FeaturesEnvironment,
@@ -38,6 +39,7 @@ struct DropFeatureView: View {
         _targetLanguage = State(initialValue: environment.targetLanguage())
         _volumeDuck = State(initialValue: environment.volumeDuck.isEnabled)
         _autoStop = State(initialValue: environment.autoStop.isEnabled)
+        _edit = State(initialValue: environment.dropEdit.isEnabled)
     }
 
     private var info: FeatureInfo { FeatureCatalog.info(for: .drop) }
@@ -73,6 +75,7 @@ struct DropFeatureView: View {
         // the open screen shows the value Drop uses now.
         .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)) { _ in
             reloadLanguages()
+            reloadEdit()
         }
         .onDisappear { shortcut.cancel() }
     }
@@ -81,6 +84,12 @@ struct DropFeatureView: View {
         reloadLanguages()
         volumeDuck = environment.volumeDuck.isEnabled
         autoStop = environment.autoStop.isEnabled
+        reloadEdit()
+    }
+
+    private func reloadEdit() {
+        let enabled = environment.dropEdit.isEnabled
+        if enabled != edit { edit = enabled }
     }
 
     private func reloadLanguages() {
@@ -156,6 +165,8 @@ struct DropFeatureView: View {
                     .accessibilityLabel("Drop mode")
                 }
                 MacRowSeparator()
+                editRow
+                MacRowSeparator()
                 MacRow(title: "Language you speak",
                        subtitle: "Detect automatically suits most people; choose one if Drop mixes languages up.") {
                     MacPopup(
@@ -213,6 +224,21 @@ struct DropFeatureView: View {
                     }), isEnabled: gesture == .tap, label: "Stop Drop automatically")
                 }
             }
+        }
+    }
+
+    private var editRow: some View {
+        let ready = FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet
+        let detail = ready
+            ? "Repeat Drop within 10 seconds to revise or add text. Whytap sends both dictations to Smart’s text model, even in Fast."
+            : "To revise or add text with a second Drop, set up Smart’s text model in Keys & models."
+        return MacRow(title: "Edit", subtitle: detail) {
+            // A disconnected model never prevents revoking a previous opt-in.
+            MacSwitch(isOn: Binding(get: { edit }, set: {
+                edit = $0
+                environment.dropEdit.isEnabled = $0
+            }), isEnabled: ready || edit, label: "Edit")
+            .accessibilityHint(detail)
         }
     }
 

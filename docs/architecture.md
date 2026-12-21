@@ -176,7 +176,8 @@ Voice flow (Drop / dictation):
             OpenRouter, OpenAI or Anthropic with the user's key / a custom OpenAI-compatible
             server (Ollama, LM Studio, vLLM) through DirectLLMRouteResolver.
             The mode is captured at take start:
-            Fast bypasses AI text processing. Smart makes one request to the
+            Outside an Edit repeat, Fast bypasses AI text processing.
+            Ordinary Smart makes one request to the
             selected cleanup model: a reserved whole-response pass marker keeps
             the transcript verbatim with plain delivery; otherwise use the edited
             message. Only text with nothing to remove, repair or structure
@@ -211,7 +212,7 @@ Voice flow (Drop / dictation):
        requests stay requests; known names are always corrected. The prompt
        does not change selected routes. WHY:
        .project-docs/decisions/2026-11-20-smart-ready-text.md
-       The cleanup request carries Whytap's instructions, the target app's
+       The ordinary cleanup request carries Whytap's instructions, the target app's
        name, the language and mode hints and the transcript; no text of the
        target window is read or sent, with no setting to add it. WHY:
        .project-docs/decisions/2026-11-22-smart-no-window-context.md
@@ -362,6 +363,49 @@ Voice flow (Drop / dictation):
        Transcript join (BYOKTranscriptJoin): Soniox tokens carry their own
             spaces = verbatim join; word-level providers = word-boundary join.
             WHY: docs/decisions/2026-07-22-hub-token-join-and-batch-recovery-deadline.md
+
+Edit after Drop:
+  DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
+  before paste. DropEditSession verifies the focused external field, UTF-16
+  range, length and caret. A second Drop starting within ten seconds claims
+  that insertion for the duration of recording and any processing Retry.
+  The same Drop speech route handles both takes. PostProcessor.processRepeat
+  sends the verified draft and new speech once to dropSmartCleanup, including
+  in Fast. DropEditRequest validates edit, append or both. It applies unique,
+  non-overlapping replacements locally and filters only new speech.
+  Append pastes only the suffix. Edit and both use a single native paste
+  over the verified range. AutoPasteEngine checks the selection at
+  PID-targeted V-down and never restores focus for a repeat. Confirmation
+  rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
+  DropEditSession publishes eligibility while the verified draft matches.
+  IslandAgentFlowStore combines it with the current Drop binding and
+  gesture for the passive Edit hint in the idle island.
+  Recheck transient AX reads before inference. A stable blank in the same
+  composer that held only this Drop starts a new draft with the ordinary
+  Fast or Smart policy. Recheck that exact blank before writing.
+  Retry retains the transcript and any prepared result until the first
+  possible write. An unconfirmed write is never replayed. A protected
+  clipboard can use direct insertion in the bound field. The Codex composer
+  uses targeted Unicode events with a verified prefix between append chunks.
+  A destructive replacement must fit one event or wait for normal paste.
+  DropEditLayout measures grapheme positions through Accessibility, using
+  adjacent insertion positions when needed. If the editor reports empty
+  bounds, DropEditTarget can map geometry to verified static text inside
+  the editor. When Chromium exposes only the text and paragraph frames,
+  fit Core Text rows to both. Keep a preceding line's dimensions before
+  paste so its letters stay outside the overlay. Only the original field
+  handles selection and replacement. Long or slow ranges use a bounded
+  line layout. A short-lived measurement of the previous Drop's last
+  row lets the next Drop start partway across a wrapped paragraph.
+  Account for preserved spaces at soft wraps and missing letter spacing.
+  In a clipped paragraph, use the prior line advance and the visible edge
+  to locate the new rows. Text marker lengths can confirm the end of a new
+  paragraph even when the editor counts an extra separator.
+  DropEditGlow tracks the editor and preserves the sweep during reflow.
+  DropEditSilkDiff compares old and new words after the reply. DropEditSilk
+  contracts the old strokes, then opens and fades changed strokes after
+  remeasuring the confirmed insertion. The native editor owns all letters.
+  WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):
   IslandLiveTextTicker draws the provider's live transcript instead of a plain

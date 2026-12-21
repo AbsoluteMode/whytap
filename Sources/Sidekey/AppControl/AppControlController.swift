@@ -17,6 +17,7 @@ final class AppControlController {
     private let preferences: UserPreferencesCache
     private let languages: PrivacyPreferences
     private let idle: IslandIdlePreferences
+    private let dropEdit: DropEditPreferences
     private let identity: AppBuildIdentity
     private let activity: () -> AppControlValue
     private let googleCalendarReview: () -> Bool
@@ -35,7 +36,8 @@ final class AppControlController {
 
     init(routing: AIRoutingStore? = nil, models: APIAndModelsViewModel? = nil,
          preferences: UserPreferencesCache? = nil, languages: PrivacyPreferences? = nil,
-         idle: IslandIdlePreferences? = nil, identity: AppBuildIdentity = .current,
+         idle: IslandIdlePreferences? = nil, dropEdit: DropEditPreferences? = nil,
+         identity: AppBuildIdentity = .current,
          activity: (() -> AppControlValue)? = nil, screenCapture: AgentScreenCapture? = nil,
          planner: (@MainActor () -> PlannerStore)? = nil, meetings: AppControlMeetings? = nil,
          googleCalendarReview: @escaping () -> Bool = { GoogleCalendarReviewSession.current.isActive },
@@ -61,6 +63,7 @@ final class AppControlController {
         self.preferences = preferences ?? .shared
         self.languages = languages ?? .shared
         self.idle = idle ?? IslandIdlePreferences()
+        self.dropEdit = dropEdit ?? .shared
         self.identity = identity
         self.googleCalendarReview = googleCalendarReview
         self.activity = activity ?? {
@@ -149,6 +152,7 @@ final class AppControlController {
                 "values": .object(settings),
                 "acceptedValues": .object([
                     "dropMode": .array([.string("fast"), .string("smart")]),
+                    "dropEdit": .array([.bool(true), .bool(false)]),
                     "autoHideIsland": .array([.bool(true), .bool(false)]),
                     "inputLanguage": .array([.null] + AppLanguage.all.map { .string($0.code) }),
                     "outputLanguage": .array([.null] + AppLanguage.all.map { .string($0.code) }),
@@ -231,6 +235,15 @@ final class AppControlController {
             case ("dropMode", .string(let mode)):
                 guard let mode = TranscriptionMode(rawValue: mode) else { return invalid() }
                 preferences.setMode(mode)
+            case ("dropEdit", .bool(let enabled)):
+                if enabled {
+                    let status = models.currentModelStatus(for: .dropSmartCleanup)
+                    let snapshot = FeatureSetupSnapshot(models: [.dropSmartCleanup: status])
+                    guard FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet else {
+                        return .failure("not_configured", "Choose a working text model for Drop before enabling Edit.")
+                    }
+                }
+                dropEdit.isEnabled = enabled
             case ("autoHideIsland", .bool(let enabled)): idle.isEnabled = enabled
             // The same check as the Subtitles model picker: only an engine
             // whose key can be read.
@@ -259,7 +272,8 @@ final class AppControlController {
     }
 
     private var settings: [String: AppControlValue] {
-        ["dropMode": .string(preferences.currentMode.rawValue), "autoHideIsland": .bool(idle.isEnabled),
+        ["dropMode": .string(preferences.currentMode.rawValue), "dropEdit": .bool(dropEdit.isEnabled),
+         "autoHideIsland": .bool(idle.isEnabled),
          "inputLanguage": languages.selectedLanguage.map { .string($0.code) } ?? .null,
          "outputLanguage": languages.targetLanguage.map { .string($0.code) } ?? .null,
          "subtitlesEngine": subtitleEngine.saved.map { .string($0.rawValue) } ?? .null]

@@ -71,7 +71,7 @@ enum ConfigBackupRegistry {
             "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.agentEnabled", "sidekey.preferences.meetingsEnabled",
             "sidekey.preferences.googleEnabled", "com.sidekey.meetings.enabled", "com.sidekey.volumeduck.enabled",
             "com.sidekey.nowplaying.enabled", "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
-            "com.sidekey.drop.autoStop.enabled"])
+            "com.sidekey.drop.autoStop.enabled", DropEditPreferences.enabledDefaultsKey])
         add(.other, .string, ["sidekey.dynamicIsland.preferredDisplayUUID"])
         add(.other, .calendarAccounts, [CalendarAccountSettings.accountsKey])
         add(.other, .strings, [CalendarAccountSettings.hiddenFeedsKey])

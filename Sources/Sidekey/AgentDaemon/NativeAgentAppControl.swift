@@ -243,6 +243,7 @@ enum NativeAgentAppControl {
             guard let key = object["key"]?.string, let value = object["value"] else { return nil }
             switch (key, value) {
             case ("dropMode", .string(let mode)): return "Drop mode → " + (mode == "smart" ? "Smart" : "Fast")
+            case ("dropEdit", .bool(let on)): return "Drop Edit → " + (on ? "On" : "Off")
             case ("autoHideIsland", .bool(let on)): return "Auto-hide island → " + (on ? "On" : "Off")
             case ("subtitlesEngine", .string(let raw)):
                 return "Subtitles model → " + (SubtitleAudioTranslate.Engine(rawValue: raw)?.label ?? raw)

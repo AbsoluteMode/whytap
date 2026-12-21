@@ -736,6 +736,7 @@ struct IslandView: View {
         case .failed: return 4
         case .answerControls: return 5
         case .deliveryFailed: return 6
+        case .actionCompleted: return 7
         }
     }
 

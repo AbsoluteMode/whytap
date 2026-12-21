@@ -86,7 +86,7 @@ app, and the card does not take your keyboard. Clicking the keycaps does the
 same. Hold Option to see both Option keys light up. Your decision goes through
 immediately. The card fades away. The right side of the island shows a check
 for allow or a cross for decline for 3.25 seconds. You can still press Escape.
-Wait for the Agent's answer to check the outcome.
+This confirms your choice. The Agent reports the outcome separately.
 Gmail cards show the recipients, subject, body, link destinations and attachments.
 A refusal applies to that action. Closing
 the answer refuses what is waiting and stops the request.
@@ -147,10 +147,19 @@ Claude Code or Codex. Switching back preserves that tool's settings.
 
 ## Answers and actions
 
+For a request like “Open Downloads” or “Convert 5 miles to kilometres and
+copy the result”, the Agent can finish with just a green check in the right
+wing. It disappears after 1.6 seconds. History keeps the check beside your
+request. Ask to see the result as well and the Agent shows the answer.
+Questions, requests for permission and errors still appear in the island.
+
+When you ask to add a Case key, the form itself is the result. Enter the
+value and choose **Add Key** in Case to save it.
+
 Links and returned file or folder paths appear as action cards with keyboard
 shortcuts to select, insert and open them, even when the model returns them as
 ordinary text. Those shortcuts are changed on Settings → Features → Agent (and in
-Hotkeys). Nothing opens or is inserted until you act. **Escape** closes
+Hotkeys). These cards wait for you to activate them. **Escape** closes
 the answer.
 
 ## Web search

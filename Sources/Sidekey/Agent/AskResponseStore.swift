@@ -29,6 +29,8 @@ final class AskResponseStore: ObservableObject {
     // Keep the choice visible, but never let the hidden queue head accept input.
     @Published private(set) var approvalFeedback: ApprovalFeedback?
     private var feedbackTask: Task<Void, Never>?
+    private(set) var actionCompleted = false
+    private var declinedAction = false
     private var answeredPermission: PermissionPrompt?
     var displayedPermission: PermissionPrompt? { answeredPermission ?? pendingPermission }
     var actionablePermission: PermissionPrompt? { approvalFeedback == nil ? pendingPermission : nil }
@@ -108,12 +110,18 @@ final class AskResponseStore: ObservableObject {
         // terminator; without this flag the user sees the streaming preview
         // disappear after a flicker of "thinking..." with no failure surfaced.
         var didFireError = false
+        var pendingAction = false
         for await event in stream {
             // A CLI may deliver buffered events after dismissal or a project
             // switch. Reject them before touching the shared response/history.
             guard !Task.isCancelled, isCurrentStream() else { return }
             switch event {
             case .answerPreview(let text):
+                let preview = text.trimmingCharacters(in: .whitespacesAndNewlines)
+                if !preview.isEmpty && AgentActionReceipt.marker.hasPrefix(preview) {
+                    clearPreview()
+                    continue
+                }
                 // Withhold fenced data until we know whether it contains actionable JSON.
                 let visible = text.components(separatedBy: "```").first ?? ""
                 if visible != streamingText {
@@ -121,6 +129,7 @@ final class AskResponseStore: ObservableObject {
                     showingPreview = true
                 }
             case .toolExecuting(let tool, let label):
+                pendingAction = false
                 clearPreview()
                 os_log(
                     "sse tool.executing tool=%{public}@ label_chars=%{public}d",
@@ -139,12 +148,19 @@ final class AskResponseStore: ObservableObject {
                 // Only surfaced at `done` as a fallback if no finalAnswer landed.
                 status = .thinking
                 narrationBuffer += text
+            case .actionCompleted:
+                clearPreview()
+                // Codex exec can send several candidate messages. Only the last is final.
+                pendingFinalAnswer = ""
+                pendingAction = true
             case .finalAnswer(let text):
+                pendingAction = false
                 // Canonical final answer; replaces any prior candidate. Stays
                 // hidden until `done` reveals it (steps now, clean final at end).
                 status = .thinking
                 pendingFinalAnswer = text
             case .blockComplete(let block):
+                pendingAction = false
                 status = .thinking
                 if case .textAnswer(let answer) = block {
                     // Backfill the visible stream with the canonical body
@@ -196,6 +212,12 @@ final class AskResponseStore: ObservableObject {
                 self.sources = sources
                 toolLabelTypewriter.clear()
                 if !didFireError {
+                    actionCompleted = pendingAction && !declinedAction && pendingPermission == nil
+                        && pendingFinalAnswer.isEmpty && streamingText.isEmpty && blocks.isEmpty && sources.isEmpty
+                    if actionCompleted {
+                        clearApprovalFeedback()
+                        narrationBuffer = ""
+                    }
                     // Reveal the captured final answer (or the narration
                     // fallback) into the pill now. A turn that streamed its
                     // answer via summaryDelta leaves both buffers empty and
@@ -288,6 +310,7 @@ final class AskResponseStore: ObservableObject {
 
     func decide(_ decision: PermissionDecision) {
         guard !permissionQueue.isEmpty else { return }
+        if case .deny = decision { declinedAction = true }
         let head = permissionQueue.removeFirst()
         syncPendingPermissionHead()
         onPermissionDecision?(head.id, decision)
@@ -319,17 +342,23 @@ final class AskResponseStore: ObservableObject {
         if showingPreview { streamingText = ""; showingPreview = false }
     }
 
-    func reset() {
+    private func clearApprovalFeedback() {
         feedbackTask?.cancel()
         feedbackTask = nil
         answeredPermission = nil
         approvalFeedback = nil
+    }
+
+    func reset() {
+        clearApprovalFeedback()
         clearPreview()
         // Deny any un-answered permission asks before tearing down so the CLI
         // is never left blocked on stdin (the single-slot version never
         // cleared pendingPermission here at all). denyAllPending() also clears
         // the published head.
         denyAllPending()
+        actionCompleted = false
+        declinedAction = false
         status = .ready
         summary = ""
         streamingText = ""

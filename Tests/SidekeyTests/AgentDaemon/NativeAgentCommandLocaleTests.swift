@@ -73,18 +73,18 @@ final class NativeAgentCommandLocaleTests: XCTestCase {
         ]
         for base in bases {
             let charmap = await NativeAgentCommand().run(
-                command: "locale charmap", directory: directory, helper: nil, baseEnvironment: base)
+                command: "locale charmap", directory: directory, helper: nil, baseEnvironment: base).text
             XCTAssertEqual(firstLine(charmap), "UTF-8", "\(base)")
 
             for (name, text) in samples {
                 let counted = await NativeAgentCommand().run(
-                    command: "wc -m < \(name).txt", directory: directory, helper: nil, baseEnvironment: base)
+                    command: "wc -m < \(name).txt", directory: directory, helper: nil, baseEnvironment: base).text
                 XCTAssertEqual(Int(firstLine(counted)), text.unicodeScalars.count,
                                "\(name) with \(base): \(counted)")
                 XCTAssertNotEqual(text.unicodeScalars.count, text.utf8.count, "\(name) must be able to fail")
 
                 let printed = await NativeAgentCommand().run(
-                    command: "cat \(name).txt", directory: directory, helper: nil, baseEnvironment: base)
+                    command: "cat \(name).txt", directory: directory, helper: nil, baseEnvironment: base).text
                 XCTAssertEqual(firstLine(printed), text, name)
             }
         }

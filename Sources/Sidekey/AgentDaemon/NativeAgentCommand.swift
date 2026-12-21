@@ -5,14 +5,20 @@ import Foundation
 /// that group: never wait indefinitely for its inherited output descriptor.
 /// Only this gated child is registered with Case, preserving existing approvals.
 final class NativeAgentCommand: @unchecked Sendable {
+    struct Output: Sendable {
+        let text: String
+        let succeeded: Bool
+    }
+
     private let lock = NSLock()
     private let output = Pipe()
     private let gate = Pipe()
     private var pid: pid_t = 0
     private var data = Data()
-    private var continuation: CheckedContinuation<String, Never>?
+    private var continuation: CheckedContinuation<Output, Never>?
     private var finished = false
     private var interrupted = false
+    private var exitedCleanly = false
     private var truncated = false
     private var outputEnded = false
     private var exitSuffix: String?
@@ -46,7 +52,7 @@ final class NativeAgentCommand: @unchecked Sendable {
     }
 
     func run(command: String, directory: URL, helper: URL?, timeout: Duration = .seconds(30),
-             baseEnvironment: [String: String] = ProcessInfo.processInfo.environment) async -> String {
+             baseEnvironment: [String: String] = ProcessInfo.processInfo.environment) async -> Output {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 lock.withLock { self.continuation = continuation }
@@ -105,6 +111,7 @@ final class NativeAgentCommand: @unchecked Sendable {
                             var reaped: pid_t
                             repeat { reaped = waitpid(child, &status, 0) } while reaped == -1 && errno == EINTR
                             pid = 0
+                            exitedCleanly = reaped == child && status == 0
                             let signal = status & 0x7f
                             let text = interrupted ? "\n[Command stopped]"
                                 : reaped == -1 ? "\n[Command exit status unavailable]"
@@ -190,10 +197,12 @@ final class NativeAgentCommand: @unchecked Sendable {
     }
 
     private func finish(_ suffix: String) {
-        let result: (CheckedContinuation<String, Never>, String, pid_t)? = lock.withLock {
+        let result: (CheckedContinuation<Output, Never>, Output, pid_t)? = lock.withLock {
             guard !finished, let continuation else { return nil }
             finished = true; self.continuation = nil
-            return (continuation, String(decoding: data, as: UTF8.self) + (truncated ? "\n[Output shortened]" : "") + suffix, pid)
+            let text = String(decoding: data, as: UTF8.self) + (truncated ? "\n[Output shortened]" : "") + suffix
+            let success = exitedCleanly && !interrupted && outputEnded && suffix == exitSuffix
+            return (continuation, Output(text: text, succeeded: success), pid)
         }
         guard let result else { return }
         output.fileHandleForReading.readabilityHandler = nil

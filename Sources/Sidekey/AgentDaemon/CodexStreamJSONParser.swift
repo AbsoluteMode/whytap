@@ -18,7 +18,7 @@ enum CodexStreamEvent: Equatable {
 }
 
 enum CodexStreamJSONParser {
-    static func parse(line: String) -> CodexStreamEvent? {
+    static func parse(line: String, receipt: AgentActionReceipt? = nil) -> CodexStreamEvent? {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -33,6 +33,7 @@ enum CodexStreamJSONParser {
         case "item.started", "item.updated", "item.completed":
             guard let item = obj["item"] as? [String: Any],
                   let itemType = item["type"] as? String else { return nil }
+            if type != "item.updated" { receipt?.codex(item, completed: type == "item.completed") }
             switch itemType {
             case "agent_message":
                 // Only the completed item carries final text; ignore started.

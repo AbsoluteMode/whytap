@@ -191,7 +191,11 @@ enum NativeAgentAppControl {
         }
         let response = await handler(AppControlRequest(tool.operation, arguments: arguments))
         let change = response.ok && tool.writes ? changeLine(tool.operation, response.data, before: before) : nil
-        return .init(text: encode(response), change: change)
+        // Case accepts a draft for presentation. Only the user can save the
+        // key. Showing a meeting also succeeds without a saved change.
+        // WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
+        let presented = response.ok && (tool.name == "case_open_key_form" || tool.name == "whytap_meeting_open")
+        return .init(text: encode(response), change: change, actionSucceeded: presented || change != nil)
     }
 
     private static func encode(_ response: AppControlResponse) -> String {

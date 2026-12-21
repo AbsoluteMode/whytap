@@ -12,6 +12,7 @@ final class IslandAgentFlowStore: ObservableObject {
         case recording(transcript: String)
         case composing
         case acting
+        case actionCompleted
         /// Close controls ([Esc] [✕]) shown in the right wing while the answer
         /// panel is up. The wing is otherwise empty in that phase, so the
         /// dismiss affordance lives there instead of over the centred card.
@@ -107,6 +108,7 @@ final class IslandAgentFlowStore: ObservableObject {
                 providerMarkVisible: recordingProviderBrand != nil
             )
         case .answerControls: return IslandFrameLayout.agentWingAnswerControlsWidth
+        case .actionCompleted: return IslandFrameLayout.agentWingInCapsuleWidth
         case .failed: return IslandFrameLayout.agentWingFailedWidth
         case .deliveryFailed(let message): return IslandDeliveryFailureView.faceWidth(message: message)
         }
@@ -367,7 +369,25 @@ final class IslandAgentFlowStore: ObservableObject {
         recompute()
     }
 
+    private var completionTask: Task<Void, Never>?
+
+    func showActionCompletion(autoDismissDelay: Duration = .milliseconds(1600)) {
+        guard phase == .idle, dropPhase == .idle, responseStore.actionCompleted,
+              !hasAnswerContent, responseStore.displayedPermission == nil else { return }
+        completionTask?.cancel()
+        completionTask = Task { [weak self] in
+            do { try await Task.sleep(for: autoDismissDelay) } catch { return }
+            self?.completionTask = nil
+            self?.recompute()
+        }
+        recompute()
+    }
+
     private func recompute() {
+        if completionTask != nil, phase != .idle || dropPhase != .idle || answerPanelVisible || !responseStore.actionCompleted {
+            completionTask?.cancel()
+            completionTask = nil
+        }
         if case .failed = wing {
             // The transient failure notice is cleared only by its own
             // timer or by an explicit new cycle in `agentPhaseChanged` —
@@ -445,7 +465,7 @@ final class IslandAgentFlowStore: ObservableObject {
             case .idle:
                 recordingProviderBrand = nil
                 activeSourceIsGoogle = false
-                wing = .hidden
+                wing = completionTask == nil ? .hidden : .actionCompleted
             }
         }
         // Ownership marker: ONLY an agent execution `.acting` (agent phase

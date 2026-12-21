@@ -307,6 +307,7 @@ final class ClaudeCodeProvider: CLIProvider {
             }
             var resultSeen = false
             let registry = ClaudeTaskRegistry()
+            let receipt = AgentActionReceipt()
 
             // Best-effort kick reference: assigned once after runStreaming returns,
             // but read via watchdog?.kick() on bufferQueue. A sub-µs window exists
@@ -318,7 +319,7 @@ final class ClaudeCodeProvider: CLIProvider {
 
             let handle = runStreaming(binary, args, workingDir, { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
-                for event in StreamJSONParser.parse(line: line) {
+                for event in StreamJSONParser.parse(line: line, receipt: receipt) {
                     if case .initSession(let sid) = event {
                         self?.sessionQueue.async { self?._lastSessionID = sid }
                     }
@@ -334,7 +335,7 @@ final class ClaudeCodeProvider: CLIProvider {
                     }
                     registry.observe(event)
                     for mapped in ClaudeEventMapper.map(event, registry: registry) {
-                        continuation.yield(mapped)
+                        continuation.yield(receipt.resolve(mapped))
                     }
                 }
             }, { [weak self] exitCode in

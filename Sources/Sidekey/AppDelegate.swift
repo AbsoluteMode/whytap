@@ -2236,6 +2236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Connect the island surfaces to the live store + action handlers so
         // the agent flow renders in the island instead of the orb panels.
         IslandPanel.shared.installAgentFlow(islandFlow)
+        islandFlow.bindDropEditHint(session: dropEdit, hotkeys: .shared)
         IslandPanel.shared.installAgentActions(
             submitText: { [weak agentController] text in
                 agentController?.submitIslandText(text)
@@ -4678,7 +4679,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard IslandHoverPolicy.allowsExpansion(
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,
-            agentFlowActive: IslandPanel.shared.agentFlow.isActive,
+            agentFlowActive: IslandPanel.shared.agentFlow.blocksHoverDrawer(dropTargetsDrawer: false),
             caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
         ) else { return }
         appState.programmaticHoverExpansion = true

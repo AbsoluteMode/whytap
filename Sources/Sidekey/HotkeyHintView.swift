@@ -46,6 +46,7 @@ enum HotkeyGlyph {
         case shift: return "Shift key"
         case control: return "Control key"
         case "/": return "Slash key"
+        case "`": return "Backtick key"
         case "Space": return "Space bar"
         default: return "\(glyph) key"
         }
@@ -108,6 +109,8 @@ enum HotkeyHintStyle {
     case container
     case bare
     case keycaps
+    /// Matte keycaps for the passive Edit legend in the dark island.
+    case graphite
 }
 
 /// Standardised hotkey hint: an optional small text label followed by
@@ -245,10 +248,13 @@ struct HotkeyHintView: View {
     /// the rendered tree.
     var showsContainer: Bool { style == .container }
 
-    /// Cap chrome derived from the hint style: `.keycaps` forces per-cap chips,
-    /// the other styles keep the size-tier default. Exposed `internal` for tests.
+    /// Both keycap styles draw individual keys without an outer container.
     var capChrome: KeycapChrome {
-        style == .keycaps ? .chip : .automatic
+        switch style {
+        case .container, .bare: return .automatic
+        case .keycaps: return .chip
+        case .graphite: return .graphite
+        }
     }
 
     /// Back-compat projection of the old boolean `compact` surface — `true`
@@ -264,6 +270,12 @@ struct HotkeyHintView: View {
             if case .text(let value) = content { return value }
             return nil
         }
+    }
+
+    /// Reserve a single row in the island, including wider keys such as Space.
+    var graphiteCapsWidth: CGFloat {
+        let caps = contents.map { KeycapView(content: $0, size: size, chrome: .graphite).graphiteWidth }
+        return caps.reduce(0, +) + CGFloat(max(0, caps.count - 1)) * elementSpacing
     }
 
     /// Inter-element spacing for the active size tier.

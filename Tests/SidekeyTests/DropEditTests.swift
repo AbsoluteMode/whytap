@@ -1056,3 +1056,107 @@ extension DropEditTests {
         await engine.waitForPendingRestore()
     }
 }
+
+extension DropEditTests {
+    private func waitForHint(_ session: DropEditSession, _ expected: Bool,
+                             file: StaticString = #filePath, line: UInt = #line) async throws {
+        let until = ContinuousClock.now.advanced(by: .seconds(2))
+        while session.offersEdit != expected, ContinuousClock.now < until {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        XCTAssertEqual(session.offersEdit, expected, file: file, line: line)
+    }
+
+    func testHintFollowsTheVerifiedOfferThroughClaimRearmAndExpiry() async throws {
+        let editor = Editor()
+        let engine = editor.engine()
+        var clock = ContinuousClock.now
+        let session = DropEditSession(enabled: { true }, now: { clock })
+        defer { session.reset() }
+        let first = try editor.drop("One.")
+        session.offer(first) { self.repeatRoute }
+        XCTAssertFalse(session.offersEdit, "An unverified paste must not advertise Edit")
+        try await waitForHint(session, true)
+        clock = clock.advanced(by: .seconds(9))
+        session.begin(recipient: editor.app, at: clock)
+        XCTAssertFalse(session.offersEdit)
+        let claimed = await session.claim()
+        let context = try XCTUnwrap(claimed)
+        clock = clock.advanced(by: .seconds(20))
+        let delivered = await session.apply(.init(action: .append, text: "One. Two.", chunk: "Two.",
+                                                  formatting: .plain), to: context, using: engine) { true }
+        XCTAssertTrue(delivered)
+        try await waitForHint(session, true)
+        clock = clock.advanced(by: .milliseconds(10_001))
+        try await waitForHint(session, false)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testHintTracksTheCaretAndClearsOnSendFocusLossAndDisable() async throws {
+        let editor = Editor()
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        var enabled = true
+        let session = DropEditSession(enabled: { enabled })
+        defer { session.reset() }
+        let first = try editor.drop("Draft")
+        session.offer(first) { self.repeatRoute }
+        try await waitForHint(session, true)
+        let caret = editor.range
+        editor.range.location -= 1
+        try await waitForHint(session, false)
+        editor.range = caret
+        try await waitForHint(session, true)
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        try await waitForHint(session, false)
+        let second = try editor.drop("Another draft")
+        session.offer(second) { self.repeatRoute }
+        try await waitForHint(session, true)
+        editor.focused = false
+        try await waitForHint(session, false)
+        editor.focused = true
+        session.offer(second) { self.repeatRoute }
+        try await waitForHint(session, true)
+        enabled = false
+        try await waitForHint(session, false)
+    }
+
+    func testHintFollowsCurrentDropBindingAndYieldsToToolsRecordingAndRetry() async throws {
+        let suite = "DropEditHint-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let keys = HotkeyPreferences(defaults: defaults)
+        keys.dropVoiceShortcut = .combo(.optionQ)
+        keys.dropVoiceGesture = .tap
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        let editor = Editor()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        flow.bindDropEditHint(session: session, hotkeys: keys)
+        XCTAssertEqual(flow.wing, .hidden)
+        let first = try editor.drop("Draft")
+        session.offer(first) { self.repeatRoute }
+        try await waitForHint(session, true)
+        XCTAssertEqual(flow.wing, .editHint(.combo(.optionQ), gesture: .tap))
+        XCTAssertEqual(flow.wingFaceWidth, DropEditHint(shortcut: .combo(.optionQ), gesture: .tap).width)
+        XCTAssertFalse(flow.agentActing)
+        XCTAssertFalse(flow.blocksHoverDrawer(dropTargetsDrawer: false))
+        flow.setEditHintSuppressed(true)
+        XCTAssertEqual(flow.wing, .hidden)
+        keys.dropVoiceShortcut = .holdSpace
+        flow.setEditHintSuppressed(false)
+        XCTAssertEqual(flow.wing, .editHint(.holdSpace, gesture: .hold))
+        flow.agentPhaseChanged(.textInputActive)
+        XCTAssertEqual(flow.wing, .composing)
+        flow.agentPhaseChanged(.idle)
+        flow.dropPhaseChanged(.recording)
+        XCTAssertEqual(flow.wing, .recording(transcript: ""))
+        flow.dropPhaseChanged(.deliveryFailed, failureMessage: "Retry")
+        XCTAssertEqual(flow.wing, .deliveryFailed(message: "Retry"))
+        session.reset()
+        flow.dropPhaseChanged(.idle)
+        XCTAssertEqual(flow.wing, .hidden)
+    }
+}

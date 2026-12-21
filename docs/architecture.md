@@ -372,6 +372,9 @@ Edit after Drop:
   over the verified range. AutoPasteEngine checks the selection at
   PID-targeted V-down and never restores focus for a repeat. Confirmation
   rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
+  DropEditSession publishes eligibility while the verified draft matches.
+  IslandAgentFlowStore combines it with the current Drop binding and
+  gesture for the passive Edit hint in the idle island.
   Recheck transient AX reads before inference. A stable blank in the same
   composer that held only this Drop starts a new draft with the ordinary
   Fast or Smart policy. Recheck that exact blank before writing.

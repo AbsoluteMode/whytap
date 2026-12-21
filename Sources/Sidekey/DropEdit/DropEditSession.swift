@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// A verified paste is available to the next take for ten seconds. Once
@@ -58,6 +59,7 @@ final class DropEditSession {
     private let glow = DropEditGlow()
     private let enabled: @MainActor () -> Bool
     private let now: () -> ContinuousClock.Instant
+    @Published private(set) var offersEdit = false
     private var offer: Offer?
     private var waiting: Task<Context?, Never>?
     private var active: Context?
@@ -95,21 +97,26 @@ final class DropEditSession {
             }
             guard !Task.isCancelled else { return }
             let retryUntil = ContinuousClock.now.advanced(by: .milliseconds(700))
-            context.target.rememberContinuation()
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
-                guard let self, !Task.isCancelled else { return }
-                guard self.now() <= deadline, self.enabled(), context.target.field.focused() else {
+                guard let self, self.now() <= deadline, self.enabled() else {
+                    self?.reset()
+                    return
+                }
+                let check = context.target.check()
+                guard check != .focus else {
                     self.reset()
                     return
                 }
-                if ContinuousClock.now < retryUntil { context.target.rememberContinuation() }
                 // Bare Space briefly inserts a character before hold recognition.
-                // A caret mismatch invalidates the drawing, not the next press.
+                // Hide the hint during a mismatch but allow begin() to recheck.
+                let matches = check == .ready
+                if self.offersEdit != matches { self.offersEdit = matches }
+                if matches, ContinuousClock.now < retryUntil { context.target.rememberContinuation() }
                 if self.glow.isTracking {
-                    if context.target.matches() { self.glow.refreshIfMoved(context.target) }
+                    if matches { self.glow.refreshIfMoved(context.target) }
                     else { self.glow.hide() }
                 }
+                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
             }
         }
     }
@@ -242,6 +249,7 @@ final class DropEditSession {
     func pauseForRetry() {
         watcher?.cancel()
         watcher = nil
+        if offersEdit { offersEdit = false }
         glow.hide()
         revision &+= 1
     }

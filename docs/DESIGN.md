@@ -3,6 +3,11 @@
 ## Drop Edit · Silk · 2026-12-21
 
 Use the same Drop gesture for a follow-up. Keep attention in the editor.
+While the draft is eligible, show the current Drop shortcut beside Edit
+in the idle island. Use a matte graphite keycap with a fine rim. Prefix
+hold bindings with Hold and leave toggle bindings unprefixed. Let the
+drawer and active tasks take precedence over this passive hint.
+
 While the user speaks and the model decides, a continuous reflection
 moves across the underline beneath the verified draft. The gradient runs
 from berry through orchid, violet, blue and azure to teal. Taper the ends.

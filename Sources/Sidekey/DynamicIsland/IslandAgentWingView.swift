@@ -164,6 +164,10 @@ struct IslandAgentWingView: View {
         // changes (e.g. "thinking…" → a tool name).
         Group {
             switch wing {
+            case .editHint(let shortcut, let gesture):
+                DropEditHint(shortcut: shortcut, gesture: gesture)
+                    .frame(width: faceWidth, height: height)
+                    .transition(.identity)
             case .recording(let transcript):
                 // Live transcript ticker only — no waveform. The orb (left of
                 // the notch) already pulses on the voice; a second voice-reactive

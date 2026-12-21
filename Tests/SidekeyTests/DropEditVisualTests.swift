@@ -1,4 +1,6 @@
 import AppKit
+import Carbon.HIToolbox
+import SwiftUI
 import CoreText
 import XCTest
 @testable import Sidekey
@@ -188,6 +190,64 @@ final class DropEditVisualTests: XCTestCase {
             XCTAssertEqual(lit[2][channel], expected, accuracy: 5)
         }
         XCTAssertGreaterThan(lit[2][1], base[2][1] + 30)
+    }
+
+    func testDropEditHintAtActualWingWidths() throws {
+        let backtick = HotkeyShortcut.combo(.init(keyCode: UInt32(kVK_ANSI_Grave), modifiers: 0, keyTitle: "`"))
+        let long = HotkeyTapCombo(keyCode: UInt32(kVK_ForwardDelete),
+                                  modifiers: UInt32(controlKey | optionKey | shiftKey | cmdKey),
+                                  keyTitle: "Forward Delete")
+        let cases: [(String, HotkeyShortcut, HotkeyGesture, String)] = [
+            ("backtick", backtick, .tap, "Backtick key"),
+            ("space", .holdSpace, .hold, "Hold, Space bar"),
+            ("option", .modifier(.rightOption), .hold, "Hold, Right Option key"),
+            ("combo", .combo(.optionQ), .hold, "Hold, Option key, Q key"),
+            ("toggle", .combo(.optionSpace), .tap, "Option key, Space bar"),
+            ("long", .combo(long), .hold, "Hold, Control key, Option key, Shift key, Command key, Forward Delete key")
+        ]
+        for (name, shortcut, gesture, spoken) in cases {
+            let hint = DropEditHint(shortcut: shortcut, gesture: gesture)
+            XCTAssertFalse(hint.hotkey.showsContainer)
+            XCTAssertEqual(hint.hotkey.capChrome, .graphite)
+            XCTAssertEqual(hint.hotkey.contents, shortcut.contents)
+            XCTAssertEqual(hint.hotkey.combinedAccessibilityLabel, spoken)
+            let width = hint.width
+            let intrinsic = try XCTUnwrap(ImageRenderer(content: hint).cgImage)
+            XCTAssertLessThanOrEqual(CGFloat(intrinsic.width), width, name)
+            XCTAssertLessThanOrEqual(intrinsic.height, 36, name)
+            for scale: CGFloat in [1, 2] {
+                let render = ImageRenderer(content: hint.frame(width: width, height: 36).background(Color.black))
+                render.scale = scale
+                let image = try XCTUnwrap(render.cgImage)
+                XCTAssertEqual(image.width, Int(width * scale), name)
+                XCTAssertEqual(image.height, Int(36 * scale), name)
+                if let directory = ProcessInfo.processInfo.environment["WHYTAP_EDIT_RENDER"] {
+                    try save(image, directory, "hint-" + name + (scale == 1 ? "" : "@2x"))
+                }
+            }
+        }
+    }
+
+    func testBacktickIsVisibleInsideTheMatteKeycapAtBothDisplayScales() throws {
+        let shortcut = HotkeyShortcut.combo(.init(keyCode: UInt32(kVK_ANSI_Grave), modifiers: 0, keyTitle: "`"))
+        let hotkey = DropEditHint(shortcut: shortcut, gesture: .tap).hotkey
+        for scale: CGFloat in [1, 2] {
+            let render = ImageRenderer(content: hotkey.environment(\.colorScheme, .dark).background(Color.black))
+            render.scale = scale
+            let image = try XCTUnwrap(render.cgImage)
+            let size = CGSize(width: image.width, height: image.height)
+            let context = try bitmap(size, scale: 1)
+            context.draw(image, in: CGRect(origin: .zero, size: size))
+            let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+            let inset = Int(5 * scale)
+            var bright = 0
+            for y in inset..<(image.height - inset) {
+                for x in inset..<(image.width - inset) {
+                    if pixels[y * context.bytesPerRow + x * 4] > 145 { bright += 1 }
+                }
+            }
+            XCTAssertGreaterThanOrEqual(bright, Int(8 * scale * scale))
+        }
     }
 
     private func save(_ image: CGImage, _ directory: String, _ name: String) throws {

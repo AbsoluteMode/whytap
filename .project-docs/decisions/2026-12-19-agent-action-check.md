@@ -6,8 +6,14 @@ summary: A request for an action alone can finish without opening the answer pan
 status: confirmed
 tags: [agent, island, actions]
 canonical_for: [agent-action-completion]
-verified_at: 2026-12-19
+verified_at: 2026-12-21
 sources:
+  - type: repository
+    reference: Sources/Sidekey/AgentDaemon/NativeAgentFileCreation.swift
+    confirmed_at: 2026-12-21
+  - type: repository
+    reference: Tests/SidekeyTests/AgentDaemon/NativeAgentTests.swift
+    confirmed_at: 2026-12-21
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/AgentActionReceipt.swift
     confirmed_at: 2026-12-19
@@ -17,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/DynamicIsland/IslandAgentFlowStoreTests.swift
     confirmed_at: 2026-12-19
-related: [2026-10-22-native-agent.md, 2026-12-13-agent-accept.md, 2026-12-15-interactive-harness.md]
+related: [2026-10-22-native-agent.md, 2026-12-15-interactive-harness.md]
 ---
 
 # A compact check for completed Agent actions
@@ -33,6 +39,12 @@ as “Done”, a copy card, an approval or a missing reply proves nothing.
 The check confirms tool completion. It cannot verify another app’s later
 state or the accuracy of a conversion. Keep failures and requested details
 visible and never retry actions just to obtain a completion signal.
+
+After [action approval](2026-12-13-agent-accept.md), the native shell can
+check an empty file directly. A guard may skip a write and exit successfully.
+For a recognized creation command, require both a clean exit and a change
+from a missing path to an empty regular file. Check metadata only. The Agent
+error card has no Retry button because it cannot replay the turn safely.
 
 Opening a Case key form or a meeting has no saved change to describe.
 Use the controller’s successful response for those two operations. Case

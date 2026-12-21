@@ -340,8 +340,12 @@ final class NativeAgentProvider: CLIProvider {
             }
             for (call, result) in results {
                 if call.name == "run_command" {
-                    receipt.record(success: result.actionSucceeded,
-                                   action: AgentActionReceipt.command(call.arguments["command"] as? String))
+                    if let created = result.createdFile {
+                        receipt.record(success: created, action: true)
+                    } else {
+                        receipt.record(success: result.actionSucceeded,
+                                       action: AgentActionReceipt.command(call.arguments["command"] as? String))
+                    }
                 } else if call.name == "write_file" || NativeAgentAppControl.operation(of: call)?.writes == true {
                     receipt.record(success: result.actionSucceeded, action: true)
                 }
@@ -366,6 +370,8 @@ final class NativeAgentProvider: CLIProvider {
     Links and cards supplement an explanation or calculation; they do not replace its answer.
     Complete every turn by calling finish_answer alone with status, answer, sources and actions.
     \(AgentActionReceipt.instructions)
+    For a new empty file use a single touch command with the destination directory in the path
+    argument. Protect existing files. If the file already exists, say so instead of reporting done.
     For verified action-only success use status done with empty answer, insert_text, actions and sources.
     Otherwise use a visible answer.
     Its answer must directly address the question, including uncertainty or a necessary question;

@@ -15,11 +15,12 @@ struct NativeAgentToolResult {
     var change: String? = nil
     /// Set from a write, UI handoff or process status, independently of output text.
     var actionSucceeded = false
+    var createdFile: Bool?
 }
 
 extension NativeAgentToolResult {
     init(text command: NativeAgentCommand.Output) {
-        self.init(text: command.text, actionSucceeded: command.succeeded)
+        self.init(text: command.text, actionSucceeded: command.succeeded, createdFile: command.createdFile)
     }
 }
 

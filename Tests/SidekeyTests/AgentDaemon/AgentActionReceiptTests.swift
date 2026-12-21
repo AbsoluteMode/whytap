@@ -39,6 +39,15 @@ final class AgentActionReceiptTests: XCTestCase {
         XCTAssertFalse(AgentActionReceipt().confirmed)
     }
 
+    func testTouchNoCreateCannotConfirmAnActionByExitStatusAlone() {
+        for command in ["touch -c missing.md", "touch -c a.md b.md", "/usr/bin/touch -ac a.md b.md",
+                        "/bin/zsh -lc 'touch -c a.md b.md'"] {
+            XCTAssertFalse(AgentActionReceipt.command(command), command)
+        }
+        XCTAssertTrue(AgentActionReceipt.command("touch a.md b.md"))
+        XCTAssertTrue(AgentActionReceipt.command("touch -- -c"))
+    }
+
     func testOnlyRecognizedActionsCountAndFailuresStayVisible() {
         for command in ["pbcopy < 'my file'", "printf '%s' 'данные' | /usr/bin/pbcopy",
                         "set -o pipefail; tr a b | pbcopy", "/usr/bin/open -a 'TextEdit'", "open ~/Downloads",

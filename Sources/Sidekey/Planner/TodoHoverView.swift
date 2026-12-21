@@ -463,7 +463,7 @@ private struct TodoHoverRow: View {
                 // Where it came from and who from, above the task itself.
                 if let source = task.details?.source {
                     HStack(spacing: 5) {
-                        TodoSourceIcon(source: source, size: 13)
+                        TodoSourceIcon.taskMark(for: source)
                         Text(task.details?.from ?? source)
                             .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
                     }
@@ -696,6 +696,26 @@ private struct TodoLogRow: View {
 struct TodoSourceIcon: View {
     let source: String
     var size: CGFloat = 12
+
+    @ViewBuilder
+    static func taskMark(for source: String) -> some View {
+        let size: CGFloat = 13
+        if source == MeetingTaskTodo.source {
+            Group {
+                if let logo = CalendarSourceLogo.image(for: .whytap) {
+                    Image(nsImage: logo).resizable().interpolation(.high)
+                        .clipShape(RoundedRectangle(cornerRadius: size * 0.30, style: .continuous))
+                } else {
+                    Circle().strokeBorder(lineWidth: 1)
+                        .frame(width: 9, height: 9)
+                }
+            }
+            .frame(width: size, height: size, alignment: .trailing)
+            .accessibilityHidden(true)
+        } else {
+            Self(source: source, size: size)
+        }
+    }
 
     var body: some View {
         NotificationSourceIcon(glyph: NotifyLogoStore.resolve(logo: Self.logoName(source), source: source),

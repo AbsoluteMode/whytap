@@ -23,7 +23,7 @@ The open-source core is free under [Apache-2.0](../LICENSE) from 2.3.1.
 Earlier material retains its [original terms](licenses/Whytap-through-2.3.0.txt). See [NOTICE](../NOTICE).
 Two hotkeys: hold Space in an editable
 field -> voice -> paste; Right Command tap (text) / hold (voice) -> local
-native Whytap Agent -> the user's selected model/provider -> answer in the island. No account, no Whytap servers,
+Whytap Agent (direct API), Claude Code or Codex -> answer in the island. No account, no Whytap servers,
 no telemetry. The project and product name is **Whytap**, reaffirmed by the user
 on 2026-10-21; use it in replies, current documentation and new features.
 The module and most internal
@@ -449,7 +449,15 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Settings -> Keys & models chooses the exact Agent route/key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
-  Anthropic uses Messages. Every route asks for the least reasoning the model
+  Anthropic uses Messages. AgentSettingsStore reads the local Reasoning and
+  Speed choices for the exact provider and model. Explicit effort stays fixed
+  across tool calls and bypasses Auto's refusal cache and retry. A Priority
+  opt-in sets service_tier on supported OpenAI models and on OpenRouter with
+  an automatic provider and a previously advertised Priority endpoint.
+  The provider menu refreshes endpoint availability. Direct Anthropic keeps
+  automatic service tiers. WHY:
+  .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
+  In Auto every route asks for the least reasoning the model
   accepts (NativeAgentEffort, from the tables Drop Smart uses: OpenAI
   reasoning.effort none, minimal or low; Anthropic output_config.effort low
   plus thinking disabled on Claude Haiku 5.5 and Claude Sonnet 5 and
@@ -468,7 +476,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   turn with the same system, tools and search tool. WHY:
   .project-docs/decisions/2026-11-26-agent-fast-search-answers.md The setting follows the request that starts the turn (after a
   refused provider search, the one without it) and is kept after the first
-  accepted exchange. Before that, any HTTP 400 (or OpenRouter 404 "no
+  accepted exchange. In Auto before that, any HTTP 400 (or OpenRouter 404 "no
   endpoints ... requested parameters") to a request that carried a reasoning
   field, except a refusal of the provider's own web search, without reading
   the error text as in Smart (so an unrelated 400 is sent once more and fails
@@ -497,10 +505,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   strings, external IDs, keys or raw errors; search HTTP is not model traffic.
   The OS manages retention. Hints are mentions, not a proven cause. No provider fallback or model substitution. Connect checks only
   local key availability, model selection and writable workspace; it does not
-  prove the provider accepts the key. Existing connected OpenCode users migrate
-  to native without changing the route/key; disconnected users stay disconnected.
-  Persist the legacy opencode connection identifier so the retained rollback app
-  can still read the connected state; dispatch resolves it to native in memory.
+  prove the provider accepts the key. Selecting Whytap Agent writes the current
+  harness key after these checks. Ignore the legacy OpenCode connection for
+  dispatch and preserve it for rollback.
   Keys stay in Keychain, only in requests to their own service. No model key is
   put in child environments, argv, files or logs. The old OpenCode implementation
   and its local files remain unused for compatibility; do not delete user data.
@@ -574,7 +581,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   is on, and NativeAgentSources.offered() ignores it while the gate is off.
   Taint: after a request receives text from a source, write_file, run_command,
   fetch_url, Tavily and the provider's search, read_file/list_directory/
-  search_files, capture_screen, case_list_keys, show_actions and app control
+  search_files, capture_screen, show_actions and all plugin operations
   leave the catalog and are refused for the rest of the request, and
   source_call is narrowed to the sources already read. Source failures reach the
   model only as fixed MCPError.agentMessage text. Both completion paths keep only
@@ -585,21 +592,11 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   server-side tool when the model has it (Anthropic web_search_20250305 with
   max_uses 2, OpenAI Responses web_search with max_tool_calls 2 and
   web_search_call.action.sources, OpenRouter openrouter:web_search with
-  max_uses 2); else the Tavily web_search function when its key exists; else
-  no search tool and a prompt line telling the model to say so. Anthropic's
-  catalog flag capabilities.server_tools.web_search.supported decides when
-  present; a few OpenAI families without search are excluded by ID. API &
-  Models -> Models -> Search (AgentSearchRow, under Speech and LLM) shows the
-  resolved search ("Anthropic · built-in", "OpenRouter · web", "Tavily",
-  "Off — add a Tavily key") and a menu of the built-in search or Tavily;
-  agent.native.webSearch is auto (default) or tavily, and tavily applies only
-  while its key exists. When the turn does not use Tavily, the function is not
-  offered and a call to it gets an "unavailable" tool result without reaching
-  Tavily. Saving or removing the Tavily key posts whytapTavilyKeyChanged so
-  the row updates. Without any search the prompt asks for a one-line answer
-  pointing to a Tavily key in API keys. An error never moves the query to
-  Tavily: Tavily is used only when picked or when the model is known before
-  the turn to lack search. A 400 on the turn's first request with built-in
+  max_uses 2). Without provider search the prompt asks the model to say so.
+  The Anthropic catalog flag capabilities.server_tools.web_search.supported
+  and known OpenAI model exclusions decide availability. The shipped agent
+  leaves Tavily disabled and ignores previously stored keys and preferences.
+  A 400 on the turn's first request with built-in
   search retries once on the same route without search (NativeAgentWebSearch
   .refused: the model says search is unavailable) only on tool-specific evidence
   (ErrorShape.refusesWebSearch from a bounded body read of `message` only: the
@@ -627,10 +624,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   with no function call continues the turn; only pause_turn is replayed
   verbatim, every other continuation adds the user "Continue" message because
   current Claude models reject prefill. Anthropic's catalog capabilities decode
-  independently, and AgentSettingsStore.selectedWebSearchSupport feeds both the
-  next turn and the Search row even without token limits. A synced
-  agent.native.webSearch reloads through SettingsSyncLiveReload, which also
-  refreshes the row for a synced Tavily key. Anthropic server blocks, including
+  independently. AgentSettingsStore.selectedWebSearchSupport feeds the
+  next turn even without token limits. Anthropic server blocks, including
   encrypted_content, are replayed verbatim; pause_turn and a search without a
   function call continue the same turn (OpenAI/OpenRouter add a short user
   "Continue" message). A finish_answer beside an Anthropic search whose result
@@ -639,14 +634,13 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Anthropic's estimate adds $0.01 per usage.server_tool_use.web_search_requests;
   OpenRouter's reported cost includes search; OpenAI stays unpriced.
   WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
-  Settings -> Keys & models -> API keys saves a separate Tavily key in Keychain
-  (byok.tavily.search_api_key), after a GET /usage check without a search. The
-  web_search tool sends only its bounded query to POST /search (basic, five
-  results, at most two searches per turn); excerpts/URLs go to the chosen model.
   Tools cover bounded file reads/list/search, HTTPS fetch, requested screenshot,
-  structured finish_answer completion and Case key names. The existing action preference
+  structured finish_answer completion and the unified Whytap plugin. The existing action preference
   agent.opencode.allowActions is preserved: Allow file edits and commands is
-  on by default; off removes and rejects write_file/run_command. Case keeps its
+  on by default. Off rejects commands, file writes and in-app mutations even
+  with Bypass on. In review mode NativeAgentProvider maps these calls to
+  AgentActionPolicy and waits for an island decision where required. A fresh
+  request ID binds approval to one call. Cancellation ends the wait. Case keeps its
   own approvals through the signed helper and scoped child PID registrations.
   Commands use a dedicated process group, 30-second deadline and bounded output;
   cancellation signals that group. Stop waiting within a bounded drain if a
@@ -663,7 +657,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  Right Command uses InteractiveHarness around ClaudeCodeProvider and
+  For CLI choices Right Command uses InteractiveHarness around ClaudeCodeProvider and
   CodexProvider. A gesture starts the selected CLI, with no user message.
   Compatible follow-ups reuse Claude stream-json or a Codex app-server
   thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
@@ -676,16 +670,26 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   harness menu, model and reasoning pickers, a Codex Speed menu with every tier
   the selected model lists (Fast, Ultrafast), a status line (not installed, signed out,
   plan problem, ready with the Claude Code version) and Check again. A pick
-  becomes active only after its sign-in probe passes; the first opening checks
+  becomes active only after its setup check passes. The first opening checks
   the active harness and reloads its model list. The earlier
   `agent.activeProvider` key is only read, never written or removed: a Mac
   that had the Agent connected sees a one-time "choose a harness" contour
   (`agent.harness.chosen` ends it); nothing connects by itself and a rollback
   build finds its native connection as it was. Without a harness the island
   shows "Choose a harness" and Settings opens Models with the row expanded.
-  The `.agent` text route is inactive (AIFeature.isActive) but stays stored.
-  Features -> Agent shows the same controls (HarnessControls) and the
-  harness's own MCP servers (HarnessIntegrationsModel): Claude Code is asked
+  Whytap Agent uses NativeAgentProvider directly. The Harness summary,
+  picker and Case share a hollow monochrome ring via ProviderBrandIcon.
+  Its stroke is one ninth of the slot diameter, 2 pt in the 18 pt Case row.
+  Settings supplies adaptive text colours. Case uses white.
+  During voice input the ticker still identifies the model author.
+  HarnessControls exposes
+  the dedicated `.agent` route and optional OpenRouter provider pin. This
+  route participates in model and key validation via supportsModelRoute
+  while staying out of shared defaults and speech configuration. A failed
+  pick stays editable while dispatch continues via the prior harness.
+  WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
+  Features -> Agent shows the same controls. For CLI choices it lists the
+  harness's own MCP servers (HarnessIntegrationsModel). Claude Code is asked
   with `mcp_status` control requests and no user message
   (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
   (CodexIntegrationsReader). Direct launch metadata stays in memory for
@@ -1117,8 +1121,8 @@ Case secrets manager:
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
-  clients show bundled monochrome logos; Whytap Agent shows the island's Agent
-  orb in colour. There is no arbitrary program picker; existing legacy
+  clients show bundled monochrome logos. Whytap Agent shows the same thin
+  ring as the Harness picker. There is no arbitrary program picker. Legacy
   registrations stay editable. WHY:
   .project-docs/decisions/2026-11-23-case-connect-codex.md. Mode
   and project headings have thin horizontal dividers above their controls.
@@ -1674,7 +1678,7 @@ provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
 Models opens with two shared rows, Speech and LLM (SharedModelChoice.swift;
 LLM serves Drop Smart cleanup, meeting notes and Translation), then Harness
-(the Agent's Claude Code or Codex; see the Agent section) and Subtitles;
+(Whytap Agent, Claude Code or Codex) and Subtitles;
 "Advanced · a model per feature" discloses the per-feature
 list (FeatureGroup.layout): a function that listens and writes is one card,
 speech route first (Drop Smart, Meetings), and "Agent voice" for the Agent's
@@ -1952,8 +1956,7 @@ the same parts. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
 through FeaturesEnvironment.setAgent/setMeetings/setGoogle; the Agent's
-connects the native Agent first (AgentOtherSection.turn) and moves only once
-it is on, otherwise the card says why. The Agent screen adds Allow file edits
+requires a selected harness (AgentOtherSection.turn) and shows a hint if missing. The Agent screen adds Allow file edits
 and commands and things to ask, and its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
@@ -2309,7 +2312,7 @@ nothing in the window takes is dropped without the alert sound
 .project-docs/decisions/2026-11-21-first-launch-onboarding.md
 Configure provider keys and endpoints in
 Settings -> Keys & models (the agent's model is chosen there too; Settings ->
-Other -> Agent turns the native Agent on, which connects it, and holds Allow
+Features -> Agent turns on the chosen harness and holds Allow
 file edits and commands; the workspace path is in the Whytap plugin's
 get_state; the former Agents tab is gone, its whytap://settings/agentMode link
 opens Other. WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md),
@@ -2771,14 +2774,19 @@ model. The separate screen MCP helper remains for compatibility; the settings
 MCP scope does not accept capture. WHY:
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets every operation of the
-plugin (AppControlMCPServer.tools) through ONE strict tool, whytap, with two
+plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two
 required strings: operation (enum of the MCP names) and arguments (a JSON
 object string following that operation's MCP schema; descriptions and schemas
 are listed in the tool description). Separate strict tools broke Anthropic's
 limits (20 strict tools, 16 unions per request) and OpenAI's nesting depth; a
-test checks every route's first request. NativeAgentAppControl runs them in
-process through the broker's AppControlController (one allowlist, write lock
-and expected-value check). No MCP server or helper. An optional field's null
+test checks every route's first request. NativeAgentAppControl runs app operations
+in process through the broker's AppControlController. Case operations use
+CaseMCPServer's validators and public responses, with a direct call to CaseBroker.
+Only this internal path chooses the built-in registration. It cannot resolve a
+command environment. Drafts require an exact authorized project and never save
+a value. Deletion requires Case confirmation even in Bypass.
+WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
+  An optional field's null
 that its schema does not accept means not given; the controller validates the
 rest. Each confirmed write becomes one app-owned line, built from the saved
 value, shown as the step label and above the answer ("Drop Smart cleanup →
@@ -2787,7 +2795,7 @@ quiet. Meetings need no harness prompt (the user is at this Mac) and stay
 untrusted content. No key values, clipboard or commands; the prompt paragraph
 is added only with the tool and never mentions the reply language. Offered
 only when the app installed the controller (packaged app), never in tests or
-swift run. The CLI providers are not reachable (only native connects). WHY:
+swift run. CLI providers use their own Whytap plugin. WHY:
 .project-docs/decisions/2026-11-22-native-agent-app-control.md
 Island tools and hotkeys (Agent and `whytap mcp`): whytap_toolbox_get lists
 the pinned order and every tool with its hotkey; whytap_toolbox_set pins
@@ -2835,13 +2843,12 @@ whytap_vocab_remove and whytap_filler_remove take 1–20 named entries out
 through the stores' remove (any letter case, request and saved entries both
 trimmed): removed with the saved spelling, missing when not there (no error),
 at most 50 characters each checked before any change, confirmed against the
-whole saved list, no way to clear a list; they alone carry destructiveHint.
-They are for external harnesses only: NativeAgentAppControl.externalOnly
-keeps them out of the built-in Agent's catalog and dispatch. WHY:
-.project-docs/decisions/2026-11-27-drop-list-removal-mcp.md No read, no
+whole saved list, no way to clear a list. The native Agent and external
+harnesses share these operations.
+WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md No read, no
 per-route promise (each route sends what its model supports).
 External harnesses need HarnessAccessGate's Yes (gatedOperations), with
-HarnessConsent rechecked right before the write; the built-in Agent adds what
+HarnessConsent rechecked right before the write; the built-in Agent adds or removes only entries
 the current request names. App-owned change lines are escaped as Markdown
 literals in the answer ("Vocab + __init__" renders as saved). WHY:
 .project-docs/decisions/2026-11-23-agent-drop-lists.md

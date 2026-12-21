@@ -27,16 +27,28 @@ struct MacMenu<Content: View>: View {
     var minWidth: CGFloat = 90
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
+    var showsFeedback = false
+    var leadingBrand: TranscriptionProviderBrand? = nil
     @ViewBuilder var content: Content
+    @FocusState private var focused: Bool
 
     var body: some View {
+        if showsFeedback {
+            menu.buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
+                .focused($focused)
+        } else {
+            menu.buttonStyle(.plain)
+        }
+    }
+
+    private var menu: some View {
         Menu {
             content
         } label: {
-            MacPopupLabel(title: title, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance)
+            MacPopupLabel(title: title, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance,
+                          leadingBrand: leadingBrand)
         }
         .menuStyle(.button)
-        .buttonStyle(.plain)
         .menuIndicator(.hidden)
         .fixedSize(horizontal: true, vertical: false)
         .accessibilityValue(title)
@@ -50,15 +62,19 @@ struct MacPopupLabel: View {
     var minWidth: CGFloat = 90
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
+    var leadingBrand: TranscriptionProviderBrand? = nil
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         HStack(spacing: MacPopupMetrics.spacing) {
-            Text(title)
-                .font(.system(size: MacPopupMetrics.fontSize, weight: .medium))
-                .foregroundStyle(appearance.text)
-                .lineLimit(1)
-                .truncationMode(.middle)
+            HStack(spacing: 6) {
+                if let leadingBrand { ProviderBrandIcon(brand: leadingBrand, size: 14, color: appearance.text) }
+                Text(title)
+                    .font(.system(size: MacPopupMetrics.fontSize, weight: .medium))
+                    .foregroundStyle(appearance.text)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
             Spacer(minLength: 0)
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .semibold))
@@ -92,13 +108,15 @@ struct MacPopup<Value: Hashable>: View {
     var minWidth: CGFloat = 90
     var maxWidth: CGFloat? = 300
     var appearance: MacPopupAppearance = .settings
+    var showsFeedback = false
 
     private var currentLabel: String {
         items.first { $0.value == selection }?.label ?? "Choose…"
     }
 
     var body: some View {
-        MacMenu(title: currentLabel, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance) {
+        MacMenu(title: currentLabel, minWidth: minWidth, maxWidth: maxWidth, appearance: appearance,
+                showsFeedback: showsFeedback) {
             ForEach(items) { item in
                 Button {
                     selection = item.value

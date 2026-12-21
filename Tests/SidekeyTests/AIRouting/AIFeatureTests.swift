@@ -18,10 +18,13 @@ final class AIFeatureTests: XCTestCase {
         // Subtitles run only on Audio translate: no route of their own.
         XCTAssertFalse(AIFeature.subtitlesAudio.isActive)
         XCTAssertFalse(AIFeature.subtitlesTranslation.isActive)
-        // The Agent answers through the user's Claude Code or Codex: its text
-        // route is kept for a rollback build but no longer used or offered.
-        XCTAssertFalse(AIFeature.agent.isActive)
-        XCTAssertNil(AIFeature.agent.modelUse(on: .openRouter))
+        // Text belongs to the Whytap harness picker only.
+        XCTAssertFalse(AIFeature.activeCases.contains(.agent))
+        XCTAssertTrue(AIFeature.routableCases.contains(.agent))
+        for kind in AIProviderKind.allCases {
+            XCTAssertEqual(AIFeature.agent.modelUse(on: kind),
+                           [.openRouter, .anthropic, .openAI].contains(kind) ? .chatWithTools : nil)
+        }
         XCTAssertEqual(AIFeature.drop(.fast), .dropFast)
         XCTAssertEqual(AIFeature.drop(.smart), .dropSmart)
     }

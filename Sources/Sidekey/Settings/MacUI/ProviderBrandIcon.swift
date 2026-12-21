@@ -1,13 +1,14 @@
 import AppKit
 import SwiftUI
 
-/// Tiny monochrome brand mark for dense Settings rows.
+/// Compact monochrome provider marks for Settings and Case.
 @MainActor
 struct ProviderBrandIcon: View {
     let assetName: String?
     let systemName: String?
     var size: CGFloat
     var color: Color
+    private var usesWhytapRing = false
 
     init(assetName: String, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
         self.assetName = assetName
@@ -24,6 +25,7 @@ struct ProviderBrandIcon: View {
     }
 
     init(brand: TranscriptionProviderBrand, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
+        self.usesWhytapRing = brand == .whytapAgent
         self.assetName = brand.assetName
         self.systemName = brand.systemName
         self.size = size
@@ -39,7 +41,10 @@ struct ProviderBrandIcon: View {
 
     @ViewBuilder
     private var icon: some View {
-        if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
+        if usesWhytapRing {
+            // An 18 pt slot holds a 2 pt stroke, including its outer edge.
+            Circle().strokeBorder(lineWidth: size / 9)
+        } else if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
             Image(nsImage: image)
                 .resizable()
                 .renderingMode(.template)

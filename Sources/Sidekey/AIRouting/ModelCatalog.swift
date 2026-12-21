@@ -45,6 +45,8 @@ struct CatalogModel: Codable, Equatable, Sendable {
     /// `effort.supported` is false); `nil` when the catalog does not say.
     /// Decides whether the Agent sends `effort: low`.
     var supportsLowEffort: Bool?
+    /// Per-level capabilities from Anthropic's Models endpoint. Nil for older snapshots.
+    var effortLevels: [String]?
     var expiresAt: Date?
     /// Deepgram: the date of the model's newest version (`version` is
     /// `YYYY-MM-DD.N`). Pickers hide a model not updated for a year.
@@ -67,6 +69,7 @@ struct CatalogModel: Codable, Equatable, Sendable {
         reasoning: OpenRouterReasoningCapabilities? = nil,
         supportsWebSearch: Bool? = nil,
         supportsLowEffort: Bool? = nil,
+        effortLevels: [String]? = nil,
         expiresAt: Date? = nil,
         updatedAt: Date? = nil,
         catalogDate: Date? = nil,
@@ -82,6 +85,7 @@ struct CatalogModel: Codable, Equatable, Sendable {
         self.reasoning = reasoning
         self.supportsWebSearch = supportsWebSearch
         self.supportsLowEffort = supportsLowEffort
+        self.effortLevels = effortLevels
         self.expiresAt = expiresAt
         self.updatedAt = updatedAt
         self.catalogDate = catalogDate
@@ -447,6 +451,7 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
             let thinking: Bool?
             let webSearch: Bool?
             let lowEffort: Bool?
+            let effortLevels: [String]?
             let createdAt: String?
 
             enum CodingKeys: String, CodingKey {
@@ -469,12 +474,19 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 struct Effort: Decodable {
                     let supported: Bool?
                     let low: Support?
+                    let levels: [String]?
                     init(from decoder: Decoder) throws {
                         let container = try decoder.container(keyedBy: CodingKeys.self)
                         supported = try? container.decodeIfPresent(Bool.self, forKey: .supported)
                         low = try? container.decodeIfPresent(Support.self, forKey: .low)
+                        let keys: [CodingKeys] = [.low, .medium, .high, .xhigh, .max]
+                        let flags = keys.compactMap { key -> (String, Bool)? in
+                            guard let flag = try? container.decode(Support.self, forKey: key).supported else { return nil }
+                            return (key.rawValue, flag)
+                        }
+                        levels = supported == false ? [] : (flags.isEmpty ? nil : flags.compactMap { $0.1 ? $0.0 : nil })
                     }
-                    enum CodingKeys: String, CodingKey { case supported, low }
+                    enum CodingKeys: String, CodingKey { case supported, low, medium, high, xhigh, max }
                 }
                 let thinking: Support?
                 let serverTools: ServerTools?
@@ -505,6 +517,7 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 webSearch = capabilities?.serverTools?.webSearch?.supported
                 let effort = capabilities?.effort
                 lowEffort = effort?.supported == false ? false : effort?.low?.supported
+                effortLevels = effort?.levels
             }
         }
         let data: [Model]
@@ -531,6 +544,7 @@ struct ModelCatalogFetcher: ModelCatalogFetching {
                 supportsReasoning: model.thinking,
                 supportsWebSearch: model.webSearch,
                 supportsLowEffort: model.lowEffort,
+                effortLevels: model.effortLevels,
                 catalogDate: knownModelDate(model.createdAt.flatMap(parseDate))
             )
         }

@@ -1,10 +1,9 @@
 import Foundation
 import WhytapCaseKit
 
-/// The plugin's application-control operations for the built-in agent: the
-/// same names, descriptions and argument schemas as `AppControlMCPServer.tools`,
-/// executed in process by the same `AppControlController` (its allowlist,
-/// validation, expected-value checks and write lock). No MCP server or helper.
+/// The plugin's full catalog, called in process. Application requests use
+/// AppControlController and Case requests use the registered Agent's broker.
+/// WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
 ///
 /// The model sees them as ONE strict tool, `whytap`, with `operation` (an enum
 /// of the MCP names) and `arguments` (a JSON object string following that
@@ -21,44 +20,40 @@ enum NativeAgentAppControl {
     /// means the agent is offered no Whytap tool.
     static var installed: Handler?
 
+    static func pluginHandler(controls: AppControlController, broker: CaseBroker) -> Handler {
+        { request in
+            if request.operation.hasPrefix("case_") {
+                return await broker.handleAgentTool(request)
+            }
+            return await controls.handle(request)
+        }
+    }
+
     struct Tool {
         let name: String
         let description: String
         let schema: AppControlValue
         let writes: Bool
-        var operation: String { String(name.dropFirst(NativeAgentAppControl.prefix.count)) }
+        var operation: String { NativeAgentAppControl.operationName(name) }
     }
 
     nonisolated static let toolName = "whytap"
     nonisolated static let prefix = "whytap_"
     static let resultLimit = 32_000
 
-    /// Operations only external harnesses (Claude Code, Codex) get: removing
-    /// Vocab and Filler entries. The built-in agent can still add them.
-    // WHY: .project-docs/decisions/2026-11-27-drop-list-removal-mcp.md
-    static let externalOnly: Set<String> = ["whytap_vocab_remove", "whytap_filler_remove"]
+    nonisolated static func operationName(_ name: String) -> String {
+        name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
+    }
 
-    /// The MCP catalog is the one source of names, descriptions and schemas,
-    /// minus the external-only operations and the add tools' pointers to them.
-    static let tools: [Tool] = AppControlMCPServer.tools.compactMap { value in
-        guard let tool = value.object, let name = tool["name"]?.string, name.hasPrefix(prefix),
-              !externalOnly.contains(name),
+    static let tools: [Tool] = AppControlMCPServer.pluginTools.compactMap { value in
+        guard let tool = value.object, let name = tool["name"]?.string,
+              name.hasPrefix(prefix) || name.hasPrefix("case_"),
               let description = tool["description"]?.string, let schema = tool["inputSchema"] else { return nil }
-        return Tool(name: name, description: nativeDescription(description), schema: schema,
+        return Tool(name: name, description: description, schema: schema,
                     writes: tool["annotations"]?.object?["readOnlyHint"] != .bool(true))
     }
 
     static func tool(named name: String) -> Tool? { tools.first { $0.name == name } }
-
-    /// An add tool's description without its pointer to the removal tool the
-    /// built-in agent does not have.
-    static func nativeDescription(_ description: String) -> String {
-        description
-            .replacingOccurrences(of: "Cannot read Vocab terms; whytap_vocab_remove removes them.",
-                                  with: "Cannot read or remove Vocab terms.")
-            .replacingOccurrences(of: "Cannot read Filler terms; whytap_filler_remove removes them.",
-                                  with: "Cannot read or remove Filler terms.")
-    }
 
     /// The operation a `whytap` call names, if it is one of the catalog's.
     static func operation(of call: NativeAgentToolCall) -> Tool? {
@@ -71,9 +66,14 @@ enum NativeAgentAppControl {
     static let instructions = """
     The whytap tool reads and changes this app itself: settings, each feature's model route,
     OpenRouter endpoints, the island's hover tools (quick actions, Toolbox, menu) and their hotkeys,
-    dictation's Vocab (words to spell right) and Filler (words to remove) lists, To-do and meetings. Call it with
+    dictation's Vocab and Filler lists, To-do, meetings and Case. Call it with
     operation (a listed name) and arguments (a JSON object as a string, "{}" when there are none).
-    Before a change read whytap_get_state, whytap_get_settings, whytap_list_models or
+    For Case requests use the case_* operations of this tool, including case_open_key_form.
+    \(AppControlMCPServer.caseInstructions)
+    Adding a key means opening the secure form. Do not search the web, run a shell command or list keys first.
+    If the exact project is unclear, check case_list_projects. If the Agent is unregistered, tell the user
+    to connect Whytap Agent in Case → Connect. Never claim that an accepted draft saved a key.
+    Before changing settings read whytap_get_state, whytap_get_settings, whytap_list_models or
     whytap_toolbox_get and pass the exact current value as expected.
     Use only features, setting keys, accounts, model IDs and tool ids those operations return; never invent one.
     Change settings, models, endpoints, tools, hotkeys or To-do only when the current request asks for that change.
@@ -86,15 +86,16 @@ enum NativeAgentAppControl {
     or runs commands; say so instead of trying.
     When an operation does what the user asks, do it yourself instead of describing steps or
     giving a copy card: "add whytap to vocab" is whytap_vocab_add, "remove 'ну' from my dictation"
-    is whytap_filler_add; add to Vocab or Filler only what the current request names. An entry
+    is whytap_filler_add. To remove an entry from the list itself use whytap_vocab_remove or
+    whytap_filler_remove. Change only entries the user named. An entry
     reported as existing is already there in its saved form: say so; nothing was added.
     Whytap's own tools come first. When the request is something a Whytap tool may do (a screenshot,
     capturing or annotating an area, translating text, live subtitles, recording a meeting, tasks),
     read whytap_toolbox_get and choose by the titles and descriptions it lists; never name a tool it
     does not list. Suggest that tool with its current hotkey, e.g. "Press ⌥S — that's Shot". With no
     hotkey: hover the island and click it when pinned, otherwise find it with the hover's search, and
-    offer to pin it or give it a hotkey; change nothing until the user agrees. Only suggest: no
-    operation opens or starts a tool. Do not recommend macOS shortcuts such as ⇧⌘3 or ⇧⌘4 for what
+    offer to pin it or give it a hotkey; change nothing until the user agrees. Only suggest a hover
+    tool when the plugin has no operation for that task. Do not recommend macOS shortcuts such as ⇧⌘3 or ⇧⌘4 for what
     a Whytap tool does, and never capture the screen to take a screenshot for the user: capture_screen
     only lets you look at the screen.
     """
@@ -222,6 +223,12 @@ enum NativeAgentAppControl {
         let object = data.object ?? [:]
         let feature = object["feature"]?.string.flatMap(AIFeature.init(rawValue:))?.title
         switch operation {
+        case "case_create_project":
+            guard object["created"] == .bool(true), let project = object["project"]?.string else { return nil }
+            return "Case + " + project
+        case "case_delete_projects":
+            guard let count = object["deletedProjects"]?.int, count > 0 else { return nil }
+            return count == 1 ? "Case − 1 project" : "Case − \(count) projects"
         case "set_model":
             guard let feature else { return nil }
             return "\(feature) → " + (object["route"]?.object?["model"]?.string ?? "Not set")
@@ -269,12 +276,13 @@ enum NativeAgentAppControl {
                 line += " (no longer types " + (typed.hasPrefix("its ") ? typed : "“\(typed)”") + " in text fields)"
             }
             return line
-        case "vocab_add", "filler_add":
-            let added = (object["terms"]?.array ?? []).compactMap(\.object)
-                .filter { $0["result"] == .string("added") }.compactMap { $0["term"]?.string }
-            guard !added.isEmpty else { return nil }
-            let list = operation == "vocab_add" ? "Vocab" : "Filler"
-            return "\(list) + " + (added.count <= 3 ? added.joined(separator: ", ") : "\(added.count) terms")
+        case "vocab_add", "filler_add", "vocab_remove", "filler_remove":
+            let removing = operation.hasSuffix("_remove")
+            let changed = (object["terms"]?.array ?? []).compactMap(\.object)
+                .filter { $0["result"] == .string(removing ? "removed" : "added") }.compactMap { $0["term"]?.string }
+            guard !changed.isEmpty else { return nil }
+            let list = operation.hasPrefix("vocab_") ? "Vocab" : "Filler"
+            return list + (removing ? " − " : " + ") + (changed.count <= 3 ? changed.joined(separator: ", ") : "\(changed.count) terms")
         case "todo_update":
             guard let task = object["task"]?.object, let title = task["title"]?.string else { return nil }
             return "To-do: \(title)" + (task["completed"] == .bool(true) ? " ✓" : "")
@@ -315,7 +323,12 @@ enum NativeAgentAppControl {
     }
 
     nonisolated static func label(_ name: String) -> String {
-        switch name.dropFirst(prefix.count) {
+        switch operationName(name) {
+        case "case_list_keys": return "Checking Case key names"
+        case "case_list_projects": return "Checking Case projects"
+        case "case_open_key_form": return "Opening Add Key in Case"
+        case "case_create_project": return "Creating a Case project"
+        case "case_delete_projects": return "Reviewing Case project deletion"
         case "get_state", "get_settings": return "Reading Whytap settings"
         case "list_models": return "Looking up models"
         case "list_providers": return "Looking up endpoints"
@@ -323,8 +336,8 @@ enum NativeAgentAppControl {
         case "toolbox_get": return "Reading Whytap tools"
         case "toolbox_set": return "Changing Whytap tools"
         case "hotkey_set": return "Changing a hotkey"
-        case "vocab_add": return "Updating Vocab"
-        case "filler_add": return "Updating Filler"
+        case "vocab_add", "vocab_remove": return "Updating Vocab"
+        case "filler_add", "filler_remove": return "Updating Filler"
         case "todo_list": return "Reading To-do"
         case "todo_add", "todo_update", "todo_log": return "Updating To-do"
         case "meetings_search": return "Searching meetings"

@@ -107,6 +107,7 @@ struct FeatureScreens: View {
             SwitchFeatureScreen(feature: .agent, context: context) {
                 AgentFeatureSettings(settings: context.environment.agentSettings,
                                      harness: context.models.harness,
+                                     models: context.models, onAddKey: context.selection.showAPIKeys,
                                      integrations: context.environment.integrations,
                                      copyText: context.environment.copyText)
             }

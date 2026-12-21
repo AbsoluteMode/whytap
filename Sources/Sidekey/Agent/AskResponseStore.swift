@@ -215,6 +215,8 @@ final class AskResponseStore: ObservableObject {
                 streamCompleted = true
                 onCompletionEvent()
             case .error(let code, let message, let retryable):
+                // The native turn deadline can expire while a card is open.
+                if code == "native_agent" { denyAllPending() }
                 didFireError = true
                 toolLabelTypewriter.clear()
                 errorCode = code

@@ -18,7 +18,7 @@ that the installed application or a host's plugin connection has been updated.
 | Claude Code | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Claude Code** |
 | Codex | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Codex** |
 | Cursor | yes | yes | no (`unsupported_client`): only Claude Code and Codex are recognized | after **Case → Connect → Cursor** |
-| Whytap Agent | through the selected Claude Code or Codex session | same | the same access checks as the selected tool | requires separate Case authorization |
+| Whytap Agent (direct API) | yes | yes | in the app | after **Case → Connect → Whytap Agent** |
 | Whycode (Developer ID build) | yes | yes | no (`unsupported_client`); after a one-time Yes only the live Drop take, see [Live dictation](#live-dictation-in-an-apps-own-field) | no |
 | A script, terminal or other program | yes, through the CLI or MCP | yes | no (`unsupported_client`) | no |
 
@@ -30,9 +30,8 @@ that the installed application or a host's plugin connection has been updated.
   Case separately.
 - Adding the MCP server through onboarding, `claude mcp add` or
   `codex mcp add` does not register a client in Case.
-- [Whytap Agent](../agent.md) starts Claude Code or Codex with the bundled
-  plugin. The Agent's own confirmation cards are separate from the plugin's
-  access checks.
+- The [Agent](../agent.md) uses the plugin inside Whytap or through the
+  selected CLI. Agent confirmations and Case permissions are separate.
 
 ## Commands
 
@@ -513,10 +512,11 @@ authorization and the app-control namespace never returns secret values.
 
 ## The built-in Whytap Agent
 
-The Agent in the island (Right Command) has the same `whytap_*` operations:
-the same names, descriptions and argument schemas, taken from the plugin's own
-catalog and run inside the app by the same controller, without the helper or
-an MCP server. The model sees them as one `whytap` tool (operation plus a JSON
+Whytap Agent uses the plugin's full `whytap_*` and `case_*` catalog.
+App controls run through the same controller. Case uses the Agent's own
+registration and the same project access checks and confirmations. Ask to
+add a key by project and variable name. The Agent opens the form and you
+enter the value in Case. The model sees them as one `whytap` tool (operation plus a JSON
 arguments string), which keeps every provider's strict tool limits. Ask it, for example, "switch Drop Smart cleanup to
 anthropic/claude-sonnet-5.5", "add a task: send the report" or "where did we
 discuss the budget?". Every change still needs the exact current value, and
@@ -529,6 +529,6 @@ refuse or another action uses is reported with the nearest free keys, not
 moved. For a task a Whytap tool does ("take a screenshot") the Agent reads the
 tools and suggests one with its hotkey, "Press ⌥S — that's Shot", instead of
 macOS shortcuts; without a hotkey it points to the hover or its search and
-offers to set one. It only suggests: no operation opens or starts a tool. Meetings need no harness
+offers to set one. It suggests a shortcut when it cannot launch the tool. Meetings need no harness
 prompt there: the request comes from you at this Mac. The Agent still cannot
 read key values, the clipboard or run commands through these tools.

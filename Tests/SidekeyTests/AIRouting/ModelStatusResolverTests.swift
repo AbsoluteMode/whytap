@@ -298,7 +298,7 @@ final class ModelStatusResolverTests: XCTestCase {
             env.resolver.sections(for: .dropSmartCleanup).map(\.account),
             [.server(a.id), .server(b.id), .openRouter]
         )
-        XCTAssertTrue(env.resolver.sections(for: .agent).isEmpty, "the Agent route is no longer offered")
+        XCTAssertEqual(env.resolver.sections(for: .agent).map(\.account), [.openRouter])
         XCTAssertEqual(env.resolver.sections(for: .dropFast).first?.title, "Soniox")
         XCTAssertEqual(env.resolver.sections(for: .dropFast).dropFirst().first?.title, "a:8000")
     }
@@ -322,7 +322,7 @@ final class ModelStatusResolverTests: XCTestCase {
             XCTAssertEqual(env.resolver.sections(for: feature).map(\.account),
                            [.anthropic, .openAI, .server(server.id), .openRouter], "\(feature)")
         }
-        XCTAssertTrue(env.resolver.sections(for: .agent).isEmpty, "the Agent route is no longer offered")
+        XCTAssertEqual(env.resolver.sections(for: .agent).map(\.account), [.anthropic, .openAI, .openRouter])
         let sections = env.resolver.sections(for: .dropSmartCleanup)
         XCTAssertEqual(sections.map(\.title), ["Anthropic", "OpenAI", "Ollama · localhost:11434", "OpenRouter"])
         XCTAssertTrue(sections.allSatisfy { $0.keyProblem == nil })
@@ -409,7 +409,7 @@ final class ModelStatusResolverTests: XCTestCase {
 
     func test_missing_provider_hint_lists_providers_for_the_feature() throws {
         let env = try makeEnv()
-        XCTAssertNil(env.resolver.missingProviderHint(for: .agent), "the Agent runs on Claude Code or Codex")
+        XCTAssertEqual(env.resolver.missingProviderHint(for: .agent), "Add a key for OpenRouter, OpenAI or Anthropic")
         XCTAssertEqual(
             env.resolver.missingProviderHint(for: .dropFast),
             "Add a key for Soniox, Deepgram, ElevenLabs, OpenAI or an OpenAI-compatible server"

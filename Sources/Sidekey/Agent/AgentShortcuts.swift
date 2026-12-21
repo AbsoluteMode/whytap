@@ -12,7 +12,7 @@ struct AgentShortcuts {
 
     /// Older commands may contain private instructions. Discard the whole
     /// input here so no later path can forward it or use it as a title.
-    init(_ input: String) {
+    init(_ input: String, screenTool: String = AgentHarnessFlags.screenTool) {
         let query = input.trimmingCharacters(in: .whitespacesAndNewlines)
         if query.hasPrefix("/"), query.range(
             // Punctuation can introduce private arguments. Keep distinct
@@ -30,7 +30,7 @@ struct AgentShortcuts {
             immediate = .local(result)
         } else if query.split(maxSplits: 1, whereSeparator: \.isWhitespace).first?.lowercased() == "/screen" {
             let question = query.dropFirst("/screen".count).trimmingCharacters(in: .whitespacesAndNewlines)
-            immediate = .harness("Capture my screen once with the \(AgentHarnessFlags.screenTool) tool, then answer from that image: "
+            immediate = .harness("Capture my screen once with the \(screenTool) tool, then answer from that image: "
                                  + (question.isEmpty ? "Describe my screen." : question))
         } else {
             immediate = nil

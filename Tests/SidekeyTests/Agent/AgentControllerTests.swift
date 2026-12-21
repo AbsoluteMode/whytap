@@ -463,7 +463,7 @@ final class AgentControllerTests: XCTestCase {
             if case .stateError(let b) = block, b.code == "not_connected" { return b.message }
             return nil
         }.first
-        XCTAssertEqual(notConnectedMessage, "The Agent runs on your own Claude Code or Codex. Choose one in Settings → Keys & models → Harness.")
+        XCTAssertEqual(notConnectedMessage, "Choose Whytap Agent, Claude Code or Codex in Settings → Keys & models → Models → Harness.")
         XCTAssertEqual(controller.state, .idle)
         // The "connect first" prompt surfaces as a transient wing notice — the
         // turn never dispatched, so no answer panel opens.
@@ -1582,6 +1582,27 @@ final class AgentControllerTests: XCTestCase {
 
     // MARK: - Cmd+C selection fallback wiring (v3)
 
+    func testNativeScreenCommandUsesInProcessToolWithoutCLIPreamble() async {
+        let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
+                                     selectionText: nil, isEditable: false, capturedAt: Date())
+        let client = MockCLIProvider(events: [.finalAnswer(text: "blue"), .done(sources: [])])
+        client.id = .native
+        let store = AskResponseStore()
+        let controller = AgentController(
+            gestureMonitor: MockRightCmdGestureMonitor(), snapshotProvider: { snapshot },
+            resolveProvider: { client }, resolveRunOptions: { id in
+                XCTAssertEqual(id, .native)
+                return .init(model: "example", allowActions: false)
+            }, responseStore: store,
+            selectionFallbackInvoker: SelectionFallbackInvoker(invoke: { _, _ in XCTFail("Unexpected copy") }),
+            agentEnabled: { true })
+        controller.submitTextQuery("/screen Which color?", snapshot: snapshot)
+        await waitUntil { store.streamCompleted }
+        XCTAssertEqual(client.calls.first?.prompt,
+                       "User request:\nCapture my screen once with the capture_screen tool, then answer from that image: Which color?")
+        XCTAssertEqual(client.lastOptions?.model, "example")
+    }
+
     func testScreenCommandSkipsCopyAndKeepsTheConversation() async {
         let snapshot = FocusSnapshot(targetPID: 777, bundleID: "com.example.Editor", appName: "Editor",
                                      selectionText: nil, isEditable: false, capturedAt: Date())
@@ -2011,7 +2032,7 @@ private final class MockAgentVoiceSession: AgentVoiceSessioning {
 
 /// Mock CLIProvider that yields scripted events immediately on run().
 private final class MockCLIProvider: CLIProvider {
-    let id: CLIProviderID = .claude
+    var id: CLIProviderID = .claude
     let displayName = "Mock Claude"
     let installURL = URL(string: "https://example.com")!
     let lastSessionID: String? = nil

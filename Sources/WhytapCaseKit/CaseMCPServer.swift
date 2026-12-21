@@ -177,26 +177,13 @@ public final class CaseMCPServer {
     /// the same broker requests, the same registration/scope/approval checks.
     func callTool(name: String, arguments: [String: Any], cancellation: AppControlCancellation? = nil) -> [String: Any] {
         let request: CaseBrokerRequest
-        switch name {
-        case "case_list_projects": request = .listProjects
-        case "case_list_keys": request = .listKeys(project: arguments["project"] as? String)
-        case "case_create_project":
-            guard arguments.count == 1, let rawName = arguments["project"] as? String,
-                  let name = CaseProjectInfo.mcpName(rawName)
-            else { return projectError("invalid_project_name", "Provide only a project name of 1–48 characters on one line.") }
-            request = .createProject(name: name)
-        case "case_open_key_form":
-            guard let fields = arguments as? [String: String],
-                  fields.keys.allSatisfy({ ["project", "name", "description"].contains($0) }),
-                  let project = fields["project"] else { return invalidDraft() }
-            let draft = CaseKeyDraft(project: project, name: fields["name"], description: fields["description"])
-            guard draft.isValid else { return invalidDraft() }
-            request = .openKeyForm(draft)
-        default: return textResult("Unknown tool.", isError: true)
+        switch Self.prepare(name: name, arguments: arguments) {
+        case .invalid(let result): return result
+        case .valid(let parsed): request = parsed
         }
         guard let client else {
             // Only a helper outside an app bundle has no client: opening Whytap would not help.
-            return textResult("Whytap is not available: this whytap command is outside the Whytap app. Use Whytap.app/Contents/Helpers/whytap of the installed app; an MCP entry must point there.", isError: true)
+            return Self.textResult("Whytap is not available: this whytap command is outside the Whytap app. Use Whytap.app/Contents/Helpers/whytap of the installed app; an MCP entry must point there.", isError: true)
         }
         let response: CaseBrokerResponse
         do {
@@ -207,13 +194,50 @@ public final class CaseMCPServer {
             }
         } catch {
             if case .createProject = request {
-                return projectError("project_creation_unconfirmed", "Could not confirm project creation. Do not report success.")
+                return Self.projectError("project_creation_unconfirmed", "Could not confirm project creation. Do not report success.")
             }
             if case .openKeyForm = request {
-                return textResult("Could not confirm the Case form. Check Whytap before retrying. Never send a secret in chat.", isError: true)
+                return Self.textResult("Could not confirm the Case form. Check Whytap before retrying. Never send a secret in chat.", isError: true)
             }
-            return textResult("Whytap Case is unavailable. Open the Whytap app, unlock Case and try again.", isError: true)
+            return Self.textResult("Whytap Case is unavailable. Open the Whytap app, unlock Case and try again.", isError: true)
         }
+        return Self.format(request, response, arguments: arguments)
+    }
+
+    private enum Prepared {
+        case invalid([String: Any])
+        case valid(CaseBrokerRequest)
+    }
+
+    private static func prepare(name: String, arguments: [String: Any]) -> Prepared {
+        let request: CaseBrokerRequest
+        switch name {
+        case "case_list_projects":
+            guard arguments.isEmpty else { return .invalid(textResult("Expected no arguments.", isError: true)) }
+            request = .listProjects
+        case "case_list_keys":
+            guard let filters = arguments as? [String: String], filters.keys.allSatisfy({ ["project", "query"].contains($0) })
+            else { return .invalid(textResult("Expected only optional project and query strings.", isError: true)) }
+            request = .listKeys(project: filters["project"])
+        case "case_create_project":
+            guard arguments.count == 1, let rawName = arguments["project"] as? String,
+                  let name = CaseProjectInfo.mcpName(rawName)
+            else { return .invalid(projectError("invalid_project_name", "Provide only a project name of 1–48 characters on one line.")) }
+            request = .createProject(name: name)
+        case "case_open_key_form":
+            guard let fields = arguments as? [String: String],
+                  fields.keys.allSatisfy({ ["project", "name", "description"].contains($0) }),
+                  let project = fields["project"] else { return .invalid(invalidDraft()) }
+            let draft = CaseKeyDraft(project: project, name: fields["name"], description: fields["description"])
+            guard draft.isValid else { return .invalid(invalidDraft()) }
+            request = .openKeyForm(draft)
+        default: return .invalid(textResult("Unknown tool.", isError: true))
+        }
+        return .valid(request)
+    }
+
+    private static func format(_ request: CaseBrokerRequest, _ response: CaseBrokerResponse,
+                               arguments: [String: Any]) -> [String: Any] {
         switch (request, response) {
         case (.createProject(let name), .projectCreated):
             var result = textResult("Created an empty Case project.", isError: false)
@@ -295,6 +319,15 @@ public final class CaseMCPServer {
     ])
 
     func deleteProjects(arguments: [String: AppControlValue], cancellation: AppControlCancellation?) -> [String: Any] {
+        guard let projects = Self.selection(arguments) else { return Self.invalidSelection() }
+        guard let client = client as? CancellableCaseBrokerCalling else {
+            return Self.projectError("unavailable", "This helper cannot request project deletion.")
+        }
+        let response = try? client.send(.deleteProjects(projects), cancellation: cancellation)
+        return Self.deletionResult(response, projects: projects)
+    }
+
+    private static func selection(_ arguments: [String: AppControlValue]) -> [CaseProjectRemoval]? {
         let rows = arguments["projects"]?.array ?? []
         let projects = rows.compactMap { row -> CaseProjectRemoval? in
             guard let item = row.object, item.count == 2, let name = item["name"]?.string,
@@ -302,12 +335,16 @@ public final class CaseMCPServer {
             return CaseProjectRemoval(name: name, keyCount: count)
         }
         guard arguments.count == 1, rows.count == projects.count, CaseProjectRemoval.isValid(projects) else {
-            return projectError("invalid_selection", "Provide distinct exact names and current key counts. Do not include General.")
+            return nil
         }
-        guard let client = client as? CancellableCaseBrokerCalling else {
-            return projectError("unavailable", "This helper cannot request project deletion.")
-        }
-        let response = try? client.send(.deleteProjects(projects), cancellation: cancellation)
+        return projects
+    }
+
+    private static func invalidSelection() -> [String: Any] {
+        projectError("invalid_selection", "Provide distinct exact names and current key counts. Do not include General.")
+    }
+
+    private static func deletionResult(_ response: CaseBrokerResponse?, projects: [CaseProjectRemoval]) -> [String: Any] {
         switch response {
         case .projectsDeleted:
             var result = textResult("Deleted \(projects.count) local Case project(s) and their keys.", isError: false)
@@ -329,13 +366,47 @@ public final class CaseMCPServer {
         }
     }
 
-    private func projectError(_ code: String, _ message: String) -> [String: Any] {
+    /// The native plugin uses the MCP validators and public results in process.
+    /// No synchronous socket round trip to the app's own main actor.
+    // WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
+    @MainActor
+    public static func callFromAgent(_ input: AppControlRequest,
+                                     send: @MainActor (CaseBrokerRequest) async -> CaseBrokerResponse) async -> AppControlResponse {
+        let result: [String: Any]
+        if input.operation == "case_delete_projects" {
+            if let projects = selection(input.arguments) {
+                result = deletionResult(await send(.deleteProjects(projects)), projects: projects)
+            } else {
+                result = invalidSelection()
+            }
+        } else {
+            guard let arguments = AppControlMCPServer.jsonObject(.object(input.arguments)) as? [String: Any] else {
+                return .failure("invalid_arguments", "Provide a JSON object.")
+            }
+            switch prepare(name: input.operation, arguments: arguments) {
+            case .invalid(let error): result = error
+            case .valid(let request): result = format(request, await send(request), arguments: arguments)
+            }
+        }
+        let response = AppControlMCPServer.value(jsonObject: result).object
+        guard let text = response?["content"]?.array?.first?.object?["text"]?.string else {
+            return .failure("unavailable", "No confirmed result from Case.")
+        }
+        var data = response?["structuredContent"]?.object ?? [:]
+        guard response?["isError"] == .bool(false) else {
+            return .failure(data["code"]?.string ?? "case_error", text)
+        }
+        data["message"] = .string(text)
+        return .success(.object(data))
+    }
+
+    private static func projectError(_ code: String, _ message: String) -> [String: Any] {
         var result = textResult(message, isError: true)
         result["structuredContent"] = ["code": code, "message": message]
         return result
     }
 
-    private func invalidDraft() -> [String: Any] {
+    private static func invalidDraft() -> [String: Any] {
         textResult("Use only project, optional name (e.g. DEPLOY_TOKEN) and optional short public description. Enter the secret only in Case.", isError: true)
     }
 
@@ -343,7 +414,7 @@ public final class CaseMCPServer {
         s.replacingOccurrences(of: "\r", with: " ").replacingOccurrences(of: "\n", with: " ")
     }
 
-    private func textResult(_ text: String, isError: Bool) -> [String: Any] {
+    private static func textResult(_ text: String, isError: Bool) -> [String: Any] {
         ["content": [["type": "text", "text": text]], "isError": isError]
     }
 

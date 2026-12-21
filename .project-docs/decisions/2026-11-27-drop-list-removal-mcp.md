@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AppControl/AppControlDropListsRemovalTests.swift
     confirmed_at: 2026-11-27
-related: [2026-11-23-agent-drop-lists.md, 2026-11-20-harness-access.md]
+related: [2026-12-19-native-agent-plugin.md, 2026-11-23-agent-drop-lists.md, 2026-11-20-harness-access.md]
 ---
 
 # Claude Code and Codex can remove named words from Vocab and Filler

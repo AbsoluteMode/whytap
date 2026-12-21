@@ -106,7 +106,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
             return self.serve(["stop_reason": "tool_use", "content": [
                 ["type": "tool_use", "id": "f", "name": "finish_answer", "input": self.final("Answer.")]]])
         }
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
         let events = await run(provider, "q", .init(model: "claude-opus-5-5", openCodeProvider: .anthropic))
         let tools = try XCTUnwrap(try body(0)["tools"] as? [[String: Any]])
         XCTAssertTrue(tools.contains { $0["type"] as? String == "web_search_20250305" })
@@ -167,7 +167,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
             self.serve(["stop_reason": "tool_use", "content": [["type": "tool_use", "id": "f", "name": "finish_answer",
                                                                 "input": self.final("Answer.")]]])
         }
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
         _ = await run(provider, "q", .init(model: "claude-opus-5-5", openCodeProvider: .anthropic, preferTavilySearch: true))
         let tools = try XCTUnwrap(try body(0)["tools"] as? [[String: Any]])
         XCTAssertFalse(tools.contains { $0["type"] as? String == "web_search_20250305" })
@@ -378,7 +378,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
             return self.serve(["stop_reason": "tool_use", "content": [["type": "tool_use", "id": "f", "name": "finish_answer",
                 "input": self.final("−3 °C.", sources: [["title": "Tavily result", "url": "https://tavily.example/r"]])]]])
         }
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
         let events = await run(provider, "погода", .init(model: "claude-legacy", openCodeProvider: .anthropic, webSearchSupport: false))
         let tools = try XCTUnwrap(try body(0)["tools"] as? [[String: Any]])
         XCTAssertFalse(tools.contains { $0["type"] as? String == "web_search_20250305" })
@@ -401,7 +401,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
                 ["type": "function_call", "call_id": "c", "name": "finish_answer", "arguments": self.arguments(self.final("Answer."))]]])
         }
         var usage: [AIUsageEvent] = []
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { usage.append($0) })
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { usage.append($0) })
         let events = await run(provider, "q", .init(model: "gpt-new-without-search", openCodeProvider: .openAI))
         XCTAssertEqual(calls, 2, "One retry, no more")
         let retry = try XCTUnwrap(try body(1)["tools"] as? [[String: Any]])
@@ -433,8 +433,9 @@ final class NativeAgentWebSearchTests: XCTestCase {
 
     // MARK: - No search
 
-    func testWithoutBuiltInSearchOrTavilyTheModelIsToldAndHasNoSearchTool() async throws {
+    func testNoBuiltInSearchDoesNotReactivateSavedTavilyKey() async throws {
         let (directory, keys, http) = try fixture()
+        try keys.save("legacy-key", account: TavilySearch.keychainAccount)
         try keys.save("openai-key", account: ProviderAccount.openAIKeychainAccount)
         StubURLProtocol.handler = { _ in
             self.serve(["status": "completed", "output": [["type": "function_call", "call_id": "c", "name": "finish_answer",
@@ -448,7 +449,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
         let instructions = try XCTUnwrap(first["instructions"] as? String)
         XCTAssertTrue(instructions.contains("Web search is off"))
         XCTAssertTrue(instructions.contains("answer in one line"))
-        XCTAssertTrue(instructions.contains("adding a Tavily key in Settings → Keys & models → API keys"))
+        XCTAssertFalse(instructions.contains("Tavily"))
         XCTAssertNil(first["max_tool_calls"])
         XCTAssertEqual(StubURLProtocol.capturedRequests.count, 1)
         XCTAssertTrue(finalText(events)?.hasPrefix("Couldn’t verify") == true)
@@ -494,7 +495,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
             return self.serve(["status": "completed", "output": [["type": "function_call", "call_id": "f", "name": "finish_answer",
                 "arguments": self.arguments(self.final("Search timed out; I couldn't check.", status: "unverified"))]]])
         }
-        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, tavilyEnabled: true, usageSink: { _ in })
         // gpt-4.1-nano has no built-in search, so this turn uses Tavily.
         let events = await run(provider, "q", .init(model: "gpt-4.1-nano", openCodeProvider: .openAI))
         XCTAssertEqual(modelCalls, 2)

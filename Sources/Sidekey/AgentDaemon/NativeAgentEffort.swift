@@ -1,6 +1,6 @@
 import Foundation
 
-/// The built-in Agent asks its model for the least reasoning the model
+/// In Auto the built-in Agent asks its model for the least reasoning the model
 /// accepts and turns thinking off where the model allows that, so a simple
 /// question is answered without long thinking. The per-model tables are the
 /// ones Drop Smart uses (`SmartDirectReasoning`, `OpenRouterReasoningPolicy`).
@@ -9,6 +9,64 @@ import Foundation
 /// `low` or without them (`NativeAgentModel`).
 // WHY: .project-docs/decisions/2026-11-24-agent-minimal-reasoning.md
 enum NativeAgentEffort {
+    // WHY: .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
+    private static let order = ["none", "minimal", "low", "medium", "high", "xhigh", "max"]
+
+    /// OpenAI's Models API lists IDs only. Match documented models and their
+    /// dated snapshots exactly, so a different variant never inherits a paid tier.
+    private static func base(_ id: String) -> String {
+        id.lowercased().replacingOccurrences(of: #"-[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, with: "", options: .regularExpression)
+    }
+
+    static func openAIPriority(_ model: String) -> Bool {
+        // https://developers.openai.com/api/docs/pricing.md (Fast)
+        let supported: Set<String> = [
+            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol",
+            "gpt-6-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra",
+            "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.2", "gpt-5.1",
+            "gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini"
+        ]
+        return supported.contains(base(model))
+    }
+
+    static func choices(provider: OpenCodeModelProvider, model: String, entry: CatalogModel?) -> [String] {
+        let common = ["low", "medium", "high"]
+        let extra = common + ["xhigh"]
+        let all = extra + ["max"]
+        switch provider {
+        case .openAI:
+            switch base(model) {
+            case "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6.2-sol", "gpt-6.1-sol", "gpt-6-astra": return all
+            case "gpt-6.1-terra", "gpt-6-sol", "gpt-6-luna",
+                 "gpt-5.6-luna", "gpt-5.6-sol", "gpt-5.6-terra": return ["none"] + all
+            case "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.4-nano", "gpt-5.2": return ["none"] + extra
+            case "gpt-5.1": return ["none"] + common
+            case "gpt-5", "gpt-5-mini", "gpt-5-nano":
+                // Minimal cannot accompany the Agent's web search tool.
+                return entry?.supportsWebSearch == false ? ["minimal"] + common : common
+            case "o1", "o3", "o3-mini", "o4-mini", "gpt-5-codex", "gpt-5.1-codex": return common
+            case "gpt-5.1-codex-max", "gpt-5.2-codex", "gpt-5.3-codex": return extra
+            default: return []
+            }
+        case .anthropic:
+            if let levels = entry?.effortLevels { return all.filter(levels.contains) }
+            guard entry?.supportsLowEffort != false, anthropicSupports(model) else { return [] }
+            let name = model.lowercased()
+            if name.hasPrefix("claude-opus-4-5") { return common }
+            if name.hasPrefix("claude-opus-4-6") || name.hasPrefix("claude-sonnet-4-6")
+                || name.hasPrefix("claude-mythos-preview") { return common + ["max"] }
+            return all
+        case .openRouter:
+            guard let caps = entry?.reasoning else { return [] }
+            let supported = caps.supportedEfforts ?? []
+            return order.filter { level in
+                if level == "none" { return caps.mandatory == false || (caps.mandatory == nil && supported.contains(level)) }
+                if level == "minimal", supported.contains("low"), entry?.supportsWebSearch != false { return false }
+                return supported.contains(level)
+            }
+        }
+    }
+
     /// What one request asks for: the body fields and their diagnostic names.
     struct Request {
         let fields: [String: Any]
@@ -48,6 +106,20 @@ enum NativeAgentEffort {
                          providerSearch: providerSearch)
         guard provider == .openAI, sent?.effort == .noReasoning || sent?.effort == .minimal else { return nil }
         return Request(fields: ["reasoning": ["effort": "low"]], effort: .low, thinking: nil)
+    }
+
+    /// Settings already validated the choice against this model. Never silently
+    /// replace an explicit choice after a refusal or reuse an Auto refusal.
+    static func explicit(_ level: String, provider: OpenCodeModelProvider) -> Request? {
+        guard order.contains(level), let effort = NativeAgentDiagnostics.Effort(rawValue: level) else { return nil }
+        switch provider {
+        case .anthropic:
+            return Request(fields: ["output_config": ["effort": level]], effort: effort, thinking: nil)
+        case .openRouter where level == "none":
+            return Request(fields: ["reasoning": ["enabled": false]], effort: .off, thinking: nil)
+        case .openRouter, .openAI:
+            return Request(fields: ["reasoning": ["effort": level]], effort: effort, thinking: nil)
+        }
     }
 
     /// The least reasoning the tables give this model.

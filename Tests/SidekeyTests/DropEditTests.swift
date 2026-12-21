@@ -1213,3 +1213,37 @@ extension DropEditTests {
         }
     }
 }
+
+extension DropEditTests {
+    func testSpokenCorrectionAppliesOnceAndHistoryKeepsTheOriginalTake() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        let initial = try editor.drop("Макет принят. Отправь в среду, ой, в четверг")
+        session.offer(initial) { self.repeatRoute }
+        session.begin(recipient: editor.app, at: .now)
+        let claimed = await session.claim()
+        let context = try XCTUnwrap(claimed)
+        let take = DropProcessingRetry(rawText: "М-м-можешь поправить это сообщение?",
+                                       targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+        let request = DropEditRequest(previous: context.target.text, speech: take.rawText, mode: take.mode,
+                                      outputLanguage: nil, formatting: .plain)
+        XCTAssertEqual(request.speech, "Можешь поправить это сообщение?")
+        let reply = #"["edit",[["в среду, ой, в четверг","в четверг"]],""]"#
+        let result = try await request.decode(reply, fillerTerms: [])
+        let delivered = await session.apply(result, to: context, using: engine) { true }
+        XCTAssertTrue(delivered)
+        let replayed = await session.apply(result, to: context, using: engine) { true }
+        XCTAssertFalse(replayed)
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(editor.value, "📌 Макет принят. Отправь в четверг.")
+        let store = try SQLiteHistoryStore(path: ":memory:")
+        let recorder = DropHistoryRecorder(store: store)
+        XCTAssertTrue(context.recordOnce(take, result: result, recorder: recorder))
+        let rows = try store.latestDropEntries(limit: 10)
+        XCTAssertEqual(rows.map(\.rawTranscript), [take.rawText])
+        XCTAssertEqual(rows.map(\.formattedText), [result.text])
+        await engine.waitForPendingRestore()
+    }
+}

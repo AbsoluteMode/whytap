@@ -373,6 +373,14 @@ Edit after Drop:
   sends the verified draft and new speech once to dropSmartCleanup, including
   in Fast. DropEditRequest validates edit, append or both. It applies unique,
   non-overlapping replacements locally and filters only new speech.
+  DropEditSpeech repairs repeated Cyrillic starts and comma-delimited
+  hesitation sounds in the new speech before the request. Fast append,
+  Fast both validation and Smart pass use the same repaired words. The
+  take keeps the unmodified transcript for History and Retry. A standalone
+  Russian request to correct the message limits the reply to edit patches.
+  An incompatible answer takes the existing Retry path. Other repeats
+  let the model distinguish a spoken reversal from a request to the
+  recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
   Append pastes only the suffix. Edit and both use a single native paste
   over the verified range. AutoPasteEngine checks the selection at
   PID-targeted V-down and never restores focus for a repeat. Confirmation

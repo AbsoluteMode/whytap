@@ -181,3 +181,47 @@ final class DropEditRequestTests: XCTestCase {
         }
     }
 }
+
+extension DropEditRequestTests {
+    func testStandaloneCorrectionRequestsPatchesOnceAndRejectsAnAppend() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let route = await processor.repeatRoute()
+        let before = String(repeating: "📐 Размер 25 мм.  \n\n", count: 250)
+        let after = "\n\nПодпись сохранена."
+        let previous = before + "Закажи пять. Ой, точнее с-с-семь." + after
+        let expected = before + "Закажи семь." + after
+        for mode in [TranscriptionMode.fast, .smart] {
+            client.models.removeAll()
+            client.reply = #"["edit",[["пять. Ой, точнее с-с-семь.","семь."]],""]"#
+            let correction = "А можешь поправить сообщение ?"
+            let result = try await processor.processRepeat(
+                correction, previous: previous, mode: mode, fillerTerms: ["отдельный фильтр"],
+                expectedRoute: XCTUnwrap(route)
+            )
+            XCTAssertEqual(result.action, .edit)
+            XCTAssertEqual(result.text, expected)
+            XCTAssertNil(result.chunk)
+            XCTAssertEqual(client.models, ["cleanup"])
+            let system = try XCTUnwrap(client.messages.first?.content)
+            XCTAssertFalse(system.contains("append"))
+            XCTAssertFalse(client.messages.contains { $0.content.contains("отдельный фильтр") })
+            let user = try XCTUnwrap(client.messages.last?.content.components(separatedBy: "\n\n").last)
+            let payload = try JSONDecoder().decode([String: String].self, from: Data(user.utf8))
+            XCTAssertEqual(payload["previous"], previous)
+            XCTAssertEqual(payload["speech"], correction)
+
+            let request = DropEditRequest(previous: previous, speech: correction, mode: mode,
+                                          outputLanguage: nil, formatting: .plain)
+            for reply in [
+                #"["append",[],""]"#, #"["append",[],"<WHYTAP_PASS>"]"#, #"["append",[],"Проверь сообщение."]"#,
+                #"["both",[["пять","семь"]],"сообщение"]"#, #"["edit",["rewrite","Семь."],""]"#
+            ] {
+                do {
+                    _ = try await request.decode(reply, fillerTerms: [])
+                    XCTFail("The correction request must stay out of the draft")
+                } catch DropEditRequest.Failure.invalid {}
+            }
+        }
+    }
+}

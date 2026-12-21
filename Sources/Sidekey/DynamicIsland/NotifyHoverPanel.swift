@@ -121,7 +121,10 @@ struct NotifyHoverPanel: View {
     // A non-interactive, memory-only row without the regular copy menu.
     private func caseRow(_ item: CaseHistoryNotice) -> some View {
         HStack(spacing: 8) {
-            ProviderBrandIcon(assetName: item.source.logo, size: 19, color: IslandInk.color)
+            if let icon = item.source.icon {
+                Image(nsImage: icon).resizable().renderingMode(.template).scaledToFit()
+                    .foregroundStyle(IslandInk.color).frame(width: 19, height: 19).accessibilityHidden(true)
+            }
             VStack(alignment: .leading, spacing: 2) {
                 Text(verbatim: "\(item.project) / \(item.name)")
                     .font(.system(size: 11, weight: .semibold)).lineLimit(2).truncationMode(.middle)

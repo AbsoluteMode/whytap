@@ -1141,12 +1141,16 @@ Case secrets manager:
   Settings → Features → Case and the service. Switching it off cancels the
   worker and banner immediately, preserving delivered Notify rows. While
   enabled with either CaseViewModel authenticated, a detached utility task
-  checks the local Codex and Claude Code JSONL files every 15 seconds.
-  Each source has a 20,000-entry discovery budget and an 8 MiB read budget
-  per pass. CaseHistoryReader requires both the modification
-  time and the ISO 8601 event timestamp to be at least as recent as process
-  launch or the latest re-enable time, whichever is later, even for newly
-  discovered or replaced files. CaseHistoryEvents
+  checks the local histories listed in docs/privacy.md every 15 seconds.
+  CaseHistoryLayout restricts discovery to standard directories independently
+  of client registrations. Each file source has a 20,000-entry discovery
+  budget. Each source processes up to 8 MiB of payload per pass.
+  CaseHistoryReader checks timestamps against launch or re-enable time.
+  Undated Cursor records require a new file or an append observed during
+  this enabled period. Only the in-memory cursor remembers that period.
+  CaseEditorHistory associates VS Code response patches with request times.
+  CaseOpenCodeHistory opens SQLite read-only and rechecks recent parts
+  after database or WAL changes, including in-place updates. CaseHistoryEvents
   keeps a bounded in-memory window per source to coalesce repeated event
   IDs, exact replays and mirrored Codex output across scans and unlocks.
   CaseHistoryMatcher indexes eligible values by their

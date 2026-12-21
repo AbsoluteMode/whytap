@@ -6,6 +6,11 @@ import Foundation
 struct CaseHistoryCursor: Codable, Equatable, Sendable {
     let size: Int64
     let offset: Int64
+    var modified: Int64?
+    // Undated appends need a baseline from this enabled period. Never
+    // restore that authority from preferences after a restart.
+    var epoch: Date?
+    enum CodingKeys: String, CodingKey { case size, offset, modified }
 }
 
 struct CaseHistoryReader {
@@ -32,7 +37,7 @@ struct CaseHistoryReader {
     private static let maxBytesPerPass = 8 * 1024 * 1024
     private static let maxEntries = 20_000
     private static let window: TimeInterval = 24 * 60 * 60
-    private static let flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK
+    static let flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW_ANY | O_NONBLOCK
 
     private struct File {
         var path: String
@@ -43,6 +48,10 @@ struct CaseHistoryReader {
                  TimeInterval(info.st_mtimespec.tv_nsec) / 1e9)
         }
 
+        var modification: Int64 {
+            Int64(info.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(info.st_mtimespec.tv_nsec)
+        }
+
         var identity: String {
             "\(info.st_dev)-\(info.st_ino)-\(info.st_birthtimespec.tv_sec)-\(info.st_birthtimespec.tv_nsec)"
         }
@@ -51,30 +60,45 @@ struct CaseHistoryReader {
     func scan(from positions: Positions, events: CaseHistoryEvents = .init(), now: Date = Date()) -> Result {
         var result = Result(positions: positions, events: events)
         guard !matcher.isEmpty else { result.status = .noKeys; return result }
-        let root = home.appendingPathComponent(source.folder, isDirectory: true).path
         let cutoff = max(launchedAt, now.addingTimeInterval(-Self.window))
+        if source == .opencode {
+            return scanOpenCode(from: result, cutoff: cutoff, budget: Self.maxBytesPerPass)
+        }
         var files: [File] = []
         var remaining = Self.maxEntries
         var partial = false
-        let depth = source == .codex ? 3 : 1
+        var available = false
 
-        // Codex stores rollouts under YYYY/MM/DD. Claude Code writes
-        // sessions directly in each project. Do not descend into other trees.
-        func collect(_ path: String, level: Int) {
+        func collect(_ path: String, _ pattern: ArraySlice<Substring>, cursorChild: Bool = false) {
             guard !Task.isCancelled, remaining > 0 else { return }
-            let fd = open(path, Self.flags | O_DIRECTORY)
-            guard fd >= 0 else {
-                if level == 0 { result.status = .unavailable } else { partial = true }
+            if let next = pattern.first, next != "*", source != .codex {
+                collect(path + "/" + next, pattern.dropFirst())
                 return
             }
+            let fd = open(path, Self.flags | O_DIRECTORY)
+            guard fd >= 0 else { return }
             var volume = statfs()
             guard fstatfs(fd, &volume) == 0, volume.f_flags & UInt32(MNT_LOCAL) != 0,
                   let directory = fdopendir(fd) else {
                 close(fd)
-                if level == 0 { result.status = .unavailable } else { partial = true }
                 return
             }
+            available = true
             defer { closedir(directory) }
+            func consider(_ name: String) {
+                var info = stat()
+                guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
+                      info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(), info.st_nlink == 1 else { return }
+                let file = File(path: path + "/" + name, info: info)
+                if file.modified >= cutoff || source == .cursor { files.append(file) }
+            }
+            if pattern.isEmpty, let names = source.fixedNames {
+                for name in names where remaining > 0 {
+                    remaining -= 1
+                    consider(name)
+                }
+                return
+            }
             while !Task.isCancelled, remaining > 0, let entry = readdir(directory) {
                 remaining -= 1
                 let name = withUnsafePointer(to: &entry.pointee.d_name) { pointer in
@@ -83,27 +107,30 @@ struct CaseHistoryReader {
                     }
                 }
                 guard let name, !name.hasPrefix(".") else { continue }
-                if level < depth {
-                    if source == .codex {
-                        guard name.utf8.count == (level == 0 ? 4 : 2),
-                              name.utf8.allSatisfy({ (48...57).contains($0) }) else { continue }
+                if entry.pointee.d_type == DT_DIR {
+                    if let next = pattern.first {
+                        if source == .codex {
+                            guard name.utf8.count == next.count,
+                                  name.utf8.allSatisfy({ (48...57).contains($0) }) else { continue }
+                        }
+                        collect(path + "/" + name, pattern.dropFirst())
+                    } else if source == .cursor, !cursorChild {
+                        // Cursor writes either <id>.jsonl or <id>/<id>.jsonl.
+                        collect(path + "/" + name, [], cursorChild: true)
                     }
-                    guard entry.pointee.d_type == DT_DIR else { continue }
-                    collect(path + "/" + name, level: level + 1)
                     continue
                 }
-                guard name.hasSuffix(".jsonl"), source != .codex || name.hasPrefix("rollout-") else { continue }
-                var info = stat()
-                guard fstatat(fd, name, &info, AT_SYMLINK_NOFOLLOW) == 0,
-                      info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(), info.st_nlink == 1 else { continue }
-                let file = File(path: path + "/" + name, info: info)
-                guard file.modified >= cutoff else { continue }
-                files.append(file)
+                guard pattern.isEmpty, source.accepts(name) else { continue }
+                consider(name)
             }
         }
 
-        collect(root, level: 0)
-        guard result.status != .unavailable, !Task.isCancelled else { return result }
+        for path in source.directories {
+            let parts = path.split(separator: "/")
+            let root = parts.prefix { $0 != "*" && $0 != "YYYY" }
+            collect(home.appendingPathComponent(root.joined(separator: "/")).path, parts.dropFirst(root.count))
+        }
+        guard available else { result.status = .unavailable; return result }
         files.sort {
             $0.modified == $1.modified ? $0.info.st_ino > $1.info.st_ino : $0.modified > $1.modified
         }
@@ -112,22 +139,37 @@ struct CaseHistoryReader {
         for file in recent {
             guard !Task.isCancelled else { return result }
             let cursor = positions[file.identity]
-            // JSONL writers append. A timestamp change alone must not
-            // replay a consumed record in an otherwise unchanged file.
-            if cursor?.size == file.info.st_size { continue }
-            // Read the whole new portion, within a hard limit. A chat that
-            // just started may already have a long tool result after a key.
+            let size = file.info.st_size
+            let snapshot = file.path.hasSuffix(".json") || source == .vscode
+            let rewrite = snapshot || source == .antigravity
+            if source == .cursor, file.modified < cutoff {
+                // Capture EOF, without reading an old chat. Touching it later
+                // does not turn its existing undated lines into new messages.
+                result.positions[file.identity] = CaseHistoryCursor(size: size, offset: size, epoch: launchedAt)
+                continue
+            }
+            if cursor?.size == size, !rewrite || cursor?.modified == file.modification {
+                if source == .cursor { result.positions[file.identity]?.epoch = launchedAt }
+                continue
+            }
+            if snapshot, size > Self.catchUp { partial = true; continue }
             let previous = cursor.flatMap {
-                $0.size >= 0 && $0.size < file.info.st_size && (0...$0.size).contains($0.offset) ? $0.offset : nil
+                !rewrite && $0.size >= 0 && $0.size < size && (0...$0.size).contains($0.offset) ? $0.offset : nil
             } ?? 0
+            let born = file.info.st_birthtimespec
+            let created = Date(timeIntervalSince1970: Double(born.tv_sec) + Double(born.tv_nsec) / 1e9)
+            let undated = source == .cursor && (cursor == nil ? created >= launchedAt :
+                (cursor?.epoch == launchedAt && size > (cursor?.size ?? 0)))
             let start = max(previous, file.info.st_size - Int64(Self.catchUp + 1))
             let count = Int(file.info.st_size - start)
             if count > budget { partial = true; continue }
             budget -= count
-            guard let next = read(file, from: start, previous: previous, result: &result) else {
+            guard var next = read(file, from: start, previous: previous, undated: undated, result: &result) else {
                 partial = true
                 continue
             }
+            if rewrite { next.modified = file.modification }
+            if source == .cursor { next.epoch = launchedAt }
             result.positions[file.identity] = next
         }
         if result.positions.count > Self.maxFiles * 2 {
@@ -139,7 +181,7 @@ struct CaseHistoryReader {
         return result
     }
 
-    private func read(_ file: File, from start: Int64, previous: Int64, result: inout Result) -> CaseHistoryCursor? {
+    private func read(_ file: File, from start: Int64, previous: Int64, undated: Bool, result: inout Result) -> CaseHistoryCursor? {
         let fd = open(file.path, Self.flags)
         guard fd >= 0 else { return nil }
         defer { close(fd) }
@@ -156,18 +198,36 @@ struct CaseHistoryReader {
             guard count == bytes.count else { return nil }
         }
         let identity = file.identity
+        var editor = CaseEditorHistory()
+        if file.path.hasSuffix(".json") {
+            guard let object = try? JSONSerialization.jsonObject(with: bytes) else { return nil }
+            let document = object as? [String: Any]
+            let rows: [[String: Any]]?
+            switch source {
+            case .vscode: rows = document?["requests"] as? [[String: Any]]
+            case .gemini: rows = document?["messages"] as? [[String: Any]]
+            case .cline, .roo: rows = object as? [[String: Any]]
+            default: return nil
+            }
+            guard let rows else { return nil }
+            for record in rows {
+                guard !Task.isCancelled else { return nil }
+                inspect(record, file: identity, result: &result)
+            }
+            return CaseHistoryCursor(size: size, offset: size)
+        }
         var begin = 0
         var next = previous
         var clipped = start > previous
         while !Task.isCancelled, let end = bytes[begin...].firstIndex(of: 10) {
             if !clipped, end > begin {
                 autoreleasepool {
-                    guard let record = try? JSONSerialization.jsonObject(with: bytes[begin..<end]) as? [String: Any],
-                          let time = CaseHistoryEvents.time(of: record), time >= launchedAt else { return }
-                    matcher.inspect(record, from: source) { key, text in
-                        if result.events.insert(record, at: time, source: source, file: identity, key: key, text: text) {
-                            result.matches.insert(key)
-                        }
+                    guard let record = try? JSONSerialization.jsonObject(with: bytes[begin..<end]) as? [String: Any] else { return }
+                    if source == .vscode {
+                        editor.visit(record) { request in inspect(request, file: identity, result: &result) }
+                    } else {
+                        let fallback = undated && record["timestamp"] == nil ? file.modified : nil
+                        inspect(record, file: identity, fallback: fallback, result: &result)
                     }
                 }
             }
@@ -178,5 +238,15 @@ struct CaseHistoryReader {
         // A writer may have flushed half a JSON record. Re-read only that
         // unfinished suffix when the file grows.
         return CaseHistoryCursor(size: size, offset: next)
+    }
+
+    func inspect(_ record: [String: Any], file: String, fallback: Date? = nil, result: inout Result) {
+        guard let time = fallback ?? CaseHistoryEvents.time(of: record, source: source),
+              time >= launchedAt else { return }
+        matcher.inspect(record, from: source) { key, text in
+            if result.events.insert(record, at: time, source: source, file: file, key: key, text: text) {
+                result.matches.insert(key)
+            }
+        }
     }
 }

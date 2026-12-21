@@ -192,7 +192,7 @@ final class CaseHistoryCheck: ObservableObject {
                     defaults?.set(data, forKey: Self.positionsKey(source))
                 }
             }
-            // The first source wins even when both match in one pass.
+            // The first source wins when multiple clients match in one pass.
             for id in result.matches.sorted(by: { $0.uuidString < $1.uuidString }) {
                 guard labels[id] != nil, detected.insert(id).inserted else { continue }
                 added.append(Record(source: source, key: id))

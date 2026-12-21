@@ -1492,7 +1492,7 @@ final class IslandPanel: NSPanel {
             guard !Task.isCancelled, let self, self.isShown else { return }
             let check = CaseVaultService.shared.historyCheck
             guard let item = check.notice, item.id == id else { return }
-            guard let logo = ProviderBrandIconAsset.image(named: item.source.logo) else {
+            guard let logo = item.source.icon else {
                 check.finishedPresenting(id)
                 return
             }

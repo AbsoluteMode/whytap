@@ -17,8 +17,19 @@ struct CaseHistoryEvents: Sendable {
 
     // A rollout can be touched, replayed or replaced without a new message.
     // The record's own time is authoritative, even on first discovery.
-    static func time(of record: [String: Any]) -> Date? {
-        guard let timestamp = record["timestamp"] as? String else { return nil }
+    static func time(of record: [String: Any], source: CaseHistorySource) -> Date? {
+        let value: Any?
+        switch source {
+        case .antigravity: value = record["created_at"] ?? record["timestamp"]
+        case .cline, .roo: value = record["ts"] ?? record["timestamp"]
+        default: value = record["timestamp"]
+        }
+        if let n = value as? NSNumber, n.doubleValue > 0,
+           [.cursor, .vscode, .cline, .roo, .antigravity].contains(source) {
+            let seconds = n.doubleValue >= 1e12 ? n.doubleValue / 1000 : n.doubleValue
+            return Date(timeIntervalSince1970: seconds)
+        }
+        guard let timestamp = value as? String else { return nil }
         let format = Date.ISO8601FormatStyle(includingFractionalSeconds: timestamp.contains("."))
         return try? format.parse(timestamp)
     }

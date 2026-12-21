@@ -1,0 +1,491 @@
+import AppKit
+import ApplicationServices
+import Carbon.HIToolbox
+
+/// Bound before Drop pastes. The only text retained is Drop's own plain string.
+/// WHY: docs/decisions/2026-12-19-drop-edit.md
+@MainActor
+struct DropEditTarget {
+    struct Field {
+        let selection: () -> NSRange?
+        let count: () -> Int?
+        let text: (NSRange) -> String?
+        let select: (NSRange) -> Bool
+        typealias Bounds = (NSRange) -> CGRect?
+        var bounds: Bounds
+        let focused: () -> Bool
+        var attributes: ((NSRange) -> NSAttributedString?)?
+        var frame: (() -> CGRect?)?
+        struct Geometry {
+            let bounds: Bounds
+            var block: (() -> TextBlock?)?
+            var localStart: Int = 0
+            var coversTextEnd = false
+        }
+        var nestedBounds: ((NSRange, String) -> Geometry?)?
+        var element: AXUIElement?
+        var insertDirect: (@MainActor (String) -> Bool)?
+    }
+
+    struct TextBlock {
+        let rect: CGRect
+        let paragraph: CGRect
+        var prefix: Prefix?
+
+        struct Prefix {
+            let length: Int
+            let rect: CGRect
+            let paragraph: CGRect
+            let rows: Int
+            let lastWidth: CGFloat
+            var font: NSFont?
+            var kern: CGFloat?
+            var endsInSpace = false
+            var lineAdvance: CGFloat?
+            var lineHeight: CGFloat?
+            var advance: CGFloat { lineAdvance ?? paragraph.height / CGFloat(rows) }
+        }
+    }
+
+    /// One short-lived measurement, never an editor value or a previous target.
+    /// The width of a wrapped text node is its widest line, not its insertion X.
+    @MainActor final class Continuation {
+        fileprivate struct Measurement {
+            let element: AXUIElement
+            let pid: pid_t
+            let count: Int
+            let prefix: TextBlock.Prefix
+            let expires = ContinuousClock.now.advanced(by: .seconds(90))
+        }
+
+        fileprivate var measurement: Measurement?
+    }
+
+    private(set) var textBlock: (() -> TextBlock?)?
+    let recipient: AutoPasteEngine.RememberedTarget
+    private(set) var field: Field
+    let text: String
+    let range: NSRange
+    private let continuation: Continuation?
+    private var prefix: TextBlock.Prefix?
+    private var length: Int
+    private var mayConsumeEmptyLine = false
+
+    init?(recipient: AutoPasteEngine.RememberedTarget, field: Field, text: String,
+          continuation: Continuation? = nil) {
+        guard !text.isEmpty, text.utf16.count <= 32_000, field.focused(),
+              let selection = field.selection(), let count = field.count(),
+              count >= 0, count <= Int(Int32.max),
+              selection.location >= 0, selection.location <= count,
+              selection.length >= 0, selection.length <= count - selection.location else { return nil }
+        self.recipient = recipient
+        self.field = field
+        self.text = text
+        self.continuation = continuation
+        range = NSRange(location: selection.location, length: text.utf16.count)
+        length = count - selection.length + range.length
+        // A web editor may coalesce the paste with the previous Drop. Validate
+        // its measured tail against the live field without reading the prefix.
+        let previous = continuation?.measurement
+        continuation?.measurement = nil
+        if count > 0, selection.location == count, selection.length == 0,
+           let nested = field.nestedBounds, field.bounds(selection)?.isEmpty != false,
+           let before = nested(selection, ""), before.localStart > 0,
+           let block = before.block?() {
+            if let previous, let element = field.element, CFEqual(previous.element, element),
+               previous.pid == recipient.pid, previous.count == count, previous.expires > .now,
+               previous.prefix.length == before.localStart, previous.prefix.rect.size == block.rect.size,
+               previous.prefix.paragraph.size == block.paragraph.size,
+               previous.prefix.rect.minX - previous.prefix.paragraph.minX == block.rect.minX - block.paragraph.minX {
+                prefix = previous.prefix
+            } else if block.rect.height <= 42 {
+                prefix = .init(length: before.localStart, rect: block.rect, paragraph: block.paragraph,
+                               rows: 1, lastWidth: block.rect.width)
+            }
+        }
+        // A blank contenteditable paragraph can expose its placeholder <br>
+        // as a single AX newline. WebKit removes it on the first insertion.
+        // A real newline in a native editor can stay, so verify both outcomes.
+        if selection.length == 0, count - selection.location == 1 {
+            let suffix = min(count, 2)
+            mayConsumeEmptyLine = field.text(NSRange(location: count - suffix, length: suffix))
+                == (suffix == 1 ? "\n" : "\n\n")
+        }
+    }
+
+    private init(original: Self, replacement: String) {
+        recipient = original.recipient
+        field = original.field
+        continuation = original.continuation
+        prefix = original.prefix
+        text = replacement
+        range = NSRange(location: original.range.location, length: text.utf16.count)
+        length = original.length - original.range.length + range.length
+        mayConsumeEmptyLine = original.mayConsumeEmptyLine
+    }
+
+    /// The composer may finish sending its old draft during a fast follow-up.
+    /// Bind an insertion at zero to this exact editor, never a new AX element.
+    private init(blank original: Self, count: Int) {
+        recipient = original.recipient
+        field = original.field
+        continuation = original.continuation
+        text = ""
+        range = NSRange(location: 0, length: 0)
+        length = count
+        mayConsumeEmptyLine = count == 1
+    }
+
+    private var caret: NSRange { NSRange(location: NSMaxRange(range), length: 0) }
+
+    enum Check: String {
+        case ready, focus, selection, length, content, unreadable, empty
+
+        var retryMessage: String {
+            switch self {
+            case .focus: return "Return to the draft"
+            case .selection: return "Move the cursor back"
+            case .length, .content, .empty: return "Draft changed"
+            case .unreadable, .ready: return "Couldn’t verify the field"
+            }
+        }
+    }
+
+    func check(selected: Bool = false) -> Check {
+        guard field.focused() else { return .focus }
+        guard let selection = field.selection(), let count = field.count() else { return .unreadable }
+        if selection == NSRange(location: 0, length: 0),
+           count == 0 || (count == 1 && field.text(NSRange(location: 0, length: 1)) == "\n") {
+            return text.isEmpty && count == length ? .ready : .empty
+        }
+        guard !text.isEmpty, selection == (selected ? range : caret) else { return .selection }
+        guard count == length else { return .length }
+        guard let visible = field.text(range) else { return .unreadable }
+        return visible.utf16.elementsEqual(text.utf16) ? .ready : .content
+    }
+
+    func matches(selected: Bool = false) -> Bool { check(selected: selected) == .ready }
+
+    /// Never treat a blank AX reading as proof that an unrelated field or
+    /// part of a larger draft is available. The caller also checks stability.
+    func blankInsertion() -> Self? {
+        guard range.location == 0, range.length == length, !text.isEmpty,
+              let count = field.count(), count == 0 || count == 1 else { return nil }
+        let blank = Self(blank: self, count: count)
+        return blank.matches() ? blank : nil
+    }
+
+    /// The focused editor owns all reads and writes. Only bounds queries
+    /// on this temporary copy can be addressed to a descendant.
+    func forDisplay() -> Self {
+        guard let nested = field.nestedBounds, trackingBounds?.isEmpty != false,
+              let geometry = nested(range, text) else { return self }
+        var copy = self
+        copy.field.bounds = geometry.bounds
+        // Chromium counts paragraph separators in AXNumberOfCharacters
+        // even when the editor and leaf marker ranges end at the caret.
+        if let block = geometry.block, NSMaxRange(range) == length || geometry.coversTextEnd {
+            copy.textBlock = {
+                guard var current = block() else { return nil }
+                if geometry.localStart > 0 {
+                    guard let prefix, prefix.length == geometry.localStart,
+                          prefix.paragraph.width == current.paragraph.width,
+                          prefix.rect.minX - prefix.paragraph.minX ==
+                              current.rect.minX - current.paragraph.minX else { return nil }
+                    current.prefix = prefix
+                }
+                return current
+            }
+        }
+        return copy
+    }
+
+    /// Retain the measured tail for a later independent Drop in the same paragraph.
+    func rememberContinuation() {
+        guard !Task.isCancelled, let continuation, continuation.measurement == nil,
+              let element = field.element, field.nestedBounds != nil,
+              NSMaxRange(range) == length, range.length <= 4096,
+              field.bounds(range)?.isEmpty != false, matches(),
+              let block = forDisplay().textBlock?() else { return }
+        let rows = block.lines(for: text, style: field.attributes?(range))
+        guard let last = rows.last, !Task.isCancelled else { return }
+        let measured = TextBlock.Prefix(length: (block.prefix?.length ?? 0) + range.length,
+                                        rect: block.rect, paragraph: block.paragraph,
+                                        rows: last.paragraphRow + 1,
+                                        lastWidth: last.rect.maxX - block.rect.minX + last.trailingWidth,
+                                        font: last.resolvedFont, kern: last.kern,
+                                        endsInSpace: text.last?.isWhitespace == true,
+                                        lineAdvance: last.lineAdvance, lineHeight: last.rect.height)
+        continuation.measurement = .init(element: element, pid: recipient.pid, count: length, prefix: measured)
+    }
+
+    /// The paste event is asynchronous even after the paste engine returns.
+    func confirmed() async -> Self? {
+        for _ in 0..<12 {
+            if Task.isCancelled { return nil }
+            var candidate = self
+            if mayConsumeEmptyLine, field.count() == NSMaxRange(range) {
+                candidate.length = NSMaxRange(range)
+            }
+            // Pin the observed length for every subsequent check and edit.
+            candidate.mayConsumeEmptyLine = false
+            if candidate.matches() { return candidate }
+            do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
+        }
+        return nil
+    }
+
+    /// Silk and the next repeat both address the visible text. Only a new
+    /// suffix may contain generated Markdown. Never reparse the prior draft.
+    func displayedReplacement(_ replacement: String, appendOnly: Bool, formatting: SmartFormattingProfile) -> String {
+        pastePlan(replacement, appendOnly: appendOnly, formatting: formatting)?.displayed ?? text
+    }
+
+    private func pastePlan(_ replacement: String, appendOnly: Bool, formatting: SmartFormattingProfile)
+        -> (insertion: String, formatting: SmartFormattingProfile, displayed: String)? {
+        guard appendOnly else { return (replacement, .plain, replacement) }
+        guard replacement.utf16.starts(with: text.utf16) else { return nil }
+        let suffix = (replacement as NSString).substring(from: range.length)
+        guard formatting.usesRichPaste, let rich = SmartRichTextPaste.make(suffix) else {
+            return (suffix, .plain, replacement)
+        }
+        // A leading code fence consumes the separator as indentation. If rich
+        // conversion swallowed it, keep the words apart with a plain paste.
+        if suffix.first == " ", rich.plainText.first != " " {
+            let separated = " " + rich.plainText
+            return (separated, .plain, text + separated)
+        }
+        return (suffix, formatting, text + rich.plainText)
+    }
+
+    /// Post once so the editor owns Undo. A continuation leaves previous formatting
+    /// intact by inserting only the suffix, then rebinds the whole confirmed draft.
+    func replace(with replacement: String, using engine: AutoPasteEngine, appendOnly: Bool = false,
+                 formatting: SmartFormattingProfile = .plain,
+                 willPost: @escaping @MainActor () -> Void = {},
+                 stillCurrent: @escaping @MainActor () -> Bool = { true }) async -> Self? {
+        guard !Task.isCancelled, stillCurrent(), !replacement.isEmpty,
+              replacement.utf16.count <= 32_000, matches() else { return nil }
+        if replacement.utf16.elementsEqual(text.utf16) { return self }
+
+        guard let plan = pastePlan(replacement, appendOnly: appendOnly, formatting: formatting),
+              plan.displayed.utf16.count <= 32_000 else { return nil }
+
+        // Select only at the posting boundary, after waiting for modifiers
+        // and the clipboard. The take can expire during either wait.
+        var selected = false
+        let selection = AutoPasteEngine.EditSelection(prepare: {
+            guard !Task.isCancelled, stillCurrent(), matches() else { return false }
+            if appendOnly { return true }
+            guard field.select(range) else { return false }
+            selected = true
+            // Some editors publish the AX range on the next run loop. Wait
+            // only while the original caret is still there. Never reselect.
+            for attempt in 0...15 {
+                guard !Task.isCancelled, stillCurrent(), field.focused() else { return false }
+                let current = field.selection()
+                if current == range { return matches(selected: true) }
+                guard (current == nil || current == caret), attempt < 15 else { return false }
+                do { try await Task.sleep(for: .milliseconds(12)) } catch { return false }
+            }
+            return false
+        }, isCurrent: {
+            stillCurrent() && matches(selected: !appendOnly)
+        }, acceptsPrefix: { prefix in
+            guard appendOnly, !prefix.isEmpty else { return false }
+            let partial = Self(original: self, replacement: text + prefix)
+            // Electron posts AX updates after the key event. Do not send
+            // another chunk until this editor exposes the exact new prefix.
+            for delay in [0, 10, 20, 40, 60] {
+                if delay > 0 {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return false }
+                }
+                guard stillCurrent(), !Task.isCancelled, field.focused() else { return false }
+                if partial.matches() { return true }
+                if partial.mayConsumeEmptyLine, field.count() == NSMaxRange(partial.range) {
+                    var consumed = partial
+                    consumed.length = NSMaxRange(partial.range)
+                    if consumed.matches() { return true }
+                }
+            }
+            return false
+        }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly)
+        let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
+                                                    to: recipient, editSelection: selection)
+        let updated = Self(original: self, replacement: plan.displayed)
+        if outcome.pasted, let confirmed = await updated.confirmed() {
+            continuation?.measurement = nil
+            return confirmed
+        }
+        if selected, matches(selected: true) { _ = field.select(caret) }
+        return nil
+    }
+}
+
+extension DropEditTarget.Field {
+    static func focusedField(pid: pid_t) -> Self? {
+        guard pid > 0, pid != getpid(), !IsSecureEventInputEnabled(),
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
+        let app = AXUIElementCreateApplication(pid)
+        AXUIElementSetMessagingTimeout(app, 0.075)
+        guard let object = read(app, kAXFocusedUIElementAttribute),
+              CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
+        let element = object as! AXUIElement
+        return editor(element, pid: pid) {
+            guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
+                  let current = read(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
+                  read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
+            return true
+        }
+    }
+
+    private static func read(_ element: AXUIElement, _ key: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(element, key as CFString, &value) == .success else { return nil }
+        return value
+    }
+
+    static func editor(_ element: AXUIElement, pid: pid_t, focused: @escaping () -> Bool) -> Self? {
+        AXUIElementSetMessagingTimeout(element, 0.075)
+        var owner: pid_t = 0
+        var writable = DarwinBoolean(false)
+        guard AXUIElementGetPid(element, &owner) == .success, owner == pid,
+              let role = read(element, kAXRoleAttribute) as? String,
+              [kAXTextAreaRole, kAXTextFieldRole, kAXComboBoxRole].contains(role),
+              read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole,
+              AXUIElementIsAttributeSettable(element, kAXSelectedTextRangeAttribute as CFString, &writable) == .success,
+              writable.boolValue else { return nil }
+        func parameter(_ range: NSRange) -> AXValue? {
+            var raw = CFRange(location: range.location, length: range.length)
+            return AXValueCreate(.cfRange, &raw)
+        }
+        func query(_ key: String, _ range: NSRange, on node: AXUIElement) -> CFTypeRef? {
+            var result: CFTypeRef?
+            guard let value = parameter(range),
+                  AXUIElementCopyParameterizedAttributeValue(node, key as CFString, value, &result) == .success
+            else { return nil }
+            return result
+        }
+        func selection(_ node: AXUIElement) -> NSRange? {
+            var raw = CFRange()
+            guard let value = read(node, kAXSelectedTextRangeAttribute), CFGetTypeID(value) == AXValueGetTypeID(),
+                  AXValueGetValue(value as! AXValue, .cfRange, &raw) else { return nil }
+            return NSRange(location: raw.location, length: raw.length)
+        }
+        func string(_ node: AXUIElement, _ range: NSRange) -> String? {
+            if let exact = query(kAXStringForRangeParameterizedAttribute, range, on: node) as? String { return exact }
+            return (query(kAXAttributedStringForRangeParameterizedAttribute, range, on: node) as? NSAttributedString)?.string
+        }
+        func bounds(_ node: AXUIElement, _ range: NSRange) -> CGRect? {
+            var rect = CGRect.zero
+            guard let value = query(kAXBoundsForRangeParameterizedAttribute, range, on: node),
+                  CFGetTypeID(value) == AXValueGetTypeID(),
+                  AXValueGetValue(value as! AXValue, .cgRect, &rect), !rect.isNull, !rect.isInfinite else { return nil }
+            return rect
+        }
+        func frame(_ node: AXUIElement) -> CGRect? {
+            var point = CGPoint.zero
+            var size = CGSize.zero
+            guard let origin = read(node, kAXPositionAttribute), CFGetTypeID(origin) == AXValueGetTypeID(),
+                  AXValueGetValue(origin as! AXValue, .cgPoint, &point),
+                  let dimensions = read(node, kAXSizeAttribute), CFGetTypeID(dimensions) == AXValueGetTypeID(),
+                  AXValueGetValue(dimensions as! AXValue, .cgSize, &size) else { return nil }
+            return CGRect(origin: point, size: size)
+        }
+        // Chromium can put the caret on the paragraph boundary, leaving
+        // the text child at zero. Use the editor offset only when the child
+        // accounts for every character. The marker contains no text.
+        func markerLength(_ node: AXUIElement) -> Int? {
+            var marker: CFTypeRef?
+            var length: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(element, "AXTextMarkerRangeForUIElement" as CFString,
+                                                             node, &marker) == .success, let marker,
+                  AXUIElementCopyParameterizedAttributeValue(element, "AXLengthForTextMarkerRange" as CFString,
+                                                             marker, &length) == .success else { return nil }
+            return (length as? NSNumber)?.intValue
+        }
+        func localCaret(_ node: AXUIElement, range: NSRange) -> NSRange? {
+            let caret = selection(node)
+            if let caret, caret.location > 0 { return caret }
+            let end = NSMaxRange(range)
+            guard selection(element) == NSRange(location: end, length: 0),
+                  (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue == end,
+                  markerLength(node) == end else { return nil }
+            return NSRange(location: end, length: 0)
+        }
+        return Self(selection: { selection(element) }, count: {
+            (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue
+        }, text: { string(element, $0) }, select: { range in
+            guard let value = parameter(range) else { return false }
+            let result = AXUIElementSetAttributeValue(element, kAXSelectedTextRangeAttribute as CFString, value)
+            // A timeout leaves the outcome unknown. Only an exact read-back
+            // permits the paste, even if the request itself returned success.
+            return result == .success || result == .cannotComplete
+        }, bounds: { bounds(element, $0) }, focused: focused, attributes: { range in
+            query(kAXAttributedStringForRangeParameterizedAttribute, range, on: element) as? NSAttributedString
+        }, frame: {
+            frame(element)
+        }, nestedBounds: { range, text in
+            // Chromium contenteditable returns zero bounds on AXTextArea,
+            // but exposes a local caret and at least a frame on AXStaticText.
+            // WHY: docs/decisions/2026-12-19-drop-edit.md
+            var remaining = 48
+            let deadline = ContinuousClock.now.advanced(by: .milliseconds(90))
+            func descend(_ node: AXUIElement, parent: AXUIElement, depth: Int) -> Geometry? {
+                guard remaining > 0, depth < 8, ContinuousClock.now < deadline,
+                      !Task.isCancelled else { return nil }
+                remaining -= 1
+                if depth > 0 {
+                    var childPID: pid_t = 0
+                    guard AXUIElementGetPid(node, &childPID) == .success, childPID == pid else { return nil }
+                    AXUIElementSetMessagingTimeout(node, 0.05)
+                    guard let role = read(node, kAXRoleAttribute) as? String else { return nil }
+                    if role == kAXStaticTextRole {
+                        guard let caret = localCaret(node, range: range),
+                              let mapped = Self.mapBounds(range: range, text: text, caret: caret,
+                                string: { string(node, $0) }, bounds: { bounds(node, $0) }) else { return nil }
+                        let end = NSMaxRange(range)
+                        let coversTextEnd = range.length > 0 && caret.location == range.length &&
+                            range.location > 0 && markerLength(element) == end && markerLength(node) == range.length
+                        return Geometry(bounds: mapped, block: {
+                            guard let rect = frame(node), !rect.isEmpty, !rect.isInfinite,
+                                  let paragraph = frame(parent), !paragraph.isEmpty, !paragraph.isInfinite
+                            else { return nil }
+                            return DropEditTarget.TextBlock(rect: rect, paragraph: paragraph)
+                        }, localStart: caret.location - range.length, coversTextEnd: coversTextEnd)
+                    }
+                    guard role == kAXGroupRole || role == "AXLink" else { return nil }
+                }
+                var count = 0
+                var values: CFArray?
+                guard AXUIElementGetAttributeValueCount(node, kAXChildrenAttribute as CFString, &count) == .success,
+                      count > 0, AXUIElementCopyAttributeValues(node, kAXChildrenAttribute as CFString,
+                          max(0, count - remaining), min(count, remaining), &values) == .success,
+                      let children = values as? [AXUIElement] else { return nil }
+                for child in children.reversed() {
+                    if let result = descend(child, parent: node, depth: depth + 1) { return result }
+                }
+                return nil
+            }
+            return descend(element, parent: element, depth: 0)
+        }, element: element, insertDirect: { text in
+            guard focused() else { return false }
+            return AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+        })
+    }
+
+    /// Use the leaf's caret, never a search for the dictated words. Earlier
+    /// paragraphs and inline formatting can change offsets in either direction.
+    static func mapBounds(range: NSRange, text: String, caret: NSRange?,
+                          string: (NSRange) -> String?, bounds: @escaping Bounds) -> Bounds? {
+        guard let caret, caret.length == 0, caret.location >= range.length,
+              caret.location <= NSMaxRange(range) else { return nil }
+        let local = NSRange(location: caret.location - range.length, length: range.length)
+        guard local.length == 0 || string(local)?.utf16.elementsEqual(text.utf16) == true else { return nil }
+        return { part in
+            guard part.location >= range.location, part.location <= NSMaxRange(range),
+                  part.length >= 0, part.length <= NSMaxRange(range) - part.location else { return nil }
+            return bounds(NSRange(location: local.location + (part.location - range.location), length: part.length))
+        }
+    }
+}

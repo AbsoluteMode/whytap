@@ -126,6 +126,21 @@ final class AppControlMCPServerTests: XCTestCase {
         return try XCTUnwrap(JSONDecoder().decode(AppControlValue.self, from: Data(reply.utf8)).object?["result"]?.object)
     }
 
+    func test_drop_edit_is_listed_and_preserves_boolean_values_and_expected() throws {
+        let tools = AppControlMCPServer.tools.compactMap(\.object)
+        let get = try XCTUnwrap(tools.first { $0["name"] == .string("whytap_get_settings") })
+        XCTAssertTrue(get["description"]?.string?.contains("dropEdit") == true)
+        let set = try XCTUnwrap(tools.first { $0["name"] == .string("whytap_set_setting") })
+        let schema = try XCTUnwrap(set["inputSchema"]?.object)
+        XCTAssertTrue(schema["properties"]?.object?["key"]?.object?["enum"]?.array?.contains(.string("dropEdit")) == true)
+        XCTAssertEqual(schema["required"], .array([.string("key"), .string("value"), .string("expected")]))
+        let arguments: [String: AppControlValue] = ["key": .string("dropEdit"), "value": .bool(true), "expected": .bool(false)]
+        var sent: [AppControlRequest] = []
+        let server = AppControlMCPServer { request in sent.append(request); return .success(.null) }
+        _ = try toolCall(server, "whytap_set_setting", .object(arguments))
+        XCTAssertEqual(sent, [AppControlRequest("set_setting", arguments: arguments)])
+    }
+
     // MARK: Island tools and hotkeys
 
     func test_toolbox_and_hotkey_tools_are_listed_and_sent_to_the_app() throws {

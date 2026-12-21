@@ -67,14 +67,23 @@ final class InputLanguageSuggestionTests: XCTestCase {
     /// partial that was pasted after recovery was not.
     func test_only_takes_that_reached_the_user_are_counted() throws {
         let source = try source("Sources/Sidekey/AppDelegate.swift")
-        XCTAssertTrue(source.contains("if pasted { noteDeliveredDropForLanguageOffer(rawTranscript) }"))
-        let raw = try XCTUnwrap(source.range(of: "rawOutcome.value = outcome"))
-        let tail = source[raw.upperBound...].prefix(260)
-        XCTAssertTrue(tail.contains("self.noteDeliveredDropForLanguageOffer(raw)"))
+            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        XCTAssertTrue(source.contains("if pasted { noteDeliveredDropForLanguageOffer(rawTranscript)"))
+        XCTAssertTrue(source.contains("rawOutcome.value = outcome let pasted = outcome.pasted if pasted { "
+            + "AppState.shared.phase = .idle self.noteDeliveredDropForLanguageOffer(raw)"))
         // A refused paste counts only once its Retry actually pasted.
-        XCTAssertTrue(source.contains("if outcome.pasted { noteDeliveredDropForLanguageOffer(pending.rawTranscript) }"))
-        XCTAssertEqual(source.components(separatedBy: "noteDeliveredDropForLanguageOffer(").count - 1, 4,
-                       "the definition and exactly the three delivered paths")
+        XCTAssertTrue(source.contains("if outcome.pasted { noteDeliveredDropForLanguageOffer(pending.rawTranscript)"))
+
+        // A repeat may have written to the editor without confirming delivery.
+        // Saving it in History alone must not count towards the language offer.
+        let repeatStart = try XCTUnwrap(source.range(of: "let delivered = await dropEdit.apply("))
+        let repeatEnd = try XCTUnwrap(source[repeatStart.upperBound...].range(of: "private func runPostProcessAndPaste("))
+        let repeatBody = source[repeatStart.upperBound..<repeatEnd.lowerBound]
+        let success = try XCTUnwrap(repeatBody.range(of: "guard delivered else {"))
+        XCTAssertTrue(repeatBody[success.upperBound...].contains(
+            "return false } completeDropTurnTelemetry() noteDeliveredDropForLanguageOffer(take.rawText)"))
+        XCTAssertEqual(source.components(separatedBy: "noteDeliveredDropForLanguageOffer(").count - 1, 5,
+                       "the definition and exactly the four delivered paths")
     }
 
     func test_a_chosen_input_language_is_never_second_guessed() {

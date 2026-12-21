@@ -19,6 +19,7 @@ final class CodexConversation {
     private var answer = ""
     private var lastMessage = ""
     private var preview = ""
+    private var receipt = AgentActionReceipt()
     private var initialized = false
     private(set) var submitted = false
 
@@ -53,6 +54,7 @@ final class CodexConversation {
 
     func start(_ text: String) {
         prompt = text
+        receipt = AgentActionReceipt()
         answer = ""
         lastMessage = ""
         message = nil
@@ -179,6 +181,9 @@ final class CodexConversation {
         guard let turn, (params["turnId"] as? String ?? info?["id"] as? String) == turn else { return [] }
         let item = params["item"] as? Object
         let kind = item?["type"] as? String
+        if let item, method == "item/started" || method == "item/completed" {
+            receipt.codex(item, completed: method == "item/completed")
+        }
         switch method {
         case "item/started":
             switch kind {
@@ -206,12 +211,14 @@ final class CodexConversation {
             return [.answerPreview(text: text)]
         case "turn/completed":
             guard info?["status"] as? String == "completed" else { return providerError(info?["error"] as? Object) }
-            if answer.isEmpty { answer = lastMessage }
+            if answer.isEmpty, lastMessage.trimmingCharacters(in: .whitespacesAndNewlines) != AgentActionReceipt.marker {
+                answer = lastMessage
+            }
             if answer.isEmpty { answer = "Codex completed without a text reply." }
             submitted = false
             pending = nil
             self.turn = nil
-            return CodexEventMapper.map(.agentMessage(text: answer)) + [.done(sources: [])]
+            return CodexEventMapper.map(.agentMessage(text: answer)).map(receipt.resolve) + [.done(sources: [])]
         case "error" where params["willRetry"] as? Bool != true: return providerError(params["error"] as? Object)
         default: break
         }

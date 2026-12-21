@@ -164,6 +164,10 @@ struct IslandAgentWingView: View {
         // changes (e.g. "thinking…" → a tool name).
         Group {
             switch wing {
+            case .editHint(let shortcut, let gesture):
+                DropEditHint(shortcut: shortcut, gesture: gesture)
+                    .frame(width: faceWidth, height: height)
+                    .transition(.identity)
             case .recording(let transcript):
                 // Live transcript ticker only — no waveform. The orb (left of
                 // the notch) already pulses on the voice; a second voice-reactive
@@ -260,6 +264,14 @@ struct IslandAgentWingView: View {
                 // between the camera and the "thinking…" ticker.
                 .frame(width: faceWidth, height: height, alignment: .leading)
                 .transition(.identity)
+            case .actionCompleted:
+                Image(systemName: "checkmark")
+                    .font(.system(size: 15, weight: .bold))
+                    .foregroundStyle(.green)
+                    .frame(width: faceWidth, height: height)
+                    .accessibilityLabel("Action completed")
+                    .allowsHitTesting(false)
+                    .transition(.identity)
             case .failed(let message):
                 Text(message)
                     .font(.system(size: 12, weight: .medium))

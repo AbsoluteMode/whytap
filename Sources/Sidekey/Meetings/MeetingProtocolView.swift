@@ -11,8 +11,7 @@ import WhytapCaseKit
 struct MeetingProtocolView: View {
 
     let note: MeetingProtocol
-    var meetingID: UUID?
-    var todoStore: PlannerStore?
+    @ObservedObject var model: MeetingDetailModel
     /// Optional external tracker action, independent of the local To-do list.
     var onTaskTap: ((MeetingTask) -> Void)?
 
@@ -40,15 +39,15 @@ struct MeetingProtocolView: View {
                 if !note.tasks.isEmpty {
                     section(note.header(at: 0, fallback: "Tasks")) {
                         VStack(spacing: 8) {
-                            if let meetingID, let todoStore {
+                            if let meetingID = model.currentMeetingId, let todoStore = model.todoStore {
                                 MeetingTaskCards(tasks: note.tasks, meetingID: meetingID,
-                                                 store: todoStore, onTap: onTaskTap)
+                                                 store: todoStore, model: model, onTap: onTaskTap)
                             } else {
-                                ForEach(note.tasks) { task in TaskRow(task: task, onTap: onTaskTap) }
+                                ForEach(note.tasks) { task in TaskRow(task: task, model: model, onTap: onTaskTap) }
                             }
                         }
-                        .id(meetingID)
-                        .onAppear { todoStore?.refreshFromDisk() }
+                        .id(model.currentMeetingId)
+                        .onAppear { model.todoStore?.refreshFromDisk() }
                     }
                 }
 
@@ -113,13 +112,14 @@ private struct MeetingTaskCards: View {
     let tasks: [MeetingTask]
     let meetingID: UUID
     @ObservedObject var store: PlannerStore
+    let model: MeetingDetailModel
     let onTap: ((MeetingTask) -> Void)?
 
     var body: some View {
         let saved = MeetingTaskTodo.savedReferences(in: store)
         ForEach(tasks) { task in
             let todo = MeetingTaskTodo(meetingID: meetingID, task: task)
-            TaskRow(task: task, onTap: onTap, added: saved.contains(todo.reference),
+            TaskRow(task: task, model: model, onTap: onTap, added: saved.contains(todo.reference),
                     addTodo: { try todo.add(to: store) })
         }
     }
@@ -129,6 +129,7 @@ private struct MeetingTaskCards: View {
 /// `onTap` renders a compact Linear action chip when the integration is live.
 private struct TaskRow: View {
     let task: MeetingTask
+    @ObservedObject var model: MeetingDetailModel
     var onTap: ((MeetingTask) -> Void)?
     var added = false
     var addTodo: (() throws -> Void)?
@@ -136,8 +137,35 @@ private struct TaskRow: View {
     @State private var hovering = false
     @State private var saveError: String?
     @FocusState private var addFocused: Bool
+    @FocusState private var editFocused: Bool
 
     var body: some View {
+        VStack(spacing: 0) {
+            if let edit = model.taskEdit, edit.original.id == task.id {
+                MeetingTaskEditor(edit: edit, added: added, cancel: model.cancelEdit) {
+                    Task { await model.saveTaskEdit() }
+                }
+            } else {
+                card
+            }
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(hovering && onTap != nil ? MacSettingsTheme.hover : MacSettingsTheme.bgCard)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(MacSettingsTheme.sep, lineWidth: 1)
+        )
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onHover { hovering = $0 }
+        .onChange(of: task) { saveError = nil }
+    }
+
+    private var card: some View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .top, spacing: 10) {
                 Text(task.task)
@@ -145,6 +173,22 @@ private struct TaskRow: View {
                     .foregroundStyle(MacSettingsTheme.text)
                     .lineSpacing(3)
                     .frame(maxWidth: .infinity, alignment: .leading)
+
+                if model.onSaveTask != nil && model.taskEdit == nil {
+                    Button {
+                        model.taskEdit = MeetingTaskEdit(task)
+                    } label: {
+                        Image(systemName: "pencil")
+                            .font(.system(size: 14, weight: .medium))
+                            .foregroundStyle(MacSettingsTheme.text2)
+                            .opacity(hovering || editFocused ? 1 : 0)
+                            .frame(width: 26, height: 24)
+                    }
+                    .buttonStyle(MacButtonInteractionStyle(focused: editFocused))
+                    .focused($editFocused)
+                    .accessibilityLabel("Edit task: \(task.task)")
+                    .help("Edit task")
+                }
 
                 if let onTap {
                     Button {
@@ -191,19 +235,6 @@ private struct TaskRow: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(hovering && onTap != nil ? MacSettingsTheme.hover : MacSettingsTheme.bgCard)
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(MacSettingsTheme.sep, lineWidth: 1)
-        )
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-        .onHover { hovering = $0 }
     }
 
     @ViewBuilder private var chips: some View {
@@ -291,5 +322,80 @@ private struct TaskRow: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 3)
         .background(RoundedRectangle(cornerRadius: 11).fill(MacSettingsTheme.controlBg))
+    }
+}
+
+private struct MeetingTaskEditor: View {
+    @ObservedObject var edit: MeetingTaskEdit
+    let added: Bool
+    let cancel: () -> Void
+    let save: () -> Void
+    @FocusState private var focus: Field?
+    @State private var hovered: Field?
+
+    private enum Field: String {
+        case text = "Task", assignee = "Assignee", deadline = "Deadline", comment = "Comment"
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            field(.text, text: $edit.text)
+            HStack(spacing: 8) {
+                field(.assignee, text: $edit.assignee, icon: "person.fill")
+                field(.deadline, text: $edit.deadline, icon: "calendar")
+            }
+            field(.comment, text: $edit.comment, icon: "text.bubble")
+            if let error = edit.error {
+                Text(error).font(.system(size: 12)).foregroundStyle(MacSettingsTheme.red)
+            }
+            HStack(spacing: 8) {
+                if added {
+                    Label("Added", systemImage: "checkmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(MacSettingsTheme.green)
+                }
+                Spacer(minLength: 0)
+                MacButton(title: "Cancel", action: cancel)
+                    .keyboardShortcut(.cancelAction)
+                MacButton(title: "Save", style: .primary, isEnabled: edit.updated != nil, action: save)
+                    .keyboardShortcut(.defaultAction)
+            }
+            .padding(.top, 2)
+        }
+        .disabled(edit.saving)
+        .onAppear { focus = .text }
+        .onSubmit { if !edit.saving && edit.updated != nil { save() } }
+        .onExitCommand { if !edit.saving { cancel() } }
+    }
+
+    private func field(_ field: Field, text: Binding<String>, icon: String? = nil) -> some View {
+        let focused = focus == field
+        let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
+        return HStack(alignment: .firstTextBaseline, spacing: 7) {
+            if let icon {
+                Image(systemName: icon)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(MacSettingsTheme.text2)
+                    .accessibilityHidden(true)
+            }
+            TextField(field.rawValue, text: text, axis: .vertical)
+                .textFieldStyle(.plain)
+                .lineLimit(1...4)
+                .font(.system(size: field == .text ? 15 : 13, weight: field == .text ? .medium : .regular))
+                .foregroundStyle(MacSettingsTheme.text)
+                .focused($focus, equals: field)
+                .accessibilityLabel(field.rawValue)
+                .switchLayoutOnTyping()
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 6)
+        .background(MacSettingsTheme.fieldBg, in: shape)
+        .overlay(shape.strokeBorder(focused ? MacSettingsTheme.accent : MacSettingsTheme.switchBorder,
+                                    lineWidth: focused ? 2 : hovered == field && !edit.saving ? 1 : 0.5))
+        .contentShape(shape)
+        .onHover { hovering in
+            if hovering { hovered = field } else if hovered == field { hovered = nil }
+        }
+        .onTapGesture { focus = field }
     }
 }

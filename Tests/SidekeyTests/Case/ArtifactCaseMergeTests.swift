@@ -20,6 +20,24 @@ final class ArtifactCaseMergeTests: XCTestCase {
                          values: secrets.map { CaseSecretValue(secretID: $0.0.id, value: $0.1) })
     }
 
+    func test_deleted_general_stays_absent_unless_recovered_keys_need_it() throws {
+        let local = CaseVaultPayload(projects: [], generalDeleted: true)
+        var incoming = project("Pinned")
+        incoming.isStarred = true
+        let merged = ArtifactCaseMerge.merge(source: payload([incoming], []), into: local)
+        XCTAssertTrue(merged.generalDeleted)
+        XCTAssertEqual(merged.projects, [incoming])
+
+        for id in [CaseProject.generalID, UUID()] {
+            let key = secret("TOKEN", in: id)
+            let restored = ArtifactCaseMerge.merge(source: payload([], [(key, "fixture")]), into: local)
+            XCTAssertFalse(restored.generalDeleted)
+            XCTAssertNotNil(restored.project(CaseProject.generalID))
+            XCTAssertEqual(restored.secrets.first?.projectID, CaseProject.generalID)
+            XCTAssertEqual(restored.value(for: key.id), "fixture")
+        }
+    }
+
     func test_same_key_name_with_different_ids_is_renamed_on_merge() throws {
         let alpha = project("alpha")
         let local = secret("DB_URL", in: alpha.id)

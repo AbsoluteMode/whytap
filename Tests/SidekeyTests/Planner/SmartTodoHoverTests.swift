@@ -190,6 +190,30 @@ final class SmartTodoHoverTests: XCTestCase {
                        .brandImage(name: "gmail"))
     }
 
+    func testMeetingNotesTaskMarkKeepsWhytapColorsAndFallsBackToAHollowRing() throws {
+        let previous = CalendarSourceLogo.resourceDirectoryForTesting
+        defer { CalendarSourceLogo.resourceDirectoryForTesting = previous }
+        func render(from icons: URL) throws -> [NSColor] {
+            CalendarSourceLogo.resourceDirectoryForTesting = icons
+            let renderer = ImageRenderer(content: TodoSourceIcon.taskMark(for: "Meeting Notes").foregroundStyle(.white))
+            renderer.scale = 2
+            let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            XCTAssertEqual(image.pixelsWide, 26)
+            XCTAssertEqual(image.pixelsHigh, 26)
+            return try (0..<image.pixelsWide).map {
+                try XCTUnwrap(image.colorAt(x: $0, y: image.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
+            }
+        }
+
+        let icons = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/UsefulLinkIcons")
+        let logo = try render(from: icons)
+        XCTAssertTrue(logo.contains { $0.blueComponent > $0.redComponent + 0.2 }, "The violet ring keeps its color")
+        let fallback = try render(from: directory)
+        XCTAssertEqual(fallback.indices.filter { fallback[$0].alphaComponent > 0.5 }, [8, 9, 24, 25],
+                       "A 9 pt ring with a 1 pt stroke next to the source label")
+    }
+
     func testOffscreenSmartTodoFixtures() async throws {
         guard let output = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else {
             throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen smart To-do fixtures")

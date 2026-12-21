@@ -7,15 +7,19 @@ enum TodoPanelGeometry {
 
     /// Use the screen containing the pointer on release, otherwise the screen
     /// containing most of the window. Screen origins can be negative.
-    static func fitted(_ frame: CGRect, screens: [CGRect], pointer: CGPoint? = nil) -> CGRect {
+    static func display(for frame: CGRect, screens: [CGRect], pointer: CGPoint? = nil) -> CGRect? {
         let screens = screens.filter { !$0.isEmpty }
         func area(_ screen: CGRect) -> CGFloat {
             let r = frame.intersection(screen)
             return r.isNull ? 0 : r.width * r.height
         }
-        guard let first = screens.first else { return frame }
+        guard let first = screens.first else { return nil }
         let best = screens.reduce(first) { area($1) > area($0) ? $1 : $0 }
-        let screen = pointer.flatMap { p in screens.first { $0.contains(p) } } ?? best
+        return pointer.flatMap { p in screens.first { $0.contains(p) } } ?? best
+    }
+
+    static func fitted(_ frame: CGRect, screens: [CGRect], pointer: CGPoint? = nil) -> CGRect {
+        guard let screen = display(for: frame, screens: screens, pointer: pointer) else { return frame }
         let w = min(screen.width, max(frame.width, minimum.width))
         let h = min(screen.height, max(frame.height, minimum.height))
         return CGRect(x: min(max(frame.minX, screen.minX), screen.maxX - w),
@@ -125,7 +129,14 @@ final class TodoFloatingPanel: NSPanel {
     let drag = TodoTitleDrag()
     var dock: () -> Void = {}
 
-    init(frame: CGRect) {
+    private let screens: () -> [CGRect]
+    private(set) var resize: TodoPanelResize?
+    var resizeEnded: () -> Void = {}
+    var setCursor: (NSCursor) -> Void = { $0.set() }
+    private var resizeCursor: NSCursor?
+
+    init(frame: CGRect, screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) }) {
+        self.screens = screens
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel, .resizable],
                    backing: .buffered, defer: true)
         title = "To-do"
@@ -177,19 +188,76 @@ final class TodoFloatingPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override func performClose(_ sender: Any?) { dock() }
 
+    func cancelResize() {
+        resize = nil
+        showCursor(nil)
+    }
+
+    private func showCursor(_ handle: TodoResizeHandle?) {
+        if let handle {
+            let cursor = handle.cursor
+            resizeCursor = cursor
+            if NSCursor.current !== cursor { setCursor(cursor) }
+        } else if let previous = resizeCursor {
+            resizeCursor = nil
+            if NSCursor.current === previous { setCursor(.arrow) }
+        }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        if resize == nil && !drag.active {
+            showCursor(.hit(event.locationInWindow, in: frame.size))
+        }
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        if resize == nil { showCursor(nil) }
+    }
+
     override func sendEvent(_ event: NSEvent) {
         let point = event.locationInWindow
         switch event.type {
         case .leftMouseDown, .rightMouseDown:
-            // Leave the native resize perimeter to AppKit. Dragging the title
-            // never needs keyboard focus, even over another application's Space.
-            if CGRect(origin: .zero, size: frame.size).insetBy(dx: 6, dy: 6).contains(point) {
+            // An interrupted drag (e.g. a display change) must never take
+            // the next press away from the editor or the title.
+            if event.type == .leftMouseDown, resize != nil { cancelResize() }
+            // Handle only the inside margin. AppKit still owns its outer
+            // perimeter, including the native resize area outside our frame.
+            if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
+               let handle = TodoResizeHandle.hit(point, in: frame.size),
+               let screen = TodoPanelGeometry.display(for: frame, screens: screens()) {
+                resize = TodoPanelResize(handle: handle, start: frame,
+                                         pointer: convertPoint(toScreen: point), screen: screen)
+                showCursor(handle)
+                return
+            }
+            if TodoResizeHandle.hit(point, in: frame.size) == nil,
+               CGRect(origin: .zero, size: frame.size).contains(point) {
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
                    drag.begin(point, in: self) { return }
                 if !isKeyWindow { makeKey() }
             }
-        case .leftMouseDragged where drag.active: drag.move(point, in: self); return
-        case .leftMouseUp where drag.active: drag.finish(at: point, in: self); return
+        case .leftMouseDragged, .leftMouseUp:
+            if let resize {
+                let pointer = convertPoint(toScreen: point)
+                let target = resize.frame(at: pointer)
+                if target != frame { setFrame(target, display: true) }
+                if event.type == .leftMouseUp {
+                    self.resize = nil
+                    resizeEnded()
+                    showCursor(.hit(convertPoint(fromScreen: pointer), in: frame.size))
+                }
+                return
+            }
+            if drag.active {
+                if event.type == .leftMouseUp { drag.finish(at: point, in: self) }
+                else { drag.move(point, in: self) }
+                return
+            }
+        case .mouseMoved, .cursorUpdate:
+            super.sendEvent(event)
+            if !drag.active { showCursor(resize?.handle ?? .hit(point, in: frame.size)) }
+            return
         default: break
         }
         super.sendEvent(event)
@@ -239,10 +307,11 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         let size = saved?.size ?? frame.size
         let initial = CGRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height)
         let target = moving ? initial : (saved ?? initial)
-        let window = TodoFloatingPanel(frame: TodoPanelGeometry.fitted(target, screens: screens()))
+        let window = TodoFloatingPanel(frame: TodoPanelGeometry.fitted(target, screens: screens()), screens: screens)
         panel = window
         self.moving = moving
         window.sharingType = screenshotProtected() ? .none : .readOnly
+        window.resizeEnded = { [weak self] in self?.settle() }
         window.dock = { [weak self] in self?.dock() }
         model.detach()
         leaveIsland()
@@ -254,6 +323,8 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: window.frame.size)
         window.contentView = host
+        host.addTrackingArea(NSTrackingArea(rect: .zero,
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window))
         window.updateCorners()
         window.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
@@ -274,7 +345,10 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         remember()
     }
 
-    @objc private func screensChanged() { settle() }
+    @objc private func screensChanged() {
+        panel?.cancelResize()
+        settle()
+    }
     func windowDidMove(_ notification: Notification) { remember() }
     func windowDidResize(_ notification: Notification) {
         panel?.updateCorners()
@@ -283,13 +357,14 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     func windowDidEndLiveResize(_ notification: Notification) { settle() }
 
     private func remember() {
-        guard let panel, !moving, !panel.inLiveResize else { return }
+        guard let panel, !moving, panel.resize == nil, !panel.inLiveResize else { return }
         defaults.set(NSStringFromRect(panel.frame), forKey: Self.frameKey)
     }
 
     func dock() {
         guard let panel else { return }
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        panel.cancelResize()
         panel.drag.finish()
         settle()
         panel.delegate = nil

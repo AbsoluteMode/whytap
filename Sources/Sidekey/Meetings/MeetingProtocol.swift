@@ -1,13 +1,21 @@
+import CryptoKit
 import Foundation
 
 /// A task's identity is local to its meeting. Inserting or reordering other
 /// bullets must not detach a card from the To-do it created.
-struct MeetingTask: Identifiable, Equatable {
+struct MeetingTask: Identifiable, Equatable, Sendable {
     let id: String
     let task: String
     let assignee: String?
     let deadline: String?
     let comment: String?
+
+    /// Keep the exact key already stored by MeetingTaskTodo, without retaining
+    /// the old task text after a correction.
+    static func originalID(text: String, occurrence: Int) -> String {
+        let key = "task-\(occurrence)-\(text)".precomposedStringWithCanonicalMapping
+        return Data(SHA256.hash(data: Data(key.utf8))).base64EncodedString()
+    }
 }
 
 /// A decision or "other" item: free text + optional model comment. Shared shape
@@ -76,8 +84,19 @@ enum MeetingProtocolParser {
     static let marker = "<!-- protocol:v1 -->"
     static let fieldDelimiter = " — "
 
+    private struct Bullet {
+        var text: String
+        let line: Int
+        var comment: String?
+        var commentLine: Int?
+        var savedID: String?
+    }
+
     static func parse(_ markdown: String) -> MeetingProtocol? {
-        let rawLines = markdown.components(separatedBy: .newlines)
+        parseLines(markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline))?.note
+    }
+
+    private static func parseLines(_ rawLines: [Substring]) -> (note: MeetingProtocol, bullets: [Bullet])? {
         guard rawLines.contains(where: { $0.trimmingCharacters(in: .whitespaces) == marker }) else {
             return nil
         }
@@ -85,11 +104,11 @@ enum MeetingProtocolParser {
         var name = ""
         var descriptionLines: [String] = []
         // Section buckets in canonical order: 0 tasks, 1 decisions, 2 other.
-        var sections: [[(text: String, comment: String?)]] = []
+        var sections: [[Bullet]] = []
         var headers: [String] = []
         var currentSection = -1  // -1 = before first H2 (description region)
 
-        for raw in rawLines {
+        for (index, raw) in rawLines.enumerated() {
             let trimmed = raw.trimmingCharacters(in: .whitespaces)
             if trimmed == marker || trimmed.isEmpty { continue }
 
@@ -109,14 +128,14 @@ enum MeetingProtocolParser {
             if isIndented, let bulletText = bulletBody(trimmed),
                currentSection >= 0, !sections[currentSection].isEmpty {
                 let last = sections[currentSection].count - 1
-                let item = sections[currentSection][last]
-                sections[currentSection][last] = (item.text, bulletText)
+                sections[currentSection][last].comment = bulletText
+                sections[currentSection][last].commentLine = index
                 continue
             }
 
             if let bulletText = bulletBody(trimmed) {
                 if currentSection >= 0 {
-                    sections[currentSection].append((bulletText, nil))
+                    sections[currentSection].append(Bullet(text: bulletText, line: index))
                 }
                 continue
             }
@@ -127,11 +146,28 @@ enum MeetingProtocolParser {
             }
         }
 
+        // Reserve edited IDs first. If one of two identical lines is renamed,
+        // its sibling must keep its own occurrence, even after reordering.
+        var bullets = sections.first ?? []
+        var reserved = Set<String>()
+        for index in bullets.indices {
+            let text = bullets[index].text
+            guard text.hasSuffix(" -->"), let start = text.range(of: idPrefix, options: .backwards) else { continue }
+            let token = String(text[start.upperBound...].dropLast(4))
+            guard let digest = Data(base64Encoded: token), digest.count == 32,
+                  digest.base64EncodedString() == token else { continue }
+            bullets[index].text = String(text[..<start.lowerBound])
+            if reserved.insert(token).inserted { bullets[index].savedID = token }
+        }
         var occurrences: [String: Int] = [:]
-        let tasks = (sections.indices.contains(0) ? sections[0] : []).map { entry in
-            let occurrence = occurrences[entry.text, default: 0]
-            occurrences[entry.text] = occurrence + 1
-            return makeTask(occurrence: occurrence, text: entry.text, comment: entry.comment)
+        let tasks = bullets.map { entry -> MeetingTask in
+            if let id = entry.savedID { return makeTask(id: id, entry: entry) }
+            while true {
+                let occurrence = occurrences[entry.text, default: 0]
+                occurrences[entry.text] = occurrence + 1
+                let candidate = MeetingTask.originalID(text: entry.text, occurrence: occurrence)
+                if reserved.insert(candidate).inserted { return makeTask(id: candidate, entry: entry) }
+            }
         }
         let decisions = (sections.indices.contains(1) ? sections[1] : []).enumerated().map { idx, entry in
             MeetingProtocolItem(id: "decision-\(idx)-\(entry.text)", text: entry.text, comment: entry.comment)
@@ -140,7 +176,7 @@ enum MeetingProtocolParser {
             MeetingProtocolItem(id: "other-\(idx)-\(entry.text)", text: entry.text, comment: entry.comment)
         }
 
-        return MeetingProtocol(
+        let note = MeetingProtocol(
             name: name,
             description: descriptionLines.joined(separator: " "),
             tasks: tasks,
@@ -148,6 +184,7 @@ enum MeetingProtocolParser {
             other: other,
             sectionHeaders: headers
         )
+        return (note, bullets)
     }
 
     // MARK: - Helpers
@@ -160,18 +197,86 @@ enum MeetingProtocolParser {
         return nil
     }
 
-    private static func makeTask(occurrence: Int, text: String, comment: String?) -> MeetingTask {
-        let parts = text.components(separatedBy: fieldDelimiter)
+    private static let idPrefix = " <!-- task:"
+
+    static func editableMarkdown(_ markdown: String) -> String {
+        markdown.replacingOccurrences(of: #"(?m) <!-- task:[a-zA-Z0-9+/]{43}= -->(?=[ \t]*$)"#,
+                                      with: "", options: .regularExpression)
+    }
+
+    /// Full-note edits see plain Markdown. Reattach hidden IDs by bullet text
+    /// and occurrence, so adding a paragraph or reordering tasks is safe.
+    static func preservingTaskIDs(in draft: String, from stored: String) -> String {
+        let lines = draft.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard stored.contains(idPrefix),
+              let old = parseLines(stored.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)),
+              let new = parseLines(lines) else { return draft }
+        var matches = Dictionary(grouping: old.bullets.indices.reversed(), by: { old.bullets[$0].text })
+        let sources = new.bullets.map { matches[$0.text]?.popLast() }
+        let reused = Set(sources.compactMap { $0 })
+        var result = draft
+        for index in new.bullets.indices.reversed() {
+            let bullet = new.bullets[index]
+            // A direct rename at the same position in the full editor.
+            let rename = old.bullets.count == new.bullets.count && !reused.contains(index)
+            guard let source = sources[index] ?? (rename ? index : nil),
+                  let id = old.bullets[source].savedID, bullet.savedID == nil else { continue }
+            result.insert(contentsOf: "\(idPrefix)\(id) -->", at: lines[bullet.line].endIndex)
+        }
+        return result
+    }
+
+    private static func makeTask(id: String, entry: Bullet) -> MeetingTask {
+        let parts = entry.text.components(separatedBy: fieldDelimiter).map { part in
+            entry.savedID == nil ? part : part.replacingOccurrences(of: "\\—", with: "—")
+        }
         let task = parts[0].trimmingCharacters(in: .whitespaces)
         let assignee = parts.count > 1 ? nonEmpty(parts[1]) : nil
-        let deadline = parts.count > 2 ? nonEmpty(parts[2]) : nil
+        let deadline = parts.count > 2 ? nonEmpty(parts.dropFirst(2).joined(separator: fieldDelimiter)) : nil
         return MeetingTask(
-            id: "task-\(occurrence)-\(text)",
+            id: id,
             task: task,
             assignee: assignee,
             deadline: deadline,
-            comment: comment
+            comment: entry.comment
         )
+    }
+
+    /// Patch only this bullet and its comment. A regenerated protocol would
+    /// lose hand-written paragraphs, original headings and indentation.
+    static func replacing(_ original: MeetingTask, with updated: MeetingTask, in markdown: String) -> String? {
+        let lines = markdown.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        guard updated.id == original.id, !updated.task.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              let parsed = parseLines(lines), let index = parsed.note.tasks.firstIndex(of: original) else { return nil }
+        let entry = parsed.bullets[index]
+        let line = lines[entry.line]
+        let newline = line.endIndex == markdown.endIndex ? "\n" : String(markdown[line.endIndex])
+        var fields = [updated.task]
+        if updated.assignee != nil || updated.deadline != nil { fields.append(updated.assignee ?? "") }
+        if let deadline = updated.deadline { fields.append(deadline) }
+        guard (fields + [updated.comment ?? ""]).allSatisfy({ !$0.contains(where: \.isNewline) }) else { return nil }
+        var body = fields.map { $0.replacingOccurrences(of: "—", with: "\\—") }.joined(separator: fieldDelimiter)
+        body += "\(idPrefix)\(updated.id) -->"
+        var result = markdown
+        if original.comment != updated.comment {
+            if let number = entry.commentLine {
+                let comment = lines[number]
+                if let value = updated.comment {
+                    result.replaceSubrange(bodyRange(of: comment), with: value)
+                } else {
+                    result.removeSubrange(lines[number - 1].endIndex..<comment.endIndex)
+                }
+            } else if let value = updated.comment {
+                body += "\(newline)  - \(value)"
+            }
+        }
+        result.replaceSubrange(bodyRange(of: line), with: body)
+        return result
+    }
+
+    private static func bodyRange(of line: Substring) -> Range<String.Index> {
+        let marker = line.drop(while: \.isWhitespace).dropFirst(2)
+        return marker.drop(while: \.isWhitespace).startIndex..<line.endIndex
     }
 
     private static func nonEmpty(_ s: String) -> String? {

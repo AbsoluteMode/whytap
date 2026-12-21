@@ -363,6 +363,17 @@ final class MeetingsCoordinator {
             debounceMilliseconds: MeetingsConfig.editDebounceMilliseconds
         )
         controller.attachEditBridge(bridge)
+        controller.detailPane.attachTaskSaver { [weak self] id, original, updated in
+            guard let self, let store = self.meetingsStore else { return nil }
+            // A whole-note save is still debouncing. Let it finish before
+            // patching its file so it cannot overwrite the task correction.
+            guard !self._editBridges.contains(where: { $0.hasPendingSave(for: id) }) else {
+                throw CocoaError(.fileWriteUnknown)
+            }
+            let saved = try await store.updateTask(id: id, original: original, updated: updated)
+            self.refreshOpenWindowIfNeeded()
+            return saved
+        }
         _editBridges.append(bridge)
         _editBridgeCancellables.append(bridge.editEvents.sink { [weak self, weak bridge] event in
             Task { @MainActor in

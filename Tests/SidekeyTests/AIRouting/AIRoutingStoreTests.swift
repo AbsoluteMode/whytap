@@ -82,18 +82,19 @@ final class AIRoutingStoreTests: XCTestCase {
         XCTAssertNil(AIRoutingStore(defaults: defaults).route(for: .translation))
     }
 
-    /// The Agent runs on Claude Code or Codex: its old text route stays in
-    /// the stored state for a rollback build, but is neither read nor written.
-    func test_the_inactive_agent_route_is_kept_but_never_read_or_written() throws {
+    func test_whytap_agent_preserves_saved_model_until_explicit_change() throws {
         let defaults = makeDefaults()
         let old = FeatureRoute(account: .openRouter, model: "anthropic/claude-sonnet-5.5")
         let state = AIRoutingState(routes: [AIFeature.agent.rawValue: old], migratedRoutes: [:], servers: [], migrationVersion: 4)
         defaults.set(try JSONEncoder().encode(state), forKey: AIRoutingStore.defaultsKey)
         let store = AIRoutingStore(defaults: defaults)
-        XCTAssertNil(store.route(for: .agent))
-        store.setRoute(FeatureRoute(account: .openRouter, model: "other"), for: .agent)
+        XCTAssertEqual(store.route(for: .agent), old)
+        let updated = FeatureRoute(account: .anthropic, model: "other")
+        store.setRoute(updated, for: .agent)
         store.setRoute(FeatureRoute(account: .openRouter, model: "google/gemini-3.8-flash"), for: .translation)
-        XCTAssertEqual(AIRoutingStore(defaults: defaults).state.routes[AIFeature.agent.rawValue], old)
+        XCTAssertEqual(AIRoutingStore(defaults: defaults).route(for: .agent), updated)
+        XCTAssertEqual(store.clearRoutes(using: .anthropic), [.agent])
+        XCTAssertNil(store.route(for: .agent))
     }
 
     /// A stored state this build cannot read at all is never "not migrated":

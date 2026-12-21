@@ -13,6 +13,15 @@ struct NativeAgentToolResult {
     var actions: UsefulActionsBlock? = nil
     /// App-owned line for a confirmed Whytap change ("Drop Smart → model").
     var change: String? = nil
+    /// Set from a write, UI handoff or process status, independently of output text.
+    var actionSucceeded = false
+    var createdFile: Bool?
+}
+
+extension NativeAgentToolResult {
+    init(text command: NativeAgentCommand.Output) {
+        self.init(text: command.text, actionSucceeded: command.succeeded, createdFile: command.createdFile)
+    }
 }
 
 /// Keeps provider-native assistant items intact within a turn, including
@@ -101,7 +110,7 @@ struct NativeAgentModel {
         let modelLimit = direct ? options.outputTokenLimit ?? options.openCodeModelSpec?.outputLimit
             : options.openCodeModelSpec?.outputLimit
         let outputLimit = min(outputCap, modelLimit ?? outputCap)
-        // The least reasoning the model accepts. The setting follows the
+        // In Auto, ask for the least reasoning the model accepts. The setting follows the
         // request that can start the turn (a first request whose search tool
         // was refused goes again without it) and is kept after the turn's
         // first accepted exchange: a thinking setting must not change inside
@@ -112,8 +121,11 @@ struct NativeAgentModel {
                                                       openRouterPin: options.openRouterProvider)
         let turnRefused = reasoningRefused ?? reasoningRefusals.contains(refusalAPI, model: refusalKey)
         func reasoningFields(refused: Bool) -> NativeAgentEffort.Request? {
-            NativeAgentEffort.request(provider: options.openCodeProvider, model: model, catalogFlag: options.lowEffortSupport,
-                                      openRouter: options.openRouterReasoning, providerSearch: turnSearch, refused: refused)
+            if let level = options.effort {
+                return NativeAgentEffort.explicit(level, provider: options.openCodeProvider)
+            }
+            return NativeAgentEffort.request(provider: options.openCodeProvider, model: model, catalogFlag: options.lowEffortSupport,
+                                             openRouter: options.openRouterReasoning, providerSearch: turnSearch, refused: refused)
         }
         let reasoning = reasoningFields(refused: turnRefused)
         // Only the turn's very first request may repeat, once: a thinking
@@ -122,7 +134,7 @@ struct NativeAgentModel {
         // gets no second repeat.
         let fallback = reasoningFields(refused: true)
         // A repeat must change what was sent.
-        let mayRepeat = reasoning != nil && !turnRefused && !requestSentInTurn
+        let mayRepeat = options.effort == nil && reasoning != nil && !turnRefused && !requestSentInTurn
             && !NSDictionary(dictionary: reasoning?.fields ?? [:]).isEqual(to: fallback?.fields ?? [:])
         requestSentInTurn = true
         // Searches still allowed: Anthropic enforces max_uses across its own
@@ -149,6 +161,9 @@ struct NativeAgentModel {
                 ]
                 // Caps built-in tool calls (searches) per response, not functions.
                 if search { body["max_tool_calls"] = remaining }
+                if options.serviceTier == "priority", NativeAgentEffort.openAIPriority(model) {
+                    body["service_tier"] = "priority"
+                }
                 body.merge(effort ?? [:]) { $1 }
                 request = try NativeAgentHTTP.request(url: URL(string: "https://api.openai.com/v1/responses")!, key: key, body: body,
                                                       timeout: Self.directTimeout)
@@ -185,6 +200,8 @@ struct NativeAgentModel {
                                           "tools": tools.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
                 if let provider = options.openRouterProvider {
                     body["provider"] = ["only": [provider], "allow_fallbacks": false]
+                } else if options.serviceTier == "priority" {
+                    body["service_tier"] = "priority"
                 }
                 body.merge(effort ?? [:]) { $1 }
                 request = try NativeAgentHTTP.request(url: URL(string: "https://openrouter.ai/api/v1/chat/completions")!, key: key, body: body)

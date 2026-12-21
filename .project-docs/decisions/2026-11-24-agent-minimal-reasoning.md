@@ -26,7 +26,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentMinimalReasoningTests.swift
     confirmed_at: 2026-11-24
-related: [2026-11-23-agent-low-effort.md, 2026-11-24-smart-minimal-reasoning.md, 2026-11-26-agent-fast-search-answers.md]
+related: [2026-12-19-agent-reasoning-priority.md, 2026-11-23-agent-low-effort.md, 2026-11-24-smart-minimal-reasoning.md, 2026-11-26-agent-fast-search-answers.md]
 ---
 
 # The built-in Agent asks for the least reasoning

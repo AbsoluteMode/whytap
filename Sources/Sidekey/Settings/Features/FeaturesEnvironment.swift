@@ -24,8 +24,10 @@ struct FeaturesEnvironment {
     /// language spoken.
     var targetLanguage: () -> AppLanguage?
     var setTargetLanguage: (AppLanguage?) -> Void
+    var caseProtect: CaseProtectSettings
     var volumeDuck: VolumeDuckConfig
     var autoStop: DropAutoStopPreferences
+    var dropEdit: DropEditPreferences
     /// Shows an island panel (the Vocab and Filler editors live there).
     var openHoverPanel: (HoverInlinePanel) -> Void
     /// The switches of the features that have one. The Agent's connects the
@@ -65,8 +67,10 @@ struct FeaturesEnvironment {
          setLanguage: @escaping (AppLanguage?) -> Void = { _ in },
          targetLanguage: @escaping () -> AppLanguage? = { nil },
          setTargetLanguage: @escaping (AppLanguage?) -> Void = { _ in },
+         caseProtect: CaseProtectSettings? = nil,
          volumeDuck: VolumeDuckConfig? = nil,
          autoStop: DropAutoStopPreferences? = nil,
+         dropEdit: DropEditPreferences? = nil,
          openHoverPanel: @escaping (HoverInlinePanel) -> Void = { _ in },
          agentOn: @escaping () -> Bool = { false },
          meetingsOn: @escaping () -> Bool = { false },
@@ -105,8 +109,10 @@ struct FeaturesEnvironment {
         self.setLanguage = setLanguage
         self.targetLanguage = targetLanguage
         self.setTargetLanguage = setTargetLanguage
+        self.caseProtect = caseProtect ?? .shared
         self.volumeDuck = volumeDuck ?? VolumeDuckConfig()
         self.autoStop = autoStop ?? .shared
+        self.dropEdit = dropEdit ?? .shared
         self.openHoverPanel = openHoverPanel
         self.setAgent = setAgent
         self.setMeetings = setMeetings

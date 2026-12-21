@@ -14,9 +14,13 @@ struct OpenRouterEndpoint: Equatable, Sendable {
     let tokensPerSecond: Double?
     /// OpenRouter's status is 0 for a working endpoint.
     let isUp: Bool
+    var serviceTier: String? = nil
+
+    var isPriority: Bool { serviceTier == "priority" || serviceTier == "fast" }
 
     /// `"DeepInfra · fp4"`; the quantization only when OpenRouter names one.
     var title: String {
+        if isPriority { return "\(providerName) · Priority" }
         guard let quantization, !quantization.isEmpty, quantization != "unknown" else { return providerName }
         return "\(providerName) · \(quantization)"
     }
@@ -72,6 +76,7 @@ struct OpenRouterEndpointsClient: OpenRouterEndpointsFetching {
             let tag: String?
             let quantization: String?
             let status: Int?
+            let service_tier: String?
             let latency_last_30m: Percentiles?
             let throughput_last_30m: Percentiles?
         }
@@ -86,7 +91,8 @@ struct OpenRouterEndpointsClient: OpenRouterEndpointsFetching {
                 quantization: $0.quantization,
                 latencyMs: $0.latency_last_30m?.p50,
                 tokensPerSecond: $0.throughput_last_30m?.p50,
-                isUp: ($0.status ?? 0) == 0
+                isUp: ($0.status ?? 0) == 0,
+                serviceTier: $0.service_tier
             )
         }
     }

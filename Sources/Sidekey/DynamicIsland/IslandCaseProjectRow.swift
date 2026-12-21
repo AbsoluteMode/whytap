@@ -7,9 +7,11 @@ struct IslandCaseProjectRow: View {
     static let edit = IslandCaseRowAction(systemImage: "pencil", accessibilityIdentifier: "case.project.edit", accessibilityLabel: "Edit project")
     static let delete = IslandCaseRowAction(systemImage: "trash", accessibilityIdentifier: "case.project.delete", accessibilityLabel: "Delete project")
 
-    /// General is built in and cannot be deleted.
-    static func actions(isGeneral: Bool) -> [IslandCaseRowAction] {
-        isGeneral ? [add, edit] : [add, edit, delete]
+    static let star = IslandCaseRowAction(systemImage: "star", accessibilityIdentifier: "case.project.star", accessibilityLabel: "Star project")
+    static let unstar = IslandCaseRowAction(systemImage: "star.fill", accessibilityIdentifier: star.id, accessibilityLabel: "Unstar project")
+
+    static func actions(isStarred: Bool) -> [IslandCaseRowAction] {
+        [isStarred ? unstar : star, add, edit, delete]
     }
 
     /// "Delete project <name> and N keys?" with "key" for exactly one.
@@ -25,6 +27,7 @@ struct IslandCaseProjectRow: View {
     let isExpanded: Bool
     let isDropTargeted: Bool
     let onToggle: () -> Void
+    var onStar: () -> Void = {}
     var canAdd = true
     var onAdd: () -> Void = {}
     let onEdit: () -> Void
@@ -34,7 +37,7 @@ struct IslandCaseProjectRow: View {
     @State private var hovering = false
 
     var body: some View {
-        let actions = Self.actions(isGeneral: section.isGeneral)
+        let actions = Self.actions(isStarred: section.isStarred)
         let shape = RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
         let actionsWidth = CGFloat(actions.count) * (IslandCaseVaultStyle.iconButtonSize + 4)
         return HStack(spacing: 4) {
@@ -42,19 +45,19 @@ struct IslandCaseProjectRow: View {
                 HStack(spacing: 5) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(.white.opacity(0.52))
+                        .foregroundStyle(IslandInk.color.opacity(0.52))
                         .frame(width: 10)
 
                     Text(section.name)
                         .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.92))
+                        .foregroundStyle(IslandInk.color.opacity(0.92))
                         .lineLimit(1)
                         .truncationMode(.middle)
                         .layoutPriority(-1)
 
                     Text("\(section.keyCount)")
                         .font(.system(size: IslandCaseVaultStyle.descriptionFontSize, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.46))
+                        .foregroundStyle(IslandInk.color.opacity(0.46))
                         .fixedSize()
 
                     Spacer(minLength: 4)
@@ -71,8 +74,9 @@ struct IslandCaseProjectRow: View {
 
             HStack(spacing: 4) {
                 ForEach(actions) { action in
-                    IslandCaseIconButton(action: action) {
-                        if action == Self.add { onAdd() }
+                    IslandCaseIconButton(action: action, isStarred: action == Self.unstar) {
+                        if action.id == Self.star.id { onStar() }
+                        else if action == Self.add { onAdd() }
                         else if action == Self.edit { onEdit() }
                         else if action == Self.delete { onDelete() }
                     }
@@ -83,8 +87,8 @@ struct IslandCaseProjectRow: View {
         }
         .padding(.trailing, 6)
         .frame(height: IslandCaseVaultStyle.rowHeight)
-        .background(shape.fill(.white.opacity(isDropTargeted || (hovering && isEnabled) ? 0.19 : 0.10)))
-        .overlay(shape.strokeBorder(.white.opacity(isDropTargeted ? 0.30 : 0.10), lineWidth: 0.7)
+        .background(shape.fill(IslandInk.color.opacity(isDropTargeted || (hovering && isEnabled) ? 0.19 : 0.10)))
+        .overlay(shape.strokeBorder(IslandInk.color.opacity(isDropTargeted ? 0.30 : 0.10), lineWidth: 0.7)
             .allowsHitTesting(false))
         .contentShape(shape)
         .background(CaseHoverRegion(active: $hovering))
@@ -175,7 +179,7 @@ struct CaseProjectDeletion: Identifiable, Equatable {
     }
 
     func matches(_ project: CaseProjectSection) -> Bool {
-        !project.isGeneral && project.id == projectID && project.name == name && project.keyCount == count
+        project.id == projectID && project.name == name && project.keyCount == count
     }
 }
 

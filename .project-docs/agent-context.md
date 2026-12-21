@@ -31,7 +31,7 @@ one downloaded speech model; there is no on-device LLM). The product is named
 compatibility contracts that must not change.
 
 Main features: **Drop** (hold Space in a text field, speak, release: the text
-is pasted), the **Agent** (Right Command, runs on the user's Claude Code or Codex; off by default), **Meeting
+is pasted), the **Agent** (Right Command, off by default, uses Whytap Agent with a provider key, Claude Code or Codex), **Meeting
 Notes**, **Case** (a local secrets vault for coding agents), a Whytap **MCP
 server** for Claude Code / Codex, and island tools (Shot, History, Translate,
 Subtitles, To-do, Notify, Monitor, Display). Calendar opens in the current source. The published

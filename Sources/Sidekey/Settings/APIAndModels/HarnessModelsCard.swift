@@ -16,6 +16,8 @@ struct HarnessModelsCard: View {
     @ObservedObject var model: HarnessSettingsModel
     @Binding var expanded: Bool
     var focused: FocusState<String?>.Binding
+    var models: APIAndModelsViewModel
+    var onAddKey: () -> Void
     var agentEnabled: () -> Bool = { UserPreferencesCache.shared.currentAgentEnabled }
     @State private var checkedOnOpen = false
 
@@ -109,7 +111,7 @@ struct HarnessModelsCard: View {
 
     // MARK: Open row
 
-    private var controls: some View { HarnessControls(model: model) }
+    private var controls: some View { HarnessControls(model: model, models: models, onAddKey: onAddKey) }
 
     // MARK: Status
 
@@ -154,7 +156,8 @@ private struct HarnessMark: View {
         switch id {
         case .claude: ProviderBrandIcon(brand: .agent(.claude), size: 13)
         case .codex: ProviderBrandIcon(brand: .agent(.codex), size: 13)
-        case .opencode, .native: EmptyView()
+        case .native: ProviderBrandIcon(brand: .whytapAgent, size: 13)
+        case .opencode: EmptyView()
         }
     }
 }

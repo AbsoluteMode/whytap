@@ -153,14 +153,22 @@ final class HarnessAccessPromptTests: XCTestCase {
         let sink = source[interactive.lowerBound...].prefix(200)
         XCTAssertFalse(sink.contains("$connected"), "caseApprovalActive must not cover the confirmation")
         XCTAssertTrue(sink.contains("AppState.shared.caseApprovalActive = active"))
-        // Nothing but the island's shape reads the attached-card state.
+        // The attached card affects layout and visibility, never keyboard ownership.
         let sources = Self.repository.appendingPathComponent("Sources/Sidekey")
         var readers: [String] = []
         for case let file as URL in FileManager.default.enumerator(at: sources, includingPropertiesForKeys: nil)! where file.pathExtension == "swift" {
             let text = try String(contentsOf: file, encoding: .utf8)
-            if text.contains("caseCardAttached") { readers.append(file.lastPathComponent) }
+            guard text.contains("caseCardAttached") else { continue }
+            readers.append(file.lastPathComponent)
+            if file.lastPathComponent == "IslandPanel.swift" {
+                // A Case alert waits for free space below the island, including during confirmation.
+                XCTAssertTrue(text.contains(#/private var spaceBelowIslandBusy: Bool \{[^{}]*\bstate\.caseCardAttached\b/#))
+                XCTAssertEqual(text.components(separatedBy: "caseCardAttached").count - 1, 1)
+                XCTAssertTrue(text.contains("while !Task.isCancelled, self?.spaceBelowIslandBusy == true"))
+                XCTAssertEqual(text.components(separatedBy: "spaceBelowIslandBusy").count - 1, 2)
+            }
         }
-        XCTAssertEqual(readers.sorted(), ["AppDelegate.swift", "AppState.swift", "IslandView.swift"])
+        XCTAssertEqual(readers.sorted(), ["AppDelegate.swift", "AppState.swift", "IslandPanel.swift", "IslandView.swift"])
 
         // The controller: answered -> no interactive prompt, confirmation up.
         let answer = ask(claude)

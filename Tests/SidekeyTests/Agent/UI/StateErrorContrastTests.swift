@@ -7,6 +7,21 @@ import XCTest
 /// desktop under it can be any color.
 @MainActor
 final class StateErrorContrastTests: XCTestCase {
+    func testRetryableErrorDoesNotAddAnInertButton() {
+        func height(retryable: Bool, actions: [UIAction]? = nil) -> CGFloat {
+            let block = StateErrorBlock(actions: actions, message: "Failed", retryable: retryable)
+            return NSHostingView(rootView: StateErrorView(block: block).frame(width: 336)).fittingSize.height
+        }
+        let retry = UIAction(type: .retry, label: "Retry")
+        let plain = height(retryable: false)
+        XCTAssertEqual(height(retryable: true), plain)
+        XCTAssertEqual(height(retryable: true, actions: [retry]), plain)
+
+        let copy = UIAction(type: .copy, label: "Copy", payload: .string("Result"))
+        let open = UIAction(type: .open, label: "Open", url: URL(string: "https://example.com"))
+        XCTAssertEqual(AgentActionButtonRow(actions: [copy, retry, open]).actions, [copy, open])
+    }
+
     func testErrorTextIsReadableOverLightAndDarkDesktops() throws {
         for (name, desktop) in [("white", Color.white), ("blue", Color(red: 0.66, green: 0.75, blue: 0.88)), ("black", .black)] {
             XCTAssertGreaterThan(try contrast(over: desktop, name: name), 4.5, name)
@@ -15,8 +30,8 @@ final class StateErrorContrastTests: XCTestCase {
 
     /// Contrast of the brightest text pixel against the card surface.
     private func contrast(over desktop: Color, name: String) throws -> Double {
-        let block = StateErrorBlock(title: "Agent error", subtitle: "accept",
-                                    message: "Couldn’t identify one recent Telegram chat.", code: "accept", retryable: false)
+        let block = StateErrorBlock(title: "Agent error", subtitle: "native_agent",
+                                    message: AgentActionReceipt.unconfirmedMessage, code: "native_agent", retryable: true)
         let host = NSHostingView(rootView: StateErrorView(block: block).frame(width: 336).padding(16).background(desktop))
         host.appearance = NSAppearance(named: .darkAqua)
         host.setFrameSize(host.fittingSize)

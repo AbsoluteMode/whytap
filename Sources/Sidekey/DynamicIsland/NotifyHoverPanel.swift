@@ -10,6 +10,7 @@ struct NotifyHoverPanel: View {
     let showsBackButton: Bool
     @State private var showsSources: Bool
     @State private var pendingRemoval: String?
+    @FocusState private var focusedEvent: String?
     @Environment(\.colorScheme) private var colorScheme
 
     init(hub: LocalNotificationHub? = nil, supervisor: NotifyScriptSupervisor? = nil,
@@ -37,7 +38,7 @@ struct NotifyHoverPanel: View {
                     else { Text("Clear All") }
                 }
                 .buttonStyle(.plain).frame(width: 68, alignment: .trailing)
-                .disabled(!showsSources && hub.history.isEmpty)
+                .disabled(!showsSources && hub.isHistoryEmpty)
                 .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
             }
             .font(.system(size: 11, weight: .medium)).frame(height: 24)
@@ -71,17 +72,30 @@ struct NotifyHoverPanel: View {
                         }
                         ForEach(supervisor.sources) { source in sourceRow(source) }
                     } else {
-                        if hub.history.isEmpty { empty("No notifications yet", detail: "Notifications from your sources appear here.") }
-                        ForEach(hub.history) { event in historyRow(event) }
+                        if hub.isHistoryEmpty { empty("No notifications yet", detail: "Notifications from your sources appear here.") }
+                        if !hub.caseEntries.isEmpty {
+                            NotifyHistorySection(name: "Case", items: hub.caseEntries, row: caseRow,
+                                                 onClear: hub.clearCaseNotifications)
+                                .privacySensitive()
+                        }
+                        ForEach(NotifyHistoryGroup.grouped(hub.history)) { group in
+                            NotifyHistorySection(name: group.name, items: group.events, row: historyRow) {
+                                Task { await hub.clear(source: group.id) }
+                            }
+                        }
                     }
                 }
+                // Leave room inside the scroll clip for the keyboard focus ring.
+                .padding(showsSources ? 0 : 4)
             }
+            .padding(showsSources ? 0 : -4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(10)
         // The island's window is dark; in Settings the panel follows the
         // window's appearance.
         .foregroundStyle(IslandInk.color)
+        .task(id: hub.caseEntries.first?.id) { if !showsSources { hub.markCaseRead() } }
         .task(id: hub.history.first?.id) { if !showsSources { await hub.markRead() } }
         .onChange(of: showsSources) { _, value in if !value { Task { await hub.markRead() } } }
         .confirmationDialog("Remove this notification source?", isPresented: Binding(
@@ -116,6 +130,25 @@ struct NotifyHoverPanel: View {
             Text(detail).font(.system(size: 11)).foregroundStyle(secondaryInk).multilineTextAlignment(.center)
         }.padding(.vertical, 14).frame(maxWidth: .infinity)
     }
+    // A non-interactive, memory-only row without the regular copy menu.
+    private func caseRow(_ item: CaseHistoryNotice) -> some View {
+        HStack(spacing: 8) {
+            ProviderBrandIcon(assetName: item.source.logo, size: 19, color: IslandInk.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "\(item.project) / \(item.name)")
+                    .font(.system(size: 11, weight: .semibold)).lineLimit(2).truncationMode(.middle)
+                Text("Detected in \(item.source.title) chat")
+                    .font(.system(size: 10)).foregroundStyle(secondaryInk)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
+                .lineLimit(1).frame(maxWidth: 48)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+        .accessibilityElement(children: .combine)
+        .privacySensitive()
+    }
+
     /// A notification without a link or internal action is still text the
     /// user reads. On light Settings a disabled button dimmed it to 1.7:1, so
     /// there the row is static; the dark island keeps its dimmed inactive row.
@@ -124,12 +157,16 @@ struct NotifyHoverPanel: View {
         Group {
             if event.canActivate || colorScheme == .dark {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MacButtonInteractionStyle(highlight: IslandInk.color,
+                                                           focused: focusedEvent == event.id, cornerRadius: 10))
+                    .focused($focusedEvent, equals: event.id)
                     .disabled(!event.canActivate)
+                    .opacity(event.canActivate ? 1 : 0.84)
             } else {
                 historyRowLabel(event)
             }
         }
+        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
         .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + event.body, forType: .string) } }
@@ -140,14 +177,14 @@ struct NotifyHoverPanel: View {
                                    tint: IslandNotificationPill.resolvedTint(for: event), size: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text(event.body.isEmpty ? event.sourceName : event.body)
-                    .font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
+                if !event.body.isEmpty {
+                    Text(event.body).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
+                }
             }.frame(maxWidth: .infinity, alignment: .leading)
             Text(event.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
                 .lineLimit(1).frame(maxWidth: 48)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+        .padding(.horizontal, 8).padding(.vertical, 6)
         .contentShape(RoundedRectangle(cornerRadius: 10))
     }
     private func sourceRow(_ source: NotifySourceStatus) -> some View {

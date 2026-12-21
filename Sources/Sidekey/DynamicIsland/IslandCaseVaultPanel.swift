@@ -288,7 +288,8 @@ struct IslandCaseVaultPanel: View {
                         LazyVStack(spacing: 4) {
                             ForEach(section.secrets) { row in
                                 IslandCaseSecretRow(
-                                    row: row, isCopied: copyFeedback.copiedSecretID == row.id,
+                                    row: row, detectedInAIChat: viewModel.detectedInAIChat(row.id),
+                                    isCopied: copyFeedback.copiedSecretID == row.id,
                                     canModify: !isCreatingOrEditing,
                                     onEdit: { startEditingSecret(row) },
                                     onCopy: {
@@ -304,6 +305,7 @@ struct IslandCaseVaultPanel: View {
                     }
                 }
             }
+            .environment(\.islandCasePinID, pin.id)
             .onPreferenceChange(PinnedHeight.self) { height in
                 guard height > 0, casePin?.id == pin.id else { return }
                 let insets = 2 * IslandCaseVaultStyle.topPadding + (section.secrets.isEmpty ? 0 : 7)
@@ -500,6 +502,7 @@ struct IslandCaseVaultPanel: View {
                     .contentShape(Capsule())
             }
             .accessibilityIdentifier(cancelID)
+            .modifier(IslandCasePinAction(action: .cancel(editSecretID), perform: cancel))
 
             Button(action: submit) {
                 Text(title)
@@ -509,6 +512,7 @@ struct IslandCaseVaultPanel: View {
                     .background(Capsule().fill(Color(red: 0.10, green: 0.33, blue: 0.83)))
                     .contentShape(Capsule())
             }
+            .modifier(IslandCasePinAction(action: .submit(editSecretID), perform: submit))
             .disabled(!enabled)
             .accessibilityIdentifier("case.creation.submit")
         }
@@ -634,6 +638,14 @@ struct IslandCaseVaultPanel: View {
             isExpanded: isExpanded,
             isDropTargeted: dragState.dropTargetProjectID == section.id,
             onToggle: { toggleProject(section.id) },
+            onStar: {
+                pendingDeletion = nil
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                    _ = runCaseAction(isProjectAction: true) {
+                        try viewModel.setProjectStarred(section.id, !section.isStarred)
+                    }
+                }
+            },
             canAdd: creation == nil,
             onAdd: { startAddingKey(to: section.id) },
             onEdit: { startEditingProject(section) },
@@ -670,7 +682,7 @@ struct IslandCaseVaultPanel: View {
             ForEach(section.secrets) { secret in
                 VStack(spacing: 3) {
                     IslandCaseSecretRow(
-                        row: secret,
+                        row: secret, detectedInAIChat: viewModel.detectedInAIChat(secret.id),
                         isCopied: copyFeedback.copiedSecretID == secret.id,
                         canModify: pinBinding == nil || creation == nil,
                         onEdit: { startEditingSecret(secret) },
@@ -983,6 +995,7 @@ struct IslandCaseVaultPanel: View {
         let projectID = question.projectID
         runCaseAction {
             try viewModel.deleteProject(projectID)
+            if editProjectID == projectID { editProjectID = nil }
             if creation == .key(projectID) {
                 creation = nil
                 creationError = nil

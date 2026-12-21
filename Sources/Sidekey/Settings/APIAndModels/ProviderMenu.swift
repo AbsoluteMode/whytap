@@ -10,7 +10,8 @@ struct ProviderMenu: View {
     var width: CGFloat? = nil
 
     var body: some View {
-        MacMenu(title: choice.label, minWidth: width ?? 90, maxWidth: width ?? 160) {
+        MacMenu(title: choice.label, minWidth: width ?? 90, maxWidth: width ?? 160,
+                showsFeedback: feature == .agent) {
             Button {
                 viewModel.selectProvider(nil, for: feature)
             } label: {

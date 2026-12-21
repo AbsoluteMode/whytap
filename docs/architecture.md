@@ -23,7 +23,7 @@ The open-source core is free under [Apache-2.0](../LICENSE) from 2.3.1.
 Earlier material retains its [original terms](licenses/Whytap-through-2.3.0.txt). See [NOTICE](../NOTICE).
 Two hotkeys: hold Space in an editable
 field -> voice -> paste; Right Command tap (text) / hold (voice) -> local
-native Whytap Agent -> the user's selected model/provider -> answer in the island. No account, no Whytap servers,
+Whytap Agent (direct API), Claude Code or Codex -> answer in the island. No account, no Whytap servers,
 no telemetry. The project and product name is **Whytap**, reaffirmed by the user
 on 2026-10-21; use it in replies, current documentation and new features.
 The module and most internal
@@ -66,7 +66,12 @@ Voice flow (Drop / dictation):
             byok.openAI.api_key) to its explicit host
             (BYOKRealtimeURL.openAIHosted) with two models: gpt-live-transcribe,
             the only live one offered, streams within one turn (one commit at
-            the end), and gpt-transcribe takes recorded audio. A saved route
+            the end), and gpt-transcribe takes recorded audio. Every hosted
+            gpt-live-transcribe session uses delay=medium, including automatic
+            language detection. Only Drop Fast with explicit ru input adds a
+            fixed dictation prompt alongside any Vocab keywords.
+            WHY: docs/decisions/2026-12-19-gpt-live-dictation-context.md
+            A saved route
             on another OpenAI transcription model moves to them by role at
             launch (AIRoutingStore.narrowOpenAISpeechModelsIfNeeded); a
             turn-based model the move could not rewrite still runs with server
@@ -171,7 +176,8 @@ Voice flow (Drop / dictation):
             OpenRouter, OpenAI or Anthropic with the user's key / a custom OpenAI-compatible
             server (Ollama, LM Studio, vLLM) through DirectLLMRouteResolver.
             The mode is captured at take start:
-            Fast bypasses AI text processing. Smart makes one request to the
+            Outside an Edit repeat, Fast bypasses AI text processing.
+            Ordinary Smart makes one request to the
             selected cleanup model: a reserved whole-response pass marker keeps
             the transcript verbatim with plain delivery; otherwise use the edited
             message. Only text with nothing to remove, repair or structure
@@ -206,7 +212,7 @@ Voice flow (Drop / dictation):
        requests stay requests; known names are always corrected. The prompt
        does not change selected routes. WHY:
        .project-docs/decisions/2026-11-20-smart-ready-text.md
-       The cleanup request carries Whytap's instructions, the target app's
+       The ordinary cleanup request carries Whytap's instructions, the target app's
        name, the language and mode hints and the transcript; no text of the
        target window is read or sent, with no setting to add it. WHY:
        .project-docs/decisions/2026-11-22-smart-no-window-context.md
@@ -358,6 +364,49 @@ Voice flow (Drop / dictation):
             spaces = verbatim join; word-level providers = word-boundary join.
             WHY: docs/decisions/2026-07-22-hub-token-join-and-batch-recovery-deadline.md
 
+Edit after Drop:
+  DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
+  before paste. DropEditSession verifies the focused external field, UTF-16
+  range, length and caret. A second Drop starting within ten seconds claims
+  that insertion for the duration of recording and any processing Retry.
+  The same Drop speech route handles both takes. PostProcessor.processRepeat
+  sends the verified draft and new speech once to dropSmartCleanup, including
+  in Fast. DropEditRequest validates edit, append or both. It applies unique,
+  non-overlapping replacements locally and filters only new speech.
+  Append pastes only the suffix. Edit and both use a single native paste
+  over the verified range. AutoPasteEngine checks the selection at
+  PID-targeted V-down and never restores focus for a repeat. Confirmation
+  rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
+  DropEditSession publishes eligibility while the verified draft matches.
+  IslandAgentFlowStore combines it with the current Drop binding and
+  gesture for the passive Edit hint in the idle island.
+  Recheck transient AX reads before inference. A stable blank in the same
+  composer that held only this Drop starts a new draft with the ordinary
+  Fast or Smart policy. Recheck that exact blank before writing.
+  Retry retains the transcript and any prepared result until the first
+  possible write. An unconfirmed write is never replayed. A protected
+  clipboard can use direct insertion in the bound field. The Codex composer
+  uses targeted Unicode events with a verified prefix between append chunks.
+  A destructive replacement must fit one event or wait for normal paste.
+  DropEditLayout measures grapheme positions through Accessibility, using
+  adjacent insertion positions when needed. If the editor reports empty
+  bounds, DropEditTarget can map geometry to verified static text inside
+  the editor. When Chromium exposes only the text and paragraph frames,
+  fit Core Text rows to both. Keep a preceding line's dimensions before
+  paste so its letters stay outside the overlay. Only the original field
+  handles selection and replacement. Long or slow ranges use a bounded
+  line layout. A short-lived measurement of the previous Drop's last
+  row lets the next Drop start partway across a wrapped paragraph.
+  Account for preserved spaces at soft wraps and missing letter spacing.
+  In a clipped paragraph, use the prior line advance and the visible edge
+  to locate the new rows. Text marker lengths can confirm the end of a new
+  paragraph even when the editor counts an extra separator.
+  DropEditGlow tracks the editor and preserves the sweep during reflow.
+  DropEditSilkDiff compares old and new words after the reply. DropEditSilk
+  contracts the old strokes, then opens and fades changed strokes after
+  remeasuring the confirmed insertion. The native editor owns all letters.
+  WHY: docs/decisions/2026-12-19-drop-edit.md
+
 Live text in the recording wing (Drop and agent voice):
   IslandLiveTextTicker draws the provider's live transcript instead of a plain
   Text. LiveTextPacer reveals it at the speaker's rate, holding a reserve
@@ -449,7 +498,15 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Settings -> Keys & models chooses the exact Agent route/key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
-  Anthropic uses Messages. Every route asks for the least reasoning the model
+  Anthropic uses Messages. AgentSettingsStore reads the local Reasoning and
+  Speed choices for the exact provider and model. Explicit effort stays fixed
+  across tool calls and bypasses Auto's refusal cache and retry. A Priority
+  opt-in sets service_tier on supported OpenAI models and on OpenRouter with
+  an automatic provider and a previously advertised Priority endpoint.
+  The provider menu refreshes endpoint availability. Direct Anthropic keeps
+  automatic service tiers. WHY:
+  .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
+  In Auto every route asks for the least reasoning the model
   accepts (NativeAgentEffort, from the tables Drop Smart uses: OpenAI
   reasoning.effort none, minimal or low; Anthropic output_config.effort low
   plus thinking disabled on Claude Haiku 5.5 and Claude Sonnet 5 and
@@ -468,7 +525,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   turn with the same system, tools and search tool. WHY:
   .project-docs/decisions/2026-11-26-agent-fast-search-answers.md The setting follows the request that starts the turn (after a
   refused provider search, the one without it) and is kept after the first
-  accepted exchange. Before that, any HTTP 400 (or OpenRouter 404 "no
+  accepted exchange. In Auto before that, any HTTP 400 (or OpenRouter 404 "no
   endpoints ... requested parameters") to a request that carried a reasoning
   field, except a refusal of the provider's own web search, without reading
   the error text as in Smart (so an unrelated 400 is sent once more and fails
@@ -497,10 +554,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   strings, external IDs, keys or raw errors; search HTTP is not model traffic.
   The OS manages retention. Hints are mentions, not a proven cause. No provider fallback or model substitution. Connect checks only
   local key availability, model selection and writable workspace; it does not
-  prove the provider accepts the key. Existing connected OpenCode users migrate
-  to native without changing the route/key; disconnected users stay disconnected.
-  Persist the legacy opencode connection identifier so the retained rollback app
-  can still read the connected state; dispatch resolves it to native in memory.
+  prove the provider accepts the key. Selecting Whytap Agent writes the current
+  harness key after these checks. Ignore the legacy OpenCode connection for
+  dispatch and preserve it for rollback.
   Keys stay in Keychain, only in requests to their own service. No model key is
   put in child environments, argv, files or logs. The old OpenCode implementation
   and its local files remain unused for compatibility; do not delete user data.
@@ -574,7 +630,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   is on, and NativeAgentSources.offered() ignores it while the gate is off.
   Taint: after a request receives text from a source, write_file, run_command,
   fetch_url, Tavily and the provider's search, read_file/list_directory/
-  search_files, capture_screen, case_list_keys, show_actions and app control
+  search_files, capture_screen, show_actions and all plugin operations
   leave the catalog and are refused for the rest of the request, and
   source_call is narrowed to the sources already read. Source failures reach the
   model only as fixed MCPError.agentMessage text. Both completion paths keep only
@@ -585,21 +641,11 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   server-side tool when the model has it (Anthropic web_search_20250305 with
   max_uses 2, OpenAI Responses web_search with max_tool_calls 2 and
   web_search_call.action.sources, OpenRouter openrouter:web_search with
-  max_uses 2); else the Tavily web_search function when its key exists; else
-  no search tool and a prompt line telling the model to say so. Anthropic's
-  catalog flag capabilities.server_tools.web_search.supported decides when
-  present; a few OpenAI families without search are excluded by ID. API &
-  Models -> Models -> Search (AgentSearchRow, under Speech and LLM) shows the
-  resolved search ("Anthropic · built-in", "OpenRouter · web", "Tavily",
-  "Off — add a Tavily key") and a menu of the built-in search or Tavily;
-  agent.native.webSearch is auto (default) or tavily, and tavily applies only
-  while its key exists. When the turn does not use Tavily, the function is not
-  offered and a call to it gets an "unavailable" tool result without reaching
-  Tavily. Saving or removing the Tavily key posts whytapTavilyKeyChanged so
-  the row updates. Without any search the prompt asks for a one-line answer
-  pointing to a Tavily key in API keys. An error never moves the query to
-  Tavily: Tavily is used only when picked or when the model is known before
-  the turn to lack search. A 400 on the turn's first request with built-in
+  max_uses 2). Without provider search the prompt asks the model to say so.
+  The Anthropic catalog flag capabilities.server_tools.web_search.supported
+  and known OpenAI model exclusions decide availability. The shipped agent
+  leaves Tavily disabled and ignores previously stored keys and preferences.
+  A 400 on the turn's first request with built-in
   search retries once on the same route without search (NativeAgentWebSearch
   .refused: the model says search is unavailable) only on tool-specific evidence
   (ErrorShape.refusesWebSearch from a bounded body read of `message` only: the
@@ -627,10 +673,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   with no function call continues the turn; only pause_turn is replayed
   verbatim, every other continuation adds the user "Continue" message because
   current Claude models reject prefill. Anthropic's catalog capabilities decode
-  independently, and AgentSettingsStore.selectedWebSearchSupport feeds both the
-  next turn and the Search row even without token limits. A synced
-  agent.native.webSearch reloads through SettingsSyncLiveReload, which also
-  refreshes the row for a synced Tavily key. Anthropic server blocks, including
+  independently. AgentSettingsStore.selectedWebSearchSupport feeds the
+  next turn even without token limits. Anthropic server blocks, including
   encrypted_content, are replayed verbatim; pause_turn and a search without a
   function call continue the same turn (OpenAI/OpenRouter add a short user
   "Continue" message). A finish_answer beside an Anthropic search whose result
@@ -639,14 +683,13 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Anthropic's estimate adds $0.01 per usage.server_tool_use.web_search_requests;
   OpenRouter's reported cost includes search; OpenAI stays unpriced.
   WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
-  Settings -> Keys & models -> API keys saves a separate Tavily key in Keychain
-  (byok.tavily.search_api_key), after a GET /usage check without a search. The
-  web_search tool sends only its bounded query to POST /search (basic, five
-  results, at most two searches per turn); excerpts/URLs go to the chosen model.
   Tools cover bounded file reads/list/search, HTTPS fetch, requested screenshot,
-  structured finish_answer completion and Case key names. The existing action preference
+  structured finish_answer completion and the unified Whytap plugin. The existing action preference
   agent.opencode.allowActions is preserved: Allow file edits and commands is
-  on by default; off removes and rejects write_file/run_command. Case keeps its
+  on by default. Off rejects commands, file writes and in-app mutations even
+  with Bypass on. In review mode NativeAgentProvider maps these calls to
+  AgentActionPolicy and waits for an island decision where required. A fresh
+  request ID binds approval to one call. Cancellation ends the wait. Case keeps its
   own approvals through the signed helper and scoped child PID registrations.
   Commands use a dedicated process group, 30-second deadline and bounded output;
   cancellation signals that group. Stop waiting within a bounded drain if a
@@ -663,7 +706,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  Right Command uses InteractiveHarness around ClaudeCodeProvider and
+  For CLI choices Right Command uses InteractiveHarness around ClaudeCodeProvider and
   CodexProvider. A gesture starts the selected CLI, with no user message.
   Compatible follow-ups reuse Claude stream-json or a Codex app-server
   thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
@@ -676,16 +719,26 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   harness menu, model and reasoning pickers, a Codex Speed menu with every tier
   the selected model lists (Fast, Ultrafast), a status line (not installed, signed out,
   plan problem, ready with the Claude Code version) and Check again. A pick
-  becomes active only after its sign-in probe passes; the first opening checks
+  becomes active only after its setup check passes. The first opening checks
   the active harness and reloads its model list. The earlier
   `agent.activeProvider` key is only read, never written or removed: a Mac
   that had the Agent connected sees a one-time "choose a harness" contour
   (`agent.harness.chosen` ends it); nothing connects by itself and a rollback
   build finds its native connection as it was. Without a harness the island
   shows "Choose a harness" and Settings opens Models with the row expanded.
-  The `.agent` text route is inactive (AIFeature.isActive) but stays stored.
-  Features -> Agent shows the same controls (HarnessControls) and the
-  harness's own MCP servers (HarnessIntegrationsModel): Claude Code is asked
+  Whytap Agent uses NativeAgentProvider directly. The Harness summary,
+  picker and Case share a hollow monochrome ring via ProviderBrandIcon.
+  Its stroke is one ninth of the slot diameter, 2 pt in the 18 pt Case row.
+  Settings supplies adaptive text colours. Case uses white.
+  During voice input the ticker still identifies the model author.
+  HarnessControls exposes
+  the dedicated `.agent` route and optional OpenRouter provider pin. This
+  route participates in model and key validation via supportsModelRoute
+  while staying out of shared defaults and speech configuration. A failed
+  pick stays editable while dispatch continues via the prior harness.
+  WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
+  Features -> Agent shows the same controls. For CLI choices it lists the
+  harness's own MCP servers (HarnessIntegrationsModel). Claude Code is asked
   with `mcp_status` control requests and no user message
   (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
   (CodexIntegrationsReader). Direct launch metadata stays in memory for
@@ -930,6 +983,11 @@ Meeting Notes:
   reference combines the meeting UUID with a digest of the task line and its
   occurrence among identical lines. TodoTree.add matches these by reference
   alone so an unrelated task with the same title stays separate.
+  An inline edit saves that digest in a Markdown comment on the edited bullet.
+  MeetingProtocolParser reserves those IDs before numbering duplicate lines
+  and hides them from the note editor and Share. MeetingsStore.updateTask
+  patches the latest note only if the original task still matches, preserving
+  concurrent edits elsewhere in the note and leaving the planner untouched.
   UI rationale and behavior: docs/DESIGN.md.
   Turning Meeting Notes off hides automatic suggestions. An active recording
   keeps its island and shortcut controls. The coordinator keeps one consumer
@@ -1117,15 +1175,18 @@ Case secrets manager:
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
-  clients show bundled monochrome logos; Whytap Agent shows the island's Agent
-  orb in colour. There is no arbitrary program picker; existing legacy
+  clients show bundled monochrome logos. Whytap Agent shows the same thin
+  ring as the Harness picker. There is no arbitrary program picker. Legacy
   registrations stay editable. WHY:
   .project-docs/decisions/2026-11-23-case-connect-codex.md. Mode
   and project headings have thin horizontal dividers above their controls.
   Selected projects has a metadata search that preserves the full draft selection;
   All projects includes future projects, with its explanation in native help.
   Mode explanations live inside their choices, and Touch ID help belongs to Save. Codex highlights blue, Claude orange and Cursor white
-  on hover/keyboard focus. Search matches project and key names/descriptions,
+  on hover/keyboard focus. The vault and access picker list starred projects
+  alphabetically, then an unstarred General if present, then the remaining
+  projects alphabetically. The star belongs to the project across renames.
+  Search matches project and key names/descriptions,
   including empty projects and General. A matching project shows all its keys;
   key-only matches show only those keys. Results put the project with the best
   match first (equal ones keep project order); a query word starting a word of a
@@ -1136,6 +1197,36 @@ Case secrets manager:
   The key just saved is listed first in its project, under + Key, until Case
   locks; then it takes its place by name. Navigation is white and explanations are
   short. Case has no Doppler integration or import screen.
+  CaseVaultService owns one CaseHistoryCheck for the drawer and Toolbox.
+  CaseProtectSettings shares one local, default-on preference between
+  Settings → Features → Case and the service. Switching it off cancels the
+  worker and banner immediately, preserving delivered Notify rows. While
+  enabled with either CaseViewModel authenticated, a detached utility task
+  checks the local Codex and Claude Code JSONL files every 15 seconds.
+  Each source has a 20,000-entry discovery budget and an 8 MiB read budget
+  per pass. CaseHistoryReader requires both the modification
+  time and the ISO 8601 event timestamp to be at least as recent as process
+  launch or the latest re-enable time, whichever is later, even for newly
+  discovered or replaced files. CaseHistoryEvents
+  keeps a bounded in-memory window per source to coalesce repeated event
+  IDs, exact replays and mirrored Codex output across scans and unlocks.
+  CaseHistoryMatcher indexes eligible values by their
+  last eight bytes and verifies the entire literal in decoded message and
+  output fields. It skips short values, common placeholders and key names.
+  CaseHistoryCheck persists detected UUIDs alongside the switch and file
+  positions, outside backup and sync. It accepts a key once across sources
+  until deletion or a committed value change. CaseViewModel updates the
+  glass highlight on IslandCaseSecretRow only for an unlocked session.
+  IslandPanel presents at most one five-second CaseHistoryAlertPanel per
+  batch below the island. The matched file determines the brand. Each
+  presentation and live Screenshot Protection change copies the island's
+  sharing type. Shot explicitly excludes visible protected Case banners
+  by window ID.
+  LocalNotificationHub exposes the in-memory Case rows only during unlock,
+  outside NotifyArchive, copy actions, sound and the regular popup queue.
+  No broker, MCP, CLI, input or agent path can request a check or read
+  the findings. Coverage and checkpoints are documented in docs/privacy.md.
+  WHY: .project-docs/decisions/2026-12-19-case-history-check.md
   All explicitly opened hover submenus survive pointer exit until Back, an
   outside click or bare Escape. The root tools grid follows ordinary hover;
   hardware brightness glances still expire. System authentication and native
@@ -1162,12 +1253,20 @@ Case secrets manager:
   expected counts. Only this transport can withdraw a pending review on
   cancellation or EOF. The broker always asks for one explicit decision,
   rechecks the caller and vault revision and removes the selected projects,
-  values and registration references in a single mutation. General is protected.
+  values and registration references in a single mutation. Only the Case UI
+  can delete General, using the same confirmation as any other project. The
+  encrypted vault records explicit removal so legacy repair can still recover
+  keys that need General. An empty vault accepts a new project via + Project.
   `case_open_key_form` requires a registered client and a unique exact project
   name in its current scope. The broker passes only the resolved project UUID,
   optional variable name and public description to `CaseKeyDraftPresenter`.
   An accepted draft still requires the user to unlock Case if needed, enter
   the value and save. This path cannot grant access or create a vault.
+  A pinned project can open while another app has focus. Its buttons use
+  IslandHoverHitBridge for the first click, scoped to the current pin and
+  key. AppKit handles text entry and native Buttons retain keyboard and
+  accessibility actions. Cancel discards the draft and keeps the project
+  open for another key. Escape or the wing close button closes the pin.
   The app's local Unix socket broker accepts only its bundled helper by audit-token cdhash and
   dynamic validity. It validates every bundled architecture and compares the
   running peer with a valid signed slice, including x86_64 under Rosetta. It
@@ -1674,7 +1773,7 @@ provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
 Models opens with two shared rows, Speech and LLM (SharedModelChoice.swift;
 LLM serves Drop Smart cleanup, meeting notes and Translation), then Harness
-(the Agent's Claude Code or Codex; see the Agent section) and Subtitles;
+(Whytap Agent, Claude Code or Codex) and Subtitles;
 "Advanced · a model per feature" discloses the per-feature
 list (FeatureGroup.layout): a function that listens and writes is one card,
 speech route first (Drop Smart, Meetings), and "Agent voice" for the Agent's
@@ -1952,8 +2051,7 @@ the same parts. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
 through FeaturesEnvironment.setAgent/setMeetings/setGoogle; the Agent's
-connects the native Agent first (AgentOtherSection.turn) and moves only once
-it is on, otherwise the card says why. The Agent screen adds Allow file edits
+requires a selected harness (AgentOtherSection.turn) and shows a hint if missing. The Agent screen adds Allow file edits
 and commands and things to ask, and its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
@@ -2309,7 +2407,7 @@ nothing in the window takes is dropped without the alert sound
 .project-docs/decisions/2026-11-21-first-launch-onboarding.md
 Configure provider keys and endpoints in
 Settings -> Keys & models (the agent's model is chosen there too; Settings ->
-Other -> Agent turns the native Agent on, which connects it, and holds Allow
+Features -> Agent turns on the chosen harness and holds Allow
 file edits and commands; the workspace path is in the Whytap plugin's
 get_state; the former Agents tab is gone, its whytap://settings/agentMode link
 opens Other. WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md),
@@ -2340,7 +2438,9 @@ quit. A perl stdin-EOF guard (NotifyProcess.parentWatchGuardScript) leads each
 group and ends it when the app is killed or crashes. WHY:
 .project-docs/decisions/2026-10-19-notify-parent-death-guard.md. No backend or built-in provider connectors are restored. The original
 IslandNotificationPill / nonactivating panel sits left of the island, using the
-selected screen and screenshot-protection preference. All notifications use
+selected screen and screenshot-protection preference. Cards and Notify history
+use the Whytap app icon for built-in events without an explicit logo, including
+older entries already on disk. All notifications use
 cards (8 seconds by default), queued in arrival order with at most 33 presented
 or queued events. Hover pauses dismissal, brightens and enlarges the card by 3% from its
 top-trailing corner (except with Reduce Motion). Transparent panel overflow
@@ -2348,7 +2448,16 @@ fits the transformed card on notched and unnotched displays, and the hosting
 hit region follows its visible size. The 8 pt island gap stays fixed. Small notification
 rendering, stacks and type controls are removed. Legacy presentation fields are
 ignored; missing titles use the source name, preserving former icon-only sources.
-Notify retains 500 history events. Unseen events show a red dot only on Notify in
+Notify retains 500 history events. NotifyHistoryGroup groups the newest-first
+archive by source ID for display in the island and Toolbox. First occurrence
+sets group order and the displayed name. NotifyHistorySection initially shows
+the newest event and expands older events in archive order. Case notices use
+a separate section above the archive and stay in memory. Expansion is local
+to the view and leaves the queue and archive unchanged.
+Clear on a group removes that source ID from NotifyArchive and from the
+current and queued cards. Other sources keep their history and queue order.
+Case has a separate Clear action that discards its in-memory notices only.
+Unseen events show a red dot only on Notify in
 hover/search until history is opened, including after a restart. Clear All is
 text-only and immediately clears history and current events, preserving sources.
 NotificationSoundSettings persists Off (default), Glass, Ping or Pop per source;
@@ -2377,8 +2486,11 @@ Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
 To-do opens a compact inline hover list with Return-to-add, click-to-complete/reopen
-and a History mode with completion date/time. Completed tasks move below active
-ones for the current opening, then appear only in History. Native tooltips expose
+and a History mode with completion date/time. TodoHoverModel saves immediately.
+In both hosts TodoCompletionTitle strikes the visible lines in order before
+newly completed siblings move below active ones. Overlapping checks move together.
+Reduce Motion skips both animations. Completed rows stay for the current
+opening, then appear only in History. Native tooltips expose
 full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
 The measured title region uses IslandHoverHitBridge to retain the drag after
 the inline view disappears. TodoFloatingController hosts TodoHoverView in one
@@ -2491,8 +2603,11 @@ at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
 history refuses it (a longer thread is another task). The row shows the source's
-mark (TodoSourceIcon: bundled glyph, the user's Notify logo file, else a letter)
-and the sender on a line above the title; the opened task shows summary, history, Open in
+mark and the sender on a line above the title. In the island and floating panel,
+TodoSourceIcon.taskMark uses the bundled Whytap logo for Meeting Notes and
+draws a small ring if the image is missing. Other sources keep their bundled
+glyph, custom Notify logo or initial.
+The opened task shows summary, history, Open in
 <source> and Add a step. The row and its context menu omit Ask agent in all
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
@@ -2731,13 +2846,26 @@ own; links, paths and commands in its text become cards as for every answer.
 Strict tool schemas and application-required completion preserve the selected route.
 Claude uses auto tool choice directly and through OpenRouter to avoid unsupported
 forced-tool HTTP400s; other Agent routes request required tool choice. In all cases
-local validation rejects missing/unknown fields, empty/source-only answers, invalid
+local validation rejects missing/unknown fields, empty/source-only prose answers, invalid
 cards and mixed final/tool batches. No automatic repair or repeated actions.
 Unverified/clarification statuses are visibly labeled; invalid finals are errors,
 not successful History. Structural checks do not prove factual correctness.
 Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 Legacy CLI compatibility extractors remain separate from native completion.
+
+An action-only turn may end with a compact check in the right wing.
+Native finish_answer uses status done with empty answer, insert_text, actions
+and sources. Claude Code and Codex use an exact final signal. AgentActionReceipt
+requires evidence of a successful operation in this turn. An approval alone
+cannot complete it. For simple native shell commands that create an empty
+file, NativeAgentFileCreation checks the target before and after the command.
+Confirmation requires a clean exit and a new zero-byte regular file at that
+path. Agent errors never offer to replay the command.
+AskResponseStore waits for done, then AgentController saves
+✓ in History. IslandAgentFlowStore clears the check after 1.6 seconds or when
+a new turn or Drop needs the wing.
+WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
 NativeAgentAnswerArtifacts also turns ordinary final HTTP(S) links and returned
 absolute/tilde paths into the same keyboard-action cards if the model omits
 card metadata in a valid final. Explicit metadata wins; destinations deduplicate and cap at 20.
@@ -2771,14 +2899,19 @@ model. The separate screen MCP helper remains for compatibility; the settings
 MCP scope does not accept capture. WHY:
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets every operation of the
-plugin (AppControlMCPServer.tools) through ONE strict tool, whytap, with two
+plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two
 required strings: operation (enum of the MCP names) and arguments (a JSON
 object string following that operation's MCP schema; descriptions and schemas
 are listed in the tool description). Separate strict tools broke Anthropic's
 limits (20 strict tools, 16 unions per request) and OpenAI's nesting depth; a
-test checks every route's first request. NativeAgentAppControl runs them in
-process through the broker's AppControlController (one allowlist, write lock
-and expected-value check). No MCP server or helper. An optional field's null
+test checks every route's first request. NativeAgentAppControl runs app operations
+in process through the broker's AppControlController. Case operations use
+CaseMCPServer's validators and public responses, with a direct call to CaseBroker.
+Only this internal path chooses the built-in registration. It cannot resolve a
+command environment. Drafts require an exact authorized project and never save
+a value. Deletion requires Case confirmation even in Bypass.
+WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md
+  An optional field's null
 that its schema does not accept means not given; the controller validates the
 rest. Each confirmed write becomes one app-owned line, built from the saved
 value, shown as the step label and above the answer ("Drop Smart cleanup →
@@ -2787,7 +2920,7 @@ quiet. Meetings need no harness prompt (the user is at this Mac) and stay
 untrusted content. No key values, clipboard or commands; the prompt paragraph
 is added only with the tool and never mentions the reply language. Offered
 only when the app installed the controller (packaged app), never in tests or
-swift run. The CLI providers are not reachable (only native connects). WHY:
+swift run. CLI providers use their own Whytap plugin. WHY:
 .project-docs/decisions/2026-11-22-native-agent-app-control.md
 Island tools and hotkeys (Agent and `whytap mcp`): whytap_toolbox_get lists
 the pinned order and every tool with its hotkey; whytap_toolbox_set pins
@@ -2835,13 +2968,12 @@ whytap_vocab_remove and whytap_filler_remove take 1–20 named entries out
 through the stores' remove (any letter case, request and saved entries both
 trimmed): removed with the saved spelling, missing when not there (no error),
 at most 50 characters each checked before any change, confirmed against the
-whole saved list, no way to clear a list; they alone carry destructiveHint.
-They are for external harnesses only: NativeAgentAppControl.externalOnly
-keeps them out of the built-in Agent's catalog and dispatch. WHY:
-.project-docs/decisions/2026-11-27-drop-list-removal-mcp.md No read, no
+whole saved list, no way to clear a list. The native Agent and external
+harnesses share these operations.
+WHY: .project-docs/decisions/2026-12-19-native-agent-plugin.md No read, no
 per-route promise (each route sends what its model supports).
 External harnesses need HarnessAccessGate's Yes (gatedOperations), with
-HarnessConsent rechecked right before the write; the built-in Agent adds what
+HarnessConsent rechecked right before the write; the built-in Agent adds or removes only entries
 the current request names. App-owned change lines are escaped as Markdown
 literals in the answer ("Vocab + __init__" renders as saved). WHY:
 .project-docs/decisions/2026-11-23-agent-drop-lists.md

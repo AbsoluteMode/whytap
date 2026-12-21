@@ -25,7 +25,7 @@ final class NotifyRenderTests: XCTestCase {
                         ("warning", "Deployment needs attention", "A deliberately long message that must fit the original left-side slot without overflowing", "#F2A03B", "exclamationmark.triangle.fill")]
         var events: [LocalNotificationEvent] = []
         for (id, title, body, tint, logo) in fixtures {
-            let event = LocalNotificationEvent(id: id, source: id, sourceName: id, title: title, body: body,
+            let event = LocalNotificationEvent(id: id, source: id, sourceName: id == "warning" ? "Builds" : "Telegram", title: title, body: body,
                 link: URL(string: "https://example.com"), timestamp: Date(), customDuration: 8,
                 customTint: tint, customLogo: logo)
             events.append(event)
@@ -73,13 +73,21 @@ final class NotifyRenderTests: XCTestCase {
         let temporary = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: temporary) }
         let hub = LocalNotificationHub(directory: temporary)
-        for event in events { _ = await hub.receive(event) }
         hub.setSuspended(true)
         let supervisor = NotifyScriptSupervisor(directory: temporary, hub: hub)
-        try render(NotifyHoverPanel(hub: hub, supervisor: supervisor, onBack: {}),
-                   size: NSSize(width: 312, height: 235), to: directory.appendingPathComponent("history.png"))
+        let suite = "NotifyRender." + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let meetings = MeetingReadyNotifications(defaults: defaults, hub: hub)
+        let history = NotifyHoverPanel(hub: hub, supervisor: supervisor, meetingNotifications: meetings, onBack: {})
+        for event in events { _ = await hub.receive(event) }
+        await hub.receive(LocalNotificationEvent(id: "telegram:new", source: "telegram", sourceName: "Telegram",
+            title: "Новый комментарий", body: "Макет готов к проверке", link: URL(string: "https://example.com"),
+            timestamp: Date(), customTint: "#299FD6", customLogo: "paperplane.fill"))
+        try render(history.background(Color.black), size: NSSize(width: 312, height: 235),
+                   to: directory.appendingPathComponent("history.png"))
         await hub.clear()
-        try render(NotifyHoverPanel(hub: hub, supervisor: supervisor, onBack: {}),
+        try render(history.background(Color.black),
                    size: NSSize(width: 312, height: 235), to: directory.appendingPathComponent("history-cleared.png"))
 
         try render(settings(supervisor), size: NSSize(width: 760, height: 560),

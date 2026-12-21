@@ -9,6 +9,10 @@ struct IslandCasePin: Equatable, Identifiable {
         case add(CaseKeyDraftPresenter.Request)
         case edit(UUID)
     }
+    enum Action: Hashable {
+        case cancel(UUID?), submit(UUID?), addKey
+        case key(UUID, String)
+    }
     var pending: Intent?
     var panelHeight = IslandCaseVaultStyle.panelHeight
 
@@ -21,6 +25,28 @@ struct IslandCasePin: Equatable, Identifiable {
     static func closeFrame(in compact: CGRect) -> CGRect {
         CGRect(x: compact.maxX - IslandFrameLayout.rightSideWidth, y: compact.minY,
                width: IslandFrameLayout.rightSideWidth, height: compact.height)
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var islandCasePinID: UUID? = nil
+}
+
+/// An agent can open a pin while another app has focus. Route the first
+/// click through IslandPanel, leaving keyboard and VoiceOver to the Button.
+struct IslandCasePinAction: ViewModifier {
+    @Environment(\.islandCasePinID) private var pinID
+    @Environment(\.islandHoverNavigation) private var navigation
+    let action: IslandCasePin.Action
+    let perform: () -> Void
+
+    func body(content: Content) -> some View {
+        if let pinID, let navigation {
+            content.islandHoverHitTarget(bridge: navigation.bridge, id: .init(casePin: pinID, action: action),
+                                         context: navigation.context, action: perform)
+        } else {
+            content
+        }
     }
 }
 

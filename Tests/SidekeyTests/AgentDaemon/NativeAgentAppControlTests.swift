@@ -143,7 +143,9 @@ final class NativeAgentAppControlTests: XCTestCase {
     /// Runs one native agent turn whose model replies with `steps` in order.
     private func turn(_ e: Env, _ prompt: String, _ steps: [[String: Any]],
                       installed: Bool = true,
-                      options: AgentRunOptions = AgentRunOptions(model: "vendor/agent-model", allowActions: false)) async throws -> Turn {
+                      broker: CaseBroker? = nil,
+                      approve: Bool = true,
+                      options: AgentRunOptions = AgentRunOptions(model: "vendor/agent-model", allowActions: true)) async throws -> Turn {
         var index = 0
         StubURLProtocol.handler = { _ in
             defer { index += 1 }
@@ -151,7 +153,10 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
         let controller = e.controller
         var handler: NativeAgentAppControl.Handler?
-        if installed { handler = { request in await controller.handle(request) } }
+        if installed {
+            if let broker { handler = NativeAgentAppControl.pluginHandler(controls: controller, broker: broker) }
+            else { handler = { request in await controller.handle(request) } }
+        }
         let installedHandler = handler
         let provider = NativeAgentProvider(keys: e.keys, http: e.http, workspace: { e.directory },
                                            appControl: { installedHandler },
@@ -159,6 +164,9 @@ final class NativeAgentAppControlTests: XCTestCase {
         var events: [AgentSSEEvent] = []
         for await event in provider.run(prompt: prompt, resumeSessionID: nil, options: options) {
             events.append(event)
+            if case .permissionRequest(let id, _, _, let json) = event {
+                provider.respondToPermission(requestId: id, decision: approve ? .allow(inputJSON: json) : .deny(message: "No"))
+            }
         }
         let bodies = try StubURLProtocol.capturedBodies.map {
             try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
@@ -167,6 +175,82 @@ final class NativeAgentAppControlTests: XCTestCase {
     }
 
     // MARK: Scenarios
+
+    func testAddKeyGoesFromNativeTurnToPinnedDraftWithoutSavingOrListing() async throws {
+        let e = try env()
+        let state = AppState()
+        let fixture = NativeCaseFixture(state: state)
+        let result = try await turn(e, "Открой форму для ключа OPENAI_API_KEY в проекте Demo", [
+            app("case_open_key_form", ["project": "Demo", "name": "OPENAI_API_KEY", "description": NSNull()], id: "draft"),
+            final("Введите значение в Case.")
+        ], broker: fixture.broker)
+        XCTAssertEqual(state.casePin?.projectID, fixture.projectID)
+        XCTAssertEqual(state.casePin?.pending, .add(.init(projectID: fixture.projectID, name: "OPENAI_API_KEY", description: nil)))
+        XCTAssertEqual(result.toolResults().count, 1)
+        XCTAssertTrue(result.toolResults().first?.contains("Nothing was saved") == true)
+        XCTAssertEqual(result.finalText, "Введите значение в Case.")
+        XCTAssertTrue(result.labels.contains("Opening Add Key in Case"))
+        XCTAssertEqual(fixture.saves, 0)
+        let system = (result.bodies.first?["messages"] as? [[String: Any]])?.first?["content"] as? String ?? ""
+        XCTAssertTrue(system.contains("call case_open_key_form directly"))
+        XCTAssertTrue(system.contains("Never ask for a secret in chat"))
+        XCTAssertFalse(result.toolResults().joined().contains("fake-"))
+    }
+
+    func testNativeCaseCannotSendAValueOrMutateWithActionsDisabled() async throws {
+        let e = try env()
+        let state = AppState()
+        let fixture = NativeCaseFixture(state: state)
+        let invalid = try await turn(e, "Open form", [
+            app("case_open_key_form", ["project": "Demo", "value": "fixture-value"], id: "invalid"),
+            final("Rejected.")
+        ], broker: fixture.broker)
+        XCTAssertTrue(invalid.toolResults().joined().contains("Enter the secret only in Case"))
+        XCTAssertFalse(invalid.toolResults().joined().contains("fixture-value"))
+        XCTAssertNil(state.casePin)
+        let refused = try await turn(e, "Open form", [
+            app("case_open_key_form", ["project": "Demo"], id: "draft"),
+            app("case_create_project", ["project": "New"], id: "create"),
+            app("case_list_projects", [:], id: "list"),
+            final("Read only.")
+        ], broker: fixture.broker, options: .init(model: "vendor/agent-model", allowActions: false, bypassMode: true))
+        XCTAssertEqual(refused.toolResults().filter { $0.contains("declined or disabled") }.count, 2)
+        XCTAssertTrue(refused.toolResults().last?.contains("Demo") == true)
+        XCTAssertNil(state.casePin)
+        XCTAssertEqual(fixture.saves, 0)
+    }
+
+    func testNativeListRemovalUsesTheSameStoresAndReportsOnlyConfirmedChanges() async throws {
+        let e = try env()
+        e.vocabulary.setTerms(["Demo", "Keep"])
+        _ = e.fillers.add("um")
+        let result = try await turn(e, "Remove Demo from Vocab and um from Filler", [
+            app("whytap_vocab_remove", ["terms": ["Demo", "Missing"]], id: "v"),
+            app("whytap_filler_remove", ["terms": ["um"]], id: "f"),
+            final("Done.")
+        ])
+        XCTAssertEqual(e.vocabulary.terms, ["Keep"])
+        XCTAssertTrue(e.fillers.terms().isEmpty)
+        XCTAssertTrue(result.labels.contains("Vocab − Demo"))
+        XCTAssertTrue(result.labels.contains("Filler − um"))
+    }
+
+    func testNativeSettingsChangeRespectsDenialAndActionsOff() async throws {
+        for enabled in [true, false] {
+            let e = try env()
+            let result = try await turn(e, "Change model", [
+                app("whytap_set_model", ["feature": "dropSmartCleanup", "account": "openRouter",
+                                         "model": "candidate-text", "expected": [
+                                            "account": "openRouter", "model": "old-text", "provider": "old/pin"]], id: "m"),
+                final("Unchanged.")
+            ], approve: false, options: .init(model: "vendor/agent-model", allowActions: enabled, bypassMode: !enabled))
+            XCTAssertEqual(e.routing.route(for: .dropSmartCleanup)?.model, "old-text")
+            XCTAssertEqual(result.events.contains {
+                if case .permissionRequest(_, "mcp__whytap__whytap_set_model", _, _) = $0 { return true }
+                return false
+            }, enabled)
+        }
+    }
 
     func testSwitchDropSmartCleanupModelShowsOneConfirmedLine() async throws {
         let e = try env()
@@ -321,8 +405,8 @@ final class NativeAgentAppControlTests: XCTestCase {
     func testKeyRequestHasNoToolAndReadsNeverContainKeys() async throws {
         let e = try env()
         let names = NativeAgentAppControl.tools.map(\.name)
-        // "hotkey" names keyboard shortcuts, not provider keys.
-        XCTAssertFalse(names.contains { $0.replacingOccurrences(of: "hotkey", with: "").localizedCaseInsensitiveContains("key")
+        // Only Case metadata and a public draft can name keys.
+        XCTAssertFalse(names.filter { !["case_list_keys", "case_open_key_form"].contains($0) }.contains { $0.replacingOccurrences(of: "hotkey", with: "").localizedCaseInsensitiveContains("key")
             || $0.contains("clipboard") })
         let result = try await turn(e, "покажи мой ключ OpenRouter", [
             app("whytap_get_key", ["account": "openRouter"], id: "k"),
@@ -681,7 +765,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             ["stop_reason": "tool_use", "content": [["type": "tool_use", "id": "v", "name": NativeAgentAppControl.toolName,
                 "input": ["operation": "whytap_vocab_add", "arguments": json(["terms": ["whytap"]])]]]],
             ["stop_reason": "end_turn", "content": [["type": "text", "text": "Добавил whytap в Vocab."]]]
-        ], options: AgentRunOptions(model: "claude-sonnet-5-5", allowActions: false, openCodeProvider: .anthropic))
+        ], options: AgentRunOptions(model: "claude-sonnet-5-5", allowActions: true, bypassMode: true, openCodeProvider: .anthropic))
         XCTAssertEqual(result.finalText, "Vocab + whytap\n\nДобавил whytap в Vocab.")
         XCTAssertEqual(e.vocabulary.terms, ["whytap"])
         XCTAssertEqual(result.bodies.count, 2)
@@ -820,12 +904,8 @@ final class NativeAgentAppControlTests: XCTestCase {
     // MARK: Catalog contract
 
     func testOneToolCarriesEveryMCPOperationWithItsDescriptionAndSchema() throws {
-        // Removing Vocab/Filler entries is for external harnesses only.
-        let mcp = AppControlMCPServer.tools.compactMap(\.object).filter {
-            !NativeAgentAppControl.externalOnly.contains($0["name"]?.string ?? "")
-        }
+        let mcp = AppControlMCPServer.pluginTools.compactMap(\.object)
         XCTAssertEqual(NativeAgentAppControl.tools.count, mcp.count)
-        XCTAssertEqual(AppControlMCPServer.tools.count, mcp.count + 2)
         let native = NativeAgentTools.structuredDefinitions(allowActions: false, appControl: true)
         XCTAssertFalse(native.contains { ($0["name"] as? String)?.hasPrefix("whytap_") == true })
         let tool = try XCTUnwrap(native.first { $0["name"] as? String == NativeAgentAppControl.toolName })
@@ -838,9 +918,8 @@ final class NativeAgentAppControlTests: XCTestCase {
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         for entry in mcp {
             let name = try XCTUnwrap(entry["name"]?.string)
-            let expected = NativeAgentAppControl.nativeDescription(entry["description"]?.string ?? "-")
+            let expected = try XCTUnwrap(entry["description"]?.string)
             XCTAssertTrue(description.contains(name + ": " + expected), name)
-            XCTAssertFalse(expected.contains("_remove"), name)
             let schema = String(decoding: try encoder.encode(try XCTUnwrap(entry["inputSchema"])), as: UTF8.self)
             XCTAssertTrue(description.contains("Arguments schema: " + schema), name)
         }
@@ -879,7 +958,8 @@ final class NativeAgentAppControlTests: XCTestCase {
                 let whytap = try XCTUnwrap(strict.first { $0["name"] as? String == NativeAgentAppControl.toolName }, label)
                 let schema = (whytap["input_schema"] ?? whytap["parameters"]) as? [String: Any]
                 let operations = ((schema?["properties"] as? [String: Any])?["operation"] as? [String: Any])?["enum"] as? [String] ?? []
-                XCTAssertTrue(Set(["whytap_toolbox_get", "whytap_toolbox_set", "whytap_hotkey_set"]).isSubset(of: operations), label)
+                XCTAssertEqual(operations, AppControlMCPServer.pluginTools.compactMap { $0.object?["name"]?.string }, label)
+                XCTAssertFalse(strict.contains { $0["name"] as? String == "case_list_keys" }, label)
                 XCTAssertLessThanOrEqual(strict.count, 20, label)
                 var count = SchemaCount()
                 for tool in strict {

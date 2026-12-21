@@ -1,13 +1,13 @@
 import Foundation
 
-/// Which harness runs the Agent: the user's Claude Code or Codex.
+/// Which harness runs the Agent: Whytap Agent, Claude Code or Codex.
 ///
 /// Stored under `agent.harness.active`. The key earlier builds used,
 /// `agent.activeProvider` (`"opencode"` for the native agent), is read only to
 /// know that this Mac had a connected Agent before, and is never written or
 /// removed: a rollback build then finds its native connection, route and key
 /// exactly as they were. Nothing connects by itself; a harness becomes active
-/// only after the user picks it and its sign-in check passes.
+/// only after the user picks it and its setup check passes.
 // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
 @MainActor
 final class AgentProviderStore: ObservableObject {
@@ -15,7 +15,8 @@ final class AgentProviderStore: ObservableObject {
     /// AppDelegate so harness selection and turn dispatch see the same state.
     static let shared = AgentProviderStore()
 
-    static let harnesses: [CLIProviderID] = [.claude, .codex]
+    // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
+    static let harnesses: [CLIProviderID] = [.claude, .codex, .native]
 
     /// The harness every turn dispatches to. Written only by an explicit,
     /// probe-backed pick. WHY: docs/decisions/2026-08-02-onboarding-connect-is-probe-backed.md

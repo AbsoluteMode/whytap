@@ -103,6 +103,18 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertNotNil(fixture.deletionTarget)
         try fixture.click(x: 262, y: 198) // red Option Y
         XCTAssertEqual(model.projectSections.map(\.id), [CaseProject.generalID])
+        try fixture.click(x: 283, y: 105)
+        let general = try XCTUnwrap(fixture.deletionTarget)
+        try fixture.saveImage("case-general-confirm")
+        XCTAssertTrue(general.route(try fixture.shortcut(45), in: window))
+        fixture.settle()
+        XCTAssertEqual(model.projectSections.map(\.id), [CaseProject.generalID])
+        try fixture.click(x: 283, y: 105)
+        XCTAssertTrue(try XCTUnwrap(fixture.deletionTarget).route(try fixture.shortcut(16), in: window))
+        fixture.settle()
+        XCTAssertTrue(model.projectSections.isEmpty)
+        XCTAssertNil(fixture.deletionTarget)
+        try fixture.saveImage("case-no-projects")
     }
 
     func test_case_project_scrolled_prompt_cannot_delete_a_project() async throws {
@@ -176,7 +188,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
                 XCTAssertGreaterThan(try fixture.background(x: 160, y: y), baseline + 0.05)
             }
             try fixture.saveImage("case-project-hover-\(Int(width))")
-            for offset in [79, 53, 27] {
+            for offset in [105, 79, 53, 27] {
                 let x = width - CGFloat(offset)
                 let resting = try fixture.background(x: Int(x) + 6, y: 134)
                 try fixture.hover(true, x: x, y: 139, regions: 2)
@@ -187,6 +199,18 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             }
             try fixture.hover(false, x: 90, y: 139, regions: 1)
             XCTAssertEqual(try fixture.background(x: 160, y: 139), baseline, accuracy: 0.01)
+            try fixture.point(.leftMouseDown, x: width - 105, y: 139)
+            try fixture.saveImage("case-star-pressed-\(Int(width))")
+            try fixture.point(.leftMouseUp, x: width - 105, y: 139)
+            fixture.settle(0.35)
+            XCTAssertEqual(model.projectSections.map(\.id), [serversID, CaseProject.generalID, terraID])
+            XCTAssertTrue(model.projectSections[0].isStarred)
+            XCTAssertTrue(model.expandedProjectIDs.isEmpty)
+            try fixture.saveImage("case-starred-\(Int(width))")
+            try fixture.click(x: width - 105, y: 105)
+            fixture.settle(0.35)
+            XCTAssertEqual(model.projectSections.map(\.id), [CaseProject.generalID, serversID, terraID])
+            XCTAssertFalse(model.projectSections[1].isStarred)
             try fixture.point(.leftMouseDown, x: width - 27, y: 139)
             try fixture.saveImage("case-project-press-\(Int(width))")
             try fixture.point(.leftMouseUp, x: width - 27, y: 139) // project trash
@@ -200,6 +224,109 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             XCTAssertTrue(state.caseEditorBusy)
             XCTAssertEqual(fixture.fields.count, 2)
         }
+    }
+
+    func test_pinned_case_handles_first_mouse_in_agent_form_without_key_window() async throws {
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 0), width: 325,
+                                             height: 360, island: state)
+        defer { fixture.close() }
+        let presenter = CaseKeyDraftPresenter()
+        presenter.onPresent = state.acceptCaseDraft
+        XCTAssertTrue(presenter.present(projectID: serversID, name: nil, description: "Test description"))
+        fixture.settle(0.55)
+        let pin = try XCTUnwrap(state.casePin)
+        let window = fixture.window
+        let bridge = fixture.bridge
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            fixture.host.convert(CGPoint(x: x, y: y), to: nil)
+        }
+        func click(_ target: CGPoint, file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertTrue(bridge.mouseDown(at: target, in: window, allowed: fixture.band.expanded),
+                          file: file, line: line)
+            bridge.mouseUp(at: target, in: window, allowed: fixture.band.expanded)
+            fixture.settle()
+        }
+
+        XCTAssertTrue(fixture.band.expanded)
+        XCTAssertFalse(window.isKeyWindow)
+        XCTAssertEqual(fixture.fields.count, 3)
+        try fixture.saveImage("case-first-mouse")
+        let cancel = point(190, 204)
+        let resting = try fixture.background(x: 170, y: 204)
+        try fixture.hover(true, x: 190, y: 204, regions: 1)
+        XCTAssertGreaterThan(try fixture.background(x: 170, y: 204), resting + 0.04)
+        try fixture.hover(false, x: 190, y: 204, regions: 1)
+        let disabled = try fixture.background(x: 237, y: 204)
+        try fixture.hover(true, x: 260, y: 204, regions: 1)
+        XCTAssertEqual(try fixture.background(x: 237, y: 204), disabled, accuracy: 0.01)
+        try fixture.hover(false, x: 260, y: 204, regions: 1)
+        XCTAssertFalse(bridge.mouseDown(at: point(260, 204), in: window, allowed: true), "Add needs a name and value")
+        XCTAssertFalse(bridge.mouseDown(at: point(190, 130), in: window, allowed: true), "Keep text editing native")
+        XCTAssertTrue(bridge.mouseDown(at: cancel, in: window, allowed: true))
+        fixture.settle()
+        XCTAssertTrue(state.caseEditorBusy)
+        XCTAssertGreaterThan(try fixture.background(x: 170, y: 204), resting + 0.08)
+        try fixture.saveImage("case-first-mouse-pressed")
+        bridge.mouseDragged(at: point(80, 204), in: window, allowed: true)
+        bridge.mouseUp(at: cancel, in: window, allowed: true)
+        fixture.settle()
+        XCTAssertTrue(state.caseEditorBusy, "Dragging away cancels the press")
+        click(cancel)
+        XCTAssertEqual(state.casePin?.id, pin.id)
+        XCTAssertFalse(state.caseEditorBusy)
+        XCTAssertTrue(fixture.fields.isEmpty)
+        XCTAssertTrue(fixture.viewModel.secretRows(inProject: serversID).isEmpty)
+        try fixture.saveImage("case-first-mouse-cancelled")
+        click(point(90, 90)) // + Key
+        XCTAssertEqual(fixture.fields.count, 2)
+        fixture.type("FIRST_MOUSE", in: try XCTUnwrap(fixture.fields.first))
+        fixture.type("fixture", in: try XCTUnwrap(fixture.fields.last as? NSSecureTextField))
+        click(point(260, 166)) // Add Key
+        XCTAssertEqual(fixture.viewModel.secretRows(inProject: serversID).map(\.displayName), ["FIRST_MOUSE"])
+        XCTAssertTrue(fixture.fields.isEmpty)
+        XCTAssertFalse(window.isKeyWindow)
+        try fixture.saveImage("case-first-mouse-saved")
+    }
+
+    func test_pinned_case_routes_only_enabled_actions_for_the_current_key() async throws {
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: 325,
+                                             height: 360, island: state)
+        defer { fixture.close() }
+        let bridge = fixture.bridge
+        let window = fixture.window
+        func down(_ x: CGFloat, _ y: CGFloat) -> Bool {
+            bridge.mouseDown(at: fixture.host.convert(CGPoint(x: x, y: y), to: nil),
+                             in: window, allowed: fixture.band.expanded)
+        }
+        func up(_ x: CGFloat, _ y: CGFloat) {
+            bridge.mouseUp(at: fixture.host.convert(CGPoint(x: x, y: y), to: nil),
+                           in: window, allowed: fixture.band.expanded)
+            fixture.settle()
+        }
+        XCTAssertTrue(state.acceptCaseDraft(.init(projectID: serversID, name: nil, description: nil)))
+        fixture.settle(0.55)
+        XCTAssertTrue(down(190, 166))
+        up(190, 166) // Cancel
+        XCTAssertTrue(down(272, 127))
+        up(272, 127) // Copy into the stub pasteboard
+        XCTAssertEqual(fixture.pasteboard.writes, 1)
+        XCTAssertTrue(down(246, 127))
+        up(246, 127) // Edit
+        XCTAssertEqual(fixture.fields.first?.stringValue, "KEY_000")
+        XCTAssertFalse(down(260, 204), "Unchanged edits cannot be saved")
+        XCTAssertFalse(down(298, 248), "Cannot delete while editing")
+        fixture.type("RENAMED", in: try XCTUnwrap(fixture.fields.first))
+        XCTAssertTrue(down(260, 204))
+        up(260, 204) // Save Changes
+        XCTAssertEqual(fixture.viewModel.secretRows(inProject: serversID).first?.displayName, "RENAMED")
+        XCTAssertTrue(down(298, 127))
+        state.closeCasePin(try XCTUnwrap(state.casePin).id)
+        fixture.settle(0.4)
+        up(298, 127)
+        XCTAssertEqual(fixture.viewModel.secretRows(inProject: serversID).count, 1)
+        XCTAssertFalse(window.isKeyWindow)
     }
 
     func test_pinned_case_cancel_add_again_and_explicit_close() async throws {
@@ -356,7 +483,9 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_pinned_case_edits_from_filtered_results_and_saves_in_place() async throws {
         let state = AppState()
-        let fixture = try await PanelFixture(payload: samplePayload(), height: 360, island: state)
+        let payload = samplePayload()
+        let marked = try XCTUnwrap(payload.secrets.first { $0.name == "NETCUP_IP" })
+        let fixture = try await PanelFixture(payload: payload, height: 360, island: state, detectedIDs: [marked.id])
         defer { fixture.close() }
         let model = fixture.viewModel
         guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
@@ -368,6 +497,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         fixture.type("NETCUP_IP", in: try XCTUnwrap(fixture.fields.first))
         fixture.settle()
         let row = try XCTUnwrap(model.projectSections.first?.secrets.first)
+        XCTAssertTrue(model.detectedInAIChat(row.id))
         try fixture.saveImage("case-pinned-search-310")
         for x in [231, 257, 283] {
             let resting = try fixture.background(x: x + 6, y: 133)
@@ -395,6 +525,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertFalse(state.caseEditorBusy)
         XCTAssertTrue(fixture.fields.isEmpty)
         XCTAssertEqual(model.secretRows(inProject: serversID).map(\.id).filter { $0 == row.id }.count, 1)
+        XCTAssertFalse(model.detectedInAIChat(row.id))
     }
 
     func test_pinned_case_unknown_project_and_duplicate_never_fall_back_to_general() async throws {
@@ -567,7 +698,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_no_copy_all_control() throws {
         let identifiers = IslandCaseSecretRow.actions.map(\.accessibilityIdentifier)
-            + IslandCaseProjectRow.actions(isGeneral: false).map(\.accessibilityIdentifier)
+            + IslandCaseProjectRow.actions(isStarred: false).map(\.accessibilityIdentifier)
         XCTAssertFalse(identifiers.contains { $0.lowercased().contains("all") })
 
         let sources = try panelSources()
@@ -577,12 +708,58 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertFalse(sources.localizedCaseInsensitiveContains("Скопировать все"))
     }
 
-    func test_general_header_has_no_delete() {
-        XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: true).map(\.accessibilityIdentifier),
-                       ["case.project.addKey", "case.project.edit"])
-        XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.accessibilityIdentifier),
-                       ["case.project.addKey", "case.project.edit", "case.project.delete"])
-        XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.systemImage), ["plus", "pencil", "trash"])
+    func test_all_projects_offer_star_and_delete_with_stable_action_positions() {
+        for starred in [true, false] {
+            let actions = IslandCaseProjectRow.actions(isStarred: starred)
+            XCTAssertEqual(actions.map(\.accessibilityIdentifier),
+                           ["case.project.star", "case.project.addKey", "case.project.edit", "case.project.delete"])
+            XCTAssertEqual(actions.map(\.systemImage), [starred ? "star.fill" : "star", "plus", "pencil", "trash"])
+            XCTAssertEqual(actions.first?.accessibilityLabel, starred ? "Unstar project" : "Star project")
+        }
+    }
+
+    func test_case_protect_glass_only_tints_marked_rows_in_both_appearances() throws {
+        let projectID = UUID()
+        let names = ["DATABASE_URL", "OPENAI_API_KEY", "WHYTAP_WORKFLOW_PRODUCTION_AUTOMATION_ACCOUNT_TOKEN",
+                     "GITHUB_TOKEN", "REDIS_URL"]
+        let rows = names.map { CaseDisplayRow(id: UUID(), kind: .secret, displayName: $0,
+                                              description: "", projectID: projectID) }
+        let section = CaseProjectSection(id: projectID, name: "Whytap", description: "", keyCount: rows.count, secrets: rows)
+        for dark in [true, false] {
+            let list = VStack(spacing: 4) {
+                IslandCaseProjectRow(section: section, isExpanded: true, isDropTargeted: false,
+                                     onToggle: {}, onEdit: {}, onDelete: {})
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    IslandCaseSecretRow(row: row, detectedInAIChat: (1...3).contains(index),
+                                        onEdit: {}, onCopy: {}, onDelete: {})
+                        .padding(.leading, IslandCaseVaultStyle.childIndent)
+                }
+            }
+            .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
+            .padding(.vertical, 11)
+            .frame(width: 310)
+            .background(Color(white: dark ? 0.08 : 1))
+            let output = FeaturesFixture.renderDirectory?.appendingPathComponent("glass-\(dark ? "dark" : "light").png")
+            let bitmap = try FeaturesFixture.render(list, size: NSSize(width: 310, height: 212), dark: dark, to: output)
+            let scale = bitmap.pixelsWide / 310
+            for index in rows.indices {
+                // Both reflections are inside the existing 28 pt row. Sample
+                // clear of the letters and actions, including the long name.
+                let y = 45 + index * 32
+                let top = try XCTUnwrap(bitmap.colorAt(x: 66 * scale, y: (y + 3) * scale)?.usingColorSpace(.sRGB))
+                let bottom = try XCTUnwrap(bitmap.colorAt(x: 214 * scale, y: (y + 25) * scale)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(top.blueComponent - top.redComponent > 0.03, (1...3).contains(index))
+                XCTAssertEqual(bottom.blueComponent - bottom.greenComponent > 0.03, (1...3).contains(index))
+            }
+        }
+    }
+
+    func test_detection_hint_is_available_to_hover_and_voiceover() throws {
+        XCTAssertEqual(IslandCaseSecretRow.detectedHint, "Detected in AI chat")
+        let sources = try panelSources()
+        XCTAssertTrue(sources.contains("name.help(Self.detectedHint)"))
+        XCTAssertTrue(sources.contains(#".accessibilityLabel(Text(verbatim: "\(row.displayName), \(Self.detectedHint)"))"#))
+        XCTAssertFalse(sources.contains("case.secret.detected"))
     }
 
     func test_secret_row_has_edit_copy_delete_in_that_order() {
@@ -636,6 +813,8 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             ("long header", AnyView(IslandCaseProjectRow(section: long, isExpanded: false, isDropTargeted: true,
                                                          onToggle: {}, onEdit: {}, onDelete: {}))),
             ("secret row", AnyView(IslandCaseSecretRow(row: secretRow, onEdit: {}, onCopy: {}, onDelete: {}))),
+            ("detected key", AnyView(IslandCaseSecretRow(row: secretRow, detectedInAIChat: true,
+                                                        onEdit: {}, onCopy: {}, onDelete: {}))),
             ("short value row", AnyView(IslandCaseSecretRow(
                 row: CaseDisplayRow(id: UUID(), kind: .secret, displayName: longKey, description: longDescription,
                                     projectID: long.id, valueNotMasked: true),
@@ -918,24 +1097,32 @@ private final class PanelFixture {
     let viewModel: CaseViewModel
     let window: NSWindow
     let host: NSHostingView<AnyView>
-    final class Band { var height: CGFloat = 0 }
+    let bridge = IslandHoverHitBridge()
+    let pasteboard = LayoutStubPasteboard()
+    final class Band {
+        var height: CGFloat = 0
+        var expanded = false
+    }
     let band = Band()
     private let service: CaseVaultService
     private let suite = "CasePinTest.\(UUID().uuidString)"
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,
-         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil) async throws {
+         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil, detectedIDs: [UUID] = []) async throws {
         _ = NSApplication.shared
         var sourceRoot = URL(fileURLWithPath: #filePath)
         while sourceRoot.path != "/", !FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("Package.swift").path) {
             sourceRoot.deleteLastPathComponent()
         }
         ProviderBrandIconAsset.setResourceDirectoryForTesting(sourceRoot.appendingPathComponent("Resources/UsefulLinkIcons"))
-        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys())
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(detectedIDs.map(\.uuidString), forKey: CaseHistoryCheck.detectedIDsKey)
+        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys(),
+                                   historyCheck: CaseHistoryCheck(defaults: defaults))
         viewModel = CaseViewModel(
             service: service,
             authenticator: LayoutStubAuthenticator(),
-            pasteboard: LayoutStubPasteboard(),
+            pasteboard: pasteboard,
             scheduleIdleLock: { _, _ in LayoutStubCancellable() }
         )
         try await viewModel.unlock()
@@ -948,13 +1135,14 @@ private final class PanelFixture {
         let modelForRendering = viewModel
         let content: AnyView
         if let island {
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             let preferences = DisplayPreferences(defaults: defaults)
             preferences.hideIslandHoverWidgets = true
             content = AnyView(IslandView(compactHeight: 32, compactWidth: width,
                                          notchWidth: width - IslandFrameLayout.leftSideWidth - IslandFrameLayout.rightSideWidth,
                                          appState: island,
+                                         onHoverChange: { [band] in band.expanded = $0 },
                                          onKeyboardFocusRequest: { if $0 && island.casePin != nil { XCTFail("No focus grab on a pin") } },
+                                         hoverHitBridge: bridge,
                                          onHoverPanelBandHeightChange: { [band] in band.height = $0 },
                                          displayPreferences: preferences,
                                          hoverLayout: HoverLayoutStore(defaults: defaults),
@@ -1098,7 +1286,8 @@ private struct LayoutStubAuthenticator: CaseAuthenticating {
 }
 
 private final class LayoutStubPasteboard: CasePasteboardWriting {
-    func writeString(_ value: String) {}
+    private(set) var writes = 0
+    func writeString(_ value: String) { writes += 1 }
 }
 
 private final class LayoutStubCancellable: CaseIdleLockCancellable {

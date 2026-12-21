@@ -598,6 +598,7 @@ final class IslandPanel: NSPanel {
     static func setScreenshotProtectionEnabled(_ enabled: Bool) {
         shared.sharingType = enabled ? .none : .readOnly
         TodoFloatingController.shared.panel?.sharingType = enabled ? .none : .readOnly
+        shared.caseAlert?.matchScreenshotProtection(of: shared)
     }
 
     private var isShown: Bool = false
@@ -606,6 +607,9 @@ final class IslandPanel: NSPanel {
     /// compact/expanded hit-test sizes on screen changes.
     private var host: ClickThroughHostingView<IslandView>!
     private var acceptsKeyboardFocus = false
+    private var caseHistoryObservation: AnyCancellable?
+    private var pendingCaseAlert: Task<Void, Never>?
+    private var caseAlert: CaseHistoryAlertPanel?
     private var casePinObservation: AnyCancellable?
     private var casePinID: UUID?
     private var caseClosePress: UUID?
@@ -1144,6 +1148,7 @@ final class IslandPanel: NSPanel {
 
     private func setCasePin(_ id: UUID?) {
         guard casePinID != id else { return }
+        hoverHitBridge.cancelPress(for: .navigation)
         casePinID = id
         if let id {
             caseEscape.setOnHotkey { AppState.shared.closeCasePin(id) }
@@ -1460,6 +1465,12 @@ final class IslandPanel: NSPanel {
         refreshMouseEventRouting()
         orderFrontRegardless()
         isShown = true
+        if caseHistoryObservation == nil {
+            let check = CaseVaultService.shared.historyCheck
+            caseHistoryObservation = check.$notice.sink { [weak self] notice in
+                self?.updateCaseAlert(notice)
+            }
+        }
         CaseKeyDraftPresenter.shared.onPresent = { [weak self] request in
             guard let self, self.isShown, !self.agentComposerPanel.isVisible,
                   !self.hoverHitBridge.holdsDrawer else { return false }
@@ -1468,7 +1479,47 @@ final class IslandPanel: NSPanel {
         syncApproval()
     }
 
+    // Keep alerts below the island and out of keyboard / pointer dispatch.
+    // Wait for occupied space, without changing the existing panel's geometry.
+    private func updateCaseAlert(_ notice: CaseHistoryNotice?) {
+        pendingCaseAlert?.cancel()
+        caseAlert?.hide()
+        guard let notice, isShown else { return }
+        let id = notice.id
+        pendingCaseAlert = Task { @MainActor [weak self] in
+            while !Task.isCancelled, self?.spaceBelowIslandBusy == true {
+                try? await Task.sleep(for: .milliseconds(200))
+            }
+            guard !Task.isCancelled, let self, self.isShown else { return }
+            let check = CaseVaultService.shared.historyCheck
+            guard let item = check.notice, item.id == id else { return }
+            guard let logo = ProviderBrandIconAsset.image(named: item.source.logo) else {
+                check.finishedPresenting(id)
+                return
+            }
+            let screen = IslandScreenResolver.currentDescriptor()
+            let card = CaseHistoryCard(notice: item, logo: logo, maxWidth: screen.frame.width - 32)
+            let panel = self.caseAlert ?? CaseHistoryAlertPanel()
+            self.caseAlert = panel
+            panel.show(card, under: IslandFrameLayout.islandFrame(on: screen), matching: self) {
+                check.finishedPresenting(id)
+            }
+        }
+    }
+
+    private var spaceBelowIslandBusy: Bool {
+        let state = AppState.shared
+        return host?.acceptsExpandedHitTesting == true || state.casePin != nil || state.caseApprovalActive
+            || state.caseCardAttached || state.layoutSwitchCardAttached || state.meetingSuggestionActive
+            || state.agentAnswerCardHeight > 0 || agentComposerPanel.isVisible || state.screenshotActive
+    }
+
     func hide() {
+        caseHistoryObservation = nil
+        updateCaseAlert(nil)
+        if let id = CaseVaultService.shared.historyCheck.notice?.id {
+            CaseVaultService.shared.historyCheck.finishedPresenting(id)
+        }
         CaseKeyDraftPresenter.shared.onPresent = nil
         if casePinID != nil { AppState.shared.casePin = nil }
         if approvalFocusObservation != nil { stopApproval() }
@@ -1596,6 +1647,10 @@ final class IslandPanel: NSPanel {
     /// pill renders with the correct geometry after a display change.
     private func applyCurrentLayout(display: Bool) {
         let layout = Self.computeLayout()
+        if let caseAlert, caseAlert.isVisible {
+            caseAlert.setFrame(CaseHistoryAlertPanel.panelFrame(under: layout.compactFrame,
+                                                              width: caseAlert.frame.width - 64), display: true)
+        }
         let expanded = host?.acceptsExpandedHitTesting ?? false
         apply(layout: layout, display: display, expanded: expanded)
         host?.compactSize = layout.compactSize

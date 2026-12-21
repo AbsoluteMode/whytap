@@ -4,6 +4,25 @@ Whytap has no accounts, no Whytap-operated servers and no telemetry. This
 document lists every way data can leave the Mac, so that "no Whytap servers"
 is a verifiable claim rather than a slogan.
 
+## Edit with a second Drop
+
+**Settings → Features → Drop → Edit** is off by default. When enabled,
+starting another Drop within ten seconds in the same supported field sends
+the new transcript and the last verified Drop to your Smart text model,
+even in Fast. It also receives the normal app name, mode and language hints.
+Each successful revision or addition starts a new ten-second window and
+the next request includes the updated chain of dictated words. Earlier
+text in the field stays out of the request. The Agent is independent.
+Your usual Drop history setting applies. A pending Retry keeps its original
+target and transcript in memory until retried or discarded.
+
+Whytap verifies the field, text, length and caret locally using Accessibility.
+It may check up to two trailing characters for a blank web paragraph before
+insertion. Those characters stay on your Mac. Secure fields are excluded.
+The underline uses local positions and font metrics without screenshots.
+For wrapped paragraphs, Whytap can reuse the last line's measurements in
+the same field for up to 90 seconds. These measurements contain no words.
+
 ## What stays on the device
 
 - Audio captured for dictation (Drop) and for meetings is processed in memory
@@ -71,7 +90,7 @@ is a verifiable claim rather than a slogan.
   text) stay on the Mac.
 - Smart sends the cleanup model you chose the transcript of your dictation,
   the name of the app you dictate into, Whytap's own instructions and your
-  language settings. It does not read or send the text of that app's window.
+  language settings. Only an opted-in Edit repeat includes a previous Drop.
   To pick a destination format (Markdown, Slack, Telegram) it reads, on
   the Mac, only the focused field's Accessibility role and the document's
   address; these are not sent with the request or logged.
@@ -135,7 +154,7 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | On this Mac speech (Parakeet, optional) | nowhere: audio is recognized on the Mac. A one-time download from Hugging Face fetches the model | the download when you click Download in Keys & models; recognition while a feature set to On this Mac is in use |
 | Your key: speech (Soniox, Deepgram, ElevenLabs, OpenAI, or a self-hosted endpoint speaking the OpenAI Realtime protocol) and text (OpenRouter, OpenAI, Anthropic or a custom OpenAI-compatible endpoint) | the provider or endpoint chosen for that feature in Keys & models, with your key (a custom endpoint may need none). Each feature's data goes only to its own provider, including its recovery path; nothing moves to another provider | while the feature's route is in use |
 | Agent startup | The selected local CLI may initialize configured plugins and services without receiving a prompt. | When you open the Agent |
-| Agent (off by default) | Your selected Claude Code or Codex receives the request, its context and what its tools read for it (files, web pages, a screenshot, your integrations). Whytap normally asks before messages, file edits and commands. Reading, requested screen captures and some local changes such as adding a to-do can run without a card. [Bypass mode](agent.md#bypass-mode) skips the usual Agent cards. Local calculations and counts make no model request. Whytap asks Codex to skip personal memory for Agent turns. Global Codex instructions can still load. Names seen next to ids in integration answers stay in memory to label the card | When you submit a request |
+| Agent (off by default) | Whytap Agent sends the request, Agent memory, recent conversation and tool results (including file contents, web pages or a requested screenshot) to the selected OpenAI, Anthropic or OpenRouter account. If you choose Claude Code or Codex, that tool receives the request and context and may also use its integrations. Whytap normally asks before messages, file edits and commands. Reading, requested screen captures and some local changes such as adding a to-do can run without a card. [Bypass mode](agent.md#bypass-mode) skips the usual Agent cards. Local calculations and counts make no model request. Whytap asks Codex to skip personal memory for Agent turns. Global Codex instructions can still load. Names seen next to ids in integration answers stay in memory to label the card | When you submit a request |
 | To-do check of your services (off by default) | your own Claude Code or Codex (the one chosen for the check), on your plan: the rules you wrote, the titles, sources and refs of open tasks that came from services, and whatever the chosen services return to its read-only tools (mail subjects and text, messages, issues, events). Whytap sends nothing itself and the check cannot send, change or delete anything in a service | every 5–60 minutes while Check my services is on in Settings → Features → To-do, and on Check now; not while the screen is locked, a meeting is recorded or Low Power Mode is on |
 | To-do asks a service itself (part of the check above) | the service's own MCP server, started or reached exactly as your harness does it: one read-only tool call asking for new items. To do that Whytap reads the server's command, environment and headers from the harness; they may hold a token and are kept in memory only, never written or logged. Nothing goes to a model until an item is new or changed | at the service's pace (1–60 minutes) while Check my services is on |
 | Agent model mark | public image files on OpenRouter for the displayed model author; no API key, cookies, audio, prompt or reply. Bundled marks appear immediately; a small local cache is disposable | asynchronously when the voice mark is shown, at most weekly per cached author; failures retain usable artwork |
@@ -145,7 +164,7 @@ source controls are in Notify. [Script contract](customization/notifications.md)
 | Model probes | the provider of the feature you are choosing a model for: 1 second of digital silence for speech models, the prompt "Reply with OK." (plus one fictitious tool for agent models) for text models. Never your audio, transcripts, prompts or notes. Costs a fraction of a cent | only when you pick a model that is not in the built-in list, or press Check now |
 | Encrypted backup | your private GitHub repository or the folder/sync service you selected; only authenticated ciphertext leaves Whytap | after you explicitly configure and enable Backup |
 | Calendars connected directly by an earlier build (new connections use the calendars of this Mac) | the Google, Microsoft or Zoom account provider of that connection; token refresh and event queries for the displayed date range | while the calendar view is visible or refreshing; local tasks/events are not uploaded |
-| Agent web search | The selected Claude Code or Codex session can send a query to its search services and return results to its model provider. | When a request uses search |
+| Agent web search | Whytap Agent uses the selected model provider's search when available. Claude Code or Codex can send a query to its search services and return results to its model provider. | When a request uses search |
 | Monitor | the SSH targets configured locally by the user; optionally Doppler to resolve credential references | while Monitor is open; custom collectors run separately under the user’s control |
 | Google search hotkey | a `google.com/search` URL opened in your browser | when you press Right Option |
 | Help links (Settings footer, Help window, Help tool) | `whytap.ai` and the Help Center `whytap.ai/help/` open in your browser; Whytap sends nothing itself | only when you click a link |
@@ -169,7 +188,8 @@ Data-use policies depend on the selected provider and its account settings.
 - Accessibility: Switch, only when it is switched on (reading the keys of the
   word being typed and retyping it); global hotkeys (hold Space, Right Command), detecting an
   editable text field before recording, the focused field's role and
-  document address for Smart formatting (never the window's text) and, only
+  document address for Smart formatting, verification of the dictated range
+  and its position for Edit and, only
   when Brightness keys is switched on in Settings → Toolbox → Display, the
   Mac's brightness keys.
 - Microphone: dictation and meetings.
@@ -206,7 +226,9 @@ brightness keys. Key contents are never logged or stored.
 
 ## Case and AI assistants
 
-Case adds no network traffic. AI clients you register talk to Whytap through a
+Whytap Agent calls Case inside the app using its own registration. Names,
+counts and public descriptions returned by Case may be sent to your selected
+model. Enter secret values only in the Case form. External clients talk to Whytap through a
 local Unix socket in Application Support (owner-only); only the bundled
 `whytap` helper, verified by its code hash, is served. An AI sees project names,
 key names and your descriptions, never values: `whytap case run` puts values
@@ -222,6 +244,54 @@ To add a key, the client can open a form with its public name and description.
 You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
+
+Case Protect is on by default. While Case is unlocked, it checks local
+Codex and Claude Code messages and tool output for complete saved values.
+Change it in Settings → Features → Case → Case Protect, even while locked.
+The switch applies to both tools on this Mac. Turning it off stops checks
+and dismisses the banner. Existing Notify entries stay available.
+
+Only events dated since Whytap launched or you last turned Case Protect
+back on, whichever is later, count. Reopening an old chat does not by
+itself trigger a warning. A normal unlock catches up on events written
+while Case was locked and Case Protect was on. Records without a readable
+event timestamp are skipped.
+
+A five-second banner below the island shows the source logo, project and
+key name. With Screenshot Protection off, screenshots can include those
+details. The banner follows the island's capture setting immediately, and
+Shot excludes the protected banner.
+
+A match only establishes that the value appeared in local history.
+It cannot tell whether a provider received it. Checking never changes a
+chat, intercepts input, contacts a model, blocks a command or revokes a key.
+
+Only standard local JSONL files under `${HOME}/.codex/sessions/YYYY/MM/DD`
+(Codex rollouts) and `${HOME}/.claude/projects/<project>` (Claude Code sessions)
+are eligible. Each source covers up to 64 files modified in the last 24
+hours and since launch. Each check can catch up on up to 4 MiB per active
+file. Older entries, incomplete or oversized records, unrecognized formats,
+encoded values and short or common values can be missed.
+The check skips symbolic links, hard links and network volumes.
+
+The first match for each saved key adds one Notify entry with the project,
+key name and source. If several keys match at once, they share one banner.
+Notify entries stay in memory until cleared or Whytap quits. Locking Case
+hides them immediately. They are excluded from the Notify archive and copy
+actions.
+
+While Case is unlocked, a faint iridescent outline highlights the entire key
+row. The key name shows “Detected in AI chat” on hover and exposes it to
+VoiceOver. The highlight survives clearing Notify, restarting Whytap,
+renaming or moving the key, and switching Case Protect off and on.
+Further matches for that key stay quiet across chats and tools. Saving a
+different value clears the highlight and allows one new warning. Deleting
+the key removes its mark.
+
+Local preferences store the switch, the opaque IDs of marked keys and
+numeric file positions (file identity, size and byte offset). These stay
+outside Whytap backup and settings sync. The check never writes names,
+key values, key fingerprints, file paths or matching text to disk.
 
 ## Encrypted recovery copies
 
@@ -268,7 +338,7 @@ Exports contain flattened edited pixels. Clipboard copies may enter ordinary
 clipboard history. OCR and blur do not guarantee irreversible anonymization;
 check the visible result. See [screenshots](screenshots.md).
 
-When a Right Command request needs screen context, Claude Code or Codex can
+When a Right Command request needs screen context, the selected Agent can
 ask Whytap for a single frame of one display. Whytap uses its Screen Recording
 permission and returns a JPEG to the selected model. Whytap saves no screenshot
 file and leaves the clipboard alone. The harness and provider may retain the
@@ -277,6 +347,7 @@ Looking at the screen shows no approval card. The capture tool stays out of
 background To-do checks and the shared MCP server for external clients.
 
 The dedicated `Application Support/whytap/agent` folder keeps `AGENTS.md`
-memory and session IDs. The Agent can resume a conversation within 15 minutes.
+memory and session IDs. Whytap Agent stores bounded conversation text and card
+references in `native-conversation.json`. The Agent can resume a conversation within 15 minutes.
 This limit does not delete history from Claude Code, Codex or their providers.
 Older local conversation files may still contain previous requests and images.

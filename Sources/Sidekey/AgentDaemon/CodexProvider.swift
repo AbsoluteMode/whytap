@@ -200,6 +200,7 @@ final class CodexProvider: CLIProvider {
             ))
 
             var turnCompleted = false
+            let receipt = AgentActionReceipt()
             var surfacedError = false
             // Best-effort kick reference: assigned once after runStreaming returns,
             // but read via watchdog?.kick() on bufferQueue. A sub-µs window exists
@@ -211,14 +212,14 @@ final class CodexProvider: CLIProvider {
 
             let handle = runStreaming(binary, args, workingDir, Data(prompt.utf8), { [weak self] line in
                 watchdog?.kick()   // any stdout = alive
-                guard let event = CodexStreamJSONParser.parse(line: line) else { return }
+                guard let event = CodexStreamJSONParser.parse(line: line, receipt: receipt) else { return }
                 if case .threadStarted(let tid) = event {
                     self?.sessionQueue.async { self?._lastSessionID = tid }
                 }
                 if case .turnCompleted = event { turnCompleted = true }
                 if case .streamError = event { surfacedError = true }
                 for mapped in CodexEventMapper.map(event) {
-                    continuation.yield(mapped)
+                    continuation.yield(receipt.resolve(mapped))
                 }
             }, { exitCode in
                 watchdog?.cancel()

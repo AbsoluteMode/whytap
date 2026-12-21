@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import CryptoKit
 import Foundation
@@ -7,7 +8,7 @@ enum CaseVaultServiceError: Error, Equatable {
     /// Opening a draft requires a previously configured vault.
     case missingKey
     /// A mutation produced a payload that breaks a structural invariant
-    /// (missing General, duplicate project IDs, secret in an unknown project).
+    /// (unexpectedly missing General, duplicate project IDs, secret in an unknown project).
     /// Nothing is saved.
     case invalidPayload
     /// `reset()` was asked while a readable vault is loaded (e.g. from a stale
@@ -23,11 +24,20 @@ enum CaseVaultServiceError: Error, Equatable {
 /// `CaseViewModel`. `lock()` on a view model hides UI state only.
 @MainActor
 final class CaseVaultService: ObservableObject {
-    static let shared = CaseVaultService(store: CaseVaultStore(), keyProvider: CaseVaultKeyStore())
+    static let shared = CaseVaultService(
+        store: CaseVaultStore(), keyProvider: CaseVaultKeyStore(),
+        historyCheck: CaseHistoryCheck(home: FileManager.default.homeDirectoryForCurrentUser, defaults: .standard,
+                                       launchedAt: NSRunningApplication.current.launchDate ?? Date(), settings: .shared)
+    )
+
+    let historyCheck: CaseHistoryCheck
 
     /// nil until the first successful load.
     @Published private(set) var payload: CaseVaultPayload? {
-        didSet { revision &+= 1 }
+        didSet {
+            revision &+= 1
+            historyCheck.vaultChanged(from: oldValue, to: payload)
+        }
     }
 
     /// Reject a pending deletion after any mutation or reload, including a
@@ -42,11 +52,17 @@ final class CaseVaultService: ObservableObject {
     init(
         store: CaseVaultStoring,
         keyProvider: CaseVaultKeyProviding,
+        historyCheck: CaseHistoryCheck? = nil,
         now: @escaping () -> Date = Date.init
     ) {
+        self.historyCheck = historyCheck ?? CaseHistoryCheck()
         self.store = store
         self.keyProvider = keyProvider
         self.now = now
+        self.historyCheck.settings.onChange = { [weak self] in
+            guard let self else { return }
+            self.historyCheck.protectionChanged(payload: self.payload)
+        }
     }
 
     /// Returns the cached payload or reads the key and vault. With
@@ -104,7 +120,7 @@ final class CaseVaultService: ObservableObject {
     /// The editor and the plugin use one atomic save. Removing the last
     /// project from an allowlist leaves an empty set, never unrestricted access.
     func deleteProjects(_ ids: Set<UUID>) throws {
-        guard !ids.isEmpty, !ids.contains(CaseProject.generalID) else {
+        guard !ids.isEmpty else {
             throw CaseViewModelError.invalidProjectOperation
         }
         try mutate { payload in
@@ -116,6 +132,7 @@ final class CaseVaultService: ObservableObject {
             }
             payload.values.removeAll { removed.contains($0.secretID) }
             payload.projects.removeAll { ids.contains($0.id) }
+            if ids.contains(CaseProject.generalID) { payload.generalDeleted = true }
             for index in payload.apps.indices {
                 payload.apps[index].projectModes = payload.apps[index].projectModes.filter { !ids.contains($0.key) }
                 payload.apps[index].allowedProjectIDs?.subtract(ids)
@@ -139,13 +156,14 @@ final class CaseVaultService: ObservableObject {
     func reset() throws {
         guard payload == nil else { throw CaseVaultServiceError.resetWhileLoaded }
         try store.reset()
+        historyCheck.vaultReset()
         payload = nil
         key = nil
     }
 
     private static func validate(_ payload: CaseVaultPayload) throws {
         let ids = payload.projects.map(\.id)
-        guard ids.contains(CaseProject.generalID),
+        guard ids.contains(CaseProject.generalID) == !payload.generalDeleted,
               Set(ids).count == ids.count,
               payload.secrets.allSatisfy({ secret in ids.contains(secret.projectID) })
         else {

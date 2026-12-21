@@ -896,6 +896,11 @@ struct SourceAnnotationView: View {
 struct AgentActionButtonRow: View {
     let actions: [UIAction]
 
+    init(actions: [UIAction]) {
+        // Older blocks can include Retry, but the renderer cannot replay a turn.
+        self.actions = actions.filter { $0.type != .retry }
+    }
+
     var body: some View {
         if !actions.isEmpty {
             HStack(spacing: 6) {

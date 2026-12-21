@@ -643,6 +643,15 @@ struct IslandView: View {
         onKeyboardFocusRequest(false)
     }
 
+    // A repeat hint may replace the passive shortcut row. Never cover
+    // controls for a meeting, update, approval or the open drawer.
+    private var suppressesEditHint: Bool {
+        isHoverExpanded || appState.meetingSuggestionActive || appState.meetingRecordingActive
+            || appState.meetingImportStatus != nil || appState.updateAvailable != nil
+            || appState.justUpdatedVersion != nil || appState.caseApprovalActive
+            || appState.caseCardAttached || appState.caseDecision != nil || appState.layoutSwitchCardAttached
+    }
+
     private var isHoverExpanded: Bool {
         // Union the mouse-hover signal with programmatic expansion (a Hover-slot
         // ⌥N press — D4), then gate the result on the policy so neither path
@@ -732,10 +741,12 @@ struct IslandView: View {
         case .hidden: return 0
         case .recording: return 1
         case .composing: return 2
+        case .editHint: return 8
         case .acting: return 3
         case .failed: return 4
         case .answerControls: return 5
         case .deliveryFailed: return 6
+        case .actionCompleted: return 7
         }
     }
 
@@ -1618,6 +1629,9 @@ struct IslandView: View {
             }
             onHoverChange(isHoverExpanded)
             onHoverPanelBandHeightChange(activeHoverPanelHeight)
+        }
+        .onChange(of: suppressesEditHint, initial: true) { _, suppressed in
+            agentFlow.setEditHintSuppressed(suppressed)
         }
         .onChange(of: isHoverExpanded) { _, expanded in
             if !expanded { explicitlyOpened = false }

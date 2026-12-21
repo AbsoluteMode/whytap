@@ -164,6 +164,8 @@ final class HarnessIntegrationsModel: ObservableObject {
 @MainActor
 struct AgentHarnessSection: View {
     @ObservedObject var model: HarnessSettingsModel
+    var models: APIAndModelsViewModel?
+    var onAddKey: () -> Void
     @State private var checked = false
 
     var body: some View {
@@ -171,7 +173,7 @@ struct AgentHarnessSection: View {
             MacGroupTitle(title: "Harness")
             MacCard(needsSetup: model.active == nil) {
                 VStack(alignment: .leading, spacing: 0) {
-                    HarnessControls(model: model)
+                    HarnessControls(model: model, models: models, onAddKey: onAddKey)
                         .padding(.horizontal, 14)
                         .padding(.vertical, 10)
                     if let line = model.statusLine {

@@ -139,7 +139,7 @@ struct FeatureGroup: Equatable, Identifiable {
 
     /// Every active feature exactly once. Paired functions keep their speech
     /// route beside the LLM route that processes its text, speech first. The
-    /// Agent has no text model here: its harness (Claude Code or Codex) is the
+    /// Agent has no text model here: its selected harness owns the
     /// Harness row; only its voice input is a Speech route. Subtitles'
     /// features are retired: the card shows the Audio translate slot instead
     /// of rows.
@@ -204,6 +204,7 @@ struct KeyStoreFailure: Equatable {
 final class APIAndModelsViewModel: ObservableObject {
     @Published private(set) var chips: [KeyChip] = []
     @Published private(set) var rows: [FeatureRow] = []
+    @Published private(set) var agentModelRow: FeatureRow?
     @Published private(set) var audioTranslate = AudioTranslateSlot(soniox: .missing, openAI: .missing)
 
     /// `rows` as the Models card shows them.
@@ -641,7 +642,7 @@ final class APIAndModelsViewModel: ObservableObject {
     }
 
     func featuresUsing(_ account: ProviderAccount) -> [AIFeature] {
-        AIFeature.activeCases.filter { routing.route(for: $0)?.account == account }
+        AIFeature.routableCases.filter { routing.route(for: $0)?.account == account }
     }
 
     /// Deletes the key (and a server's entry) and un-sets the features that ran
@@ -792,7 +793,7 @@ final class APIAndModelsViewModel: ObservableObject {
     /// asking to check it again, so a stored failure never bans it for good.
     @discardableResult
     func select(model: String, account: ProviderAccount, for feature: AIFeature) async -> Bool {
-        guard feature.isActive else { return false }
+        guard feature.supportsModelRoute else { return false }
         guard !checking.contains(feature) else { return false }
         // Re-picking the current model keeps its provider; a new model starts on Auto.
         let current = routing.route(for: feature)
@@ -823,6 +824,9 @@ final class APIAndModelsViewModel: ObservableObject {
     /// The route a feature runs on now (onboarding reads it to leave a
     /// newer choice alone).
     func currentRoute(for feature: AIFeature) -> FeatureRoute? { routing.route(for: feature) }
+
+    /// App Control can run before Settings has refreshed its published rows.
+    func currentModelStatus(for feature: AIFeature) -> ModelRowStatus { resolver.status(for: feature) }
 
     func sharedRow(_ kind: SharedModelKind) -> SharedModelRow? {
         sharedRows.first { $0.kind == kind }
@@ -962,6 +966,7 @@ final class APIAndModelsViewModel: ObservableObject {
         providerLists[model] = .loading
         do {
             let list = try await endpoints.endpoints(model: model, apiKey: key)
+            agentSettings.updateNativeEndpoints(list, for: model)
             providerLists[model] = .loaded(OpenRouterEndpointsClient.sorted(list), at: now())
         } catch {
             providerLists[model] = .failed
@@ -1215,6 +1220,8 @@ final class APIAndModelsViewModel: ObservableObject {
         let slot = AudioTranslateSlot(soniox: .init(lookup(.soniox)), openAI: .init(lookup(SubtitleAudioTranslate.account)),
                                       saved: subtitleEngine.saved)
         if audioTranslate != slot { audioTranslate = slot }
+        let agentRow = row(for: .agent)
+        if agentModelRow != agentRow { agentModelRow = agentRow }
         let rows = AIFeature.activeCases.map(row(for:))
         let groups = resolver.aliasGroups()
         // Subtitles whose engine has no readable key count as a feature without a model.

@@ -109,6 +109,57 @@ final class OpenAIRealtimeAdapterTests: XCTestCase {
         { $0.compactMap { if case .partial(let p) = $0 { return p } else { return nil } } }
     }
 
+    func testRussianFastDictationSendsContextAlongsideVocabularyAndUsesFinalCorrection() async throws {
+        let stub = StubWebSocketTransport()
+        let adapter = OpenAIRealtimeAdapter(model: "gpt-live-transcribe", dialect: .openAI,
+                                             isFastDictation: true) { stub }
+        let session = try await adapter.open(language: "ru", terms: ["Whytap", "Soniox<x>"])
+        let (tx, input) = try config(stub)
+        XCTAssertEqual(tx["languages"] as? [String], ["ru"])
+        XCTAssertEqual(tx["keywords"] as? [String], ["Whytap", "Sonioxx"])
+        XCTAssertEqual(tx["delay"] as? String, "medium")
+        let prompt = try XCTUnwrap(tx["prompt"] as? String)
+        XCTAssertTrue(prompt.contains("английские названия"))
+        XCTAssertFalse(prompt.contains("Whytap"))
+        XCTAssertTrue(input["turn_detection"] is NSNull)
+
+        stub.deliverText(#"{"type":"conversation.item.input_audio_transcription.delta","item_id":"i","delta":"Открой вай тап"}"#)
+        await session.endInput()
+        stub.deliverText(#"{"type":"input_audio_buffer.committed","item_id":"i","previous_item_id":null}"#)
+        stub.deliverText(#"{"type":"conversation.item.input_audio_transcription.completed","item_id":"i","transcript":"Открой Whytap."}"#)
+        let got = await events(session)
+        XCTAssertTrue(partials(got).contains("Открой вай тап"))
+        XCTAssertEqual(got.last, .done("Открой Whytap."))
+        await session.close()
+    }
+
+    func testHostedLiveUsesMediumForEveryRouteAndLimitsPromptToRussianFastDictation() throws {
+        func transcription(_ feature: AIFeature, _ language: String?,
+                           model: String = "gpt-live-transcribe") throws -> [String: Any] {
+            let route = ResolvedRoute(feature: feature, account: .openAI, model: model, apiKey: "test", server: nil)
+            let adapter = try XCTUnwrap(try RealtimeAdapterFactory.make(route) as? OpenAIRealtimeAdapter)
+            let frame = adapter.sessionUpdate(language: language, terms: [])
+            let session = try XCTUnwrap(frame["session"] as? [String: Any])
+            let audio = try XCTUnwrap(session["audio"] as? [String: Any])
+            let input = try XCTUnwrap(audio["input"] as? [String: Any])
+            return try XCTUnwrap(input["transcription"] as? [String: Any])
+        }
+
+        for feature in [AIFeature.dropFast, .dropSmart, .agentVoice, .voiceSearch] {
+            for language in [nil, "ru", "en"] as [String?] {
+                let tx = try transcription(feature, language)
+                XCTAssertEqual(tx["delay"] as? String, "medium")
+                XCTAssertEqual(tx["prompt"] != nil, feature == .dropFast && language == "ru")
+                XCTAssertNil(tx["keywords"])
+            }
+        }
+        for model in ["gpt-transcribe", "gpt-realtime-whisper", "gpt-4o-transcribe"] {
+            let tx = try transcription(.dropFast, "ru", model: model)
+            XCTAssertNil(tx["prompt"])
+            XCTAssertNil(tx["delay"])
+        }
+    }
+
     func test_live_model_streams_within_one_turn_with_languages_and_keywords() async throws {
         let stub = StubWebSocketTransport()
         let adapter = OpenAIRealtimeAdapter(model: "gpt-live-transcribe", dialect: .openAI) { stub }
@@ -336,12 +387,14 @@ final class OpenAIRealtimeAdapterTests: XCTestCase {
             XCTAssertEqual(error as? FeatureRouteError, .invalidBaseURL(.dropFast))
         }
         // A server keeps the plain shape even when it names an OpenAI model.
-        let config = OpenAIRealtimeAdapter.sessionUpdate(model: "gpt-live-transcribe", dialect: .server,
-                                                         language: "ru", terms: ["Whytap"])
+        let adapter = OpenAIRealtimeAdapter(model: "gpt-live-transcribe", dialect: .server,
+                                             isFastDictation: true) { StubWebSocketTransport() }
+        let config = adapter.sessionUpdate(language: "ru", terms: ["Whytap"])
         let input = (((config["session"] as! [String: Any])["audio"] as! [String: Any])["input"] as! [String: Any])
         let tx = input["transcription"] as! [String: Any]
         XCTAssertEqual(tx["language"] as? String, "ru")
         XCTAssertEqual(tx["prompt"] as? String, "Whytap")
+        XCTAssertNil(tx["delay"])
         XCTAssertTrue(input["turn_detection"] is NSNull)
     }
 

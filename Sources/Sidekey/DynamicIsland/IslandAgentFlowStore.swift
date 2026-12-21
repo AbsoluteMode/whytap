@@ -8,10 +8,12 @@ import Foundation
 @MainActor
 final class IslandAgentFlowStore: ObservableObject {
     enum Wing: Equatable {
+        case editHint(HotkeyShortcut, gesture: HotkeyGesture)
         case hidden
         case recording(transcript: String)
         case composing
         case acting
+        case actionCompleted
         /// Close controls ([Esc] [✕]) shown in the right wing while the answer
         /// panel is up. The wing is otherwise empty in that phase, so the
         /// dismiss affordance lives there instead of over the centred card.
@@ -28,9 +30,35 @@ final class IslandAgentFlowStore: ObservableObject {
         case deliveryFailed(message: String)
     }
 
-    @Published private(set) var wing: Wing = .hidden {
+    // A verified repeat is only a fallback on the idle surface. Keeping
+    // it separate lets recording, answers and transient notices take priority.
+    @Published private var editHint: Wing?
+    @Published private var editHintSuppressed = false
+    private(set) var wing: Wing {
+        get { flowWing == .hidden && !editHintSuppressed ? editHint ?? .hidden : flowWing }
+        set { flowWing = newValue }
+    }
+
+    func bindDropEditHint(session: DropEditSession, hotkeys: HotkeyPreferences) {
+        session.$offersEdit
+            .combineLatest(hotkeys.$dropVoiceShortcut, hotkeys.$dropVoiceGesture)
+            .map { available, shortcut, gesture -> Wing? in
+                guard available else { return nil }
+                let resolved = HotkeyConfiguration.normalizedDropGesture(shortcut: shortcut, gesture: gesture)
+                return .editHint(shortcut, gesture: resolved)
+            }
+            .removeDuplicates()
+            .sink { [weak self] in self?.editHint = $0 }
+            .store(in: &cancellables)
+    }
+
+    func setEditHintSuppressed(_ suppressed: Bool) {
+        if editHintSuppressed != suppressed { editHintSuppressed = suppressed }
+    }
+
+    @Published private var flowWing: Wing = .hidden {
         didSet {
-            if case .recording(let text) = wing, !text.isEmpty { return }
+            if case .recording(let text) = flowWing, !text.isEmpty { return }
             if recordingTextWidth > 0 { recordingTextWidth = 0 }
         }
     }
@@ -80,6 +108,7 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Keep the original drawer editor mounted through recording, cleanup
     /// and insertion. An answer, agent turn or parked failure still owns the island.
     func blocksHoverDrawer(dropTargetsDrawer: Bool) -> Bool {
+        if case .editHint = wing { return false }
         if dropTargetsDrawer, phase == .idle, !answerPanelVisible {
             switch (dropPhase, wing) {
             case (.recording, .recording), (.transcribing, .recording),
@@ -94,6 +123,8 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Shared by the visible surface and AppKit's pointer routing.
     var wingFaceWidth: CGFloat {
         switch wing {
+        case .editHint(let shortcut, let gesture):
+            return DropEditHint(shortcut: shortcut, gesture: gesture).width
         case .hidden: return 0
         case .recording:
             return IslandAgentWingView.recordingFaceWidth(
@@ -107,6 +138,7 @@ final class IslandAgentFlowStore: ObservableObject {
                 providerMarkVisible: recordingProviderBrand != nil
             )
         case .answerControls: return IslandFrameLayout.agentWingAnswerControlsWidth
+        case .actionCompleted: return IslandFrameLayout.agentWingInCapsuleWidth
         case .failed: return IslandFrameLayout.agentWingFailedWidth
         case .deliveryFailed(let message): return IslandDeliveryFailureView.faceWidth(message: message)
         }
@@ -367,7 +399,25 @@ final class IslandAgentFlowStore: ObservableObject {
         recompute()
     }
 
+    private var completionTask: Task<Void, Never>?
+
+    func showActionCompletion(autoDismissDelay: Duration = .milliseconds(1600)) {
+        guard phase == .idle, dropPhase == .idle, responseStore.actionCompleted,
+              !hasAnswerContent, responseStore.displayedPermission == nil else { return }
+        completionTask?.cancel()
+        completionTask = Task { [weak self] in
+            do { try await Task.sleep(for: autoDismissDelay) } catch { return }
+            self?.completionTask = nil
+            self?.recompute()
+        }
+        recompute()
+    }
+
     private func recompute() {
+        if completionTask != nil, phase != .idle || dropPhase != .idle || answerPanelVisible || !responseStore.actionCompleted {
+            completionTask?.cancel()
+            completionTask = nil
+        }
         if case .failed = wing {
             // The transient failure notice is cleared only by its own
             // timer or by an explicit new cycle in `agentPhaseChanged` —
@@ -445,7 +495,7 @@ final class IslandAgentFlowStore: ObservableObject {
             case .idle:
                 recordingProviderBrand = nil
                 activeSourceIsGoogle = false
-                wing = .hidden
+                wing = completionTask == nil ? .hidden : .actionCompleted
             }
         }
         // Ownership marker: ONLY an agent execution `.acting` (agent phase

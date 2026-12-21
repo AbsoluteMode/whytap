@@ -22,6 +22,7 @@ struct IslandHoverHitTargetID: Hashable {
         case tool(HoverTool), back(String), update(UpdateAction), display(DisplayAction)
         case deliveryFailure(DeliveryFailureAction), tableDisclosure(UUID), modal(ModalAction)
         case approval(String, Bool)
+        case casePin(UUID, IslandCasePin.Action)
         case moreToolsToggle
     }
     let surface: Surface
@@ -46,6 +47,7 @@ struct IslandHoverHitTargetID: Hashable {
     init(approval request: String, affirmative: Bool) { surface = .agentAnswer; control = .approval(request, affirmative) }
     init(tableDisclosure id: UUID) { surface = .agentAnswer; control = .tableDisclosure(id) }
     init(back destination: String) { surface = .navigation; control = .back(destination) }
+    init(casePin id: UUID, action: IslandCasePin.Action) { surface = .navigation; control = .casePin(id, action) }
     init(display action: DisplayAction) { surface = .navigation; control = .display(action) }
     init(modal action: ModalAction) { surface = .navigation; control = .modal(action) }
     /// The footer chevron that shows and hides the More tools section.

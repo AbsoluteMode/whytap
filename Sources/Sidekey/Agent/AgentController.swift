@@ -976,7 +976,7 @@ final class AgentController: ObservableObject {
             showNotConnected()
             return
         }
-        let query = AgentShortcuts(text)
+        let query = AgentShortcuts(text, screenTool: provider.id == .native ? "capture_screen" : AgentHarnessFlags.screenTool)
         guard query.needsSelection, Self.shouldRunSelectionFallback(snapshot: snapshot) else {
             continueSubmit(query, snapshot: snapshot, mode: mode, provider: provider)
             return
@@ -1020,6 +1020,7 @@ final class AgentController: ObservableObject {
         // resumed. Reinforce language, concise answers, actions and screen
         // discovery each turn, including sessions begun before an app update.
         parts.append(Self.perTurnLanguageInstruction)
+        parts.append(AgentActionReceipt.cliInstructions)
         if asksBeforeActions { parts.append(Self.approvalInstruction) }
         parts.append(WhytapCustomizationContext.notificationInstructions)
         parts.append(query)
@@ -1109,8 +1110,8 @@ final class AgentController: ObservableObject {
         // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
         responseStore.markErrorBlock(StateErrorBlock(
             title: "Choose a harness",
-            subtitle: "Claude Code or Codex",
-            message: "The Agent runs on your own Claude Code or Codex. Choose one in Settings → Keys & models → Harness.",
+            subtitle: "Whytap Agent, Claude Code or Codex",
+            message: "Choose Whytap Agent, Claude Code or Codex in Settings → Keys & models → Models → Harness.",
             code: "not_connected",
             retryable: false
         ))
@@ -1118,7 +1119,7 @@ final class AgentController: ObservableObject {
         // wing notice. The turn never dispatched, so there is no answer body
         // to open. No-op when no island flow is wired (island is the only
         // answer surface).
-        islandAgentFlow?.sttFailed(message: "Choose Claude Code or Codex in Settings")
+        islandAgentFlow?.sttFailed(message: "Choose a harness in Settings")
         // M9: the "connect an agent" prompt is now visible — fire-and-forget
         // a PII-free user_error classified as a not-connected error (not STT).
         currentSnapshot = nil
@@ -1533,6 +1534,9 @@ final class AgentController: ObservableObject {
                     guard self.consumeGeneration == generation, !Task.isCancelled else { return }
                     if AppState.shared.agentPhase == .executing {
                         self.setAgentPhase(.idle)
+                        if self.responseStore.actionCompleted {
+                            self.islandAgentFlow?.showActionCompletion()
+                        }
                     }
                     // Persist the CLI session id for native resume / auto-compact
                     // continuity on the next turn. Nil means "keep the previous
@@ -1706,7 +1710,8 @@ final class AgentController: ObservableObject {
             if let chatStackStore, let rowId = activeRowId {
                 var blocks = responseStore.blocks
                 let hasText = blocks.contains { if case .textAnswer = $0 { return true }; return false }
-                let answer = responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText
+                let answer = responseStore.actionCompleted ? "✓"
+                    : (responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText)
                 // Native finalAnswer is rendered in the text pill, separately
                 // from action blocks. Persist both parts of the visible answer.
                 // WHY: .project-docs/decisions/2026-10-22-native-agent.md (Follow-up context)

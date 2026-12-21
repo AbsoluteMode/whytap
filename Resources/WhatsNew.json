@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "2.3.3",
+      "date": "2026-12-21",
+      "items": [
+        {
+          "title": "Revise or extend a Drop by voice",
+          "body": "Turn on Edit and repeat Drop within 10 seconds. Your Smart model gets the previous and new text, even in Fast.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "Built-in Whytap Agent",
+          "body": "Choose Whytap Agent under Harness to use your own API key. A green check can confirm a completed action.",
+          "symbol": "sparkles"
+        },
+        {
+          "title": "Case Protect is on by default",
+          "body": "While Case is unlocked, it checks new Codex and Claude Code messages on this Mac and alerts you if a saved key appears.",
+          "symbol": "key"
+        },
+        {
+          "title": "Edit tasks in Meeting Notes",
+          "body": "Click the pencil to change a task, its assignee, deadline or comment. Existing To-do copies stay unchanged.",
+          "symbol": "checklist"
+        },
+        {
+          "title": "Notify history by source",
+          "body": "Expand a group to see earlier notifications. Clear just that group to keep the rest of your history.",
+          "symbol": "bell"
+        }
+      ]
+    },
+    {
       "version": "2.3.2",
       "date": "2026-12-18",
       "items": [

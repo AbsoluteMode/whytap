@@ -57,7 +57,7 @@ enum ClaudeStreamEvent: Equatable {
 enum StreamJSONParser {
     /// One stdout line can carry several content blocks (text + tool_use in a
     /// single assistant message) — hence an array, in block order.
-    static func parse(line: String) -> [ClaudeStreamEvent] {
+    static func parse(line: String, receipt: AgentActionReceipt? = nil) -> [ClaudeStreamEvent] {
         let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, let data = trimmed.data(using: .utf8),
               let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
@@ -98,6 +98,10 @@ enum StreamJSONParser {
                     }
                 case "tool_use":
                     if let name = block["name"] as? String {
+                        if !nested {
+                            receipt?.claudeStart(block["id"] as? String ?? "", name: name,
+                                                 input: block["input"] as? [String: Any] ?? [:])
+                        }
                         events.append(.toolUse(
                             id: block["id"] as? String ?? "",
                             name: name,
@@ -115,6 +119,9 @@ enum StreamJSONParser {
             var events: [ClaudeStreamEvent] = []
             for block in content where block["type"] as? String == "tool_result" {
                 guard let toolUseId = block["tool_use_id"] as? String else { continue }
+                if !nested {
+                    receipt?.claudeResult(toolUseId, failed: block["is_error"] as? Bool == true || block["content"] == nil)
+                }
                 events.append(.toolResult(toolUseId: toolUseId,
                                           text: Self.textContent(of: block["content"])))
             }

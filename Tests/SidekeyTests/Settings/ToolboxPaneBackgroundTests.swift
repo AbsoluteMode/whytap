@@ -32,7 +32,8 @@ final class ToolboxPaneBackgroundTests: XCTestCase {
                 \.background\(Capsule\(\)\.fill\(Color\(
                     red:\s*([0-9.]+),\s*green:\s*([0-9.]+),\s*blue:\s*([0-9.]+)
                 \)\)\)\s*\.contentShape\(Capsule\(\)\)\s*
-            \}\s*\.disabled\(!enabled\)\s*\.accessibilityIdentifier\("case\.creation\.submit"\)
+            \}\s*\.modifier\(IslandCasePinAction\(action:\s*\.submit\(editSecretID\),\s*perform:\s*submit\)\)\s*
+            \.disabled\(!enabled\)\s*\.accessibilityIdentifier\("case\.creation\.submit"\)
             /#
         guard white.count == 1, let match = text.firstMatch(of: submit),
               let red = Double(match.1), let green = Double(match.2), let blue = Double(match.3),
@@ -55,6 +56,9 @@ final class ToolboxPaneBackgroundTests: XCTestCase {
         XCTAssertFalse(hasSafeWhiteInk(panel + "\n" + ordinary, in: casePanel))
         XCTAssertFalse(hasSafeWhiteInk(panel, in: "other"))
         XCTAssertTrue(hasSafeWhiteInk(panel, in: casePanel))
+        let faded = panel.replacingOccurrences(of: ".modifier(IslandCasePinAction(action: .submit",
+                                               with: ".opacity(0.5).modifier(IslandCasePinAction(action: .submit")
+        XCTAssertFalse(hasSafeWhiteInk(faded, in: casePanel))
         for replacement in ["Color.clear", "Color.blue.opacity(0.5)",
                             "Color(red: 0.80, green: 0.85, blue: 1.0)"] {
             let changed = panel.replacingOccurrences(

@@ -41,7 +41,8 @@ enum MeetingContinuationMarkdown {
         guard oldHeaders.count == 3, newHeaders.count == 3 else {
             let body = fresh.filter { $0 != MeetingProtocolParser.marker }
                 .map { $0.hasPrefix("# ") ? "##" + $0 : $0 }.joined(separator: "\n")
-            let generic = existing.replacingOccurrences(of: MeetingProtocolParser.marker, with: "")
+            let generic = MeetingProtocolParser.editableMarkdown(existing)
+                .replacingOccurrences(of: MeetingProtocolParser.marker, with: "")
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             return generic + "\n\n---\n\n" + body
         }

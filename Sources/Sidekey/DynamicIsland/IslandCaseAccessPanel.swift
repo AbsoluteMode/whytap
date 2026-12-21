@@ -503,17 +503,22 @@ struct CaseAccessButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = 7
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.isFocused) private var isFocused
+    @Environment(\.islandHoverNativePressed) private var nativePressed
+    @Environment(\.islandCasePinID) private var pinID
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .overlay {
-                CaseAccessInteractionOverlay(hovering: hovering, pressed: configuration.isPressed,
+                CaseAccessInteractionOverlay(hovering: hovering, pressed: configuration.isPressed || nativePressed,
                                              focused: isFocused, enabled: isEnabled, cornerRadius: cornerRadius)
                     .allowsHitTesting(false)
             }
             .opacity(isEnabled ? 1 : 0.4)
-            .onHover { hovering = $0 }
+            .background {
+                if pinID != nil { CaseHoverRegion(active: $hovering) }
+            }
+            .onHover { if pinID == nil { hovering = $0 } }
     }
 }
 

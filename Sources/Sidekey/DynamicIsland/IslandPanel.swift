@@ -1148,6 +1148,7 @@ final class IslandPanel: NSPanel {
 
     private func setCasePin(_ id: UUID?) {
         guard casePinID != id else { return }
+        hoverHitBridge.cancelPress(for: .navigation)
         casePinID = id
         if let id {
             caseEscape.setOnHotkey { AppState.shared.closeCasePin(id) }

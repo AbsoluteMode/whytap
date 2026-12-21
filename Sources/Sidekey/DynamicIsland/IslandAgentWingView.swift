@@ -164,8 +164,8 @@ struct IslandAgentWingView: View {
         // changes (e.g. "thinking…" → a tool name).
         Group {
             switch wing {
-            case .editHint(let shortcut, let unchanged):
-                DropEditHint(shortcut: shortcut, unchanged: unchanged)
+            case .editHint(let shortcut, let gesture, let unchanged):
+                DropEditHint(shortcut: shortcut, gesture: gesture, unchanged: unchanged)
                     .frame(width: faceWidth, height: height)
                     .transition(.identity)
             case .editVoice(let transcript):

@@ -20,6 +20,7 @@ struct DropEditTarget {
             let bounds: Bounds
             var block: (() -> TextBlock?)?
             var localStart: Int = 0
+            var coversTextEnd = false
         }
         var nestedBounds: ((NSRange, String) -> Geometry?)?
         var element: AXUIElement?
@@ -39,6 +40,9 @@ struct DropEditTarget {
             var font: NSFont?
             var kern: CGFloat?
             var endsInSpace = false
+            var lineAdvance: CGFloat?
+            var lineHeight: CGFloat?
+            var advance: CGFloat { lineAdvance ?? paragraph.height / CGFloat(rows) }
         }
     }
 
@@ -132,7 +136,9 @@ struct DropEditTarget {
               let geometry = nested(range, text) else { return self }
         var copy = self
         copy.field.bounds = geometry.bounds
-        if NSMaxRange(range) == length, let block = geometry.block {
+        // Chromium counts paragraph separators in AXNumberOfCharacters
+        // even when the editor and leaf marker ranges end at the caret.
+        if let block = geometry.block, NSMaxRange(range) == length || geometry.coversTextEnd {
             copy.textBlock = {
                 guard var current = block() else { return nil }
                 if geometry.localStart > 0 {
@@ -163,7 +169,8 @@ struct DropEditTarget {
                                         rows: last.paragraphRow + 1,
                                         lastWidth: last.rect.maxX - block.rect.minX + last.trailingWidth,
                                         font: last.resolvedFont, kern: last.kern,
-                                        endsInSpace: text.last?.isWhitespace == true)
+                                        endsInSpace: text.last?.isWhitespace == true,
+                                        lineAdvance: last.lineAdvance, lineHeight: last.rect.height)
         continuation.measurement = .init(element: element, pid: recipient.pid, count: length, prefix: measured)
     }
 
@@ -290,19 +297,22 @@ extension DropEditTarget.Field {
         // Chromium can put the caret on the paragraph boundary, leaving
         // the text child at zero. Use the editor offset only when the child
         // accounts for every character. The marker contains no text.
+        func markerLength(_ node: AXUIElement) -> Int? {
+            var marker: CFTypeRef?
+            var length: CFTypeRef?
+            guard AXUIElementCopyParameterizedAttributeValue(element, "AXTextMarkerRangeForUIElement" as CFString,
+                                                             node, &marker) == .success, let marker,
+                  AXUIElementCopyParameterizedAttributeValue(element, "AXLengthForTextMarkerRange" as CFString,
+                                                             marker, &length) == .success else { return nil }
+            return (length as? NSNumber)?.intValue
+        }
         func localCaret(_ node: AXUIElement, range: NSRange) -> NSRange? {
             let caret = selection(node)
             if let caret, caret.location > 0 { return caret }
             let end = NSMaxRange(range)
-            var marker: CFTypeRef?
-            var length: CFTypeRef?
             guard selection(element) == NSRange(location: end, length: 0),
                   (read(element, kAXNumberOfCharactersAttribute) as? NSNumber)?.intValue == end,
-                  AXUIElementCopyParameterizedAttributeValue(element, "AXTextMarkerRangeForUIElement" as CFString,
-                                                             node, &marker) == .success, let marker,
-                  AXUIElementCopyParameterizedAttributeValue(element, "AXLengthForTextMarkerRange" as CFString,
-                                                             marker, &length) == .success,
-                  (length as? NSNumber)?.intValue == end else { return nil }
+                  markerLength(node) == end else { return nil }
             return NSRange(location: end, length: 0)
         }
         return Self(selection: { selection(element) }, count: {
@@ -336,12 +346,15 @@ extension DropEditTarget.Field {
                         guard let caret = localCaret(node, range: range),
                               let mapped = Self.mapBounds(range: range, text: text, caret: caret,
                                 string: { string(node, $0) }, bounds: { bounds(node, $0) }) else { return nil }
+                        let end = NSMaxRange(range)
+                        let coversTextEnd = range.length > 0 && caret.location == range.length &&
+                            range.location > 0 && markerLength(element) == end && markerLength(node) == range.length
                         return Geometry(bounds: mapped, block: {
                             guard let rect = frame(node), !rect.isEmpty, !rect.isInfinite,
                                   let paragraph = frame(parent), !paragraph.isEmpty, !paragraph.isInfinite
                             else { return nil }
                             return DropEditTarget.TextBlock(rect: rect, paragraph: paragraph)
-                        }, localStart: caret.location - range.length)
+                        }, localStart: caret.location - range.length, coversTextEnd: coversTextEnd)
                     }
                     guard role == kAXGroupRole || role == "AXLink" else { return nil }
                 }

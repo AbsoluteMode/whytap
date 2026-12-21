@@ -66,6 +66,11 @@ final class DropEditTests: XCTestCase {
         }
     }
 
+    private func expectedHint(unchanged: Bool = false) -> IslandAgentFlowStore.Wing {
+        let preferences = HotkeyPreferences.shared
+        return .editHint(preferences.agentVoiceShortcut, gesture: preferences.agentVoiceGesture, unchanged: unchanged)
+    }
+
     private func until(_ predicate: () -> Bool, line: UInt = #line) async {
         for _ in 0..<100 {
             if predicate() { return }
@@ -104,7 +109,7 @@ final class DropEditTests: XCTestCase {
         editor.value = ""
         editor.paste(phrase)
         controller.offerDropEdit(original, using: engine)
-        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        await until { flow.wing == expectedHint() }
         let confirmed = await original.confirmed()
         let target = try XCTUnwrap(confirmed)
         XCTAssertTrue(target.matches())
@@ -275,7 +280,7 @@ final class DropEditTests: XCTestCase {
             return "Пришли, пожалуйста, макет сегодня"
         }
         controller.offerDropEdit(item, using: engine)
-        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        await until { flow.wing == expectedHint() }
         controller.triggerVoiceAgent()
         await until { voice.runCalled }
         await until { showsOnlyUnderline() }
@@ -284,7 +289,7 @@ final class DropEditTests: XCTestCase {
         XCTAssertTrue(escape.active)
         controller.triggerVoiceAgentEnd()
         await until { editor.pastes == 1 && controller.state == .idle }
-        await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
+        await until { flow.wing == expectedHint() }
         XCTAssertTrue(underlinedAtSelection)
         XCTAssertEqual(editor.value, "📌 Пришли, пожалуйста, макет сегодня.")
         XCTAssertTrue(store.blocks.isEmpty)
@@ -310,12 +315,11 @@ final class DropEditTests: XCTestCase {
         defer { controller.stop() }
         controller.editRequest = { input, _, _ in input.text }
         controller.offerDropEdit(item, using: engine)
-        let key = HotkeyPreferences.shared.agentVoiceShortcut
-        await until { flow.wing == .editHint(key) }
+        await until { flow.wing == expectedHint() }
         controller.triggerVoiceAgent()
         await until { voices[0].runCalled }
         controller.triggerVoiceAgentEnd()
-        await until { flow.wing == .editHint(key, unchanged: true) }
+        await until { flow.wing == expectedHint(unchanged: true) }
         XCTAssertEqual(editor.pastes, 0)
         XCTAssertTrue(item.matches())
         XCTAssertFalse(NSApp.windows.contains { $0.identifier?.rawValue == "DropEditGlow" && $0.isVisible })
@@ -326,7 +330,7 @@ final class DropEditTests: XCTestCase {
         controller.triggerVoiceAgent()
         await until { voices[1].runCalled }
         controller.triggerVoiceAgentEnd()
-        await until { flow.wing == .editHint(key) }
+        await until { flow.wing == expectedHint() }
         XCTAssertEqual(editor.pastes, 1)
         XCTAssertEqual(editor.value, "📌 Updated.")
         await engine.waitForPendingRestore()

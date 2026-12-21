@@ -108,7 +108,11 @@ final class DropEditVisualTests: XCTestCase {
         let track = try XCTUnwrap(still.sublayers?.first as? CAGradientLayer)
         let resting = try XCTUnwrap(track.colors as? [CGColor])
         XCTAssertEqual(still.sublayers?.count, 1)
-        XCTAssertEqual(resting.count, 3)
+        let hues = try resting.map { try XCTUnwrap(NSColor(cgColor: $0)?.usingColorSpace(.sRGB)).hueComponent }
+        XCTAssertGreaterThanOrEqual(hues.count, 5)
+        XCTAssertGreaterThan(try XCTUnwrap(hues.first), 0.88) // berry
+        XCTAssertLessThan(try XCTUnwrap(hues.last), 0.5) // teal
+        XCTAssertEqual(hues, hues.sorted(by: >))
         for finishing in [false, true] {
             for reduced in [false, true] {
                 let effect = DropEditGlow.effect(size: size, reduced: reduced, finishing: finishing)
@@ -189,19 +193,30 @@ final class DropEditVisualTests: XCTestCase {
 
     func testHintAndRecordingAtActualWingWidths() throws {
         let modifier = HotkeyShortcut.modifier(.rightCommand)
-        let hint = HotkeyHintView(contents: modifier.contents, style: .graphite)
+        let hint = DropEditHint(shortcut: modifier, gesture: .hold).hotkey
         XCTAssertFalse(hint.showsContainer)
         XCTAssertEqual(hint.capChrome, .graphite)
-        XCTAssertEqual(hint.combinedAccessibilityLabel, "Right Command key")
+        XCTAssertEqual(hint.combinedAccessibilityLabel, "Hold, Right Command key")
+        XCTAssertEqual(DropEditHint(shortcut: .combo(.optionQ), gesture: .hold).hotkey.combinedAccessibilityLabel,
+                       "Hold, Option key, Q key")
+        XCTAssertNil(DropEditHint(shortcut: modifier, gesture: .tap).hotkey.label)
+        XCTAssertNil(DropEditHint(shortcut: modifier, gesture: .hold, unchanged: true).hotkey.label)
         let cases: [(String, IslandAgentFlowStore.Wing, CGFloat)] = [
-            ("hint", .editHint(modifier), 92),
-            ("option", .editHint(.modifier(.rightOption)), 92),
-            ("combo", .editHint(.combo(.optionQ)), 96),
-            ("unchanged", .editHint(.modifier(.rightCommand), unchanged: true), 146),
+            ("hint", .editHint(modifier, gesture: .hold), 124),
+            ("option", .editHint(.modifier(.rightOption), gesture: .hold), 124),
+            ("combo", .editHint(.combo(.optionQ), gesture: .hold), 124),
+            ("toggle", .editHint(.combo(.optionQ), gesture: .tap), 96),
+            ("unchanged", .editHint(modifier, gesture: .hold, unchanged: true), 146),
             ("voice", .editVoice("Сделай мягче"), DropEditVoice.width(for: "Сделай мягче")),
             ("long", .editVoice(String(repeating: "Сделай мягче ", count: 6)), 260)
         ]
         for (name, wing, width) in cases {
+            if case .editHint(let shortcut, let gesture, let unchanged) = wing {
+                let legend = DropEditHint(shortcut: shortcut, gesture: gesture, unchanged: unchanged)
+                XCTAssertEqual(legend.width, width)
+                let intrinsic = try XCTUnwrap(ImageRenderer(content: legend).cgImage)
+                XCTAssertLessThanOrEqual(CGFloat(intrinsic.width), width, name)
+            }
             let render = ImageRenderer(content: IslandAgentWingView(wing: wing, faceWidth: width,
                 activityLabel: "", height: 36, onComposingFocusChange: { _ in })
                 .frame(width: width, height: 36).background(Color.black))

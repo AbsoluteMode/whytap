@@ -16,8 +16,8 @@ The Agent folder’s own AGENTS.md is used.
 ## Edit your last dictation
 
 After a Fast or Smart Drop, look for **Edit** beside your Agent voice
-shortcut. While it shows, use that shortcut and say “Make it shorter” or
-“Translate it into English”. A colored line moves under the dictation
+shortcut. With the default **Hold R⌘ Edit** hint, hold Right Command and
+say “Make it shorter” or “Translate it into English”. A colored line moves under the dictation
 and the revision replaces the words in the same field. If the Agent returns
 the same text, the shortcut shows **No changes**. You can immediately
 try another instruction.

@@ -1933,6 +1933,7 @@ extension AgentController {
                   self.isCurrentEdit(target, provider: provider) else { return }
             self.edit = (target, engine, provider)
             self.islandAgentFlow?.setDropEdit(hint: self.hotkeyPreferences.agentVoiceShortcut,
+                                              gesture: self.hotkeyPreferences.agentVoiceGesture,
                                               unchanged: result == .unchanged)
             if result == .revised { self.editGlow.show(target, finishing: true) }
             self.watchEdit(target, provider: provider, active: false)
@@ -1961,13 +1962,14 @@ extension AgentController {
                 }
                 if !active {
                     if elapsed < .milliseconds(700) { target.rememberContinuation() }
-                    guard case .editHint(let shortcut, let unchanged) = self.islandAgentFlow?.wing,
-                          shortcut == self.hotkeyPreferences.agentVoiceShortcut else {
+                    guard case .editHint(let shortcut, let gesture, let unchanged) = self.islandAgentFlow?.wing,
+                          shortcut == self.hotkeyPreferences.agentVoiceShortcut,
+                          gesture == self.hotkeyPreferences.agentVoiceGesture else {
                         self.clearEdit()
                         return
                     }
                     if unchanged, elapsed >= .seconds(1.75) {
-                        self.islandAgentFlow?.setDropEdit(hint: shortcut)
+                        self.islandAgentFlow?.setDropEdit(hint: shortcut, gesture: gesture)
                     }
                 }
             }

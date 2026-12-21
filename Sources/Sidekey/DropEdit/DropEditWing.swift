@@ -3,17 +3,26 @@ import SwiftUI
 /// Passive hotkey legend. It never takes keyboard focus away from the editor.
 struct DropEditHint: View {
     let shortcut: HotkeyShortcut
+    let gesture: HotkeyGesture
     var unchanged = false
 
-    static func width(for shortcut: HotkeyShortcut, unchanged: Bool = false) -> CGFloat {
+    var hotkey: HotkeyHintView {
+        HotkeyHintView(label: !unchanged && gesture == .hold ? gesture.voiceTitle : nil,
+                       contents: shortcut.contents, style: .graphite,
+                       size: shortcut.contents.count == 1 ? .regular : .compact)
+    }
+
+    var width: CGFloat {
         let count = shortcut.contents.count
-        return (count == 1 ? 92 : 56 + CGFloat(count) * 20) + (unchanged ? 54 : 0)
+        let base: CGFloat = count == 1 ? 92 : 56 + CGFloat(count) * 20
+        if unchanged { return base + 54 }
+        // Include the Hold label and its gap at the regular or compact keycap size.
+        return base + (hotkey.label == nil ? 0 : (count == 1 ? 32 : 28))
     }
 
     var body: some View {
         HStack(spacing: 8) {
-            HotkeyHintView(contents: shortcut.contents, style: .graphite,
-                           size: shortcut.contents.count == 1 ? .regular : .compact)
+            hotkey
                 .environment(\.colorScheme, .dark)
             Text(unchanged ? "No changes" : "Edit")
                 .font(.system(size: 13, weight: .medium))

@@ -8,7 +8,7 @@ import Foundation
 @MainActor
 final class IslandAgentFlowStore: ObservableObject {
     enum Wing: Equatable {
-        case editHint(HotkeyShortcut, unchanged: Bool = false)
+        case editHint(HotkeyShortcut, gesture: HotkeyGesture, unchanged: Bool = false)
         case editVoice(String)
         case hidden
         case recording(transcript: String)
@@ -96,7 +96,8 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Shared by the visible surface and AppKit's pointer routing.
     var wingFaceWidth: CGFloat {
         switch wing {
-        case .editHint(let shortcut, let unchanged): return DropEditHint.width(for: shortcut, unchanged: unchanged)
+        case .editHint(let shortcut, let gesture, let unchanged):
+            return DropEditHint(shortcut: shortcut, gesture: gesture, unchanged: unchanged).width
         case .editVoice(let text): return DropEditVoice.width(for: text)
         case .hidden: return 0
         case .recording:
@@ -142,13 +143,12 @@ final class IslandAgentFlowStore: ObservableObject {
     /// tests can supply a fake active provider; the default reads the shared
     /// `AgentProviderStore`. Returns nil when no CLI is connected.
     private let agentProviderBrand: @MainActor () -> TranscriptionProviderBrand?
-    private var editShortcut: HotkeyShortcut?
-    private var editUnchanged = false
+    private var editHint: Wing?
     @Published private(set) var editingDrop = false
 
-    func setDropEdit(hint: HotkeyShortcut? = nil, recording: Bool = false, unchanged: Bool = false) {
-        editShortcut = hint
-        editUnchanged = unchanged
+    func setDropEdit(hint: HotkeyShortcut? = nil, gesture: HotkeyGesture = .hold,
+                     recording: Bool = false, unchanged: Bool = false) {
+        editHint = hint.map { .editHint($0, gesture: gesture, unchanged: unchanged) }
         editingDrop = recording
         recompute()
     }
@@ -406,9 +406,9 @@ final class IslandAgentFlowStore: ObservableObject {
             agentActing = phase == .executing || phase == .transcribing
             return
         }
-        if phase == .idle, dropPhase == .idle, let editShortcut {
+        if phase == .idle, dropPhase == .idle, let editHint {
             recordingProviderBrand = nil
-            wing = .editHint(editShortcut, unchanged: editUnchanged)
+            wing = editHint
             agentActing = false
             return
         }

@@ -376,7 +376,12 @@ Edit after Drop:
   handles selection and replacement. Long or slow ranges use a bounded
   line layout. A short-lived measurement of the previous Drop's last
   row lets the next Drop start partway across a wrapped paragraph.
-  DropEditHint uses HotkeyHintView's graphite keycaps for the passive legend.
+  Account for preserved spaces at soft wraps and missing letter spacing.
+  In a clipped paragraph, use the prior line advance and the visible edge
+  to locate the new rows. Text marker lengths can confirm the end of a new
+  paragraph even when the editor counts an extra separator.
+  DropEditHint uses HotkeyHintView's graphite keycaps and the configured
+  Agent voice gesture to show Hold only for a held shortcut.
   DropEditGlow moves one panel with the editor and preserves the animation
   phase on reflow. DropEditInk accepts row rectangles only. It animates
   a single reflection across the underlines even when the editor provides

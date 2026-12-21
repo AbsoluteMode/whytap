@@ -101,7 +101,8 @@ Modifier glyphs and their VoiceOver pronunciations live on
   outer capsule. `.keycaps` gives each tool shortcut its own mini keys.
   `.bare` draws loose glyphs at the tiny size. `.graphite` gives the
   passive Edit hint matte keys and abbreviates “right” as “R” inside
-  the modifier key. VoiceOver still announces the full shortcut.
+  the modifier key. The hint says Hold for a held voice shortcut and
+  omits it for a toggle. VoiceOver announces the full shortcut.
 - **Every hotkey must appear in the Help window**
   (`Sources/Sidekey/HelpWindowController.swift`). The Help window
   is the canonical place where the user sees every available

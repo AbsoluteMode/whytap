@@ -3,11 +3,12 @@
 ## Drop Edit — 2026-12-19
 
 Keep attention in the editor. The right wing pairs the Agent voice shortcut
-on a matte graphite key with a 13 pt medium Edit label. The default face is
-92 pt wide. During speech, only the live command replaces the legend.
-Every editor keeps its own text and selection visible. A tapered violet
-to azure line under the dictated part of each row carries a pale cyan
-reflection. Use 1.5 pt on Retina displays
+on a matte graphite key with a 13 pt medium Edit label. The default
+124 pt face reads Hold R⌘ Edit. Toggle shortcuts omit Hold. During speech,
+only the live command replaces the legend.
+Every editor keeps its own text and selection visible. The tapered line
+beneath each dictated row runs from berry through orchid, violet, blue
+and azure to teal. A pale cyan reflection moves across it. Use 1.5 pt on Retina displays
 and 2 pt at 1×. Keep it below the descenders and narrow it as needed
 between tightly spaced rows. A single shorter pass fades into the editor
 after a verified change. Reduce Motion keeps the ink still. An unchanged

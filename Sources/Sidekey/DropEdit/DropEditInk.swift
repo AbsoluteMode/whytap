@@ -61,10 +61,8 @@ extension DropEditGlow {
         layer.masksToBounds = true
         // Chromium can omit both AX colors. A narrow stroke needs a midtone
         // that survives on either paper, independent of the app appearance.
-        let palette = [0x9664f7, 0x8752fa, 0x80e5ff, 0x04b9e2, 0x159bde]
-        func color(_ index: Int, alpha: CGFloat = 1) -> CGColor {
-            let rgb = palette[index]
-            return NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+        func color(_ rgb: Int, alpha: CGFloat = 1) -> CGColor {
+            NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
                            blue: CGFloat(rgb & 255) / 255, alpha: alpha).cgColor
         }
         func gradient(width: CGFloat, slope: CGFloat, colors: [CGColor]) -> CAGradientLayer {
@@ -79,15 +77,15 @@ extension DropEditGlow {
             return stripe
         }
         let tilt = tan(CGFloat.pi * 11 / 180)
-        let base = [color(0), NSColor(srgbRed: 0.33, green: 0.47, blue: 0.98, alpha: 1).cgColor, color(4)]
+        let base = [0xde508f, 0xbb59df, 0x895ffa, 0x527bfa, 0x1695e0, 0x02a197].map { color($0) }
         _ = gradient(width: size.width + size.height * tilt, slope: tilt, colors: base)
         guard !reduced else { return layer }
 
         let band = size.width < shortInkWidth ? max(48, size.width * 0.52) : min(255, size.width * 0.65)
         let slope = tan(CGFloat.pi / 18)
         let wave = gradient(width: band * 1.12, slope: slope, colors: [
-            color(0, alpha: 0), color(1, alpha: 151 / 255), color(1), color(2),
-            color(3), color(3, alpha: 136 / 255), color(4, alpha: 0)
+            color(0xde508f, alpha: 0), color(0xc15cef, alpha: 0.58), color(0x9265ff), color(0x80e5ff),
+            color(0x06c1ce), color(0x0fb69e, alpha: 0.52), color(0x02a197, alpha: 0)
         ])
         wave.locations = [0, 24, 44, 56, 68, 88, 112].map { NSNumber(value: Double($0) / 112) }
         // Park both ends entirely outside the mask so the repeat has no seam.

@@ -37,7 +37,7 @@ struct NotifyHoverPanel: View {
                     else { Text("Clear All") }
                 }
                 .buttonStyle(.plain).frame(width: 68, alignment: .trailing)
-                .disabled(!showsSources && hub.history.isEmpty)
+                .disabled(!showsSources && hub.isHistoryEmpty)
                 .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
             }
             .font(.system(size: 11, weight: .medium)).frame(height: 24)
@@ -71,7 +71,8 @@ struct NotifyHoverPanel: View {
                         }
                         ForEach(supervisor.sources) { source in sourceRow(source) }
                     } else {
-                        if hub.history.isEmpty { empty("No notifications yet", detail: "Notifications from your sources appear here.") }
+                        if hub.isHistoryEmpty { empty("No notifications yet", detail: "Notifications from your sources appear here.") }
+                        ForEach(hub.caseEntries) { item in caseRow(item) }
                         ForEach(hub.history) { event in historyRow(event) }
                     }
                 }
@@ -82,6 +83,7 @@ struct NotifyHoverPanel: View {
         // The island's window is dark; in Settings the panel follows the
         // window's appearance.
         .foregroundStyle(IslandInk.color)
+        .task(id: hub.caseEntries.first?.id) { if !showsSources { hub.markCaseRead() } }
         .task(id: hub.history.first?.id) { if !showsSources { await hub.markRead() } }
         .onChange(of: showsSources) { _, value in if !value { Task { await hub.markRead() } } }
         .confirmationDialog("Remove this notification source?", isPresented: Binding(
@@ -116,6 +118,25 @@ struct NotifyHoverPanel: View {
             Text(detail).font(.system(size: 11)).foregroundStyle(secondaryInk).multilineTextAlignment(.center)
         }.padding(.vertical, 14).frame(maxWidth: .infinity)
     }
+    // A non-interactive, memory-only row without the regular copy menu.
+    private func caseRow(_ item: CaseHistoryNotice) -> some View {
+        HStack(spacing: 8) {
+            ProviderBrandIcon(assetName: item.source.logo, size: 19, color: IslandInk.color)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: "\(item.project) / \(item.name)")
+                    .font(.system(size: 11, weight: .semibold)).lineLimit(2).truncationMode(.middle)
+                Text("Detected in \(item.source.title) chat")
+                    .font(.system(size: 10)).foregroundStyle(secondaryInk)
+            }.frame(maxWidth: .infinity, alignment: .leading)
+            Text(item.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
+                .lineLimit(1).frame(maxWidth: 48)
+        }
+        .padding(8)
+        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+        .accessibilityElement(children: .combine)
+        .privacySensitive()
+    }
+
     /// A notification without a link or internal action is still text the
     /// user reads. On light Settings a disabled button dimmed it to 1.7:1, so
     /// there the row is static; the dark island keeps its dimmed inactive row.

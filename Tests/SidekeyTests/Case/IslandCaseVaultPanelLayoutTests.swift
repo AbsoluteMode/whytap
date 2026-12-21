@@ -356,7 +356,9 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_pinned_case_edits_from_filtered_results_and_saves_in_place() async throws {
         let state = AppState()
-        let fixture = try await PanelFixture(payload: samplePayload(), height: 360, island: state)
+        let payload = samplePayload()
+        let marked = try XCTUnwrap(payload.secrets.first { $0.name == "NETCUP_IP" })
+        let fixture = try await PanelFixture(payload: payload, height: 360, island: state, detectedIDs: [marked.id])
         defer { fixture.close() }
         let model = fixture.viewModel
         guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
@@ -368,6 +370,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         fixture.type("NETCUP_IP", in: try XCTUnwrap(fixture.fields.first))
         fixture.settle()
         let row = try XCTUnwrap(model.projectSections.first?.secrets.first)
+        XCTAssertTrue(model.detectedInAIChat(row.id))
         try fixture.saveImage("case-pinned-search-310")
         for x in [231, 257, 283] {
             let resting = try fixture.background(x: x + 6, y: 133)
@@ -395,6 +398,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertFalse(state.caseEditorBusy)
         XCTAssertTrue(fixture.fields.isEmpty)
         XCTAssertEqual(model.secretRows(inProject: serversID).map(\.id).filter { $0 == row.id }.count, 1)
+        XCTAssertFalse(model.detectedInAIChat(row.id))
     }
 
     func test_pinned_case_unknown_project_and_duplicate_never_fall_back_to_general() async throws {
@@ -585,6 +589,50 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertEqual(IslandCaseProjectRow.actions(isGeneral: false).map(\.systemImage), ["plus", "pencil", "trash"])
     }
 
+    func test_case_protect_glass_only_tints_marked_rows_in_both_appearances() throws {
+        let projectID = UUID()
+        let names = ["DATABASE_URL", "OPENAI_API_KEY", "WHYTAP_WORKFLOW_PRODUCTION_AUTOMATION_ACCOUNT_TOKEN",
+                     "GITHUB_TOKEN", "REDIS_URL"]
+        let rows = names.map { CaseDisplayRow(id: UUID(), kind: .secret, displayName: $0,
+                                              description: "", projectID: projectID) }
+        let section = CaseProjectSection(id: projectID, name: "Whytap", description: "", keyCount: rows.count, secrets: rows)
+        for dark in [true, false] {
+            let list = VStack(spacing: 4) {
+                IslandCaseProjectRow(section: section, isExpanded: true, isDropTargeted: false,
+                                     onToggle: {}, onEdit: {}, onDelete: {})
+                ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
+                    IslandCaseSecretRow(row: row, detectedInAIChat: (1...3).contains(index),
+                                        onEdit: {}, onCopy: {}, onDelete: {})
+                        .padding(.leading, IslandCaseVaultStyle.childIndent)
+                }
+            }
+            .padding(.horizontal, IslandCaseVaultStyle.horizontalPadding)
+            .padding(.vertical, 11)
+            .frame(width: 310)
+            .background(Color(white: dark ? 0.08 : 1))
+            let output = FeaturesFixture.renderDirectory?.appendingPathComponent("glass-\(dark ? "dark" : "light").png")
+            let bitmap = try FeaturesFixture.render(list, size: NSSize(width: 310, height: 212), dark: dark, to: output)
+            let scale = bitmap.pixelsWide / 310
+            for index in rows.indices {
+                // Both reflections are inside the existing 28 pt row. Sample
+                // clear of the letters and actions, including the long name.
+                let y = 45 + index * 32
+                let top = try XCTUnwrap(bitmap.colorAt(x: 66 * scale, y: (y + 3) * scale)?.usingColorSpace(.sRGB))
+                let bottom = try XCTUnwrap(bitmap.colorAt(x: 214 * scale, y: (y + 25) * scale)?.usingColorSpace(.sRGB))
+                XCTAssertEqual(top.blueComponent - top.redComponent > 0.03, (1...3).contains(index))
+                XCTAssertEqual(bottom.blueComponent - bottom.greenComponent > 0.03, (1...3).contains(index))
+            }
+        }
+    }
+
+    func test_detection_hint_is_available_to_hover_and_voiceover() throws {
+        XCTAssertEqual(IslandCaseSecretRow.detectedHint, "Detected in AI chat")
+        let sources = try panelSources()
+        XCTAssertTrue(sources.contains("name.help(Self.detectedHint)"))
+        XCTAssertTrue(sources.contains(#".accessibilityLabel(Text(verbatim: "\(row.displayName), \(Self.detectedHint)"))"#))
+        XCTAssertFalse(sources.contains("case.secret.detected"))
+    }
+
     func test_secret_row_has_edit_copy_delete_in_that_order() {
         XCTAssertEqual(IslandCaseSecretRow.actions.map(\.accessibilityIdentifier),
                        ["case.secret.edit", "case.secret.copy", "case.secret.delete"])
@@ -636,6 +684,8 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             ("long header", AnyView(IslandCaseProjectRow(section: long, isExpanded: false, isDropTargeted: true,
                                                          onToggle: {}, onEdit: {}, onDelete: {}))),
             ("secret row", AnyView(IslandCaseSecretRow(row: secretRow, onEdit: {}, onCopy: {}, onDelete: {}))),
+            ("detected key", AnyView(IslandCaseSecretRow(row: secretRow, detectedInAIChat: true,
+                                                        onEdit: {}, onCopy: {}, onDelete: {}))),
             ("short value row", AnyView(IslandCaseSecretRow(
                 row: CaseDisplayRow(id: UUID(), kind: .secret, displayName: longKey, description: longDescription,
                                     projectID: long.id, valueNotMasked: true),
@@ -924,14 +974,17 @@ private final class PanelFixture {
     private let suite = "CasePinTest.\(UUID().uuidString)"
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,
-         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil) async throws {
+         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil, detectedIDs: [UUID] = []) async throws {
         _ = NSApplication.shared
         var sourceRoot = URL(fileURLWithPath: #filePath)
         while sourceRoot.path != "/", !FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("Package.swift").path) {
             sourceRoot.deleteLastPathComponent()
         }
         ProviderBrandIconAsset.setResourceDirectoryForTesting(sourceRoot.appendingPathComponent("Resources/UsefulLinkIcons"))
-        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys())
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(detectedIDs.map(\.uuidString), forKey: CaseHistoryCheck.detectedIDsKey)
+        service = CaseVaultService(store: LayoutStubStore(payload: payload), keyProvider: LayoutStubKeys(),
+                                   historyCheck: CaseHistoryCheck(defaults: defaults))
         viewModel = CaseViewModel(
             service: service,
             authenticator: LayoutStubAuthenticator(),
@@ -948,7 +1001,6 @@ private final class PanelFixture {
         let modelForRendering = viewModel
         let content: AnyView
         if let island {
-            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             let preferences = DisplayPreferences(defaults: defaults)
             preferences.hideIslandHoverWidgets = true
             content = AnyView(IslandView(compactHeight: 32, compactWidth: width,

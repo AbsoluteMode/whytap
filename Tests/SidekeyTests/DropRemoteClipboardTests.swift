@@ -39,7 +39,8 @@ final class DropRemoteClipboardTests: XCTestCase {
     ) -> AutoPasteEngine {
         AutoPasteEngine(
             flagsState: flags, frontmostAppInfo: foreground ?? { [target] in target },
-            activate: { _ in true }, isTerminated: { _ in false }, permissionGranted: { _ in true },
+            activate: { _ in XCTFail("Unexpected reactivation"); return false },
+            isTerminated: { _ in false }, permissionGranted: { _ in true },
             pasteboardWrite: { _ in XCTFail("Overwrote remote copy"); return nil },
             richPasteboardWrite: { _ in XCTFail("Overwrote remote copy"); return nil },
             postEvent: { _, _, _ in XCTFail("Posted a key") }, sleepUs: { _ in },
@@ -49,6 +50,187 @@ final class DropRemoteClipboardTests: XCTestCase {
             pasteboardRestore: { _ in XCTFail("Restored over remote copy") },
             currentChangeCount: { [board] in board.changeCount }
         )
+    }
+
+    func testRemoteEditUsesBoundAXWriterOnlyOnceEvenIfItsResultIsUncertain() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy(secondItem: true)
+        let generation = board.changeCount
+        for acknowledged in [true, false] {
+            var steps: [String] = []
+            let edit = AutoPasteEngine.EditSelection(
+                prepare: { steps.append("prepare"); return true },
+                isCurrent: { steps.append("check"); return true },
+                insertDirect: { text in steps.append(text); return acknowledged },
+                willPost: { steps.append("post") }
+            )
+            let result = await engine().pasteWithOutcome(" **важно**", formatting: .slack, to: target, editSelection: edit)
+            XCTAssertEqual(result.pasted, acknowledged)
+            XCTAssertEqual(steps, ["prepare", "check", "post", " важно"])
+            XCTAssertNil(result.refusal)
+            XCTAssertFalse(result.partialUnicode)
+        }
+        XCTAssertEqual(provider.count, 0)
+        XCTAssertEqual(board.changeCount, generation)
+    }
+
+    func testRemoteEditRechecksSafetyAfterSelectionAndNeverReactivatesTarget() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        enum Stop: CaseIterable { case alreadyAway, moved, changed, modifier, flush }
+        let other = AutoPasteEngine.RememberedTarget(pid: 200, name: "Other")
+        for reason in Stop.allCases {
+            var focus = reason == .alreadyAway ? other : target
+            var flags: CGEventFlags = []
+            let engine = engine(foreground: { focus }, flags: { flags })
+            let edit = AutoPasteEngine.EditSelection(prepare: {
+                switch reason {
+                case .alreadyAway: XCTFail("No selection in background")
+                case .moved: focus = other
+                case .changed: break
+                case .modifier: flags = .maskCommand
+                case .flush: engine.flushPendingRestore()
+                }
+                return true
+            }, isCurrent: { reason != .changed },
+               insertDirect: { _ in XCTFail("Unsafe write"); return false },
+               willPost: { XCTFail("An aborted edit must not be marked posted") })
+            let result = await engine.pasteWithOutcome("changed", to: target, editSelection: edit)
+            XCTAssertFalse(result.pasted)
+            XCTAssertFalse(result.partialUnicode)
+        }
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testRemoteUnicodePreflightNeverSelectsForUnsafeOrUnverifiableEdits() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let engine = engine(bundleID: "com.openai.codex")
+        let long = String(repeating: "я", count: 1254)
+        var edit = AutoPasteEngine.EditSelection(
+            prepare: { XCTFail("Do not select before preflight"); return false }, isCurrent: { true },
+            acceptsPrefix: { _ in true }, insertDirect: { _ in XCTFail("No AX fallback"); return false },
+            willPost: { XCTFail("Nothing may be sent") }
+        )
+        let unsafe = await engine.pasteWithOutcome(long, to: target, editSelection: edit)
+        XCTAssertFalse(unsafe.pasted)
+        edit.allowsChunkedInsertion = true
+        let malformed = await engine.pasteWithOutcome("\nfirst", to: target, editSelection: edit)
+        XCTAssertFalse(malformed.pasted)
+        edit.acceptsPrefix = nil
+        let unchecked = await engine.pasteWithOutcome(long, to: target, editSelection: edit)
+        XCTAssertFalse(unchecked.pasted)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testRemoteUnicodeSingleReplacementAndVerifiedAppendSignalOnePostingBoundary() async throws {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let generation = board.changeCount
+        for append in [false, true] {
+            let text = append ? " " + String(repeating: "Привет 👋🏾!\n\n", count: 11) : "Пятница"
+            let chunks = try XCTUnwrap(DropUnicodeInput.chunks(text))
+            var sent = ""
+            var attempts = 0
+            var checks = 0
+            let engine = engine(bundleID: "com.openai.codex", unicode: { chunk, pid in
+                XCTAssertEqual(pid, self.target.pid)
+                XCTAssertEqual(attempts, sent.isEmpty ? 0 : 1)
+                XCTAssertEqual(sent, chunks.prefix(checks).joined())
+                sent += chunk
+                return true
+            })
+            var edit = AutoPasteEngine.EditSelection(
+                prepare: { true }, isCurrent: { sent.isEmpty },
+                willPost: { attempts += 1 }, allowsChunkedInsertion: append
+            )
+            if append {
+                edit.acceptsPrefix = { prefix in
+                    checks += 1
+                    XCTAssertEqual(prefix, sent)
+                    return true
+                }
+            }
+            let result = await engine.pasteWithOutcome(text, to: target, editSelection: edit)
+            XCTAssertTrue(result.pasted)
+            XCTAssertFalse(result.partialUnicode)
+            XCTAssertEqual(sent, text)
+            XCTAssertEqual(checks, chunks.count - 1)
+            XCTAssertEqual(attempts, 1)
+        }
+        XCTAssertEqual(board.changeCount, generation)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testEditCanRetryWhenUnicodeEventCreationFailsBeforeFirstPost() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let engine = engine(bundleID: "com.openai.codex", unicode: { _, _ in false })
+        let edit = AutoPasteEngine.EditSelection(prepare: { true }, isCurrent: { true },
+            willPost: { XCTFail("No key event was created") })
+        let result = await engine.pasteWithOutcome("new", to: target, editSelection: edit)
+        XCTAssertFalse(result.partialUnicode)
+        XCTAssertFalse(result.pasted)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testRemoteUnicodeNeverReplaysOrRedirectsPartialEditAfterPrefixCheck() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        enum Stop: CaseIterable { case changedField, moved, modifier, flush, cancel }
+        for reason in Stop.allCases {
+            var focus = target
+            var flags: CGEventFlags = []
+            var posts = 0
+            let engine = engine(foreground: { focus }, bundleID: "com.openai.codex", flags: { flags },
+                                unicode: { _, _ in posts += 1; return true })
+            let edit = AutoPasteEngine.EditSelection(
+                prepare: { true }, isCurrent: { posts == 0 },
+                acceptsPrefix: { _ in
+                    await Task.yield()
+                    switch reason {
+                    case .changedField: return false
+                    case .moved: focus = .init(pid: 200, name: "Other")
+                    case .modifier: flags = .maskShift
+                    case .flush: engine.flushPendingRestore()
+                    case .cancel: withUnsafeCurrentTask { $0?.cancel() }
+                    }
+                    return true
+                },
+                insertDirect: { _ in XCTFail("No fallback after a partial post"); return false },
+                allowsChunkedInsertion: true
+            )
+            let result = await Task { @MainActor in
+                await engine.pasteWithOutcome(String(repeating: "x", count: 80), to: self.target, editSelection: edit)
+            }.value
+            XCTAssertFalse(result.pasted)
+            XCTAssertTrue(result.partialUnicode)
+            XCTAssertNil(result.refusal)
+            XCTAssertEqual(posts, 1)
+        }
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testLocalEditSignalsAttemptImmediatelyBeforeVDownOnly() async {
+        for valid in [false, true] {
+            var steps: [String] = []
+            let engine = AutoPasteEngine(
+                flagsState: { [] }, frontmostAppInfo: { self.target }, activate: { _ in false },
+                isTerminated: { _ in false }, permissionGranted: { _ in true },
+                pasteboardWrite: { _ in (0, 1) },
+                postEvent: { _, _, _ in XCTFail("Global key") },
+                postEventToPid: { key, down, _, _ in steps.append("\(key)\(down ? "+" : "-")") },
+                sleepUs: { _ in }, asyncSleepMs: { _ in }, nowMs: { 0 }, logEmit: { _, _ in },
+                currentChangeCount: { 1 }, restoreTiming: .init(fallbackMs: 1)
+            )
+            let edit = AutoPasteEngine.EditSelection(
+                prepare: { true }, isCurrent: { valid }, willPost: { steps.append("post") }
+            )
+            let result = await engine.pasteWithOutcome("Hi", to: target, editSelection: edit)
+            XCTAssertEqual(result.pasted, valid)
+            XCTAssertEqual(steps, valid ? ["55+", "post", "9+", "9-", "55-"] : ["55+", "55-"])
+            await engine.waitForPendingRestore()
+        }
     }
 
     func testRemoteCopyStaysUnreadAndAvailableForManualPaste() async {

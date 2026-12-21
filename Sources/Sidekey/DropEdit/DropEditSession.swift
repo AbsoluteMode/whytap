@@ -7,9 +7,41 @@ import Foundation
 @MainActor
 final class DropEditSession {
     typealias Route = DropEditRequest.Route
-    final class Context {
-        let target: DropEditTarget
+    @MainActor final class Context {
+        fileprivate(set) var target: DropEditTarget
         let route: Route
+        // A later Retry must not reinterpret a failed edit as new dictation.
+        fileprivate(set) var checkedDraft = false
+        fileprivate(set) var pending: DropEditRequest.Result?
+        fileprivate(set) var mayHavePosted = false
+        var isNewDraft: Bool { target.text.isEmpty }
+
+        private var saved = false
+        private var abandoned: (DropProcessingRetry, DropHistoryRecorder)?
+
+        /// Keep unprocessed speech until Retry resolves or the user moves on.
+        /// Otherwise History could show the instruction instead of the result.
+        @discardableResult
+        func recordOnce(_ take: DropProcessingRetry, result: DropEditRequest.Result?, recorder: DropHistoryRecorder?) -> Bool {
+            guard !saved else { return true }
+            guard let recorder else { return false }
+            guard let result else {
+                abandoned = (take, recorder)
+                return false
+            }
+            abandoned = nil
+            let output = result.action == .append ? result.chunk ?? result.text : result.text
+            saved = recorder.record(rawTranscript: take.rawText, formattedText: output, targetApp: take.targetApp)
+            return saved
+        }
+
+        fileprivate func saveIfAbandoned() {
+            if let (take, recorder) = abandoned, !saved {
+                abandoned = nil
+                recorder.record(rawTranscript: take.rawText, formattedText: take.rawText, targetApp: take.targetApp)
+            }
+        }
+
         init(target: DropEditTarget, route: Route) {
             self.target = target
             self.route = route
@@ -124,10 +156,41 @@ final class DropEditSession {
         return active
     }
 
-    func show(_ context: Context) -> Bool {
-        guard active === context, enabled(), context.target.matches() else { return false }
-        if !glow.isTracking { track(context) }
-        return true
+    /// AX can temporarily report a missing selection, a stale length or
+    /// the pre-send draft. Recheck the captured field without changing it.
+    /// A blank field needs repeated observations and must be the same editor
+    /// that previously held only this Drop. Never follow focus to a new one.
+    func prepare(_ context: Context) async -> DropEditTarget.Check {
+        let token = revision
+        let canStartFresh = !context.checkedDraft && context.pending == nil && !context.isNewDraft
+        context.checkedDraft = true
+        var last = DropEditTarget.Check.unreadable
+        var blankSince: ContinuousClock.Instant?
+        for delay in [0, 30, 60, 90, 120] {
+            if delay > 0 {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return .unreadable }
+            }
+            guard !Task.isCancelled, revision == token, active === context, enabled(),
+                  !context.mayHavePosted else { return .unreadable }
+            last = context.target.check()
+            if last == .ready {
+                if !context.isNewDraft && !glow.isTracking { track(context) }
+                return .ready
+            }
+            if last == .empty, canStartFresh {
+                if let blankSince, blankSince.duration(to: .now) >= .milliseconds(150),
+                   let insertion = context.target.blankInsertion() {
+                    watcher?.cancel()
+                    glow.hide()
+                    context.target = insertion
+                    return .ready
+                }
+                if blankSince == nil { blankSince = .now }
+            } else {
+                blankSince = nil
+            }
+        }
+        return last
     }
 
     private func track(_ context: Context) {
@@ -153,19 +216,24 @@ final class DropEditSession {
             guard let self else { return false }
             return !Task.isCancelled && self.revision == token && self.active === context && self.enabled() && isCurrent()
         }
-        guard current(), context.target.matches() else { return false }
+        guard !Task.isCancelled, active === context, isCurrent(), !context.mayHavePosted else { return false }
+        context.pending = result
+        guard current(), await prepare(context) == .ready, current() else { return false }
         watcher?.cancel()
         let append = result.action == .append
         let profile = append ? result.formatting : SmartFormattingProfile.plain
         let displayed = context.target.displayedReplacement(result.text, appendOnly: append, formatting: profile)
         let changed = !displayed.utf16.elementsEqual(context.target.text.utf16)
-        if changed {
+        guard !context.isNewDraft || append else { return false }
+        if changed && !context.isNewDraft {
             await glow.prepareReplacement(context.target, replacement: displayed)
         }
         guard current(), let updated = await context.target.replace(
-            with: result.text, using: engine, appendOnly: append, formatting: profile, stillCurrent: current
+            with: result.text, using: engine, appendOnly: append, formatting: profile,
+            willPost: { context.mayHavePosted = true }, stillCurrent: current
         ), current() else { return false }
-        if changed { glow.finishReplacement(updated) } else { glow.hide() }
+        if changed && !context.isNewDraft { glow.finishReplacement(updated) } else { glow.hide() }
+        context.pending = nil
         active = nil
         arm(updated.recipient, Task { Context(target: updated, route: context.route) })
         return true
@@ -184,6 +252,7 @@ final class DropEditSession {
         offer = nil
         waiting?.cancel()
         waiting = nil
+        active?.saveIfAbandoned()
         active = nil
     }
 }

@@ -24,6 +24,7 @@ struct DropEditTarget {
         }
         var nestedBounds: ((NSRange, String) -> Geometry?)?
         var element: AXUIElement?
+        var insertDirect: (@MainActor (String) -> Bool)?
     }
 
     struct TextBlock {
@@ -120,13 +121,58 @@ struct DropEditTarget {
         text = replacement
         range = NSRange(location: original.range.location, length: text.utf16.count)
         length = original.length - original.range.length + range.length
+        mayConsumeEmptyLine = original.mayConsumeEmptyLine
+    }
+
+    /// The composer may finish sending its old draft during a fast follow-up.
+    /// Bind an insertion at zero to this exact editor, never a new AX element.
+    private init(blank original: Self, count: Int) {
+        recipient = original.recipient
+        field = original.field
+        continuation = original.continuation
+        text = ""
+        range = NSRange(location: 0, length: 0)
+        length = count
+        mayConsumeEmptyLine = count == 1
     }
 
     private var caret: NSRange { NSRange(location: NSMaxRange(range), length: 0) }
 
-    func matches(selected: Bool = false) -> Bool {
-        field.focused() && field.selection() == (selected ? range : caret)
-            && field.count() == length && field.text(range)?.utf16.elementsEqual(text.utf16) == true
+    enum Check: String {
+        case ready, focus, selection, length, content, unreadable, empty
+
+        var retryMessage: String {
+            switch self {
+            case .focus: return "Return to the draft"
+            case .selection: return "Move the cursor back"
+            case .length, .content, .empty: return "Draft changed"
+            case .unreadable, .ready: return "Couldn’t verify the field"
+            }
+        }
+    }
+
+    func check(selected: Bool = false) -> Check {
+        guard field.focused() else { return .focus }
+        guard let selection = field.selection(), let count = field.count() else { return .unreadable }
+        if selection == NSRange(location: 0, length: 0),
+           count == 0 || (count == 1 && field.text(NSRange(location: 0, length: 1)) == "\n") {
+            return text.isEmpty && count == length ? .ready : .empty
+        }
+        guard !text.isEmpty, selection == (selected ? range : caret) else { return .selection }
+        guard count == length else { return .length }
+        guard let visible = field.text(range) else { return .unreadable }
+        return visible.utf16.elementsEqual(text.utf16) ? .ready : .content
+    }
+
+    func matches(selected: Bool = false) -> Bool { check(selected: selected) == .ready }
+
+    /// Never treat a blank AX reading as proof that an unrelated field or
+    /// part of a larger draft is available. The caller also checks stability.
+    func blankInsertion() -> Self? {
+        guard range.location == 0, range.length == length, !text.isEmpty,
+              let count = field.count(), count == 0 || count == 1 else { return nil }
+        let blank = Self(blank: self, count: count)
+        return blank.matches() ? blank : nil
     }
 
     /// The focused editor owns all reads and writes. Only bounds queries
@@ -216,6 +262,7 @@ struct DropEditTarget {
     /// intact by inserting only the suffix, then rebinds the whole confirmed draft.
     func replace(with replacement: String, using engine: AutoPasteEngine, appendOnly: Bool = false,
                  formatting: SmartFormattingProfile = .plain,
+                 willPost: @escaping @MainActor () -> Void = {},
                  stillCurrent: @escaping @MainActor () -> Bool = { true }) async -> Self? {
         guard !Task.isCancelled, stillCurrent(), !replacement.isEmpty,
               replacement.utf16.count <= 32_000, matches() else { return nil }
@@ -238,13 +285,31 @@ struct DropEditTarget {
                 guard !Task.isCancelled, stillCurrent(), field.focused() else { return false }
                 let current = field.selection()
                 if current == range { return matches(selected: true) }
-                guard current == caret, attempt < 15 else { return false }
+                guard (current == nil || current == caret), attempt < 15 else { return false }
                 do { try await Task.sleep(for: .milliseconds(12)) } catch { return false }
             }
             return false
         }, isCurrent: {
             stillCurrent() && matches(selected: !appendOnly)
-        })
+        }, acceptsPrefix: { prefix in
+            guard appendOnly, !prefix.isEmpty else { return false }
+            let partial = Self(original: self, replacement: text + prefix)
+            // Electron posts AX updates after the key event. Do not send
+            // another chunk until this editor exposes the exact new prefix.
+            for delay in [0, 10, 20, 40, 60] {
+                if delay > 0 {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return false }
+                }
+                guard stillCurrent(), !Task.isCancelled, field.focused() else { return false }
+                if partial.matches() { return true }
+                if partial.mayConsumeEmptyLine, field.count() == NSMaxRange(partial.range) {
+                    var consumed = partial
+                    consumed.length = NSMaxRange(partial.range)
+                    if consumed.matches() { return true }
+                }
+            }
+            return false
+        }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly)
         let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
                                                     to: recipient, editSelection: selection)
         let updated = Self(original: self, replacement: plan.displayed)
@@ -403,7 +468,10 @@ extension DropEditTarget.Field {
                 return nil
             }
             return descend(element, parent: element, depth: 0)
-        }, element: element)
+        }, element: element, insertDirect: { text in
+            guard focused() else { return false }
+            return AXUIElementSetAttributeValue(element, kAXSelectedTextAttribute as CFString, text as CFString) == .success
+        })
     }
 
     /// Use the leaf's caret, never a search for the dictated words. Earlier

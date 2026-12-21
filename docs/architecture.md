@@ -372,6 +372,14 @@ Edit after Drop:
   over the verified range. AutoPasteEngine checks the selection at
   PID-targeted V-down and never restores focus for a repeat. Confirmation
   rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
+  Recheck transient AX reads before inference. A stable blank in the same
+  composer that held only this Drop starts a new draft with the ordinary
+  Fast or Smart policy. Recheck that exact blank before writing.
+  Retry retains the transcript and any prepared result until the first
+  possible write. An unconfirmed write is never replayed. A protected
+  clipboard can use direct insertion in the bound field. The Codex composer
+  uses targeted Unicode events with a verified prefix between append chunks.
+  A destructive replacement must fit one event or wait for normal paste.
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty
   bounds, DropEditTarget can map geometry to verified static text inside

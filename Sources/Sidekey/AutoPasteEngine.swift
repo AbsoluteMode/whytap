@@ -73,6 +73,13 @@ final class AutoPasteEngine {
     struct EditSelection {
         let prepare: @MainActor () async -> Bool
         let isCurrent: @MainActor () -> Bool
+        /// After the first Unicode event the original selection no longer
+        /// exists. Verify the inserted prefix against the same editor instead.
+        var acceptsPrefix: (@MainActor (String) async -> Bool)? = nil
+        var insertDirect: (@MainActor (String) -> Bool)? = nil
+        /// Once a write might have reached the editor, never replay the edit.
+        var willPost: (@MainActor () -> Void)? = nil
+        var allowsChunkedInsertion = false
     }
 
     typealias FlagsStateFn = () -> CGEventFlags
@@ -513,7 +520,10 @@ final class AutoPasteEngine {
             operationRefusal = .clipboardChanged
             return false
         case .remote:
-            guard editSelection == nil else { return false }
+            if let editSelection {
+                return await insertEditPreservingRemoteCopy(text, formatting: formatting, target: target,
+                                                            generation: generation, selection: editSelection)
+            }
             return await insertPreservingRemoteCopy(text, formatting: formatting, target: target, generation: generation)
         case let .local(saved, handedOver):
             snapshot = saved
@@ -773,6 +783,64 @@ final class AutoPasteEngine {
         } else {
             pasteTurnWaiters.removeFirst().resume()
         }
+    }
+
+    /// An Edit with no safe clipboard snapshot stays bound to the original
+    /// field. Never reactivate an app or look up a fresh insertion target.
+    /// WHY: docs/decisions/2026-12-19-drop-edit.md
+    private func insertEditPreservingRemoteCopy(
+        _ text: String, formatting: SmartFormattingProfile, target: RememberedTarget?,
+        generation: Int, selection: EditSelection
+    ) async -> Bool {
+        guard let target, target.pid > 0 else { return false }
+        func ready() -> Bool {
+            !Task.isCancelled && flushGeneration == generation && !isTerminated(target.pid)
+                && frontmostAppInfo()?.pid == target.pid
+                && flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+        }
+        func prepare() async -> Bool {
+            guard await waitUntilModifiersReleased() != nil, ready(), await selection.prepare(),
+                  ready(), selection.isCurrent(), ready() else {
+                logEmit(.info, "autopaste_edit_stopped step=direct_selection")
+                return false
+            }
+            return true
+        }
+
+        let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
+        guard targetBundleID(target.pid) == "com.openai.codex" else {
+            guard let insert = selection.insertDirect, await prepare() else { return false }
+            selection.willPost?()
+            return insert(plain)
+        }
+
+        // Replacing a selection in multiple events could delete the original
+        // and leave only a partial result. Only a verified append can stream.
+        guard let chunks = DropUnicodeInput.chunks(plain),
+              chunks.count == 1 || (selection.allowsChunkedInsertion && selection.acceptsPrefix != nil) else {
+            logEmit(.info, "autopaste_edit_stopped step=unicode_preflight")
+            return false
+        }
+        guard await prepare() else { return false }
+        var sent = ""
+        for chunk in chunks {
+            if !sent.isEmpty {
+                await asyncSleepMs(5)
+                guard ready(), let acceptsPrefix = selection.acceptsPrefix,
+                      await acceptsPrefix(sent), ready() else {
+                    logEmit(.info, "autopaste_edit_stopped step=unicode_prefix")
+                    return false
+                }
+            }
+            // Unicode event creation can fail before either key event.
+            // Unlike AX, false guarantees that nothing has been sent.
+            guard postUnicode(chunk, target.pid) else { return false }
+            if sent.isEmpty { selection.willPost?() }
+            operationPostedUnicode = true
+            sent += chunk
+        }
+        logEmit(.info, "autopaste_edit_unicode_posted")
+        return true
     }
 
     /// Leave Universal Clipboard available for a manual paste. Choose one
@@ -1109,6 +1177,7 @@ final class AutoPasteEngine {
                 // A V-down already went to the target; anything else is undelivered.
                 return pasted && !isTerminated(target.pid)
             }
+            if index == 1 { editSelection?.willPost?() }
             postEventToPid(step.0, step.1, step.2, target.pid)
         }
         guard !isTerminated(target.pid) else {

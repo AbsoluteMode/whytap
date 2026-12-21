@@ -615,6 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         isTerminating = true
+        dropEdit.reset()
         // A Drop paste may still be waiting for its target to read the
         // dictation: give the user's clipboard back before quitting.
         autoPasteEngine.flushPendingRestore()
@@ -3407,49 +3408,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
-    /// The editor must still own the exact text and caret, both before
-    /// sharing the preceding Drop and at the final paste boundary.
-    private func finishRepeatDrop(_ context: DropEditSession.Context, rawText: String, targetApp: String?,
-                                  targetPID: pid_t?, mode: TranscriptionMode, generation: UInt64) async throws -> Bool {
-        func unavailable(_ output: String) -> Bool {
-            discardPendingRetry()
-            dropEdit.reset()
-            _ = saveUndeliveredLocalDrop(raw: rawText, formatted: output, targetApp: targetApp)
-            failDropTurnTelemetry(reason: "edit_target_unavailable")
-            AppState.shared.phase = .idle
-            return false
-        }
+    /// Reuse the island's Retry without sending an edit command as a new
+    /// dictation or paying for a second decision after a refused paste.
+    private func parkRepeat(_ context: DropEditSession.Context, take: DropProcessingRetry,
+                            reason: String, message: String) -> Bool {
+        guard !context.mayHavePosted else { return false }
+        context.recordOnce(take, result: context.pending, recorder: dropHistoryRecorder)
+        DropTake.shared.pendingRetry = .processing(take)
+        AppState.shared.dropDeliveryFailureMessage = message
+        failDropTurnTelemetry(reason: reason)
+        AppState.shared.phase = .deliveryFailed
+        return false
+    }
 
-        guard targetPID == context.target.recipient.pid, let postProcessor,
-              dropEdit.show(context) else { return unavailable(rawText) }
-        AppState.shared.phase = .verifying
-        var formatting = SmartFormattingProfile.plain
-        if mode == .smart {
-            let metadata = await SmartFormattingMetadataReader.snapshot(forPID: targetPID)
-            formatting = SmartFormattingProfile.resolve(
-                bundleID: targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier },
-                appName: targetApp, documentURL: metadata?.documentURL, focusedRole: metadata?.focusedRole
-            )
-        }
-        guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
-        guard DropEditPreferences.shared.isEnabled, context.target.matches() else { return unavailable(rawText) }
-        let result = try await postProcessor.processRepeat(
-            rawText, previous: context.target.text, mode: mode, fillerTerms: FillerTermsStore().terms(),
-            expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
-            outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting
-        )
-        guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+    private func deliverRepeat(_ result: DropEditRequest.Result, context: DropEditSession.Context,
+                               take: DropProcessingRetry, generation: UInt64) async -> Bool {
         AppState.shared.phase = .inserting
         let delivered = await dropEdit.apply(result, to: context, using: autoPasteEngine) { [weak self] in
             self?.streamingSetupGeneration == generation
         }
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
-        let output = result.action == .append ? result.chunk ?? result.text : result.text
-        guard delivered else { return unavailable(output) }
+        if !delivered && !context.mayHavePosted {
+            let check = context.target.check()
+            let message = check == .ready ? "Couldn’t paste" : check.retryMessage
+            return parkRepeat(context, take: take, reason: "edit_before_post_\(check.rawValue)", message: message)
+        }
         discardPendingRetry()
+        let saved = context.recordOnce(take, result: result, recorder: dropHistoryRecorder)
+        guard delivered else {
+            // A key event or AX write could have reached the editor. An
+            // automatic replay or even a Retry button could duplicate it.
+            dropEdit.reset()
+            failDropTurnTelemetry(reason: "edit_post_unconfirmed")
+            let notice = LocalNotificationEvent(
+                id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
+                title: "Check the last insertion",
+                body: saved ? "Couldn’t verify the change. A copy is in History → Drop."
+                            : "Couldn’t verify the change in the editor.",
+                link: nil, timestamp: Date()
+            )
+            Task { await LocalNotificationHub.shared.receive(notice) }
+            AppState.shared.phase = .idle
+            return false
+        }
         completeDropTurnTelemetry()
-        dropHistoryRecorder?.record(rawTranscript: rawText, formattedText: output, targetApp: targetApp)
-        noteDeliveredDropForLanguageOffer(rawText)
+        noteDeliveredDropForLanguageOffer(take.rawText)
         AppState.shared.phase = .idle
         return true
     }
@@ -3477,30 +3480,54 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let targetBundleID = targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
         if mode == .smart { AppState.shared.phase = .verifying }
         do {
-            if dropEdit.hasRepeat {
-                let context = await dropEdit.claim()
-                guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
-                if let context {
-                    return try await finishRepeatDrop(context, rawText: rawText, targetApp: targetApp,
-                                                      targetPID: targetPID, mode: mode, generation: generation)
+            let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
+            let context = dropEdit.hasRepeat ? await dropEdit.claim() : nil
+            guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+            if let context {
+                guard targetPID == context.target.recipient.pid, DropEditPreferences.shared.isEnabled else {
+                    return parkRepeat(context, take: take, reason: "edit_recipient_changed", message: "Return to the draft")
                 }
+                if let result = context.pending {
+                    return await deliverRepeat(result, context: context, take: take, generation: generation)
+                }
+                AppState.shared.phase = .verifying
             }
-            let final = try await policy.prepare(
-                rawText: rawText, fillerTerms: FillerTermsStore().terms(),
-                preservingMarkdown: { formatting != .plain }
-            ) { [self] in
-                guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
-                // Local formatting metadata only; no window text reaches the model.
-                // WHY: .project-docs/decisions/2026-11-22-smart-no-window-context.md
+            if mode == .smart {
+                // Local metadata only. Never send text from the window.
                 let snapshot = await SmartFormattingMetadataReader.snapshot(forPID: targetPID)
-                try Task.checkCancellation()
-                guard generation == streamingSetupGeneration else { throw CancellationError() }
+                guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
                 formatting = SmartFormattingProfile.resolve(
                     bundleID: targetBundleID, appName: targetApp,
                     documentURL: snapshot?.documentURL, focusedRole: snapshot?.focusedRole
                 )
                 cleanupStartedAt = ProcessInfo.processInfo.systemUptime
                 contextMs = Int((cleanupStartedAt - processStartedAt) * 1000)
+            }
+            if let context {
+                let check = await dropEdit.prepare(context)
+                guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+                guard check == .ready else {
+                    return parkRepeat(context, take: take, reason: "edit_before_request_\(check.rawValue)",
+                                      message: check.retryMessage)
+                }
+                if !context.isNewDraft {
+                    guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
+                    let result = try await postProcessor.processRepeat(
+                        rawText, previous: context.target.text, mode: mode, fillerTerms: FillerTermsStore().terms(),
+                        expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
+                        outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting
+                    )
+                    guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+                    return await deliverRepeat(result, context: context, take: take, generation: generation)
+                }
+                // The old message cleared during capture. Use ordinary Drop's
+                // output policy on this take alone, still bound to that field.
+            }
+            let final = try await policy.prepare(
+                rawText: rawText, fillerTerms: FillerTermsStore().terms(),
+                preservingMarkdown: { formatting != .plain }
+            ) { [self] in
+                guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
                 let prefs = PrivacyPreferences.shared
                 let output = try await postProcessor.processOutput(
                     rawText, targetApp: targetApp, screenshot: nil, language: prefs.selectedLanguage?.code,
@@ -3517,6 +3544,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 Int((ProcessInfo.processInfo.systemUptime - processStartedAt) * 1000), contextMs,
                 mode == .smart ? Int((ProcessInfo.processInfo.systemUptime - cleanupStartedAt) * 1000) : 0
             )
+            if let context {
+                let fresh = DropEditRequest.Result(action: .append, text: final, chunk: final, formatting: deliveryFormatting)
+                return await deliverRepeat(fresh, context: context, take: take, generation: generation)
+            }
             await finishDropDelivery(text: final, rawTranscript: rawText, targetApp: targetApp, formatting: deliveryFormatting)
             return true
         } catch {

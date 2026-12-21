@@ -8,7 +8,7 @@ enum CaseVaultServiceError: Error, Equatable {
     /// Opening a draft requires a previously configured vault.
     case missingKey
     /// A mutation produced a payload that breaks a structural invariant
-    /// (missing General, duplicate project IDs, secret in an unknown project).
+    /// (unexpectedly missing General, duplicate project IDs, secret in an unknown project).
     /// Nothing is saved.
     case invalidPayload
     /// `reset()` was asked while a readable vault is loaded (e.g. from a stale
@@ -120,7 +120,7 @@ final class CaseVaultService: ObservableObject {
     /// The editor and the plugin use one atomic save. Removing the last
     /// project from an allowlist leaves an empty set, never unrestricted access.
     func deleteProjects(_ ids: Set<UUID>) throws {
-        guard !ids.isEmpty, !ids.contains(CaseProject.generalID) else {
+        guard !ids.isEmpty else {
             throw CaseViewModelError.invalidProjectOperation
         }
         try mutate { payload in
@@ -132,6 +132,7 @@ final class CaseVaultService: ObservableObject {
             }
             payload.values.removeAll { removed.contains($0.secretID) }
             payload.projects.removeAll { ids.contains($0.id) }
+            if ids.contains(CaseProject.generalID) { payload.generalDeleted = true }
             for index in payload.apps.indices {
                 payload.apps[index].projectModes = payload.apps[index].projectModes.filter { !ids.contains($0.key) }
                 payload.apps[index].allowedProjectIDs?.subtract(ids)
@@ -162,7 +163,7 @@ final class CaseVaultService: ObservableObject {
 
     private static func validate(_ payload: CaseVaultPayload) throws {
         let ids = payload.projects.map(\.id)
-        guard ids.contains(CaseProject.generalID),
+        guard ids.contains(CaseProject.generalID) == !payload.generalDeleted,
               Set(ids).count == ids.count,
               payload.secrets.allSatisfy({ secret in ids.contains(secret.projectID) })
         else {

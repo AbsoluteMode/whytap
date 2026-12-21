@@ -142,6 +142,7 @@ struct IslandCaseIconButton: View {
     let action: IslandCaseRowAction
     /// Draws the icon as a confirmation (green), for the checkmark after a copy.
     var isConfirmation = false
+    var isStarred = false
     let perform: () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
@@ -156,7 +157,7 @@ struct IslandCaseIconButton: View {
         Button(action: perform) {
             Image(systemName: action.systemImage)
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(isConfirmation ? Color.green.opacity(0.92) : Color.white.opacity(0.74))
+                .foregroundStyle(isStarred ? Color.yellow : isConfirmation ? Color.green.opacity(0.92) : Color.white.opacity(0.74))
                 .contentTransition(reduceMotion ? .identity : .symbolEffect(.replace))
                 .frame(width: IslandCaseVaultStyle.iconButtonSize, height: IslandCaseVaultStyle.iconButtonSize)
                 .background(Circle().fill(buttonFill))

@@ -635,6 +635,14 @@ struct IslandCaseVaultPanel: View {
             isExpanded: isExpanded,
             isDropTargeted: dragState.dropTargetProjectID == section.id,
             onToggle: { toggleProject(section.id) },
+            onStar: {
+                pendingDeletion = nil
+                withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) {
+                    _ = runCaseAction(isProjectAction: true) {
+                        try viewModel.setProjectStarred(section.id, !section.isStarred)
+                    }
+                }
+            },
             canAdd: creation == nil,
             onAdd: { startAddingKey(to: section.id) },
             onEdit: { startEditingProject(section) },
@@ -984,6 +992,7 @@ struct IslandCaseVaultPanel: View {
         let projectID = question.projectID
         runCaseAction {
             try viewModel.deleteProject(projectID)
+            if editProjectID == projectID { editProjectID = nil }
             if creation == .key(projectID) {
                 creation = nil
                 creationError = nil

@@ -13,6 +13,15 @@ struct CaseProject: Identifiable, Codable, Equatable {
     var description: String
     var createdAt: Date
     var updatedAt: Date
+    var isStarred = false
+
+    static func displayOrder(_ lhs: CaseProject, _ rhs: CaseProject) -> Bool {
+        if lhs.isStarred != rhs.isStarred { return lhs.isStarred }
+        if !lhs.isStarred, lhs.id == generalID || rhs.id == generalID {
+            return lhs.id == generalID && rhs.id != generalID
+        }
+        return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
+    }
 
     static func general(now: Date) -> CaseProject {
         CaseProject(id: generalID, name: generalName, description: "", createdAt: now, updatedAt: now)
@@ -29,6 +38,18 @@ struct CaseProject: Identifiable, Codable, Equatable {
             n += 1
         }
         return candidate
+    }
+}
+
+extension CaseProject {
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        description = try c.decode(String.self, forKey: .description)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        updatedAt = try c.decode(Date.self, forKey: .updatedAt)
+        isStarred = try c.decodeIfPresent(Bool.self, forKey: .isStarred) ?? false
     }
 }
 
@@ -102,6 +123,8 @@ struct CaseVaultPayload: Codable, Equatable {
 
     var schemaVersion: Int
     var projects: [CaseProject]
+    // Distinguish an intentional deletion from a legacy vault missing its default project.
+    var generalDeleted: Bool
     var secrets: [CaseSecret]
     var values: [CaseSecretValue]
     var apps: [CaseAppRegistration]
@@ -110,6 +133,7 @@ struct CaseVaultPayload: Codable, Equatable {
     init(
         schemaVersion: Int = Self.currentSchemaVersion,
         projects: [CaseProject] = [CaseProject.general(now: Date(timeIntervalSinceReferenceDate: 0))],
+        generalDeleted: Bool = false,
         secrets: [CaseSecret] = [],
         values: [CaseSecretValue] = [],
         apps: [CaseAppRegistration] = [],
@@ -117,6 +141,7 @@ struct CaseVaultPayload: Codable, Equatable {
     ) {
         self.schemaVersion = schemaVersion
         self.projects = projects
+        self.generalDeleted = generalDeleted
         self.secrets = secrets
         self.values = values
         self.apps = apps
@@ -124,13 +149,14 @@ struct CaseVaultPayload: Codable, Equatable {
     }
 
     private enum CodingKeys: String, CodingKey {
-        case schemaVersion, projects, secrets, values, apps, timedApprovalMinutes
+        case schemaVersion, projects, generalDeleted, secrets, values, apps, timedApprovalMinutes
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = try c.decode(Int.self, forKey: .schemaVersion)
         projects = try c.decode([CaseProject].self, forKey: .projects)
+        generalDeleted = try c.decodeIfPresent(Bool.self, forKey: .generalDeleted) ?? false
         secrets = try c.decode([CaseSecret].self, forKey: .secrets)
         values = try c.decode([CaseSecretValue].self, forKey: .values)
         apps = try c.decodeIfPresent([CaseAppRegistration].self, forKey: .apps) ?? []

@@ -126,7 +126,8 @@ struct CaseProjectSection: Equatable, Identifiable {
     let description: String
     /// All keys of the project, regardless of the query.
     let keyCount: Int
-    let secrets: [CaseDisplayRow]
+    var secrets: [CaseDisplayRow]
+    var isStarred = false
 
     var isGeneral: Bool { id == CaseProject.generalID }
 }
@@ -460,12 +461,10 @@ final class CaseViewModel: ObservableObject {
         payload?.timedApprovalMinutes ?? CaseVaultPayload.defaultTimedApprovalMinutes
     }
 
-    /// Projects for per-project modes: General first, then by name.
+    /// Keep the project picker in the same order as the vault.
     var accessProjects: [CaseProject] {
         guard unlockState == .unlocked, let payload else { return [] }
-        let others = payload.projects.filter { $0.id != CaseProject.generalID }
-            .sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
-        return payload.projects.filter { $0.id == CaseProject.generalID } + others
+        return payload.projects.sorted(by: CaseProject.displayOrder)
     }
 
     /// Known clients found on this Mac that are not registered yet.
@@ -749,11 +748,21 @@ final class CaseViewModel: ObservableObject {
         scheduleIdleLock()
     }
 
+    func setProjectStarred(_ id: UUID, _ starred: Bool) throws {
+        _ = try unlockedPayload()
+        try service.mutate { payload in
+            guard let index = payload.projects.firstIndex(where: { $0.id == id }) else {
+                throw CaseViewModelError.missingProject
+            }
+            payload.projects[index].isStarred = starred
+            payload.projects[index].updatedAt = now()
+        }
+        refreshRows()
+        scheduleIdleLock()
+    }
+
     /// Explicit delete only: removes the project with its keys and values.
     func deleteProject(_ id: UUID) throws {
-        guard id != CaseProject.generalID else {
-            throw CaseViewModelError.invalidProjectOperation
-        }
         _ = try unlockedPayload()
         try service.deleteProjects([id])
         expandedProjectIDs.remove(id)
@@ -927,11 +936,7 @@ final class CaseViewModel: ObservableObject {
         indexedSecrets = payload.secrets
         indexedProjects = payload.projects
         let grouped = Dictionary(grouping: displayRows, by: \.projectID)
-        let ordered = payload.projects.sorted { lhs, rhs in
-            if lhs.id == CaseProject.generalID { return rhs.id != CaseProject.generalID }
-            if rhs.id == CaseProject.generalID { return false }
-            return lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
-        }
+        let ordered = payload.projects.sorted(by: CaseProject.displayOrder)
         allSections = ordered.map { project in
             let keys = (grouped[project.id] ?? []).sorted {
                 if ($0.id == lastAddedSecretID) != ($1.id == lastAddedSecretID) {
@@ -940,7 +945,7 @@ final class CaseViewModel: ObservableObject {
                 return $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
             }
             return CaseProjectSection(id: project.id, name: project.name, description: project.description,
-                                      keyCount: keys.count, secrets: keys)
+                                      keyCount: keys.count, secrets: keys, isStarred: project.isStarred)
         }
         filterRows()
     }
@@ -964,7 +969,7 @@ final class CaseViewModel: ObservableObject {
         // The project with the best match (its own or a key's) comes first.
         // WHY: docs/decisions/2026-10-21-case-search-project-ranking.md
         projectSections = CaseRanker.projectOrder(entries, defaultOrder: allSections.map(\.id)).compactMap { id in
-            guard let section = sectionsByID[id] else { return nil }
+            guard var section = sectionsByID[id] else { return nil }
             let matchedKeys = keyMatches[id] ?? []
             let keys = matchedKeys.compactMap { indexedRows[$0.id] }
             // A matching project is useful even before its first key and keeps
@@ -974,13 +979,12 @@ final class CaseViewModel: ObservableObject {
             if let projectMatch = projectMatches[id],
                !(projectMatch.isPartial && matchedKeys.contains { $0.match.isStronger(than: projectMatch) }) {
                 let shown = Set(keys.map(\.id))
-                return CaseProjectSection(id: section.id, name: section.name, description: section.description,
-                                          keyCount: section.keyCount,
-                                          secrets: keys + section.secrets.filter { !shown.contains($0.id) })
+                section.secrets = keys + section.secrets.filter { !shown.contains($0.id) }
+            } else {
+                guard !keys.isEmpty else { return nil }
+                section.secrets = keys
             }
-            guard !keys.isEmpty else { return nil }
-            return CaseProjectSection(id: section.id, name: section.name, description: section.description,
-                                      keyCount: section.keyCount, secrets: keys)
+            return section
         }
     }
 

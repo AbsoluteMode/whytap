@@ -1129,7 +1129,10 @@ Case secrets manager:
   Selected projects has a metadata search that preserves the full draft selection;
   All projects includes future projects, with its explanation in native help.
   Mode explanations live inside their choices, and Touch ID help belongs to Save. Codex highlights blue, Claude orange and Cursor white
-  on hover/keyboard focus. Search matches project and key names/descriptions,
+  on hover/keyboard focus. The vault and access picker list starred projects
+  alphabetically, then an unstarred General if present, then the remaining
+  projects alphabetically. The star belongs to the project across renames.
+  Search matches project and key names/descriptions,
   including empty projects and General. A matching project shows all its keys;
   key-only matches show only those keys. Results put the project with the best
   match first (equal ones keep project order); a query word starting a word of a
@@ -1196,7 +1199,10 @@ Case secrets manager:
   expected counts. Only this transport can withdraw a pending review on
   cancellation or EOF. The broker always asks for one explicit decision,
   rechecks the caller and vault revision and removes the selected projects,
-  values and registration references in a single mutation. General is protected.
+  values and registration references in a single mutation. Only the Case UI
+  can delete General, using the same confirmation as any other project. The
+  encrypted vault records explicit removal so legacy repair can still recover
+  keys that need General. An empty vault accepts a new project via + Project.
   `case_open_key_form` requires a registered client and a unique exact project
   name in its current scope. The broker passes only the resolved project UUID,
   optional variable name and public description to `CaseKeyDraftPresenter`.

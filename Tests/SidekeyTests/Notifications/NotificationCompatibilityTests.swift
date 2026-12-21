@@ -37,6 +37,32 @@ final class NotificationCompatibilityTests: XCTestCase {
         XCTAssertEqual(IslandNotificationPill.visualFrame(for: layout, hovered: true, reduceMotion: true), layout)
     }
 
+    @MainActor
+    func testBuiltInCardsAndArchivedEventsUseWhytapWithoutChangingExternalLogos() throws {
+        func glyph(_ event: LocalNotificationEvent) -> LogoGlyph {
+            IslandNotificationPill.resolvedGlyph(for: event, imageExists: { ["whytap", "codex"].contains($0) })
+        }
+
+        let sources = [("builtin.drop", "Drop"), ("builtin.history", "History"),
+                       ("builtin.meeting-ready", "Meeting Notes"), ("builtin.input-language", "Input language")]
+        for (source, name) in sources {
+            let event = LocalNotificationEvent(id: "fixture", source: source, sourceName: name,
+                                               title: "Test", body: "", link: nil, timestamp: Date())
+            XCTAssertEqual(glyph(event), .brandImage(name: "whytap"), source)
+            let data = try JSONEncoder().encode(event)
+            let restored = try JSONDecoder().decode(LocalNotificationEvent.self, from: data)
+            XCTAssertNil(restored.customLogo)
+            XCTAssertEqual(glyph(restored), .brandImage(name: "whytap"), source)
+        }
+
+        let external = LocalNotificationEvent(id: "fixture", source: "custom", sourceName: "Drop",
+                                              title: "Test", body: "", link: nil, timestamp: Date())
+        XCTAssertEqual(glyph(external), .initial("D"))
+        let script = NotifyScript(id: "builtin.example", name: "Drop", command: ["/bin/echo"], logo: "codex")
+        let payload = try JSONDecoder().decode(NotifyPayload.self, from: Data("{}".utf8))
+        XCTAssertEqual(glyph(try .make(payload, script: script)), .brandImage(name: "codex"))
+    }
+
     func testClaudeDesktopOnlyOpensAnExactExistingCodeSession() throws {
         let script = NotifyScript(id: "claude", name: "Claude Code", command: ["/bin/echo"])
         let session = "local_00000000-1111-2222-3333-444444444444"

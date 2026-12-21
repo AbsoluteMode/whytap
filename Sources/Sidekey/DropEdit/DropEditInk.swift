@@ -18,29 +18,43 @@ extension DropEditGlow {
     /// AX rows run down from the top of the screen. The panel's layer runs up
     /// from its bottom edge. Keep clipping on the parent so scrolling a row
     /// offscreen cannot pin its underline to the edge of the editor.
-    static func underline(for row: CGRect, in box: CGRect) -> CAGradientLayer {
+    static func underline(for row: CGRect, in box: CGRect, nextTop: CGFloat?, scale: CGFloat) -> CAGradientLayer {
+        // Use the gap below descenders when available. With tightly stacked
+        // rows keep at most one point of ink inside the row, as before.
+        let space = max(0, min(nextTop ?? box.maxY, box.maxY) - row.maxY)
+        let bottom = floor((row.maxY + min(2, space)) * scale) / scale
+        let thickness = min(scale > 1 ? 1.5 : 2, 1 + floor(space * scale) / scale)
         let line = CAGradientLayer()
-        line.frame = CGRect(x: row.minX - box.minX, y: floor(box.maxY - row.maxY),
-                            width: row.width, height: 1)
+        line.contentsScale = scale
+        line.frame = CGRect(x: row.minX - box.minX, y: box.maxY - bottom,
+                            width: row.width, height: thickness)
         line.startPoint = CGPoint(x: 0, y: 0.5)
         line.endPoint = CGPoint(x: 1, y: 0.5)
         let edge = NSColor(white: 1, alpha: 0).cgColor
-        let body = NSColor(white: 1, alpha: 0.86).cgColor
+        let body = NSColor.white.cgColor
         line.colors = [edge, body, body, edge]
         let taper = min(0.06, 14 / max(1, row.width))
         line.locations = [0, NSNumber(value: taper), NSNumber(value: 1 - taper), 1]
         return line
     }
 
-    /// Keep a full-strength two-color ink under one moving reflection. Shearing
+    /// Keep a full-strength gradient under one moving reflection. Shearing
     /// the horizontal gradients leaves the angle in points constant across wraps.
-    static func effect(size: CGSize, dark: Bool, reduced: Bool, finishing: Bool) -> CALayer {
+    static func effect(size: CGSize, dark: Bool, reduced: Bool, finishing: Bool,
+                       underlined: Bool = false) -> CALayer {
         let layer = CALayer()
         layer.frame = CGRect(origin: .zero, size: size)
         layer.masksToBounds = true
-        let palette = dark
-            ? [0xc7abff, 0xb3c9ff, 0xfcfcff, 0x93deff, 0x97bbff]
-            : [0x543393, 0x5244c1, 0x136fac, 0x1558cc, 0x254da3]
+        // Chromium can omit both AX colors. A narrow stroke needs a midtone
+        // that survives on either paper, independent of the app appearance.
+        let palette: [Int]
+        if underlined {
+            palette = [0x9664f7, 0x8752fa, 0x80e5ff, 0x04b9e2, 0x159bde]
+        } else {
+            palette = dark
+                ? [0xc7abff, 0xb3c9ff, 0xfcfcff, 0x93deff, 0x97bbff]
+                : [0x543393, 0x5244c1, 0x136fac, 0x1558cc, 0x254da3]
+        }
         func color(_ index: Int, alpha: CGFloat = 1) -> CGColor {
             let rgb = palette[index]
             return NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
@@ -58,7 +72,9 @@ extension DropEditGlow {
             return stripe
         }
         let tilt = tan(CGFloat.pi * 11 / 180)
-        _ = gradient(width: size.width + size.height * tilt, slope: tilt, colors: [color(0), color(4)])
+        let base = underlined ? [color(0), NSColor(srgbRed: 0.33, green: 0.47, blue: 0.98, alpha: 1).cgColor, color(4)]
+                              : [color(0), color(4)]
+        _ = gradient(width: size.width + size.height * tilt, slope: tilt, colors: base)
         guard !reduced else { return layer }
 
         let band = size.width < shortInkWidth ? max(48, size.width * 0.52) : min(255, size.width * 0.65)

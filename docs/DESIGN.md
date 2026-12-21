@@ -5,10 +5,11 @@
 Keep attention in the editor. The right wing pairs the Agent voice shortcut
 on a matte graphite key with a 13 pt medium Edit label. The default face is
 92 pt wide. During speech, only the live command replaces the legend.
-The ink travels across measured letters. When only rows can be located,
-a 1 pt line with tapered ends carries the same reflection below each row.
-One soft reflection moves through indigo and blue ink. Dark backgrounds
-use lavender and pale blue. A single shorter pass fades into the editor
+Measured letters use indigo and blue ink, or lavender and pale blue on
+dark backgrounds. When only rows can be located, a tapered violet to
+azure line carries a pale cyan reflection. Use 1.5 pt on Retina displays
+and 2 pt at 1×. Keep it below the descenders and narrow it as needed
+between tightly spaced rows. A single shorter pass fades into the editor
 after a verified change. Reduce Motion keeps the ink still. An unchanged
 response briefly pairs the shortcut with “No changes” and skips the glint.
 Neither the legend nor the overlay is a button. Hovering the island

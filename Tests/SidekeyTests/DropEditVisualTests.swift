@@ -82,8 +82,8 @@ final class DropEditVisualTests: XCTestCase {
             XCTAssertNil(mask.contents)
             let strokes = try XCTUnwrap(mask.sublayers as? [CAGradientLayer])
             XCTAssertEqual(strokes.map(\.frame), [
-                CGRect(x: 49, y: 41, width: 135, height: 1),
-                CGRect(x: 12, y: 14, width: 91, height: 1)
+                CGRect(x: 49, y: 39, width: 135, height: 1.5),
+                CGRect(x: 12, y: 12, width: 91, height: 1.5)
             ])
             for stroke in strokes {
                 let colors = try XCTUnwrap(stroke.colors as? [CGColor])
@@ -101,7 +101,53 @@ final class DropEditVisualTests: XCTestCase {
             let painted = (0..<image.height).filter { row in
                 (0..<image.width).contains { x in bytes[row * image.bytesPerRow + x * 4 + 3] > 0 }
             }
-            XCTAssertEqual(painted, [48, 49, 102, 103])
+            XCTAssertEqual(painted, [51, 52, 53, 105, 106, 107])
+        }
+    }
+
+    func testUnderlineFitsTightRowsAndDoesNotStickToTheViewport() {
+        let box = CGRect(x: 20, y: 50, width: 200, height: 60)
+        func stroke(_ bottom: CGFloat, next: CGFloat? = nil, scale: CGFloat = 2) -> CGRect {
+            let row = CGRect(x: 25, y: bottom - 18, width: 92, height: 18)
+            return DropEditGlow.underline(for: row, in: box, nextTop: next, scale: scale).frame
+        }
+        XCTAssertEqual(stroke(80, scale: 1), CGRect(x: 5, y: 28, width: 92, height: 2))
+        XCTAssertEqual(stroke(80, next: 80), CGRect(x: 5, y: 30, width: 92, height: 1))
+        XCTAssertEqual(stroke(80, next: 81).minY, 29)
+        XCTAssertEqual(stroke(110).minY, 0)
+        XCTAssertLessThan(stroke(118).maxY, 0)
+    }
+
+    func testUnderlineKeepsColorWhenTheEditorOmitsBothColors() throws {
+        // The app appearance can be the opposite of the field's. The resting
+        // stroke must read against either paper, including with Reduce Motion.
+        let size = CGSize(width: 300, height: 24)
+        let linearRGB = try XCTUnwrap(CGColorSpace(name: CGColorSpace.linearSRGB))
+        for dark in [false, true] {
+            let effect = DropEditGlow.effect(size: size, dark: dark, reduced: false,
+                                             finishing: false, underlined: true)
+            let still = DropEditGlow.effect(size: size, dark: dark, reduced: true,
+                                            finishing: false, underlined: true)
+            let track = try XCTUnwrap(still.sublayers?.first as? CAGradientLayer)
+            let resting = try XCTUnwrap(track.colors as? [CGColor])
+            XCTAssertEqual(still.sublayers?.count, 1)
+            XCTAssertEqual((effect.sublayers?.first as? CAGradientLayer)?.colors as? [CGColor], resting)
+            for color in resting {
+                let c = try XCTUnwrap(NSColor(cgColor: color)?.usingColorSpace(.sRGB))
+                XCTAssertGreaterThan(c.saturationComponent, 0.5)
+                let linear = try XCTUnwrap(color.converted(to: linearRGB, intent: .relativeColorimetric,
+                                                           options: nil)?.components)
+                let luminance = 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2]
+                XCTAssertGreaterThan(1.05 / (luminance + 0.05), 3)
+                // Relative luminance of the dark test editor (#212226) is 0.016.
+                XCTAssertGreaterThan((luminance + 0.05) / (0.016 + 0.05), 3)
+            }
+            let wave = try XCTUnwrap(effect.sublayers?.last as? CAGradientLayer)
+            let colors = try XCTUnwrap(wave.colors as? [CGColor])
+            let peak = try XCTUnwrap(NSColor(cgColor: colors[colors.count / 2])?.usingColorSpace(.sRGB))
+            XCTAssertGreaterThan(peak.greenComponent, 0.8)
+            XCTAssertGreaterThan(peak.blueComponent, 0.95)
+            XCTAssertNotNil(wave.animation(forKey: "sweep"))
         }
     }
 

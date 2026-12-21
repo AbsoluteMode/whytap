@@ -167,7 +167,7 @@ final class DropEditGlow {
         let root = CALayer()
         root.frame = CGRect(origin: .zero, size: box.size)
         root.sublayers = Self.layers(stencil: stencil, box: box, lines: rects,
-                                     reduced: reduced, finishing: finishing)
+                                     reduced: reduced, finishing: finishing, scale: overlay.backingScaleFactor)
         selectionCover = root.sublayers?.first
         host.layer = root
         host.wantsLayer = true
@@ -339,7 +339,7 @@ final class DropEditGlow {
     /// Row and paragraph bounds do not establish where each letter starts.
     /// In that case both the moving ink and the final pass stay below the text.
     static func layers(stencil: Stencil, box: CGRect, lines: [CGRect],
-                       reduced: Bool, finishing: Bool) -> [CALayer] {
+                       reduced: Bool, finishing: Bool, scale: CGFloat = 2) -> [CALayer] {
         let base = CALayer()
         base.frame = CGRect(origin: .zero, size: box.size)
         base.isHidden = !stencil.measured || !stencil.hasBackground
@@ -354,13 +354,18 @@ final class DropEditGlow {
         clip.frame = base.bounds
         clip.path = path
         base.mask = clip
-        let glow = effect(size: box.size, dark: stencil.dark, reduced: reduced, finishing: finishing)
+        let glow = effect(size: box.size, dark: stencil.dark, reduced: reduced,
+                          finishing: finishing, underlined: !stencil.measured)
         let ink = CALayer()
         ink.frame = glow.bounds
         if stencil.measured {
             ink.contents = stencil.mask
         } else {
-            ink.sublayers = lines.map { underline(for: $0, in: box) }
+            ink.contentsScale = scale
+            ink.sublayers = lines.enumerated().map { index, row in
+                let nextTop = index + 1 < lines.count ? lines[index + 1].minY : nil
+                return underline(for: row, in: box, nextTop: nextTop, scale: scale)
+            }
         }
         glow.mask = ink
         return [base, glow]

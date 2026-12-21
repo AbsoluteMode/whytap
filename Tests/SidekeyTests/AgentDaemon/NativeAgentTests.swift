@@ -136,6 +136,69 @@ final class NativeAgentTests: XCTestCase {
         }
     }
 
+    func testNativeFileEvidenceRequiresANewEmptyRegularFile() async throws {
+        let (directory, _, _) = try fixture()
+        let environment = ["HOME": directory.path]
+        func run(_ command: String) async -> NativeAgentCommand.Output {
+            await NativeAgentCommand().run(command: command, directory: directory, helper: nil,
+                                           baseEnvironment: environment)
+        }
+        for command in [#"touch "$HOME/one file.md""#, "touch ~/two.md", #"printf '' > "${HOME}/three.md""#] {
+            let created = await run(command)
+            XCTAssertTrue(created.succeeded)
+            XCTAssertEqual(created.createdFile, true, command)
+        }
+        let existing = await run("test -e two.md || touch two.md")
+        XCTAssertTrue(existing.succeeded)
+        XCTAssertEqual(existing.createdFile, false)
+        let file = directory.appendingPathComponent("four.md")
+        let probe = try XCTUnwrap(NativeAgentFileCreation(command: "touch four.md", directory: directory, home: nil))
+        try Data("not empty".utf8).write(to: file)
+        XCTAssertFalse(probe.confirmed)
+        let link = try XCTUnwrap(NativeAgentFileCreation(command: "touch link.md", directory: directory, home: nil))
+        try FileManager.default.createSymbolicLink(at: directory.appendingPathComponent("link.md"),
+                                                   withDestinationURL: directory.appendingPathComponent("two.md"))
+        XCTAssertFalse(link.confirmed)
+    }
+
+    func testNativeEmptyFileReceiptUsesTheResultOnDisk() async throws {
+        let output = "Моя заметка.md"
+        for (command, expected, exists) in [
+            ("touch '\(output)'", true, true),
+            (": > '\(output)'", true, true),
+            ("cd . && touch \"\(output)\"", true, true),
+            ("test -e '\(output)' || touch '\(output)'", true, true),
+            ("touch -c absent.md", false, false),
+            ("printf '%s' 'touch file.md'", false, false),
+            ("touch '\(output)' && false", false, true)
+        ] {
+            let (directory, keys, http) = try fixture()
+            let folder = directory.appendingPathComponent("Downloads")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+            try keys.save("fixture", account: OpenRouterLLMKeyStore.account)
+            let json = try JSONSerialization.data(withJSONObject: ["command": command, "path": "Downloads"])
+            var requests = 0
+            StubURLProtocol.handler = { _ in
+                requests += 1
+                if requests > 1 { return self.serve(self.completion("", status: "done")) }
+                return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                    ["id": "run", "type": "function", "function": ["name": "run_command",
+                        "arguments": String(decoding: json, as: UTF8.self)]]
+                ]], finish: "tool_calls"))
+            }
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let store = AskResponseStore()
+            await store.consume(provider.run(prompt: "Create an empty file", resumeSessionID: nil,
+                                             options: .init(model: "model", allowActions: true, bypassMode: true)))
+            XCTAssertEqual(requests, 2, command)
+            XCTAssertEqual(store.actionCompleted, expected, command)
+            XCTAssertEqual(store.errorMessage == nil, expected, command)
+            let file = folder.appendingPathComponent(output)
+            XCTAssertEqual(FileManager.default.fileExists(atPath: file.path), exists, command)
+            if exists { XCTAssertEqual(try Data(contentsOf: file).count, 0) }
+        }
+    }
+
     func testActionOnlyCompletionRequiresRealCommandSuccessAndNoAnswer() async throws {
         for scenario in ["copy", "convert", "conversionFailed", "open", "failed", "none", "read", "answer"] {
             let (directory, keys, http) = try fixture()

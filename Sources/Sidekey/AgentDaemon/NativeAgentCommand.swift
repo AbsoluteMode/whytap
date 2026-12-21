@@ -8,6 +8,8 @@ final class NativeAgentCommand: @unchecked Sendable {
     struct Output: Sendable {
         let text: String
         let succeeded: Bool
+        /// nil for commands without a file creation check.
+        var createdFile: Bool?
     }
 
     private let lock = NSLock()
@@ -53,7 +55,8 @@ final class NativeAgentCommand: @unchecked Sendable {
 
     func run(command: String, directory: URL, helper: URL?, timeout: Duration = .seconds(30),
              baseEnvironment: [String: String] = ProcessInfo.processInfo.environment) async -> Output {
-        await withTaskCancellationHandler {
+        let creation = NativeAgentFileCreation(command: command, directory: directory, home: baseEnvironment["HOME"])
+        var result: Output = await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 lock.withLock { self.continuation = continuation }
                 if Task.isCancelled { finish("Command cancelled."); return }
@@ -137,6 +140,8 @@ final class NativeAgentCommand: @unchecked Sendable {
                 } catch { finish("Couldn’t start this command.") }
             }
         } onCancel: { self.stop() }
+        if let creation { result.createdFile = result.succeeded && creation.confirmed }
+        return result
     }
 
     private func spawn(command: String, directory: URL, environment: [String: String]) throws -> pid_t {

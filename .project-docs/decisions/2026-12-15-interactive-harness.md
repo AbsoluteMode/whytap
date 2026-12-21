@@ -14,7 +14,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/InteractiveHarnessTests.swift
     confirmed_at: 2026-12-15
-related: [2026-11-27-agent-harness-cli.md, 2026-12-13-agent-accept.md]
+related: [2026-11-27-agent-harness-cli.md, 2026-12-13-agent-accept.md, 2026-12-19-agent-action-check.md]
 ---
 
 # Reuse the interactive Agent conversation

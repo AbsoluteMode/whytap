@@ -383,6 +383,13 @@ Edit after Drop:
   Recheck transient AX reads before inference. A stable blank in the same
   composer that held only this Drop starts a new draft with the ordinary
   Fast or Smart policy. Recheck that exact blank before writing.
+  A short addition at the verified end of this field can also settle
+  before the first request. Spaces and line breaks stay local while the
+  previous dictated text remains eligible for Edit. Other typing starts
+  a fresh insertion at the verified caret. Check the original fragment,
+  typed tail, focus, window when available, and caret again at delivery.
+  Never rebind a pending answer or Retry to text typed later.
+  WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
   Retry retains the transcript and any prepared result until the first
   possible write. An unconfirmed write is never replayed. A protected
   clipboard can use direct insertion in the bound field. The Codex composer

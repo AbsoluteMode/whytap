@@ -1,8 +1,10 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import CryptoKit
 
-/// Bound before Drop pastes. The only text retained is Drop's own plain string.
+/// Bound before Drop pastes. Only a verified Drop and trailing whitespace
+/// may be retained verbatim. Typed words stay outside the replacement range.
 /// WHY: docs/decisions/2026-12-19-drop-edit.md
 @MainActor
 struct DropEditTarget {
@@ -64,12 +66,30 @@ struct DropEditTarget {
     private(set) var textBlock: (() -> TextBlock?)?
     let recipient: AutoPasteEngine.RememberedTarget
     private(set) var field: Field
-    let text: String
-    let range: NSRange
+    private(set) var text: String
+    private(set) var range: NSRange
     private let continuation: Continuation?
     private var prefix: TextBlock.Prefix?
     private var length: Int
     private var mayConsumeEmptyLine = false
+
+    // A short extension typed during capture stays in the editor. Verify the
+    // old Drop and that extension again at paste without keeping the keystrokes.
+    // WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
+    private struct TypingBoundary {
+        let range: NSRange
+        let digest: SHA256.Digest
+        let endsWithWhitespace: Bool
+        let needsSeparator: Bool
+    }
+    private var typingBoundary: TypingBoundary?
+    private var separator = ""
+
+    /// Only this part can be shared with the repeat model.
+    var previousDictation: String {
+        guard !separator.isEmpty else { return text }
+        return (text as NSString).substring(to: range.length - separator.utf16.count)
+    }
 
     init?(recipient: AutoPasteEngine.RememberedTarget, field: Field, text: String,
           continuation: Continuation? = nil) {
@@ -122,18 +142,19 @@ struct DropEditTarget {
         range = NSRange(location: original.range.location, length: text.utf16.count)
         length = original.length - original.range.length + range.length
         mayConsumeEmptyLine = original.mayConsumeEmptyLine
+        typingBoundary = original.typingBoundary
     }
 
-    /// The composer may finish sending its old draft during a fast follow-up.
-    /// Bind an insertion at zero to this exact editor, never a new AX element.
-    private init(blank original: Self, count: Int) {
+    /// Bind a fresh insertion to this exact editor, never a new AX element.
+    private init(insertionIn original: Self, count: Int, boundary: TypingBoundary? = nil) {
         recipient = original.recipient
         field = original.field
         continuation = original.continuation
         text = ""
-        range = NSRange(location: 0, length: 0)
+        typingBoundary = boundary
+        range = NSRange(location: boundary.map { NSMaxRange($0.range) } ?? 0, length: 0)
         length = count
-        mayConsumeEmptyLine = count == 1
+        mayConsumeEmptyLine = count == range.location + 1
     }
 
     private var caret: NSRange { NSRange(location: NSMaxRange(range), length: 0) }
@@ -158,8 +179,15 @@ struct DropEditTarget {
            count == 0 || (count == 1 && field.text(NSRange(location: 0, length: 1)) == "\n") {
             return text.isEmpty && count == length ? .ready : .empty
         }
-        guard !text.isEmpty, selection == (selected ? range : caret) else { return .selection }
+        // Returning the caret cannot repair a changed draft.
         guard count == length else { return .length }
+        guard selection == (selected ? range : caret) else { return .selection }
+        if let boundary = typingBoundary {
+            guard let prior = field.text(boundary.range) else { return .unreadable }
+            guard SHA256.hash(data: Data(prior.utf8)) == boundary.digest else { return .content }
+            if text.isEmpty { return selected ? .selection : .ready }
+        }
+        guard !text.isEmpty else { return .selection }
         guard let visible = field.text(range) else { return .unreadable }
         return visible.utf16.elementsEqual(text.utf16) ? .ready : .content
     }
@@ -171,8 +199,71 @@ struct DropEditTarget {
     func blankInsertion() -> Self? {
         guard range.location == 0, range.length == length, !text.isEmpty,
               let count = field.count(), count == 0 || count == 1 else { return nil }
-        let blank = Self(blank: self, count: count)
+        let blank = Self(insertionIn: self, count: count)
         return blank.matches() ? blank : nil
+    }
+
+    /// The original Drop must have ended the field. Read only that Drop
+    /// plus up to 32 UTF-16 units of typing, never an arbitrary new draft.
+    /// A separator keeps Edit available. Other typing starts a new Drop.
+    func afterTyping() -> Self? {
+        guard !text.isEmpty, NSMaxRange(range) == length, field.focused(),
+              let selection = field.selection(), selection.length == 0,
+              let count = field.count(), count <= Int(Int32.max),
+              selection.location > length, selection.location == count,
+              selection.location - length + separator.utf16.count <= 32 else { return nil }
+        let visible = NSRange(location: range.location, length: selection.location - range.location)
+        guard let value = field.text(visible), value.utf16.count == visible.length,
+              value.utf16.starts(with: text.utf16), let last = value.last else { return nil }
+        let suffix = (value as NSString).substring(from: range.length)
+        if suffix.allSatisfy(\.isWhitespace) {
+            var expanded = Self(original: self, replacement: value)
+            expanded.separator = separator + suffix
+            return expanded
+        }
+        let boundary = TypingBoundary(range: visible, digest: SHA256.hash(data: Data(value.utf8)),
+                                      endsWithWhitespace: last.isWhitespace,
+                                      needsSeparator: !last.isWhitespace && !"([{«".contains(last))
+        return Self(insertionIn: self, count: count, boundary: boundary)
+    }
+
+    func withVerifiedSeparator() -> Self? {
+        guard let expanded = afterTyping(), !expanded.text.isEmpty, expanded.matches() else { return nil }
+        return expanded
+    }
+
+    /// Rebuild the edit with the exact local separator instead of the
+    /// model-independent space that normally joins a new chunk.
+    func replacement(for result: DropEditRequest.Result) -> String? {
+        guard !separator.isEmpty else { return result.text }
+        if result.action == .edit { return result.text + separator }
+        guard let chunk = result.chunk, !chunk.isEmpty else { return nil }
+        let addition = chunk.drop(while: { $0 == " " })
+        guard !addition.isEmpty else { return nil }
+        if result.action == .append {
+            guard result.text.utf16.starts(with: previousDictation.utf16) else { return nil }
+            return text + addition
+        }
+        guard let revised = result.revised else { return nil }
+        return revised + separator + addition
+    }
+
+    /// Keep a separator local across another Edit. If an append crossed a
+    /// manually formatted boundary, only the new dictated part is shareable.
+    func nextOffer(after result: DropEditRequest.Result, updated: Self) -> Self {
+        guard !separator.isEmpty else { return updated }
+        var next = updated
+        if result.action == .edit {
+            next.separator = separator
+        } else if !updated.text.utf16.elementsEqual(result.text.utf16) {
+            let start = result.action == .append ? range.length
+                : (result.revised?.utf16.count ?? 0) + separator.utf16.count
+            guard start < updated.range.length else { return self }
+            next.text = (updated.text as NSString).substring(from: start)
+            next.range = NSRange(location: range.location + start, length: updated.range.length - start)
+            next.prefix = nil
+        }
+        return next
     }
 
     /// The focused editor owns all reads and writes. Only bounds queries
@@ -245,9 +336,14 @@ struct DropEditTarget {
         -> (insertion: String, formatting: SmartFormattingProfile, displayed: String)? {
         guard appendOnly else { return (replacement, .plain, replacement) }
         guard replacement.utf16.starts(with: text.utf16) else { return nil }
-        let suffix = (replacement as NSString).substring(from: range.length)
+        var suffix = (replacement as NSString).substring(from: range.length)
+        if let boundary = typingBoundary, text.isEmpty {
+            if boundary.endsWithWhitespace { suffix = String(suffix.drop(while: { $0 == " " })) }
+            if boundary.needsSeparator, let first = suffix.first, !first.isWhitespace,
+               !",.!?;:…)]}»。，！？、".contains(first) { suffix = " " + suffix }
+        }
         guard formatting.usesRichPaste, let rich = SmartRichTextPaste.make(suffix) else {
-            return (suffix, .plain, replacement)
+            return (suffix, .plain, text + suffix)
         }
         // A leading code fence consumes the separator as indentation. If rich
         // conversion swallowed it, keep the words apart with a plain paste.
@@ -265,11 +361,24 @@ struct DropEditTarget {
                  willPost: @escaping @MainActor () -> Void = {},
                  stillCurrent: @escaping @MainActor () -> Bool = { true }) async -> Self? {
         guard !Task.isCancelled, stillCurrent(), !replacement.isEmpty,
+              !text.isEmpty || appendOnly,
               replacement.utf16.count <= 32_000, matches() else { return nil }
         if replacement.utf16.elementsEqual(text.utf16) { return self }
 
         guard let plan = pastePlan(replacement, appendOnly: appendOnly, formatting: formatting),
-              plan.displayed.utf16.count <= 32_000 else { return nil }
+              !plan.insertion.isEmpty, plan.displayed.utf16.count <= 32_000 else { return nil }
+
+        var updated = Self(original: self, replacement: plan.displayed)
+        if let typingBoundary {
+            // Measure the new insertion point while it still has its original
+            // layout. Carry the local proof through every partial write.
+            guard var insertion = Self(recipient: recipient, field: field, text: plan.displayed,
+                                       continuation: continuation),
+                  insertion.range == updated.range, insertion.length == updated.length,
+                  matches() else { return nil }
+            insertion.typingBoundary = typingBoundary
+            updated = insertion
+        }
 
         // Select only at the posting boundary, after waiting for modifiers
         // and the clipboard. The take can expire during either wait.
@@ -312,8 +421,8 @@ struct DropEditTarget {
         }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly)
         let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
                                                     to: recipient, editSelection: selection)
-        let updated = Self(original: self, replacement: plan.displayed)
-        if outcome.pasted, let confirmed = await updated.confirmed() {
+        if outcome.pasted, var confirmed = await updated.confirmed() {
+            confirmed.typingBoundary = nil
             continuation?.measurement = nil
             return confirmed
         }
@@ -331,10 +440,14 @@ extension DropEditTarget.Field {
         guard let object = read(app, kAXFocusedUIElementAttribute),
               CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
         let element = object as! AXUIElement
+        let window = read(app, kAXFocusedWindowAttribute)
         return editor(element, pid: pid) {
             guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   let current = read(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
                   read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
+            if let window {
+                guard let current = read(app, kAXFocusedWindowAttribute), CFEqual(current, window) else { return false }
+            }
             return true
         }
     }

@@ -3515,15 +3515,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !context.isNewDraft {
                     guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
                     let result = try await postProcessor.processRepeat(
-                        rawText, previous: context.target.text, mode: mode, fillerTerms: FillerTermsStore().terms(),
+                        rawText, previous: context.target.previousDictation, mode: mode, fillerTerms: FillerTermsStore().terms(),
                         expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
                         outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting
                     )
                     guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
                     return await deliverRepeat(result, context: context, take: take, generation: generation)
                 }
-                // The old message cleared during capture. Use ordinary Drop's
-                // output policy on this take alone, still bound to that field.
+                // The field cleared or the user typed a short addition.
+                // Process only this take, still bound to the verified caret.
             }
             let final = try await policy.prepare(
                 rawText: rawText, fillerTerms: FillerTermsStore().terms(),

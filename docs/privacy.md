@@ -91,6 +91,10 @@ the same field for up to 90 seconds. These measurements contain no words.
 - Smart sends the cleanup model you chose the transcript of your dictation,
   the name of the app you dictate into, Whytap's own instructions and your
   language settings. Only an opted-in Edit repeat includes a previous Drop.
+  Whytap checks short additions typed at the end of that Drop locally.
+  Spaces and line breaks stay on the Mac. For other additions, Whytap
+  keeps a temporary digest in memory to verify the insertion point.
+  The model receives no manually typed text from this check.
   To pick a destination format (Markdown, Slack, Telegram) it reads, on
   the Mac, only the focused field's Accessibility role and the document's
   address; these are not sent with the request or logged.

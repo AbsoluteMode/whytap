@@ -25,6 +25,8 @@ struct DropEditRequest {
         let text: String
         let chunk: String?
         let formatting: SmartFormattingProfile
+        // Keep the edit separate until the local separator is known.
+        var revised: String?
     }
 
     let previous: String
@@ -141,7 +143,8 @@ struct DropEditRequest {
         }
         let text = Self.join(revised, chunk)
         guard Self.valid(text) else { throw Failure.invalid }
-        return Result(action: action, text: text, chunk: chunk, formatting: profile)
+        return Result(action: action, text: text, chunk: chunk, formatting: profile,
+                      revised: action == .both ? revised : nil)
     }
 
     /// Fast keeps the speaker's words. A model may capitalize the first

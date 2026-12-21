@@ -193,6 +193,9 @@ Voice flow (Drop / dictation):
             the original mode and target; configuration errors open Keys & models on
             the Drop Smart cleanup row.
             Full, batch-recovered and partial transcripts use the same rule.
+            DropFillerFilter matches configured terms locally,
+            treating hyphenated words as units. An entry such as “э-э” also
+            removes a longer run of the same hyphenated letter.
             In both modes DropPunctuationSpacing then removes an ordinary
             space a provider left before closing punctuation ("word ?"),
             also right after inline code, never inside Markdown code and

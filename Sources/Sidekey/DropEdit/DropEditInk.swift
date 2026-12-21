@@ -15,6 +15,23 @@ extension DropEditGlow {
         reduced ? 0.41 : inkDuration(width: width, finishing: true) - 0.055
     }
 
+    /// AX rows run down from the top of the screen. The panel's layer runs up
+    /// from its bottom edge. Keep clipping on the parent so scrolling a row
+    /// offscreen cannot pin its underline to the edge of the editor.
+    static func underline(for row: CGRect, in box: CGRect) -> CAGradientLayer {
+        let line = CAGradientLayer()
+        line.frame = CGRect(x: row.minX - box.minX, y: floor(box.maxY - row.maxY),
+                            width: row.width, height: 1)
+        line.startPoint = CGPoint(x: 0, y: 0.5)
+        line.endPoint = CGPoint(x: 1, y: 0.5)
+        let edge = NSColor(white: 1, alpha: 0).cgColor
+        let body = NSColor(white: 1, alpha: 0.86).cgColor
+        line.colors = [edge, body, body, edge]
+        let taper = min(0.06, 14 / max(1, row.width))
+        line.locations = [0, NSNumber(value: taper), NSNumber(value: 1 - taper), 1]
+        return line
+    }
+
     /// Keep a full-strength two-color ink under one moving reflection. Shearing
     /// the horizontal gradients leaves the angle in points constant across wraps.
     static func effect(size: CGSize, dark: Bool, reduced: Bool, finishing: Bool) -> CALayer {

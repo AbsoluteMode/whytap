@@ -42,7 +42,9 @@ final class DropEditVisualTests: XCTestCase {
                 return try XCTUnwrap(context.makeImage())
             }
             let cover = try XCTUnwrap(root.sublayers?.first)
-            XCTAssertEqual(cover.isHidden, name != "tint")
+            // These rows have no per-letter positions. Even a known paper
+            // color must leave the editor's own words visible until selection.
+            XCTAssertTrue(cover.isHidden)
             cover.isHidden = false
             let normal = try frame(selected: false)
             let selected = try frame(selected: true)
@@ -52,6 +54,54 @@ final class DropEditVisualTests: XCTestCase {
             if let directory = ProcessInfo.processInfo.environment["WHYTAP_EDIT_RENDER"] {
                 try save(selected, directory, "cover-" + name)
             }
+        }
+    }
+
+    func testEstimatedRowsDrawOnlyThinFadingLinesInBothPhases() throws {
+        let text = "Пришли макет до обеда."
+        let box = CGRect(x: 100, y: 120, width: 196, height: 66)
+        let lines = [
+            DropEditTarget.Line(rect: CGRect(x: 149, y: 125, width: 135, height: 20),
+                                local: NSRange(location: 0, length: 12)),
+            DropEditTarget.Line(rect: CGRect(x: 112, y: 152, width: 91, height: 20),
+                                local: NSRange(location: 13, length: 9))
+        ]
+        let style = NSAttributedString(string: text, attributes: [
+            NSAttributedString.Key("AXBackgroundColor"): NSColor.white.cgColor,
+            NSAttributedString.Key("AXForegroundColor"): NSColor.black.cgColor
+        ])
+        let stencil = try XCTUnwrap(DropEditGlow.typeset(text, lines: lines, box: box, style: style))
+        for finishing in [false, true] {
+            let root = CALayer()
+            root.frame = CGRect(origin: .zero, size: box.size)
+            root.sublayers = DropEditGlow.layers(stencil: stencil, box: box, lines: lines.map(\.rect),
+                                                 reduced: true, finishing: finishing)
+            let layers = try XCTUnwrap(root.sublayers)
+            XCTAssertTrue(layers[0].isHidden)
+            let mask = try XCTUnwrap(layers[1].mask)
+            XCTAssertNil(mask.contents)
+            let strokes = try XCTUnwrap(mask.sublayers as? [CAGradientLayer])
+            XCTAssertEqual(strokes.map(\.frame), [
+                CGRect(x: 49, y: 41, width: 135, height: 1),
+                CGRect(x: 12, y: 14, width: 91, height: 1)
+            ])
+            for stroke in strokes {
+                let colors = try XCTUnwrap(stroke.colors as? [CGColor])
+                XCTAssertEqual(colors.first?.alpha, 0)
+                XCTAssertEqual(colors.last?.alpha, 0)
+                XCTAssertGreaterThan(colors[1].alpha, 0.75)
+            }
+            let context = try XCTUnwrap(CGContext(data: nil, width: 392, height: 132, bitsPerComponent: 8,
+                bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.scaleBy(x: 2, y: 2)
+            root.render(in: context)
+            let image = try XCTUnwrap(context.makeImage())
+            let bytes = try XCTUnwrap(image.dataProvider?.data) as Data
+            let painted = (0..<image.height).filter { row in
+                (0..<image.width).contains { x in bytes[row * image.bytesPerRow + x * 4 + 3] > 0 }
+            }
+            XCTAssertEqual(painted, [48, 49, 102, 103])
         }
     }
 
@@ -153,7 +203,13 @@ final class DropEditVisualTests: XCTestCase {
         let box = CGRect(x: 412, y: 233, width: 140, height: 28)
         let line = DropEditTarget.Line(rect: box, local: NSRange(location: 0, length: 3),
                                        origins: [0: 412, 1: 434, 2: 530])
-        let stencil = try XCTUnwrap(DropEditGlow.typeset("МММ", lines: [line], box: box, style: nil))
+        let style = NSAttributedString(string: "МММ", attributes: [
+            NSAttributedString.Key("AXBackgroundColor"): NSColor.white.cgColor
+        ])
+        let stencil = try XCTUnwrap(DropEditGlow.typeset("МММ", lines: [line], box: box, style: style))
+        let layers = DropEditGlow.layers(stencil: stencil, box: box, lines: [box], reduced: true, finishing: false)
+        XCTAssertFalse(layers[0].isHidden)
+        XCTAssertNotNil(layers[1].mask?.contents)
         let mask = stencil.mask
         let bytes = try XCTUnwrap(mask.dataProvider?.data) as Data
         func hasInk(_ range: Range<Int>) -> Bool {
@@ -168,8 +224,15 @@ final class DropEditVisualTests: XCTestCase {
     }
 
     func testHintAndRecordingAtActualWingWidths() throws {
+        let modifier = HotkeyShortcut.modifier(.rightCommand)
+        let hint = HotkeyHintView(contents: modifier.contents, style: .graphite)
+        XCTAssertFalse(hint.showsContainer)
+        XCTAssertEqual(hint.capChrome, .graphite)
+        XCTAssertEqual(hint.combinedAccessibilityLabel, "Right Command key")
         let cases: [(String, IslandAgentFlowStore.Wing, CGFloat)] = [
-            ("hint", .editHint(.modifier(.rightCommand)), 92),
+            ("hint", .editHint(modifier), 92),
+            ("option", .editHint(.modifier(.rightOption)), 92),
+            ("combo", .editHint(.combo(.optionQ)), 96),
             ("unchanged", .editHint(.modifier(.rightCommand), unchanged: true), 146),
             ("voice", .editVoice("Сделай мягче"), DropEditVoice.width(for: "Сделай мягче")),
             ("long", .editVoice(String(repeating: "Сделай мягче ", count: 6)), 260)

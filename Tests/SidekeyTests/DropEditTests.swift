@@ -563,6 +563,13 @@ final class DropEditTests: XCTestCase {
         XCTAssertEqual(lines.count, 10)
         XCTAssertEqual(lines.last?.local, NSRange(location: 720, length: 80))
         XCTAssertLessThan(queries, 160)
+        let glow = DropEditGlow()
+        defer { glow.hide() }
+        glow.show(target)
+        await glow.waitForLayout()
+        let mask = try XCTUnwrap(glow.panel?.contentView?.layer?.sublayers?.last?.mask)
+        XCTAssertNil(mask.contents)
+        XCTAssertEqual(mask.sublayers?.count, lines.count)
     }
 
     func testChromiumStaticTextSuppliesPositionsButEditorOwnsReplacement() async throws {

@@ -26,9 +26,11 @@ The regular text shortcut still opens the Agent.
 The hint lasts eight seconds. It requires Agent voice and an editor that
 exposes the inserted range and selection through Accessibility. Keep the
 caret at the end of the dictation. When the editor supplies letter positions,
-Whytap draws the gradient over the words and covers the selection during
-replacement. This works without Screen Recording. The match depends on
-which positions, fonts and background colors the editor shares.
+Whytap draws the gradient over the words. When it can locate only the
+rows, a thin gradient line runs under each part of the dictation. If it
+cannot place the words, the edit can still proceed without a highlight.
+Whytap covers the selection briefly during replacement. This works
+without Screen Recording.
 [What Edit sends](privacy.md#voice-edits).
 
 ## Quick commands

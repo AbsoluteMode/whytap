@@ -124,8 +124,8 @@ final class DropEditGlow {
         await layout?.value
     }
 
-    /// If the host did not report its background, keep the space between
-    /// letters transparent until the instant its selection needs hiding.
+    /// With an underline or unknown paper, the editor draws the text
+    /// until the instant its selection needs hiding.
     func coverSelection() {
         guard let selectionCover, selectionCover.isHidden else { return }
         CATransaction.begin()
@@ -176,7 +176,7 @@ final class DropEditGlow {
         CATransaction.commit()
         overlay.orderFrontRegardless()
         overlay.displayIfNeeded()
-        Self.log.info("Edit overlay visible=\(overlay.isVisible) measured=\(lines[0].origins.isEmpty == false)")
+        Self.log.info("Edit overlay visible=\(overlay.isVisible) measured=\(stencil.measured)")
         return true
     }
 
@@ -232,6 +232,7 @@ final class DropEditGlow {
         let background: CGColor
         let dark: Bool
         let hasBackground: Bool
+        let measured: Bool
     }
 
     /// The alpha channel of the shaped glyphs is the mask. No contrast threshold,
@@ -304,7 +305,8 @@ final class DropEditGlow {
         guard let mask = context.makeImage() else { return nil }
         return Stencil(mask: mask, background: background.cgColor,
                        dark: (background.usingColorSpace(.sRGB)?.brightnessComponent ?? 1) < 0.55,
-                       hasBackground: paper?.alphaComponent == 1)
+                       hasBackground: paper?.alphaComponent == 1,
+                       measured: lines.allSatisfy { !$0.origins.isEmpty })
     }
 
     /// Shape the whole line first. Move each cluster as a unit so combining marks,
@@ -334,13 +336,13 @@ final class DropEditGlow {
         }
     }
 
-    /// The lower layer is opaque only over the original lines. It hides
-    /// the editor's transient selection while the upper layer colors the ink.
+    /// Row and paragraph bounds do not establish where each letter starts.
+    /// In that case both the moving ink and the final pass stay below the text.
     static func layers(stencil: Stencil, box: CGRect, lines: [CGRect],
                        reduced: Bool, finishing: Bool) -> [CALayer] {
         let base = CALayer()
         base.frame = CGRect(origin: .zero, size: box.size)
-        base.isHidden = !stencil.hasBackground
+        base.isHidden = !stencil.measured || !stencil.hasBackground
         base.backgroundColor = stencil.background
         base.contents = stencil.mask
         let path = CGMutablePath()
@@ -355,7 +357,11 @@ final class DropEditGlow {
         let glow = effect(size: box.size, dark: stencil.dark, reduced: reduced, finishing: finishing)
         let ink = CALayer()
         ink.frame = glow.bounds
-        ink.contents = stencil.mask
+        if stencil.measured {
+            ink.contents = stencil.mask
+        } else {
+            ink.sublayers = lines.map { underline(for: $0, in: box) }
+        }
         glow.mask = ink
         return [base, glow]
     }

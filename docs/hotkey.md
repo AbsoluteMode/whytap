@@ -97,11 +97,11 @@ Modifier glyphs and their VoiceOver pronunciations live on
   `HotkeyHintView` itself — callers don't add their own background,
   padding, or capsule overlay. The floating Keybindings hint, the
   response panel close row, and every Help window row look
-  identical at the chip level for this reason. Two styles opt out
-  of the outer capsule: `.keycaps` (each cap draws its own mini
-  chip — the Tool hotkey hints above the tiles) and `.bare` (loose
-  glyphs, an API option with no production callsites today). Both
-  still route through `HotkeyHintView`.
+  identical at the chip level for this reason. Three styles omit the
+  outer capsule. `.keycaps` gives each tool shortcut its own mini keys.
+  `.bare` draws loose glyphs at the tiny size. `.graphite` gives the
+  passive Edit hint matte keys and abbreviates “right” as “R” inside
+  the modifier key. VoiceOver still announces the full shortcut.
 - **Every hotkey must appear in the Help window**
   (`Sources/Sidekey/HelpWindowController.swift`). The Help window
   is the canonical place where the user sees every available

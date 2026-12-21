@@ -11,26 +11,16 @@ struct DropEditHint: View {
     }
 
     var body: some View {
-        let caps = shortcut.contents.map { cap -> KeycapContent in
-            if case .prefixedGlyph(_, let glyph, let label) = cap {
-                return .prefixedGlyph(prefix: "R", glyph: glyph, accessibilityLabel: label)
-            }
-            return cap
-        }
-        let outline = RoundedRectangle(cornerRadius: 7, style: .continuous)
         HStack(spacing: 8) {
-            HotkeyHintView(contents: caps, style: .keycaps, size: caps.count == 1 ? .regular : .compact)
+            HotkeyHintView(contents: shortcut.contents, style: .graphite,
+                           size: shortcut.contents.count == 1 ? .regular : .compact)
                 .environment(\.colorScheme, .dark)
-                .background(LinearGradient(colors: [Color(red: 0.15, green: 0.22, blue: 0.30),
-                                                     Color(red: 0.21, green: 0.17, blue: 0.30)],
-                                           startPoint: .topLeading, endPoint: .bottomTrailing), in: outline)
-                .overlay(outline.strokeBorder(Color(red: 0.77, green: 0.80, blue: 1).opacity(0.65)))
-                .shadow(color: .purple.opacity(0.32), radius: 5)
             Text(unchanged ? "No changes" : "Edit")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
-                .shadow(color: .purple.opacity(0.6), radius: 4)
+                .font(.system(size: 13, weight: .medium))
+                .tracking(-0.12)
+                .foregroundStyle(Color(hexCSS: "#E6E5E3"))
         }
+        .padding(.trailing, 9)
         .fixedSize()
         .accessibilityElement(children: .combine)
         .allowsHitTesting(false)

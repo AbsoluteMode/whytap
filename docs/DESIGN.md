@@ -2,10 +2,11 @@
 
 ## Drop Edit — 2026-12-19
 
-Keep attention in the editor. The right wing pairs the actual Agent voice
-shortcut with a 13 pt Edit label. The default face is 92 pt wide. During
-speech, only the live command replaces the legend. The
-wing withdraws while the gradient travels across the inserted letters.
+Keep attention in the editor. The right wing pairs the Agent voice shortcut
+on a matte graphite key with a 13 pt medium Edit label. The default face is
+92 pt wide. During speech, only the live command replaces the legend.
+The ink travels across measured letters. When only rows can be located,
+a 1 pt line with tapered ends carries the same reflection below each row.
 One soft reflection moves through indigo and blue ink. Dark backgrounds
 use lavender and pale blue. A single shorter pass fades into the editor
 after a verified change. Reduce Motion keeps the ink still. An unchanged

@@ -153,8 +153,25 @@ final class MeetingDownloadTests: XCTestCase {
             let edge = min(width - 30, width / 2 + MeetingProtocolView.columnWidth / 2)
             try await click(edge - 48, 25)
             let preview = try XCTUnwrap(web(in: host))
-            for _ in 0..<40 where preview.isLoading { try await settle() }
-            try await settle()
+            // The navigation title is available before the page is painted.
+            // Check the high-contrast ink in the document, below the toolbar.
+            var painted = false
+            for _ in 0..<50 {
+                try await settle()
+                guard !preview.isLoading, !preview.bounds.isEmpty else { continue }
+                let rect = preview.convert(preview.bounds, to: host).insetBy(dx: 10, dy: 10)
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: rect))
+                host.cacheDisplay(in: rect, to: bitmap)
+                var ink = 0
+                for x in stride(from: 0, to: bitmap.pixelsWide, by: 6) {
+                    for y in stride(from: 0, to: bitmap.pixelsHigh, by: 6) {
+                        guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                        if dark ? color.redComponent > 0.62 : color.redComponent < 0.42 { ink += 1 }
+                    }
+                }
+                if ink > 70 { painted = true; break }
+            }
+            XCTAssertTrue(painted, "HTML must be visible in the preview")
             XCTAssertFalse(preview.configuration.defaultWebpagePreferences.allowsContentJavaScript)
             XCTAssertFalse(preview.configuration.websiteDataStore.isPersistent)
             XCTAssertEqual(preview.title, "Открытие выставки")

@@ -217,8 +217,65 @@ struct MeetingDownloadPreview: View {
 
 /// Read only. No script, persistence, browsing or remote content. The static
 /// file also carries its own content policy for opening outside Whytap.
-struct MeetingHTMLPreview: NSViewRepresentable {
+private struct MeetingHTMLPreview: View {
+    enum Phase { case loading, ready, failed }
     let html: String
+    @State private var phase = Phase.loading
+
+    var body: some View {
+        HTMLPage(html: html, phase: $phase)
+            .overlay {
+                if phase != .ready {
+                    MacSettingsTheme.bgCard
+                    if phase == .loading {
+                        ProgressView().controlSize(.small).accessibilityLabel("Loading preview")
+                    } else {
+                        Text("Preview unavailable. You can still save the file.")
+                            .font(.system(size: 13))
+                            .foregroundStyle(MacSettingsTheme.text2)
+                            .multilineTextAlignment(.center)
+                            .padding(24)
+                    }
+                }
+            }
+    }
+}
+
+private struct HTMLPage: NSViewRepresentable {
+    let html: String
+    @Binding var phase: MeetingHTMLPreview.Phase
+
+    func makeCoordinator() -> Coordinator { Coordinator(phase: $phase) }
+
+    @MainActor
+    final class Coordinator: NSObject, WKNavigationDelegate {
+        private let phase: Binding<MeetingHTMLPreview.Phase>
+        init(phase: Binding<MeetingHTMLPreview.Phase>) { self.phase = phase }
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            // Navigation can finish before WebKit draws its first frame. Wait for
+            // a screen update using a single pixel of the blank page margin.
+            let config = WKSnapshotConfiguration()
+            config.afterScreenUpdates = true
+            config.rect = CGRect(x: 0, y: 0, width: 1, height: 1)
+            webView.takeSnapshot(with: config) { [weak self] _, _ in
+                guard let self, phase.wrappedValue == .loading else { return }
+                phase.wrappedValue = .ready
+            }
+        }
+
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {
+            phase.wrappedValue = .failed
+        }
+
+        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+            phase.wrappedValue = .failed
+        }
+
+        func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
+            phase.wrappedValue = .failed
+        }
+    }
 
     func makeNSView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
@@ -226,6 +283,7 @@ struct MeetingHTMLPreview: NSViewRepresentable {
         config.defaultWebpagePreferences.allowsContentJavaScript = false
         let view = WKWebView(frame: .zero, configuration: config)
         view.underPageBackgroundColor = .textBackgroundColor
+        view.navigationDelegate = context.coordinator
         view.pageZoom = 0.77
         view.loadHTMLString(html, baseURL: nil)
         return view

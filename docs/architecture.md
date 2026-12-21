@@ -2340,7 +2340,9 @@ quit. A perl stdin-EOF guard (NotifyProcess.parentWatchGuardScript) leads each
 group and ends it when the app is killed or crashes. WHY:
 .project-docs/decisions/2026-10-19-notify-parent-death-guard.md. No backend or built-in provider connectors are restored. The original
 IslandNotificationPill / nonactivating panel sits left of the island, using the
-selected screen and screenshot-protection preference. All notifications use
+selected screen and screenshot-protection preference. Cards and Notify history
+use the Whytap app icon for built-in events without an explicit logo, including
+older entries already on disk. All notifications use
 cards (8 seconds by default), queued in arrival order with at most 33 presented
 or queued events. Hover pauses dismissal, brightens and enlarges the card by 3% from its
 top-trailing corner (except with Reduce Motion). Transparent panel overflow

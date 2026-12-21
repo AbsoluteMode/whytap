@@ -35,20 +35,20 @@ struct IslandNotificationPill: View {
         return Color(hexCSS: "#299FD6")
     }
 
-    /// Effective glyph: payload `customLogo` override resolved via LogoStore,
-    /// else the source's default asset.
+    /// Resolve at display time so archived built-in cards also get the app icon.
     @MainActor
     static func resolvedGlyph(
         for event: LocalNotificationEvent,
         imageExists: (String) -> Bool
     ) -> LogoGlyph {
-        NotifyLogoStore.resolve(logo: event.customLogo, source: event.sourceName, imageExists: imageExists)
+        let logo = event.customLogo ?? (event.source.hasPrefix("builtin.") ? "whytap" : nil)
+        return NotifyLogoStore.resolve(logo: logo, source: event.sourceName, imageExists: imageExists)
     }
 
     /// Convenience overload for production call-sites (uses real bundle lookup).
     @MainActor
     static func resolvedGlyph(for event: LocalNotificationEvent) -> LogoGlyph {
-        NotifyLogoStore.resolve(logo: event.customLogo, source: event.sourceName)
+        resolvedGlyph(for: event, imageExists: NotifyLogoStore.imageExists)
     }
 
     static let pillHeight: CGFloat = 32

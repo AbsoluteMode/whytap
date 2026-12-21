@@ -240,12 +240,18 @@ final class DropEditTests: XCTestCase {
             return CGRect(x: 32 + r.location * 10, y: 170, width: 10, height: 20)
         }
         let item = try editor.drop("Пришли макет сегодня")
-        var coveredBeforeSelection = false
-        editor.onSelect = { [weak editor] r in
-            coveredBeforeSelection = NSApp.windows.contains { panel in
-                panel.identifier?.rawValue == "DropEditGlow" && panel.isVisible &&
-                    panel.contentView?.layer?.sublayers?.last?.mask?.contents != nil
+        func showsOnlyUnderline() -> Bool {
+            NSApp.windows.contains { panel in
+                guard panel.identifier?.rawValue == "DropEditGlow", panel.isVisible,
+                      let layers = panel.contentView?.layer?.sublayers, layers.count == 1,
+                      let mask = layers.first?.mask else { return false }
+                return mask.contents == nil && mask.sublayers?.count == 1
+                    && mask.sublayers?.first is CAGradientLayer
             }
+        }
+        var underlinedAtSelection = false
+        editor.onSelect = { [weak editor] r in
+            underlinedAtSelection = showsOnlyUnderline()
             editor?.range = r
             return true
         }
@@ -272,13 +278,14 @@ final class DropEditTests: XCTestCase {
         await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
         controller.triggerVoiceAgent()
         await until { voice.runCalled }
+        await until { showsOnlyUnderline() }
         voice.emitTranscript("Сделай")
         XCTAssertEqual(flow.wing, .editVoice("Сделай"))
         XCTAssertTrue(escape.active)
         controller.triggerVoiceAgentEnd()
         await until { editor.pastes == 1 && controller.state == .idle }
         await until { flow.wing == .editHint(HotkeyPreferences.shared.agentVoiceShortcut) }
-        XCTAssertTrue(coveredBeforeSelection)
+        XCTAssertTrue(underlinedAtSelection)
         XCTAssertEqual(editor.value, "📌 Пришли, пожалуйста, макет сегодня.")
         XCTAssertTrue(store.blocks.isEmpty)
         XCTAssertFalse(flow.answerPanelVisible)
@@ -416,7 +423,7 @@ final class DropEditTests: XCTestCase {
         let target = try editor.drop(emoji + "е\u{301}")
         let lines = await target.lineRects()
         XCTAssertEqual(lines.count, 1)
-        XCTAssertEqual(lines.first?.origins, [0: 7, emoji.utf16.count: 28])
+        XCTAssertEqual(lines.first?.local, NSRange(location: 0, length: emoji.utf16.count + 2))
         XCTAssertEqual(lines.first?.rect, CGRect(x: 7, y: 302, width: 30, height: 18))
         XCTAssertEqual(seen, [NSRange(location: 3, length: emoji.utf16.count), NSRange(location: second, length: 2)])
     }
@@ -431,12 +438,12 @@ final class DropEditTests: XCTestCase {
         let caret = editor.range
         let lines = await item.lineRects()
         XCTAssertEqual(lines.first?.rect, CGRect(x: 2, y: 510, width: 30, height: 19))
-        XCTAssertEqual(lines.first?.origins, [0: 2, 1: 15, 2: 20])
+        XCTAssertEqual(lines.first?.local, NSRange(location: 0, length: 3))
         XCTAssertEqual(editor.range, caret)
         XCTAssertEqual(item.trackingBounds?.minX, 2)
     }
 
-    func testWaitsForGeometryAndPresentsNonactivatingLayerOverTheLetters() async throws {
+    func testMeasuredLettersGetOnlyANonactivatingUnderlineAfterLayoutSettles() async throws {
         let editor = Editor()
         var available = false
         editor.geometry = { r in
@@ -457,8 +464,12 @@ final class DropEditTests: XCTestCase {
         XCTAssertEqual(panel.frame.minX, 79)
         XCTAssertEqual(panel.frame.maxY, try XCTUnwrap(NSScreen.screens.first).frame.maxY - 98)
         let layers = try XCTUnwrap(panel.contentView?.layer?.sublayers)
-        XCTAssertEqual(layers.count, 2)
-        XCTAssertNotNil(layers.last?.mask?.contents)
+        XCTAssertEqual(layers.count, 1)
+        let mask = try XCTUnwrap(layers.first?.mask)
+        XCTAssertNil(mask.contents)
+        let rules = try XCTUnwrap(mask.sublayers as? [CAGradientLayer])
+        XCTAssertEqual(rules.count, 1)
+        XCTAssertEqual(rules.first?.frame.width, 40)
         glow.hide()
         XCTAssertNil(glow.panel)
         XCTAssertTrue(item.matches())
@@ -504,6 +515,11 @@ final class DropEditTests: XCTestCase {
             await glow.waitForLayout()
             let panel = try XCTUnwrap(glow.panel)
             let layer = try XCTUnwrap(panel.contentView?.layer)
+            XCTAssertEqual(layer.sublayers?.count, 1)
+            let mask = try XCTUnwrap(layer.sublayers?.first?.mask)
+            XCTAssertNil(mask.contents)
+            XCTAssertEqual(mask.sublayers?.count, 1)
+            XCTAssertTrue(mask.sublayers?.first is CAGradientLayer)
             let y = panel.frame.minY
             top += 16
             glow.refreshIfMoved(item)
@@ -623,7 +639,7 @@ final class DropEditTests: XCTestCase {
         await engine.waitForPendingRestore()
     }
 
-    func testDefaultChromiumWithOnlyBlockFramesTracksWrapsAndHidesSelection() async throws {
+    func testBlockFramesKeepOnlyUnderlinesThroughNativeSelection() async throws {
         let editor = Editor()
         editor.value = ""
         editor.range = NSRange(location: 0, length: 0)
@@ -648,28 +664,32 @@ final class DropEditTests: XCTestCase {
         for (i, line) in lines.enumerated() {
             XCTAssertEqual(line.rect.minY, 293 + 24 * CGFloat(i), accuracy: 0.5)
             XCTAssertEqual(line.rect.width, [217, 246, 122][i], accuracy: 1)
-            XCTAssertEqual(line.pointSize, 16)
+            XCTAssertEqual(line.resolvedFont?.pointSize, 16)
         }
         let glow = DropEditGlow()
         defer { glow.hide() }
         glow.show(target)
         await glow.waitForLayout()
         let panel = try XCTUnwrap(glow.panel)
-        let cover = try XCTUnwrap(panel.contentView?.layer?.sublayers?.first)
-        XCTAssertTrue(cover.isHidden)
+        let root = try XCTUnwrap(panel.contentView?.layer)
+        let mask = try XCTUnwrap(root.sublayers?.first?.mask)
+        XCTAssertNil(mask.contents)
+        XCTAssertEqual(mask.sublayers?.count, 3)
         XCTAssertTrue(target.matches())
         let oldFrame = display.trackingBounds
         top += 20
         XCTAssertNotEqual(display.trackingBounds, oldFrame)
         top -= 20
         editor.onSelect = { range in
-            XCTAssertFalse(cover.isHidden)
+            XCTAssertEqual(root.sublayers?.count, 1)
+            XCTAssertTrue(root.sublayers?.first?.mask === mask)
+            XCTAssertNil(mask.contents)
             editor.range = range
             return true
         }
         defer { editor.onSelect = nil }
         let engine = editor.engine()
-        let updated = await target.replace(with: "Как ты?", using: engine, beforeSelection: glow.coverSelection)
+        let updated = await target.replace(with: "Как ты?", using: engine)
         XCTAssertEqual(updated?.matches(), true)
         XCTAssertEqual(editor.value, "Как ты?")
         await engine.waitForPendingRestore()
@@ -694,7 +714,7 @@ final class DropEditTests: XCTestCase {
         let lines = await target.forDisplay().lineRects()
         XCTAssertEqual(lines.count, 1)
         XCTAssertEqual(lines.first?.rect.minX, 394)
-        XCTAssertEqual(lines.first?.pointSize, 14)
+        XCTAssertEqual(lines.first?.resolvedFont?.pointSize, 14)
         start = 6
         let rejected = await target.forDisplay().lineRects()
         XCTAssertTrue(rejected.isEmpty)

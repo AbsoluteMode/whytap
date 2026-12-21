@@ -17,20 +17,19 @@ The Agent folder’s own AGENTS.md is used.
 
 After a Fast or Smart Drop, look for **Edit** beside your Agent voice
 shortcut. While it shows, use that shortcut and say “Make it shorter” or
-“Translate it into English”. The words light up and the revision replaces
-them in the same field. If the Agent returns the same text, the shortcut
-shows **No changes**. You can immediately try another instruction.
+“Translate it into English”. A colored line moves under the dictation
+and the revision replaces the words in the same field. If the Agent returns
+the same text, the shortcut shows **No changes**. You can immediately
+try another instruction.
 Escape cancels an active edit.
 The regular text shortcut still opens the Agent.
 
 The hint lasts eight seconds. It requires Agent voice and an editor that
 exposes the inserted range and selection through Accessibility. Keep the
-caret at the end of the dictation. When the editor supplies letter positions,
-Whytap draws the gradient over the words. When it can locate only the
-rows, a thin gradient line runs under each part of the dictation. If it
-cannot place the words, the edit can still proceed without a highlight.
-Whytap covers the selection briefly during replacement. This works
-without Screen Recording.
+caret at the end of the dictation. Whytap draws only underlines.
+You may briefly see the editor's own selection during replacement.
+If Whytap cannot locate the rows, editing can still proceed without a
+highlight. This works without Screen Recording.
 [What Edit sends](privacy.md#voice-edits).
 
 ## Quick commands

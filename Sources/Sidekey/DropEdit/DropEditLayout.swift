@@ -7,9 +7,6 @@ extension DropEditTarget {
         var rect: CGRect
         /// UTF-16 range within the dictated fragment.
         var local: NSRange
-        /// Absolute screen X by UTF-16 offset in this line. AX uses top-left points.
-        var origins: [Int: CGFloat] = [:]
-        var pointSize: CGFloat?
         var resolvedFont: NSFont?
         var kern: CGFloat?
         var paragraphRow = 0
@@ -62,14 +59,12 @@ extension DropEditTarget {
             guard !Task.isCancelled, let rect = boundsForCharacter(local) else { return nil }
             if newLine || lines.last?.rect.containsRow(of: rect) != true {
                 guard lines.count < 64 else { return nil }
-                lines.append(Line(rect: rect, local: local, origins: [0: rect.minX]))
+                lines.append(Line(rect: rect, local: local))
                 newLine = false
             } else {
                 let i = lines.count - 1
                 // Some editors return the entire field for every range.
                 if lines[i].rect == rect { return nil }
-                let offset = local.location - lines[i].local.location
-                lines[i].origins[offset] = rect.minX
                 lines[i].rect = lines[i].rect.union(rect)
                 lines[i].local = NSUnionRange(lines[i].local, local)
             }
@@ -225,7 +220,7 @@ extension DropEditTarget.TextBlock {
                     let width = CTLineGetTypographicBounds(line, nil, nil, nil)
                     guard width > 0 else { break }
                     // A terminal space advances the next paste, even though
-                    // the visible letters and their cover end before it.
+                    // the visible letters and underline end before it.
                     var trailing: CGFloat = 0
                     if NSMaxRange(span) == ns.length, local.length < length,
                        ns.rangeOfCharacter(from: .newlines, range: span).location == NSNotFound {
@@ -237,8 +232,8 @@ extension DropEditTarget.TextBlock {
                     widest = max(widest, includeSpace ? visible + trailing : visible)
                     let row = CGRect(x: rect.minX + indent, y: top + CGFloat(rowIndex) * advance,
                                      width: width, height: height)
-                    rows.append(.init(rect: row, local: local, pointSize: font.pointSize,
-                                      resolvedFont: font, kern: kern, paragraphRow: rowIndex, trailingWidth: trailing))
+                    rows.append(.init(rect: row, local: local, resolvedFont: font, kern: kern,
+                                      paragraphRow: rowIndex, trailingWidth: trailing))
                     offset += length
                     rowIndex += 1
                     indent = 0

@@ -185,14 +185,12 @@ struct DropEditTarget {
 
     /// Select only at the posting boundary, after waiting for the clipboard and
     /// modifiers. Use the editor's own paste so Undo works in web composers too.
-    func replace(with replacement: String, using engine: AutoPasteEngine,
-                 beforeSelection: @escaping @MainActor () -> Void = {}) async -> Self? {
+    func replace(with replacement: String, using engine: AutoPasteEngine) async -> Self? {
         guard !Task.isCancelled, matches() else { return nil }
         if replacement == text { return self }
         var selected = false
         let selection = AutoPasteEngine.EditSelection(prepare: {
             guard !Task.isCancelled, matches() else { return false }
-            beforeSelection()
             guard field.select(range) else { return false }
             selected = true
             // Some editors publish the AX range on the next run loop. Wait

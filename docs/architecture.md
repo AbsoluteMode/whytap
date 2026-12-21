@@ -378,13 +378,11 @@ Edit after Drop:
   row lets the next Drop start partway across a wrapped paragraph.
   DropEditHint uses HotkeyHintView's graphite keycaps for the passive legend.
   DropEditGlow moves one panel with the editor and preserves the animation
-  phase on reflow. DropEditInk runs one reflection across measured letters
-  or a thin line per row when only line or paragraph bounds are available.
-  In line mode the text cover stays hidden until the editor selects the range.
-  Only a verified change gets a final glint.
-  An unchanged response keeps the shortcut available without pasting.
-  If the background is unknown, the cover stays hidden until selection.
-  Keep it through paste confirmation without screen capture.
+  phase on reflow. DropEditInk accepts row rectangles only. It animates
+  a single reflection across the underlines even when the editor provides
+  exact character positions. The editor draws the text and selection.
+  Paste can proceed while layout is pending. Only a verified change gets
+  a final glint. An unchanged response keeps the shortcut available.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):

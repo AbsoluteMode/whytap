@@ -28,9 +28,10 @@ actor NotifyArchive {
     func markRead() throws -> (Int, [LocalNotificationEvent]) {
         try save(load().1.map { var item = $0; item.read = true; return item })
     }
-    func clear() throws -> (Int, [LocalNotificationEvent]) {
-        _ = try load() // Never overwrite an unreadable existing history.
-        return try save([])
+    func clear(source: String?) throws -> (Int, [LocalNotificationEvent]) {
+        let history = try load().1 // Never overwrite an unreadable existing history.
+        guard let source else { return try save([]) }
+        return try save(history.filter { $0.source != source })
     }
     private func save(_ next: [LocalNotificationEvent]) throws -> (Int, [LocalNotificationEvent]) {
         try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true,
@@ -85,7 +86,7 @@ final class LocalNotificationHub: ObservableObject {
         do {
             guard let snapshot = try await archive.insert(event) else { return false }
             updateHistory(snapshot)
-            // Clear All may have completed while this disk operation was in
+            // A clear may have completed while this disk operation was in
             // flight. An older receipt must not replay an already-cleared item.
             guard history.contains(where: { $0.id == event.id }) else { return true }
             let presentedCount = current == nil ? 0 : 1
@@ -103,15 +104,20 @@ final class LocalNotificationHub: ObservableObject {
         do { updateHistory(try await archive.markRead()) }
         catch { self.error = "Couldn’t update notification history." }
     }
-    func clear() async {
-        caseCheck?.clearNotifications()
+    func clearCaseNotifications() { caseCheck?.clearNotifications() }
+
+    func clear(source: String? = nil) async {
+        if source == nil { clearCaseNotifications() }
         do {
-            updateHistory(try await archive.clear())
-            // Keep genuinely newer arrivals if their archive receipt overtook
-            // this continuation; clearing history must not swallow the next event.
+            updateHistory(try await archive.clear(source: source))
+            // A newer arrival can overtake this continuation. An unrelated
+            // queued card can also outlive the 500-event archive.
             let retainedIDs = Set(history.map(\.id))
-            queue.removeAll { !retainedIDs.contains($0.id) }
-            if current.map({ !retainedIDs.contains($0.id) }) ?? true { advance() }
+            let cleared: (LocalNotificationEvent) -> Bool = { event in
+                (source == nil || event.source == source) && !retainedIDs.contains(event.id)
+            }
+            queue.removeAll(where: cleared)
+            if current.map(cleared) ?? true { advance() }
         }
         catch { self.error = "Couldn’t clear notification history." }
     }

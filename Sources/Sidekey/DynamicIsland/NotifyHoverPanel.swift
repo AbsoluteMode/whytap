@@ -10,6 +10,7 @@ struct NotifyHoverPanel: View {
     let showsBackButton: Bool
     @State private var showsSources: Bool
     @State private var pendingRemoval: String?
+    @FocusState private var focusedEvent: String?
     @Environment(\.colorScheme) private var colorScheme
 
     init(hub: LocalNotificationHub? = nil, supervisor: NotifyScriptSupervisor? = nil,
@@ -72,11 +73,22 @@ struct NotifyHoverPanel: View {
                         ForEach(supervisor.sources) { source in sourceRow(source) }
                     } else {
                         if hub.isHistoryEmpty { empty("No notifications yet", detail: "Notifications from your sources appear here.") }
-                        ForEach(hub.caseEntries) { item in caseRow(item) }
-                        ForEach(hub.history) { event in historyRow(event) }
+                        if !hub.caseEntries.isEmpty {
+                            NotifyHistorySection(name: "Case", items: hub.caseEntries, row: caseRow,
+                                                 onClear: hub.clearCaseNotifications)
+                                .privacySensitive()
+                        }
+                        ForEach(NotifyHistoryGroup.grouped(hub.history)) { group in
+                            NotifyHistorySection(name: group.name, items: group.events, row: historyRow) {
+                                Task { await hub.clear(source: group.id) }
+                            }
+                        }
                     }
                 }
+                // Leave room inside the scroll clip for the keyboard focus ring.
+                .padding(showsSources ? 0 : 4)
             }
+            .padding(showsSources ? 0 : -4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(10)
@@ -145,12 +157,16 @@ struct NotifyHoverPanel: View {
         Group {
             if event.canActivate || colorScheme == .dark {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
-                    .buttonStyle(.plain)
+                    .buttonStyle(MacButtonInteractionStyle(highlight: IslandInk.color,
+                                                           focused: focusedEvent == event.id, cornerRadius: 10))
+                    .focused($focusedEvent, equals: event.id)
                     .disabled(!event.canActivate)
+                    .opacity(event.canActivate ? 1 : 0.84)
             } else {
                 historyRowLabel(event)
             }
         }
+        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
         .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + event.body, forType: .string) } }
@@ -161,14 +177,14 @@ struct NotifyHoverPanel: View {
                                    tint: IslandNotificationPill.resolvedTint(for: event), size: 22)
             VStack(alignment: .leading, spacing: 2) {
                 Text(event.title).font(.system(size: 11, weight: .semibold)).lineLimit(1)
-                Text(event.body.isEmpty ? event.sourceName : event.body)
-                    .font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
+                if !event.body.isEmpty {
+                    Text(event.body).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
+                }
             }.frame(maxWidth: .infinity, alignment: .leading)
             Text(event.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
                 .lineLimit(1).frame(maxWidth: 48)
         }
-        .padding(8)
-        .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+        .padding(.horizontal, 8).padding(.vertical, 6)
         .contentShape(RoundedRectangle(cornerRadius: 10))
     }
     private func sourceRow(_ source: NotifySourceStatus) -> some View {

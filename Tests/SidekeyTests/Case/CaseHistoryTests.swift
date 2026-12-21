@@ -328,6 +328,34 @@ final class CaseHistoryTests: XCTestCase {
     }
 
     @MainActor
+    func testClearSeparatesCaseFromAnArchivedSourceEvenWithTheSameName() async throws {
+        let home = try temporaryHome()
+        let check = CaseHistoryCheck(home: home, defaults: try temporaryDefaults(),
+                                     launchedAt: Date(timeIntervalSinceNow: -30), interval: .milliseconds(20))
+        let stubs = Stubs(payload: payload([literal]))
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        let hub = LocalNotificationHub(directory: home, caseCheck: check)
+        hub.setSuspended(true)
+        try record().write(to: history(home))
+        try await vm.unlock()
+        defer { vm.lock() }
+        try await eventually { hub.caseEntries.count == 1 }
+        let item = LocalNotificationEvent(id: "case:ordinary", source: "case", sourceName: "Case",
+                                          title: "Test", body: "", link: nil, timestamp: Date())
+        await hub.receive(item)
+        await hub.clear(source: item.source)
+        XCTAssertTrue(hub.history.isEmpty)
+        XCTAssertEqual(hub.caseEntries.count, 1)
+        await hub.receive(item)
+        let archive = home.appendingPathComponent("history.json")
+        let before = try Data(contentsOf: archive)
+        hub.clearCaseNotifications()
+        XCTAssertTrue(hub.caseEntries.isEmpty)
+        XCTAssertEqual(hub.history, [item])
+        XCTAssertEqual(try Data(contentsOf: archive), before)
+    }
+
+    @MainActor
     func testSameNameDifferentProjectsUseTheValueAndFileSourceAndStayOutOfNotifyArchive() async throws {
         let home = try temporaryHome()
         let defaults = try temporaryDefaults()

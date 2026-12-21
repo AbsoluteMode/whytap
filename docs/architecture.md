@@ -2392,7 +2392,16 @@ fits the transformed card on notched and unnotched displays, and the hosting
 hit region follows its visible size. The 8 pt island gap stays fixed. Small notification
 rendering, stacks and type controls are removed. Legacy presentation fields are
 ignored; missing titles use the source name, preserving former icon-only sources.
-Notify retains 500 history events. Unseen events show a red dot only on Notify in
+Notify retains 500 history events. NotifyHistoryGroup groups the newest-first
+archive by source ID for display in the island and Toolbox. First occurrence
+sets group order and the displayed name. NotifyHistorySection initially shows
+the newest event and expands older events in archive order. Case notices use
+a separate section above the archive and stay in memory. Expansion is local
+to the view and leaves the queue and archive unchanged.
+Clear on a group removes that source ID from NotifyArchive and from the
+current and queued cards. Other sources keep their history and queue order.
+Case has a separate Clear action that discards its in-memory notices only.
+Unseen events show a red dot only on Notify in
 hover/search until history is opened, including after a restart. Clear All is
 text-only and immediately clears history and current events, preserving sources.
 NotificationSoundSettings persists Off (default), Glass, Ping or Pop per source;

@@ -1296,6 +1296,22 @@ compositor appearance require acceptance on the one installed application. The
 priority of a unified calendar over separate provider windows remains a product
 hypothesis to revisit after ordinary use.
 
+## Notify history — 2026-12-19
+
+A busy source should leave room for the others in the island. Each source
+shows its name and latest notification. The 22 pt heading opens older
+items in place. The count and chevron sit beside the name when a group has
+more than one item. The latest row stays visible and keeps its own action. A second
+press on the heading folds the group. Other groups keep their state.
+
+Clear sits at the right of every heading, including a single notification.
+Its separate 44 × 22 pt target leaves an 8 pt gap before the disclosure
+button so expanding a group and clearing it are distinct actions.
+Hover anywhere in either target brings its label to full contrast, including
+the count and chevron. Press dims the label and keyboard focus underlines
+the text. The space between the labels stays transparent. Empty bodies take
+no extra line since the source is visible above the row.
+
 # Notification cards — 2026-10-20
 
 The user comes to notice a completed event and open its result. First they see

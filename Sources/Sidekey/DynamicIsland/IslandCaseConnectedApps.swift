@@ -9,10 +9,18 @@ struct IslandCaseConnectedApps: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
-                    ForEach(registrations) { app in
-                        CaseConnectedAppButton(app: app) { onOpenAccess(app.id) }
+            if registrations.isEmpty {
+                Text("Use keys with an AI agent")
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(IslandInk.color.opacity(0.78))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, 4)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 5) {
+                        ForEach(registrations) { app in
+                            CaseConnectedAppButton(app: app) { onOpenAccess(app.id) }
+                        }
                     }
                 }
             }
@@ -27,6 +35,7 @@ struct IslandCaseConnectedApps: View {
             .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
             .foregroundStyle(.white.opacity(0.92))
             .fixedSize()
+            .modifier(IslandCasePinAction(action: .connect, perform: onConnect))
             .help("Connect an agent and choose its access")
             .accessibilityIdentifier("case.access.open")
         }
@@ -84,6 +93,7 @@ private struct CaseConnectedAppButton: View {
         }
         .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
         .focused($focused)
+        .modifier(IslandCasePinAction(action: .access(app.id), perform: action))
         .onHover { hovering = $0 }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: active)
         .help(app.displayName)

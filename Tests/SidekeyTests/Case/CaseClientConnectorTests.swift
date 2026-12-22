@@ -163,12 +163,25 @@ final class CaseClientConnectorTests: XCTestCase {
         XCTAssertFalse(connector.isConfigured())
         runner.reads.removeAll()
         try connector.install(helperPath: helper)
-        XCTAssertEqual(runner.reads, [["mcp", "get", "whytap", "--json"], ["mcp", "get", "case", "--json"]],
+        XCTAssertEqual(runner.reads, [["mcp", "get", "whytap", "--json"], ["mcp", "get", "whytap", "--json"],
+                                      ["mcp", "get", "case", "--json"]],
                        "Codex's own parser answers; Whytap never parses config.toml")
         XCTAssertEqual(runner.calls.map(\.arguments), [["mcp", "add", "whytap", "--", helper, "mcp"]])
         XCTAssertEqual(runner.calls.first?.executable, codex)
         XCTAssertEqual(Set(runner.calls[0].environment.keys), ["HOME", "PATH", "LANG"])
         XCTAssertEqual(try String(contentsOf: configURL, encoding: .utf8), config, "Codex config is changed only by codex itself")
+    }
+
+    func test_codex_connect_keeps_the_older_server_if_add_did_not_take_effect() throws {
+        let reader = FakeCommandRunner()
+        reader.codexEntries["case"] = FakeCommandRunner.codexStdio("case", command: helper, args: ["case", "mcp"])
+        let runner = FakeCommandRunner()
+        let connector = CodexCaseConnector(home: try temporaryHome(), runner: runner, reader: reader,
+                                           locate: { URL(fileURLWithPath: "/usr/local/bin/codex") })
+        XCTAssertThrowsError(try connector.install(helperPath: helper)) { error in
+            XCTAssertEqual(error as? CaseClientConnectorError, .setupNotVerified)
+        }
+        XCTAssertEqual(runner.calls.map(\.arguments), [["mcp", "add", "whytap", "--", helper, "mcp"]])
     }
 
     func test_codex_connect_migrates_our_older_case_entry() throws {
@@ -570,6 +583,9 @@ final class FakeCommandRunner: CaseCommandRunning, CaseCommandReading {
         if let error { throw error }
         if arguments == failingArguments || failingPrefixes.contains(where: { arguments.starts(with: $0) }) {
             return CaseCommandResult(status: 1)
+        }
+        if status == 0, arguments.count == 6, arguments.starts(with: ["mcp", "add", "whytap", "--"]) {
+            codexEntries["whytap"] = Self.codexStdio("whytap", command: arguments[4], args: [arguments[5]])
         }
         return CaseCommandResult(status: status)
     }

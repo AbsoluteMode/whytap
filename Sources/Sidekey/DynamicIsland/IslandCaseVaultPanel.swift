@@ -76,13 +76,13 @@ struct IslandCaseVaultPanel: View {
     var body: some View {
         Group {
             if viewModel.isUnlocked {
-                if let casePin {
-                    pinnedPanel(casePin)
-                } else if showingAccess {
+                if showingAccess {
                     IslandCaseAccessPanel(viewModel: viewModel, onBack: {
                         viewModel.dismissClientSetupProblems()
                         showingAccess = false
-                    }, appID: accessAppID)
+                    }, appID: accessAppID, projectID: casePin?.projectID)
+                } else if let casePin {
+                    pinnedPanel(casePin)
                 } else {
                     unlockedPanel
                 }
@@ -95,7 +95,10 @@ struct IslandCaseVaultPanel: View {
             else if !viewModel.isSystemInteractionActive { onDismiss() }
         }
         .onChange(of: viewModel.query) { _, _ in pendingDeletion = nil }
-        .onChange(of: showingAccess) { _, _ in pendingDeletion = nil }
+        .onChange(of: showingAccess) { _, active in
+            pendingDeletion = nil
+            if active { casePin?.panelHeight = IslandCaseVaultStyle.panelHeight }
+        }
         .onChange(of: busy, initial: true) { _, busy in onBusyChange(busy) }
         .onChange(of: casePin, initial: true) { old, new in
             if old != nil, new == nil { clearPin() }
@@ -207,6 +210,8 @@ struct IslandCaseVaultPanel: View {
     private var isCreatingOrEditing: Bool { creation != nil || editSecretID != nil }
 
     private func clearPin() {
+        showingAccess = false
+        accessAppID = nil
         pendingDeletion = nil
         creation = nil
         creationError = nil
@@ -262,6 +267,9 @@ struct IslandCaseVaultPanel: View {
     @ViewBuilder
     private func pinnedPanel(_ pin: IslandCasePin) -> some View {
         if let section = viewModel.projectSections.first(where: { $0.id == pin.projectID }) {
+            // A successful save stays pinned. Keep Connect reachable even with a long list of keys.
+            // WHY: docs/decisions/2026-12-22-case-desktop-setup.md
+            let showsAccess = !isCreatingOrEditing && !section.secrets.isEmpty
             VStack(alignment: .leading, spacing: 7) {
                 VStack(alignment: .leading, spacing: 7) {
                     if let creation {
@@ -304,11 +312,15 @@ struct IslandCaseVaultPanel: View {
                         .background(measurePinnedContent)
                     }
                 }
+                if showsAccess {
+                    accessRow.background(measurePinnedContent)
+                }
             }
             .environment(\.islandCasePinID, pin.id)
             .onPreferenceChange(PinnedHeight.self) { height in
-                guard height > 0, casePin?.id == pin.id else { return }
-                let insets = 2 * IslandCaseVaultStyle.topPadding + (section.secrets.isEmpty ? 0 : 7)
+                guard height > 0, !showingAccess, casePin?.id == pin.id else { return }
+                let gaps = (section.secrets.isEmpty ? 0 : 1) + (showsAccess ? 1 : 0)
+                let insets = 2 * IslandCaseVaultStyle.topPadding + CGFloat(gaps) * 7
                 let updated: CGFloat = min((height + insets).rounded(.up), IslandCaseVaultStyle.panelHeight)
                 if casePin?.panelHeight != updated { casePin?.panelHeight = updated }
             }

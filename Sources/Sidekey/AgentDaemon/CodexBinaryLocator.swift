@@ -4,11 +4,18 @@ import Foundation
 /// known install locations first, then a login-shell `command -v codex` so we
 /// pick up nvm/asdf/npm-global PATHs that a GUI app does not inherit.
 struct CodexBinaryLocator {
-    /// Known install locations, highest priority first. The Codex.app bundle
-    /// ships a newer binary than the npm global install, so prefer it.
-    static let knownPaths: [String] = [
-        "/Applications/ChatGPT.app/Contents/Resources/codex",
-        "/Applications/Codex.app/Contents/Resources/codex",
+    /// Desktop ships its own CLI, even without the optional shell command.
+    // WHY: docs/decisions/2026-12-22-case-desktop-setup.md
+    static let knownPaths: [String] = ["/Applications", "\(NSHomeDirectory())/Applications"].flatMap { folder in
+        ["ChatGPT.app", "Codex.app"].flatMap { app in
+            let resources = "\(folder)/\(app)/Contents/Resources"
+            return [
+                "\(resources)/codex-cli/CodexCLI.app/Contents/MacOS/codex",
+                "\(resources)/codex-cli/bin/codex",
+                "\(resources)/codex",
+            ]
+        }
+    } + [
         "\(NSHomeDirectory())/.npm-global/bin/codex",
         "/opt/homebrew/bin/codex",
         "/usr/local/bin/codex",
@@ -16,7 +23,7 @@ struct CodexBinaryLocator {
         "\(NSHomeDirectory())/.codex/bin/codex",
     ]
 
-    var fileExists: (String) -> Bool = { FileManager.default.isExecutableFile(atPath: $0) }
+    var fileExists: (String) -> Bool = ClaudeBinaryLocator.isExecutableFile
     /// Resolve via a login shell so we pick up nvm/asdf/npm-global PATH. Returns nil on failure.
     var loginShellWhich: () -> String? = CodexBinaryLocator.defaultLoginShellWhich
 
@@ -24,7 +31,7 @@ struct CodexBinaryLocator {
         for path in Self.knownPaths where fileExists(path) {
             return URL(fileURLWithPath: path)
         }
-        if let resolved = loginShellWhich() {
+        if let resolved = loginShellWhich(), resolved.hasPrefix("/"), fileExists(resolved) {
             return URL(fileURLWithPath: resolved)
         }
         return nil

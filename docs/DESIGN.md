@@ -1429,6 +1429,12 @@ The ordinary list has no extra add row. The pinned project keeps + Key above
 its list so the next key can be entered without scrolling. A newly saved key
 appears first until the vault locks, then returns to its alphabetical position.
 
+After saving a key, the agent icons and Connect stay within reach below the
+scrolling list. With no connections, a short label explains how to use keys
+with an agent. The picker explains plugin installation before approval.
+Connecting shows the restart step and a sample request with the key name
+when the selected scope includes it. Done returns to the same project.
+
 The project deletion question shows the project name and key count. The grey
 ⌥N button cancels and the red ⌥Y button confirms. Only the current visible
 question in the focused window accepts these shortcuts. Agent and Case

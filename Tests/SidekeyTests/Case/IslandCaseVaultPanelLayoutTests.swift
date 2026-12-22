@@ -289,6 +289,99 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         try fixture.saveImage("case-first-mouse-saved")
     }
 
+    func test_saved_key_offers_Codex_setup_and_returns_to_the_same_project() async throws {
+        for count in [0, 120] {
+            let state = AppState()
+            var payload = bigProjectPayload(keyCount: count)
+            payload.apps = []
+            let clients = FakeClientSetup()
+            clients.detected = [.codex]
+            if count > 0 { clients.connectProblems = ["Codex: setup failed"] }
+            let fixture = try await PanelFixture(payload: payload, height: 360, island: state, clients: clients)
+            defer { fixture.close() }
+            guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
+                return XCTFail("No isolated window")
+            }
+            XCTAssertTrue(state.acceptCaseDraft(.init(projectID: serversID, name: "DEPLOY_TOKEN", description: nil)))
+            fixture.settle(0.5)
+            let value = try XCTUnwrap(fixture.fields.last as? NSSecureTextField)
+            fixture.type("fixture-only", in: value)
+            try fixture.submit(value)
+            fixture.settle()
+            let pin = try XCTUnwrap(state.casePin)
+            let model = fixture.viewModel
+            XCTAssertTrue(model.registrations.isEmpty)
+            XCTAssertTrue(clients.connected.isEmpty)
+            try fixture.saveImage("case-saved-\(count)")
+            let y = 32 + fixture.band.height - 23
+            let target = fixture.host.convert(CGPoint(x: 260, y: y), to: nil)
+            let resting = try fixture.background(x: 236, y: Int(y - 8))
+            try fixture.hover(true, x: 260, y: y, regions: 1)
+            XCTAssertGreaterThan(try fixture.background(x: 236, y: Int(y - 8)), resting + 0.04)
+            try fixture.hover(false, x: 260, y: y, regions: 1)
+            XCTAssertTrue(fixture.bridge.mouseDown(at: target, in: fixture.window, allowed: true))
+            fixture.bridge.mouseUp(at: target, in: fixture.window, allowed: true)
+            fixture.settle()
+            try await Task.sleep(for: .milliseconds(100))
+            fixture.settle()
+            XCTAssertEqual(state.casePin?.panelHeight, IslandCaseVaultStyle.panelHeight)
+            XCTAssertTrue(state.caseEditorBusy)
+            XCTAssertFalse(state.acceptCaseDraft(.init(projectID: serversID, name: "OTHER", description: nil)))
+            try fixture.saveImage("case-choose-\(count)")
+            try fixture.click(x: 150, y: 103)
+            try fixture.saveImage("case-before-connect-\(count)")
+            XCTAssertTrue(clients.connected.isEmpty)
+            XCTAssertTrue(model.registrations.isEmpty)
+            try fixture.click(x: 250, y: 338)
+            try await Task.sleep(for: .milliseconds(100))
+            fixture.settle()
+            try fixture.saveImage("case-result-\(count)")
+            let app = try XCTUnwrap(model.registrations.first)
+            XCTAssertEqual(app.identity, CaseKnownClient.codex.identity)
+            XCTAssertEqual(app.allowedProjectIDs, [serversID])
+            XCTAssertEqual(app.defaultMode, .approve)
+            XCTAssertEqual(clients.connected, [app.identity])
+            if count > 0 {
+                XCTAssertFalse(model.clientSetupProblems.isEmpty)
+                clients.connectProblems = []
+                try fixture.click(x: 245, y: 61)
+                try await Task.sleep(for: .milliseconds(100))
+                fixture.settle()
+                XCTAssertEqual(clients.connected, [app.identity, app.identity])
+                XCTAssertEqual(model.registrations, [app])
+            }
+            XCTAssertTrue(model.clientSetupProblems.isEmpty)
+            try fixture.click(x: 155, y: 332)
+            fixture.settle()
+            XCTAssertFalse(state.caseEditorBusy)
+            XCTAssertEqual(state.casePin?.id, pin.id)
+            XCTAssertEqual(state.casePin?.panelHeight, pin.panelHeight)
+            let section = try XCTUnwrap(model.projectSections.first { $0.id == serversID })
+            XCTAssertEqual(section.secrets.first?.displayName, "DEPLOY_TOKEN")
+            try fixture.saveImage("case-return-\(count)")
+            if count == 0 {
+                // A user returning with an existing registration can restore a missing plugin.
+                let icon = fixture.host.convert(CGPoint(x: 24, y: y), to: nil)
+                XCTAssertTrue(fixture.bridge.mouseDown(at: icon, in: fixture.window, allowed: true))
+                fixture.bridge.mouseUp(at: icon, in: fixture.window, allowed: true)
+                fixture.settle()
+                try fixture.saveImage("case-repair")
+                try fixture.click(x: 220, y: 138) // make an unsaved policy change
+                try fixture.click(x: 255, y: 61) // setup must stay disabled
+                try await Task.sleep(for: .milliseconds(100))
+                XCTAssertEqual(clients.connected, [app.identity])
+                try fixture.click(x: 77, y: 138) // restore the saved mode
+                try fixture.click(x: 255, y: 61)
+                try await Task.sleep(for: .milliseconds(100))
+                fixture.settle()
+                XCTAssertEqual(clients.connected, [app.identity, app.identity])
+                XCTAssertEqual(model.registrations, [app])
+                try fixture.click(x: 155, y: 332)
+                XCTAssertFalse(state.caseEditorBusy)
+            }
+        }
+    }
+
     func test_pinned_case_routes_only_enabled_actions_for_the_current_key() async throws {
         let state = AppState()
         let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: 325,
@@ -1108,7 +1201,8 @@ private final class PanelFixture {
     private let suite = "CasePinTest.\(UUID().uuidString)"
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,
-         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil, detectedIDs: [UUID] = []) async throws {
+         creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil, detectedIDs: [UUID] = [],
+         clients: CaseClientConfiguring = FakeClientSetup()) async throws {
         _ = NSApplication.shared
         var sourceRoot = URL(fileURLWithPath: #filePath)
         while sourceRoot.path != "/", !FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("Package.swift").path) {
@@ -1123,7 +1217,7 @@ private final class PanelFixture {
             service: service,
             authenticator: LayoutStubAuthenticator(),
             pasteboard: pasteboard,
-            scheduleIdleLock: { _, _ in LayoutStubCancellable() }
+            scheduleIdleLock: { _, _ in LayoutStubCancellable() }, clients: clients
         )
         try await viewModel.unlock()
 

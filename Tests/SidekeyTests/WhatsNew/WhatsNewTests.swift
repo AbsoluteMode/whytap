@@ -441,6 +441,7 @@ final class WhatsNewTests: XCTestCase {
         var plain = current.items
         plain[0].video = nil
         let cases: [(String, WhatsNewPresenter.Request)] = [
+            ("latest", .init(releases: [try XCTUnwrap(bundled.releases.first)], since: nil)),
             ("2.2.27", .init(releases: [current], since: nil)),
             ("2.2.27-no-clip", .init(releases: [WhatsNewRelease(version: current.version, items: plain)],
                                      since: nil)),

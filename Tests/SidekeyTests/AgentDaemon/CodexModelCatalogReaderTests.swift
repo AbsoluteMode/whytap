@@ -82,4 +82,27 @@ final class CodexModelCatalogReaderTests: XCTestCase {
         let locator = CodexBinaryLocator(fileExists: { $0 == path || $0.contains(".npm-global") }, loginShellWhich: { nil })
         XCTAssertEqual(locator.locate()?.path, path)
     }
+
+    func testDesktopDiscoveryWithoutAStandaloneCLI() {
+        for folder in ["/Applications", "\(NSHomeDirectory())/Applications"] {
+            for name in ["ChatGPT", "Codex"] {
+                let resources = "\(folder)/\(name).app/Contents/Resources"
+                for suffix in ["codex-cli/CodexCLI.app/Contents/MacOS/codex", "codex-cli/bin/codex", "codex"] {
+                    let path = "\(resources)/\(suffix)"
+                    let locator = CodexBinaryLocator(fileExists: { $0 == path }, loginShellWhich: {
+                        XCTFail("No shell lookup needed with Desktop installed")
+                        return nil
+                    })
+                    XCTAssertEqual(locator.locate()?.path, path)
+                }
+            }
+        }
+        let nested = "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex"
+        let locator = CodexBinaryLocator(fileExists: { $0 == nested || $0.contains(".npm-global") }, loginShellWhich: { nil })
+        XCTAssertEqual(locator.locate()?.path, nested)
+        XCTAssertNil(CodexBinaryLocator(fileExists: { _ in false }, loginShellWhich: { nil }).locate())
+        XCTAssertNil(CodexBinaryLocator(fileExists: { _ in false }, loginShellWhich: { "/missing/codex" }).locate())
+        let custom = "/opt/tools/bin/codex"
+        XCTAssertEqual(CodexBinaryLocator(fileExists: { $0 == custom }, loginShellWhich: { custom }).locate()?.path, custom)
+    }
 }

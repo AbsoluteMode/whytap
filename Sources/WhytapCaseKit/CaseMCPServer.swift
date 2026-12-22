@@ -26,11 +26,11 @@ public final class CaseMCPServer {
     public var instructions: String {
         """
         Whytap Case keeps secrets on this Mac. You can see project and key names, never values.
-        \(Self.keyFormInstructions)
         Find a needed key directly with case_list_keys(query: "name or description"); no need to list projects first.
         To use a known key, run in your terminal: \(Self.quoted(executablePath)) case run --only KEY_NAME '<command using $KEY_NAME>'
-        Use single quotes so your shell does not expand $KEY_NAME; Case injects values and hides them in output.
+        Use single quotes so your shell does not expand $KEY_NAME. Let the command read it from its environment. Never print the value or ask for it in chat.
         If several projects have that key, Case lists them: rerun with -p <project>, choosing by description or asking the user.
+        \(Self.keyFormInstructions)
         Case keys are for commands you run. Whytap's own dictation, model and meeting provider keys are separate, in Whytap Settings → Keys & models.
         No tool returns a secret value.
         """
@@ -133,7 +133,7 @@ public final class CaseMCPServer {
         ],
         [
             "name": "case_list_keys",
-            "description": "Find keys directly with query across key names, descriptions and project names; no need to list projects first. Optionally restrict project. Never returns values. An empty result means no key you may see matches, not that the key is missing everywhere.",
+            "description": "Find a saved API key or token in Whytap Case by key name, description or project. To use it, run the requested command with whytap case run --only KEY_NAME '<command>' in your terminal. Never returns values. An empty result means no key you may see matches, not that the key is missing everywhere.",
             "inputSchema": ["type": "object",
                             "properties": ["project": ["type": "string", "description": "Project name (optional)"],
                                            "query": ["type": "string", "description": "Words to find in key name, description or project (optional)"]]],

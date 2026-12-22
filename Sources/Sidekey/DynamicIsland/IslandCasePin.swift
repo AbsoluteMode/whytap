@@ -10,7 +10,7 @@ struct IslandCasePin: Equatable, Identifiable {
         case edit(UUID)
     }
     enum Action: Hashable {
-        case cancel(UUID?), submit(UUID?), addKey
+        case cancel(UUID?), submit(UUID?), addKey, connect, access(UUID)
         case key(UUID, String)
     }
     var pending: Intent?

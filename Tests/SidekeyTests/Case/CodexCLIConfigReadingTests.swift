@@ -1,9 +1,9 @@
 import XCTest
 @testable import Sidekey
 
-/// The real `codex` CLI reads each fixture `config.toml` in a temporary HOME
-/// (`codex mcp get <name> --json`, read-only); every changing command goes to a
-/// fake runner and is only recorded. Skipped when Codex is not installed.
+/// The real `codex` CLI reads each fixture `config.toml` in a temporary HOME.
+/// Only the fresh-profile test runs a real add, confined to its temporary HOME.
+/// Other changing commands use a fake runner. Skipped without Codex.
 /// Fixtures include the builder's preservation checks (queue runs 7446, 44301).
 // WHY: .project-docs/decisions/2026-11-21-one-whytap-mcp-server.md
 final class CodexCLIConfigReadingTests: XCTestCase {
@@ -43,13 +43,40 @@ final class CodexCLIConfigReadingTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func test_fresh_home_connects_Case_and_Integrations_sees_the_same_server_without_granting_access() async throws {
+        let (home, helper) = try sandbox(nil)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: helper)
+        let connector = CodexCaseConnector(home: home, locate: { self.codex })
+        let setup = CaseClientSetup(helperURL: URL(fileURLWithPath: helper), binDir: home.appendingPathComponent("bin"),
+                                    flavorName: "prod", connectors: [.codex: connector], builtInAgentAvailable: { false })
+        let access = CodingToolsAccess(store: { HarnessAccessStore(persistence: nil) }, probe: .live(setup: setup))
+        let detected = await setup.detectInstalledClients()
+        XCTAssertEqual(detected, [.codex])
+        await access.refresh()
+        XCTAssertEqual(access.presence[.codex], .installed(configured: false))
+        for _ in 0..<2 {
+            let report = await setup.connect(CaseKnownClient.codex.identity)
+            XCTAssertTrue(report.problems.isEmpty, "\(report.problems)")
+            await access.refresh()
+            XCTAssertEqual(access.presence[.codex], .installed(configured: true))
+            XCTAssertTrue(access.subtitle(.codex).hasPrefix("Whytap plugin installed."))
+            XCTAssertFalse(access.isConnected(.codex), "Case setup must not grant access to meeting content")
+        }
+        let text = try String(contentsOf: home.appendingPathComponent(".codex/config.toml"), encoding: .utf8)
+        XCTAssertEqual(text.components(separatedBy: "[mcp_servers.whytap]").count, 2)
+        XCTAssertEqual(connector.entry("whytap", codex: codex), .stdio(command: helper, args: ["mcp"]))
+    }
+
     func test_absent_and_our_own_entries_are_read_correctly() throws {
-        // Nothing configured: one add.
+        // The fake writer records an add without writing. Real Codex still reports no entry.
         var (home, helper) = try sandbox("model = \"gpt\"\n# [mcp_servers.whytap] removed\n")
         var runner = FakeCommandRunner()
         XCTAssertEqual(CodexCaseConnector(home: home, runner: runner, locate: { self.codex }).entry("whytap", codex: codex), .absent)
-        try CodexCaseConnector(home: home, runner: runner, reader: SystemCaseCommandRunner(), locate: { self.codex })
-            .install(helperPath: helper)
+        XCTAssertThrowsError(try CodexCaseConnector(home: home, runner: runner, reader: SystemCaseCommandRunner(),
+                                                     locate: { self.codex }).install(helperPath: helper)) { error in
+            XCTAssertEqual(error as? CaseClientConnectorError, .setupNotVerified)
+        }
         XCTAssertEqual(runner.calls.map(\.arguments), [["mcp", "add", "whytap", "--", helper, "mcp"]])
 
         // The canonical `whytap` with our older multi-line `case` entry: only `case` goes.

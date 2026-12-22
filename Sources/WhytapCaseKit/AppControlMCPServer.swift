@@ -208,7 +208,8 @@ public final class AppControlMCPServer {
         case "initialize":
             let guide = Self.appInstructions + " " + Self.hotkeyInstructions
             let instructions = caseServer.map {
-                guide + " No key values, clipboard, shell commands or app installation here.\n\n" + $0.instructions
+                "Control the running Whytap app and use saved keys from Whytap Case.\n"
+                    + $0.instructions + "\n\n" + guide + " No key values, clipboard, shell commands or app installation here."
             } ?? guide + " No keys, clipboard, shell commands or app installation here."
             let supported = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"]
             let requested = params["protocolVersion"]?.string ?? ""

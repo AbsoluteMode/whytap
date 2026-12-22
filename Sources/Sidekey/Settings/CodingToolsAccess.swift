@@ -177,11 +177,13 @@ final class CodingToolsAccess: ObservableObject {
             if store == nil {
                 line = "Not connected. Connect it in the installed Whytap app."
             } else if isConnected(tool) && configured {
-                line = "Connected. Through Whytap’s MCP server it reads your meetings, adds Vocab and Filler words and changes settings."
+                line = "Connected. \(name) can read meetings, add Vocab and Filler words and change settings."
             } else if isConnected(tool) {
                 line = "Allowed to use Whytap, but \(name) has no working whytap MCP server. Turn off and on again to add it."
+            } else if configured {
+                line = "Whytap plugin installed. Turn on to allow access to meetings, Vocab and Filler."
             } else {
-                line = "Not connected. Turn on to add Whytap’s MCP server to \(name) and let it use Whytap."
+                line = "Not connected. Turn on to add Whytap’s MCP server to \(name) and allow access to meetings, Vocab and Filler."
             }
         }
         if let problem = problems[tool] { line += "\n" + problem }

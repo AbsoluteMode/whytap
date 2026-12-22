@@ -33,6 +33,20 @@ that the installed application or a host's plugin connection has been updated.
 - The [Agent](../agent.md) uses the plugin inside Whytap or through the
   selected CLI. Agent confirmations and Case permissions are separate.
 
+## Connect Codex to saved keys
+
+1. Save a key in Case. Choose **Connect → Codex** below the keys. Whytap can
+   use Codex Desktop’s bundled command even if `codex` is absent from your PATH.
+2. Check the selected project and access mode, then confirm **Connect**.
+   Whytap adds the local plugin and verifies the entry with Codex.
+3. Restart Codex and open a new chat. Try “Which keys can you see in Whytap
+   Case?” For a task, refer to the key by name, e.g. “Use DEPLOY_TOKEN from
+   Whytap Case to check the deployment status.” Keep the value out of chat.
+
+If you already connected Codex, click its logo in Case and choose **Set up
+plugin** to restore a missing entry with the same permissions. Whytap leaves
+custom entries alone.
+
 ## Commands
 
 The installed helper is `/Applications/Whytap.app/Contents/Helpers/whytap`.

@@ -142,11 +142,14 @@ struct IslandHoverPanelControl: View {
                 .frame(width: Self.iconSize, height: Self.iconSize)
 
             if showsLabel {
-                Text(Self.displayTitle(title))
+                let text = Self.displayTitle(title)
+                let singleWord = !text.contains(" ")
+                Text(text)
                     .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white.opacity(0.96))
-                    .lineLimit(2)
-                    .minimumScaleFactor(0.9)
+                    .lineLimit(singleWord ? 1 : 2)
+                    .allowsTightening(singleWord)
+                    .minimumScaleFactor(singleWord ? 0.78 : 0.9)
                     .layoutPriority(1)
                     .multilineTextAlignment(.leading)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)

@@ -203,7 +203,7 @@ final class CaseHistoryTests: XCTestCase {
     func testCodexAndClaudeRequireRecognizableEventTimesEvenForNewFiles() throws {
         let home = try temporaryHome()
         let launch = try Date.ISO8601FormatStyle(includingFractionalSeconds: true).parse("2025-01-02T03:04:05.100Z")
-        for source in CaseHistorySource.allCases {
+        for source in [CaseHistorySource.codex, .claude] {
             let file = try history(home, source: source)
             let reader = CaseHistoryReader(home: home, source: source, matcher: CaseHistoryMatcher(payload([literal])),
                                            launchedAt: launch)
@@ -381,7 +381,7 @@ final class CaseHistoryTests: XCTestCase {
         let archive = home.appendingPathComponent("history.json")
         try await vm.unlock()
         try await eventually {
-            CaseHistorySource.allCases.allSatisfy { defaults.data(forKey: "case.history.position." + $0.rawValue) != nil }
+            [CaseHistorySource.codex, .claude].allSatisfy { defaults.data(forKey: "case.history.position." + $0.rawValue) != nil }
         }
         XCTAssertNil(check.notice)
         XCTAssertTrue(hub.isHistoryEmpty)
@@ -951,7 +951,7 @@ final class CaseHistoryTests: XCTestCase {
     }
 
     private func history(_ home: URL, source: CaseHistorySource = .codex) throws -> URL {
-        let dir = home.appendingPathComponent(source.folder).appendingPathComponent(source == .codex ? "2026/12/01" : "-temp")
+        let dir = home.appendingPathComponent(source == .codex ? ".codex/sessions" : ".claude/projects").appendingPathComponent(source == .codex ? "2026/12/01" : "-temp")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir.appendingPathComponent(source == .codex ? "rollout-fixture.jsonl" : "fixture.jsonl")
     }

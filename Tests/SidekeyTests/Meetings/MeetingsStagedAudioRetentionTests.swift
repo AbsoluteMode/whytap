@@ -35,6 +35,103 @@ final class MeetingsStagedAudioRetentionTests: XCTestCase {
         super.tearDown()
     }
 
+    // MARK: - First processing after an interruption
+
+    func test_legacy_quit_without_a_progress_row_gets_one_attempt_but_no_new_retry_window() async throws {
+        let store = try makeStore()
+        let id = UUID()
+        let dir = try stageInterruptedRecording(id: id, isFinal: true)
+        let processor = ImportSpyProcessor()
+        processor.error = NSError(domain: "simulated failure", code: 503)
+        let root = stagingRoot
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: StubbedMeetingDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor,
+            meetingsEnabled: { true }
+        )
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertEqual(processor.calls.map(\.event.meetingId), [id])
+        let progress = try await store.progressState(id: id)
+        XCTAssertEqual(progress?.status, .failed)
+        XCTAssertEqual(progress?.failureReason, MeetingsCoordinator.recordingExpiredMessage)
+    }
+
+    func test_overdue_interrupted_reconnect_supplements_the_parent_exactly_once() async throws {
+        let store = try makeStore()
+        let id = UUID(), part = UUID()
+        let start = Date().addingTimeInterval(-28 * 3600)
+        _ = try await store.storeProcessedRecording(
+            recordingId: id, startedAt: start, endedAt: start.addingTimeInterval(120), duration: 120,
+            title: "First call", markdown: "# First call", transcript: keptSegments, continuation: nil)
+        let dir = try stageInterruptedRecording(id: part, isFinal: false, continuation: continuation(of: id))
+        let processor = ImportSpyProcessor()
+        let root = stagingRoot
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: StubbedMeetingDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor,
+            meetingsEnabled: { true }
+        )
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertEqual(processor.calls.map(\.event.meetingId), [part])
+        XCTAssertEqual(processor.calls.first?.continuation?.meetingId, id)
+        XCTAssertEqual(processor.calls.first?.language, "ru")
+        let rows = try await store.list()
+        XCTAssertEqual(rows.map(\.id), [id])
+        let committed = try await store.hasProcessedRecording(part)
+        XCTAssertTrue(committed)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.path))
+    }
+
+    func test_disabled_meetings_and_unusable_checkpoints_never_submit_audio_or_extend_retention() async throws {
+        let store = try makeStore()
+        let root = stagingRoot
+        let processor = ImportSpyProcessor()
+        var enabled = false
+        let recovery = MeetingsCoordinator(
+            config: MeetingsConfig(defaults: testDefaults), detector: StubbedMeetingDetector(),
+            stagingRoot: { root }, meetingsStore: store, directProcessor: processor,
+            meetingsEnabled: { enabled }
+        )
+        let off = try stageInterruptedRecording(id: UUID(), isFinal: false)
+        let fresh = try stageInterruptedRecording(id: UUID(), isFinal: false, hoursAgo: 1)
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertTrue(processor.calls.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: off.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: fresh.path))
+        try FileManager.default.removeItem(at: fresh)
+        enabled = true
+        let unusable = try stageInterruptedRecording(id: UUID(), isFinal: false)
+        let broken = unusable.appendingPathComponent("chunk-000.wav")
+        try Data([0, 1]).write(to: broken)
+        try backdate([broken], hoursAgo: 25)
+        await recovery.recoverFinalizeManifestsOnLaunch()
+        XCTAssertTrue(processor.calls.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: unusable.path))
+        let rows = try await store.list()
+        XCTAssertTrue(rows.isEmpty)
+    }
+
+    private func stageInterruptedRecording(
+        id: UUID, isFinal: Bool, hoursAgo: Double = 25, continuation: MeetingContinuation? = nil
+    ) throws -> URL {
+        let dir = stagingRoot.appendingPathComponent(id.uuidString)
+        let chunk = dir.appendingPathComponent("chunk-000.wav")
+        let start = Date().addingTimeInterval(-hoursAgo * 3600 - 1)
+        var manifest = MeetingFinalizeManifest(
+            recorderMeetingId: id, startedAt: start, endedAt: start.addingTimeInterval(isFinal ? 1 : 0),
+            durationSeconds: isFinal ? 1 : 0, language: "ru",
+            chunkFileNames: isFinal ? [chunk.lastPathComponent] : [], isFinal: isFinal
+        )
+        manifest.continuation = continuation
+        try MeetingFinalizeManifestStore().write(manifest, to: dir)
+        try TurnAudioBuffer.wav(fromPCM16: Data(repeating: 1, count: 32_000)).write(to: chunk)
+        try backdate([chunk], hoursAgo: hoursAgo)
+        return dir
+    }
+
     // MARK: - Failed processing
 
     /// Break caught: the retention sweep deletes a recording the next launch

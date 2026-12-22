@@ -193,7 +193,7 @@ final class DropEditGlow {
     }
 
     private func present(_ target: DropEditTarget, anchor: Anchor, lines: [DropEditTarget.Line]) -> Bool {
-        let rects = lines.map(\.rect)
+        let rects = lines.map(\.inkRect)
         var box = rects.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -1, dy: -2).integral
         if let frame = target.field.frame?(), !frame.isEmpty {
             box = box.intersection(frame.integral)

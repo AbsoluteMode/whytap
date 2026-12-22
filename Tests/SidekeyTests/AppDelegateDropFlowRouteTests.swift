@@ -571,6 +571,16 @@ final class AppDelegateDropFlowRouteTests: XCTestCase {
         )
     }
 
+    func testRecorderFallbackRoutesTheWAVThroughAudioRetry() throws {
+        let source = try appDelegateSource()
+        let start = try XCTUnwrap(source.range(of: "private func stopRecordingAndTranscribe()"))
+        let body = try XCTUnwrap(source[start.upperBound...].components(separatedBy: "private func ").first)
+        XCTAssertTrue(body.contains("wav = try recorder.stop()"))
+        XCTAssertTrue(body.contains(
+            "await recoverViaBatch(pcm: wav, targetApp: targetApp, targetPID: targetPID)"
+        ))
+    }
+
     // Task 7 refactor: the transcribe→decide→deliver tail moved into the
     // closure-driven `runBatchRecovery` state machine so its arms are covered
     // BEHAVIORALLY (success / batch-throws→.deliveryFailed+retain / empty / no

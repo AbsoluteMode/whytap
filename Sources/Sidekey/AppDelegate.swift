@@ -857,7 +857,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// deps + Other-tab capability toggles).
     private func configureSettingsDeps(from actions: IslandActions) {
         ensureSettingsWindowController().configure(toolboxDeps: ToolboxDeps(
-            toggleDropMode: actions.toggleDropMode,
+            toggleDropMode: { actions.toggleDropMode(.settings) },
             currentDropMode: actions.currentDropMode,
             historyCards: actions.historyCards,
             copyHistoryCards: actions.copyHistoryCards,
@@ -1281,8 +1281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             currentDropMode: {
                 UserPreferencesCache.shared.currentMode
             },
-            toggleDropMode: { [weak self] in
-                self?.toggleDropModeFromIsland()
+            toggleDropMode: { [weak self] source in
+                self?.toggleDropMode(from: source)
                     ?? UserPreferencesCache.shared.currentMode
             },
             vocabulary: { .shared }
@@ -1292,11 +1292,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Toggle the same cached preference the Drop hotkey reads. The local
     /// cache updates synchronously so the very next Drop uses the selected
     /// route.
-    private func toggleDropModeFromIsland() -> TranscriptionMode {
+    private func toggleDropMode(from source: DropModeSource) -> TranscriptionMode {
         let nextMode = IslandDropModeControl.nextMode(
             after: UserPreferencesCache.shared.currentMode
         )
-        UserPreferencesCache.shared.setMode(nextMode)
+        UserPreferencesCache.shared.setMode(nextMode, source: source)
         return nextMode
     }
 
@@ -1400,9 +1400,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               continuation: dropEdit.continuation)
     }
 
-    private func offerDropEdit(_ target: DropEditTarget) {
+    private func offerDropEdit(_ target: DropEditTarget, turnID: String = "unavailable") {
         guard let postProcessor else { return }
-        dropEdit.offer(target) { await postProcessor.repeatRoute() }
+        dropEdit.offer(target, verification: { status in
+            os_log("drop edit verification turn_id=%{public}@ status=%{public}@",
+                   log: Self.log, type: .default, turnID, status.rawValue)
+        }) { await postProcessor.repeatRoute() }
     }
 
     private func deliverDropTranscript(
@@ -1447,17 +1450,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !pasted {
                 os_log("autopaste_external_delivery_failed", log: Self.log, type: .info)
             }
+            // The editor can acknowledge a write and still leave a blank field.
+            // Retain only the turn ID for the asynchronous Edit check.
+            let turnID = dropTurnTrace?.turnId ?? "unavailable"
             completeDropTurnTelemetry()
             dropHistoryRecorder?.record(rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp)
             // The provider's own text: Smart can translate the pasted one.
             if pasted {
                 noteDeliveredDropForLanguageOffer(rawTranscript)
                 if let edit {
-                    offerDropEdit(edit)
+                    offerDropEdit(edit, turnID: turnID)
                     // A second Toggle press can arrive as soon as the text
                     // appears. Don't swallow it during the insert animation.
                     AppState.shared.phase = .idle
                     return
+                }
+                if DropEditPreferences.shared.isEnabled {
+                    os_log("drop edit verification turn_id=%{public}@ status=noTarget",
+                           log: Self.log, type: .default, turnID)
                 }
             }
         }
@@ -1508,10 +1518,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
         Task { await LocalNotificationHub.shared.receive(notice) }
         return saved
-    }
-
-    private static func pipelineErrorDescription(_ error: Error) -> String {
-        String(describing: type(of: error))
     }
 
     /// - Parameters:
@@ -1822,7 +1828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // be published for IslandView to sync its tile state AND show the
             // transient ON Smart/Fast right-band status — otherwise the toggle is
             // invisible and reads as "the hotkey does nothing".
-            let newMode = IslandPanel.shared.actions.toggleDropMode()
+            let newMode = IslandPanel.shared.actions.toggleDropMode(.hotkey)
             AppState.shared.publishDropModeHotkeyToggle(newMode)
         case .comingSoon:
             // A tool listed with a "Soon" badge has no effect.
@@ -2760,8 +2766,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startDropVoiceCapture() {
-        // Every provider streams live; the batch recorder is only the
-        // fallback when a session fails to open.
+        // Only fall back to the recorder if streaming capture cannot start.
         startStreamingSession()
     }
 
@@ -2970,45 +2975,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         AppState.shared.phase = .transcribing
 
-        // Recorder fallback: transcribe the captured WAV with the batch
-        // transcriber (the user's own provider). Without one configured it
-        // throws and the take ends here (the audio is never sent anywhere).
+        // A recorder WAV is also a complete take. Keep it through a
+        // failed batch or timeout just like the streaming engine's PCM.
+        // WHY: docs/decisions/2026-12-21-drop-open-failure.md
         let generation = streamingSetupGeneration
-        let transcriber = dropBatchTranscriber
         Task { @MainActor in
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
-            let startedAt = Date()
-            do {
-                let prefs = PrivacyPreferences.shared
-                let raw = try await transcriber.transcribe(
-                    audio: wav,
-                    language: prefs.selectedLanguage?.code
-                )
-                guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
-                let transcribeMs = Int(Date().timeIntervalSince(startedAt) * 1000)
-                os_log(
-                    "transcribe ok chars=%{public}d latency_ms=%{public}d",
-                    log: Self.log, type: .info,
-                    raw.count, transcribeMs
-                )
-                guard !Self.streamingTranscriptIsEmpty(raw) else {
-                    failDropTurnTelemetry(reason: "silence_guard")
-                    AppState.shared.phase = .idle
-                    return
-                }
-                await runPostProcessAndPaste(rawText: raw, targetApp: targetApp, targetPID: targetPID)
-            } catch {
-                guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
-                os_log(
-                    "pipeline failed: %{public}@",
-                    log: Self.log, type: .error,
-                    Self.pipelineErrorDescription(error)
-                )
-                failDropTurnTelemetry(
-                    reason: String(describing: type(of: error))
-                )
-                AppState.shared.phase = .idle
-            }
+            await recoverViaBatch(pcm: wav, targetApp: targetApp, targetPID: targetPID)
         }
     }
 
@@ -3026,9 +2999,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Open a direct-to-provider streaming session, mirror the
     /// async path's UI states (`phase = .recording`), and resolve to a
-    /// paste in `stopStreamingSession()`. If transport setup fails before
-    /// the user stops the turn, fall back to the recorder path so Drop does
-    /// not blink away without explanation.
+    /// paste in `stopStreamingSession()`. A failed connection after capture
+    /// starts keeps the microphone and recovers the full take at Stop.
     private func startStreamingSession() {
         streamingStopRequested = false
         // Open the pending-stop window: a hold-release / stop-tap arriving
@@ -3426,10 +3398,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func deliverRepeat(_ result: DropEditRequest.Result, context: DropEditSession.Context,
                                take: DropProcessingRetry, generation: UInt64) async -> Bool {
         AppState.shared.phase = .inserting
+        let cached = context.pending != nil
         let delivered = await dropEdit.apply(result, to: context, using: autoPasteEngine) { [weak self] in
             self?.streamingSetupGeneration == generation
         }
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+        context.diagnostics.delivery(.init(delivered: delivered, mayHavePosted: context.mayHavePosted),
+                                     action: result.action, newDraft: context.isNewDraft, cached: cached)
         if !delivered && !context.mayHavePosted {
             let check = context.target.check()
             let message = check == .ready ? "Couldn’t paste" : check.retryMessage
@@ -3483,8 +3458,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if mode == .smart { AppState.shared.phase = .verifying }
         let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
         do {
-            let context = dropEdit.hasRepeat ? await dropEdit.claim() : nil
+            let hadOffer = dropEdit.hasRepeat
+            let context = hadOffer ? await dropEdit.claim(turnID: turnID) : nil
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+            if context == nil, DropEditPreferences.shared.isEnabled {
+                DropEditDiagnostics(turnID: turnID).ordinaryDrop(hadOffer: hadOffer)
+            }
             if let context {
                 guard targetPID == context.target.recipient.pid, DropEditPreferences.shared.isEnabled else {
                     return parkRepeat(context, take: take, reason: "edit_recipient_changed", message: "Return to the draft")
@@ -3515,15 +3494,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 if !context.isNewDraft {
                     guard let postProcessor else { throw OpenRouterLLMError.notConfigured }
                     let result = try await postProcessor.processRepeat(
-                        rawText, previous: context.target.text, mode: mode, fillerTerms: FillerTermsStore().terms(),
+                        rawText, previous: context.target.previousDictation, mode: mode, fillerTerms: FillerTermsStore().terms(),
                         expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
-                        outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting
+                        outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting,
+                        diagnostics: context.diagnostics.decision
                     )
                     guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
                     return await deliverRepeat(result, context: context, take: take, generation: generation)
                 }
-                // The old message cleared during capture. Use ordinary Drop's
-                // output policy on this take alone, still bound to that field.
+                // The field cleared or the user typed a short addition.
+                // Process only this take, still bound to the verified caret.
             }
             let final = try await policy.prepare(
                 rawText: rawText, fillerTerms: FillerTermsStore().terms(),
@@ -3597,7 +3577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Production `DropBatchRecoverySink` for a given paste target. Shared by
-    /// `recoverViaBatch` (manual Retry from `.degraded`) and `resolveViaSink`
+    /// `recoverViaBatch` (recorder fallback and audio Retry) and `resolveViaSink`
     /// (unified resolver path for all non-cancelled turn outcomes) so the
     /// side-effect wiring — phase, paste tail, retry-state, telemetry, and
     /// raw-partial salvage — is defined in exactly one place.
@@ -3702,20 +3682,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Batch-transcribe the locally-retained audio with the batch transcriber
-    /// when the live stream degraded, then deliver via the normal
-    /// post-process + paste tail — so a network blip never silently loses the
-    /// dictation. Only reached when the resilient-delivery flag is on (the
-    /// session never resolves `.degraded` otherwise), so no extra flag check
-    /// is needed here.
-    ///
-    /// Task 7: surfaces the calm `.finishing` state during recovery and, on a
-    /// batch failure, retains the audio + flips to `.deliveryFailed` for
-    /// a manual Retry (`retryPendingDelivery`). The transcribe→decide→deliver
-    /// state machine lives in `runBatchRecovery` (unit-tested with spies); this
-    /// wrapper binds the real side effects. The `(pcm:targetApp:targetPID:)`
-    /// signature stays stable so the `.degraded` call site in `resolveViaSink`
-    /// is untouched.
+    /// The recorder supplies a WAV. Retry can supply that WAV or the
+    /// streaming engine's raw PCM. BatchTranscribing accepts both formats.
     private func recoverViaBatch(pcm: Data, targetApp: String?, targetPID: pid_t?) async {
         let prefs = PrivacyPreferences.shared
         let transcriber = dropBatchTranscriber

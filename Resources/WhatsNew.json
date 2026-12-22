@@ -1,6 +1,37 @@
 {
   "releases": [
     {
+      "version": "2.3.4",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "title": "Make meeting notes your own",
+          "body": "Open Instructions to tell Whytap what to focus on in future notes. Existing notes stay as they are.",
+          "symbol": "text.alignleft"
+        },
+        {
+          "title": "Preview notes before you save",
+          "body": "Hover over Download to preview a meeting note. Save it as an offline HTML page or a Markdown file.",
+          "symbol": "arrow.down.doc"
+        },
+        {
+          "title": "Recover interrupted meetings",
+          "body": "If Whytap closes during a recording, it can pick up saved audio on the next launch with Meeting Notes on.",
+          "symbol": "clock.arrow.circlepath"
+        },
+        {
+          "title": "Keep dictating if connection fails",
+          "body": "If transcription can’t connect, Drop keeps recording until you stop. Retry can use the whole recording.",
+          "symbol": "waveform"
+        },
+        {
+          "title": "Case Protect covers nine more apps",
+          "body": "When Case is unlocked, Whytap checks for saved keys in more local chats, including Cursor, Antigravity and OpenCode.",
+          "symbol": "key"
+        }
+      ]
+    },
+    {
       "version": "2.3.3",
       "date": "2026-12-21",
       "items": [

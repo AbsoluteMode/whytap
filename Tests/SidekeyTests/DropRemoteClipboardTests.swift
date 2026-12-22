@@ -33,6 +33,7 @@ final class DropRemoteClipboardTests: XCTestCase {
         foreground: (() -> AutoPasteEngine.RememberedTarget?)? = nil,
         settle: @escaping () -> Void = {},
         bundleID: String? = nil,
+        browserFocus: @escaping (pid_t) -> (() -> Bool)? = { _ in { true } },
         flags: @escaping () -> CGEventFlags = { [] },
         unicode: @escaping AutoPasteEngine.DirectInsertFn = { _, _ in XCTFail("Unexpected Unicode input"); return false },
         insert: @escaping AutoPasteEngine.DirectInsertFn = { _, _ in XCTFail("Unexpected insert"); return false }
@@ -46,7 +47,7 @@ final class DropRemoteClipboardTests: XCTestCase {
             postEvent: { _, _, _ in XCTFail("Posted a key") }, sleepUs: { _ in },
             asyncSleepMs: { _ in settle() }, nowMs: { 0 }, logEmit: { _, _ in },
             pasteboardSnapshot: { [board] in Pasteboard.snapshot(of: board) },
-            directInsert: insert, targetBundleID: { _ in bundleID }, postUnicode: unicode,
+            directInsert: insert, targetBundleID: { _ in bundleID }, browserFieldFocus: browserFocus, postUnicode: unicode,
             pasteboardRestore: { _ in XCTFail("Restored over remote copy") },
             currentChangeCount: { [board] in board.changeCount }
         )
@@ -251,6 +252,82 @@ final class DropRemoteClipboardTests: XCTestCase {
         XCTAssertEqual(provider.count, 0)
         XCTAssertEqual(board.string(forType: .string), "manual copy")
         XCTAssertGreaterThan(provider.count, 0)
+    }
+
+    func testDiaDoesNotTrustAnAcknowledgedAXWriteOrTouchRemoteCopy() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy(secondItem: true)
+        let generation = board.changeCount
+        var sent = ""
+        var directWrites = 0
+        let engine = engine(bundleID: "company.thebrowser.dia", unicode: { chunk, pid in
+            XCTAssertEqual(pid, self.target.pid)
+            sent += chunk
+            return true
+        }, insert: { _, _ in
+            directWrites += 1
+            return true // A browser can acknowledge AXSelectedText and leave the field empty.
+        })
+        let text = "Отправь обновлённый макет на проверку завтра. 👋"
+        let outcome = await engine.pasteWithOutcome(text, to: target)
+        XCTAssertTrue(outcome.pasted)
+        XCTAssertEqual(sent, text)
+        XCTAssertEqual(directWrites, 0)
+        XCTAssertFalse(outcome.partialUnicode)
+        XCTAssertEqual(board.changeCount, generation)
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testDiaRefusesMissingFieldAndStopsOnTabSwitchWithoutReplay() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let text = String(repeating: "я", count: 46)
+        let missing = engine(bundleID: "company.thebrowser.dia", browserFocus: { _ in nil })
+        let blocked = await missing.pasteWithOutcome(text, to: target)
+        XCTAssertEqual(blocked.refusal, .remoteClipboard)
+        for afterFirst in [false, true] {
+            var focused = true
+            var posts = 0
+            let e = engine(settle: { if !afterFirst { focused = false } },
+                           bundleID: "company.thebrowser.dia", browserFocus: { pid in
+                XCTAssertEqual(pid, self.target.pid)
+                return { focused }
+            }, unicode: { _, _ in
+                posts += 1
+                focused = false
+                return true
+            })
+            let outcome = await e.pasteWithOutcome(text, to: target)
+            XCTAssertFalse(outcome.pasted)
+            XCTAssertEqual(posts, afterFirst ? 1 : 0)
+            XCTAssertEqual(outcome.partialUnicode, afterFirst)
+            XCTAssertEqual(outcome.refusal, afterFirst ? nil : .targetNotInFront)
+        }
+        XCTAssertEqual(provider.count, 0)
+    }
+
+    func testDiaEditPostsOnceAndDoesNotSelectForAnUnsafeLongReplacement() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        var writes = [String]()
+        var selections = 0
+        let engine = engine(bundleID: "company.thebrowser.dia", unicode: { chunk, pid in
+            XCTAssertEqual(pid, self.target.pid)
+            writes.append(chunk)
+            return true
+        })
+        let edit = AutoPasteEngine.EditSelection(
+            prepare: { selections += 1; return true }, isCurrent: { true },
+            insertDirect: { _ in XCTFail("No AX write"); return false }
+        )
+        let short = await engine.pasteWithOutcome("В пятницу.", to: target, editSelection: edit)
+        XCTAssertTrue(short.pasted)
+        let long = await engine.pasteWithOutcome(String(repeating: "я", count: 33), to: target, editSelection: edit)
+        XCTAssertFalse(long.pasted)
+        XCTAssertFalse(long.partialUnicode)
+        XCTAssertEqual(selections, 1)
+        XCTAssertEqual(writes, ["В пятницу."])
+        XCTAssertEqual(provider.count, 0)
     }
 
     func testChatGPTPostsOnlyUnicodeToOriginalProcessAndKeepsRemoteCopy() async {

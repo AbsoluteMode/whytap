@@ -136,7 +136,7 @@ struct IslandActions {
     /// Production updates `UserPreferencesCache` immediately so the next
     /// `⌥/` uses the selected route, then syncs preferences in the
     /// background.
-    var toggleDropMode: () -> TranscriptionMode
+    var toggleDropMode: (DropModeSource) -> TranscriptionMode
     /// Local vocabulary store behind the inline hover Vocab editor.
     var vocabulary: () -> VocabularyCache = { .shared }
 
@@ -160,6 +160,6 @@ struct IslandActions {
         currentTargetLanguage: { nil },
         setTargetLanguage: { _ in },
         currentDropMode: { .fast },
-        toggleDropMode: { .fast }
+        toggleDropMode: { _ in .fast }
     )
 }

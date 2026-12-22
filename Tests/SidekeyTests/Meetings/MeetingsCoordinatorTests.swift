@@ -641,7 +641,7 @@ final class MeetingsCoordinatorTests: XCTestCase {
             func stage(_ id: UUID, start: Double, final: Bool) throws -> MeetingFinalizeManifest {
                 let dir = root.appendingPathComponent(id.uuidString)
                 try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-                try Data(repeating: 1, count: 32000).write(to: dir.appendingPathComponent("chunk-000.wav"))
+                try TurnAudioBuffer.wav(fromPCM16: Data(repeating: 1, count: 32000)).write(to: dir.appendingPathComponent("chunk-000.wav"))
                 let manifest = MeetingFinalizeManifest(recorderMeetingId: id,
                     startedAt: Date(timeIntervalSince1970: start), endedAt: Date(timeIntervalSince1970: start),
                     durationSeconds: final ? 1 : 0, language: "en", chunkFileNames: ["chunk-000.wav"], isFinal: final)

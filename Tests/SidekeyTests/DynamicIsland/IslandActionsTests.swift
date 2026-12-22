@@ -37,7 +37,7 @@ final class IslandActionsTests: XCTestCase {
         _ = actions.currentTargetLanguage()
         actions.setTargetLanguage(nil)
         _ = actions.currentDropMode()
-        _ = actions.toggleDropMode()
+        _ = actions.toggleDropMode(.island)
         _ = actions.vocabulary()
     }
 
@@ -49,7 +49,7 @@ final class IslandActionsTests: XCTestCase {
         let actions = IslandActions.noOp
 
         XCTAssertEqual(actions.currentDropMode(), .fast)
-        XCTAssertEqual(actions.toggleDropMode(), .fast)
+        XCTAssertEqual(actions.toggleDropMode(.island), .fast)
     }
 
     func test_eachClosureRoutesIndependently() {
@@ -79,7 +79,7 @@ final class IslandActionsTests: XCTestCase {
             currentTargetLanguage: { nil },
             setTargetLanguage: { _ in },
             currentDropMode: { .smart },
-            toggleDropMode:  {
+            toggleDropMode: { _ in
                 fired.append("toggleDropMode")
                 return .fast
             },
@@ -101,7 +101,7 @@ final class IslandActionsTests: XCTestCase {
         XCTAssertEqual(actions.currentLanguage()?.code, "en")
         actions.setLanguage(AppLanguage.find(code: "ru"))
         XCTAssertEqual(actions.currentDropMode(), .smart)
-        XCTAssertEqual(actions.toggleDropMode(), .fast)
+        XCTAssertEqual(actions.toggleDropMode(.island), .fast)
         XCTAssertTrue(actions.vocabulary() === vocabulary)
 
         XCTAssertEqual(
@@ -148,7 +148,7 @@ final class IslandActionsTests: XCTestCase {
             currentTargetLanguage: { nil },
             setTargetLanguage: { _ in },
             currentDropMode: { .smart },
-            toggleDropMode:  {
+            toggleDropMode: { _ in
                 fired.append("toggleDropMode")
                 return .fast
             }

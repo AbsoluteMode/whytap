@@ -53,7 +53,7 @@ final class IslandDropModeSwitchMotionTests: XCTestCase {
         let island = try mount()
         let next = IslandDropModeControl.nextMode(after: island.prefs.currentMode)
         let (tile, band) = try transition(island) {} change: {
-            island.prefs.setMode(next)
+            island.prefs.setMode(next, source: .hotkey)
             island.state.publishDropModeHotkeyToggle(next)
         }
         XCTAssertGreaterThan(tile, 0, "No press spring here: the symbol animates on its own")
@@ -71,9 +71,10 @@ final class IslandDropModeSwitchMotionTests: XCTestCase {
         store.replaceEditableSlots(with: [.dropMode, .notes, .inputLang, .settings])
         var actions = IslandActions.noOp
         actions.currentDropMode = { prefs.currentMode }
-        actions.toggleDropMode = {
+        actions.toggleDropMode = { source in
+            XCTAssertEqual(source, .island)
             let next = IslandDropModeControl.nextMode(after: prefs.currentMode)
-            prefs.setMode(next)
+            prefs.setMode(next, source: source)
             return next
         }
         let state = AppState()

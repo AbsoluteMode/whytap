@@ -220,7 +220,7 @@ final class HoverHotkeyTests: XCTestCase {
     /// panel (driven by panel-mode state, not an `IslandActions` closure), so it
     /// is covered by `test_router_maps_clipboard_slot_to_history_panel` instead.
     /// `.dropMode` is intentionally absent too — both activation paths call
-    /// `actions.toggleDropMode()` themselves to consume the returned mode (tile
+    /// `actions.toggleDropMode(_:)` themselves to consume the returned mode (tile
     /// click in `IslandView`, hotkey in `AppDelegate.onToolHotkeyActivated` +
     /// `AppState.publishDropModeHotkeyToggle`), so `invoke` is a no-op for it;
     /// covered by `test_toggle_drop_mode_effect_is_noop_in_invoke`.
@@ -369,7 +369,7 @@ final class HoverHotkeyTests: XCTestCase {
         @MainActor
         func makeActions() -> IslandActions {
             var actions = IslandActions.noOp
-            actions.toggleDropMode = { [box] in box.toggledDropMode = true; return .fast }
+            actions.toggleDropMode = { [box] _ in box.toggledDropMode = true; return .fast }
             actions.openSettings = { [box] in box.openedSettings = true }
             actions.openHotkeys = { [box] in box.openedHotkeys = true }
             actions.openMeetings = { [box] in box.openedNotes = true }
@@ -390,7 +390,7 @@ final class HoverHotkeyTests: XCTestCase {
         quit: @escaping () -> Void = {}
     ) -> IslandActions {
         var actions = IslandActions.noOp
-        actions.toggleDropMode = { toggleDropMode(); return .fast }
+        actions.toggleDropMode = { _ in toggleDropMode(); return .fast }
         actions.openHistory = {
             openHistory()
             return .clipboard

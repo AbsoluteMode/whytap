@@ -131,9 +131,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
     }
 
     func run() async -> StreamingSessionResult {
-        // Start capture FIRST (so the voice orb reacts immediately) so the voice orb reacts
-        // immediately and the start of speech isn't clipped while the provider
-        // WebSocket connects.
+        // Start capture first so opening the socket cannot clip the first words.
         do { try audioEngine.start() } catch { return .failed(.transportFailed) }
 
         // A cancel could already have landed during `audioEngine.start()`.
@@ -146,8 +144,11 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         do {
             session = try await adapter.open(language: language, terms: terms)
         } catch {
-            audioEngine.stop()
-            return .failed(.transportFailed)
+            guard resilient else {
+                audioEngine.stop()
+                return .failed(.transportFailed)
+            }
+            return await captureAfterOpenFailure()
         }
 
         // v2 cancel-race guard: a `cancel()` (sleep / app-quit) can land WHILE
@@ -190,23 +191,7 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
             await MainActor.run { [weak self] in self?.audioTaskCompleted = true }
         }
 
-        // Watch the engine for a fatal failure (bad format / route-change
-        // restart exhausted). Default stub stream finishes immediately, so
-        // this is a no-op when the engine never fails. `.audioEngineFailed`
-        // (not transport): the socket is healthy, the mic is dead — the
-        // caller uses the distinction to skip the recorder fallback.
-        failureWatchTask = Task { [weak self] in
-            for await _ in audioEngine.failures {
-                guard let self else { break }
-                os_log(
-                    "byok stream: audio engine fatal failure",
-                    log: Self.log, type: .error
-                )
-                self.failureReason = .audioEngineFailed
-                await session.close()  // unblock the event loop below
-                break
-            }
-        }
+        watchForEngineFailure()
 
         // Silent-stall detector (resilient only). Audio can keep flowing OUT on
         // a half-open socket / upstream hang that emits NO error, so neither the
@@ -433,6 +418,47 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
         return .cancelled
     }
 
+    /// The microphone already owns the start of the take. Keep draining its
+    /// chunks until finish() flushes the release tail. The engine retains the
+    /// PCM itself, so there is no second buffer or provider to feed.
+    // WHY: docs/decisions/2026-12-21-drop-open-failure.md
+    private func captureAfterOpenFailure() async -> StreamingSessionResult {
+        defer {
+            watchdogTask?.cancel()
+            failureWatchTask?.cancel()
+            audioEngine.stop()
+        }
+        guard !cancelled, !Task.isCancelled else { return .cancelled }
+        watchForEngineFailure()
+        for await _ in audioEngine.chunks {
+            if cancelled || Task.isCancelled { return .cancelled }
+        }
+        guard !cancelled, !Task.isCancelled else { return .cancelled }
+        if failureReason == .audioEngineFailed { return .failed(.audioEngineFailed) }
+        return .degraded
+    }
+
+    private func watchForEngineFailure() {
+        // A dead microphone must unblock whichever stream run() is reading.
+        // Returning audioEngineFailed also vetoes the recorder fallback.
+        failureWatchTask = Task { [weak self, audioEngine] in
+            for await _ in audioEngine.failures {
+                guard let self, !Task.isCancelled else { break }
+                os_log(
+                    "byok stream: audio engine fatal failure",
+                    log: Self.log, type: .error
+                )
+                self.failureReason = .audioEngineFailed
+                if let upstream = self.upstream {
+                    await upstream.close()
+                } else {
+                    self.audioEngine.stop()
+                }
+                break
+            }
+        }
+    }
+
     /// Whether `code` is a transport/network-class failure — a broken live
     /// upstream whose turn is still recoverable by batch-transcribing the
     /// locally-captured audio.
@@ -564,7 +590,12 @@ final class DirectProviderStreamingSession: StreamingSessionRunning {
             if self.failureReason == nil {
                 self.failureReason = .watchdogTimeout
             }
-            await self.upstream?.close()
+            if let upstream = self.upstream {
+                await upstream.close()
+            } else if self.resilient {
+                // No socket to close when open failed. Bound the local drain.
+                self.audioEngine.stop()
+            }
         }
     }
 

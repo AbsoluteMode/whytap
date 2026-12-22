@@ -98,17 +98,28 @@ struct PostProcessor {
     func processRepeat(
         _ rawText: String, previous: String, mode: TranscriptionMode, fillerTerms: [String],
         expectedRoute: DropEditRequest.Route, targetApp: String? = nil, language: String? = nil,
-        outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain
+        outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain,
+        diagnostics: (DropEditDiagnostics.Decision) -> Void = { _ in }
     ) async throws -> DropEditRequest.Result {
         let request = DropEditRequest(
             previous: previous, speech: rawText, mode: mode,
             outputLanguage: mode == .smart ? outputLanguage : nil,
             formatting: mode == .smart ? formatting : .plain
         )
+        var event = DropEditDiagnostics.Decision(
+            mode: mode, correctionOnly: request.correctionOnly,
+            previousCount: previous.count, speechCount: request.speech.count
+        )
+        defer { diagnostics(event) }
         let messages = try request.messages(targetApp: targetApp, language: language)
-        return try await complete(messages, expectedRoute: expectedRoute) { reply in
-            try await request.decode(reply, fillerTerms: fillerTerms)
+        event.status = .failed
+        let result = try await complete(messages, expectedRoute: expectedRoute) { reply in
+            event.status = .rejected
+            return try await request.decode(reply, fillerTerms: fillerTerms) { event.action = $0 }
         }
+        event.status = .accepted
+        event.outputCount = result.text.count
+        return result
     }
 
     private func complete<T>(

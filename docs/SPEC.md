@@ -53,9 +53,12 @@ Knowledge workers — разработчики, продакт-менеджер�
 - macOS 14.2+, Swift + AppKit + SwiftUI; surface — Dynamic Island (status-bar item нет)
 - Voice flow: hold Space (удержание пробела в редактируемом поле; Escape — отмена) → запись → realtime STT: «Your key» (Soniox / Deepgram / ElevenLabs / OpenAI / self-hosted OpenAI-compatible, напрямую ключом пользователя из Keychain) или On this Mac (Apple Silicon) → cleanup в Smart (OpenRouter, OpenAI или Anthropic ключом пользователя / custom OpenAI-compatible endpoint; обычный Fast — без LLM) → Cmd+V (в собственные текстовые поля Whytap, например в ввод Translate, текст вставляется напрямую в выделение, без буфера обмена и Cmd+V)
 - **Edit** в Settings → Features → Drop по умолчанию выключен. Для него нужна настроенная текстовая модель Smart. После первой вставки в совместимое внешнее поле можно в течение 10 секунд начать новый Drop той же клавишей и говорить сколько нужно в рамках обычной записи. Пока черновик доступен для правки, остров показывает матовую подсказку с текущей клавишей Drop и надписью Edit. Для удержания добавляется Hold. Модель получает подтверждённую часть черновика и новую диктовку, в том числе в Fast. Она может исправить предыдущий текст, дописать новую фразу или сделать оба действия сразу. При сомнении предпочтительно дополнение. Например, «Перенеси встречу на четверг и допиши, что я принесу макеты». Каждая успешная вставка открывает ещё 10 секунд для работы со всей цепочкой. После паузы или смены поля начинается обычный Drop. Правая ⌘ остаётся у агента.
+- В повторном Drop Whytap убирает явные запинки вроде «п-п-проверь» перед выбором действия. Если автор передумал и сразу продиктовал замену, Edit меняет отменённую мысль и сохраняет остальной черновик. Отдельные просьбы «Поправь моё сообщение» и «Можешь отредактировать сообщение, пожалуйста?» относятся к уже набранному тексту. Если модель пытается дописать такую команду, Whytap оставляет черновик на месте и предлагает Retry. Просьба собеседнику «Можешь написать Анне?» остаётся текстом сообщения.
 - «Шёлк» подчёркивает всю доступную часть диктовки во время повтора, затем только изменённые слова. Подсветка зависит от геометрии, которую передаёт редактор. При ручном изменении текста или потере поля во время обработки Whytap не заменяет текст в другом месте.
 - Если за время записи редактор успел очистить поле после отправки и в нём была только диктовка, Whytap проверяет, что это то же пустое поле, и начинает новый черновик. Если перед вставкой нельзя подтвердить поле или позицию курсора, в острове доступен Retry. Готовый ответ модели используется повторно. Когда вставка могла уже произойти, Whytap предлагает проверить результат и не повторяет его.
+- Пробел или перенос в конце диктовки до повторного Drop или во время записи сохраняет возможность правки. Дополнение вставляется после введённого разделителя. Если в конце вручную дописано несколько символов, новая диктовка начинается после них. Для этого Whytap проверяет, что прежняя диктовка не изменилась и курсор стоит в новом конце того же поля.
 - Если в буфере обмена копия с другого устройства Apple, Drop оставляет её для ручной вставки и вводит диктовку обычным текстом прямо в поле исходного приложения. Если поле не принимает такой ввод, текст остаётся доступен через Retry.
+- В Dia при вставке с защищённым буфером Whytap проверяет перед каждой частью текста, что фокус остался в том же поле. Если ввод прервался после отправки первых символов, Whytap сохраняет диктовку в History → Drop при включённой истории и исключает повторную вставку.
 - Agent flow: Right Cmd tap/hold → Whytap Agent → выбранная пользователем модель OpenRouter, OpenAI или Anthropic, ответ в острове. Agent выключен по умолчанию; после включения «Allow file edits and commands» включён и даёт модели `write_file` и `run_command` с правами пользователя — это не песочница (`docs/agent.md`)
 - Meeting Notes: always-on детектор → запись (mic + system audio) → BYOK-процессор (Soniox, Deepgram или ElevenLabs размечают спикеров; свой сервер и On this Mac — без спикеров; саммари — LLM пользователя) → notes window
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)
@@ -165,15 +168,21 @@ Codex и Cursor с логотипами, без выбора произволь�
 правом крыле закрывает закреплённый проект. Кнопка назад белая,
 пояснение режимов короткое. Интеграции с Doppler в Case нет.
 
-Case Protect включён по умолчанию. Пока Case разблокирован, Whytap проверяет
-локальные сообщения и вывод команд Codex и Claude Code на полное совпадение
-со значением ключа. Общий переключатель в Settings → Features → Case доступен
-и при закрытом Case. Выбор сохраняется только на этом Mac. Выключение сразу
-останавливает проверку и убирает плашку, сохраняя прежние записи Notify.
+Case Protect включён по умолчанию. Пока Case разблокирован, Whytap ищет
+полные значения сохранённых ключей в локальной истории Codex, Claude Code,
+Cursor, Antigravity, OpenCode, Gemini CLI, GitHub Copilot CLI, VS Code,
+Cline, Roo Code и Pi. Подключать клиенты и выдавать им доступ к Case не нужно.
+Проверяются сообщения и вывод инструментов, которые клиент сохраняет
+в поддерживаемом формате. Общий переключатель в Settings → Features → Case
+доступен и при закрытом Case. Выбор сохраняется только на этом Mac.
+Выключение сразу останавливает проверку и убирает плашку, сохраняя прежние
+записи Notify.
+
 Проверка учитывает события с момента запуска Whytap или последнего включения
-Case Protect, если оно было позже. Записи без понятной даты и более ранние
-сообщения пропускаются. Открытие старого чата само по себе не вызывает
-уведомлений.
+Case Protect, если оно было позже. Для строк Cursor без даты проверяются
+новые файлы и дополнения к уже известным файлам за этот период. При первом
+обнаружении старого файла строки без даты пропускаются. Поддерживаемые пути
+и ограничения перечислены в [описании приватности](privacy.md#case-and-ai-assistants).
 
 Первое совпадение для каждого сохранённого ключа даёт одну запись в Notify
 без значения и текста чата. Если за проход найдены несколько ключей,
@@ -764,8 +773,11 @@ speech-to-text (`scribe_v3`), self-hosted `/v1/audio/transcriptions` на хос
 своего сервера. Без маршрута фичи, ключа или recorded-модели batch недоступен;
 другой провайдер не подставляется.
 
-Если после обрыва запрос на распознавание записи завершился ошибкой или
-превысил 30 секунд, Drop сохраняет запись в памяти и показывает Retry.
+Если микрофон уже пишет, а подключиться к распознаванию не удалось,
+Drop продолжает ту же запись до остановки и распознаёт её целиком.
+Если запрос на распознавание записи завершился ошибкой или занял больше
+30 секунд, Drop сохраняет запись в памяти и показывает Retry.
+Это относится и к запасному рекордеру.
 То же происходит при временной недоступности ключа или модели на маршруте,
 поддерживающем повтор. После изменения адреса своего сервера Retry ждёт
 возврата исходного адреса, даже если идентификатор сервера тот же.
@@ -838,13 +850,32 @@ Transcribe from the start of loading. Both lists retain processing states and
 confirmed deletion.
 Load failures offer Retry without discarding the last loaded list.
 
-The pencil on a task opens its text, assignee, deadline and comment in the card.
+**Instructions** in the reader and **Settings → Features → Meeting Notes →
+Note instructions → Edit…** open the same writing preferences. Save applies
+to future notes, including Make notes and Retry notes. Restore default edits
+the draft. Cancel leaves the saved text untouched. Existing notes keep their
+contents. The title, summary and sections stay available for editing and To-do.
+
+**Download** previews the current note on hover. Click to keep the preview
+open, choose HTML or Markdown and use Save… to pick the destination. Escape
+closes the preview. The HTML file works offline, follows system appearance
+and prints on white. Share uses the visible protocol fields for its Markdown
+checklist. Download also preserves handwritten paragraphs and extra sections
+in the preview and saved file.
+
+The pencil on a task opens its text, assignee, deadline and comment in the row.
 **Save** requires task text. **Cancel** discards the draft. Changing a task
 keeps its **Added** status and leaves its existing To-do copy unchanged.
 **Add to-do** saves the current text and details of just that task to
 the local To-do list. **✓ Added** reflects the saved task even after reopening
 the note, renaming the To-do or completing it. Deleting the To-do allows adding
-it again. If saving fails, the same card offers another attempt.
+it again. If saving fails, the same row offers another attempt.
+
+**Interrupted recordings.** Quit finishes writing the audio. After a crash,
+Whytap can recover complete chunks that reached disk. With Meeting Notes on,
+the next launch can process them once even after a day. The retry window
+for failures remains 24 hours from the last recorded chunk.
+See [recovery after interruption](../.project-docs/decisions/2026-12-21-interrupted-meetings.md).
 
 **Current continuation behavior (2026-10-20):** Each completed call starts BYOK
 processing immediately. After auto-end, Reconnect is available for three minutes;

@@ -21,8 +21,8 @@ struct MeetingReconnectMarker: Codable, Equatable, Sendable {
 /// the pinned language, and the chunk filenames.
 ///
 /// Lifecycle (see `MeetingsCoordinator.dispatchFinalizedForProcessing`):
-/// 1. Written atomically before processing is attempted. A continuation also
-///    writes a partial manifest before capture starts to preserve its parent.
+/// 1. A partial manifest is written atomically before capture. Stop replaces
+///    it with the list of completed chunks and the language chosen at Stop.
 /// 2. Deleted together with the staging dir once the processor stored the
 ///    note.
 /// 3. Left on disk if processing fails, so the next launch can retry.
@@ -52,10 +52,14 @@ struct MeetingFinalizeManifest: Codable, Equatable, Sendable {
     /// the manifest's own dir, so the on-disk record stays portable if
     /// the staging root ever moves). Order is chunk-000 → chunk-NNN.
     let chunkFileNames: [String]
-    /// Whether Stop emitted. An interrupted continuation starts with `false`;
+    /// Whether Stop emitted. Every recording starts with `false`;
     /// recovery discovers its flushed WAV files and their duration. Stop
     /// replaces that partial record with the complete chunk list and `true`.
     let isFinal: Bool
+
+    /// Quit flushes a final manifest but leaves the first processing attempt
+    /// for launch. An older final manifest has no such flag.
+    var awaitingFirstAttempt: Bool? = nil
 
     /// Transcript boundaries created by reconnecting to an auto-ended
     /// recording. Defaulted for manifests written by older clients.

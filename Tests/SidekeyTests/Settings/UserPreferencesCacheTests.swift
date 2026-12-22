@@ -44,6 +44,39 @@ final class UserPreferencesCacheTests: XCTestCase {
 
     // MARK: - Persistence + round-trip
 
+    func testModeDiagnosticsDistinguishSourcesWithoutRecordingUnchangedReadsOrWrites() {
+        var events: [String] = []
+        let storage = defaults!
+        let cache = UserPreferencesCache(defaults: storage) { source, old, new in
+            XCTAssertEqual(storage.string(forKey: "sidekey.preferences.transcriptionMode"), new.rawValue)
+            events.append("\(source.rawValue) \(old.rawValue) \(new.rawValue)")
+        }
+        XCTAssertEqual(cache.currentMode, .fast)
+        cache.setMode(.smart, source: .hotkey)
+        cache.setMode(.smart, source: .settings)
+        XCTAssertEqual(cache.currentMode, .smart)
+        cache.setMode(.fast, source: .island)
+        cache.setMode(.smart, source: .settings)
+        cache.setMode(.fast, source: .appControl)
+        XCTAssertEqual(events, ["hotkey fast smart", "island smart fast",
+                                "settings fast smart", "appControl smart fast"])
+    }
+
+    func testExternalModeChangeObservedOnceEvenWhenImmediatelyReversed() {
+        var events: [DropModeSource] = []
+        let cache = UserPreferencesCache(defaults: defaults) { source, _, _ in events.append(source) }
+        defaults.set("smart", forKey: "sidekey.preferences.transcriptionMode")
+        cache.setMode(.fast, source: .hotkey)
+        XCTAssertEqual(cache.currentMode, .fast)
+        XCTAssertEqual(events, [.external, .hotkey])
+        defaults.set("smart", forKey: "sidekey.preferences.transcriptionMode")
+        XCTAssertEqual(cache.currentMode, .smart)
+        XCTAssertEqual(cache.currentMode, .smart)
+        defaults.removeObject(forKey: "sidekey.preferences.transcriptionMode")
+        XCTAssertEqual(cache.currentMode, .fast)
+        XCTAssertEqual(events, [.external, .hotkey, .external, .external])
+    }
+
     func testModeChangeNotificationFollowsPersistenceAndSkipsUnchangedValues() {
         let cache = UserPreferencesCache(defaults: defaults)
         var observed: [TranscriptionMode] = []

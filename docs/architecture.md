@@ -254,8 +254,10 @@ Voice flow (Drop / dictation):
        -> AutoPasteEngine.paste: before reading bytes, check the board and
             every item for com.apple.is-remote-clipboard. For a remote copy,
             keep the clipboard intact and insert plain text in the original
-            app. ChatGPT (com.openai.codex) receives Unicode events addressed
-            to its PID. Other editors use AXSelectedText. Choose one method
+            app. ChatGPT (com.openai.codex) and Dia (company.thebrowser.dia)
+            receive Unicode events addressed to their PID. For Dia, bind
+            the focused editor and check it before every chunk so switching
+            tabs stops delivery. Other editors use AXSelectedText. Choose one method
             before insertion. If no text was posted, a refusal can offer Retry.
             After a partial Unicode post, save the full take in History → Drop
             and report partial delivery without replaying text or audio.
@@ -304,8 +306,11 @@ Voice flow (Drop / dictation):
             If the editor loses focus, Drop saves the result or recovered
             partial in History and shows the delivery status. WHY:
             .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-       After a stream failure, Drop tries batch recovery over the retained
+       If opening the provider connection fails after the microphone starts,
+            Drop keeps capturing through release and the last audio chunk.
+            After a stream failure, Drop tries batch recovery over the retained
             PCM through `BatchTranscribing` (BatchRecoveryDeadline, 30s).
+            The fallback recorder's WAV uses the same batch recovery path.
             A failed or timed-out request keeps that audio in memory and shows
             .deliveryFailed with Retry and Close. Neither Fast nor Smart
             delivers a live fragment on that path. Retry reuses the recording
@@ -335,6 +340,7 @@ Voice flow (Drop / dictation):
             host = unavailable, never another provider. Soniox polling stops after
             30s; its file, then its job, are deleted after every outcome.
             WHY:
+            docs/decisions/2026-12-21-drop-open-failure.md,
             docs/decisions/2026-12-18-drop-audio-retry.md,
             docs/decisions/2026-07-26-empty-batch-is-silence-not-offline.md,
             docs/decisions/2026-06-24-deliveryfailed-escapable-and-retry-robust.md,
@@ -373,6 +379,18 @@ Edit after Drop:
   sends the verified draft and new speech once to dropSmartCleanup, including
   in Fast. DropEditRequest validates edit, append or both. It applies unique,
   non-overlapping replacements locally and filters only new speech.
+  DropEditSpeech repairs repeated Cyrillic starts and comma-delimited
+  hesitation sounds in the new speech before the request. Fast append,
+  Fast both validation and Smart pass use the same repaired words. The
+  take keeps the unmodified transcript for History and Retry. A standalone
+  Russian request to correct the message limits the reply to edit patches.
+  Politeness and comma placement do not change this policy. The local
+  drop-edit log joins model decisions and delivery outcomes by turn UUID.
+  It records the action even if validation rejects it. A new draft or a
+  cached result can go straight to delivery without another decision.
+  An incompatible answer takes the existing Retry path. Other repeats
+  let the model distinguish a spoken reversal from a request to the
+  recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
   Append pastes only the suffix. Edit and both use a single native paste
   over the verified range. AutoPasteEngine checks the selection at
   PID-targeted V-down and never restores focus for a repeat. Confirmation
@@ -383,10 +401,20 @@ Edit after Drop:
   Recheck transient AX reads before inference. A stable blank in the same
   composer that held only this Drop starts a new draft with the ordinary
   Fast or Smart policy. Recheck that exact blank before writing.
+  A short addition at the verified end of this field can also settle
+  before the first request. Spaces and line breaks stay local while the
+  previous dictated text remains eligible for Edit. Other typing starts
+  a fresh insertion at the verified caret. Check the original fragment,
+  typed tail, focus, window when available, and caret again at delivery.
+  Never rebind a pending answer or Retry to text typed later.
+  WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
   Retry retains the transcript and any prepared result until the first
   possible write. An unconfirmed write is never replayed. A protected
   clipboard can use direct insertion in the bound field. The Codex composer
-  uses targeted Unicode events with a verified prefix between append chunks.
+  and Dia use targeted Unicode events with a verified prefix between append chunks.
+  For the first Drop, log the Edit verification result separately from
+  posting the input. A confirmed insertion can offer Edit. A missing target,
+  unavailable route or unconfirmed insertion cannot.
   A destructive replacement must fit one event or wait for normal paste.
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty
@@ -397,10 +425,14 @@ Edit after Drop:
   handles selection and replacement. Long or slow ranges use a bounded
   line layout. A short-lived measurement of the previous Drop's last
   row lets the next Drop start partway across a wrapped paragraph.
-  Account for preserved spaces at soft wraps and missing letter spacing.
-  In a clipped paragraph, use the prior line advance and the visible edge
-  to locate the new rows. Text marker lengths can confirm the end of a new
+  Account for hanging spaces at soft wraps, relative letter spacing and
+  browser zoom. Keep leading separators in layout and start the stroke at
+  the first visible character. An empty paragraph can supply the line
+  advance before the very first paste scrolls. A short typed gap between
+  verified end positions can advance the measured tail locally without
+  extending the edit. Text marker lengths can confirm the end of a new
   paragraph even when the editor counts an extra separator.
+  WHY: docs/decisions/2026-12-22-drop-edit-lines.md
   DropEditGlow tracks the editor and preserves the sweep during reflow.
   DropEditSilkDiff compares old and new words after the reply. DropEditSilk
   contracts the old strokes, then opens and fades changed strokes after
@@ -993,11 +1025,15 @@ Meeting Notes:
   keeps its island and shortcut controls. The coordinator keeps one consumer
   per event stream so turning the feature back on restores suggestions and
   actions immediately.
-  Ordinary Quit checkpoints the current recording, flushes captured audio and
-  waits for the local finalizer before exiting. Launch recovery resumes
-  transcription and notes from those chunks. A checkpoint write failure leaves
-  the active recording running and cancels Quit. A microphone still awaiting
-  permission cannot delay quitting.
+  MeetingsCoordinator writes a partial MeetingFinalizeManifest before capture.
+  After a crash it can recover complete WAV chunks in recording order.
+  Ordinary Quit refreshes that checkpoint, flushes captured audio and waits for
+  the local finalizer before exiting. A checkpoint write failure leaves the
+  active recording running and cancels Quit. A microphone still awaiting
+  permission cannot delay quitting. With Meeting Notes on, launch recovery
+  gives an interrupted recording its first processing attempt even after 24 h.
+  A failure then expires in the same pass. WHY:
+  .project-docs/decisions/2026-12-21-interrupted-meetings.md
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
   Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
@@ -1037,7 +1073,16 @@ Meeting Notes:
           staged audio, so it is never retried. Model failures remain errors.
           WHY: .project-docs/decisions/2026-10-18-silent-meetings.md,
           .project-docs/decisions/2026-10-18-remove-local-models.md
-       -> MeetingsStore (local SQLite) -> notes window (BlockNote in WKWebView)
+       -> MeetingsStore (local SQLite) -> native SwiftUI reader in MeetingsDetailView
+  MeetingBYOKProcessor reads MeetingNoteInstructions for every notes request.
+  The user can change the writing brief. The system prompt keeps the evidence
+  rules and the three ordered protocol:v1 sections used by Reconnect. A blank
+  section still has a heading. The reader hides empty lists and the old
+  single "- None" placeholder. MeetingExportSource preserves freeform edits
+  that cannot be represented by the three lists. MeetingDownload uses one
+  snapshot for both previews and the file exporter. Only the HTML preview
+  needs a nonpersistent WKWebView with page scripts disabled. The standalone
+  file escapes note content and blocks external resources.
   A transcript is kept as soon as it exists (meeting_pending_transcripts in
   the meetings database), before the notes model is asked. When the note
   fails, the meeting is failed with fixed copy that names the cause
@@ -1202,12 +1247,16 @@ Case secrets manager:
   Settings → Features → Case and the service. Switching it off cancels the
   worker and banner immediately, preserving delivered Notify rows. While
   enabled with either CaseViewModel authenticated, a detached utility task
-  checks the local Codex and Claude Code JSONL files every 15 seconds.
-  Each source has a 20,000-entry discovery budget and an 8 MiB read budget
-  per pass. CaseHistoryReader requires both the modification
-  time and the ISO 8601 event timestamp to be at least as recent as process
-  launch or the latest re-enable time, whichever is later, even for newly
-  discovered or replaced files. CaseHistoryEvents
+  checks the local histories listed in docs/privacy.md every 15 seconds.
+  CaseHistoryLayout restricts discovery to standard directories independently
+  of client registrations. Each file source has a 20,000-entry discovery
+  budget. Each source processes up to 8 MiB of payload per pass.
+  CaseHistoryReader checks timestamps against launch or re-enable time.
+  Undated Cursor records require a new file or an append observed during
+  this enabled period. Only the in-memory cursor remembers that period.
+  CaseEditorHistory associates VS Code response patches with request times.
+  CaseOpenCodeHistory opens SQLite read-only and rechecks recent parts
+  after database or WAL changes, including in-place updates. CaseHistoryEvents
   keeps a bounded in-memory window per source to coalesce repeated event
   IDs, exact replays and mirrored Codex output across scans and unlocks.
   CaseHistoryMatcher indexes eligible values by their
@@ -2055,7 +2104,7 @@ requires a selected harness (AgentOtherSection.turn) and shows a hint if missing
 and commands and things to ask, and its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
-and Open notes (the Meetings tab). whytap://settings/agentMode and the Agent's
+and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode and the Agent's
 setup prompt open the Agent screen (SettingsWindowTab.agentMode resolves to
 Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
 Case (AppFeature.caseVault, raw value "case") are island tools with their own

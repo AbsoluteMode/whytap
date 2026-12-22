@@ -3388,10 +3388,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func deliverRepeat(_ result: DropEditRequest.Result, context: DropEditSession.Context,
                                take: DropProcessingRetry, generation: UInt64) async -> Bool {
         AppState.shared.phase = .inserting
+        let cached = context.pending != nil
         let delivered = await dropEdit.apply(result, to: context, using: autoPasteEngine) { [weak self] in
             self?.streamingSetupGeneration == generation
         }
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+        context.diagnostics.delivery(.init(delivered: delivered, mayHavePosted: context.mayHavePosted),
+                                     action: result.action, newDraft: context.isNewDraft, cached: cached)
         if !delivered && !context.mayHavePosted {
             let check = context.target.check()
             let message = check == .ready ? "Couldn’t paste" : check.retryMessage
@@ -3445,8 +3448,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if mode == .smart { AppState.shared.phase = .verifying }
         let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
         do {
-            let context = dropEdit.hasRepeat ? await dropEdit.claim() : nil
+            let hadOffer = dropEdit.hasRepeat
+            let context = hadOffer ? await dropEdit.claim(turnID: turnID) : nil
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
+            if context == nil, DropEditPreferences.shared.isEnabled {
+                DropEditDiagnostics(turnID: turnID).ordinaryDrop(hadOffer: hadOffer)
+            }
             if let context {
                 guard targetPID == context.target.recipient.pid, DropEditPreferences.shared.isEnabled else {
                     return parkRepeat(context, take: take, reason: "edit_recipient_changed", message: "Return to the draft")
@@ -3479,7 +3486,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     let result = try await postProcessor.processRepeat(
                         rawText, previous: context.target.text, mode: mode, fillerTerms: FillerTermsStore().terms(),
                         expectedRoute: context.route, targetApp: targetApp, language: PrivacyPreferences.shared.selectedLanguage?.code,
-                        outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting
+                        outputLanguage: outputLanguageCodeForDrop(mode: mode), formatting: formatting,
+                        diagnostics: context.diagnostics.decision
                     )
                     guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
                     return await deliverRepeat(result, context: context, take: take, generation: generation)

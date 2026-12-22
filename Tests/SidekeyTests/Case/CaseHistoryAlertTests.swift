@@ -29,7 +29,7 @@ final class CaseHistoryAlertTests: XCTestCase {
             let notice = CaseHistoryNotice(id: UUID(), keyID: UUID(), source: source,
                 project: "Shop " + String(repeating: "Demo ", count: 7) + "Prod",
                 name: "API_" + String(repeating: "EXAMPLE_", count: 7) + "KEY", timestamp: Date(), read: false)
-            let logo = try XCTUnwrap(ProviderBrandIconAsset.image(named: source.logo))
+            let logo = try XCTUnwrap(source.icon)
             let card = CaseHistoryCard(notice: notice, logo: logo, maxWidth: 540)
             XCTAssertLessThanOrEqual(card.width, 540)
             XCTAssertLessThanOrEqual(card.sentence.size().width + 56, card.width)

@@ -39,6 +39,93 @@ private extension CaseHistorySource {
             guard type == "user" || type == "assistant",
                   let message = record["message"] as? [String: Any] else { return }
             content(message["content"], toolResults: true)
+        case .cursor, .pi:
+            guard let message = record["message"] as? [String: Any],
+                  let role = (record["role"] ?? message["role"]) as? String else { return }
+            if self == .pi, type != "message" { return }
+            switch role {
+            case "user", "assistant": content(message["content"], toolResults: true)
+            case "tool", "toolResult": content(message["content"])
+            default: break
+            }
+        case .antigravity:
+            switch (record["source"] as? String, type) {
+            case ("USER_EXPLICIT", "USER_INPUT"):
+                guard var request = record["content"] as? String else { return }
+                // Synthetic context follows the request in the same string.
+                if let opening = request.range(of: "<USER_REQUEST>") {
+                    request = String(request[opening.upperBound...])
+                }
+                for tag in ["</USER_REQUEST>", "<ADDITIONAL_METADATA>", "<USER_SETTINGS_CHANGE>",
+                            "<SYSTEM_MESSAGE>", "<EPHEMERAL_MESSAGE>", "<CONTEXT_SUMMARY>"] {
+                    if let boundary = request.range(of: tag) { request.removeSubrange(boundary.lowerBound...) }
+                }
+                text(request)
+            case ("MODEL", "PLANNER_RESPONSE"), ("MODEL", "GENERIC"): content(record["content"])
+            default: break
+            }
+        case .opencode:
+            guard record["synthetic"] as? Bool != true, record["ignored"] as? Bool != true else { return }
+            switch type {
+            case "text", "user": content(record["text"])
+            case "tool":
+                guard let state = record["state"] as? [String: Any] else { return }
+                content(state["output"])
+                content(state["content"])
+                content(state["error"])
+            case "shell":
+                content(record["output"])
+                if let output = record["output"] as? [String: Any] {
+                    content(output["stdout"])
+                    content(output["stderr"])
+                }
+            default: break
+            }
+        case .gemini:
+            guard type == "user" || type == "gemini" else { return }
+            func parts(_ value: Any?) {
+                let items = value as? [Any] ?? [value as Any]
+                for item in items {
+                    if let string = item as? String { text(string) }
+                    guard let part = item as? [String: Any], part["thought"] as? Bool != true else { continue }
+                    content(part["text"])
+                    if let function = part["functionResponse"] as? [String: Any],
+                       let response = function["response"] as? [String: Any] {
+                        content(response["output"])
+                        content(response["error"])
+                    }
+                }
+            }
+            parts(record["content"])
+            for call in record["toolCalls"] as? [[String: Any]] ?? [] {
+                parts(call["result"])
+                content(call["resultDisplay"])
+            }
+        case .copilot:
+            guard let data = record["data"] as? [String: Any] else { return }
+            switch type {
+            case "user.message", "assistant.message": content(data["content"])
+            case "tool.execution_complete":
+                if let result = data["result"] as? [String: Any] { content(result["content"]) }
+                if let error = data["error"] as? [String: Any] { content(error["message"]) }
+            default: break
+            }
+        case .vscode:
+            if let message = record["message"] as? [String: Any] { content(message["text"]) }
+            for item in record["response"] as? [Any] ?? [] {
+                if let string = item as? String { text(string) }
+                guard let part = item as? [String: Any] else { continue }
+                switch part["kind"] as? String {
+                case nil, "markdownContent": content(part["value"])
+                case "toolInvocationSerialized":
+                    let details = part["resultDetails"] as? [String: Any]
+                    content(details?["output"])
+                default: break
+                }
+            }
+        case .cline, .roo:
+            guard let role = record["role"] as? String, role == "user" || role == "assistant" else { return }
+            content(record["content"], toolResults: true)
         }
     }
 }

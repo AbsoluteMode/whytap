@@ -211,7 +211,7 @@ struct CaseFeatureSettings: View {
                 }
                 MacRowSeparator()
                 MacRow(title: "Case Protect",
-                       subtitle: "While Case is unlocked, warn me if a saved key appears in local Codex or Claude Code chats.") {
+                       subtitle: "While Case is unlocked, warn me if a saved key appears in local AI chats. No connection needed.") {
                     MacSwitch(isOn: $protection.isEnabled, label: "Case Protect")
                 }
             }

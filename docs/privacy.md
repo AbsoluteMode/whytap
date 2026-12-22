@@ -245,17 +245,36 @@ You enter the secret in Case. The plugin can delete selected local projects
 and keys only after you confirm the list in Whytap. Deleting a local copy
 does not revoke the key at its provider.
 
-Case Protect is on by default. While Case is unlocked, it checks local
-Codex and Claude Code messages and tool output for complete saved values.
-Change it in Settings → Features → Case → Case Protect, even while locked.
-The switch applies to both tools on this Mac. Turning it off stops checks
-and dismisses the banner. Existing Notify entries stay available.
+Case Protect is on by default. While Case is unlocked, Whytap checks
+messages and tool output in supported local histories for complete saved
+values. One switch in Settings → Features → Case controls all checks on
+this Mac. You can turn it off even while locked. This stops checks and
+dismisses the banner. Existing Notify entries stay available.
 
-Only events dated since Whytap launched or you last turned Case Protect
-back on, whichever is later, count. Reopening an old chat does not by
-itself trigger a warning. A normal unlock catches up on events written
-while Case was locked and Case Protect was on. Records without a readable
-event timestamp are skipped.
+No client connection, plugin or sign-in is required. Checking a chat
+grants the client no access to Case. Whytap looks in these default locations
+under your home folder.
+
+| Client | Local history |
+| --- | --- |
+| Codex | `.codex/sessions/YYYY/MM/DD/rollout-*.jsonl` |
+| Claude Code | `.claude/projects/<project>/*.jsonl` |
+| Cursor | JSONL in `.cursor/projects/<project>/agent-transcripts` or one folder below |
+| Antigravity | `transcript.jsonl` and `transcript_full.jsonl` in `brain/<chat>/.system_generated/logs` under `.gemini/antigravity`, `.gemini/antigravity-ide` and `.gemini/antigravity-cli` |
+| OpenCode | `.local/share/opencode/opencode.db`, read-only, including committed WAL changes |
+| Gemini CLI | `.gemini/tmp/<project>/chats/session-*` in JSON or JSONL |
+| GitHub Copilot CLI | `.copilot/session-state/<session>/events.jsonl` |
+| VS Code | `workspaceStorage/<workspace>/chatSessions` and `globalStorage/emptyWindowChatSessions` in the default Code user folder |
+| Cline and Roo Code | `tasks/<task>/api_conversation_history.json` in each extension's VS Code global storage, also under `.cline/data` for Cline |
+| Pi | `.pi/agent/sessions/<project>/*.jsonl` |
+
+Dated events count from Whytap launch or the last time you turned
+Case Protect back on, whichever is later. Unlocking can catch up on
+events written during a lock. VS Code responses use the request time.
+For Cursor records without timestamps, Whytap checks new files created
+during this period and lines appended to previously observed files.
+Earlier undated lines in an existing file are skipped. A newly copied
+transcript can appear new. Other records without readable dates are skipped.
 
 A five-second banner below the island shows the source logo, project and
 key name. With Screenshot Protection off, screenshots can include those
@@ -266,13 +285,12 @@ A match only establishes that the value appeared in local history.
 It cannot tell whether a provider received it. Checking never changes a
 chat, intercepts input, contacts a model, blocks a command or revokes a key.
 
-Only standard local JSONL files under `${HOME}/.codex/sessions/YYYY/MM/DD`
-(Codex rollouts) and `${HOME}/.claude/projects/<project>` (Claude Code sessions)
-are eligible. Each source covers up to 64 files modified in the last 24
-hours and since launch. Each check can catch up on up to 4 MiB per active
-file. Older entries, incomplete or oversized records, unrecognized formats,
-encoded values and short or common values can be missed.
-The check skips symbolic links, hard links and network volumes.
+Whytap skips links and network volumes. Each pass considers up to 64
+recent files per client, with a 24-hour window, 4 MiB per file or row
+and 8 MiB of payload per client. OpenCode checks the most recent 4,096
+row IDs per supported table. Whytap can miss older or oversized records,
+partial writes, custom locations, unrecognized formats, short or common
+values, encoded values and output a client leaves out of its history.
 
 The first match for each saved key adds one Notify entry with the project,
 key name and source. If several keys match at once, they share one banner.
@@ -289,7 +307,7 @@ different value clears the highlight and allows one new warning. Deleting
 the key removes its mark.
 
 Local preferences store the switch, the opaque IDs of marked keys and
-numeric file positions (file identity, size and byte offset). These stay
+numeric file metadata (identity, size, offset and modification time). These stay
 outside Whytap backup and settings sync. The check never writes names,
 key values, key fingerprints, file paths or matching text to disk.
 

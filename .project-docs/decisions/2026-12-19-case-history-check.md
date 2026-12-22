@@ -2,12 +2,18 @@
 id: case-history-check
 type: decision
 title: Warn about a Case key in local AI history
-summary: Case Protect checks Codex and Claude Code by default while Case is unlocked. Each matched key alerts once and its row stays highlighted in Case.
+summary: Case Protect checks supported local histories by default while Case is unlocked. Each matched key alerts once and its row stays highlighted in Case.
 status: confirmed
 tags: [case, secrets, codex, claude-code, history, privacy]
 canonical_for: [case-history-check]
-verified_at: 2026-12-19
+verified_at: 2026-12-21
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-21 the owner requested automatic coverage of Cursor, Antigravity, OpenCode and other popular coding clients without connecting them.
+    confirmed_at: 2026-12-21
+  - type: repository
+    reference: Tests/SidekeyTests/Case/CaseHarnessTests.swift
+    confirmed_at: 2026-12-21
   - type: user-confirmed
     reference: On 2026-12-19 the owner requested an automatic local warning when a saved Case value appears in AI history or command output, with no attempt to prevent an action.
     confirmed_at: 2026-12-19
@@ -40,7 +46,7 @@ projects can have keys with the same name. The active app, agent and key
 name therefore never determine the source icon. A separate, click-through
 panel leaves the island and keyboard focus in place.
 
-Case Protect applies to both sources on this Mac and defaults to on. The
+Case Protect applies to all supported clients on this Mac and defaults to on. The
 setting can change without loading the vault. Checks require a normal unlock
 in the drawer or Toolbox. Switching off stops the worker and any banner
 while leaving previous Notify entries under the usual lock and clear rules.
@@ -59,7 +65,16 @@ the file entirely. Only the event's timestamp can establish that it was
 written during this run. The cutoff starts at process launch. Turning Case
 Protect back on advances it to that instant, so a later unlock can catch
 up on events from the current enabled period without replaying the pause.
-Missing or unreadable timestamps are skipped to keep startup quiet.
+Missing or unreadable timestamps are normally skipped to keep startup quiet.
+
+Cursor also writes undated records. For an existing file, start at its
+observed end and accept later appends in the same enabled period. A new
+file can contain the very first message before the first poll, so use its
+creation time for that case. Discard the baseline on restart or re-enable.
+OpenCode can finish a tool by updating an existing SQLite row. Checking
+only newly inserted rows would lose the output. Check recent rows on
+changes to the database or its write-ahead log. Neither format requires
+connecting the client to the vault.
 
 Offsets handle ordinary appends. A bounded in-memory window coalesces
 replays and mirrored outputs across passes. Distinct chats, agents and

@@ -106,6 +106,8 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertEqual(result["protocolVersion"], .string("2025-06-18"))
         let instructions = try XCTUnwrap(result["instructions"]?.string)
         XCTAssertTrue(instructions.hasPrefix("Control the running Whytap app"))
+        XCTAssertTrue(instructions.prefix(512).contains("\(helperPath) case run --only KEY_NAME"))
+        XCTAssertTrue(instructions.prefix(512).contains("case_list_keys"))
         XCTAssertTrue(instructions.contains(CaseMCPServer.keyFormInstructions))
         XCTAssertTrue(AppControlMCPServer.agentGuide.contains(CaseMCPServer.keyFormInstructions))
         XCTAssertTrue(instructions.contains("whytap_meetings_search"))

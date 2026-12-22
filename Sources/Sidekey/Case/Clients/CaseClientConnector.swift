@@ -53,6 +53,7 @@ enum WhytapMCPEntry {
 enum CaseClientConnectorError: Error, Equatable {
     case clientNotFound
     case commandFailed(status: Int32)
+    case setupNotVerified
     case timedOut
     /// Path relative to HOME; the file is left as it was.
     case unreadableConfig(String)
@@ -64,6 +65,7 @@ enum CaseClientConnectorError: Error, Equatable {
         switch self {
         case .clientNotFound: return "app not found"
         case .commandFailed(let status): return "command failed (\(status))"
+        case .setupNotVerified: return "Whytap couldn’t verify the plugin in Codex. Check MCP servers and retry."
         case .timedOut: return "command timed out"
         case .unreadableConfig(let path): return "couldn’t read ~/\(path)"
         case .writeFailed(let path): return "couldn’t write ~/\(path)"
@@ -497,6 +499,9 @@ struct CodexCaseConnector: CaseClientConnector {
         switch entry(WhytapMCPEntry.name, codex: codex) {
         case .absent:
             try check(run(codex, ["mcp", "add", WhytapMCPEntry.name, "--", helperPath] + WhytapMCPEntry.arguments))
+            // Confirm through the same CLI before reporting success or retiring the older server.
+            guard entry(WhytapMCPEntry.name, codex: codex) == .stdio(command: helperPath, args: WhytapMCPEntry.arguments)
+            else { throw CaseClientConnectorError.setupNotVerified }
         case .stdio(helperPath, WhytapMCPEntry.arguments):
             break
         case .uncertain:

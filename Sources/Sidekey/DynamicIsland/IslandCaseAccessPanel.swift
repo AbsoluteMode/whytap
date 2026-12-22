@@ -6,8 +6,10 @@ import SwiftUI
 struct IslandCaseAccessPanel: View {
     @ObservedObject var viewModel: CaseViewModel
     var onBack: () -> Void
+    let projectID: UUID?
 
     @State private var draft: CaseAccessDraft?
+    @State private var connected: CaseKnownClient?
     @State private var availableClients: [CaseKnownClient] = []
     @State private var isLoadingClients = true
     @State private var lastError: String?
@@ -15,9 +17,10 @@ struct IslandCaseAccessPanel: View {
     @State private var projectQuery = ""
 
     init(viewModel: CaseViewModel, onBack: @escaping () -> Void,
-         appID: UUID? = nil) {
+         appID: UUID? = nil, projectID: UUID? = nil) {
         self.viewModel = viewModel
         self.onBack = onBack
+        self.projectID = projectID
         _draft = State(initialValue: appID.flatMap { id in
             viewModel.registrations.first { $0.id == id }.map(CaseAccessDraft.init)
         })
@@ -31,17 +34,9 @@ struct IslandCaseAccessPanel: View {
             header
             if let lastError { messageLine(lastError) }
             ForEach(viewModel.clientSetupProblems, id: \.self) { messageLine($0) }
-            if !viewModel.clientSetupProblems.isEmpty, let id = draft?.appID {
-                Button("Retry agent setup") {
-                    perform { _ = try await viewModel.retryClientSetup(for: id) }
-                }
-                .buttonStyle(CaseAccessButtonStyle())
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.white.opacity(0.92))
-                .disabled(isBusy)
-                .accessibilityIdentifier("case.connect.retry")
-            }
-            if draft != nil {
+            if let connected {
+                connectionGuide(connected)
+            } else if draft != nil {
                 policyEditor
             } else {
                 clientPicker
@@ -78,7 +73,31 @@ struct IslandCaseAccessPanel: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 0)
-            if isBusy { ProgressView().controlSize(.small) }
+            if isBusy {
+                ProgressView().controlSize(.small)
+            } else if connected == nil, let draft, let id = draft.appID,
+                      draft.externalClient != nil || !viewModel.clientSetupProblems.isEmpty,
+                      let saved = viewModel.registrations.first(where: { $0.id == id }) {
+                let unchanged = draft.mode == saved.defaultMode && draft.scope == saved.allowedProjectIDs
+                    && draft.projectModes == saved.projectModes
+                Button {
+                    perform {
+                        let report = try await viewModel.retryClientSetup(for: id)
+                        if report.problems.isEmpty { connected = draft.externalClient }
+                    }
+                } label: {
+                    Text(viewModel.clientSetupProblems.isEmpty ? "Set up plugin" : "Retry agent setup")
+                        .font(.system(size: 10.5, weight: .medium))
+                        .padding(.horizontal, 7)
+                        .frame(height: 24)
+                        .background(.white.opacity(0.09), in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 12))
+                .disabled(!unchanged)
+                .help(unchanged ? "Set up Whytap again with the saved permissions" : "Save your permissions first")
+                .accessibilityIdentifier("case.connect.retry")
+            }
         }
         .foregroundStyle(.white.opacity(0.92))
         .frame(height: 26)
@@ -89,7 +108,61 @@ struct IslandCaseAccessPanel: View {
                               hasConnectedClients: viewModel.registrations.contains {
                                   CaseKnownClient(identity: $0.identity).map { CaseKnownClient.connectableClients.contains($0) } ?? false
                               },
-                              onChoose: { draft = CaseAccessDraft(identity: $0.identity, name: $0.displayName) })
+                              onChoose: {
+                                  draft = CaseAccessDraft(identity: $0.identity, name: $0.displayName, projectID: projectID)
+                              })
+    }
+
+    private func connectionGuide(_ client: CaseKnownClient) -> some View {
+        let example: String
+        if let projectID, let keyID = viewModel.lastAddedSecretID,
+           viewModel.registrations.contains(where: { $0.identity == client.identity && $0.allows(projectID: projectID) }),
+           let section = viewModel.projectSections.first(where: { $0.id == projectID }),
+           let key = section.secrets.first(where: { $0.id == keyID }), key.displayName.count <= 48 {
+            example = "“Use \(key.displayName) from Whytap Case for this task.”"
+        } else {
+            example = "“Which keys can you see in Whytap Case?”"
+        }
+        return VStack(spacing: 12) {
+            Spacer(minLength: 0)
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 28))
+                .foregroundStyle(.green)
+                .accessibilityHidden(true)
+            Text("Connected to Case")
+                .font(.system(size: 14, weight: .semibold))
+            Text("Restart \(client.displayName) and open a new chat.")
+                .font(.system(size: 12))
+                .foregroundStyle(.white.opacity(0.8))
+            Text(example)
+                .font(.system(size: 12, weight: .medium))
+                .padding(10)
+                .frame(maxWidth: .infinity)
+                .background(.white.opacity(0.07), in: RoundedRectangle(cornerRadius: 10))
+            Spacer(minLength: 0)
+            Button(action: onBack) {
+                Text("Done")
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 18)
+                    .frame(height: 28)
+                    .background(Capsule().fill(Color(red: 0.18, green: 0.43, blue: 0.96)))
+                    .contentShape(Capsule())
+            }
+            .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+            .accessibilityIdentifier("case.connect.done")
+        }
+        .multilineTextAlignment(.center)
+        .foregroundStyle(.white)
+        .padding(.horizontal, 10)
+        .padding(.bottom, 6)
+    }
+
+    private var projects: [CaseProject] {
+        var result = viewModel.accessProjects
+        if let projectID, let index = result.firstIndex(where: { $0.id == projectID }) {
+            result.insert(result.remove(at: index), at: 0)
+        }
+        return result
     }
 
     private var policyEditor: some View {
@@ -117,7 +190,7 @@ struct IslandCaseAccessPanel: View {
                             if draft?.projectIDs.isEmpty == true {
                                 caption("Choose the projects this agent can use")
                             }
-                            CaseAccessProjectPicker(projects: viewModel.accessProjects, query: $projectQuery,
+                            CaseAccessProjectPicker(projects: projects, query: $projectQuery,
                                                     selection: Binding(get: { draft?.projectIDs ?? [] },
                                                                        set: { draft?.projectIDs = $0 }))
                         }
@@ -242,8 +315,11 @@ struct IslandCaseAccessPanel: View {
             } else {
                 let result = try await viewModel.registerApp(draft.identity, name: draft.name, mode: draft.mode, projects: draft.scope)
                 availableClients.removeAll { $0.identity == draft.identity }
-                if result.problems.isEmpty { onBack() }
-                else { self.draft?.appID = result.appID }
+                self.draft?.appID = result.appID
+                if result.problems.isEmpty {
+                    if let client = draft.externalClient { connected = client }
+                    else { onBack() }
+                }
             }
         }
     }
@@ -421,7 +497,7 @@ struct IslandCaseClientPicker: View {
                 } else if clients.isEmpty {
                     CaseAccessSection(title: hasConnectedClients ? "Agents already connected" : "No agents found") {
                         Text(hasConnectedClients
-                             ? "Click an agent’s logo in Case to change its access."
+                             ? "Click an agent’s logo in Case to change access or set up its plugin again."
                              : "Install Claude Code, Codex or Cursor, then open Connect again.")
                             .font(.system(size: 11))
                             .fixedSize(horizontal: false, vertical: true)
@@ -429,6 +505,14 @@ struct IslandCaseClientPicker: View {
                 }
                 ForEach(clients, id: \.self) { client in
                     CaseClientChoice(client: client) { onChoose(client) }
+                }
+                if clients.contains(where: { $0 != .builtInOpenCode }) {
+                    Text("Connect adds the Whytap plugin to your coding app. You choose which projects it can use.")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 6)
+                        .padding(.top, 4)
                 }
             }
             .foregroundStyle(.white.opacity(0.92))
@@ -476,9 +560,18 @@ private struct CaseAccessDraft {
     var projectIDs: Set<UUID> = []
     var projectModes: [UUID: CaseAccessMode] = [:]
 
-    init(identity: CaseAppIdentity, name: String) {
+    var externalClient: CaseKnownClient? {
+        guard let client = CaseKnownClient(identity: identity), client != .builtInOpenCode else { return nil }
+        return client
+    }
+
+    init(identity: CaseAppIdentity, name: String, projectID: UUID?) {
         self.identity = identity
         self.name = name
+        if let projectID {
+            allProjects = false
+            projectIDs = [projectID]
+        }
     }
 
     init(_ app: CaseAppRegistration) {

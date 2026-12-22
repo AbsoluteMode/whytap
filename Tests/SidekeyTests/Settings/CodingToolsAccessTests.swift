@@ -156,9 +156,16 @@ final class CodingToolsAccessTests: XCTestCase {
         let directory = FeaturesFixture.renderDirectory
         let fixture = try await FeaturesFixture(.usual)
         defer { fixture.cleanUp() }
+        let tools = CodingToolsAccess.fixed([.claudeCode: .installed(configured: false),
+                                             .codex: .installed(configured: true)])
+        await tools.refresh()
+        XCTAssertFalse(tools.isConnected(.codex))
+        XCTAssertTrue(tools.canSwitch(.codex))
+        XCTAssertTrue(tools.subtitle(.codex).hasPrefix("Whytap plugin installed."))
         for dark in [false, true] {
             let selection = SettingsWindowSelection(selectedTab: .integrations)
-            try FeaturesFixture.render(fixture.shell(selection: selection), size: NSSize(width: 960, height: 760),
+            try FeaturesFixture.render(fixture.shell(selection: selection, codingTools: tools),
+                                       size: NSSize(width: 960, height: 760),
                                        dark: dark,
                                        to: directory?.appendingPathComponent("integrations-\(dark ? "dark" : "light").png"))
         }

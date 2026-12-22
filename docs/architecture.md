@@ -1316,6 +1316,10 @@ Case secrets manager:
   key. AppKit handles text entry and native Buttons retain keyboard and
   accessibility actions. Cancel discards the draft and keeps the project
   open for another key. Escape or the wing close button closes the pin.
+  Once a pinned project has keys, Connect and the registered clients stay
+  below its scrolling list while no form is active. The access editor takes
+  the full panel height and returns to the same pin. Only a new registration
+  from a pin defaults to that project alone. Existing permissions are retained.
   The app's local Unix socket broker accepts only its bundled helper by audit-token cdhash and
   dynamic validity. It validates every bundled architecture and compares the
   running peer with a valid signed slice, including x86_64 under Rosetta. It
@@ -1353,6 +1357,8 @@ Hover capsules and materials:
   notch-derived compactWidth (310/312 pt examples), not a fixed 457 pt drawer.
   IslandHoverPanelControl.swift defaults to a 90x52 foreground capsule with a
   30 pt white icon disk with 17 pt blue symbols and a normal-case 11 pt title.
+  Single words such as Calendar and Settings tighten and scale to fit one
+  line. Multiword titles such as Drop Mode can still use two lines.
   No small status captions are drawn; current values remain in VoiceOver.
   Record lights its icon red with a soft glow while recording, alongside the
   existing right-wing indicator. A Smart/Fast switch (click or hotkey) animates
@@ -2846,7 +2852,13 @@ as Case -> Connect and the onboarding (CaseClientSetup.connect: the `whytap`
 command and the canonical MCP entry) and, once Whytap's own entry is there and
 no answer was
 recorded meanwhile (HarnessAccessStore.revision), records Yes; Connected means
-entry plus Yes. Off records No and leaves the entry. Refresh re-reads the
+entry plus Yes. Off records No and leaves the entry. An installed plugin
+can therefore be shown with its switch off. Case project access is separate.
+CodexBinaryLocator checks the embedded CodexCLI bundle, launcher and legacy
+binary in ChatGPT.app and Codex.app before standalone CLI paths. Codex setup
+reads the new MCP entry back before success or removal of a legacy entry.
+WHY: docs/decisions/2026-12-22-case-desktop-setup.md
+Refresh re-reads the
 effective answer (loadIfNeeded: a Yes whose seal is gone disappears), the view
 follows every store change (objectWillChange, also a save that went through
 later), and a presence read started before a newer one was applied is

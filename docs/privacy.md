@@ -27,9 +27,11 @@ the same field for up to 90 seconds. These measurements contain no words.
 
 - Audio captured for dictation (Drop) and for meetings is processed in memory
   and, for meetings, staged as WAV chunks under `~/Library/Application
-  Support/` only while the meeting is recorded and its note is created. If
-  processing fails, the recording is kept for retries for at most 24 hours
-  after it ended and then deleted; the meeting stays listed as failed. A
+  Support/` only while the meeting is recorded and its note is created.
+  After an interruption, Whytap can process the saved chunks on the next
+  launch with Meeting Notes on, even after 24 hours. If processing fails,
+  retries end 24 hours after the last chunk. Whytap deletes the audio at
+  expiry or immediately if the first attempt was already overdue. A
   transcript that was already made stays on this Mac with the meeting, so the
   notes can be written again later without the recording.
   Packaged builds keep no research recordings.

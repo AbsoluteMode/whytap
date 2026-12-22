@@ -123,7 +123,7 @@ final class MeetingFinalizeManifestStoreTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: root) }
         let id = UUID(), parent = UUID()
         let chunk = root.appendingPathComponent("chunk-000.wav")
-        try Data(repeating: 1, count: 32000).write(to: chunk)
+        try TurnAudioBuffer.wav(fromPCM16: Data(repeating: 1, count: 32000)).write(to: chunk)
         var manifest = MeetingFinalizeManifest(recorderMeetingId: id, startedAt: Date(), endedAt: Date(),
             durationSeconds: 0, language: "ru", chunkFileNames: [], isFinal: false)
         manifest.continuation = .init(meetingId: parent, precedingRecordingId: parent,

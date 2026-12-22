@@ -855,6 +855,12 @@ the local To-do list. **✓ Added** reflects the saved task even after reopening
 the note, renaming the To-do or completing it. Deleting the To-do allows adding
 it again. If saving fails, the same card offers another attempt.
 
+**Interrupted recordings.** Quit finishes writing the audio. After a crash,
+Whytap can recover complete chunks that reached disk. With Meeting Notes on,
+the next launch can process them once even after a day. The retry window
+for failures remains 24 hours from the last recorded chunk.
+See [recovery after interruption](../.project-docs/decisions/2026-12-21-interrupted-meetings.md).
+
 **Current continuation behavior (2026-10-20):** Each completed call starts BYOK
 processing immediately. After auto-end, Reconnect is available for three minutes;
 Notes / Reconnect / Skip and the 20-second decision timeout remain. Reconnect

@@ -23,7 +23,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Meetings/MeetingsStagedAudioRetentionTests.swift
     confirmed_at: 2026-10-22
-related: [2026-10-18-delete-meeting-and-staged-audio.md, 2026-10-21-backup-essentials-only.md, 2026-10-18-silent-meetings.md, 2026-10-18-meeting-recovery-dark-wake.md, 2026-10-20-meeting-continuations.md, 2026-11-19-meeting-transcript-kept.md, 2026-11-28-meeting-transcript-without-notes-model.md, 2026-11-30-meeting-from-audio-file.md]
+related: [2026-10-18-delete-meeting-and-staged-audio.md, 2026-10-21-backup-essentials-only.md, 2026-10-18-silent-meetings.md, 2026-10-18-meeting-recovery-dark-wake.md, 2026-10-20-meeting-continuations.md, 2026-11-19-meeting-transcript-kept.md, 2026-11-28-meeting-transcript-without-notes-model.md, 2026-11-30-meeting-from-audio-file.md, 2026-12-21-interrupted-meetings.md]
 ---
 
 # Keep meeting audio only while it can still become a note
@@ -150,6 +150,10 @@ covered by `MeetingBYOKProcessorTests`.
   every completed or failed job, so only a timed-out job can remain.
 
 ## Supersession
+
+[Interrupted meetings](2026-12-21-interrupted-meetings.md) adds a partial
+manifest to ordinary recordings and distinguishes deferred first processing
+from a failed job.
 
 This replaces "a ready row without a note keeps its audio" in the
 [delete-meeting decision](2026-10-18-delete-meeting-and-staged-audio.md); Delete

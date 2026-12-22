@@ -420,10 +420,14 @@ Edit after Drop:
   handles selection and replacement. Long or slow ranges use a bounded
   line layout. A short-lived measurement of the previous Drop's last
   row lets the next Drop start partway across a wrapped paragraph.
-  Account for preserved spaces at soft wraps and missing letter spacing.
-  In a clipped paragraph, use the prior line advance and the visible edge
-  to locate the new rows. Text marker lengths can confirm the end of a new
+  Account for hanging spaces at soft wraps, relative letter spacing and
+  browser zoom. Keep leading separators in layout and start the stroke at
+  the first visible character. An empty paragraph can supply the line
+  advance before the very first paste scrolls. A short typed gap between
+  verified end positions can advance the measured tail locally without
+  extending the edit. Text marker lengths can confirm the end of a new
   paragraph even when the editor counts an extra separator.
+  WHY: docs/decisions/2026-12-22-drop-edit-lines.md
   DropEditGlow tracks the editor and preserves the sweep during reflow.
   DropEditSilkDiff compares old and new words after the reply. DropEditSilk
   contracts the old strokes, then opens and fades changed strokes after

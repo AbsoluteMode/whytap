@@ -1068,6 +1068,37 @@ extension DropEditTests {
         XCTAssertEqual(session.offersEdit, expected, file: file, line: line)
     }
 
+    func testDiaHintRequiresTheActualTextAfterAcknowledgedInput() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        editor.value = ""
+        editor.range = NSRange(location: 0, length: 0)
+        let sample = "До встречи в пятницу, макеты уже готовы. 12345"
+        let target = try XCTUnwrap(DropEditTarget(recipient: editor.app, field: editor.field, text: sample))
+        var reports = [DropEditSession.Verification]()
+        func offer() {
+            session.offer(target, verification: { reports.append($0) }) { self.repeatRoute }
+        }
+        // An acknowledged write with no change must not advertise Edit.
+        offer()
+        session.begin(recipient: editor.app, at: .now)
+        let empty = await session.claim()
+        XCTAssertNil(empty)
+        XCTAssertFalse(session.offersEdit)
+        XCTAssertEqual(reports, [.unconfirmed])
+        // The editor may publish one update per Unicode chunk.
+        offer()
+        for chunk in try XCTUnwrap(DropUnicodeInput.chunks(sample)) {
+            XCTAssertFalse(session.offersEdit)
+            editor.paste(chunk)
+            await Task.yield()
+        }
+        try await waitForHint(session, true)
+        XCTAssertEqual(reports, [.unconfirmed, .confirmed])
+        XCTAssertEqual(editor.value, sample)
+    }
+
     func testHintFollowsTheVerifiedOfferThroughClaimRearmAndExpiry() async throws {
         let editor = Editor()
         let engine = editor.engine()

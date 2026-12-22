@@ -16,11 +16,14 @@ extension CaseVaultStore: CaseVaultStoring {}
 protocol CaseVaultKeyProviding {
     func readOrCreateKey() throws -> SymmetricKey
     func readExistingKey() throws -> SymmetricKey?
+    func readKeyForScheduledRun() throws -> SymmetricKey?
 }
 
 extension CaseVaultKeyProviding {
     /// Providers without a read-only path cannot open plugin drafts.
     func readExistingKey() throws -> SymmetricKey? { nil }
+    /// Providers must opt in to a strictly noninteractive, read-only lookup.
+    func readKeyForScheduledRun() throws -> SymmetricKey? { nil }
 }
 
 extension CaseVaultKeyStore: CaseVaultKeyProviding {}
@@ -42,14 +45,19 @@ struct LocalCaseAuthenticator: CaseAuthenticating {
             throw error ?? CaseAuthenticationError.unavailable
         }
 
-        try await withCheckedThrowingContinuation { continuation in
-            context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, error in
-                if success {
-                    continuation.resume()
-                } else {
-                    continuation.resume(throwing: error ?? CaseAuthenticationError.denied)
+        try await withTaskCancellationHandler {
+            try Task.checkCancellation()
+            try await withCheckedThrowingContinuation { continuation in
+                context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason) { success, error in
+                    if success {
+                        continuation.resume()
+                    } else {
+                        continuation.resume(throwing: error ?? CaseAuthenticationError.denied)
+                    }
                 }
             }
+        } onCancel: {
+            context.invalidate()
         }
     }
 }

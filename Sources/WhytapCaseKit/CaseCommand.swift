@@ -1,6 +1,6 @@
 import Foundation
 
-/// `whytap case ls | run`. Logic lives in the kit so it is testable; the
+/// `whytap case ls | run | job`. Logic lives in the kit so it is testable; the
 /// executable only wires real I/O.
 public struct CaseCommand {
     public static let exitDenied: Int32 = 2
@@ -42,6 +42,10 @@ public struct CaseCommand {
 
     commands:
       ls [-p <project>]                          list key names (no values)
+      job allow LABEL -p PROJECT --only A,B --script /absolute/path
+      job list                                   list approved jobs and key names
+      job revoke LABEL                           remove a job's authorization
+      job run LABEL                              run the approved script (direct LaunchAgent only)
       mcp                                        list names, create empty projects and open a key form over MCP
       run [-p <project>] [--only A,B] '<cmd>'    run a command with Case keys in its environment
     """
@@ -53,6 +57,7 @@ public struct CaseCommand {
         switch args[1] {
         case "ls": return list(rest)
         case "run": return runCommand(rest)
+        case "job": return jobCommand(rest)
         case "mcp": return serveMCP()
         default: return usageError()
         }
@@ -138,6 +143,62 @@ public struct CaseCommand {
         }
     }
 
+    // MARK: job
+
+    private static func jobAction(_ args: [String]) -> CaseJobAction? {
+        if args == ["list"] { return .list }
+        guard args.count >= 2, CaseJobSpec.validLabel(args[1]) else { return nil }
+        switch args[0] {
+        case "revoke" where args.count == 2: return .revoke(label: args[1])
+        case "run" where args.count == 2: return .run(label: args[1])
+        case "allow" where args.count == 8:
+            var options: [String: String] = [:]
+            for i in stride(from: 2, to: args.count, by: 2) {
+                guard options.updateValue(args[i + 1], forKey: args[i]) == nil else { return nil }
+            }
+            guard let project = options["-p"], let names = options["--only"], let script = options["--script"]
+            else { return nil }
+            // Preserve empty components for validation. A malformed filter must never widen a grant.
+            let keys = names.components(separatedBy: ",").map { $0.trimmingCharacters(in: .whitespaces) }
+            let spec = CaseJobSpec(label: args[1], project: project, keys: keys, script: script)
+            return spec.isValid ? .allow(spec) : nil
+        default: return nil
+        }
+    }
+
+    private func jobCommand(_ args: [String]) -> Int32 {
+        guard let action = Self.jobAction(args) else { return usageError() }
+        let reply: CaseBrokerResponse
+        switch call(.job(action)) {
+        case .exit(let code): return code
+        case .response(let response): reply = response
+        }
+        // Only a run request may consume an executable response.
+        switch (action, reply) {
+        case (.allow(let spec), .jobSaved):
+            write(stdout, "Allowed job \(spec.label).\n")
+        case (.revoke(let label), .jobRevoked):
+            write(stdout, "Revoked job \(label).\n")
+        case (.list, .jobs(let jobs)) where jobs.allSatisfy(\.isValid):
+            let rows = jobs.map { "\($0.label)\t\($0.project)\t\($0.keys.joined(separator: ","))\t\($0.script)" }
+            write(stdout, (["LABEL\tPROJECT\tKEYS\tSCRIPT"] + rows).joined(separator: "\n") + "\n")
+        case (.run, .jobRun(let script, let environment)):
+            do {
+                return try CaseJobRunner.run(script: script, environment: environment, stdout: stdout, stderr: stderr)
+            } catch {
+                write(stderr, "whytap: could not run the approved job.\n")
+                return 126
+            }
+        case (_, .denied(let reason)):
+            write(stderr, "Access denied: \(Self.describe(reason)).\n")
+            return Self.exitDenied
+        default:
+            write(stderr, "Unexpected answer from the Whytap Case broker.\n")
+            return Self.exitUnavailable
+        }
+        return 0
+    }
+
     // MARK: helpers
 
     private func call(_ request: CaseBrokerRequest) -> Outcome {
@@ -180,6 +241,11 @@ public struct CaseCommand {
         case .unknownKey: return "unknown key"
         case .untrustedHelper: return "this helper is not trusted"
         case .vaultUnavailable: return "the vault is locked or unavailable"
+        case .invalidJob: return "invalid Case job or script"
+        case .jobAlreadyExists: return "this label already has an approval. Check case job list and revoke it before replacing it"
+        case .jobChanged: return "the job changed. Check case job list and revoke the old approval before allowing it again"
+        case .jobNotAuthorized: return "this job is not authorized"
+        case .jobSaveFailed: return "could not confirm current permissions. Check case job list before relying on this change"
         case .invalidKeyDraft: return "invalid Case key metadata"
         case .projectAlreadyExists: return "Project already exists"
         case .projectCreationDenied: return "this client cannot create Case projects"

@@ -100,6 +100,12 @@ struct CaseApprovalView: View {
                 .environment(\.colorScheme, .dark)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(Self.harnessTitle(harness)) \(Self.harnessDetail(for: harness))")
+        } else if let job = request.job {
+            jobContent(job)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("case.approval.job")
         } else if let projects = request.projectsToDelete {
             deletionContent(projects)
                 .frame(width: width)
@@ -136,6 +142,35 @@ struct CaseApprovalView: View {
                             title: Self.deletionTitle(projects), subtitle: "Only on this Mac. This can’t be undone.",
                             detail: detail, pendingCount: pendingCount, reviewLimit: reviewLimit, choices: choices) {
             Image(systemName: "trash.fill").foregroundStyle(.red)
+        } footer: { EmptyView() }
+    }
+
+    /// The broker supplies the reviewed script, never the values of the requested keys.
+    static func jobReview(_ job: CaseJobSpec, caller: String, script: String) -> String {
+        let name = caller.components(separatedBy: .controlCharacters.union(.newlines)).joined(separator: " ")
+        return """
+        From     \(name)
+        Job      \(job.label)
+        Project  \(job.project)
+        Keys     \(job.keys.joined(separator: ", "))
+
+        Script   \(job.script)
+        \(script)
+        """
+    }
+
+    private func jobContent(_ job: CaseJobSpec) -> some View {
+        let choices = ApprovalChoices(
+            accept: CaseApprovalKey.yes.contents, decline: CaseApprovalKey.no.contents,
+            allowTitle: "Continue to Touch ID", denyTitle: "Cancel", enabled: isArmed,
+            optionHeld: optionHeld && isArmed
+        ) { allow in onChoose(allow ? .allow : .deny) }
+        return ApprovalCard(heading: "Case · Job", title: "Allow background access?",
+                            subtitle: "Confirm with Touch ID to let this job use these keys on every run without asking again.",
+                            detail: Self.jobReview(job, caller: request.appName, script: request.command),
+                            monospaced: true, pendingCount: pendingCount, reviewLimit: reviewLimit,
+                            choices: choices) {
+            Image(systemName: "touchid").foregroundStyle(Color(red: 0.42, green: 0.82, blue: 1))
         } footer: { EmptyView() }
     }
 

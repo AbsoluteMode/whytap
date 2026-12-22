@@ -2,10 +2,11 @@ import Foundation
 
 /// Wire protocol between the `whytap` CLI / MCP server and the app's Case
 /// broker: newline-delimited JSON over a Unix socket, one request per
-/// connection. Secret values only ever appear in `runEnvironment` responses.
+/// connection. Secret values only ever appear in authorized run responses.
 public enum CaseBrokerRequest: Codable, Equatable {
     /// Non-secret, allowlisted application controls. Separate from Case authority.
     case appControl(AppControlRequest)
+    case job(CaseJobAction)
     case listProjects
     case listKeys(project: String?)
     case openKeyForm(CaseKeyDraft)
@@ -117,6 +118,7 @@ public enum CaseDenyReason: String, Codable, Equatable {
     case invalidKeyDraft, keyFormUnavailable
     case projectAlreadyExists, projectCreationDenied, invalidProjectName, projectSaveFailed
     case projectSelectionChanged
+    case invalidJob, jobAlreadyExists, jobChanged, jobNotAuthorized, jobSaveFailed
 }
 
 public enum CaseBrokerResponse: Codable, Equatable {
@@ -127,6 +129,9 @@ public enum CaseBrokerResponse: Codable, Equatable {
     case keyFormAccepted
     case projectCreated
     case projectsDeleted
+    case jobSaved, jobRevoked
+    case jobs([CaseJobSpec])
+    case jobRun(script: Data, environment: [String: String])
     /// Only for `resolveRun`.
     case runEnvironment([String: String])
     case ambiguous(key: String, projects: [CaseProjectInfo])

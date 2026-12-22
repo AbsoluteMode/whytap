@@ -1,7 +1,7 @@
 import Foundation
 import WhytapCaseKit
 
-// `whytap mcp`, `whytap case ls | run | mcp`, `whytap app …`, `whytap todo …`. Locates the enclosing app (Ruling 3) at runtime.
+// `whytap mcp`, `whytap case ls | run | job | mcp`, `whytap app …`, `whytap todo …`. Locates the enclosing app (Ruling 3) at runtime.
 let executable = URL(fileURLWithPath: CommandLine.arguments[0].contains("/")
     ? CommandLine.arguments[0]
     : (Bundle.main.executablePath ?? CommandLine.arguments[0]))
@@ -83,5 +83,8 @@ if CommandLine.arguments.dropFirst().first == "app" {
     exit(AppControlCommand(client: client, todo: TodoCommand(client: directClient), direct: directClient, handover: handover)
         .run(args: Array(CommandLine.arguments.dropFirst(2))))
 }
-exit(CaseCommand(client: client, executablePath: resolvedPath, unavailableMessage: message, mcpHandover: handover)
+// Scheduled runs must not open the app or wait for interactive approval.
+// WHY: docs/decisions/2026-12-22-case-background-jobs.md
+let scheduledRun = arguments.starts(with: ["case", "job", "run"])
+exit(CaseCommand(client: scheduledRun ? directClient : client, executablePath: resolvedPath, unavailableMessage: message, mcpHandover: handover)
     .run(args: Array(CommandLine.arguments.dropFirst())))

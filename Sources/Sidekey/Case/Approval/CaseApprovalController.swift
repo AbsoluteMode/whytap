@@ -16,6 +16,8 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     static let timeout: TimeInterval = 60
     // Allow time to scroll through a large list before the 120s socket timeout.
     static let deletionTimeout: TimeInterval = 100
+    // Leave time in the 120s client deadline for Touch ID after reviewing the script.
+    static let jobReviewTimeout: TimeInterval = 80
 
     typealias Schedule = (TimeInterval, @escaping @MainActor () -> Void) -> () -> Void
 
@@ -73,7 +75,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     var queuedCount: Int { (active == nil ? 0 : 1) + queue.count }
 
     var offersTimed: Bool {
-        guard let current, current.harness == nil, current.projectsToDelete == nil else { return false }
+        guard let current, current.harness == nil, current.projectsToDelete == nil, current.job == nil else { return false }
         return CaseViewModel.timedApprovalRange.contains(current.timedMinutes)
     }
 
@@ -124,12 +126,15 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
             guard offersTimed, CaseViewModel.timedApprovalRange.contains(minutes) else { return }
         }
         let isKeyRequest = active?.request.harness == nil
+        let needsAuthentication = active?.request.job != nil
         resolve(outcome)
         // Only a person's choice reaches this path. Resolve first so a
         // queued prompt can take precedence, including after a timed grant.
         guard isKeyRequest, active == nil else { return }
         switch outcome {
-        case .allow, .allowTimed: showDecision(allow: true)
+        case .allow, .allowTimed:
+            // A job review only advances to Touch ID. No permission has been saved yet.
+            if !needsAuthentication { showDecision(allow: true) }
         case .deny: showDecision(allow: false)
         case .timedOut: break
         }
@@ -169,6 +174,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// Answers the visible prompt and shows the next one.
     func resolve(_ outcome: CaseApprovalOutcome) {
         guard let entry = active else { return }
+        if case .allowTimed = outcome, entry.request.job != nil { return }
         clearTimers()
         active = nil
         isEditingMinutes = false
@@ -231,7 +237,8 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private func allowWaiting(coveredBy granted: CaseApprovalRequest) {
         guard let appID = granted.appID, let projectID = granted.projectID else { return }
         func isCovered(_ entry: Entry) -> Bool {
-            entry.request.projectsToDelete == nil && entry.request.appID == appID && entry.request.projectID == projectID
+            entry.request.projectsToDelete == nil && entry.request.job == nil
+                && entry.request.appID == appID && entry.request.projectID == projectID
         }
         let covered = queue.filter(isCovered)
         guard !covered.isEmpty else { return }
@@ -265,7 +272,10 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         isArmed = false
         isEditingMinutes = false
         pendingCount = queue.count
-        let duration = entry.request.projectsToDelete == nil ? Self.timeout : Self.deletionTimeout
+        let duration: TimeInterval
+        if entry.request.job != nil { duration = Self.jobReviewTimeout }
+        else if entry.request.projectsToDelete != nil { duration = Self.deletionTimeout }
+        else { duration = Self.timeout }
         deadline = shown.addingTimeInterval(duration)
         promptSerial += 1
         current = entry.request

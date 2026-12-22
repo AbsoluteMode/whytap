@@ -833,6 +833,20 @@ refresh remain installed-app acceptance. This presentation assumes the circled
 checkmark is recognizable without a visible Allowed label.
 
 
+## Meeting minutes — 2026-12-22
+
+Readers need the outcome first. Give the subject a 31 pt system serif heading
+and the short lead 16 pt. Use a single 630 pt reading column. Put decisions
+before numbered tasks and finish with open questions. Omit empty sections.
+Small tracked headings and a shared 28 pt gutter align the lists. Keep owner
+and deadline together under the task with room for Add to-do at the right.
+
+Instructions opens the writing brief. Edit changes this note. Download shows
+the actual HTML after 180 ms of hover. Leave 240 ms to cross to the preview.
+Click to hold it open, read either format or save. This keeps the reader in
+place, even on a narrow pane. Both formats follow the same reading order.
+HTML uses the same typography and muted palette with narrower margins on phones.
+
 ## Meetings overview — 2026-10-20
 
 The user approved the Overview composition: recent meetings first, History

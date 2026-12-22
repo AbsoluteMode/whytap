@@ -337,11 +337,17 @@ final class MeetingBYOKProcessorTests: XCTestCase {
         XCTAssertNil(noteBefore)
         XCTAssertTrue(FileManager.default.fileExists(atPath: chunk.path), "the audio stays for the retry")
 
-        // The user tops up; launch recovery runs the same recording again.
+        // The user edits the brief before retrying with the same processor.
+        XCTAssertEqual(llm.systemPrompts, [setup.instructions.systemPrompt])
+        let custom = "Keep the budget in euros."
+        setup.instructions.save(custom)
         llm.failure = nil
         _ = try await processor.process(event: event, startedAt: Date(), language: nil, meetingsStore: store)
 
         XCTAssertEqual(transcriptions, 1, "the speech provider is not called or paid a second time")
+        XCTAssertEqual(llm.systemPrompts.last, setup.instructions.systemPrompt)
+        XCTAssertTrue(llm.systemPrompts.last?.contains(custom) == true)
+        XCTAssertFalse(llm.transcriptsSeen.contains { $0.contains(custom) })
         XCTAssertEqual(llm.transcriptsSeen.count, 2)
         XCTAssertTrue(llm.transcriptsSeen.last?.contains("We ship on Friday.") == true)
         let note = try await store.markdown(id: meetingId)
@@ -391,7 +397,9 @@ final class MeetingBYOKProcessorTests: XCTestCase {
                 title: nil, syncStatus: .new, serverVersion: 1, createdAt: started),
             status: .failed, failureReason: "out of credit")
 
+        setup.instructions.save("Start with the launch date.")
         let wrote = try await processor.writeNotesFromKeptTranscript(retry, language: "en", meetingsStore: store)
+        XCTAssertEqual(llm.systemPrompts, [setup.instructions.systemPrompt])
 
         XCTAssertTrue(wrote)
         XCTAssertEqual(transcriptions, 0, "no recording, no speech provider")
@@ -715,7 +723,9 @@ final class MeetingBYOKProcessorTests: XCTestCase {
         XCTAssertEqual(waiting?.failureReason, "Meeting notes has no model. Choose one in Settings > Keys & models.")
 
         harness.addNotesModel()
+        harness.setup.instructions.save("Mention risks.")
         let made = await harness.coordinator.retryNotes(meetingId: meetingId)
+        XCTAssertEqual(harness.llm.systemPrompts, [harness.setup.instructions.systemPrompt])
 
         XCTAssertTrue(made)
         XCTAssertEqual(harness.adapterCalls, 1, "the speech model is not run again")
@@ -986,6 +996,7 @@ final class MeetingBYOKProcessorTests: XCTestCase {
         let routing: AIRoutingStore
         let keys: ProviderKeyStore
         let vocab: VocabularyCache
+        let instructions: MeetingNoteInstructions
 
         init(
             meetings: FeatureRoute? = nil,
@@ -998,6 +1009,7 @@ final class MeetingBYOKProcessorTests: XCTestCase {
             let box = InMemoryTokenStore.Box()
             keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
             vocab = VocabularyCache(defaults: defaults)
+            instructions = MeetingNoteInstructions(defaults: defaults)
             routing.setRoute(meetings, for: .meetings)
             routing.setRoute(notes, for: .meetingNotes)
             for (feature, route) in extra { routing.setRoute(route, for: feature) }
@@ -1025,6 +1037,7 @@ final class MeetingBYOKProcessorTests: XCTestCase {
                 keys: keys,
                 vocab: vocab,
                 notesRoute: DirectLLMRouteResolver(feature: .meetingNotes, routing: routing, keys: keys),
+                noteInstructions: instructions,
                 openRouterClient: openRouterClient,
                 sonioxSession: sonioxSession,
                 makeAdapter: makeAdapter,
@@ -1074,11 +1087,13 @@ private final class SpyLLMClient: OpenRouterLLMClienting {
 private final class SwitchableLLMClient: OpenRouterLLMClienting {
     var failure: Error?
     private(set) var transcriptsSeen: [String] = []
+    private(set) var systemPrompts: [String] = []
 
     func listModels(endpoint: OpenAICompatibleLLMEndpoint) async throws -> [OpenRouterModelOption] { [] }
 
     func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String {
         transcriptsSeen.append(messages.last?.content ?? "")
+        systemPrompts.append(messages.first(where: { $0.role == "system" })?.content ?? "")
         if let failure { throw failure }
         return "<!-- protocol:v1 -->\n# Release plan"
     }

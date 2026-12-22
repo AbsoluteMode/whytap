@@ -361,6 +361,12 @@ final class MeetingDetailModel: ObservableObject {
         transcriptCopied = pasteboard.setString(transcriptCopyText, forType: .string)
     }
 
+    var hasNoteContent: Bool {
+        guard let note = noteProtocol, !note.hasAdditionalContent else { return !noteBlocks.isEmpty }
+        return !note.name.isEmpty || !note.description.isEmpty || !note.tasks.isEmpty
+            || !note.decisions.isEmpty || !note.other.isEmpty
+    }
+
     func shareCurrentNote() {
         let markdown = MeetingShareMarkdownFormatter.format(noteMarkdown: noteMarkdown)
         guard let payload = MeetingSharePayload(markdown: markdown) else { return }
@@ -370,9 +376,13 @@ final class MeetingDetailModel: ObservableObject {
 
 // MARK: - SwiftUI content
 
-private struct MeetingDetailContentView: View {
+struct MeetingDetailContentView: View {
     @ObservedObject var model: MeetingDetailModel
     @State private var draft = ""
+    @State private var editingInstructions = false
+    @StateObject private var menu = MeetingDownloadMenu()
+    @FocusState private var focused: Action?
+    private enum Action { case instructions, edit, share, download }
 
     var body: some View {
         Group {
@@ -442,7 +452,36 @@ private struct MeetingDetailContentView: View {
                 transcriptToolbar
             }
             noteBody
+                .opacity(menu.download == nil ? 1 : 0.32)
+                .accessibilityHidden(menu.presentation == .pinned)
+                .overlay(alignment: .topTrailing) {
+                    if let download = menu.download, model.activeTab == .note {
+                        if menu.presentation == .pinned {
+                            Color.clear.contentShape(Rectangle()).onTapGesture { menu.dismiss() }
+                        }
+                        MeetingDownloadPreview(menu: menu, download: download)
+                            .frame(maxWidth: 384, maxHeight: 432)
+                            .padding(.top, 6)
+                            .padding(.bottom, 18)
+                            .contentShape(Rectangle())
+                            .onHover { menu.hover(button: false, inside: $0, source: model.noteMarkdown) }
+                            .padding(.horizontal, MeetingProtocolView.inset)
+                            .frame(maxWidth: MeetingProtocolView.columnWidth + 2 * MeetingProtocolView.inset,
+                                   alignment: .trailing)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                            .onExitCommand {
+                                menu.dismiss()
+                                focused = .download
+                            }
+                    }
+                }
         }
+        .onChange(of: model.currentMeetingId) { menu.dismiss() }
+        .onChange(of: model.noteMarkdown) { menu.dismiss() }
+        .onChange(of: model.activeTab) { menu.dismiss() }
+        .onChange(of: model.taskEdit != nil) { menu.dismiss() }
+        .onDisappear { menu.dismiss() }
+        .sheet(isPresented: $editingInstructions) { MeetingNoteInstructionsSheet() }
     }
 
     private var transcriptToolbar: some View {
@@ -467,40 +506,66 @@ private struct MeetingDetailContentView: View {
     }
 
     private var noteToolbar: some View {
-        HStack(spacing: 8) {
-            Spacer(minLength: 0)
-
-            Button {
-                model.shareCurrentNote()
+        let canExport = model.taskEdit == nil && model.hasNoteContent
+        return HStack(spacing: 4) {
+            action(.instructions) {
+                menu.dismiss()
+                editingInstructions = true
             } label: {
-                Label("Share", systemImage: "square.and.arrow.up")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(MacSettingsTheme.text)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(MacSettingsTheme.controlBg))
+                ViewThatFits(in: .horizontal) {
+                    Label("Instructions", systemImage: "slider.horizontal.3").fixedSize()
+                    Label("Note instructions", systemImage: "slider.horizontal.3").labelStyle(.iconOnly)
+                }
             }
-            .buttonStyle(.plain)
-
-            Button {
+            .padding(.leading, -9)
+            .help("Edit instructions for future notes")
+            Spacer(minLength: 0)
+            action(.edit, enabled: model.taskEdit == nil) {
+                menu.dismiss()
                 draft = MeetingProtocolParser.editableMarkdown(model.noteMarkdown)
                 model.isEditing = true
             } label: {
                 Label("Edit", systemImage: "pencil")
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(MacSettingsTheme.text)
-                    .padding(.horizontal, 11)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(MacSettingsTheme.controlBg))
             }
-            .buttonStyle(.plain)
-            .disabled(model.taskEdit != nil)
-            .opacity(model.taskEdit == nil ? 1 : 0.42)
+            action(.share, enabled: canExport) {
+                menu.dismiss()
+                model.shareCurrentNote()
+            } label: {
+                Label("Share", systemImage: "square.and.arrow.up")
+            }
+            action(.download, enabled: canExport) {
+                menu.toggle(model.noteMarkdown)
+            } label: {
+                Label("Download", systemImage: "arrow.down.to.line")
+            }
+            .accessibilityValue(menu.download == nil ? "Collapsed" : "Expanded")
+            .accessibilityHint("Preview and save as HTML or Markdown")
+            .onHover { inside in
+                if canExport { menu.hover(button: true, inside: inside, source: model.noteMarkdown) }
+            }
         }
-        .padding(.top, 10)
-        .padding(.trailing, 16)
-        .padding(.bottom, 4)
-        .frame(maxWidth: .infinity, alignment: .trailing)
+        .frame(maxWidth: MeetingProtocolView.columnWidth)
+        .padding(.horizontal, MeetingProtocolView.inset)
+        .frame(maxWidth: .infinity)
+        .padding(.top, 12)
+    }
+
+    private func action<Content: View>(_ key: Action, enabled: Bool = true, perform: @escaping () -> Void,
+                                       @ViewBuilder label: () -> Content) -> some View {
+        let download = key == .download
+        return Button(action: perform) {
+            label()
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(MacSettingsTheme.text)
+                .padding(.horizontal, 9)
+                .frame(height: 28)
+        }
+        .buttonStyle(MacButtonInteractionStyle(
+            background: download ? (menu.download == nil ? MacSettingsTheme.segBg : MacSettingsTheme.selection) : .clear,
+            focused: focused == key, cornerRadius: 7))
+        .focused($focused, equals: key)
+        .disabled(!enabled)
+        .opacity(enabled ? 1 : 0.42)
     }
 
     private var editor: some View {

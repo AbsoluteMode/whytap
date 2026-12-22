@@ -10,6 +10,10 @@ struct MeetingTask: Identifiable, Equatable, Sendable {
     let deadline: String?
     let comment: String?
 
+    var metadata: String {
+        [assignee, deadline].compactMap { $0 }.joined(separator: " · ")
+    }
+
     /// Keep the exact key already stored by MeetingTaskTodo, without retaining
     /// the old task text after a correction.
     static func originalID(text: String, occurrence: Int) -> String {
@@ -40,6 +44,10 @@ struct MeetingProtocol: Equatable {
     /// other). Localized by the summary LLM per meeting language; the view shows
     /// them verbatim with an English fallback.
     let sectionHeaders: [String]
+
+    /// A handwritten paragraph inside a section or a fourth section cannot be
+    /// rebuilt from the three typed lists. Keep the original text for export.
+    var hasAdditionalContent = false
 
     func header(at index: Int, fallback: String) -> String {
         guard sectionHeaders.indices.contains(index) else { return fallback }
@@ -101,6 +109,7 @@ enum MeetingProtocolParser {
             return nil
         }
 
+        var hasAdditionalContent = false
         var name = ""
         var descriptionLines: [String] = []
         // Section buckets in canonical order: 0 tasks, 1 decisions, 2 other.
@@ -113,6 +122,7 @@ enum MeetingProtocolParser {
             if trimmed == marker || trimmed.isEmpty { continue }
 
             if trimmed.hasPrefix("# ") {
+                if !name.isEmpty || currentSection >= 0 { hasAdditionalContent = true }
                 name = String(trimmed.dropFirst(2)).trimmingCharacters(in: .whitespaces)
                 continue
             }
@@ -128,6 +138,7 @@ enum MeetingProtocolParser {
             if isIndented, let bulletText = bulletBody(trimmed),
                currentSection >= 0, !sections[currentSection].isEmpty {
                 let last = sections[currentSection].count - 1
+                if sections[currentSection][last].comment != nil { hasAdditionalContent = true }
                 sections[currentSection][last].comment = bulletText
                 sections[currentSection][last].commentLine = index
                 continue
@@ -136,6 +147,8 @@ enum MeetingProtocolParser {
             if let bulletText = bulletBody(trimmed) {
                 if currentSection >= 0 {
                     sections[currentSection].append(Bullet(text: bulletText, line: index))
+                } else {
+                    hasAdditionalContent = true
                 }
                 continue
             }
@@ -143,7 +156,16 @@ enum MeetingProtocolParser {
             // Plain prose before the first section = description.
             if currentSection == -1 {
                 descriptionLines.append(trimmed)
+            } else {
+                hasAdditionalContent = true
             }
+        }
+
+        // Older prompts required this exact sentinel. Never discard an
+        // edited task, a comment, or a word in a longer list.
+        for index in sections.indices where sections[index].count == 1 {
+            let item = sections[index][0]
+            if item.text == "None", item.comment == nil { sections[index] = [] }
         }
 
         // Reserve edited IDs first. If one of two identical lines is renamed,
@@ -182,7 +204,8 @@ enum MeetingProtocolParser {
             tasks: tasks,
             decisions: decisions,
             other: other,
-            sectionHeaders: headers
+            sectionHeaders: headers,
+            hasAdditionalContent: hasAdditionalContent || headers.count > 3
         )
         return (note, bullets)
     }

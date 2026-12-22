@@ -859,7 +859,9 @@ contents. The title, summary and sections stay available for editing and To-do.
 **Download** previews the current note on hover. Click to keep the preview
 open, choose HTML or Markdown and use Save… to pick the destination. Escape
 closes the preview. The HTML file works offline, follows system appearance
-and prints on white. Share keeps its Markdown checklist.
+and prints on white. Share uses the visible protocol fields for its Markdown
+checklist. Download also preserves handwritten paragraphs and extra sections
+in the preview and saved file.
 
 The pencil on a task opens its text, assignee, deadline and comment in the row.
 **Save** requires task text. **Cancel** discards the draft. Changing a task

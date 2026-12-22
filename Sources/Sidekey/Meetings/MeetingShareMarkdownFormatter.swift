@@ -23,7 +23,16 @@ enum MeetingShareMarkdownFormatter {
     enum Layout { case share, download }
 
     static func format(noteMarkdown: String) -> String {
-        format(MeetingExportSource(noteMarkdown), layout: .share)
+        // Share follows the reader's three lists. Only Download previews
+        // handwritten paragraphs and extra sections before exporting them.
+        let source = NoteMarkdownStripper.stripTranscript(noteMarkdown)
+        if let note = MeetingProtocolParser.parse(source) {
+            return format(note, layout: .share)
+        }
+        // A misplaced marker inside the transcript must not turn a structured
+        // note into a raw Markdown share.
+        if source != noteMarkdown, MeetingProtocolParser.parse(noteMarkdown) != nil { return "" }
+        return format(MeetingExportSource(source), layout: .share)
     }
 
     static func format(_ source: MeetingExportSource, layout: Layout) -> String {

@@ -108,6 +108,58 @@ final class MeetingDetailModelTests: XCTestCase {
         XCTAssertEqual(saveCount, 0)
     }
 
+    func test_shareCurrentNote_shares_only_the_visible_protocol_while_download_keeps_edits() throws {
+        var shared: [MeetingSharePayload] = []
+        let model = MeetingDetailModel(meetingSharePresenter: { shared.append($0) })
+        let id = MeetingTask.originalID(text: "Call", occurrence: 0)
+        let source = """
+        <!-- protocol:v1 -->
+        # Planning
+        ## Tasks
+        - Call — Jo <!-- task:\(id) -->
+        Handwritten paragraph
+        ## Decisions
+        - Open in June
+        ## Other
+        ## Contacts
+        - Private number
+        ## Transcript
+        Private transcript
+        """
+        model.load(id: UUID(), noteMarkdown: source, noteBlocks: MeetingNoteMarkdownParser.parse(source),
+                   transcriptBlocks: [], hasTranscript: false, version: 1)
+        XCTAssertTrue(try XCTUnwrap(model.noteProtocol).hasAdditionalContent)
+        model.shareCurrentNote()
+        XCTAssertEqual(shared.map(\.markdown), ["""
+        # Planning
+
+        ## Tasks
+        - [ ] Call
+          - Assignee: Jo
+
+        ## Decisions
+        - Open in June
+        """])
+        XCTAssertEqual(shared.map(\.attachmentFileName), ["Planning.md"])
+
+        let download = try XCTUnwrap(MeetingDownload(source))
+        for text in [download.markdown, download.html] {
+            XCTAssertTrue(text.contains("Handwritten paragraph"))
+            XCTAssertTrue(text.contains("Private number"))
+            XCTAssertFalse(text.contains("Private transcript"))
+            XCTAssertFalse(text.contains(id))
+        }
+    }
+
+    func test_shareCurrentNote_does_not_fall_back_to_hidden_text_when_transcript_contains_the_marker() {
+        var shared: [MeetingSharePayload] = []
+        let model = MeetingDetailModel(meetingSharePresenter: { shared.append($0) })
+        model.commitEdit("## Tasks\nHidden paragraph\n## Transcript\n<!-- protocol:v1 -->")
+        XCTAssertNotNil(model.noteProtocol)
+        model.shareCurrentNote()
+        XCTAssertTrue(shared.isEmpty)
+    }
+
     func test_shareCurrentNote_sends_formatted_markdown_attachment_payload_to_share_presenter() {
         var shared: [MeetingSharePayload] = []
         let model = MeetingDetailModel(

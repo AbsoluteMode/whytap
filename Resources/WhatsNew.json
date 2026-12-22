@@ -1,6 +1,27 @@
 {
   "releases": [
     {
+      "version": "2.3.5",
+      "date": "2026-12-22",
+      "items": [
+        {
+          "title": "Connect an agent after saving a key",
+          "body": "Choose Connect below your keys in Case. Pick an agent and confirm which projects it can use.",
+          "symbol": "key"
+        },
+        {
+          "title": "Whytap finds Codex Desktop",
+          "body": "Case and Integrations now recognize Codex Desktop even if you haven’t installed the command-line tool separately.",
+          "symbol": "desktopcomputer"
+        },
+        {
+          "title": "Clearer labels on narrow islands",
+          "body": "On narrow islands, the Calendar and Settings labels stay on one line. Longer phrases can still wrap.",
+          "symbol": "square.grid.2x2"
+        }
+      ]
+    },
+    {
       "version": "2.3.4",
       "date": "2026-12-22",
       "items": [

@@ -1510,10 +1510,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return saved
     }
 
-    private static func pipelineErrorDescription(_ error: Error) -> String {
-        String(describing: type(of: error))
-    }
-
     /// - Parameters:
     ///   - dropShortcut / dropGesture: the Drop binding to register. Defaults
     ///     read `HotkeyPreferences.shared` for the launch path, but the runtime
@@ -2760,8 +2756,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func startDropVoiceCapture() {
-        // Every provider streams live; the batch recorder is only the
-        // fallback when a session fails to open.
+        // Only fall back to the recorder if streaming capture cannot start.
         startStreamingSession()
     }
 
@@ -2970,45 +2965,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         AppState.shared.phase = .transcribing
 
-        // Recorder fallback: transcribe the captured WAV with the batch
-        // transcriber (the user's own provider). Without one configured it
-        // throws and the take ends here (the audio is never sent anywhere).
+        // A recorder WAV is also a complete take. Keep it through a
+        // failed batch or timeout just like the streaming engine's PCM.
+        // WHY: docs/decisions/2026-12-21-drop-open-failure.md
         let generation = streamingSetupGeneration
-        let transcriber = dropBatchTranscriber
         Task { @MainActor in
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
-            let startedAt = Date()
-            do {
-                let prefs = PrivacyPreferences.shared
-                let raw = try await transcriber.transcribe(
-                    audio: wav,
-                    language: prefs.selectedLanguage?.code
-                )
-                guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
-                let transcribeMs = Int(Date().timeIntervalSince(startedAt) * 1000)
-                os_log(
-                    "transcribe ok chars=%{public}d latency_ms=%{public}d",
-                    log: Self.log, type: .info,
-                    raw.count, transcribeMs
-                )
-                guard !Self.streamingTranscriptIsEmpty(raw) else {
-                    failDropTurnTelemetry(reason: "silence_guard")
-                    AppState.shared.phase = .idle
-                    return
-                }
-                await runPostProcessAndPaste(rawText: raw, targetApp: targetApp, targetPID: targetPID)
-            } catch {
-                guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
-                os_log(
-                    "pipeline failed: %{public}@",
-                    log: Self.log, type: .error,
-                    Self.pipelineErrorDescription(error)
-                )
-                failDropTurnTelemetry(
-                    reason: String(describing: type(of: error))
-                )
-                AppState.shared.phase = .idle
-            }
+            await recoverViaBatch(pcm: wav, targetApp: targetApp, targetPID: targetPID)
         }
     }
 
@@ -3026,9 +2989,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Open a direct-to-provider streaming session, mirror the
     /// async path's UI states (`phase = .recording`), and resolve to a
-    /// paste in `stopStreamingSession()`. If transport setup fails before
-    /// the user stops the turn, fall back to the recorder path so Drop does
-    /// not blink away without explanation.
+    /// paste in `stopStreamingSession()`. A failed connection after capture
+    /// starts keeps the microphone and recovers the full take at Stop.
     private func startStreamingSession() {
         streamingStopRequested = false
         // Open the pending-stop window: a hold-release / stop-tap arriving
@@ -3597,7 +3559,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Production `DropBatchRecoverySink` for a given paste target. Shared by
-    /// `recoverViaBatch` (manual Retry from `.degraded`) and `resolveViaSink`
+    /// `recoverViaBatch` (recorder fallback and audio Retry) and `resolveViaSink`
     /// (unified resolver path for all non-cancelled turn outcomes) so the
     /// side-effect wiring — phase, paste tail, retry-state, telemetry, and
     /// raw-partial salvage — is defined in exactly one place.
@@ -3702,20 +3664,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Batch-transcribe the locally-retained audio with the batch transcriber
-    /// when the live stream degraded, then deliver via the normal
-    /// post-process + paste tail — so a network blip never silently loses the
-    /// dictation. Only reached when the resilient-delivery flag is on (the
-    /// session never resolves `.degraded` otherwise), so no extra flag check
-    /// is needed here.
-    ///
-    /// Task 7: surfaces the calm `.finishing` state during recovery and, on a
-    /// batch failure, retains the audio + flips to `.deliveryFailed` for
-    /// a manual Retry (`retryPendingDelivery`). The transcribe→decide→deliver
-    /// state machine lives in `runBatchRecovery` (unit-tested with spies); this
-    /// wrapper binds the real side effects. The `(pcm:targetApp:targetPID:)`
-    /// signature stays stable so the `.degraded` call site in `resolveViaSink`
-    /// is untouched.
+    /// The recorder supplies a WAV. Retry can supply that WAV or the
+    /// streaming engine's raw PCM. BatchTranscribing accepts both formats.
     private func recoverViaBatch(pcm: Data, targetApp: String?, targetPID: pid_t?) async {
         let prefs = PrivacyPreferences.shared
         let transcriber = dropBatchTranscriber

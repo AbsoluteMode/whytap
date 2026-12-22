@@ -18,19 +18,13 @@ public final class CaseOutputMasker {
     private let maxLength: Int
     private var buffer: [UInt8] = []
 
-    /// Share the immutable match table, never the pending bytes of another stream.
-    public func makeFresh() -> CaseOutputMasker { CaseOutputMasker(copying: self) }
+    private let secrets: [String]
 
-    private init(copying other: CaseOutputMasker) {
-        byFirstByte = other.byFirstByte
-        maxLength = other.maxLength
-    }
+    /// A masker with the same secrets and empty state, for a second stream.
+    public func makeFresh() -> CaseOutputMasker { CaseOutputMasker(secrets: secrets) }
 
-    public convenience init(secrets: [String]) {
-        self.init(secrets: secrets, maskShortLiterals: false)
-    }
-
-    init(secrets: [String], maskShortLiterals: Bool) {
+    public init(secrets: [String]) {
+        self.secrets = secrets
         var set = Set<[UInt8]>()
         for secret in secrets {
             Self.collectVariants(of: secret, into: &set)
@@ -39,15 +33,6 @@ public final class CaseOutputMasker {
         for variant in set where variant.count >= Self.minimumMaskedLength {
             byFirstByte[Int(variant[0])].append(variant)
             longest = max(longest, variant.count)
-        }
-        // A scheduled job also hides exact 1–3 byte credentials in its logs.
-        // Never index an empty match: the scanner must always advance.
-        if maskShortLiterals {
-            for secret in secrets where (1..<Self.minimumMaskedLength).contains(secret.utf8.count) {
-                let bytes = Array(secret.utf8)
-                byFirstByte[Int(bytes[0])].append(bytes)
-                longest = max(longest, bytes.count)
-            }
         }
         for i in 0..<256 {
             byFirstByte[i].sort { $0.count > $1.count }

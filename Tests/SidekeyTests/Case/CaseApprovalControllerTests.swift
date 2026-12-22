@@ -3,23 +3,9 @@ import Combine
 import SwiftUI
 import CoreGraphics
 import XCTest
-import WhytapCaseKit
 @testable import Sidekey
 
 // Requests carry obviously fake names; no real secrets or commands.
-
-private func backgroundJobRequest(long: Bool = false) -> CaseApprovalRequest {
-    let count = long ? CaseJobSpec.maxKeys : 2
-    let job = CaseJobSpec(label: "demo.report", project: "Example / dev",
-                          keys: (1...count).map { "DEMO_KEY_\($0)" },
-                          script: "/Users/demo/Example Jobs/report.sh")
-    let script = "#!/bin/sh\n" + (long ? String(repeating: "# Review line\n", count: 40) : "")
-        + "exec ./report --daily\n"
-    var request = CaseApprovalRequest(appName: long ? "Example automation tool for testing" : "Terminal",
-                                      projectName: job.project, keyNames: job.keys, command: script, timedMinutes: 0)
-    request.job = job
-    return request
-}
 
 @MainActor
 private final class FakeApprovalKeyTap: CaseApprovalKeyIntercepting {
@@ -281,54 +267,6 @@ final class CaseApprovalControllerTests: XCTestCase {
         clock.advance(by: 2)
         let result = await next.value
         XCTAssertEqual(result, .timedOut)
-        XCTAssertNil(controller.current)
-    }
-
-    func test_background_job_is_never_covered_by_a_timed_grant_and_waits_for_touch_id() async {
-        var use = request()
-        use.appID = UUID()
-        use.projectID = UUID()
-        var job = use // Even with a valid duration and the same IDs, this needs its own review.
-        job.job = backgroundJobRequest().job
-        let first = await ask(use)
-        let second = await ask(job)
-        clock.advance(by: 0.3)
-        tap.press(.timed)
-        let grant = await first.value
-        XCTAssertEqual(grant, .allowTimed(minutes: 15))
-        XCTAssertEqual(controller.current, job)
-        tap.press(.yes)
-        XCTAssertFalse(controller.isArmed)
-        clock.advance(by: 0.3)
-        XCTAssertFalse(controller.offersTimed)
-        XCTAssertEqual(tap.mode, .keys(timed: false))
-        tap.press(.timed)
-        controller.resolve(.allowTimed(minutes: 5))
-        XCTAssertEqual(controller.current, job)
-        tap.press(.yes)
-        let next = await second.value
-        XCTAssertEqual(next, .allow)
-        XCTAssertNil(controller.keyDecision, "Review must not signal success before authentication")
-    }
-
-    func test_background_job_can_be_cancelled_withdrawn_or_timed_out() async {
-        let job = backgroundJobRequest()
-        let cancel = await ask(job)
-        clock.advance(by: 0.3)
-        tap.press(.escape)
-        let cancelled = await cancel.value
-        XCTAssertEqual(cancelled, .deny)
-        let withdrawn = await ask(job)
-        withdrawn.cancel()
-        let result = await withdrawn.value
-        XCTAssertEqual(result, .deny)
-        XCTAssertNil(controller.current)
-        let timeout = await ask(job)
-        clock.advance(by: 79)
-        XCTAssertEqual(controller.current, job)
-        clock.advance(by: 1)
-        let expired = await timeout.value
-        XCTAssertEqual(expired, .timedOut)
         XCTAssertNil(controller.current)
     }
 
@@ -1131,58 +1069,6 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         XCTAssertGreaterThan(DecisionStyle.fillOpacity(enabled: true, chosen: false, pressed: true, hovered: true), hover)
         XCTAssertEqual(DecisionStyle.fillOpacity(enabled: false, chosen: false, pressed: true, hovered: true), 0)
         XCTAssertEqual(DecisionStyle.fillOpacity(enabled: true, chosen: false, pressed: false, hovered: false), 0)
-    }
-
-    func test_job_review_includes_every_key_and_the_exact_script() throws {
-        let request = backgroundJobRequest(long: true)
-        let job = try XCTUnwrap(request.job)
-        let review = CaseApprovalView.jobReview(job, caller: request.appName, script: request.command)
-        for field in [request.appName, job.label, job.project, job.script, job.keys.joined(separator: ", ")] {
-            XCTAssertTrue(review.contains(field))
-        }
-        XCTAssertTrue(review.hasSuffix(request.command))
-    }
-
-    func test_job_review_layout_offscreen() async throws {
-        _ = NSApplication.shared
-        for (name, width) in [("job", 312), ("job-narrow", 260), ("job-unarmed", 312)] {
-            let narrow = width == 260
-            let size = CGSize(width: width + 24, height: 440)
-            var cardSize = CGSize.zero
-            let card = CaseApprovalView(request: backgroundJobRequest(long: narrow), width: CGFloat(width),
-                                        pendingCount: narrow ? 2 : 0, isArmed: name != "job-unarmed",
-                                        onChoose: { _ in XCTFail() }, reviewLimit: narrow ? 88 : 270,
-                                        optionHeld: narrow)
-                .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
-                .padding(.top, 12)
-                .frame(width: size.width, height: size.height, alignment: .top)
-                .background(Color(white: 0.8))
-            let host = NSHostingView(rootView: card)
-            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
-                                  styleMask: .borderless, backing: .buffered, defer: true)
-            window.isReleasedWhenClosed = false
-            window.contentView = host
-            defer { window.contentView = nil; window.close() }
-            host.layoutSubtreeIfNeeded()
-            try await Task.sleep(for: .milliseconds(150))
-            host.layoutSubtreeIfNeeded()
-            XCTAssertFalse(window.isVisible || window.isKeyWindow)
-            XCTAssertEqual(cardSize.width, CGFloat(width))
-            XCTAssertGreaterThan(cardSize.height, 100)
-            XCTAssertLessThan(cardSize.height, narrow ? 240 : 415)
-            func containsMinutes(_ view: NSView) -> Bool {
-                view is CaseApprovalMinutesTextField || view.subviews.contains(where: containsMinutes)
-            }
-            XCTAssertFalse(containsMinutes(host))
-            if let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] {
-                let directory = URL(fileURLWithPath: output, isDirectory: true)
-                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
-                host.cacheDisplay(in: host.bounds, to: bitmap)
-                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-                try png.write(to: directory.appendingPathComponent(name + ".png"))
-            }
-        }
     }
 
     private struct EditableCard: View {

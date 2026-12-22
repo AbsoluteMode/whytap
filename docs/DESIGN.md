@@ -1666,15 +1666,6 @@ Case", "connect Cursor to Case") because macOS shows them as "Whytap is trying
 to <reason>." Hover search keeps the old Russian aliases and adds English key
 terms. Why: Case was the only Russian surface in an English app and website.
 
-## Case background job approval — 2026-12-22
-
-The Case job card asks “Allow background access?” and explains that future
-runs use the keys without prompting. Keep that warning and the ⌥Y and ⌥N
-choices visible while the caller, label, project, key names, path and entire
-script scroll. Preserve line breaks. The card has no duration control.
-⌥Y starts system authentication. Withhold the ordinary key-use checkmark
-because the grant can still fail. ⌥N, Escape and timeout grant nothing.
-
 ## Case approval controls — 2026-10-21
 
 Agent actions and Case key-use requests share `ApprovalCard` and

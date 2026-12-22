@@ -79,18 +79,6 @@ final class CaseVaultService: ObservableObject {
             guard let existing = try keyProvider.readExistingKey() else { throw CaseVaultServiceError.missingKey }
             vaultKey = existing
         }
-        return try load(using: vaultKey, createIfMissing: createIfMissing)
-    }
-
-    func loadForScheduledRun() throws -> CaseVaultPayload {
-        if let payload { return payload }
-        guard let existing = try keyProvider.readKeyForScheduledRun() else {
-            throw CaseVaultServiceError.missingKey
-        }
-        return try load(using: existing, createIfMissing: false)
-    }
-
-    private func load(using vaultKey: SymmetricKey, createIfMissing: Bool) throws -> CaseVaultPayload {
         let loaded: CaseVaultPayload
         do {
             loaded = try store.load(using: vaultKey)
@@ -101,18 +89,6 @@ final class CaseVaultService: ObservableObject {
         key = vaultKey
         payload = loaded
         return loaded
-    }
-
-    /// Bind local grants to the key of the exact payload the broker is
-    /// serving. A different Keychain key cannot authorize a cached vault.
-    func makeJobStore() -> CaseJobStore {
-        CaseJobStore(key: { [weak self] in
-            guard let self else { return nil }
-            // Interactive job management loads the vault before this point.
-            // A scheduled run may be the first call after launching Whytap.
-            _ = try self.loadForScheduledRun()
-            return self.key
-        })
     }
 
     /// Applies `change` to a copy, validates, saves, then publishes. If the

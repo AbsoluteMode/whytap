@@ -25,7 +25,6 @@ enum KeychainError: Error, CustomStringConvertible {
 protocol TokenStore {
     func save(_ token: String) throws
     func read() throws -> String?
-    func read(interactionAllowed: Bool) throws -> String?
     func delete() throws
     /// Whether a non-empty secret is stored, without reading it where the
     /// store can tell (the Keychain): never shows an authentication prompt.
@@ -33,13 +32,6 @@ protocol TokenStore {
 }
 
 extension TokenStore {
-    /// Backends that cannot enforce this restriction must never fall back
-    /// to their ordinary read when a background task requests a credential.
-    func read(interactionAllowed: Bool) throws -> String? {
-        guard interactionAllowed else { throw KeychainError.unhandledError(errSecInteractionNotAllowed) }
-        return try read()
-    }
-
     func exists() -> Bool {
         guard let stored = try? read() else { return false }
         return !stored.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -226,28 +218,13 @@ struct KeychainStore: TokenStore {
 
     /// Reads the stored token. Returns `nil` if no item is present.
     func read() throws -> String? {
-        try read(interactionAllowed: true)
-    }
-
-    /// Scope UI policy to this lookup only. A scheduled job must not
-    /// change the behavior of another request in the same process.
-    static func dataReadQuery(_ base: [String: Any], interactionAllowed: Bool) -> [String: Any] {
-        var query = base
-        query[kSecReturnData as String] = true
-        query[kSecMatchLimit as String] = kSecMatchLimitOne
-        if !interactionAllowed {
-            let context = LAContext()
-            context.interactionNotAllowed = true
-            query[kSecUseAuthenticationContext as String] = context
-        }
-        return query
-    }
-
-    func read(interactionAllowed: Bool) throws -> String? {
         #if DEBUG && SIDEKEY_FILE_TOKEN_STORE
         return try fileStore.read()
         #else
-        let query = Self.dataReadQuery(baseQuery(), interactionAllowed: interactionAllowed)
+        var query = baseQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+
         var result: AnyObject?
         let status = SecItemCopyMatching(query as CFDictionary, &result)
 

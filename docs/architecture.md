@@ -1292,13 +1292,6 @@ Case secrets manager:
   `case mcp` (also served by `whytap mcp`; `WhytapCaseKit` / `WhytapCLI`). `case_list_keys(query:)`
   searches authorized key names/descriptions and project names directly; a known
   key uses `case run --only KEY` without listing projects first.
-  The CLI-only [Case background jobs](customization/app-control.md#case-background-jobs)
-  use a separate permission. `CaseJobStore` binds a launchd label, script
-  digest and exact project and key IDs in a local authenticated Keychain
-  record. `CaseJobLaunchIdentity` verifies the direct Aqua agent, and
-  `CaseJobBrokerTrust` verifies the app behind the socket. `CaseJobRunner`
-  receives approved bytes and current values only after these checks.
-  WHY: docs/decisions/2026-12-22-case-background-jobs.md.
   `case_create_project` creates an empty project directly for a registered
   client with all-project access. The Case editor and the broker use the same
   main-actor vault mutation for case-insensitive uniqueness, save and publish.

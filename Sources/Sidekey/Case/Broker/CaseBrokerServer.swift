@@ -236,30 +236,10 @@ final class CaseBrokerServer: @unchecked Sendable {
             }
         }
         watch.setCancelHandler { [self] in
-            defer { finish(fd) }
-            guard let response = reply.take() else { return }
-            send(Self.revalidated(response, socket: fd, peer: peer, inspector: inspector, helperURL: helperURL), to: fd)
+            if let response = reply.take() { send(response, to: fd) }
+            finish(fd)
         }
         watch.resume()
-    }
-
-    // WHY: docs/decisions/2026-12-22-case-background-jobs.md
-    /// The launchd lookup uses a PID. Check its original audit token (including
-    /// the PID version) against live code again on the connection queue before
-    /// sending a scheduled job's script and environment.
-    static func revalidated(_ response: CaseBrokerResponse, socket: Int32,
-                            peer: (pid: pid_t, auditToken: audit_token_t),
-                            inspector: CaseProcessInspecting, helperURL: URL) -> CaseBrokerResponse {
-        guard case .jobRun = response else { return response }
-        guard let current = inspector.peer(of: socket), current.pid == peer.pid else {
-            return .denied(reason: .untrustedHelper)
-        }
-        var original = peer.auditToken
-        var token = current.auditToken
-        guard memcmp(&original, &token, MemoryLayout<audit_token_t>.size) == 0,
-              inspector.isTrustedHelper(auditToken: token, helperURL: helperURL)
-        else { return .denied(reason: .untrustedHelper) }
-        return response
     }
 
     /// Readable with nothing to read means EOF: the client is gone. Stray bytes

@@ -45,7 +45,7 @@ final class WhytapMCPServerTests: XCTestCase {
         for request in requests {
             switch request {
             case .appControl, .listKeys, .listProjects, .openKeyForm, .createProject, .deleteProjects: break
-            case .resolveRun, .job: XCTFail("The MCP server must never resolve a run", file: file, line: line)
+            case .resolveRun: XCTFail("The MCP server must never resolve a run", file: file, line: line)
             }
         }
     }

@@ -20,7 +20,6 @@ struct CaseApprovalRequest: Equatable {
     var harness: HarnessClient?
     /// One review of an exact selection. Never covered by a key-use grant.
     var projectsToDelete: [CaseProjectRemoval]?
-    var job: CaseJobSpec?
 
     init(appName: String, projectName: String, keyNames: [String], command: String, timedMinutes: Int,
          appID: UUID? = nil, projectID: UUID? = nil) {
@@ -78,7 +77,7 @@ struct CaseSystemCallerResolver: CaseCallerResolving {
 
 // WHY: docs/decisions/2026-10-19-case-secrets-broker.md
 /// Answers one already-authenticated helper request: who is asking, what the
-/// access policy says, and — only for an allowed command or scheduled task — the values of
+/// access policy says, and — only for an allowed `resolveRun` — the values of
 /// exactly the requested project's keys. Never logs requests, names or values.
 @MainActor
 final class CaseBroker {
@@ -105,8 +104,6 @@ final class CaseBroker {
 
     static let touchIDListReason = "let a terminal list Case keys"
 
-    private let jobStore: CaseJobStore
-    private let jobIdentity: @Sendable (String, pid_t) async -> Bool
     private let service: CaseVaultService
     private let resolver: CaseCallerResolving
     private let approvals: CaseApprovalPresenting
@@ -127,16 +124,10 @@ final class CaseBroker {
         now: @escaping () -> Date = Date.init,
         appControl: ((AppControlRequest) async -> AppControlResponse)? = nil,
         harnessAccess: HarnessAccess? = nil,
-        keyDraftPresenter: CaseKeyDraftPresenter? = nil,
-        jobStore: CaseJobStore? = nil,
-        jobIdentity: @escaping @Sendable (String, pid_t) async -> Bool = {
-            await CaseJobLaunchIdentity.matches(label: $0, peerPID: $1)
-        }
+        keyDraftPresenter: CaseKeyDraftPresenter? = nil
     ) {
         self.keyDraftPresenter = keyDraftPresenter ?? .shared
         self.harnessAccess = harnessAccess
-        self.jobStore = jobStore ?? service.makeJobStore()
-        self.jobIdentity = jobIdentity
         self.service = service
         self.resolver = resolver
         self.approvals = approvals
@@ -170,7 +161,6 @@ final class CaseBroker {
             if let harnessAccess { return .appControl(await harnessAccess(command, peerPID, appControl)) }
             return .appControl(await appControl(command))
         }
-        if case .job(let action) = request { return await handleJob(action, peerPID: peerPID) }
         return await handleCase(request, origin: .helper(peerPID))
     }
 
@@ -209,8 +199,6 @@ final class CaseBroker {
         let caller = resolve(origin, registrations: payload.apps)
 
         switch request {
-        case .job:
-            return .denied(reason: .jobNotAuthorized)
         case .appControl:
             return .appControl(.failure("unavailable", "Application controls are unavailable."))
         case .listProjects:
@@ -558,130 +546,5 @@ final class CaseBroker {
     private static func unique(_ names: [String]) -> [String] {
         var seen: Set<String> = []
         return names.filter { seen.insert($0).inserted }
-    }
-}
-
-// MARK: Local launchd jobs
-// WHY: docs/decisions/2026-12-22-case-background-jobs.md
-extension CaseBroker {
-    private func handleJob(_ action: CaseJobAction, peerPID: pid_t) async -> CaseBrokerResponse {
-        guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
-        if case .run(let label) = action {
-            return await scheduledRun(label: label, peerPID: peerPID)
-        }
-        guard let payload = try? service.loadIfNeeded(createIfMissing: false) else {
-            return .denied(reason: .vaultUnavailable)
-        }
-        let caller = resolver.resolve(peerPID: peerPID, registrations: payload.apps)
-        if case .knownUnregisteredAI = caller { return .denied(reason: .unknownAIApp) }
-        let origin = Origin.helper(peerPID)
-        let initiator: String
-        switch caller {
-        case .registered(let app): initiator = app.displayName
-        default: initiator = resolver.terminalAppName(peerPID: peerPID) ?? Self.unknownOrigin
-        }
-        switch action {
-        case .allow(let spec):
-            guard spec.isValid else { return .denied(reason: .invalidJob) }
-            let visible = Self.scopedPayload(payload, caller: caller)
-            guard let project = Self.findProject(spec.project, in: visible), project.name == spec.project
-            else { return .denied(reason: .unknownProject) }
-            guard let ids = Self.jobKeyIDs(spec, projectID: project.id, in: visible)
-            else { return .denied(reason: .unknownKey) }
-            let revision = service.revision
-            guard let script = await Self.readJobScript(spec.script) else { return .denied(reason: .invalidJob) }
-            guard !Task.isCancelled, service.revision == revision else { return .denied(reason: .jobChanged) }
-            guard let before = try? jobStore.all() else { return .denied(reason: .jobSaveFailed) }
-            guard !before.contains(where: { $0.spec.label == spec.label })
-            else { return .denied(reason: .jobAlreadyExists) }
-            if let error = currentAuthorityDenial(for: caller, origin: origin, projectID: project.id) { return error }
-            var review = CaseApprovalRequest(appName: initiator, projectName: project.name,
-                                             keyNames: spec.keys, command: String(decoding: script.data, as: UTF8.self),
-                                             timedMinutes: 0)
-            review.job = spec
-            // Bypass and timed approvals are for one-off commands only.
-            let answer = await approvals.requestApproval(review)
-            guard answer == .allow, !Task.isCancelled else {
-                return .denied(reason: answer == .timedOut ? .timedOut : .userDeclined)
-            }
-            guard await authenticate(reason: "allow background task \(spec.label) to use selected keys from \(project.name) without asking again")
-            else { return .denied(reason: .touchIDFailed) }
-            guard await Self.readJobScript(spec.script) == script, !Task.isCancelled,
-                  service.revision == revision, (try? jobStore.all()) == before
-            else { return .denied(reason: .jobChanged) }
-            if let error = currentAuthorityDenial(for: caller, origin: origin, projectID: project.id) { return error }
-            let grant = CaseJobGrant(spec: spec, projectID: project.id, keyIDs: ids, digest: script.digest)
-            do { try jobStore.replace(before + [grant]) }
-            catch { return .denied(reason: .jobSaveFailed) }
-            return .jobSaved
-
-        case .list, .revoke:
-            let reason: String
-            if case .revoke(let label) = action {
-                guard CaseJobSpec.validLabel(label) else { return .denied(reason: .invalidJob) }
-                reason = "let \(initiator) revoke background access for \(label)"
-            } else {
-                reason = "let \(initiator) list background tasks and their Case key names"
-            }
-            guard await authenticate(reason: reason), !Task.isCancelled else { return .denied(reason: .touchIDFailed) }
-            if let error = currentAuthorityDenial(for: caller, origin: origin) { return error }
-            guard let all = try? jobStore.all() else { return .denied(reason: .jobSaveFailed) }
-            let visible = all.filter { grant in
-                if case .registered(let app) = caller {
-                    return service.payload?.apps.first(where: { $0.id == app.id })?.allows(projectID: grant.projectID) == true
-                }
-                return true
-            }
-            guard case .revoke(let label) = action else { return .jobs(visible.map(\.spec)) }
-            guard visible.contains(where: { $0.spec.label == label }) else { return .denied(reason: .jobNotAuthorized) }
-            do { try jobStore.replace(all.filter { $0.spec.label != label }) }
-            catch { return .denied(reason: .jobSaveFailed) }
-            return .jobRevoked
-        case .run:
-            return .denied(reason: .jobNotAuthorized)
-        }
-    }
-
-    private static func jobKeyIDs(_ spec: CaseJobSpec, projectID: UUID, in payload: CaseVaultPayload) -> [String: UUID]? {
-        let names = Set(spec.keys)
-        var ids: [String: UUID] = [:]
-        for secret in payload.secrets where secret.projectID == projectID && names.contains(secret.name) {
-            guard ids.updateValue(secret.id, forKey: secret.name) == nil else { return nil }
-        }
-        return ids.count == names.count ? ids : nil
-    }
-
-    private nonisolated static func readJobScript(_ path: String) async -> CaseJobScript? {
-        await Task.detached { try? CaseJobScript.read(path: path) }.value
-    }
-
-    private func scheduledRun(label: String, peerPID: pid_t) async -> CaseBrokerResponse {
-        // Do not load keys or start an interactive fallback for an ordinary client.
-        guard CaseJobSpec.validLabel(label), await jobIdentity(label, peerPID), !Task.isCancelled else {
-            return .denied(reason: .jobNotAuthorized)
-        }
-        guard let job = try? jobStore.allForScheduledRun().first(where: { $0.spec.label == label }) else {
-            return .denied(reason: .jobNotAuthorized)
-        }
-        guard let snapshot = await Self.readJobScript(job.spec.script), snapshot.digest == job.digest,
-              await jobIdentity(label, peerPID), !Task.isCancelled,
-              (try? jobStore.allForScheduledRun().first { $0.spec.label == label }) == job else {
-            return .denied(reason: .jobChanged)
-        }
-        // No suspension between validating the current bindings and returning
-        // exactly this immutable script and the current values of those UUIDs.
-        guard let current = try? service.loadForScheduledRun(),
-              current.project(job.projectID)?.name == job.spec.project,
-              Self.jobKeyIDs(job.spec, projectID: job.projectID, in: current) == job.keyIDs
-        else { return .denied(reason: .jobChanged) }
-        var env: [String: String] = [:]
-        for (name, id) in job.keyIDs {
-            guard let value = current.value(for: id), !value.utf8.contains(0) else {
-                return .denied(reason: .unknownKey)
-            }
-            env[name] = value
-        }
-        guard !Task.isCancelled else { return .denied(reason: .userDeclined) }
-        return .jobRun(script: snapshot.data, environment: env)
     }
 }

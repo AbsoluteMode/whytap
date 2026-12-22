@@ -260,15 +260,6 @@ still read it, so register only assistants you trust. Case **Accept** mode asks 
 temporary grant is active for this app and project. Case **Bypass** skips
 that prompt. Both are separate from Agent Bypass mode.
 
-[Scheduled jobs](customization/app-control.md#case-background-jobs) have
-separate permissions. You review the shell script and key names and confirm
-with macOS even when Bypass is on. The encrypted permission on this Mac
-contains the launchd label, path, script digest and key and project bindings.
-It holds no secret values and stays out of Case backups. Each approved run
-provides the selected keys to that script and its children. Review every
-program it calls, since those programs can change or transmit values.
-Revoking a job blocks future requests.
-
 A connected client with access to all projects can create an empty project.
 To add a key, the client can open a form with its public name and description.
 You enter the secret in Case. The plugin can delete selected local projects

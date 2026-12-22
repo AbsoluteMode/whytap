@@ -61,12 +61,6 @@ public final class UnixSocketBrokerClient: CancellableCaseBrokerCalling {
         // Recheck before writing; after connect cancellation interrupts I/O.
         guard cancellation?.isCancelled != true else { throw CaseBrokerClientError.protocolFailure }
 
-        // Authenticate this exact connection before sending any job request.
-        // A forged reply could run code or pretend a grant was revoked.
-        if case .job = request, !CaseJobBrokerTrust.accepts(socket: fd) {
-            throw CaseBrokerClientError.protocolFailure
-        }
-
         let line = try CaseBrokerCodec.encodeLine(request)
         var sent = 0
         try line.withUnsafeBytes { raw in

@@ -18,28 +18,6 @@ final class CaseVaultServiceTests: XCTestCase {
         XCTAssertFalse(vm.isUnlocked)
     }
 
-    func test_cold_scheduled_run_cannot_create_or_prompt_for_the_vault() throws {
-        let store = MemoryStore(payload: CaseVaultPayload())
-        let keys = ScheduledKeys()
-        let service = CaseVaultService(store: store, keyProvider: keys)
-        XCTAssertThrowsError(try service.loadForScheduledRun())
-        XCTAssertNil(service.payload)
-        XCTAssertEqual(store.loadCount, 0)
-        keys.locked = false
-        store.loadError = CaseVaultStoreError.missingFile
-        XCTAssertThrowsError(try service.loadForScheduledRun())
-        XCTAssertEqual(store.saveCount, 0)
-        XCTAssertNil(service.payload)
-        store.loadError = nil
-        _ = try service.loadForScheduledRun()
-        keys.locked = true
-        _ = try service.loadForScheduledRun()
-        XCTAssertEqual(keys.silentReads, 3)
-        XCTAssertEqual(keys.ordinaryReads, 0)
-        XCTAssertEqual(store.loadCount, 2)
-        XCTAssertEqual(store.saveCount, 0)
-    }
-
     func test_missing_file_creates_vault_with_real_clock_general() throws {
         let store = MemoryStore(payload: CaseVaultPayload())
         store.loadError = CaseVaultStoreError.missingFile
@@ -150,22 +128,6 @@ private final class MemoryStore: CaseVaultStoring {
     func reset() throws {
         resetCount += 1
         loadError = CaseVaultStoreError.missingFile
-    }
-}
-
-private final class ScheduledKeys: CaseVaultKeyProviding {
-    var locked = true
-    var silentReads = 0
-    var ordinaryReads = 0
-    func readOrCreateKey() throws -> SymmetricKey {
-        ordinaryReads += 1
-        return SymmetricKey(size: .bits256)
-    }
-    func readExistingKey() throws -> SymmetricKey? { try readOrCreateKey() }
-    func readKeyForScheduledRun() throws -> SymmetricKey? {
-        silentReads += 1
-        if locked { throw CaseVaultServiceError.missingKey }
-        return SymmetricKey(size: .bits256)
     }
 }
 

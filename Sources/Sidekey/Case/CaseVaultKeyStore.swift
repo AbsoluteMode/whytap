@@ -55,11 +55,6 @@ struct CaseVaultKeyStore {
         return SymmetricKey(data: data)
     }
 
-    func readKeyForScheduledRun() throws -> SymmetricKey? {
-        guard let data = try readKeyData(interactionAllowed: false) else { return nil }
-        return SymmetricKey(data: data)
-    }
-
     func deleteKey() throws {
         let status = SecItemDelete(baseQuery() as CFDictionary)
         switch status {
@@ -74,29 +69,27 @@ struct CaseVaultKeyStore {
         try makeAddQuery(keyData: keyData)
     }
 
-    func makeReadQueryForTesting(interactionAllowed: Bool = true) -> [String: Any] {
-        makeReadQuery(interactionAllowed: interactionAllowed)
+    func makeReadQueryForTesting() -> [String: Any] {
+        makeReadQuery()
     }
 
     func makeAccessibilityMigrationAttributesForTesting() -> [String: Any] {
         makeAccessibilityMigrationAttributes()
     }
 
-    private func readKeyData(interactionAllowed: Bool = true) throws -> Data? {
+    private func readKeyData() throws -> Data? {
         if let readKeyDataOverride {
             return try readKeyDataOverride()
         }
 
         var result: AnyObject?
-        let query = makeReadQuery(interactionAllowed: interactionAllowed)
-        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        let status = SecItemCopyMatching(makeReadQuery() as CFDictionary, &result)
         switch status {
         case errSecSuccess:
             guard let data = result as? Data, data.count == 32 else {
                 throw CaseVaultKeyStoreError.unexpectedData
             }
-            // Even a best-effort update can ask for Keychain access.
-            if interactionAllowed { migrateAccessibilityToDeviceOnly() }
+            migrateAccessibilityToDeviceOnly()
             return data
         case errSecItemNotFound:
             return nil
@@ -159,8 +152,11 @@ struct CaseVaultKeyStore {
         ]
     }
 
-    private func makeReadQuery(interactionAllowed: Bool) -> [String: Any] {
-        KeychainStore.dataReadQuery(baseQuery(), interactionAllowed: interactionAllowed)
+    private func makeReadQuery() -> [String: Any] {
+        var query = baseQuery()
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        return query
     }
 
     private func makeAddQuery(keyData: Data) throws -> [String: Any] {

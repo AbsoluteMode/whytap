@@ -857,7 +857,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// deps + Other-tab capability toggles).
     private func configureSettingsDeps(from actions: IslandActions) {
         ensureSettingsWindowController().configure(toolboxDeps: ToolboxDeps(
-            toggleDropMode: actions.toggleDropMode,
+            toggleDropMode: { actions.toggleDropMode(.settings) },
             currentDropMode: actions.currentDropMode,
             historyCards: actions.historyCards,
             copyHistoryCards: actions.copyHistoryCards,
@@ -1281,8 +1281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             currentDropMode: {
                 UserPreferencesCache.shared.currentMode
             },
-            toggleDropMode: { [weak self] in
-                self?.toggleDropModeFromIsland()
+            toggleDropMode: { [weak self] source in
+                self?.toggleDropMode(from: source)
                     ?? UserPreferencesCache.shared.currentMode
             },
             vocabulary: { .shared }
@@ -1292,11 +1292,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Toggle the same cached preference the Drop hotkey reads. The local
     /// cache updates synchronously so the very next Drop uses the selected
     /// route.
-    private func toggleDropModeFromIsland() -> TranscriptionMode {
+    private func toggleDropMode(from source: DropModeSource) -> TranscriptionMode {
         let nextMode = IslandDropModeControl.nextMode(
             after: UserPreferencesCache.shared.currentMode
         )
-        UserPreferencesCache.shared.setMode(nextMode)
+        UserPreferencesCache.shared.setMode(nextMode, source: source)
         return nextMode
     }
 
@@ -1828,7 +1828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // be published for IslandView to sync its tile state AND show the
             // transient ON Smart/Fast right-band status — otherwise the toggle is
             // invisible and reads as "the hotkey does nothing".
-            let newMode = IslandPanel.shared.actions.toggleDropMode()
+            let newMode = IslandPanel.shared.actions.toggleDropMode(.hotkey)
             AppState.shared.publishDropModeHotkeyToggle(newMode)
         case .comingSoon:
             // A tool listed with a "Soon" badge has no effect.

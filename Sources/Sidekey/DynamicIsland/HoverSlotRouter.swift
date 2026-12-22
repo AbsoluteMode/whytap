@@ -43,7 +43,7 @@ struct HoverPanelRequest: Equatable {
 /// Hover is expanded — the drawer hosts the sub-panel.
 ///
 /// `.toggleDropMode` is the exception among action tools: both activation paths
-/// call `actions.toggleDropMode()` themselves and consume the returned mode
+/// call `actions.toggleDropMode(_:)` themselves and consume the returned mode
 /// (tile click in `IslandView` syncs its state + shows the ON Smart/Fast
 /// status; the feature hotkey in `AppDelegate.onToolHotkeyActivated` publishes it via
 /// `AppState.publishDropModeHotkeyToggle`), so `invoke` is a no-op for it.

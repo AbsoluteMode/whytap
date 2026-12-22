@@ -1,4 +1,11 @@
 import Foundation
+import OSLog
+
+/// Only fixed labels reach the local log. An external change means a read
+/// observed a value that did not come through this cache's setter.
+enum DropModeSource: String {
+    case hotkey, island, settings, appControl, external
+}
 
 /// Local store of the user's Drop mode and the capability opt-in flags.
 ///
@@ -13,7 +20,11 @@ import Foundation
 /// to call from AppKit + SwiftUI contexts.
 @MainActor
 final class UserPreferencesCache {
-    static let shared = UserPreferencesCache()
+    private static let modeLog = OSLog(subsystem: "com.rootwise.sidekey", category: "drop-mode")
+    static let shared = UserPreferencesCache { source, old, new in
+        os_log("mode change source=%{public}@ from=%{public}@ to=%{public}@",
+               log: modeLog, type: .default, source.rawValue, old.rawValue, new.rawValue)
+    }
 
     private enum Key {
         /// Stored as the raw `TranscriptionMode` string (`"fast"` / `"smart"`).
@@ -26,29 +37,51 @@ final class UserPreferencesCache {
     }
 
     private let defaults: UserDefaults
+    private let report: ((DropModeSource, TranscriptionMode, TranscriptionMode) -> Void)?
+    private var lastObservedMode: TranscriptionMode
+    private var writingSource: DropModeSource?
 
     /// Designated initialiser takes a `UserDefaults` instance so tests
     /// can isolate writes to a UUID-named suite. Production callers use
     /// `UserPreferencesCache.shared`, which binds to
     /// `UserDefaults.standard`.
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard,
+         report: ((DropModeSource, TranscriptionMode, TranscriptionMode) -> Void)? = nil) {
         self.defaults = defaults
+        self.report = report
+        lastObservedMode = Self.storedMode(in: defaults)
+    }
+
+    private static func storedMode(in defaults: UserDefaults) -> TranscriptionMode {
+        defaults.string(forKey: Key.transcriptionMode).flatMap(TranscriptionMode.init(rawValue:)) ?? .fast
     }
 
     /// Current Drop mode. Returns `.fast` on first launch or when a stale /
     /// corrupted value somehow ended up in defaults.
     var currentMode: TranscriptionMode {
-        guard let raw = defaults.string(forKey: Key.transcriptionMode) else {
-            return .fast
-        }
-        return TranscriptionMode(rawValue: raw) ?? .fast
+        let mode = Self.storedMode(in: defaults)
+        recordChange(to: mode, source: writingSource ?? .external)
+        return mode
+    }
+
+    private func recordChange(to mode: TranscriptionMode, source: DropModeSource) {
+        let old = lastObservedMode
+        guard old != mode else { return }
+        lastObservedMode = mode
+        report?(source, old, mode)
     }
 
     /// Persists `mode` to `UserDefaults`. The next `currentMode` read
     /// (on the same or any other instance) reflects the new value.
-    func setMode(_ mode: TranscriptionMode) {
+    func setMode(_ mode: TranscriptionMode, source: DropModeSource = .settings) {
         let previousMode = currentMode
+        // An observer can read currentMode inside set(). Attribute the actual
+        // stored transition to its caller once, even on a synchronous read.
+        let enclosingSource = writingSource
+        writingSource = source
         defaults.set(mode.rawValue, forKey: Key.transcriptionMode)
+        recordChange(to: Self.storedMode(in: defaults), source: source)
+        writingSource = enclosingSource
         guard mode != previousMode else { return }
         NotificationCenter.default.post(name: .sidekeyDropModeChanged, object: self)
     }

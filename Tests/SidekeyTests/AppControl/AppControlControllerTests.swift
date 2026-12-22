@@ -47,7 +47,8 @@ final class AppControlControllerTests: XCTestCase {
         let subtitleEngine: SubtitleAudioTranslate.Choice
     }
 
-    private func env(googleReview: @escaping () -> Bool = { false }) throws -> Env {
+    private func env(googleReview: @escaping () -> Bool = { false },
+                     reportMode: ((DropModeSource, TranscriptionMode, TranscriptionMode) -> Void)? = nil) throws -> Env {
         let suite = "app-control-tests-" + UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(suite + ".json")
@@ -70,7 +71,7 @@ final class AppControlControllerTests: XCTestCase {
             checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
             probe: probe, endpoints: ControlTestEndpoints(), inputLanguage: { nil },
             subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
-        let preferences = UserPreferencesCache(defaults: defaults)
+        let preferences = UserPreferencesCache(defaults: defaults, report: reportMode)
         let dropEdit = DropEditPreferences(defaults: defaults)
         let controller = AppControlController(routing: routing, models: models, preferences: preferences,
             languages: PrivacyPreferences(defaults: defaults), idle: IslandIdlePreferences(defaults: defaults),
@@ -209,7 +210,8 @@ final class AppControlControllerTests: XCTestCase {
     }
 
     func test_settings_validate_types_expected_values_and_notify_existing_mode_store() async throws {
-        let e = try env()
+        var events: [DropModeSource] = []
+        let e = try env(reportMode: { source, _, _ in events.append(source) })
         let changed = await e.controller.handle(AppControlRequest("set_setting", arguments: ["key": .string("dropMode"), "value": .string("smart"), "expected": .string("fast")]))
         XCTAssertTrue(changed.ok)
         XCTAssertEqual(e.preferences.currentMode, .smart)
@@ -224,6 +226,7 @@ final class AppControlControllerTests: XCTestCase {
             XCTAssertFalse(response.ok)
         }
         XCTAssertEqual(e.preferences.currentMode, .smart)
+        XCTAssertEqual(events, [.appControl])
     }
 
     func test_drop_edit_requires_an_exact_boolean_and_a_working_model_only_to_enable() async throws {

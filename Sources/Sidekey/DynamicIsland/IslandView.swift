@@ -1292,7 +1292,7 @@ struct IslandView: View {
                             onToggle: {
                                 // The tile's write happens first, outside the animation; the
                                 // visible switch then animates explicitly.
-                                let next = actions.toggleDropMode()
+                                let next = actions.toggleDropMode(.island)
                                 switchDropMode(to: next)
                             },
                             onOpenSettings: actions.openSettings,

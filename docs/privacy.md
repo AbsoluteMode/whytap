@@ -25,6 +25,11 @@ the same field for up to 90 seconds. These measurements contain no words.
 
 ## What stays on the device
 
+The local macOS log records Drop mode changes with a timestamp, the previous
+and new modes, and a source (hotkey, island, settings, app control or external).
+External means Whytap first observed a different preference on a read.
+The entry includes no keystrokes, text or audio.
+
 - Audio captured for dictation (Drop) and for meetings is processed in memory
   and, for meetings, staged as WAV chunks under `~/Library/Application
   Support/` only while the meeting is recorded and its note is created. If

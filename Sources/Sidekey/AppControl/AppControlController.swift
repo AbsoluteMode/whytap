@@ -234,7 +234,7 @@ final class AppControlController {
             switch (key, value) {
             case ("dropMode", .string(let mode)):
                 guard let mode = TranscriptionMode(rawValue: mode) else { return invalid() }
-                preferences.setMode(mode)
+                preferences.setMode(mode, source: .appControl)
             case ("dropEdit", .bool(let enabled)):
                 if enabled {
                     let status = models.currentModelStatus(for: .dropSmartCleanup)

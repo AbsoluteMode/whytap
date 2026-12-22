@@ -37,6 +37,9 @@ DEMOS = [
     ("drop-smart", "audio-lines", "Drop Smart", "Speak, correct yourself, release",
      ["Hold Space", "Speak", "Release to paste"],
      'Smart drops fillers and keeps your final wording; Fast pastes it as said. Your key or on-device Parakeet.', ["demo-drop-smart.webp"]),
+    ("edit", "pencil-line", "Edit", "Repeat Drop within 10 seconds to revise or add to your draft",
+     ["Repeat Drop within 10s", "Say what to change"],
+     'Turn on Edit in Settings → Features → Drop. Both dictations go to Smart’s text model, even in Fast.', ["demo-edit.webp"]),
     ("agent", "sparkles", "Agent", "Get an answer in the notch",
      ["Tap or hold the shortcut", "Ask", "Insert"],
      'Your model, your key. Searches the web, reads local files, returns cards you open or insert.', ["demo-agent.webp"]),
@@ -72,6 +75,10 @@ DEMOS = [
      ["Open Display", "Turn on Extra", "Slide"],
      "Brighter than the slider's maximum on XDR and HDR displays. Hold keeps your level steady.", ["demo-brightness.webp"]),
 ]
+
+DEMO_ALT = {
+    "edit": "Edit changes Tuesday to Thursday and adds “I’ll bring the samples.” to the same draft.",
+}
 
 THEMES = {
     "dark": dict(bg="#151b23", border="#2d333b", title="#f0f6fc", sub="#9198a1", steps="#b8adff",
@@ -154,7 +161,7 @@ def card(title, sub, steps, desc, icon, theme, layout):
 
 
 def media_html(slug, files, title):
-    alt = html.escape(f"{title} demo")
+    alt = html.escape(DEMO_ALT.get(slug, f"{title} demo"))
     width = "88%" if len(files) == 1 else "43.5%"
 
     def one(f):

@@ -110,6 +110,58 @@ final class CaseRegistrationTests: XCTestCase {
 
     // MARK: Modes
 
+    func test_allowed_key_removal_is_scoped_to_one_registration_and_project_even_outside_scope() async throws {
+        var vault = payload()
+        var other = vault.secrets[0]
+        other.id = UUID()
+        other.projectID = CaseProject.generalID
+        vault.secrets.append(other)
+        vault.values.append(CaseSecretValue(secretID: other.id, value: "fixture-two"))
+        let first = CaseKeyGrant(projectID: serversID, secretID: vault.secrets[0].id)
+        let second = CaseKeyGrant(projectID: other.projectID, secretID: other.id)
+        let fx = try await Fixture(payload: vault)
+        let id = try await fx.vm.registerApp(claude, name: "Claude Code", projects: []).appID
+        let another = try await fx.vm.registerApp(.builtInOpenCode, name: "Whytap Agent").appID
+        XCTAssertTrue(fx.vm.accessKeyGroups(for: id).isEmpty)
+        try fx.service.mutate {
+            $0.apps[0].allowlistedKeys = [first, second]
+            $0.apps[1].allowlistedKeys = [first]
+        }
+        fx.vm.query = "unrelated search"
+        let groups = fx.vm.accessKeyGroups(for: id)
+        XCTAssertEqual(groups.map(\.project.id), [CaseProject.generalID, serversID])
+        XCTAssertEqual(groups.flatMap(\.keys).map(\.name), ["NETCUP_IP", "NETCUP_IP"])
+        fx.auth.reasons.removeAll()
+        try await fx.vm.setAccess(for: id, mode: .approve, projects: [], projectModes: [:], removingKeys: [first])
+        XCTAssertEqual(fx.vm.accessKeyGroups(for: id).map(\.project.id), [other.projectID])
+        XCTAssertEqual(fx.app(id)?.allowlistedKeys, [second])
+        XCTAssertEqual(fx.app(another)?.allowlistedKeys, [first])
+        XCTAssertEqual(fx.app(id)?.allowedProjectIDs, [])
+        XCTAssertTrue(fx.auth.reasons.isEmpty)
+        try await fx.vm.setAccess(for: id, mode: .approve, projects: [], projectModes: [:], removingKeys: [second])
+        XCTAssertTrue(fx.vm.accessKeyGroups(for: id).isEmpty)
+        XCTAssertNil(fx.store.saved?.apps.first?.allowlistedKeys)
+        fx.vm.lock()
+        XCTAssertTrue(fx.vm.accessKeyGroups(for: another).isEmpty)
+    }
+
+    func test_key_revocation_and_access_changes_commit_together() async throws {
+        let fx = try await Fixture(payload: payload())
+        let id = try await fx.vm.registerApp(claude, name: "Claude Code", projects: [serversID]).appID
+        let key = try XCTUnwrap(fx.service.payload?.secrets.first)
+        let grant = CaseKeyGrant(projectID: serversID, secretID: key.id)
+        try fx.service.mutate { $0.apps[0].allowlistedKeys = [grant] }
+        try await fx.vm.setAccess(for: id, mode: .approve, projects: [serversID], projectModes: [:])
+        XCTAssertEqual(fx.app(id)?.allowlistedKeys, [grant])
+        fx.auth.fail = true
+        await assertThrows(.authenticationFailed) {
+            try await fx.vm.setAccess(for: id, mode: .bypass, projects: nil, projectModes: [:], removingKeys: [grant])
+        }
+        XCTAssertEqual(fx.app(id)?.allowlistedKeys, [grant])
+        XCTAssertEqual(fx.app(id)?.allowedProjectIDs, [serversID])
+        XCTAssertEqual(fx.app(id)?.defaultMode, .approve)
+    }
+
     func test_bypass_requires_touch_id_approve_does_not() async throws {
         let fx = try await Fixture(payload: payload())
         let appID = try await fx.vm.registerApp(claude, name: "Claude Code").appID

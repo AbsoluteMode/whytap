@@ -6,6 +6,8 @@ struct IslandCaseConnectedApps: View {
     let registrations: [CaseAppRegistration]
     let onOpenAccess: (UUID) -> Void
     let onConnect: () -> Void
+    var onAllow: (() -> Void)? = nil
+    var justAllowed = false
 
     var body: some View {
         HStack(spacing: 8) {
@@ -23,6 +25,22 @@ struct IslandCaseConnectedApps: View {
                         }
                     }
                 }
+            }
+            if let onAllow, !registrations.isEmpty {
+                Button(action: onAllow) {
+                    Label(justAllowed ? "Added" : "Allow", systemImage: justAllowed ? "checkmark" : "key.horizontal.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .padding(.horizontal, 9)
+                        .frame(height: 28)
+                        .foregroundStyle(justAllowed ? Color.green : Color(red: 0.60, green: 0.81, blue: 1))
+                        .background(Capsule().fill(justAllowed ? Color.green.opacity(0.13) : Color.blue.opacity(0.17)))
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+                .fixedSize()
+                .modifier(IslandCasePinAction(action: .allow, perform: onAllow))
+                .help("Allow agents to use selected keys without asking")
+                .accessibilityIdentifier("case.allow.open")
             }
             Button(action: onConnect) {
                 Label("Connect", systemImage: "plus")

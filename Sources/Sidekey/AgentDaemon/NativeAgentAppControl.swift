@@ -230,6 +230,9 @@ enum NativeAgentAppControl {
         case "case_create_project":
             guard object["created"] == .bool(true), let project = object["project"]?.string else { return nil }
             return "Case + " + project
+        case "case_request_allowlist":
+            guard object["status"] == .string("saved") else { return nil }
+            return "Case Bypass saved"
         case "case_delete_projects":
             guard let count = object["deletedProjects"]?.int, count > 0 else { return nil }
             return count == 1 ? "Case − 1 project" : "Case − \(count) projects"
@@ -334,6 +337,7 @@ enum NativeAgentAppControl {
         case "case_open_key_form": return "Opening Add Key in Case"
         case "case_create_project": return "Creating a Case project"
         case "case_delete_projects": return "Reviewing Case project deletion"
+        case "case_request_allowlist": return "Reviewing Case key access"
         case "get_state", "get_settings": return "Reading Whytap settings"
         case "list_models": return "Looking up models"
         case "list_providers": return "Looking up endpoints"

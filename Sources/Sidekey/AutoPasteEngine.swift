@@ -216,6 +216,7 @@ final class AutoPasteEngine {
     private let pasteboardSnapshot: PasteboardSnapshotFn
     private let directInsert: DirectInsertFn
     private let targetBundleID: (pid_t) -> String?
+    private let browserFieldFocus: (pid_t) -> (() -> Bool)?
     private let postUnicode: DirectInsertFn
     private let pasteboardRestore: PasteboardRestoreFn
     private let setClipboardSuppression: SetClipboardSuppressionFn
@@ -297,6 +298,7 @@ final class AutoPasteEngine {
             pasteboardSnapshot: { Pasteboard.snapshot(of: .general) },
             directInsert: TextInserter.insertInFocusedField,
             targetBundleID: { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier },
+            browserFieldFocus: { DropEditTarget.Field.focusedField(pid: $0)?.focused },
             postUnicode: DropUnicodeInput.post,
             pasteboardRestore: Pasteboard.restore,
             setClipboardSuppression: { flag in suppression.setSuppressed(flag) },
@@ -329,6 +331,7 @@ final class AutoPasteEngine {
         pasteboardSnapshot: @escaping PasteboardSnapshotFn = { PasteboardSnapshot(items: []) },
         directInsert: @escaping DirectInsertFn = { _, _ in false },
         targetBundleID: @escaping (pid_t) -> String? = { _ in nil },
+        browserFieldFocus: @escaping (pid_t) -> (() -> Bool)? = { _ in nil },
         postUnicode: @escaping DirectInsertFn = { _, _ in false },
         pasteboardRestore: @escaping PasteboardRestoreFn = { _ in },
         setClipboardSuppression: @escaping SetClipboardSuppressionFn = { _ in },
@@ -355,6 +358,7 @@ final class AutoPasteEngine {
         self.pasteboardSnapshot = pasteboardSnapshot
         self.directInsert = directInsert
         self.targetBundleID = targetBundleID
+        self.browserFieldFocus = browserFieldFocus
         self.postUnicode = postUnicode
         self.pasteboardRestore = pasteboardRestore
         self.setClipboardSuppression = setClipboardSuppression
@@ -785,6 +789,21 @@ final class AutoPasteEngine {
         }
     }
 
+    /// These composers can acknowledge AXSelectedText without inserting it.
+    /// Pick one writer before touching the field, including for a repeat.
+    /// WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
+    private enum RemoteWriter {
+        case accessibility, unicode, browserUnicode
+
+        init(_ bundleID: String?) {
+            switch bundleID {
+            case "com.openai.codex": self = .unicode
+            case "company.thebrowser.dia": self = .browserUnicode
+            default: self = .accessibility
+            }
+        }
+    }
+
     /// An Edit with no safe clipboard snapshot stays bound to the original
     /// field. Never reactivate an app or look up a fresh insertion target.
     /// WHY: docs/decisions/2026-12-19-drop-edit.md
@@ -808,7 +827,7 @@ final class AutoPasteEngine {
         }
 
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
-        guard targetBundleID(target.pid) == "com.openai.codex" else {
+        guard RemoteWriter(targetBundleID(target.pid)) != .accessibility else {
             guard let insert = selection.insertDirect, await prepare() else { return false }
             selection.willPost?()
             return insert(plain)
@@ -849,11 +868,20 @@ final class AutoPasteEngine {
     private func insertPreservingRemoteCopy(
         _ text: String, formatting: SmartFormattingProfile, target: RememberedTarget?, generation: Int
     ) async -> Bool {
-        guard await waitUntilModifiersReleased() != nil else {
+        guard let target, !isTerminated(target.pid) else {
+            operationRefusal = .targetNotInFront
+            return false
+        }
+        let writer = RemoteWriter(targetBundleID(target.pid))
+        // A tab change can leave the same browser PID in front. Bind the
+        // original field before settling and recheck it before every event.
+        let sameField = writer == .browserUnicode ? browserFieldFocus(target.pid) : nil
+        guard writer != .browserUnicode || sameField != nil,
+              await waitUntilModifiersReleased() != nil else {
             operationRefusal = .remoteClipboard
             return false
         }
-        guard let target, !isTerminated(target.pid) else {
+        guard !isTerminated(target.pid) else {
             operationRefusal = .targetNotInFront
             return false
         }
@@ -865,7 +893,7 @@ final class AutoPasteEngine {
             operationRefusal = .targetNotInFront
             return false
         }
-        if targetBundleID(target.pid) == "com.openai.codex" {
+        if writer != .accessibility {
             guard let chunks = DropUnicodeInput.chunks(plain) else {
                 operationRefusal = .remoteClipboard
                 return false
@@ -873,7 +901,8 @@ final class AutoPasteEngine {
             for (index, chunk) in chunks.enumerated() {
                 if index > 0 { await asyncSleepMs(5) }
                 guard flushGeneration == generation, !Task.isCancelled else { return false }
-                guard !isTerminated(target.pid), frontmostAppInfo()?.pid == target.pid else {
+                guard !isTerminated(target.pid), frontmostAppInfo()?.pid == target.pid,
+                      sameField?() != false else {
                     operationRefusal = .targetNotInFront
                     return false
                 }

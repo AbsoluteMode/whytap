@@ -30,3 +30,18 @@ it. A partial delivery is never replayed automatically.
 The marker is a macOS convention. Tests use a named pasteboard with a lazy
 provider and a substitute editor. Real cross-device transfers and editor
 compatibility need a manual check.
+
+## 2026-12-22 · Dia
+
+A local contenteditable page in Dia 1.62.2 acknowledged an AXSelectedText
+write but both the DOM and Accessibility reported an empty field. Two
+PID-targeted Unicode events inserted all 46 test characters. The Edit hint
+requires the actual text and caret, so the empty result also lost the hint.
+
+Use the existing Unicode path for Dia by exact bundle ID, including Edit.
+A browser can change tabs without changing its PID. For ordinary Drop,
+bind the focused text element before the settle and recheck it before
+every event. An Edit already has a verified selection and prefix checks.
+Keep the single-event limit for replacements. Never follow a possible
+write with a second method. Record verification separately from dispatch
+using a turn ID and fixed status labels only.

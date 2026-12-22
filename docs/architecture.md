@@ -254,8 +254,10 @@ Voice flow (Drop / dictation):
        -> AutoPasteEngine.paste: before reading bytes, check the board and
             every item for com.apple.is-remote-clipboard. For a remote copy,
             keep the clipboard intact and insert plain text in the original
-            app. ChatGPT (com.openai.codex) receives Unicode events addressed
-            to its PID. Other editors use AXSelectedText. Choose one method
+            app. ChatGPT (com.openai.codex) and Dia (company.thebrowser.dia)
+            receive Unicode events addressed to their PID. For Dia, bind
+            the focused editor and check it before every chunk so switching
+            tabs stops delivery. Other editors use AXSelectedText. Choose one method
             before insertion. If no text was posted, a refusal can offer Retry.
             After a partial Unicode post, save the full take in History → Drop
             and report partial delivery without replaying text or audio.
@@ -409,7 +411,10 @@ Edit after Drop:
   Retry retains the transcript and any prepared result until the first
   possible write. An unconfirmed write is never replayed. A protected
   clipboard can use direct insertion in the bound field. The Codex composer
-  uses targeted Unicode events with a verified prefix between append chunks.
+  and Dia use targeted Unicode events with a verified prefix between append chunks.
+  For the first Drop, log the Edit verification result separately from
+  posting the input. A confirmed insertion can offer Edit. A missing target,
+  unavailable route or unconfirmed insertion cannot.
   A destructive replacement must fit one event or wait for normal paste.
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty

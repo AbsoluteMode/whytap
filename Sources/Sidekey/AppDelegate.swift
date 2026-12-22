@@ -1400,9 +1400,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                               continuation: dropEdit.continuation)
     }
 
-    private func offerDropEdit(_ target: DropEditTarget) {
+    private func offerDropEdit(_ target: DropEditTarget, turnID: String = "unavailable") {
         guard let postProcessor else { return }
-        dropEdit.offer(target) { await postProcessor.repeatRoute() }
+        dropEdit.offer(target, verification: { status in
+            os_log("drop edit verification turn_id=%{public}@ status=%{public}@",
+                   log: Self.log, type: .default, turnID, status.rawValue)
+        }) { await postProcessor.repeatRoute() }
     }
 
     private func deliverDropTranscript(
@@ -1447,17 +1450,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             if !pasted {
                 os_log("autopaste_external_delivery_failed", log: Self.log, type: .info)
             }
+            // The editor can acknowledge a write and still leave a blank field.
+            // Retain only the turn ID for the asynchronous Edit check.
+            let turnID = dropTurnTrace?.turnId ?? "unavailable"
             completeDropTurnTelemetry()
             dropHistoryRecorder?.record(rawTranscript: rawTranscript, formattedText: cleaned, targetApp: targetApp)
             // The provider's own text: Smart can translate the pasted one.
             if pasted {
                 noteDeliveredDropForLanguageOffer(rawTranscript)
                 if let edit {
-                    offerDropEdit(edit)
+                    offerDropEdit(edit, turnID: turnID)
                     // A second Toggle press can arrive as soon as the text
                     // appears. Don't swallow it during the insert animation.
                     AppState.shared.phase = .idle
                     return
+                }
+                if DropEditPreferences.shared.isEnabled {
+                    os_log("drop edit verification turn_id=%{public}@ status=noTarget",
+                           log: Self.log, type: .default, turnID)
                 }
             }
         }

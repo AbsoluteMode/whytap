@@ -1,7 +1,7 @@
 import CoreGraphics
 import Foundation
 
-/// The ChatGPT desktop composer can acknowledge AXSelectedText without
+/// Dia and the ChatGPT desktop composer can acknowledge AXSelectedText without
 /// inserting it. Send text to that process only, never a global shortcut.
 // WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
 enum DropUnicodeInput {

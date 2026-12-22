@@ -76,14 +76,24 @@ final class DropEditSession {
 
     var hasRepeat: Bool { waiting != nil || active != nil }
 
+    enum Verification: String { case noRoute, unconfirmed, confirmed }
+
     /// The paste event and the AX update can finish on different turns of
     /// the editor's run loop. Don't block the next microphone start on either.
-    func offer(_ target: DropEditTarget, route: @escaping () async -> Route?) {
+    func offer(_ target: DropEditTarget, verification: @escaping (Verification) -> Void = { _ in },
+               route: @escaping () async -> Route?) {
         reset()
         guard enabled() else { return }
         let confirmation = Task<Context?, Never> {
-            guard let route = await route(), let verified = await target.confirmed(),
-                  !Task.isCancelled else { return nil }
+            guard let route = await route() else {
+                if !Task.isCancelled { verification(.noRoute) }
+                return nil
+            }
+            guard let verified = await target.confirmed(), !Task.isCancelled else {
+                if !Task.isCancelled { verification(.unconfirmed) }
+                return nil
+            }
+            verification(.confirmed)
             return Context(target: verified, route: route)
         }
         arm(target.recipient, confirmation)

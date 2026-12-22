@@ -873,6 +873,7 @@ extension DropEditTests {
         let unchanged = await session.apply(.init(action: .edit, text: "One", chunk: nil, formatting: .plain),
                                             to: context, using: engine) { true }
         XCTAssertTrue(unchanged)
+        XCTAssertEqual(DropEditDiagnostics.Outcome(delivered: unchanged, mayHavePosted: context.mayHavePosted), .unchanged)
         session.begin(recipient: editor.app, at: .now)
         let next = await session.claim()
         XCTAssertEqual(next?.target.text, "One")
@@ -974,6 +975,7 @@ extension DropEditTests {
         editor.onSettle = { editor.focused = false }
         let refused = await session.apply(result, to: context, using: engine) { true }
         XCTAssertFalse(refused)
+        XCTAssertEqual(DropEditDiagnostics.Outcome(delivered: refused, mayHavePosted: context.mayHavePosted), .blocked)
         XCTAssertFalse(context.mayHavePosted)
         XCTAssertEqual(editor.pastes, 0)
         _ = session.processingRetry(for: take, recorder: recorder)
@@ -1003,6 +1005,7 @@ extension DropEditTests {
         editor.onCommandDown = { editor.clipboard = "Different" }
         let delivered = await session.apply(result, to: context, using: engine) { true }
         XCTAssertFalse(delivered)
+        XCTAssertEqual(DropEditDiagnostics.Outcome(delivered: delivered, mayHavePosted: context.mayHavePosted), .unconfirmed)
         XCTAssertTrue(context.mayHavePosted)
         let replay = await session.apply(result, to: context, using: engine) { true }
         XCTAssertFalse(replay)
@@ -1223,8 +1226,12 @@ extension DropEditTests {
         let initial = try editor.drop("Макет принят. Отправь в среду, ой, в четверг")
         session.offer(initial) { self.repeatRoute }
         session.begin(recipient: editor.app, at: .now)
-        let claimed = await session.claim()
+        let id = UUID()
+        let claimed = await session.claim(turnID: id.uuidString)
         let context = try XCTUnwrap(claimed)
+        XCTAssertEqual(context.diagnostics.turnID, id)
+        let retry = await session.claim()
+        XCTAssertEqual(retry?.diagnostics.turnID, id)
         let take = DropProcessingRetry(rawText: "М-м-можешь поправить это сообщение?",
                                        targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
         let request = DropEditRequest(previous: context.target.text, speech: take.rawText, mode: take.mode,
@@ -1234,6 +1241,9 @@ extension DropEditTests {
         let result = try await request.decode(reply, fillerTerms: [])
         let delivered = await session.apply(result, to: context, using: engine) { true }
         XCTAssertTrue(delivered)
+        let outcome = DropEditDiagnostics.Outcome(delivered: delivered, mayHavePosted: context.mayHavePosted)
+        XCTAssertEqual(outcome, .confirmed)
+        context.diagnostics.delivery(outcome, action: result.action, newDraft: context.isNewDraft, cached: false)
         let replayed = await session.apply(result, to: context, using: engine) { true }
         XCTAssertFalse(replayed)
         XCTAssertEqual(editor.pastes, 1)

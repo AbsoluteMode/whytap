@@ -378,6 +378,10 @@ Edit after Drop:
   Fast both validation and Smart pass use the same repaired words. The
   take keeps the unmodified transcript for History and Retry. A standalone
   Russian request to correct the message limits the reply to edit patches.
+  Politeness and comma placement do not change this policy. The local
+  drop-edit log joins model decisions and delivery outcomes by turn UUID.
+  It records the action even if validation rejects it. A new draft or a
+  cached result can go straight to delivery without another decision.
   An incompatible answer takes the existing Retry path. Other repeats
   let the model distinguish a spoken reversal from a request to the
   recipient. WHY: docs/decisions/2026-12-19-drop-edit.md

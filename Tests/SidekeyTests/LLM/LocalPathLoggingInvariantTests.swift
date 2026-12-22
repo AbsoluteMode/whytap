@@ -18,6 +18,7 @@ final class LocalPathLoggingInvariantTests: XCTestCase {
     /// Files on the provider paths that touch user/model content.
     private static let guardedFiles = [
         "Sources/Sidekey/Streaming/BYOK/CleanupDiagnostics.swift",
+        "Sources/Sidekey/DropEdit/DropEditDiagnostics.swift",
         "Sources/Sidekey/Meetings/MeetingBYOKProcessor.swift",
         "Sources/Sidekey/Streaming/BYOK/DirectProviderStreamingSession.swift",
         "Sources/Sidekey/Streaming/BYOK/ProviderBatchTranscriber.swift",

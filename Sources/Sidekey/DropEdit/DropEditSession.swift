@@ -15,6 +15,7 @@ final class DropEditSession {
         fileprivate(set) var checkedDraft = false
         fileprivate(set) var pending: DropEditRequest.Result?
         fileprivate(set) var mayHavePosted = false
+        fileprivate(set) var diagnostics = DropEditDiagnostics()
         var isNewDraft: Bool { target.text.isEmpty }
 
         private var saved = false
@@ -152,12 +153,13 @@ final class DropEditSession {
 
     /// nil means this was a normal new dictation. A claimed repeat that
     /// becomes unsafe later must never fall through and paste its command.
-    func claim() async -> Context? {
+    func claim(turnID: String? = nil) async -> Context? {
         if let waiting {
             let token = revision
             let value = await waiting.value
             guard token == revision else { return nil }
             self.waiting = nil
+            value?.diagnostics = DropEditDiagnostics(turnID: turnID)
             active = value
         }
         return active

@@ -29,6 +29,7 @@ struct DropEditRequest {
 
     let previous: String
     let speech: String
+    let correctionOnly: Bool
     let mode: TranscriptionMode
     let outputLanguage: String?
     let formatting: SmartFormattingProfile
@@ -39,6 +40,7 @@ struct DropEditRequest {
         // Bound the original before normalization. The model and the Fast
         // append/both checks must use exactly the same spoken words.
         self.speech = Self.valid(speech) ? DropEditSpeech.prepare(speech) : speech
+        self.correctionOnly = Self.isCorrection(self.speech)
         self.mode = mode
         self.outputLanguage = outputLanguage
         self.formatting = formatting
@@ -57,12 +59,19 @@ struct DropEditRequest {
     /// Only a standalone request about this message narrows the allowed
     /// answer. A name, a quote, a destination or any other content keeps
     /// the ordinary three actions. No local rule rewrites the draft.
-    private var correctionOnly: Bool {
+    private static func isCorrection(_ speech: String) -> Bool {
         guard speech.utf16.count <= 160 else { return false }
-        let pattern = #"^\s*(?:а\s+)?(?:пожалуйста,?\s+)?"#
-            + #"(?:(?:можешь|можете)(?:,?\s+пожалуйста,?)?\s+(?:исправить|поправить)|(?:исправь|поправь)(?:те)?)"#
-            + #"\s+(?:(?:это|мо[её]|предыдущее|последнее)\s+)?сообщение\s*[?!.]*\s*$"#
-        return speech.range(of: pattern, options: [.regularExpression, .caseInsensitive]) != nil
+        // ASR varies comma placement and the speaker can say "please"
+        // before, inside or after the question. Normalize only for matching.
+        let words = speech.lowercased()
+            .trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "?!.…")))
+            .split { $0.isWhitespace || $0 == "," }
+            .filter { $0 != "пожалуйста" }
+            .joined(separator: " ")
+        let pattern = #"^(?:а )?(?:(?:можешь|можете) (?:исправить|поправить|отредактировать)"#
+            + #"|(?:исправь|поправь|отредактируй)(?:те)?) "#
+            + #"(?:(?:это|мо[её]|предыдущее|последнее) )?сообщение$"#
+        return words.range(of: pattern, options: .regularExpression) != nil
     }
 
     private var instructions: String {
@@ -107,6 +116,8 @@ struct DropEditRequest {
         • both — правка previous плюс отдельный новый текст.
         • append — продолжение, вопрос или просьба адресату. При сомнении сохрани previous и выбери append.
 
+        Вежливая просьба отредактировать уже набранное сообщение — edit, даже если
+        она звучит как вопрос. Если указан другой адресат или это цитата, сохрани её как текст.
         Если автор передумал («не, подожди», «нет, стоп») и тут же диктует, что написать взамен,
         это edit, даже при вежливой форме «можешь написать, что …?». Замени отменённую мысль словами
         автора от его лица. Убери запинки, отмену и вводную просьбу. Правь только затронутую фразу,
@@ -141,12 +152,14 @@ struct DropEditRequest {
 
     /// The fixed tuple rejects conflicting or duplicate action fields. In
     /// particular the model cannot replace the old text by choosing append.
-    func decode(_ reply: String, fillerTerms: [String]) async throws -> Result {
+    func decode(_ reply: String, fillerTerms: [String],
+                onAction: (Action) -> Void = { _ in }) async throws -> Result {
         guard reply.utf8.count <= 256_000,
               let tuple = try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [Any],
               tuple.count == 3, let name = tuple[0] as? String, let action = Action(rawValue: name),
               let addition = tuple[2] as? String else { throw Failure.invalid }
 
+        onAction(action)
         // A provider can ignore the narrower prompt. Fail before any
         // paste so an invalid answer takes the existing Retry path.
         if correctionOnly {
@@ -167,6 +180,12 @@ struct DropEditRequest {
 
         if action == .edit {
             guard addition.isEmpty else { throw Failure.invalid }
+            // An edit tuple can still smuggle the spoken request into a patch.
+            if correctionOnly {
+                let command = speech.trimmingCharacters(in: .whitespacesAndNewlines.union(CharacterSet(charactersIn: "?!.…")))
+                if revised.localizedCaseInsensitiveContains(command),
+                   !previous.localizedCaseInsensitiveContains(command) { throw Failure.invalid }
+            }
             return Result(action: action, text: revised, chunk: nil, formatting: .plain)
         }
 

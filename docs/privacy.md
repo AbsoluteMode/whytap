@@ -16,6 +16,12 @@ text in the field stays out of the request. The Agent is independent.
 Your usual Drop history setting applies. A pending Retry keeps its original
 target and transcript in memory until retried or discarded.
 
+With Edit enabled, the local macOS log records whether a take used Edit,
+the action the model proposed, whether Whytap accepted it and whether the
+editor confirmed the change. These entries contain a random turn ID,
+character counts and fixed status labels. They omit the draft, dictation
+and model response text.
+
 Whytap verifies the field, text, length and caret locally using Accessibility.
 It may check up to two trailing characters for a blank web paragraph before
 insertion. Those characters stay on your Mac. Secure fields are excluded.

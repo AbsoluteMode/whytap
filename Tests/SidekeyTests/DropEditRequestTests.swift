@@ -225,3 +225,70 @@ extension DropEditRequestTests {
         }
     }
 }
+
+extension DropEditRequestTests {
+    func testPoliteEditRejectsAppendAndReportsTheValidatedActionInBothModes() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let route = await processor.repeatRoute()
+        let previous = "Возьми три, ой, два билета."
+        let command = "А можешь отредактировать сообщение, пожалуйста?"
+        for mode in [TranscriptionMode.fast, .smart] {
+            var events = [DropEditDiagnostics.Decision]()
+            func run(_ reply: String) async throws -> DropEditRequest.Result {
+                client.reply = reply
+                return try await processor.processRepeat(
+                    command, previous: previous, mode: mode, fillerTerms: [], expectedRoute: XCTUnwrap(route),
+                    diagnostics: { events.append($0) }
+                )
+            }
+            for bad in [
+                #"["append",[],""]"#, #"["both",[["три, ой, два","два"]],"пожалуйста"]"#,
+                #"["edit",[["билета.","билета. А можешь отредактировать сообщение, пожалуйста?"]],""]"#,
+                #"["untrusted label",[],""]"#
+            ] {
+                do {
+                    _ = try await run(bad)
+                    XCTFail("Unusable answer accepted")
+                } catch DropEditRequest.Failure.invalid {}
+            }
+            let edited = try await run(#"["edit",[["три, ой, два","два"]],""]"#)
+            XCTAssertEqual(edited.text, "Возьми два билета.")
+            XCTAssertFalse(client.messages[0].content.contains("append"))
+            XCTAssertEqual(events.map(\.action), [.append, .both, .edit, nil, .edit])
+            XCTAssertEqual(events.map(\.status), [.rejected, .rejected, .rejected, .rejected, .accepted])
+            XCTAssertTrue(events.allSatisfy {
+                $0.correctionOnly && $0.mode == mode && $0.previousCount == previous.count && $0.speechCount == command.count
+            })
+            XCTAssertEqual(events.map(\.outputCount), [0, 0, 0, 0, edited.text.count])
+            let diagnostics = DropEditDiagnostics()
+            events.forEach(diagnostics.decision)
+        }
+        XCTAssertEqual(client.models.count, 10)
+    }
+
+    func testDiagnosticsDistinguishRecipientRequestAndMissingKeyFromRefusedEdit() async throws {
+        let client = Client()
+        let (processor, routing, _) = processor(client)
+        let route = await processor.repeatRoute()
+        client.reply = #"["append",[],""]"#
+        var events = [DropEditDiagnostics.Decision]()
+        func run() async throws -> DropEditRequest.Result {
+            try await processor.processRepeat(
+                "Оля, можешь отредактировать сообщение, пожалуйста?", previous: "Привет!", mode: .fast,
+                fillerTerms: [], expectedRoute: XCTUnwrap(route), diagnostics: { events.append($0) }
+            )
+        }
+        let result = try await run()
+        XCTAssertEqual(result.action, .append)
+        routing.setRoute(.init(account: .openRouter, model: "cleanup"), for: .dropSmartCleanup)
+        do {
+            _ = try await run()
+            XCTFail("Missing key must stop the request")
+        } catch OpenRouterLLMError.missingKey {}
+        XCTAssertEqual(events.map(\.correctionOnly), [false, false])
+        XCTAssertEqual(events.map(\.action), [.append, nil])
+        XCTAssertEqual(events.map(\.status), [.accepted, .failed])
+        XCTAssertEqual(client.models.count, 1)
+    }
+}

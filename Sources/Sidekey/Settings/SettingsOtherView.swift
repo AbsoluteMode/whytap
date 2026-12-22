@@ -51,8 +51,8 @@ struct SettingsOtherView: View {
         ("Integrations", "Connect GitHub for encrypted backups, and choose which coding tools may use Whytap.", .integrations),
     ]
 
-    /// The clip shows an example combo; the popover names the user's own.
-    static func dropAutoStopVideoShortcuts(_ configuration: HotkeyConfiguration) -> [FeatureVideoShortcut] {
+    /// Edit and auto-stop both use the current Drop shortcut.
+    static func dropVideoShortcuts(_ configuration: HotkeyConfiguration) -> [FeatureVideoShortcut] {
         [FeatureVideoShortcut(label: "Drop", contents: configuration.dropVoiceShortcut.contents)]
     }
 

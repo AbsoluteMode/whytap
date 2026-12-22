@@ -2002,10 +2002,10 @@ remappable key, plus, where an accepted clip exists, a ▶ FeatureVideoButton:
 a popover with the bundled silent clip (Resources/FeatureVideos, copied by
 dev-run.sh and build-dmg.sh, never fetched) looping muted after the click, and
 "Your shortcut:" with the live keys from HotkeyConfiguration, since the clips
-show default or example keys. Today: Stop Drop automatically on the Drop
-screen, Screenshot protection and Auto-hide island in General; the Agent,
-Meeting Notes and Google search clips play on their feature screens
-(FeatureVideoStrip); rows that are plain options have none. Settings ->
+show default or example keys. Edit and Stop Drop automatically use these
+buttons on the Drop screen, as do Screenshot protection and Auto-hide island
+in General. The Agent, Meeting Notes and Google search clips play on their
+feature screens (FeatureVideoStrip). Plain options have no clip. Settings ->
 General (raw id still other, whytap://settings/other) keeps only the island
 (auto-hide, display) and screenshot protection; Other's Drop, Meeting Notes,
 Google search and Agent rows moved to their feature screens, and

@@ -59,7 +59,7 @@ enum HoverToolRegistry {
         switch tool {
         case .dropMode:
             return HoverToolInfo(title: "Drop Mode", sfSymbol: "bolt", kind: .action,
-                                 description: "Switch between Fast and Smart transcription")
+                                 description: "Switch between Fast and Smart, even while dictating")
         case .notifs:
             return HoverToolInfo(title: "Notify", sfSymbol: "bell.badge", kind: .inlinePanel,
                                  description: "View notifications and manage script sources")

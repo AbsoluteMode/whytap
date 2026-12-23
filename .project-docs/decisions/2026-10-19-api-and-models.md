@@ -58,7 +58,7 @@ tool calls, which the agent needs.
 - Eight features, each with its own route (provider account + model) stored in
   `AIRoutingStore`: Drop Fast, Drop Smart, Drop Smart cleanup, Meetings,
   Meeting notes, Agent, Agent voice, Voice search. The runtime reads the route on
-  every call. `DropTake` latches the Drop mode and route when a take starts, so
+  every call. `DropTake` latches the speech feature and route at take start, so
   Retry and recovery follow the take, not the current preference.
 - The Drop fallback transcription and agent batch voice go to the provider of the
   feature that led them, with that provider's recorded model from the built-in
@@ -109,9 +109,9 @@ tool calls, which the agent needs.
   labelled instead of hidden or silently trusted.
 - Reusing the Keychain accounts avoids asking anyone to re-enter keys after
   the update.
-- Fast/Smart rules from PR #35 stay with `DropOutputPolicy`; `DropTake` only
-  fixes mode and route once at take start, so there is no second copy of the
-  rule to drift.
+- Fast/Smart rules from PR #35 stay with `DropOutputPolicy`. The speech feature
+  and route stay fixed at take start. [Mode changes during recording](../../docs/decisions/2026-12-23-drop-mode-during-recording.md)
+  supersedes the start-only rule for text processing.
 - After an unreadable Keychain item the runtime fails closed, but the migration
   treats it as "key exists" and assigns the route: the migration runs once,
   and a transient denial must not silently drop the user's choice forever.

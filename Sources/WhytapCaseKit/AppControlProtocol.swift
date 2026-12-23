@@ -56,3 +56,43 @@ public struct AppControlResponse: Codable, Equatable {
         Self(ok: false, data: .object(["code": .string(code), "message": .string(message)]))
     }
 }
+
+extension AppControlRequest {
+    /// Validate the shape at both ends of the broker connection. Never echo
+    /// invalid values back to the client. The app checks credential policy,
+    /// transport details and limits before presenting anything for review.
+    public var connectorArgumentError: AppControlResponse? {
+        switch operation {
+        case "connectors_list":
+            return arguments.isEmpty ? nil : .failure("invalid_arguments", "Listing connectors takes no arguments.")
+        case "connector_propose":
+            let invalid = AppControlResponse.failure("invalid_arguments",
+                "Provide a name and one of command (optional args and secretEnv), url (optional secretHeaders), or folder. Use string arrays and only secret names. Never send credentials.")
+            func nonempty(_ value: AppControlValue?) -> Bool {
+                guard let text = value?.string else { return false }
+                return !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            }
+            guard nonempty(arguments["name"]),
+                  let payload = try? JSONEncoder().encode(arguments), payload.count <= 16_384 else { return invalid }
+            let optional: Set<String>
+            let transport: String
+            if arguments["command"] != nil {
+                transport = "command"
+                optional = ["args", "secretEnv"]
+            } else if arguments["url"] != nil {
+                transport = "url"
+                optional = ["secretHeaders"]
+            } else {
+                transport = "folder"
+                optional = []
+            }
+            guard nonempty(arguments[transport]),
+                  Set(arguments.keys).isSubset(of: optional.union(["name", transport])) else { return invalid }
+            for key in optional where arguments[key] != nil {
+                guard let values = arguments[key]?.array, values.allSatisfy({ nonempty($0) }) else { return invalid }
+            }
+            return nil
+        default: return nil
+        }
+    }
+}

@@ -452,7 +452,7 @@ final class NativeAgentWebSearchTests: XCTestCase {
         XCTAssertFalse(instructions.contains("Tavily"))
         XCTAssertNil(first["max_tool_calls"])
         XCTAssertEqual(StubURLProtocol.capturedRequests.count, 1)
-        XCTAssertTrue(finalText(events)?.hasPrefix("Couldn’t verify") == true)
+        XCTAssertEqual(finalText(events), "Не могу проверить погоду: веб-поиск не подключён.")
         XCTAssertTrue(links(events).isEmpty)
     }
 

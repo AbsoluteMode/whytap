@@ -1,7 +1,22 @@
 import AppKit
 import SwiftUI
 
-/// Add source, in the plan's order: what is already set up on this Mac, then
+/// MacField supplies the keyboard ring. Keep its geometry when pointing at
+/// any of the connector fields, including the multiline values editor.
+struct ConnectorFieldFeedback: ViewModifier {
+    @Environment(\.isEnabled) private var enabled
+    @State private var hovered = false
+
+    func body(content: Content) -> some View {
+        content.overlay {
+            RoundedRectangle(cornerRadius: 6)
+                .strokeBorder(MacSettingsTheme.accent.opacity(enabled && hovered ? 0.65 : 0), lineWidth: 1)
+                .allowsHitTesting(false)
+        }.onHover { hovered = $0 }
+    }
+}
+
+/// Add a connector from what is already set up on this Mac, then
 /// service tiles with a token, then a folder, then a custom server.
 /// Adding closes the sheet; the new row shows Connecting… and then the proof.
 // WHY: .project-docs/decisions/2026-11-26-agent-sources.md
@@ -21,19 +36,22 @@ struct AddSourceSheet: View {
     @State private var customRemote = false
     @State private var customName = ""
     @State private var customCommand = ""
-    @State private var customValues = ""
+    @State private var customEnvironment = ""
+    @State private var customHeaders = ""
     @State private var customURL = ""
     @State private var customProblem: String?
+    @FocusState private var valuesFocused: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Text("Add a source").font(.system(size: 17, weight: .semibold)).foregroundStyle(MacSettingsTheme.text)
+                Text("Add a connector").font(.system(size: 17, weight: .semibold)).foregroundStyle(MacSettingsTheme.text)
                 Spacer()
                 MacButton(title: "Cancel", action: close).keyboardShortcut(.cancelAction).fixedSize()
             }
-            Text("The Agent searches it when you ask. Secrets are kept in Keychain.")
+            Text("New connectors start with read-only access. Local commands run on your Mac, so only connect servers you trust. Whytap stores credentials in Keychain.")
                 .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     foundOnThisMac
@@ -127,7 +145,8 @@ struct AddSourceSheet: View {
             }
             Text(candidate.summary)
                 .font(.system(size: 11, design: .monospaced)).foregroundStyle(MacSettingsTheme.text2)
-                .lineLimit(1).truncationMode(.middle)
+                .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
             if let note = candidate.note {
                 Text(note).font(.system(size: 11.5))
                     .foregroundStyle(candidate.draft == nil ? MacSettingsTheme.text3 : MacSettingsTheme.orange)
@@ -169,11 +188,13 @@ struct AddSourceSheet: View {
             ForEach(item.fields, id: \.name) { field in
                 MacField(placeholder: field.placeholder,
                          text: Binding(get: { fields[field.name] ?? "" }, set: { fields[field.name] = $0 }))
+                    .modifier(ConnectorFieldFeedback())
                     .accessibilityLabel(field.name == "site" ? "Jira site address" : "Account e-mail")
             }
             HStack(spacing: 8) {
                 MacButton(title: "Create a token…") { NSWorkspace.shared.open(item.tokenURL) }.fixedSize()
                 MacField(placeholder: "Paste the token", text: $token, isSecure: true)
+                    .modifier(ConnectorFieldFeedback())
                     .accessibilityLabel("\(item.title) token")
                 MacButton(title: "Connect", style: .primary) {
                     if let problem = item.validate(token: token, fields: fields) { presetProblem = problem; return }
@@ -182,7 +203,7 @@ struct AddSourceSheet: View {
             }
             Text(item == .github
                  ? "The page opens with read-only access already chosen. Pick the repositories, create the token and paste it here."
-                 : "Create an API token for your Atlassian account and paste it here. Jira runs through uvx; install uv first if needed (brew install uv).")
+                 : "Create an API token for your Atlassian account and paste it here. Jira runs through uvx. Install uv first if needed (brew install uv).")
                 .font(.system(size: 11.5)).foregroundStyle(MacSettingsTheme.text3)
                 .fixedSize(horizontal: false, vertical: true)
             if let presetProblem {
@@ -225,16 +246,29 @@ struct AddSourceSheet: View {
             MacGroupTitle(title: "Custom server")
             MacCard {
                 VStack(alignment: .leading, spacing: 8) {
-                    MacSegmented(items: [.init(value: false, label: "Command on this Mac"), .init(value: true, label: "Remote address")], selection: $customRemote).fixedSize()
-                    MacField(placeholder: "Name", text: $customName).accessibilityLabel("Server name")
+                    HStack(spacing: 6) {
+                        ForEach([false, true], id: \.self) { remote in
+                            MacButton(title: remote ? "Remote address" : "Command on this Mac",
+                                      style: customRemote == remote ? .primary : .default) {
+                                guard customRemote != remote else { return }
+                                customRemote = remote
+                                customProblem = nil
+                            }
+                            .accessibilityAddTraits(customRemote == remote ? .isSelected : [])
+                        }
+                    }
+                    MacField(placeholder: "Name", text: $customName).modifier(ConnectorFieldFeedback())
+                        .accessibilityLabel("Server name")
                     if customRemote {
                         MacField(placeholder: "https://example.com/mcp", text: $customURL, monospaced: true)
+                            .modifier(ConnectorFieldFeedback())
                             .accessibilityLabel("Server address")
-                        valuesEditor(placeholder: "Authorization: Bearer your-token")
+                        valuesEditor($customHeaders, placeholder: "Authorization: Bearer your-token")
                     } else {
                         MacField(placeholder: "npx -y @scope/server --flag", text: $customCommand, monospaced: true)
+                            .modifier(ConnectorFieldFeedback())
                             .accessibilityLabel("Command")
-                        valuesEditor(placeholder: "API_TOKEN=your-token")
+                        valuesEditor($customEnvironment, placeholder: "API_TOKEN=your-token")
                     }
                     HStack {
                         if let customProblem {
@@ -253,17 +287,21 @@ struct AddSourceSheet: View {
         }
     }
 
-    private func valuesEditor(placeholder: String) -> some View {
+    private func valuesEditor(_ values: Binding<String>, placeholder: String) -> some View {
         ZStack(alignment: .topLeading) {
-            TextEditor(text: $customValues)
+            TextEditor(text: values)
+                .focused($valuesFocused)
                 .font(.system(size: 12, design: .monospaced))
                 .scrollContentBackground(.hidden)
                 .frame(height: 56)
                 .padding(4)
                 .background(MacSettingsTheme.fieldBg, in: RoundedRectangle(cornerRadius: 6))
-                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(MacSettingsTheme.switchBorder, lineWidth: 0.5))
+                .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(
+                    valuesFocused ? MacSettingsTheme.accent : MacSettingsTheme.switchBorder,
+                    lineWidth: valuesFocused ? 2 : 0.5).allowsHitTesting(false))
+                .modifier(ConnectorFieldFeedback())
                 .accessibilityLabel(customRemote ? "Headers" : "Environment variables")
-            if customValues.isEmpty {
+            if values.wrappedValue.isEmpty {
                 Text(placeholder).font(.system(size: 12, design: .monospaced))
                     .foregroundStyle(MacSettingsTheme.text3).padding(.horizontal, 9).padding(.vertical, 4)
                     .allowsHitTesting(false)
@@ -274,7 +312,7 @@ struct AddSourceSheet: View {
     private func addCustom() {
         customProblem = nil
         switch AddSourceSheet.customDraft(name: customName, remote: customRemote, command: customCommand,
-                                          url: customURL, values: customValues) {
+                                          url: customURL, values: customRemote ? customHeaders : customEnvironment) {
         case .success(let draft): add(draft)
         case .failure(let problem): customProblem = problem.message
         }

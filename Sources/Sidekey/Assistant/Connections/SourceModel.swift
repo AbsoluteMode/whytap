@@ -23,7 +23,7 @@ enum SourceToolClass: String, Codable, CaseIterable, Sendable {
     }
 }
 
-/// Where a tool's class came from, shown in the Tools list.
+/// Where a tool's class came from. Older manifests can contain manual overrides.
 enum SourceClassOrigin: String, Codable, Sendable {
     case preset, serverHint, model, nameRule, unknown, user
 }
@@ -33,7 +33,7 @@ struct SourceToolDecision: Codable, Equatable, Sendable {
     var origin: SourceClassOrigin
     /// `MCPToolInfo.pinHash` when the class was approved.
     var pinHash: String
-    /// The tool changed since approval: unavailable until reviewed.
+    /// Kept for older Whytap builds. Current access belongs to the connector.
     var needsReview = false
 }
 
@@ -57,11 +57,68 @@ enum SourceTransport: Codable, Equatable, Sendable {
 
 enum SourceKind: String, Codable, Sendable {
     case github, jira, imported, custom, folder
+}
 
-    /// Built in, or a reviewed preset whose server enforces read-only
-    /// (GitHub's X-MCP-Readonly, mcp-atlassian's READ_ONLY_MODE). Tools of
-    /// any other server are usable only after the user approves them.
-    var trustedOnConnect: Bool { self == .github || self == .jira || self == .folder }
+// WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+enum SourceAccess: String, Codable, CaseIterable, Sendable {
+    case off
+    case readOnly = "read_only"
+    case askBeforeSending = "ask_before_sending"
+}
+
+/// Only these explicit message contracts can extend a read-only connector.
+/// Never infer sending rights from a server's display name or a model decision.
+enum ConnectorAction: String, Sendable {
+    case message = "send_message"
+    case file = "send_file"
+    case download = "download_media"
+
+    init?(name: String) { self.init(rawValue: name) }
+
+    private var required: Set<String> {
+        switch self {
+        case .message: return ["chat", "text"]
+        case .file: return ["chat", "path"]
+        case .download: return ["chat", "message_id"]
+        }
+    }
+
+    private var allowed: Set<String> {
+        switch self {
+        case .message: return required.union(["reply_to"])
+        case .file: return required.union(["caption"])
+        case .download: return required
+        }
+    }
+
+    func matches(_ tool: MCPToolInfo) -> Bool {
+        guard tool.name == rawValue, tool.destructiveHint != true,
+              tool.inputSchema["type"]?.string == "object",
+              let properties = tool.inputSchema["properties"]?.object,
+              Set(properties.keys).isSubset(of: allowed),
+              let mandatory = tool.inputSchema["required"]?.array,
+              Set(mandatory.compactMap(\.string)) == required else { return false }
+        return required.allSatisfy {
+            properties[$0]?["type"]?.string == ($0 == "message_id" ? "integer" : "string")
+        }
+    }
+
+    /// Every supplied field must be part of the operation the user sees.
+    func accepts(_ value: MCPValue) -> Bool {
+        guard let fields = value.object, Set(fields.keys).isSubset(of: allowed),
+              let chat = fields["chat"]?.string, !chat.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              !chat.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return false }
+        switch self {
+        case .message:
+            guard let text = fields["text"]?.string, !text.isEmpty else { return false }
+            return fields["reply_to"] == nil || fields["reply_to"] == .null || (fields["reply_to"]?.int ?? 0) > 0
+        case .file:
+            guard let path = fields["path"]?.string, path.hasPrefix("/"),
+                  !path.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else { return false }
+            return fields["caption"] == nil || fields["caption"] == .null || fields["caption"]?.string != nil
+        case .download: return (fields["message_id"]?.int ?? 0) > 0
+        }
+    }
 }
 
 /// A call that proves the source answers. Arguments are a JSON object.
@@ -80,6 +137,9 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
     var environment: [SourceValue] = []
     var headers: [SourceValue] = []
     var enabled = true
+    /// Older enabled connectors already have the user's Connect decision.
+    /// They get reading only. Sending always requires an explicit selection.
+    private(set) var askBeforeSending: Bool?
     var tools: [MCPToolInfo] = []
     var decisions: [String: SourceToolDecision] = [:]
     var proof: SourceProofCall?
@@ -96,17 +156,46 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
         environment.filter(\.secret).map(\.name) + headers.filter(\.secret).map { "header." + $0.name }
     }
 
-    /// Tools the Agent may call automatically: approved Read tools.
-    var readTools: [MCPToolInfo] {
-        tools.filter { tool in
-            guard let decision = decisions[tool.name] else { return false }
-            return decision.toolClass == .read && !decision.needsReview && decision.pinHash == tool.pinHash
+    var supportsSending: Bool {
+        (kind == .custom || kind == .imported) && tools.contains {
+            ConnectorAction.message.matches($0) || ConnectorAction.file.matches($0)
         }
     }
 
-    /// Tools waiting for the user's approval: changed tools, and every Read
-    /// tool of a server that is not trusted on connect.
-    var pendingReviewCount: Int { decisions.values.filter(\.needsReview).count }
+    var access: SourceAccess {
+        get {
+            guard enabled else { return .off }
+            return askBeforeSending == true && supportsSending ? .askBeforeSending : .readOnly
+        }
+        set {
+            enabled = newValue != .off
+            askBeforeSending = newValue == .askBeforeSending && supportsSending ? true : nil
+        }
+    }
+
+    /// A legacy manual classification cannot move a send or download into
+    /// the automatic read path. Proof calls use only this list.
+    var readTools: [MCPToolInfo] {
+        guard enabled else { return [] }
+        return tools.filter { tool in
+            guard ConnectorAction(name: tool.name) == nil,
+                  let decision = decisions[tool.name], decision.toolClass == .read,
+                  decision.pinHash == tool.pinHash else { return false }
+            return SourceToolClassifier.classify(tool, preset: nil, model: .read).0 == .read
+        }
+    }
+
+    var downloadTools: [MCPToolInfo] {
+        guard access == .askBeforeSending else { return [] }
+        return tools.filter { ConnectorAction.download.matches($0) }
+    }
+
+    var sendTools: [MCPToolInfo] {
+        guard access == .askBeforeSending else { return [] }
+        return tools.filter { ConnectorAction.message.matches($0) || ConnectorAction.file.matches($0) }
+    }
+
+    var queryTools: [MCPToolInfo] { readTools + downloadTools }
 
     var summary: String { SourceCredentialPolicy.display(transport) }
 }
@@ -114,17 +203,35 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
 /// What Settings shows for a source right now.
 enum SourceStatus: Equatable, Sendable {
     case off
+    case notChecked
     case connecting
+    case connected(String)
     case ready(String)
     case warning(String)
     case failed(String)
     case needsValue([String])
 
+    /// Only these stable codes cross the broker. The local text can include
+    /// diagnostic details, names from a proof call or missing key names.
+    var code: String {
+        switch self {
+        case .off: return "off"
+        case .notChecked: return "not_checked"
+        case .connecting: return "checking"
+        case .connected: return "connected"
+        case .ready: return "ready"
+        case .warning: return "no_read_access"
+        case .failed: return "failed"
+        case .needsValue: return "needs_value"
+        }
+    }
+
     var text: String {
         switch self {
         case .off: return "Off"
+        case .notChecked: return "Checks on first use"
         case .connecting: return "Connecting…"
-        case .ready(let text), .warning(let text), .failed(let text): return text
+        case .connected(let text), .ready(let text), .warning(let text), .failed(let text): return text
         case .needsValue(let names): return "Needs a value for " + names.joined(separator: ", ")
         }
     }

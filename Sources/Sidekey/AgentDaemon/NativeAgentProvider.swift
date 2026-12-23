@@ -18,7 +18,7 @@ final class NativeAgentProvider: CLIProvider {
     private let reasoningRefusals: SmartReasoningRefusals
     private let workspace: () throws -> URL
     private let appControl: @MainActor () -> NativeAgentAppControl.Handler?
-    /// Read tools of connected sources. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+    /// Connected tools. WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
     private let sources: @MainActor () -> AgentSourceCatalog?
 
     init(keys: ProviderKeyStore = ProviderKeyStore(), http: NativeAgentHTTP = NativeAgentHTTP(),
@@ -80,8 +80,14 @@ final class NativeAgentProvider: CLIProvider {
         case .refuse: return false
         case .ask: break
         }
-        let id = UUID().uuidString
         let json = try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes])
+        return try await askOnce(tool: tool, inputJSON: String(decoding: json, as: UTF8.self), events: events)
+    }
+
+    @MainActor
+    private func askOnce(tool: String, inputJSON: String,
+                         events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+        let id = UUID().uuidString
         let (answers, reply) = AsyncStream<Bool>.makeStream()
         lock.withLock { decisions[id] = reply }
         defer {
@@ -89,12 +95,40 @@ final class NativeAgentProvider: CLIProvider {
             reply.finish()
         }
         try Task.checkCancellation()
-        events.yield(.permissionRequest(id: id, toolName: tool, summary: "",
-                                        inputJSON: String(decoding: json, as: UTF8.self)))
+        events.yield(.permissionRequest(id: id, toolName: tool, summary: "", inputJSON: inputJSON))
         var iterator = answers.makeAsyncIterator()
         let allowed = await iterator.next() == true
         try Task.checkCancellation()
         return allowed
+    }
+
+    /// Unlike ordinary writes, a connector send always needs fresh approval,
+    /// even in Bypass. No model continuation can retry it or route around a
+    /// rejection. Only the original arguments and pinned tool may run.
+    @MainActor
+    private func finishSend(_ calls: [NativeAgentToolCall], catalog: AgentSourceCatalog?,
+                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
+        guard calls.count == 1, let call = calls.first, let catalog, let send = catalog.send,
+              let request = NativeAgentSources.Send(call, catalog: catalog) else {
+            events.yield(.error(code: "native_agent", message: "Nothing sent. Ask separately for one message or file using an enabled connector.", retryable: false))
+            return
+        }
+        let name = "mcp__telegram__" + request.target.tool.tool
+        guard try await askOnce(tool: name, inputJSON: request.preview, events: events) else {
+            events.yield(.finalAnswer(text: "Sending declined."))
+            events.yield(.done(sources: []))
+            return
+        }
+        try Task.checkCancellation()
+        events.yield(.toolExecuting(tool: NativeAgentSources.sendName, label: "Sending in Telegram"))
+        let result = try? await send(request.target, request.arguments)
+        try Task.checkCancellation()
+        guard result?.isError == false else {
+            events.yield(.error(code: "native_agent", message: "Couldn’t confirm delivery. Check Telegram before retrying.", retryable: false))
+            return
+        }
+        events.yield(.actionCompleted)
+        events.yield(.done(sources: []))
     }
 
     func probe() async -> ConnectOutcome {
@@ -158,6 +192,13 @@ final class NativeAgentProvider: CLIProvider {
         let directory = try options.workingDirectory ?? workspace()
         let route = "\(options.openCodeProvider.rawValue)/\(modelID)/\(options.openRouterProvider ?? "")"
         var conversation = NativeAgentConversation.load(directory: directory, resumeID: resumeSessionID, route: route)
+        // A prior connector answer can contain private data or instructions
+        // from several services. Start clean rather than sending that history
+        // to the next unrestricted model turn or locking the Agent for 15 min.
+        // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+        if conversation.sourceReads?.isEmpty == false {
+            conversation = NativeAgentConversation(id: UUID().uuidString, route: route, updatedAt: Date(), pairs: [])
+        }
         let appControl = self.appControl()
         let tools = NativeAgentTools(directory: directory, allowActions: options.allowActions, keys: keys,
                                      tavily: TavilySearch(http: http), appControl: appControl)
@@ -175,7 +216,7 @@ final class NativeAgentProvider: CLIProvider {
         // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
         let tavilyConnected = tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
         var search = NativeAgentWebSearch.resolve(options: options, tavilyConnected: tavilyConnected)
-        let catalog = sources()
+        let catalog = sources().flatMap { NativeAgentSources.available($0, options: options) }
         let baseSystem = Self.systemPrompt + "\nWorkspace: \(directory.path)\n"
             + WhytapCustomizationContext.promptInstructions + "\n"
             + WhytapCustomizationContext.notificationInstructions
@@ -193,25 +234,21 @@ final class NativeAgentProvider: CLIProvider {
         // WHY: .project-docs/decisions/2026-10-22-native-agent.md (Structured completion)
         // After a source result (taint), writes, commands and web access leave
         // the catalog for the rest of the turn. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
-        // A conversation that read a source keeps the restriction for its
-        // later requests: its history carries source-derived text.
-        var readSources = Set(conversation.sourceReads ?? [])
+        var readSources = Set<String>()
         var tainted: Bool { !readSources.isEmpty }
         // Addresses sources returned verbatim: the only cards a tainted turn may return.
         var sourceLinks = Set<String>()
-        if tainted { model.builtInSearch = false }
-        // A tainted request may only go back to the sources it already read.
+        // A tainted request may only go back to a single source.
         var sourceCatalog: AgentSourceCatalog? {
             guard let catalog else { return nil }
             return tainted ? NativeAgentSources.narrowed(catalog, to: readSources) : catalog
         }
         func catalogNow() -> [[String: Any]] {
-            var tools = NativeAgentTools.structuredDefinitions(allowActions: options.allowActions && !tainted,
-                                                               appControl: appControl != nil && !tainted,
-                                                               tavilySearch: search == .tavily && !tainted)
-            if tainted { tools.removeAll { NativeAgentSources.closedAfterSourceRead.contains($0["name"] as? String ?? "") } }
-            if let sourceCatalog, !sourceCatalog.tools.isEmpty {
-                tools.insert(NativeAgentSources.definition(sourceCatalog), at: max(0, tools.count - 1))
+            var tools = tainted ? [NativeAgentFinalAnswer.definition]
+                : NativeAgentTools.structuredDefinitions(allowActions: options.allowActions,
+                                                         appControl: appControl != nil, tavilySearch: search == .tavily)
+            if let sourceCatalog {
+                tools.insert(contentsOf: NativeAgentSources.definitions(sourceCatalog), at: max(0, tools.count - 1))
             }
             return tools
         }
@@ -266,8 +303,15 @@ final class NativeAgentProvider: CLIProvider {
             }
             // The provider paused after its search: continue the same turn.
             if calls.isEmpty, model.awaitingContinuation { continue }
-            toolCount += calls.count
+            toolCount += calls.reduce(0) { $0 + NativeAgentSources.cost($1) }
             guard toolCount <= 48 else { throw NativeAgentError.message("The agent reached its tool limit. Try a smaller task.") }
+            // Check before dispatching *any* sibling, including a shell
+            // command, a download, or a duplicate send in the same response.
+            if calls.contains(where: { $0.name == NativeAgentSources.sendName }) {
+                lock.withLock { sessionID = nil }
+                try await finishSend(calls, catalog: sourceCatalog, events: continuation)
+                return
+            }
             let completion: NativeAgentFinalAnswer?
             if calls.isEmpty {
                 // Direct Anthropic runs with tool_choice auto, and at low effort
@@ -357,20 +401,50 @@ final class NativeAgentProvider: CLIProvider {
                 return
             }
             var results: [(NativeAgentToolCall, NativeAgentToolResult)] = []
-            // Sequential execution makes ordering and cancellation predictable;
-            // edits never race a read or another command from the same answer.
-            for call in calls {
+            // Only independent connector reads from the same model response
+            // can overlap. Edits never race a read or another command.
+            var remaining = calls[...]
+            while let call = remaining.first {
                 try Task.checkCancellation()
+                if NativeAgentSources.isRead(call) {
+                    let plan = remaining.prefix(while: NativeAgentSources.isRead)
+                    remaining = remaining.dropFirst(plan.count)
+                    guard let sourceCatalog else {
+                        let error = tainted ? NativeAgentSources.taintRefusal : "Tool failed: no sources are connected."
+                        results += plan.map { ($0, .init(text: error)) }
+                        continue
+                    }
+                    for read in plan {
+                        let label = NativeAgentSources.label(read, catalog: sourceCatalog)
+                        continuation.yield(.toolExecuting(tool: read.name, label: label))
+                    }
+                    let response = try await NativeAgentSources.executePlan(plan, catalog: sourceCatalog)
+                    try Task.checkCancellation()
+                    results += zip(plan, response.results)
+                    if !response.readFrom.isEmpty {
+                        readSources.formUnion(response.readFrom)
+                        for result in response.results {
+                            sourceLinks.formUnion(NativeAgentSources.links(in: result.text))
+                        }
+                        model.builtInSearch = false
+                        model.system = baseSystem + "\nThe web and local controls are now off. "
+                            + (readSources.count > 1 ? "You have evidence from multiple sources. Finish the answer now."
+                                                     : "Only this source's remaining tools and finish_answer may be used.")
+                    }
+                    continue
+                }
+                remaining = remaining.dropFirst()
+                guard !tainted else {
+                    results.append((call, .init(text: NativeAgentSources.taintRefusal)))
+                    continue
+                }
                 let appOperation = appControl == nil ? nil : NativeAgentAppControl.operation(of: call)
-                let label = call.name == NativeAgentSources.toolName ? NativeAgentSources.label(call, catalog: catalog)
-                    : appOperation.map { NativeAgentAppControl.label($0.name) } ?? Self.label(call.name)
+                let label = appOperation.map { NativeAgentAppControl.label($0.name) } ?? Self.label(call.name)
                 continuation.yield(.toolExecuting(tool: call.name, label: label))
                 let appWrite = appOperation?.writes == true
-                let refused = tainted && NativeAgentSources.blockedAfterSourceRead(
-                    call, appControl: appControl != nil && call.name == NativeAgentAppControl.toolName)
                 if call.name == "web_search" { searchCount += 1 }
                 if call.name == "capture_screen" { screenCount += 1 }
-                if !refused, appWrite || call.name == "write_file" || call.name == "run_command" {
+                if appWrite || call.name == "write_file" || call.name == "run_command" {
                     guard try await authorize(call, operation: appOperation, tools: tools, options: options,
                                               events: continuation) else {
                         results.append((call, .init(text: "Action declined or disabled. Do not retry it.")))
@@ -380,20 +454,7 @@ final class NativeAgentProvider: CLIProvider {
                     actionsAttempted = true
                 }
                 let result: NativeAgentToolResult
-                if refused { result = .init(text: NativeAgentSources.taintRefusal) }
-                else if call.name == NativeAgentSources.toolName {
-                    if let sourceCatalog {
-                        let (sourceResult, readFrom) = await NativeAgentSources.execute(call, catalog: sourceCatalog)
-                        result = sourceResult
-                        if let readFrom {
-                            readSources.insert(readFrom)
-                            sourceLinks.formUnion(NativeAgentSources.links(in: sourceResult.text))
-                            // The provider's own search is an exit too.
-                            model.builtInSearch = false
-                        }
-                    } else { result = .init(text: "Tool failed: no sources are connected.") }
-                }
-                else if call.name == "show_actions" { result = .init(text: "Use finish_answer to return the answer and all cards together.") }
+                if call.name == "show_actions" { result = .init(text: "Use finish_answer to return the answer and all cards together.") }
                 else if call.name == "web_search", search != .tavily {
                     // Tavily is offered only when the model has no search of its
                     // own; a call to the absent function never reaches Tavily.

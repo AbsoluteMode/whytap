@@ -904,7 +904,9 @@ final class NativeAgentAppControlTests: XCTestCase {
     // MARK: Catalog contract
 
     func testOneToolCarriesEveryMCPOperationWithItsDescriptionAndSchema() throws {
-        let mcp = AppControlMCPServer.pluginTools.compactMap(\.object)
+        let mcp = AppControlMCPServer.nativeTools.compactMap(\.object)
+        XCTAssertNil(NativeAgentAppControl.tool(named: "whytap_connector_propose"))
+        XCTAssertNil(NativeAgentAppControl.tool(named: "whytap_connectors_list"))
         XCTAssertEqual(NativeAgentAppControl.tools.count, mcp.count)
         let native = NativeAgentTools.structuredDefinitions(allowActions: false, appControl: true)
         XCTAssertFalse(native.contains { ($0["name"] as? String)?.hasPrefix("whytap_") == true })
@@ -958,7 +960,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                 let whytap = try XCTUnwrap(strict.first { $0["name"] as? String == NativeAgentAppControl.toolName }, label)
                 let schema = (whytap["input_schema"] ?? whytap["parameters"]) as? [String: Any]
                 let operations = ((schema?["properties"] as? [String: Any])?["operation"] as? [String: Any])?["enum"] as? [String] ?? []
-                XCTAssertEqual(operations, AppControlMCPServer.pluginTools.compactMap { $0.object?["name"]?.string }, label)
+                XCTAssertEqual(operations, AppControlMCPServer.nativeTools.compactMap { $0.object?["name"]?.string }, label)
                 XCTAssertFalse(strict.contains { $0["name"] as? String == "case_list_keys" }, label)
                 XCTAssertLessThanOrEqual(strict.count, 20, label)
                 var count = SchemaCount()

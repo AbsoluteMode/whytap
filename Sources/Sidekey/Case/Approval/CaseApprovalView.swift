@@ -50,7 +50,7 @@ struct CaseApprovalView: View {
     }
 
     /// Not shown on the card (the user asked for one line); read by VoiceOver.
-    static let harnessDetail = "It can read your meetings and change settings for you. Case keys keep their own approval."
+    static let harnessDetail = "It can read your meetings, see connector names and status, and change settings for you. Case keys keep their own approval."
     static func liveDictationDetail(_ name: String) -> String {
         "While you dictate into \(name), it shows your words in its own field as you speak, and Whytap's island does not. It gets nothing you dictate into other apps, and no meetings, settings or Case keys."
     }

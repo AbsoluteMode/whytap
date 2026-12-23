@@ -1383,6 +1383,12 @@ Hover capsules and materials:
   Default six tools occupy two rows and a 243 pt host band. At most four rows
   are visible (312 pt grid viewport); 13 tools retain 388 pt of scroll content.
   Settings stays last; persistence remains. Feature hotkeys use stable tool IDs.
+  Only the assigned shortcut sets HoverPanelRequest.togglesIfOpen. IslandView
+  dismisses the matching interactive panel through dismissHoverMenu, keeping
+  its pin and system interaction guards. A brightness glance still opens the
+  full panel. Help and Settings navigation shortcuts use performClose only for
+  the matching foreground destination. Sheets and an active Notes editor keep
+  their current state on repeat.
   Settings Toolbox keeps a fixed header outside the catalog and tool pane.
   Saved tools scroll horizontally; Add and locked Settings remain visible.
   Add accepts drops and offers a click chooser. Catalog tiles remain selectable

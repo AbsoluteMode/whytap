@@ -1695,6 +1695,13 @@ struct IslandView: View {
             let glance = Self.brightnessKeyShowsGlance(isGlance: request.isGlance, hovering: isHovering,
                                                        drawerWasShown: wasExpanded)
             let mode = Self.panelMode(for: request.panel, mode: dropMode)
+            // Compare the visible tool, since the user can also open a panel
+            // with the pointer. A temporary brightness glance stays open for
+            // the first shortcut to give it keyboard focus.
+            if request.togglesIfOpen, wasExpanded, holdsHoverMenu, mode == hoverPanelMode {
+                dismissHoverMenu()
+                return
+            }
             if request.panel == .calendar { CalendarHoverModel.shared.openToday() }
             hoverPanelGlance = glance
             hoverPanelMode = mode

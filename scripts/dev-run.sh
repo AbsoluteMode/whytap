@@ -124,18 +124,13 @@ while IFS= read -r pid; do
     esac
 done < <(pgrep -x "${EXECUTABLE_NAME}" 2>/dev/null || true)
 
-# Note: pre-#NN the dev build also compiled `Sources/Sidekey/OrbShader.metal`
-# via `xcrun metal` + `metallib` into the SPM resource bundle, then dittoed
-# that bundle into Contents/Resources/. The orb is now drawn with SwiftUI
-# `Shape`s — no shader, no SwiftPM resource bundle, no metallib. Runtime
-# assets below are copied as normal app resources.
-
 echo "▶ Assembling app bundle at build/${APP_BUNDLE_NAME}..."
 # The selected destination is not in use; legacy and other worktree bundles
 # are left untouched. No app is stopped merely to assemble a candidate.
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
+bash "${PROJECT_DIR}/scripts/build-orb-shader.sh" "${APP_BUNDLE}/Contents/Resources"
 
 cp "${BUILD_DIR}/${APP_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_NAME}"
 

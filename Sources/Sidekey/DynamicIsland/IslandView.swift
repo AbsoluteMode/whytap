@@ -4291,7 +4291,8 @@ private struct IslandOrbSlot: View {
         VoiceOrbView(
             mode: orbMode,
             levels: orbLevels,
-            isDarkBackground: true
+            isDarkBackground: true,
+            inNotch: true
         )
         .frame(
             width: VoiceOrbView.canvasSize,

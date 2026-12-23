@@ -215,17 +215,33 @@ final class IslandAgentFlowStore: ObservableObject {
         }
     }
 
+    // The Edge light carries the passive shortcut. It must not also open
+    // the agent window or leave an invisible wing over the editor.
+    var edgeEditHint: EdgeEditHint? {
+        guard case let .editHint(shortcut, gesture) = wing else { return nil }
+        return EdgeEditHint(shortcut: shortcut, gesture: gesture)
+    }
+
+    func showsAgentSurface(edge: Bool) -> Bool {
+        // Keep the flow's own priority even during an invisible delivery.
+        // Only the passive Edge legend is exempt from that priority.
+        if edge, case .editHint = wing { return answerPanelVisible }
+        return isActive
+    }
+
     /// The retry buttons must stay hittable even with an answer on screen.
     func visibleWing(edge: Bool) -> Wing {
+        if edge, case .editHint = wing { return .hidden }
         if edge && answerPanelVisible && dropPhase == .deliveryFailed { return dropFace.wing }
         return wing
     }
 
     func visibleWingWidth(edge: Bool) -> CGFloat {
-        if case .deliveryFailed(let message) = visibleWing(edge: edge) {
-            return IslandDeliveryFailureView.faceWidth(message: message)
+        switch visibleWing(edge: edge) {
+        case .hidden: return 0
+        case .deliveryFailed(let message): return IslandDeliveryFailureView.faceWidth(message: message)
+        default: return wingFaceWidth
         }
-        return wingFaceWidth
     }
 
     private var cancellables: Set<AnyCancellable> = []

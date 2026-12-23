@@ -32,7 +32,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
 
         var body: some View {
             let height = IslandView.hoverPanelHeight(
-                for: harness.panelMode, musicActive: false, toolCount: store.slots.count,
+                for: harness.panelMode, toolCount: store.slots.count,
                 moreTools: harness.moreExpanded ? store.unpinnedTools.count : nil, edge: edge,
                 edgeWorkHeight: harness.edgeWorkHeight
             ) - IslandDropModeControl.detachedPanelGap
@@ -50,7 +50,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
                     onHistoryPreviewAnchorChange: { _, _ in }, onPasteHistoryCards: { _ in },
                     historyPasteTargetName: { nil }, onOpenNotes: onNotes, onOpenScreenshot: onScreenshot,
                     onOpenHelp: {}, onQuit: onQuit,
-                    moreRowLimit: edge ? EdgeCommandLayout.moreRows(pinned: store.slots.count, music: false, visibleHeight: harness.edgeWorkHeight)
+                    moreRowLimit: edge ? EdgeCommandLayout.moreRows(pinned: store.slots.count, visibleHeight: harness.edgeWorkHeight)
                                        : IslandHoverMoreToolsLayout.maxVisibleRows,
                     onSelectLanguage: { _ in }, onSelectOutputLanguage: { _ in }
                 )
@@ -305,7 +305,7 @@ extension IslandHoverDrawerMotionTests {
         let bridge = IslandHoverHitBridge()
         bridge.setEnabled(true)
         bridge.monitorsHotkeyEvents = false
-        let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count, edge: true)
+        let height = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count, edge: true)
             - IslandDropModeControl.detachedPanelGap
         let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
                             width: 310, hostHeight: height).environment(\.islandEdgeStyle, true)
@@ -313,7 +313,7 @@ extension IslandHoverDrawerMotionTests {
                                    to: directory.appendingPathComponent("edge-tools.png"))
         let expanded = Harness()
         expanded.moreExpanded = true
-        let moreHeight = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count,
+        let moreHeight = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count,
             moreTools: store.unpinnedTools.count, edge: true) - IslandDropModeControl.detachedPanelGap
         let more = Drawer(harness: expanded, store: store, bridge: bridge, deps: deps,
                           width: 310, hostHeight: moreHeight).environment(\.islandEdgeStyle, true)
@@ -321,7 +321,7 @@ extension IslandHoverDrawerMotionTests {
                                    to: directory.appendingPathComponent("edge-more.png"))
         let otherTools = store.unpinnedTools
         store.replaceEditableSlots(with: otherTools)
-        let otherHeight = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count,
+        let otherHeight = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count,
             edge: true) - IslandDropModeControl.detachedPanelGap
         let other = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
                            width: 310, hostHeight: otherHeight).environment(\.islandEdgeStyle, true)
@@ -383,7 +383,7 @@ extension IslandHoverDrawerMotionTests {
             bridge.setEnabled(true)
             bridge.monitorsHotkeyEvents = false
             bridge.requestHotkeyFocus = { $0 }
-            let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count, edge: edge)
+            let height = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count, edge: edge)
                 - IslandDropModeControl.detachedPanelGap
             var opened = 0
             let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
@@ -814,7 +814,7 @@ extension IslandHoverDrawerMotionTests {
             pump(host, seconds: 0.42)
         }
         let viewport = try XCTUnwrap(bridge.regionFrame(.moreTools, in: window))
-        let limit = edge ? EdgeCommandLayout.moreRows(pinned: store.slots.count, music: false,
+        let limit = edge ? EdgeCommandLayout.moreRows(pinned: store.slots.count,
                                                         visibleHeight: harness.edgeWorkHeight)
                          : IslandHoverMoreToolsLayout.maxVisibleRows
         XCTAssertTrue(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: store.unpinnedTools.count, limit: limit))

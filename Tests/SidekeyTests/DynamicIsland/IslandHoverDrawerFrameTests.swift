@@ -63,7 +63,7 @@ final class IslandHoverDrawerFrameTests: XCTestCase {
     }
 
     private var glassHeight: CGFloat {
-        IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count, moreTools: nil)
+        IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count, moreTools: nil)
             - IslandDropModeControl.detachedPanelGap
     }
 

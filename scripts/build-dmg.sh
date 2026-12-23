@@ -275,7 +275,6 @@ verify_release_signature() {
         "Contents/Frameworks/Sparkle.framework/Versions/B/Autoupdate" \
         "Contents/Frameworks/Sparkle.framework/Versions/B/Updater.app" \
         "Contents/Frameworks/Sparkle.framework/Versions/B" \
-        "Contents/Frameworks/MediaRemoteAdapter.framework" \
         "Contents/Helpers/whytap"; do
         if [ -e "${bundle}/${nested}" ]; then
             require_signature "${bundle}/${nested}" "${SIGNER_REQUIREMENT}"
@@ -932,53 +931,8 @@ if [ -d "${BLOCKNOTE_BUNDLE_DIR}" ]; then
     cp -R "${BLOCKNOTE_BUNDLE_DIR}" "${APP_BUNDLE}/Contents/Resources/blocknote"
 fi
 
-# --- Bundle the MediaRemote adapter (prompt-free Now Playing source) ----
-#
-# Vendored under Resources/MediaRemoteAdapter/ (ungive/mediaremote-adapter,
-# BSD-3, pinned commit — see THIRD_PARTY_NOTICE.md). Two artifacts:
-#   * run.pl  → Contents/Resources/MediaRemoteAdapter/run.pl  (a plain perl
-#     script; sealed as a Resource by the final app sign, no own codesign).
-#   * MediaRemoteAdapter.framework → Contents/Frameworks/  (the dlopen target
-#     the perl driver loads; signed below before the app sign).
-# Hard-fail if either is missing: a partial bundle would silently degrade to
-# the AppleScript fallback on every machine, which is exactly the failure this
-# pivot removes. The framework MUST be universal (mirror the Sparkle check).
-MRA_SRC="${PROJECT_DIR}/Resources/MediaRemoteAdapter"
-MRA_PL_SRC="${MRA_SRC}/run.pl"
-MRA_FW_SRC="${MRA_SRC}/MediaRemoteAdapter.framework"
-if [ ! -f "${MRA_PL_SRC}" ] || [ ! -d "${MRA_FW_SRC}" ]; then
-    echo "ERROR: MediaRemote adapter assets missing under Resources/MediaRemoteAdapter/." >&2
-    echo "  expected: run.pl and MediaRemoteAdapter.framework" >&2
-    exit 1
-fi
-
 # Stage the notices before signing so the app signature seals them.
 /usr/bin/python3 "${PROJECT_DIR}/scripts/bundle-licenses.py" install "${APP_BUNDLE}"
-
-echo "▶ Bundling MediaRemoteAdapter (run.pl + framework)..."
-mkdir -p "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter"
-cp "${MRA_PL_SRC}" "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-chmod 0644 "${APP_BUNDLE}/Contents/Resources/MediaRemoteAdapter/run.pl"
-
-mkdir -p "${APP_BUNDLE}/Contents/Frameworks"
-rm -rf "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-ditto "${MRA_FW_SRC}" "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
-
-MRA_FW_BIN="${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework/Versions/A/MediaRemoteAdapter"
-if [ ! -f "${MRA_FW_BIN}" ]; then
-    echo "ERROR: MediaRemoteAdapter framework binary missing at ${MRA_FW_BIN}." >&2
-    exit 1
-fi
-echo "▶ Verifying MediaRemoteAdapter.framework is universal (x86_64 + arm64)..."
-MRA_LIPO_INFO="$(lipo -info "${MRA_FW_BIN}")"
-echo "  ${MRA_LIPO_INFO}"
-if ! echo "${MRA_LIPO_INFO}" | grep -q 'x86_64' \
-   || ! echo "${MRA_LIPO_INFO}" | grep -q 'arm64'; then
-    echo "ERROR: bundled MediaRemoteAdapter.framework is not universal." >&2
-    echo "  lipo -info: ${MRA_LIPO_INFO}" >&2
-    echo "  expected: both x86_64 and arm64." >&2
-    exit 1
-fi
 
 # --- Embed Sparkle.framework -------------------------------------------
 
@@ -1134,19 +1088,6 @@ codesign --force \
     --options runtime \
     "${SIGNING_TIMESTAMP_ARGS[@]}" \
     "${SPARKLE_BUNDLE}"
-
-# Sign the MediaRemote adapter framework before the app sign (deepest-first,
-# no --deep). The perl driver dlopens it; with the hardened runtime +
-# disable-library-validation entitlement on the app, a normally-signed
-# framework loads (notarization-allowed). The final app sign seals run.pl as
-# a Resource, and the `codesign --verify --deep --strict` below validates the
-# nested framework.
-echo "▶ Code signing MediaRemoteAdapter.framework..."
-codesign --force \
-    "${SIGNING_ARGS[@]}" \
-    --options runtime \
-    "${SIGNING_TIMESTAMP_ARGS[@]}" \
-    "${APP_BUNDLE}/Contents/Frameworks/MediaRemoteAdapter.framework"
 
 echo "▶ Code signing app bundle..."
 # No --deep — Sparkle helpers and framework are already signed individually.

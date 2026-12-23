@@ -119,7 +119,7 @@ struct SettingsOtherView: View {
                             MacRowSeparator()
                             MacRow(
                                 title: "Show tools on hover",
-                                subtitle: "Hover over the light to open your shortcuts. Turning this off also hides music controls and disables audio file drops."
+                                subtitle: "Hover over the light to open your shortcuts. Turning this off also disables audio file drops."
                             ) {
                                 MacSwitch(isOn: Binding(
                                     get: { !displayPreferences.hideIslandHoverWidgets },

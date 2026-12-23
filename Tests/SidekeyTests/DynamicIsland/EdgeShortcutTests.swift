@@ -9,15 +9,15 @@ final class EdgeShortcutTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = HoverLayoutStore(defaults: defaults)
-        XCTAssertEqual(store.edgeTools, Array(store.slots.prefix(5)))
+        XCTAssertEqual(store.edgeTools, store.slots)
         let tools: [HoverTool] = [.notes, .clipboard, .dropMode, .caseVault, .layoutSwitch, .monitor]
         store.replaceEditableSlots(with: tools)
-        XCTAssertEqual(store.edgeTools, Array(tools.prefix(5)))
-        store.toggleEdgeTool(.monitor)
+        XCTAssertEqual(store.edgeTools, tools + [.settings])
+        store.toggleEdgeTool(.settings)
         XCTAssertEqual(store.edgeTools, tools)
         XCTAssertEqual(store.slots, tools + [.settings])
         XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, tools)
-        store.toggleEdgeTool(.monitor)
+        store.toggleEdgeTool(.settings)
         XCTAssertNil(store.edgeSelection)
         let original = store.slots
         for tool in store.edgeTools { store.toggleEdgeTool(tool) }
@@ -70,7 +70,11 @@ final class EdgeShortcutTests: XCTestCase {
                         let frame = anchor.fanFrame(in: area, size: layout.size)
                         XCTAssertTrue(area.contains(frame))
                         XCTAssertEqual(layout.targets.last, .add)
-                        XCTAssertEqual(Array(layout.tools.prefix(n)), selected)
+                        XCTAssertEqual(layout.window.selection, selected)
+                        XCTAssertLessThanOrEqual(layout.tools.count, 5)
+                        if n % 2 == 1 { XCTAssertTrue(layout.tools.contains(.meetingRecord)) }
+                        let accessible = (0...layout.window.maxOffset).flatMap { layout.window.tools(at: $0) }
+                        XCTAssertEqual(Set(accessible), Set(layout.window.allTools))
                         let sizes = layout.targets.map { layout.rect($0, open: true, magnified: true) }
                         for (i, rect) in sizes.enumerated() {
                             let detail = "\(side) \(fraction) n=\(n) at \(i), \(rect)"

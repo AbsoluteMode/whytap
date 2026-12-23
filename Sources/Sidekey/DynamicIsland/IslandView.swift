@@ -317,16 +317,9 @@ struct IslandView: View {
     // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
     @State private var hoverMoreToolsExpanded = false
 
-    /// Hover band height for a panel mode. History renders ~267pt of
-    /// content (mode row + 5 visible rows + hint) — far taller than the
-    /// default 145pt band — so the band grows with the mode. When a track is
-    /// active the hover-gated player strip sits at the top of the band
-    /// (between the island and the hover panel), so the band grows by the
-    /// strip's height too (same precedent as History's tall band — see
-    /// `historyHoverPanelHeight` / `onHoverPanelBandHeightChange`).
+    /// The pointer band includes the detached panel gap and the current drawer.
     static func hoverPanelHeight(
         for mode: IslandHoverPanelMode,
-        musicActive: Bool,
         toolCount: Int = HoverLayoutStore.columns,
         moreTools: Int? = nil,
         pinnedCaseHeight: CGFloat? = nil,
@@ -338,7 +331,7 @@ struct IslandView: View {
         switch mode {
         case .controls:
             let limit = edge && moreTools != nil
-                ? EdgeCommandLayout.moreRows(pinned: toolCount, music: musicActive, visibleHeight: edgeWorkHeight)
+                ? EdgeCommandLayout.moreRows(pinned: toolCount, visibleHeight: edgeWorkHeight)
                 : IslandHoverMoreToolsLayout.maxVisibleRows
             base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount, moreTools: moreTools,
                                                                   edge: edge, moreRowLimit: limit)
@@ -363,23 +356,13 @@ struct IslandView: View {
             let gap = IslandDropModeControl.detachedPanelGap
             base = gap + mode.edgeHeight(base: base - gap, measured: measured)
         }
-        return base + (musicActive
-            ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap
-            : 0)
-    }
-
-    /// `true` while the hover-gated player strip is shown — a track is active
-    /// AND the island is hover-expanded. Drives the band growth and the
-    /// strip insertion at the top of the hover drawer.
-    private var showsHoverMusicStrip: Bool {
-        isHoverExpanded && hoverNowPlaying != nil
+        return base
     }
 
     /// Height of the rendered drawer for the current mode.
     private var visibleHoverPanelHeight: CGFloat {
         Self.hoverPanelHeight(
             for: hoverPanelMode,
-            musicActive: hoverNowPlaying != nil,
             toolCount: hoverStore.slots.count,
             moreTools: moreToolsCount(for: hoverPanelMode),
             pinnedCaseHeight: appState.casePin?.panelHeight,
@@ -392,20 +375,8 @@ struct IslandView: View {
         hoverMoreToolsExpanded && mode == .controls ? hoverStore.unpinnedTools.count : nil
     }
 
-    /// The drawer itself, below the gap or the music strip.
     private var hoverDrawerHeight: CGFloat {
-        visibleHoverPanelHeight
-            // Subtract the ACTUAL top gap used above (the music-strip case uses
-            // the smaller `musicStripTopGap`), so the panel reclaims those pixels
-            // and the VStack still sums to `visibleHoverPanelHeight`.
-            - (showsHoverMusicStrip
-                ? IslandDropModeControl.musicStripTopGap
-                : IslandDropModeControl.detachedPanelGap)
-            // Strip + the gap below it that separates the player card from this
-            // panel (both counted into the band height), so the panel keeps full size.
-            - (showsHoverMusicStrip
-                ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap
-                : 0)
+        visibleHoverPanelHeight - IslandDropModeControl.detachedPanelGap
     }
 
     /// Hover zone and host band: the drawer, or a still-held taller height.
@@ -415,26 +386,6 @@ struct IslandView: View {
 
     static func heldHoverPanelHeight(_ height: CGFloat, hold: CGFloat?) -> CGFloat {
         max(height, hold ?? 0)
-    }
-
-    /// Playback for the COMPACT right-band wing — eye-INDEPENDENT. The wing is
-    /// an always-on "a track is playing" indicator, so the "Hide Hover and
-    /// Music" eye must not remove it (only the hover player widget is hidden).
-    private var compactNowPlaying: NowPlayingSnapshot? {
-        IslandMusicRouting.compactWingNowPlaying(
-            appState.nowPlaying,
-            hoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets
-        )
-    }
-
-    /// Playback for the HOVER player widget (the card between the island and the
-    /// hover drawer) — gated by the "Hide Hover and Music" eye.
-    private var hoverNowPlaying: NowPlayingSnapshot? {
-        guard !isCasePinned else { return nil }
-        return IslandMusicRouting.hoverWidgetNowPlaying(
-            appState.nowPlaying,
-            hoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets
-        )
     }
 
     /// Coordinate space the History rows report their frames in; the
@@ -652,11 +603,15 @@ struct IslandView: View {
 
     private var isCasePinned: Bool { appState.casePin != nil }
 
+    private var agentSurfaceActive: Bool {
+        agentFlow.showsAgentSurface(edge: edge != nil)
+    }
+
     private var edgePresentation: EdgePresentation? {
         guard let edge else { return nil }
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
-        let active = isHoverExpanded || agentFlow.isActive || islandState != .idle
+        let active = isHoverExpanded || agentSurfaceActive || islandState != .idle
             || appState.phase == .deliveryFailed || appState.caseDecision != nil
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
             || appState.justUpdatedVersion != nil
@@ -669,18 +624,19 @@ struct IslandView: View {
         let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer)
             && appState.meetingImportStatus == nil && appState.updateAvailable == nil && appState.caseDecision == nil
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
-        let timer = appState.meetingRecordingActive && (agentFlow.isActive || inputMode != nil || request || tools || isCasePinned)
+        let timer = appState.meetingRecordingActive && (agentSurfaceActive || inputMode != nil || request || tools || isCasePinned)
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: inputMode, closesAnswer: standaloneAnswer, hasRequest: request,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
-                                            : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch), dropMode: dropMode) : nil,
+                                            : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch),
+                                         dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
-            leading: edge.opensRight && !agentFlow.isActive && !isCasePinned,
+            leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
             fullToolsHeight: tools && hoverPanelMode == .controls && hoverMoreToolsExpanded
-                ? Self.hoverPanelHeight(for: .controls, musicActive: hoverNowPlaying != nil, toolCount: hoverStore.slots.count,
+                ? Self.hoverPanelHeight(for: .controls, toolCount: hoverStore.slots.count,
                                         moreTools: hoverStore.unpinnedTools.count, edge: true, edgeWorkHeight: edgeWorkHeight)
                     - IslandDropModeControl.detachedPanelGap
                 : 0,
@@ -747,6 +703,12 @@ struct IslandView: View {
             return
         }
         var destination: IslandHoverPanelMode = target == .add ? .edgeShortcuts : .controls
+        hoverHitBridge.requestedEdgeHotkey = nil
+        if case .hotkey(let tool) = target {
+            guard !tool.isComingSoon else { return }
+            hoverHitBridge.requestedEdgeHotkey = tool
+            destination = .edgeShortcuts
+        }
         let mode = actions.currentDropMode()
         hoverHitBridge.edgeWantsSearch = target == .orb
         showEdgeLaunch(nil)
@@ -832,8 +794,7 @@ struct IslandView: View {
         )
     }
 
-    /// Whether the hover drawer shows. The eye ("Hide Hover and Music") hides
-    /// only the drawer appearing under the mouse (and the music strip): an
+    /// The eye hides automatic expansion. An
     /// explicitly opened drawer shows anyway, and while it is up the pointer and
     /// keyboard hold it as usual. A brightness key's glance is explicit too: it
     /// shows its strip for its usual 2 s without keyboard focus.
@@ -869,7 +830,7 @@ struct IslandView: View {
     /// different curves.
     private var outerWidth: CGFloat {
         compactWidth + IslandHoverPanelHitZone.leftHostReservation(compactWidth: compactWidth)
-            + (agentFlow.isActive ? IslandFrameLayout.rightAgentZoneWidth : 0)
+            + (agentSurfaceActive ? IslandFrameLayout.rightAgentZoneWidth : 0)
     }
 
     /// Full SwiftUI content height. Matches the host window: the expanded
@@ -880,17 +841,9 @@ struct IslandView: View {
     /// drop the island below the menu bar.
     private var outerHeight: CGFloat {
         compactHeight + IslandDropModeControl.hoverPanelHeight
-            + (agentFlow.isActive
+            + (agentSurfaceActive
                 ? IslandFrameLayout.agentWingGap + IslandFrameLayout.agentAnswerZoneHeight
                 : 0)
-            // The player strip is no longer an always-on structural row; it
-            // is hover-gated, living at the top of the hover drawer between
-            // the island and the hover panel. The drawer's own
-            // `activeHoverPanelHeight` (which grows by `musicStripHeight`
-            // while a track is active) drives the islandStack frame, so no
-            // unconditional growth is needed here. The permanent host window
-            // frame reserves ample downward room (agent answer zone), so the
-            // taller expanded band never clips.
     }
 
     /// Coarse identity of the current wing face — ignores the live
@@ -997,9 +950,6 @@ struct IslandView: View {
         .animation(edge == nil ? wingWidthAnimation : nil, value: activeWingFaceWidth)
         .animation(edge == nil ? Self.hoverMotion : (reduceRecordingWidthMotion ? nil : EdgeCommandMotion(.history).animation),
                    value: agentFlow.answerPanelVisible)
-        // Strip slides in / out with the same reveal spring as the rest of
-        // the island when a track starts / stops (height + transition).
-        .animation(edge == nil ? Self.hoverMotion : nil, value: appState.nowPlaying != nil)
         .transaction { transaction in
             if edge != nil && reduceRecordingWidthMotion {
                 transaction.animation = nil
@@ -1079,7 +1029,7 @@ struct IslandView: View {
                 .opacity(isIdleHidden ? 0 : 1)
                 .animation(idleFadeAnimation, value: isIdleHidden)
 
-            if agentFlow.isActive {
+            if agentSurfaceActive {
                 agentWingZone
             }
         }
@@ -1218,9 +1168,8 @@ struct IslandView: View {
                     },
                     dropModeStatus: edge == nil ? dropModeStatus : nil,
                     layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
-                    agentFlowActive: agentFlow.isActive || isCasePinned,
+                    agentFlowActive: agentSurfaceActive || isCasePinned,
                     caseDecision: appState.caseDecision,
-                    nowPlaying: compactNowPlaying,
                     showsHideButton: isHovering && !isCasePinned,
                     islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
                     onToggleIslandHoverWidgets: {
@@ -1389,7 +1338,7 @@ struct IslandView: View {
                             style: .continuous
                         )
                     )
-                    .allowsHitTesting(isCasePinned || agentFlow.wing != .hidden)
+                    .allowsHitTesting(isCasePinned || visibleWing != .hidden)
                 }
 
                 .opacity(edgePresentation?.showsRow == false ? 0 : 1)
@@ -1401,51 +1350,8 @@ struct IslandView: View {
                         // Transparent gap between the island and the detached
                         // drawer. Kept INSIDE the panel's hover/hit zone so the
                         // cursor can travel island -> gap -> tiles without the
-                        // expansion collapsing mid-traverse. When the music
-                        // strip is shown it uses a smaller `musicStripTopGap`
-                        // so the strip sits tighter under the island; the
-                        // hover panel below absorbs the reclaimed pixels (its
-                        // frame subtracts the same gap), so the total drawer
-                        // height stays `activeHoverPanelHeight`.
-                        Color.clear
-                            .frame(height: showsHoverMusicStrip
-                                ? IslandDropModeControl.musicStripTopGap
-                                : IslandDropModeControl.detachedPanelGap)
-
-                        // Hover-gated Now Playing player strip. Lives in the
-                        // gap region BETWEEN the compact island and the hover
-                        // panel — at the top of the drawer, above the panel.
-                        // Present ONLY while hover-expanded AND a track is
-                        // active. Its transport buttons are hit-testable
-                        // through the existing hover band-height plumbing
-                        // (the band grows by `musicStripHeight` while a track
-                        // is active — see `hoverPanelHeight(for:musicActive:)`),
-                        // so no dedicated always-on hit zone is needed.
-                        if let nowPlaying = hoverNowPlaying {
-                            IslandMusicStripView(
-                                snapshot: nowPlaying,
-                                width: compactWidth,
-                                hovered: appState.hoveredMusicTransport,
-                                onPrevious: actions.musicPrevious,
-                                onPlayPause: actions.musicPlayPause,
-                                onNext: actions.musicNext
-                            )
-                            .frame(
-                                width: compactWidth,
-                                height: IslandDropModeControl.musicStripHeight,
-                                alignment: .top
-                            )
-                            .transition(.opacity.combined(with: .move(edge: .top)))
-
-                            // Gap separating the player card from the controls
-                            // panel below so they read as two distinct floating
-                            // cards (they used to sit flush, rounded corners
-                            // colliding). The band height accounts for this gap
-                            // (`hoverPanelHeight(for:musicActive:)`), so the panel
-                            // keeps its full size — only the drawer grows.
-                            Color.clear
-                                .frame(height: IslandDropModeControl.musicStripBottomGap)
-                        }
+                        // expansion collapsing mid-traverse.
+                        Color.clear.frame(height: IslandDropModeControl.detachedPanelGap)
 
                         IslandDropModeHoverPanel(
                             panelWidth: compactWidth,
@@ -1529,7 +1435,7 @@ struct IslandView: View {
                             onEdgeAction: edge == nil ? nil : performEdgeAction,
                             edgeSession: edgeDrawerSession,
                             moreRowLimit: edge == nil ? IslandHoverMoreToolsLayout.maxVisibleRows
-                                : EdgeCommandLayout.moreRows(pinned: hoverStore.slots.count, music: hoverNowPlaying != nil,
+                                : EdgeCommandLayout.moreRows(pinned: hoverStore.slots.count,
                                                              visibleHeight: edgeWorkHeight),
                             onSelectLanguage: { language in
                                 selectedLanguage = language
@@ -1700,7 +1606,7 @@ struct IslandView: View {
                     .transition(.opacity)
             }
         }
-        .animation(.easeOut(duration: 0.12), value: historyPreviewAnchor)
+        .animation(edge != nil && reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12), value: historyPreviewAnchor)
         .animation(.easeOut(duration: 0.12), value: todoPreview.anchor)
         .animation(.easeOut(duration: 0.12), value: calendarPreview.anchor)
         .animation(edge == nil ? Self.hoverExpansionAnimation(programmatic: appState.programmaticHoverExpansion)
@@ -1789,7 +1695,6 @@ struct IslandView: View {
             let height = { (mode: IslandHoverPanelMode) in
                 Self.hoverPanelHeight(
                     for: mode,
-                    musicActive: hoverNowPlaying != nil,
                     toolCount: hoverStore.slots.count,
                     moreTools: moreToolsCount(for: mode),
                     pinnedCaseHeight: appState.casePin?.panelHeight,
@@ -1821,12 +1726,6 @@ struct IslandView: View {
 
     private var islandStack: some View {
         islandStackWithPointerState
-        // A track starting / stopping while the island is hover-expanded
-        // inserts / removes the player strip at the top of the drawer, so the
-        // hover band must grow / shrink by the strip's height — report it the
-        // same way History's tall band is reported (`onHoverPanelBandHeightChange`)
-        // so the AppKit panel's hit-test band covers the strip's transport
-        // buttons.
         .onChange(of: appState.casePin?.id, initial: true) { previous, current in
             if current != nil {
                 hoverPanelGlance = false
@@ -1840,9 +1739,6 @@ struct IslandView: View {
         .onChange(of: appState.casePin?.panelHeight) { _, _ in
             onHoverPanelBandHeightChange(activeHoverPanelHeight)
         }
-        .onChange(of: appState.nowPlaying != nil) { _, _ in
-            onHoverPanelBandHeightChange(activeHoverPanelHeight)
-        }
         .onChange(of: displayPreferences.hideIslandHoverWidgets) { _, hidden in
             if hidden && !isCasePinned {
                 hoverSearchFocused = false
@@ -1851,7 +1747,6 @@ struct IslandView: View {
                 onKeyboardFocusRequest(false)
                 appState.programmaticHoverExpansion = false
                 explicitlyOpened = false
-                appState.hoveredMusicTransport = nil
             }
             onHoverChange(isHoverExpanded)
             onHoverPanelBandHeightChange(activeHoverPanelHeight)
@@ -1880,12 +1775,6 @@ struct IslandView: View {
                 hoverPanelMode = .controls
                 onKeyboardFocusRequest(false)
             }
-            // Re-report the band height on every expand/collapse: a track may
-            // already be active when the user first hovers (neither
-            // `hoverPanelMode` nor `nowPlaying` changes then), so the strip's
-            // band growth would otherwise never be reported and the panel's
-            // hit band would be too short to cover the strip + the panel below
-            // it.
             onHoverPanelBandHeightChange(activeHoverPanelHeight)
         }
         // A Hover-slot ⌥N for an inline-panel tool lands here (D1). Honour it
@@ -2144,38 +2033,13 @@ enum IslandRightBandPriority {
         showsMeetingRecording: Bool,
         showsUpdateAvailable: Bool,
         showsDropModeStatus: Bool,
-        agentFlowActive: Bool = false,
-        showsMusic: Bool = false
+        agentFlowActive: Bool = false
     ) -> Bool {
         agentFlowActive
             || showsMeetingCountdown
             || showsMeetingRecording
             || showsUpdateAvailable
             || showsDropModeStatus
-            || showsMusic
-    }
-
-    /// `true` iff the music wing should occupy the right band, replacing
-    /// the passive hints. It sits just above the hints and below every
-    /// other right-band slot: the agent flow (PA), the meeting countdown /
-    /// recording (P0), the update pill (P1), and the transient Drop Mode
-    /// status all preempt it. A track stays "active" while paused, so the
-    /// wing persists across pause — only `musicActive` gates it, not play
-    /// state.
-    static func showsMusic(
-        musicActive: Bool,
-        showsMeetingCountdown: Bool,
-        showsMeetingRecording: Bool,
-        showsUpdateAvailable: Bool,
-        showsDropModeStatus: Bool,
-        agentFlowActive: Bool = false
-    ) -> Bool {
-        musicActive
-            && !agentFlowActive
-            && !showsMeetingCountdown
-            && !showsMeetingRecording
-            && !showsUpdateAvailable
-            && !showsDropModeStatus
     }
 
     /// `true` iff the meeting recording slot should render in the right
@@ -2329,10 +2193,6 @@ private struct IslandWrapRow: View {
     /// yield to it.
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
-    /// Current track (playing or paused), or `nil` when nothing is active.
-    /// Drives the music wing, which replaces the passive hints just above
-    /// them in priority. Stage 1 publishes this on `AppState.nowPlaying`.
-    let nowPlaying: NowPlayingSnapshot?
     /// Shows the eye toggle in the left side while the cursor is over the
     /// island. The button replaces the decorative orb only for hover.
     let showsHideButton: Bool
@@ -2396,8 +2256,7 @@ private struct IslandWrapRow: View {
     }
 
     /// The P1 update slot is occupied by EITHER the in-flight update pill or the
-    /// post-relaunch "Updated" pill. Lower-priority slots (music, drop-mode,
-    /// free-tier, passive hints) yield to whichever is showing.
+    /// post-relaunch indicator. Lower-priority status and passive hints yield to it.
     private var updateSlotOccupied: Bool {
         showsUpdateAvailable || showsJustUpdated
     }
@@ -2412,7 +2271,7 @@ private struct IslandWrapRow: View {
         )
     }
 
-    // A decision can replace passive hints or music, never an actionable
+    // A decision can replace passive hints, never an actionable
     // slot. It expires on its own clock even when another surface takes over.
     private var hasPriorityOverCase: Bool {
         IslandRightBandPriority.hasPriorityRightState(
@@ -2426,22 +2285,8 @@ private struct IslandWrapRow: View {
 
     private var showsCaseDecision: Bool { caseDecision != nil && !hasPriorityOverCase }
 
-    /// The music wing replaces the passive hints when a track is active
-    /// and no higher-priority slot owns the band. It sits just above the
-    /// hints, below every other slot.
-    private var showsMusic: Bool {
-        IslandRightBandPriority.showsMusic(
-            musicActive: nowPlaying != nil && !showsCaseDecision,
-            showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: meetingOwnsBand,
-            showsUpdateAvailable: updateSlotOccupied,
-            showsDropModeStatus: showsDropModeStatus,
-            agentFlowActive: agentFlowActive
-        )
-    }
-
     private var hasPriorityRightState: Bool {
-        hasPriorityOverCase || caseDecision != nil || showsMusic
+        hasPriorityOverCase || caseDecision != nil
     }
 
     private var showsUpdateActions: Bool {
@@ -2595,12 +2440,6 @@ private struct IslandWrapRow: View {
                     .allowsHitTesting(false)
                     .transition(.identity)
                 }
-
-                if showsMusic, let nowPlaying {
-                    IslandMusicWingView(snapshot: nowPlaying)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
-                        .contentShape(Capsule())
-                }
             }
             .frame(width: IslandFrameLayout.rightSideWidth, alignment: .center)
             // WHY: .project-docs/decisions/2026-11-28-drop-mode-switch-motion.md
@@ -2630,7 +2469,6 @@ private struct IslandCompactRow: View {
     let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
-    let nowPlaying: NowPlayingSnapshot?
     let showsHideButton: Bool
     let islandHoverWidgetsHidden: Bool
     let onToggleIslandHoverWidgets: () -> Void
@@ -2655,7 +2493,6 @@ private struct IslandCompactRow: View {
             layoutSwitchStatus: layoutSwitchStatus,
             agentFlowActive: agentFlowActive,
             caseDecision: caseDecision,
-            nowPlaying: nowPlaying,
             showsHideButton: showsHideButton,
             islandHoverWidgetsHidden: islandHoverWidgetsHidden,
             onToggleIslandHoverWidgets: onToggleIslandHoverWidgets,
@@ -3181,6 +3018,7 @@ struct IslandDropModeHoverPanel: View {
     /// `body` never blocks on disk I/O during the island's per-frame
     /// re-render. WHY: docs/decisions/2026-06-24-island-history-off-main.md
     @State private var historyCardsCache: [HistoryStripCard] = []
+    @State private var loadedHistoryMode: HistoryStripMode?
     /// The More section is in the view tree (hidden until opened).
     @State private var moreToolsMounted = false
     /// A tool just added from More: the grid scrolls to it when it overflows.
@@ -3314,12 +3152,16 @@ struct IslandDropModeHoverPanel: View {
         // stale load. The body only ever reads `historyCardsCache`, so the
         // per-frame re-render never touches SQLite.
         .task(id: panelMode == .history ? historyMode : nil) {
-            guard panelMode == .history else { return }
+            guard panelMode == .history else {
+                historyCardsCache = []
+                loadedHistoryMode = nil
+                return
+            }
             let requested = historyMode
-            historyCardsCache = []
             let cards = await historyCards(requested)
             guard !Task.isCancelled, panelMode == .history, requested == historyMode else { return }
             historyCardsCache = cards
+            loadedHistoryMode = requested
         }
     }
 
@@ -3345,7 +3187,7 @@ struct IslandDropModeHoverPanel: View {
         } else if panelMode == .history {
             HistoryHoverView(
                 mode: $historyMode,
-                cards: historyCardsCache,
+                cards: loadedHistoryMode == historyMode ? historyCardsCache : [],
                 targetAppName: historyTargetAppName,
                 onSelectMode: onSelectHistoryMode,
                 onCopy: onCopyHistoryCards,
@@ -3354,6 +3196,8 @@ struct IslandDropModeHoverPanel: View {
                     onPasteHistoryCards(cards)
                     panelMode = .controls  // release key before synth Cmd+V
                 },
+                onEdgeBack: { panelMode = .controls },
+                pendingRowCount: edgeStyle && loadedHistoryMode != historyMode ? historyCardsCache.count : nil,
                 onKeyMonitorReady: { keys in
                     if edgeStyle { hoverHitBridge.edgeHistoryKeys = keys }
                 }
@@ -4675,8 +4519,8 @@ private struct IslandHideButton: View {
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(isHidden ? "Show Hover and Music" : "Hide Hover and Music")
-        .accessibilityLabel(isHidden ? "Show Hover and Music" : "Hide Hover and Music")
+        .help(isHidden ? "Show Hover" : "Hide Hover")
+        .accessibilityLabel(isHidden ? "Show Hover" : "Hide Hover")
     }
 }
 

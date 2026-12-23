@@ -124,20 +124,25 @@ A rejected entry keeps its error feedback. Keyboard focus on buttons and
 rows changes the fill or the icon brightness. Selection marks still show
 which items are selected.
 
-The fan starts with the first five Toolbox items. The last button is a
-plus. It opens Edge shortcuts, with separate controls for fan membership
-and recording a tool hotkey. Keep the list in place while editing. A check
-marks a selected command. Even with no commands selected the plus remains.
+The fan follows Toolbox until customized. Show up to five commands and a
+separate plus, with a small scroll indicator when more commands are available.
+Scroll one command at a time. Keep the host and the opening direction stable.
+On a horizontal edge, hold a card and drop it on another to swap the two.
+Show the destination as an empty outline and keep the held card opaque.
+A secondary click opens Set Hotkey and Remove from Edge. The plus opens
+Edge shortcuts. Keep tool selection and hotkey recording separate.
 
-The orb follows the voice level during dictation. The resting light turns red
-during meeting recording. Hover reveals elapsed time and Stop. A separate button
-appears when the selected shortcuts omit Record. Opening tools next
+During dictation the ring follows the voice level. When voice editing is
+available after a verified paste, place the Drop key and Edit beside the
+light in one short, passive label. Meeting recording turns the resting light
+red. Keep elapsed time and Stop within the five visible commands regardless
+of scroll position. Opening tools next
 to a completed answer moves that answer toward the center of the display.
 
 | Concurrent activity | Presentation in Edge |
 | --- | --- |
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
-| Fast or Smart and a keyboard layout change | A passive capsule shows confirmation and the undo hint. Each expires independently. |
+| Fast or Smart and a keyboard layout change | A passive panel slides in from the selected edge. Move the highlight in place on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
 | Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close, or secondary-click it to search. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
@@ -168,10 +173,11 @@ Keep the input and output language lists at the same height and preserve
 native names and variants. Use a globe for input and a text box for output.
 Duplicate terms keep the edit visible with the explanation by its field.
 
-Size More tools in whole rows after reserving the ring, the pinned grid
-and any music strip. Scroll just the list if the remaining area is short.
-History gives the paste target a separate line and lets Escape clear marks
-before dismissing the drawer. The calendar picker fits its connected accounts.
+Size More tools in whole rows after reserving the ring and pinned grid.
+Scroll just the list if the remaining area is short. Put the History back
+button and three tabs in one row. Keep up to five results between this row
+and the hints. Reserve a separate line for the paste target. Escape clears
+marks before dismissing the drawer. The calendar picker fits its connected accounts.
 In To-do the input replaces Add a step while a subtask is being entered.
 
 A card measures its own contents. A short brightness control and an empty

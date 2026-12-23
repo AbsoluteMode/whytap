@@ -406,6 +406,7 @@ final class IslandHoverHitBridge: ObservableObject {
         if !enabled {
             clearTileHover()
             pendingHotkey = nil
+            requestedEdgeHotkey = nil
             hotkeyNotice = nil
             hotkeyEditor?.cancel()
             finishReorder()
@@ -572,6 +573,7 @@ final class IslandHoverHitBridge: ObservableObject {
     let dismissals = PassthroughSubject<Void, Never>()
     let edgeActions = PassthroughSubject<EdgeFanTarget, Never>()
     var edgeWantsSearch = false
+    var requestedEdgeHotkey: HoverTool?
     weak var edgeHistoryKeys: HistoryHoverKeyMonitor?
 
     func escapeBelongsToHistory(_ event: NSEvent) -> Bool {

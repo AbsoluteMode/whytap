@@ -12,6 +12,7 @@ struct EdgeFanStatus: Equatable {
     var drawerOpen = false
     var command: HoverTool?
     var dropMode: TranscriptionMode = .fast
+    var editHint: EdgeEditHint?
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
 
     func symbol(highlighted: Bool) -> String? {
@@ -29,8 +30,20 @@ final class EdgeFanModel: ObservableObject {
     @Published var expanded = false
     @Published var hovered: EdgeFanTarget?
     @Published var pressed: EdgeFanTarget?
+    var scrollDirection: CGFloat = 0
+    var exchanged: HoverTool?
+    @Published var lift: EdgeToolDrag?
     var activate: (EdgeFanTarget) -> Void = { _ in }
+    var customize: (EdgeToolAction) -> Void = { _ in }
+    var scroll: (Int) -> Void = { _ in }
+    var swap: (HoverTool, HoverTool) -> Void = { _, _ in }
     var dismiss: () -> Void = {}
+
+    var editLegend: (hint: EdgeEditHint, frame: CGRect)? {
+        guard !expanded, !status.showsFullRing, !status.hasRequest, !status.recording,
+              let hint = status.editHint else { return nil }
+        return (hint, layout.editFrame(for: hint.size))
+    }
 }
 
 /// Kept independent of the much larger island window so the orb can live
@@ -39,7 +52,13 @@ final class EdgeFanModel: ObservableObject {
 final class EdgeFanPanel: NSPanel {
     private let model = EdgeFanModel()
     private var slots: AnyCancellable?
+    private let store: HoverLayoutStore
+    private var wheel = EdgeFanScroll()
+    private var pendingLift: Task<Void, Never>?
+    private var liftDeadline: TimeInterval = 0
+    private var trackingMenu = false
     private var anchor: EdgeAnchor?
+    var showMenu: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
     private var workArea = CGRect.zero
     private var start: CGPoint?
     private var rightPressed = false
@@ -50,10 +69,13 @@ final class EdgeFanPanel: NSPanel {
     var onLayoutChange: () -> Void = {}
     var currentAnchor: EdgeAnchor { model.layout.anchor }
     var isExpanded: Bool { model.expanded }
+    var currentLayout: EdgeFanLayout { model.layout }
     var menuBounds: CGRect { convertToScreen(model.layout.menuBounds) }
+    var editHintBounds: CGRect? { model.editLegend.map { convertToScreen($0.frame) } }
     var dragAnchor: EdgeAnchor? { dragging ? currentAnchor : nil }
 
-    init(flow: IslandAgentFlowStore) {
+    init(flow: IslandAgentFlowStore, store: HoverLayoutStore? = nil) {
+        self.store = store ?? .shared
         let rect = CGRect(origin: .zero, size: model.layout.size)
         super.init(contentRect: rect, styleMask: [.borderless, .nonactivatingPanel],
                    backing: .buffered, defer: false)
@@ -76,7 +98,10 @@ final class EdgeFanPanel: NSPanel {
         contentView = view
         model.activate = { [weak self] in self?.activate($0) }
         model.dismiss = { [weak self] in self?.collapse() }
-        slots = HoverLayoutStore.shared.objectWillChange
+        model.customize = { [weak self] in self?.customize($0) }
+        model.scroll = { [weak self] in self?.scroll(by: $0) }
+        model.swap = { [weak self] in self?.swap($0, $1) }
+        slots = self.store.objectWillChange
             .merge(with: HotkeyPreferences.shared.objectWillChange)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -89,14 +114,19 @@ final class EdgeFanPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
-    private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus) {
-        let store = HoverLayoutStore.shared
+    private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil,
+                              exchanged: HoverTool? = nil) {
         let keys = HotkeyPreferences.shared
         let layout = EdgeFanLayout(anchor: anchor, slots: store.slots, recording: status.recording,
                                    in: workArea, selected: store.edgeSelection, mode: status.dropMode,
-                                   bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts))
+                                   bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
+                                   offset: offset ?? (model.expanded ? model.layout.window.offset : 0))
         guard model.layout != layout || frame != anchor.fanFrame(in: workArea, size: layout.size) else { return }
-        if model.expanded, model.layout.tools != layout.tools { collapse() }
+        if model.expanded, model.layout.window.selection != layout.window.selection {
+            cancelToolPress()
+            model.hovered = nil
+        }
+        model.exchanged = exchanged
         model.layout = layout
         let nextFrame = anchor.fanFrame(in: workArea, size: layout.size)
         if frame != nextFrame { setFrame(nextFrame, display: dragging) }
@@ -132,10 +162,10 @@ final class EdgeFanPanel: NSPanel {
         pendingOpen?.cancel()
         pendingOpen = nil
         if dragging, let anchor { move(to: anchor) }
-        start = nil
+        cancelToolPress()
+        wheel = EdgeFanScroll()
         rightPressed = false
         dragging = false
-        model.pressed = nil
         model.hovered = nil
         let changed = model.expanded
         model.expanded = false
@@ -175,7 +205,7 @@ final class EdgeFanPanel: NSPanel {
             if !ignoresMouseEvents { ignoresMouseEvents = true }
             return false
         }
-        if start != nil || rightPressed { return true }
+        if start != nil || rightPressed || trackingMenu { return true }
         if model.expanded && !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds,
             notification: IslandNotificationPanel.shared.adjacentFrame) { collapse() }
         let target = hit(cursor)
@@ -192,10 +222,7 @@ final class EdgeFanPanel: NSPanel {
                     self.pendingOpen = nil
                     guard self.isVisible, self.start == nil, self.model.status.permitsHover,
                           self.hit(NSEvent.mouseLocation) == target, NSEvent.pressedMouseButtons == 0 else { return }
-                    self.model.expanded = true
-                    self.onLayoutChange()
-                    self.orderFrontRegardless()
-                    _ = self.route(NSEvent.mouseLocation)
+                    self.openFan(at: NSEvent.mouseLocation)
                 }
             }
         } else {
@@ -205,10 +232,111 @@ final class EdgeFanPanel: NSPanel {
         return model.expanded || target != nil
     }
 
+    func openFan(at point: NSPoint) {
+        guard isVisible, !model.expanded, model.status.permitsHover else { return }
+        if model.layout.window.offset != 0 {
+            updateLayout(for: currentAnchor, status: model.status, offset: 0)
+        }
+        model.scrollDirection = 0
+        model.expanded = true
+        onLayoutChange()
+        orderFrontRegardless()
+        _ = route(point)
+    }
+
+    private func scroll(by steps: Int) {
+        guard model.expanded, start == nil, !trackingMenu, steps != 0 else { return }
+        let window = model.layout.window
+        let offset = max(0, min(window.maxOffset, window.offset + steps))
+        guard offset != window.offset else { return }
+        model.scrollDirection = steps > 0 ? 1 : -1
+        model.hovered = nil
+        updateLayout(for: currentAnchor, status: model.status, offset: offset)
+    }
+
+    private func customize(_ action: EdgeToolAction) {
+        guard isVisible, model.expanded, !model.status.hasRequest, model.status.voice == nil else { return }
+        switch action {
+        case .hotkey(let tool):
+            guard !tool.isComingSoon, model.layout.tools.contains(tool) else { return }
+            collapse()
+            onAction(.hotkey(tool))
+        case .remove(let tool):
+            guard model.layout.tools.contains(tool), store.removeEdgeTool(tool) else { return }
+            updateLayout(for: currentAnchor, status: model.status)
+        }
+    }
+
+    private func openMenu(for event: NSEvent, at cursor: CGPoint) -> Bool {
+        guard model.expanded, start == nil, case .tool(let tool) = hit(cursor), let contentView else { return false }
+        var chosen: EdgeToolAction?
+        let menu = EdgeToolAction.menu(for: tool, removable: store.edgeTools.contains(tool)) { chosen = $0 }
+        trackingMenu = true
+        model.pressed = .tool(tool)
+        showMenu(menu, event, contentView)
+        model.pressed = nil
+        trackingMenu = false
+        // AppKit still owns the keyboard inside the NSMenu action.
+        if let chosen { customize(chosen) }
+        _ = route(NSEvent.mouseLocation)
+        return true
+    }
+
+    private func prepareLift(of target: EdgeFanTarget, timestamp: TimeInterval) {
+        guard currentAnchor.side.horizontal, case .tool(let tool) = target,
+              model.layout.window.canMove(tool),
+              model.layout.tools.contains(where: { $0 != tool && model.layout.window.canMove($0) }) else { return }
+        pendingLift?.cancel()
+        liftDeadline = timestamp + 0.26
+        let deadline = ContinuousClock.now.advanced(by: .milliseconds(260))
+        pendingLift = Task { @MainActor [weak self] in
+            do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
+            self?.beginLiftIfDue(at: .infinity)
+        }
+    }
+
+    /// The main thread can be drawing a previous reorder when the user
+    /// releases. Always honor the event time even if the lift timer ran late.
+    private func beginLiftIfDue(at timestamp: TimeInterval) {
+        guard pendingLift != nil, timestamp >= liftDeadline,
+              model.expanded, let start, case .tool(let tool) = model.pressed else { return }
+        pendingLift?.cancel()
+        pendingLift = nil
+        let point = convertPoint(fromScreen: start)
+        model.lift = EdgeToolDrag(source: tool, start: point, cursor: point)
+        model.pressed = nil
+    }
+
+    private func cancelToolPress() {
+        pendingLift?.cancel()
+        pendingLift = nil
+        start = nil
+        model.pressed = nil
+        model.lift = nil
+    }
+
+    private func swap(_ a: HoverTool, _ b: HoverTool) {
+        let window = model.layout.window
+        guard model.expanded, currentAnchor.side.horizontal, window.canMove(a), window.canMove(b),
+              window.selection == store.edgeTools, store.swapEdgeTools(a, b) else { return }
+        updateLayout(for: currentAnchor, status: model.status, exchanged: b)
+    }
+
     override func sendEvent(_ event: NSEvent) {
         let cursor = convertPoint(toScreen: event.locationInWindow)
         switch event.type {
+        case .scrollWheel:
+            guard model.expanded, model.layout.window.maxOffset > 0, start == nil, !trackingMenu else {
+                super.sendEvent(event)
+                return
+            }
+            let count = wheel.steps(x: event.scrollingDeltaX, y: event.scrollingDeltaY,
+                                    precise: event.hasPreciseScrollingDeltas, mirrored: model.layout.mirrored,
+                                    began: event.phase.contains(.began), timestamp: event.timestamp)
+            scroll(by: count)
+            if count != 0 { _ = route(cursor) }
         case .rightMouseDown:
+            if openMenu(for: event, at: cursor) { return }
             rightPressed = start == nil && hit(cursor) == .closeAnswer && !model.status.hasRequest
             if rightPressed { model.pressed = .closeAnswer }
         case .rightMouseUp:
@@ -218,11 +346,24 @@ final class EdgeFanPanel: NSPanel {
             if hit(cursor) == .closeAnswer { activate(.orb) }
             _ = route(cursor)
         case .leftMouseDown:
+            if event.modifierFlags.contains(.control), openMenu(for: event, at: cursor) { return }
             guard !rightPressed, let target = hit(cursor) else { return }
             start = cursor
             model.pressed = target
+            prepareLift(of: target, timestamp: event.timestamp)
         case .leftMouseDragged:
             guard let start, anchor != nil else { return }
+            beginLiftIfDue(at: event.timestamp)
+            if var lift = model.lift {
+                lift.move(to: event.locationInWindow, in: model.layout)
+                model.lift = lift
+                return
+            }
+            if pendingLift != nil && hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
+                pendingLift?.cancel()
+                pendingLift = nil
+                model.pressed = nil
+            }
             if model.pressed == .orb || model.pressed == .closeAnswer, dragging || hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
                 dragging = true
                 model.expanded = false
@@ -232,10 +373,14 @@ final class EdgeFanPanel: NSPanel {
             }
         case .leftMouseUp:
             guard start != nil else { return }
+            beginLiftIfDue(at: event.timestamp)
             let pressed = model.pressed
-            start = nil
-            model.pressed = nil
-            if dragging {
+            let lift = model.lift
+            cancelToolPress()
+            if var drag = lift {
+                drag.move(to: event.locationInWindow, in: model.layout)
+                if let destination = drag.destination { swap(drag.source, destination) }
+            } else if dragging {
                 dragging = false
                 let placement = EdgeAnchor.nearest(to: cursor, in: workArea)
                 if placement != currentAnchor { move(to: placement) }
@@ -260,31 +405,51 @@ struct EdgeFanView: View {
 
     private func reveal(_ target: EdgeFanTarget) -> AnyTransition {
         guard !reduceMotion else { return .identity }
+        // Fade the outgoing label before its neighbour reaches it. This
+        // applies to the first wheel step too, before a direction is known.
+        let removal = AnyTransition.opacity.animation(.easeIn(duration: model.layout.window.maxOffset > 0 ? 0.04 : 0.12))
+        if model.scrollDirection != 0 {
+            let distance = 10 * model.scrollDirection
+            let dx: CGFloat = model.layout.anchor.side.horizontal ? (model.layout.mirrored ? -distance : distance) : 0
+            let insertion = AnyTransition.offset(x: dx, y: dx == 0 ? distance : 0)
+                .combined(with: .opacity).animation(.easeOut(duration: 0.09).delay(0.14))
+            return .asymmetric(insertion: insertion, removal: removal)
+        }
         let ring = model.layout.rect(.orb, open: true)
         let button = model.layout.rect(target, open: true)
         let dx = ring.midX - button.midX
         let dy = button.midY - ring.midY
         let amount = min(0.18, 18 / max(1, hypot(dx, dy)))
         return .asymmetric(insertion: .offset(x: dx * amount, y: dy * amount).combined(with: .opacity),
-                           removal: .opacity.animation(.easeOut(duration: 0.14)))
+                           removal: removal)
     }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if model.expanded {
                 ForEach(model.layout.buttons, id: \.self) { target in
-                    control(target).transition(reveal(target))
+                    control(target)
+                        .id(model.layout.motionGroup[target])
+                        .transition(reveal(target))
                 }
             }
             if let mode = model.status.voice, mode != .agentTextInputActive, mode != .googleTextInputActive {
                 EdgeVoiceActivity(flow: flow, mode: mode, layout: model.layout)
                     .transition(reduceMotion ? .identity : .opacity)
             }
+            if let legend = model.editLegend {
+                let side = model.layout.anchor.side
+                EdgeEditLegend(hint: legend.hint, frame: legend.frame,
+                               lightFrame: model.layout.rect(.orb, open: false))
+                    .position(x: legend.frame.midX, y: model.layout.size.height - legend.frame.midY)
+                    .transition(EdgeEditLegend.transition(from: side, reduced: reduceMotion))
+            }
             control(model.status.closesAnswer ? .closeAnswer : .orb)
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
         .clipped()
         .onReceive(meeting.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: model.expanded)
         .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: model.status.voice != nil)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: model.status.showsFullRing)
@@ -307,15 +472,19 @@ struct EdgeFanView: View {
         let disabled = tool?.isComingSoon == true || (model.status.hasRequest && !closing && !passive)
         let active = model.status.command
         let shortcut = tool.flatMap { model.layout.labels[$0]?.shortcut }
-        let highlighted = !disabled && model.hovered == target
+        let lifted = tool != nil && model.lift?.source == tool
+        let destination = tool != nil && model.lift?.destination == tool
+        let highlighted = !disabled && (model.lift == nil ? model.hovered == target : lifted || destination)
         let down = !disabled && model.pressed == target
-        let large = highlighted && !center && !reduceMotion
+        let large = highlighted && !destination && !center && !reduceMotion
         let rect = passive ? model.layout.input.ring
             : model.layout.rect(target, open: model.expanded || model.status.showsFullRing, magnified: large)
         let showLight = center && !model.expanded && !model.status.showsFullRing
         let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
         let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
+        let translation = lifted ? model.lift?.translation ?? .zero : .zero
+        let returning = tool != nil && model.exchanged == tool
         return Button {
             model.activate(target)
         } label: {
@@ -358,11 +527,23 @@ struct EdgeFanView: View {
                 if center {
                     shape.fill(.black.opacity(0.93))
                 } else {
-                    shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency))
+                    shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency || lifted))
                 }
                 EdgeControlSurface(radius: radius, highlighted: highlighted, pressed: down)
             }
             .clipShape(shape)
+            .opacity(destination ? 0 : 1)
+            .animation(destination || reduceMotion ? nil : .easeOut(duration: 0.11).delay(returning ? 0.12 : 0),
+                       value: destination)
+            .overlay {
+                if destination {
+                    EdgeControlSurface(radius: radius, highlighted: true, focused: true)
+                        .transition(.identity)
+                }
+                if target == .add && model.layout.window.maxOffset > 0 {
+                    scrollMark
+                }
+            }
             .modifier(EdgeLightReveal(horizontal: side.horizontal, recording: model.status.recording,
                                        highlighted: highlighted, pressed: down, opaque: reduceTransparency,
                                        progress: showLight ? 0 : 1))
@@ -378,14 +559,57 @@ struct EdgeFanView: View {
         .accessibilityHint(shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .accessibilityActions {
             if closing { Button("Search all tools") { model.activate(.orb) } }
+            if let tool {
+                Button("Set Hotkey") { model.customize(.hotkey(tool)) }
+                if model.layout.window.selection.contains(tool) {
+                    Button("Remove from Edge") { model.customize(.remove(tool)) }
+                }
+                if side.horizontal && model.layout.window.canMove(tool) {
+                    let movable = model.layout.tools.filter(model.layout.window.canMove)
+                    if let index = movable.firstIndex(of: tool) {
+                        if index > 0 { Button("Move earlier") { model.swap(tool, movable[index - 1]) } }
+                        if index + 1 < movable.count { Button("Move later") { model.swap(tool, movable[index + 1]) } }
+                    }
+                }
+            }
+            if target == .add {
+                if model.layout.window.offset > 0 { Button("Previous commands") { model.scroll(-1) } }
+                if model.layout.window.offset < model.layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
+            }
         }
         .opacity(disabled ? 0.45 : (!passive && model.status.dimmed && !model.expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(center && !reduceMotion && down ? 0.96 : 1)
         .shadow(color: .black.opacity(showLight ? 0 : highlighted ? 0.30 : 0.22),
                 radius: highlighted ? 7 : 5, y: 2)
-        .position(x: rect.midX, y: model.layout.size.height - rect.midY)
+        .position(x: rect.midX + translation.width, y: model.layout.size.height - rect.midY + translation.height)
+        .zIndex(lifted ? 2 : 0)
+        // Give every moving card the same curve, even if the pointer
+        // changes its hover state on the same wheel tick. The displaced
+        // card returns to the vacancy without crossing other controls.
+        .animation(reduceMotion || returning ? nil : .easeInOut(duration: 0.19), value: model.layout.tools)
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: lifted)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)
+    }
+
+    /// The small track on + stays out of the hit path and shows the remaining travel.
+    private var scrollMark: some View {
+        let window = model.layout.window
+        let horizontal = model.layout.anchor.side.horizontal
+        let length: CGFloat = horizontal ? 22 : 18
+        let thumb = max(5, length * CGFloat(window.tools.count) / CGFloat(window.allTools.count))
+        let progress = CGFloat(window.offset) / CGFloat(max(1, window.maxOffset))
+        let shift = (progress - 0.5) * (length - thumb)
+        return Capsule().fill(.white.opacity(0.17))
+            .frame(width: horizontal ? length : 2, height: horizontal ? 2 : length)
+            .overlay {
+                Capsule().fill(.white.opacity(0.78))
+                    .frame(width: horizontal ? thumb : 2, height: horizontal ? 2 : thumb)
+                    .offset(x: horizontal ? (model.layout.mirrored ? -shift : shift) : 0, y: horizontal ? 0 : shift)
+            }
+            .offset(x: horizontal ? 0 : 14, y: horizontal ? 11 : 0)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 

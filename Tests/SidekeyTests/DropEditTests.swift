@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -1454,6 +1455,64 @@ extension DropEditTests {
         try await waitForHint(session, false)
     }
 
+    func testVerifiedEditStaysOnTheEdgeThroughDrawerAndRepeatedDrop() async throws {
+        let suite = "EdgeEdit-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let editor = Editor()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let keys = HotkeyPreferences(defaults: defaults)
+        keys.dropVoiceShortcut = .combo(.optionQ)
+        keys.dropVoiceGesture = .tap
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        flow.bindDropEditHint(session: session, hotkeys: keys)
+        let bridge = IslandHoverHitBridge()
+        var current: EdgePresentation?
+        let view = IslandView(edge: EdgeAnchor(side: .top, fraction: 0.12), onEdgeChange: { current = $0 },
+            appState: state, hoverHitBridge: bridge, agentFlow: flow,
+            displayPreferences: DisplayPreferences(defaults: defaults), hoverLayout: HoverLayoutStore(defaults: defaults))
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(210))
+            host.layoutSubtreeIfNeeded()
+        }
+        let first = try editor.drop("Draft")
+        session.offer(first) { self.repeatRoute }
+        try await waitForHint(session, true)
+        try await settle()
+        XCTAssertEqual(current?.showsIsland, false)
+        XCTAssertEqual(current?.fan?.editHint, EdgeEditHint(shortcut: .combo(.optionQ), gesture: .tap))
+        XCTAssertEqual(current?.fan?.permitsHover, true)
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertEqual(current?.fan?.drawerOpen, true)
+        XCTAssertNil(current?.fan?.editHint)
+        bridge.dismissals.send(())
+        try await settle()
+        XCTAssertNotNil(current?.fan?.editHint)
+        state.phase = .recording
+        flow.dropPhaseChanged(.recording)
+        try await settle()
+        XCTAssertNil(current?.fan?.editHint)
+        XCTAssertEqual(current?.fan?.voice, .dropVoice)
+        session.reset()
+        state.phase = .idle
+        flow.dropPhaseChanged(.idle)
+        try await settle()
+        XCTAssertNil(current?.fan?.editHint)
+        XCTAssertEqual(current?.fan?.showsFullRing, false)
+        XCTAssertEqual(current?.showsIsland, false)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
     func testHintFollowsCurrentDropBindingAndYieldsToToolsRecordingAndRetry() async throws {
         let suite = "DropEditHint-\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -1471,24 +1530,37 @@ extension DropEditTests {
         session.offer(first) { self.repeatRoute }
         try await waitForHint(session, true)
         XCTAssertEqual(flow.wing, .editHint(.combo(.optionQ), gesture: .tap))
+        XCTAssertEqual(flow.visibleWing(edge: false), flow.wing)
+        XCTAssertTrue(flow.showsAgentSurface(edge: false))
+        XCTAssertEqual(flow.edgeEditHint, EdgeEditHint(shortcut: .combo(.optionQ), gesture: .tap))
+        XCTAssertEqual(flow.visibleWing(edge: true), .hidden)
+        XCTAssertEqual(flow.visibleWingWidth(edge: true), 0)
+        XCTAssertFalse(flow.showsAgentSurface(edge: true))
         XCTAssertEqual(flow.wingFaceWidth, DropEditHint(shortcut: .combo(.optionQ), gesture: .tap).width)
         XCTAssertFalse(flow.agentActing)
         XCTAssertFalse(flow.blocksHoverDrawer(dropTargetsDrawer: false))
         flow.setEditHintSuppressed(true)
         XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertNil(flow.edgeEditHint)
         keys.dropVoiceShortcut = .holdSpace
         flow.setEditHintSuppressed(false)
         XCTAssertEqual(flow.wing, .editHint(.holdSpace, gesture: .hold))
+        XCTAssertEqual(flow.edgeEditHint, EdgeEditHint(shortcut: .holdSpace, gesture: .hold))
         flow.agentPhaseChanged(.textInputActive)
         XCTAssertEqual(flow.wing, .composing)
+        XCTAssertNil(flow.edgeEditHint)
+        XCTAssertTrue(flow.showsAgentSurface(edge: true))
         flow.agentPhaseChanged(.idle)
         flow.dropPhaseChanged(.recording)
         XCTAssertEqual(flow.wing, .recording(transcript: ""))
         flow.dropPhaseChanged(.deliveryFailed, failureMessage: "Retry")
         XCTAssertEqual(flow.wing, .deliveryFailed(message: "Retry"))
+        XCTAssertNil(flow.edgeEditHint)
+        XCTAssertEqual(flow.visibleWing(edge: true), .deliveryFailed(message: "Retry"))
         session.reset()
         flow.dropPhaseChanged(.idle)
         XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertNil(flow.edgeEditHint)
     }
 }
 

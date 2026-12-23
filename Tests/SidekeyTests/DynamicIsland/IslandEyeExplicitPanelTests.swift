@@ -3,7 +3,7 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// The eye ("Hide Hover and Music") hides the drawer appearing under the
+/// The eye ("Hide Hover") hides the drawer appearing under the
 /// mouse, not panels the user explicitly asks for: Settings -> Features
 /// Open/Edit, a tool's hotkey (Option N), a whytap link or a brightness key.
 /// WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md

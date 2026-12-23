@@ -155,6 +155,7 @@ enum EdgeFanTarget: Hashable {
     case closeAnswer
     case tool(HoverTool)
     case add
+    case hotkey(HoverTool) // A menu action, never a separate visible button.
 }
 
 /// AppKit coordinates (y up). Layout is measured only when the screen,
@@ -172,45 +173,56 @@ struct EdgeFanLayout: Equatable {
     private static let margin: CGFloat = 12
 
     let anchor: EdgeAnchor
+    let window: EdgeFanWindow
     let tools: [HoverTool]
+    let mirrored: Bool
     let labels: [HoverTool: EdgeShortcutLabel]
     let size: CGSize
     private let axis: CGFloat
     private let resting: [EdgeFanTarget: CGRect]
     let buttons: [EdgeFanTarget]
+    // A card crossing a line break or the fixed Stop button should fade
+    // into the new group, never fly diagonally across other labels.
+    let motionGroup: [EdgeFanTarget: Int]
     let targets: [EdgeFanTarget]
     private(set) var menuBounds = CGRect.zero
 
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
          selected: [HoverTool]? = nil, mode: TranscriptionMode = .fast,
-         bindings: [HoverTool: HotkeyShortcut] = [:]) {
+         bindings: [HoverTool: HotkeyShortcut] = [:], offset: Int = 0) {
         self.anchor = anchor
-        var visible = selected ?? Array(slots.prefix(5))
-        if recording && !visible.contains(.meetingRecord) { visible.append(.meetingRecord) }
+        let window = EdgeFanWindow(selection: selected ?? slots, recording: recording, offset: offset)
+        self.window = window
+        let visible = window.tools
         tools = visible
-        let labels = Dictionary(uniqueKeysWithValues: visible.map { tool in
+        let labels = Dictionary(uniqueKeysWithValues: window.allTools.map { tool in
             (tool, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording, shortcut: bindings[tool]))
         })
         self.labels = labels
         let cards = visible.map(EdgeFanTarget.tool) + [.add]
         let widths = visible.map { labels[$0]?.width ?? 0 } + [40]
-        let largest = widths.max() ?? 40
+        let largest = max(40, labels.values.map(\.width).max() ?? 0)
         let work = area.flatMap { $0.isEmpty ? nil : $0 }
         let maxWidth = work?.width ?? 1024
         let maxHeight = work?.height ?? 640
         let horizontal = anchor.side.horizontal
-        // Grow the canvas only when a longer, explicitly chosen list
-        // needs additional rows or columns. No tools are displaced.
+        // Keep the host frame and reading direction fixed while scrolling. On
+        // small displays allow room for the widest possible group after a swap.
+        var longestRow: CGFloat = ceil(40 * Self.magnification)
+        for width in labels.values.map(\.width).sorted(by: >).prefix(EdgeFanWindow.limit) {
+            longestRow += ceil(width * Self.magnification) + Self.gap
+        }
         let across = Int((maxWidth - 2 * Self.margin + Self.gap) / (ceil(largest * Self.magnification) + Self.gap))
-        let perRow = max(1, min(cards.count > 7 ? 5 : 3, across))
+        let perRow: Int = longestRow + 2 * Self.margin <= maxWidth ? cards.count : max(1, min(3, across))
         let perColumn = max(1, min(11, Int((maxHeight - 2 * Self.margin) / Self.columnStep)))
         let perLine = horizontal ? perRow : perColumn
         let lines = (cards.count + perLine - 1) / perLine
         let count = (cards.count + lines - 1) / lines
         let columnWidth = ceil(largest * Self.magnification) + Self.gap
+        let rowWidth = lines == 1 ? longestRow : CGFloat(count) * columnWidth
         let needed = horizontal
-            ? CGSize(width: CGFloat(count) * columnWidth + 2 * Self.margin, height: 110 + CGFloat(lines - 1) * Self.rowStep)
+            ? CGSize(width: rowWidth + 2 * Self.margin, height: 110 + CGFloat(lines - 1) * Self.rowStep)
             : CGSize(width: 76 + CGFloat(lines) * columnWidth, height: CGFloat(count) * Self.columnStep + 16)
         let size = CGSize(width: min(maxWidth, max(anchor.fanSize.width, needed.width)),
                           height: min(maxHeight, max(anchor.fanSize.height, needed.height)))
@@ -224,7 +236,16 @@ struct EdgeFanLayout: Equatable {
             axis = (horizontal ? size.width : size.height) / 2
         }
         self.axis = axis
+        let mirrored = horizontal && axis > size.width / 2 && axis > size.width - rowWidth / 2 - Self.margin
+        self.mirrored = mirrored
         var frames: [EdgeFanTarget: CGRect] = [:]
+        var groups: [EdgeFanTarget: Int] = [:]
+        var group = 0
+        for (i, card) in cards.enumerated() {
+            if i.isMultiple(of: count) || (recording && card == .tool(.meetingRecord)) { group += 1 }
+            groups[card] = group
+        }
+        motionGroup = groups
         for first in stride(from: 0, to: cards.count, by: count) {
             let indices = first..<min(first + count, cards.count)
             let line = CGFloat(first / count)
@@ -232,7 +253,6 @@ struct EdgeFanLayout: Equatable {
                 let lengths = indices.map { ceil(widths[$0] * Self.magnification) }
                 let span = lengths.reduce(0, +) + Self.gap * CGFloat(indices.count - 1)
                 let left = max(Self.margin, min(size.width - span - Self.margin, axis - span / 2))
-                let mirrored = axis > size.width - span / 2 - Self.margin
                 var start = mirrored ? left + span : left
                 for (i, length) in zip(indices, lengths) {
                     let center = start + (mirrored ? -length : length) / 2
@@ -261,8 +281,23 @@ struct EdgeFanLayout: Equatable {
         targets = [.orb] + cards
         // Pointer routing runs on every mouse move. No remeasuring, creating
         // arrays or joining per-command hit rectangles along that path.
-        let hull = cards.reduce(rect(.orb, open: true)) { $0.union(rect($1, open: true, magnified: true)) }
-        menuBounds = hull.insetBy(dx: -10, dy: -10).intersection(CGRect(origin: .zero, size: size))
+        let bounds = CGRect(origin: .zero, size: size)
+        var hull = cards.reduce(rect(.orb, open: true)) { $0.union(rect($1, open: true, magnified: true)) }
+        // A shorter page must not close the fan or move nearby notifications
+        // while the mouse is still. Hit testing still uses only visible cards.
+        if window.maxOffset > 0 {
+            if horizontal {
+                let left = max(Self.margin, min(size.width - rowWidth - Self.margin, axis - rowWidth / 2))
+                let depth = 81 + CGFloat(lines - 1) * Self.rowStep + ceil(Self.buttonHeight * Self.magnification / 2)
+                hull = CGRect(x: left, y: anchor.side == .top ? size.height - depth : 0,
+                              width: rowWidth, height: depth)
+            } else {
+                let depth = 68 + CGFloat(lines) * columnWidth - Self.gap
+                hull = CGRect(x: anchor.side == .left ? 0 : size.width - depth, y: hull.minY,
+                              width: depth, height: hull.height)
+            }
+        }
+        menuBounds = hull.union(rect(.orb, open: true)).insetBy(dx: -10, dy: -10).intersection(bounds)
     }
 
     // The trigger and voice input stay anchored to the screen boundary.
@@ -277,6 +312,18 @@ struct EdgeFanLayout: Equatable {
         EdgeInputLayout(side: anchor.side, origin: boundary, bounds: CGRect(origin: .zero, size: size))
     }
 
+    /// Keep the passive legend clear of the whole pointer target. Only
+    /// the legend can slide along the boundary to clear a corner.
+    func editFrame(for legend: CGSize) -> CGRect {
+        let side = anchor.side
+        let gap = Self.triggerRadius + 1
+        let x = side.horizontal ? min(size.width - legend.width - 4, max(4, (axis - legend.width / 2).rounded()))
+            : (side == .left ? gap : size.width - gap - legend.width)
+        let y = side.horizontal ? (side == .top ? size.height - gap - legend.height : gap)
+            : (axis - legend.height / 2).rounded()
+        return CGRect(x: x, y: y, width: legend.width, height: legend.height)
+    }
+
     func rect(_ target: EdgeFanTarget, open: Bool, magnified: Bool = false) -> CGRect {
         let side = anchor.side
         switch target {
@@ -289,6 +336,7 @@ struct EdgeFanLayout: Equatable {
             let width = side.horizontal ? length : depth
             let height = side.horizontal ? depth : length
             return CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
+        case .hotkey: return .zero
         case .tool, .add:
             guard open, let rect = resting[target] else { return .zero }
             guard magnified else { return rect }
@@ -304,7 +352,9 @@ struct EdgeFanLayout: Equatable {
     func target(at point: CGPoint, open: Bool, closesAnswer: Bool = false,
                 drawerOpen: Bool = false, fullRing: Bool = false,
                 magnified: EdgeFanTarget? = nil) -> EdgeFanTarget? {
-        guard CGRect(origin: .zero, size: size).contains(point) else { return nil }
+        // AppKit places the pointer exactly on maxX/maxY at the right and top
+        // edges. CGRect.contains excludes both of those coordinates.
+        guard (0...size.width).contains(point.x), (0...size.height).contains(point.y) else { return nil }
         // Keep the 17 pt edge target under the pointer as the light opens.
         // An open command or reply has its own full-size close button.
         if !closesAnswer && !drawerOpen && (open || !fullRing) {
@@ -324,7 +374,7 @@ struct EdgeFanLayout: Equatable {
     }
 
     static func retainsFan(at point: CGPoint, frame: CGRect, notification: CGRect?) -> Bool {
-        if frame.contains(point) { return true }
+        if (frame.minX...frame.maxX).contains(point.x), (frame.minY...frame.maxY).contains(point.y) { return true }
         // Keep the adjacent card in place while crossing the gap to it.
         return notification?.insetBy(dx: -16, dy: -12).contains(point) == true
     }
@@ -351,6 +401,7 @@ struct EdgePresentation: Equatable {
 /// Short-lived feedback has its own space. The agent, a meeting and a
 /// notification may all be active when the user changes transcription mode.
 struct EdgeFeedback: Equatable {
+    static let modeWidth: CGFloat = 142
     var mode: TranscriptionMode?
     var keyboard: LayoutSwitchIslandStatus?
     var elapsed: String?
@@ -359,8 +410,10 @@ struct EdgeFeedback: Equatable {
 
     var size: CGSize? {
         guard mode != nil || keyboard != nil || elapsed != nil || smartOnly else { return nil }
-        let width = (mode != nil ? 72 : 0) + (keyboard != nil ? 46 : 0) + (elapsed != nil ? 76 : 0)
-        return CGSize(width: width + 14 + (smartOnly ? 215 : 0), height: 32)
+        var width: CGFloat = (keyboard != nil ? 46 : 0) + (elapsed != nil ? 76 : 0) + (smartOnly ? 215 : 0)
+        let margin: CGFloat = width == 0 ? 8 : 14
+        if mode != nil { width += Self.modeWidth }
+        return CGSize(width: width + margin, height: mode == nil ? 32 : 36)
     }
 }
 

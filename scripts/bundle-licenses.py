@@ -17,7 +17,6 @@ FILES = (
     "docs/licenses/ez-monitor-MIT.txt",
     "Resources/Fonts/OFL.txt",
     "Resources/Fonts/PlayfairDisplay-OFL.txt",
-    "Resources/MediaRemoteAdapter/THIRD_PARTY_NOTICE.md",
     "Resources/OnboardingGlobe/LICENSE.md",
     "Resources/ThirdPartyLicenses/BlockNote-MPL-2.0.txt",
     "Resources/ThirdPartyLicenses/Editor.txt",

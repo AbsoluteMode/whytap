@@ -68,7 +68,7 @@ extension IslandHoverPanelMode {
     /// Used for the active ring and for editors that have no navigation of their own.
     var edgeTool: HoverTool? {
         switch self {
-        case .controls: nil
+        case .controls, .edgeShortcuts: nil
         case .history: .clipboard
         case .tasks: .tasks
         case .calendar: .calendar
@@ -92,7 +92,7 @@ extension IslandHoverPanelMode {
         case .vocabularyEditor: "Vocabulary"
         case .fillerEditor: "Filler words"
         case .switchWords: "Layout switch"
-        case .controls, .monitor, .notifications, .brightness, .caseVault, .calendar, .tasks: nil
+        case .controls, .edgeShortcuts, .monitor, .notifications, .brightness, .caseVault, .calendar, .tasks: nil
         }
     }
 
@@ -107,6 +107,8 @@ extension IslandHoverPanelMode {
         case .controls:
             // Search results carry their own descriptions. Hide the duplicate footer.
             height = fit ?? base
+        case .edgeShortcuts:
+            height = EdgeShortcutPicker.height
         case .history:
             let maxContent = HistoryHoverView.requiredContentHeight - HistoryHoverView.hintHeight + HistoryHoverView.edgeHintHeight
             height = min(maxContent + 8, max(86, fit ?? 86))
@@ -235,21 +237,28 @@ struct EdgeCommandMotion: Equatable {
     let scaleY: CGFloat
     let duration: Double
 
+    // Ease in over the first few frames, then decelerate without overshooting the
+    // ring. The native sample renderer uses the same curve as the live view.
+    static let curve = UnitCurve.bezier(startControlPoint: .init(x: 0.21, y: 0.30),
+                                        endControlPoint: .init(x: 0.23, y: 1))
+    var animation: Animation { .timingCurve(Self.curve, duration: duration) }
+
     init(_ mode: IslandHoverPanelMode) {
         switch mode {
-        case .controls:          self.init(14, 0.96, 0.96, 0.22)
-        case .history:           self.init(12, 1, 0.98, 0.18)
-        case .tasks:             self.init(10, 1, 1, 0.19)
-        case .calendar:          self.init(14, 0.99, 0.98, 0.23)
-        case .notifications:     self.init(16, 1, 0.99, 0.20)
-        case .monitor:           self.init(10, 0.98, 0.98, 0.20)
+        case .controls:          self.init(12, 0.98, 0.98, 0.26)
+        case .edgeShortcuts:     self.init(9, 1, 0.99, 0.25)
+        case .history:           self.init(10, 1, 0.99, 0.23)
+        case .tasks:             self.init(9, 1, 1, 0.24)
+        case .calendar:          self.init(12, 0.99, 0.99, 0.27)
+        case .notifications:     self.init(13, 1, 0.99, 0.25)
+        case .monitor:           self.init(10, 0.99, 0.99, 0.25)
         case .languagePicker,
-             .outputLanguagePicker: self.init(8, 1, 1, 0.17)
+             .outputLanguagePicker: self.init(8, 1, 1, 0.22)
         case .vocabularyEditor,
-             .fillerEditor:      self.init(6, 1, 1, 0.16)
-        case .switchWords:       self.init(8, 1, 1, 0.16)
-        case .caseVault:         self.init(9, 1, 1, 0.18)
-        case .brightness:        self.init(4, 0.87, 1, 0.15)
+             .fillerEditor:      self.init(6, 1, 1, 0.21)
+        case .switchWords:       self.init(7, 1, 1, 0.21)
+        case .caseVault:         self.init(9, 1, 1, 0.24)
+        case .brightness:        self.init(4, 0.94, 1, 0.20)
         }
     }
 
@@ -275,9 +284,35 @@ struct EdgeCommandMotion: Equatable {
         let start = EdgeCommandPhase(motion: self, side: side, progress: 0)
         let end = EdgeCommandPhase(motion: self, side: side, progress: 1)
         return .asymmetric(
-            insertion: .modifier(active: start, identity: end).animation(.easeOut(duration: duration)),
+            insertion: .modifier(active: start, identity: end).animation(animation),
             removal: .opacity.animation(.easeOut(duration: 0.09))
         )
+    }
+}
+
+/// AppKit has already positioned the panel and its pointer regions at
+/// their destination. Animate the complete glass surface once, independently
+/// of changes to its intrinsic height, keyboard focus or search results.
+struct EdgeCommandEntrance: ViewModifier {
+    let mode: IslandHoverPanelMode
+    let side: IslandPosition?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var entered: IslandHoverPanelMode?
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if let side {
+            let motion = EdgeCommandMotion(mode)
+            // While switching in place, keep the desktop covered. Fading
+            // from zero again produces a bright flash on a light wallpaper.
+            let start: CGFloat = entered == nil ? 0 : 0.76
+            content
+                .modifier(EdgeCommandPhase(motion: motion, side: side,
+                    progress: reduceMotion || entered == mode ? 1 : start))
+                .animation(reduceMotion ? nil : motion.animation, value: entered)
+                .onChange(of: mode, initial: true) { _, next in entered = next }
+        } else {
+            content
+        }
     }
 }
 

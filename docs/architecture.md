@@ -1715,13 +1715,19 @@ Edge placement (Settings → General → Island position)
   Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
   as the Notch eye, with positive wording. A click still opens the catalog.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
-  EdgeFanLayout supplies the same AppKit coordinates for drawing and input.
+  EdgeFanLayout measures the selected commands and their hotkeys once per
+  layout change. Pointer routing uses the same frames, including hovered
+  extents. HoverLayoutStore.edgeSelection persists an optional ordered list
+  separately from Toolbox. An exact match to the first five slots resumes
+  following Toolbox. EdgeShortcutPicker uses the existing IslandHoverHitBridge
+  and IslandHoverHotkeyEditor with its own surface and keyboard focus.
   IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
   monitors, mirrors screenshot protection and hides it with the main panel.
   IslandView sends one EdgePresentation for the voice, meeting and drawer
   states. HoverSlotRouter maps shortcuts, grid cells and search results
   to the existing actions and panel modes. EdgeCommandSurface associates
-  each mode with its heading, height limits and motion. EdgeContentHeight
+  each mode with its heading, height limits and motion. EdgeCommandEntrance
+  animates the complete surface once after AppKit placement. EdgeContentHeight
   reports a measurement only for the current command. EdgeLanguagePicker
   keeps the native search field and the existing language selection actions.
   EdgeCommandLayout fits the drawer, music strip, visible row and reply
@@ -1733,6 +1739,9 @@ Edge placement (Settings → General → Island position)
   Switch, secure input and file drop panels. It passes their visible frames
   to Notify and the passive EdgeFeedbackPanel. Each controller owns its
   lifetime and input.
+  EdgeInputLayout places the ring, speech viewport and the separate
+  IslandAgentComposerPanel. The visible Edge ticker owns its measurement.
+  The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently
   of the answer wing. The original host moves with the measured answer
   and only visible surfaces participate in pointer routing.

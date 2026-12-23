@@ -115,18 +115,8 @@ final class EdgePopupTests: XCTestCase {
                         let reply = edge.answerFrame(CGSize(width: EdgeAnchor.answerWidth, height: height),
                                                      in: area, expanded: false)
                         var layout = EdgePopupLayout(anchor: edge, voice: true, answerRing: true, occupied: [reply])
-                        let orb = edge.orbCenter(in: area)
-                        // The orb and the line below it are separate. A
-                        // timer may sit alongside the orb, over the line.
-                        let voice: [CGRect]
-                        if side.horizontal {
-                            let x = min(area.maxX - 276, max(area.minX + 6, orb.x - 135))
-                            voice = [CGRect(x: x, y: side == .top ? orb.y - 100 : orb.y + 64, width: 270, height: 36),
-                                     CGRect(x: orb.x - 24, y: side == .top ? orb.y - 56 : orb.y + 8, width: 48, height: 48)]
-                        } else {
-                            voice = [CGRect(x: side == .left ? orb.x : orb.x - 212,
-                                            y: orb.y - 24, width: 212, height: 48)]
-                        }
+                        let input = edge.inputLayout(in: area)
+                        let voice = [input.ring, input.strip(width: input.maximumWidth)]
                         XCTAssertFalse(voice.contains(where: reply.intersects), "\(edge) \(reply)")
                         XCTAssertTrue(area.contains(reply))
                         let sizes: [(EdgePopupLayout.Kind, CGSize)] = [

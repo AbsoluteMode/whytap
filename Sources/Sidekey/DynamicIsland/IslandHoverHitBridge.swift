@@ -6,7 +6,7 @@ struct IslandHoverHitTargetID: Hashable {
     /// `moreTools` (the More rows) and `moreToggle` (the footer chevron) take
     /// clicks together with `tile`: they are on screen with the grid.
     enum Surface: Hashable {
-        case tile, result, navigation, update, deliveryFailure, agentAnswer, moreTools, moreToggle
+        case tile, result, navigation, update, deliveryFailure, agentAnswer, moreTools, moreToggle, edgeShortcuts
         /// The hover drawer's glass panel itself (never a click target): the
         /// frame a dragged tile must leave to be removed.
         case drawer, hotkeyEditor
@@ -35,6 +35,8 @@ struct IslandHoverHitTargetID: Hashable {
     }
     var isPin: Bool { if case .pin = control { return true }; return false }
     init(pin tool: HoverTool) { surface = .moreTools; control = .pin(tool) }
+    init(edgePin tool: HoverTool) { surface = .edgeShortcuts; control = .pin(tool) }
+    static let finishEdgeSelection = IslandHoverHitTargetID(surface: .edgeShortcuts, control: .back("edgeShortcuts"))
 
     init(surface: Surface, tool: HoverTool) { self.surface = surface; control = .tool(tool) }
     init(hotkey action: IslandHoverHotkeyEditor.Action, surface: Surface = .tile) {
@@ -364,6 +366,7 @@ final class IslandHoverHitBridge: ObservableObject {
     private var enabled = false
     /// Whether the open drawer takes clicks (for tests).
     var dispatchEnabled: Bool { enabled }
+    var edgePickerOwnsFocus: Bool { enabled && activeSurface == .edgeShortcuts }
     private var activeSurface: IslandHoverHitTargetID.Surface = .tile
     @Published private(set) var context = ""
 
@@ -497,12 +500,14 @@ final class IslandHoverHitBridge: ObservableObject {
     /// popUpContextMenu to return before asking the island to become key.
     @discardableResult
     func editHotkey(for tool: HoverTool, in surface: IslandHoverHitTargetID.Surface = .tile) -> Bool {
-        guard enabled, activeSurface == .tile, let layoutStore, reorder == nil,
+        let owner: IslandHoverHitTargetID.Surface = surface == .edgeShortcuts ? .edgeShortcuts : .tile
+        guard enabled, activeSurface == owner, let layoutStore, reorder == nil,
               hotkeyEditor == nil, let hotkeys else { return false }
         // Recheck after the menu closes. An external layout edit can move a
         // tool between the two grids while the menu still owns the pointer.
         switch surface {
         case .tile: guard layoutStore.slots.contains(tool) else { return false }
+        case .edgeShortcuts: guard !tool.isComingSoon else { return false }
         case .moreTools:
             guard moreToolsExpanded, !tool.isComingSoon, layoutStore.unpinnedTools.contains(tool) else { return false }
         default: return false
@@ -522,7 +527,9 @@ final class IslandHoverHitBridge: ObservableObject {
             hotkeyNotice = "Couldn’t focus the keyboard. Try \(command) again."
             return false
         }
-        editHold.edited(pointerInside: pointerInside)
+        // Edge opens this picker explicitly. A separate pointer hold would
+        // keep the drawer alive after the user saves and clicks Done.
+        if surface != .edgeShortcuts { editHold.edited(pointerInside: pointerInside) }
         let editor = IslandHoverHotkeyEditor(tool: tool, surface: surface, preferences: hotkeys) { [weak self] in
             guard let self else { return }
             self.cancelPress()
@@ -829,7 +836,9 @@ final class IslandHoverHitBridge: ObservableObject {
     func setSurface(_ surface: IslandHoverHitTargetID.Surface) {
         if activeSurface != surface { clearTileHover() }
         activeSurface = surface
-        if surface != .tile { hotkeyEditor?.cancel() }
+        if let editor = hotkeyEditor, surface != (editor.surface == .moreTools ? .tile : editor.surface) {
+            editor.cancel()
+        }
         cancelPress()
     }
 

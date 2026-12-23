@@ -295,6 +295,13 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertEqual(current?.showsIsland, false)
         bridge.edgeActions.send(.tool(.settings))
         XCTAssertEqual(opens, 1)
+        state.agentPhase = .textInputActive
+        flow.agentPhaseChanged(.textInputActive)
+        try await settle()
+        XCTAssertEqual(current?.fan?.voice, .agentTextInputActive)
+        XCTAssertEqual(current?.showsRow, false)
+        state.agentPhase = .idle
+        flow.agentPhaseChanged(.idle)
         state.phase = .recording
         flow.dropPhaseChanged(.recording)
         try await settle()

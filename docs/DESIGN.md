@@ -101,19 +101,27 @@ Whytap ring in a 34 pt circle clipped halfway at the boundary of the
 selected display's usable area. The menu bar and a visible Dock keep their
 space. The center can approach to within 24 pt of each corner. The tools
 turn inward while the ring stays where the user left it.
-With hover enabled, a 48 pt search button slides in after 110 ms. Up to five
-130 × 42 pt glass buttons fan out toward the desktop. On the top and bottom
-edges the buttons sit in two rows with horizontal labels. Crossing a gap
-keeps the fan open and lets the app underneath receive the click.
+After 110 ms of hover the ring slides fully into view at 48 pt. Its center
+stays clear until a command is active. Each glass button is 32 pt high and
+fits the title, icon and available keycaps. The fan wraps into rows or
+columns as needed. All labels stay horizontal. Crossing a gap keeps the
+fan open and lets the app underneath receive the click.
 
-Hover highlights the entire button. Pressing brightens and contracts it.
-Unavailable tools stay dim. Reduce Motion skips the slide. Only an explicit
-click on the orb focuses search. Dragging by 5 pt or more moves the orb and
-snaps it to the nearest edge on release. The display choice stays intact.
+Hover brightens a button and grows it by about 10% toward the desktop.
+Its neighbors stay still. The hit area includes the enlarged part.
+Pressing increases contrast. Unavailable tools stay dim. Reduce Motion
+skips both movement and enlargement. Only an explicit click on the ring
+focuses search. Dragging by 5 pt or more moves the ring and snaps it to
+the nearest edge on release. The display choice stays intact.
+
+The fan starts with the first five Toolbox items. The last button is a
+plus. It opens Edge shortcuts, with separate controls for fan membership
+and recording a tool hotkey. Keep the list in place while editing. A check
+marks a selected command. Even with no commands selected the plus remains.
 
 The orb follows the voice level during dictation. A red mark indicates
 meeting recording. Hover reveals elapsed time and Stop. A separate button
-appears when the five shortcuts omit Record. Opening tools next
+appears when the selected shortcuts omit Record. Opening tools next
 to a completed answer moves that answer toward the center of the display.
 
 | Concurrent activity | Presentation in Edge |
@@ -125,8 +133,12 @@ to a completed answer moves that answer toward the center of the display.
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
-Side anchors stack cards above and below the voice line. At the top and
-bottom the timer and Notify can sit on opposite sides of the orb. The
+A 12 pt gap separates the active ring and the input capsule. Agent text has
+a 248 × 36 pt field with a centered line, a matching placeholder and
+horizontal scrolling. Live speech grows inward up to 360 pt wide and leaves
+12 pt after the text. Side anchors stack cards above and below the voice
+line. At the top and bottom the timer and Notify can sit on opposite
+sides of the orb. The
 transcript and larger cards extend toward the center of the display.
 Near a corner or on a short display, the next card can use a free column.
 The usable display frame excludes a visible menu bar and Dock.
@@ -157,9 +169,9 @@ task list take only the room they need. The recording timer, attached
 requests and notifications use the remaining space. Keep the hover icon
 for secure input under the pointer when the label opens.
 
-The entrance starts toward the ring. A brightness track extends along
-its length, lists travel 8–16 pt, and editable fields move without scaling
-the text. Entry takes 150–230 ms. The previous surface fades over 90 ms.
+Each panel enters from the ring in one motion with its background.
+A brightness track extends along its length, lists travel 8–13 pt, and
+editable fields move without scaling the text. Entry takes 200–270 ms.
 Reduce Motion places the content directly. Launches of separate windows
 briefly show their symbol. Capture and Quit skip that feedback.
 

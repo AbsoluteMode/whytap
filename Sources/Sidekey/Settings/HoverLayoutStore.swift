@@ -21,6 +21,32 @@ final class HoverLayoutStore: ObservableObject {
     ]
 
     @Published private(set) var slots: [HoverTool]
+    private static let edgeKey = "sidekey.dynamicIsland.edgeShortcuts"
+    @Published private(set) var edgeSelection: [HoverTool]?
+
+    /// Follow Toolbox until the owner edits Edge. Adding a sixth shortcut
+    /// should never evict a command or change another surface's order.
+    var edgeTools: [HoverTool] { edgeSelection ?? Array(slots.prefix(5)) }
+
+    func toggleEdgeTool(_ tool: HoverTool) {
+        var tools = edgeTools
+        if let index = tools.firstIndex(of: tool) { tools.remove(at: index) }
+        else if !tool.isComingSoon { tools.append(tool) }
+        else { return }
+        if tools == Array(slots.prefix(5)) {
+            edgeSelection = nil
+            defaults.removeObject(forKey: Self.edgeKey)
+        } else {
+            edgeSelection = tools
+            defaults.set(tools.map(\.rawValue), forKey: Self.edgeKey)
+        }
+    }
+
+    private static func loadEdgeSelection(from defaults: UserDefaults) -> [HoverTool]? {
+        guard let raw = defaults.stringArray(forKey: edgeKey) else { return nil }
+        var seen = Set<HoverTool>()
+        return raw.compactMap(HoverTool.init(rawValue:)).filter { seen.insert($0).inserted }
+    }
 
     var lockSlotIndex: Int { slots.count - 1 }
 
@@ -30,12 +56,15 @@ final class HoverLayoutStore: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.slots = Self.loadSlots(from: defaults)
+        self.edgeSelection = Self.loadEdgeSelection(from: defaults)
     }
 
     /// Settings sync wrote another Mac's layout: show it.
     func reloadFromDefaults() {
         let loaded = Self.loadSlots(from: defaults)
         if loaded != slots { slots = loaded }
+        let edge = Self.loadEdgeSelection(from: defaults)
+        if edge != edgeSelection { edgeSelection = edge }
         externalReloads.send()
     }
 

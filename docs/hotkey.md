@@ -328,6 +328,15 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
+In Edge, hover over the ring and click **+**. Click the keyboard icon or
+the existing shortcut on a row to record a tool shortcut. Release all keys
+and confirm with the checkmark. The recorder checks conflicts and waits for
+a different combination when necessary. Escape cancels the draft. **Done**
+closes the picker. Clicking a tool name changes fan membership only.
+The Record row shows the meeting shortcut when no extra tool shortcut is
+available. Editing this row sets the extra binding. Use Settings → Hotkeys
+to change the primary meeting shortcut or remove a tool shortcut.
+
 In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
 For an unpinned tool, expand **More tools**, open its context menu and
 choose **Bind Hotkey**. The tool stays in More tools and its shortcut works

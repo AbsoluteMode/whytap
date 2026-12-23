@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CryptoKit
 import SwiftUI
 import XCTest
@@ -24,7 +25,8 @@ final class EdgeCommandTests: XCTestCase {
         let embedded = Set(modes.compactMap(\.edgeTool))
         let actions: Set<HoverTool> = [.dropMode, .hotkeys, .notes, .meetingRecord, .translate,
                                        .subtitles, .quit, .settings, .screenshot, .help]
-        XCTAssertEqual(embedded.count, modes.count - 1)
+        XCTAssertEqual(modes.filter { $0.edgeTool == nil }, [.controls, .edgeShortcuts])
+        XCTAssertEqual(embedded.count, modes.count - 2)
         XCTAssertEqual(embedded.union(actions), Set(HoverTool.allCases))
         XCTAssertTrue(embedded.isDisjoint(with: actions))
         for tool in embedded {
@@ -55,6 +57,22 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
+    func testMotionSettlesOnceWithoutReversingOrOvershooting() {
+        for mode in IslandHoverPanelMode.allCases {
+            let motion = EdgeCommandMotion(mode)
+            let frames = Int(ceil(60 * motion.duration))
+            let phases = (0...frames).map { tick in
+                EdgeCommandMotion.curve.value(at: min(1, Double(tick) / 60 / motion.duration))
+            }
+            XCTAssertEqual(phases.first, 0)
+            XCTAssertEqual(phases.last, 1)
+            for (p, q) in zip(phases, phases.dropFirst()) {
+                XCTAssertGreaterThanOrEqual(q, p)
+                XCTAssertLessThanOrEqual((q - p) * motion.travel, 3.2)
+            }
+        }
+    }
+
     func testShortAndTallCommandsIgnoreTheNumberOfShortcuts() {
         for mode in IslandHoverPanelMode.allCases where mode != .controls {
             let one = IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 1, edge: true)
@@ -68,7 +86,7 @@ final class EdgeCommandTests: XCTestCase {
                 let delta = motion.offset(from: side)
                 XCTAssertEqual(side.horizontal ? delta.width : delta.height, 0)
                 XCTAssertEqual(hypot(delta.width, delta.height), motion.travel)
-                XCTAssertTrue((0.12...0.25).contains(motion.duration))
+                XCTAssertTrue((0.2...0.27).contains(motion.duration))
             }
         }
     }
@@ -246,6 +264,7 @@ final class EdgeCommandTests: XCTestCase {
         let area: CGRect
         let content: Content
         var progress: CGFloat = 1
+        var opacity: Double = 1
         @State private var measured: EdgeContentHeight?
 
         var body: some View {
@@ -267,6 +286,7 @@ final class EdgeCommandTests: XCTestCase {
                 .frame(width: layout.drawer.width, height: layout.drawer.height)
                 .islandHoverGlassSurface()
                 .modifier(EdgeCommandPhase(motion: .init(mode), side: edge.side, progress: progress))
+                .opacity(opacity)
                 .position(x: layout.drawer.midX, y: area.height - layout.drawer.midY)
                 .onPreferenceChange(EdgeContentHeight.self) { size in
                     if size?.mode == mode { measured = size }
@@ -276,6 +296,20 @@ final class EdgeCommandTests: XCTestCase {
             }
             .environment(\.islandEdgeStyle, true)
             .environment(\.islandEdgeAnchor, edge)
+        }
+    }
+
+    private func recordOption(_ key: Int, in bridge: IslandHoverHitBridge) throws {
+        let editor = try XCTUnwrap(bridge.hotkeyEditor)
+        let keys: [(NSEvent.EventType, Int, NSEvent.ModifierFlags)] = [
+            (.flagsChanged, kVK_Option, .option), (.keyDown, key, .option),
+            (.keyUp, key, .option), (.flagsChanged, kVK_Option, [])
+        ]
+        for (type, code, flags) in keys {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags,
+                timestamp: 0, windowNumber: 0, context: nil, characters: "", charactersIgnoringModifiers: "",
+                isARepeat: false, keyCode: UInt16(code)))
+            XCTAssertNil(editor.handle(event))
         }
     }
 
@@ -295,6 +329,7 @@ final class EdgeCommandTests: XCTestCase {
         var presentation: EdgePresentation?
         var requests: [HoverTool] = []
         var keyboard = false
+        var composing = false
         var band: CGFloat = 0
         var mode = TranscriptionMode.fast
         var outputCode: String?
@@ -322,6 +357,7 @@ final class EdgeCommandTests: XCTestCase {
             onEdgeChange: { presentation = $0 }, appState: state,
             onKeyboardFocusRequest: { keyboard = $0 }, hoverHitBridge: bridge,
             onHoverPanelBandHeightChange: { band = $0 }, actions: actions, agentFlow: flow,
+            onAgentKeyboardFocusChange: { composing = $0 },
             displayPreferences: preferences, hoverLayout: store, vocabulary: { VocabularyCache(defaults: defaults) })
         let host = NSHostingView(rootView: view)
         let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
@@ -366,6 +402,65 @@ final class EdgeCommandTests: XCTestCase {
 
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
+        let initialTools = store.slots
+        bridge.edgeActions.send(.add)
+        try await settle()
+        XCTAssertTrue(keyboard)
+        XCTAssertEqual(presentation?.fan?.drawerOpen, true)
+        XCTAssertEqual(band - IslandDropModeControl.detachedPanelGap, EdgeShortcutPicker.height, accuracy: 1)
+        XCTAssertFalse(bridge.edgeWantsSearch)
+        try press(.init(edgePin: .notes))
+        try await settle()
+        XCTAssertFalse(store.edgeTools.contains(.notes))
+        try press(.init(edgePin: .notes))
+        try await settle()
+        XCTAssertEqual(store.edgeTools.last, .notes)
+        XCTAssertEqual(store.slots, initialTools)
+        try press(.init(surface: .edgeShortcuts, tool: .notes))
+        try await settle()
+        XCTAssertNotNil(bridge.hotkeyNotice, "Missing focus must leave shortcuts unchanged")
+        XCTAssertNil(bridge.hotkeyEditor)
+        try press(.finishEdgeSelection)
+        try await settle()
+        XCTAssertFalse(bridge.edgePickerOwnsFocus)
+        bridge.edgeActions.send(.add)
+        try await settle()
+        let temporaryKeys = HotkeyPreferences(defaults: defaults)
+        temporaryKeys.toolShortcuts = [:]
+        bridge.hotkeys = temporaryKeys
+        bridge.requestHotkeyFocus = { $0 }
+        try press(.init(surface: .edgeShortcuts, tool: .notes))
+        try await settle()
+        XCTAssertTrue(bridge.edgePickerOwnsFocus)
+        XCTAssertNil(bridge.targetFrame(.init(edgePin: .notes), in: window))
+        try recordOption(kVK_ANSI_M, in: bridge)
+        try await settle()
+        XCTAssertNotNil(bridge.hotkeyEditor?.warning)
+        XCTAssertNil(bridge.targetFrame(.init(hotkey: .confirm, surface: .edgeShortcuts), in: window))
+        try recordOption(kVK_ANSI_D, in: bridge)
+        try await settle()
+        try press(.init(hotkey: .confirm, surface: .edgeShortcuts))
+        try await settle()
+        XCTAssertEqual(temporaryKeys.toolShortcuts[.notes], .combo(.optionD))
+        XCTAssertTrue(bridge.edgePickerOwnsFocus)
+        XCTAssertNil(bridge.hotkeyEditor)
+        try press(.finishEdgeSelection)
+        try await settle()
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
+        bridge.edgeActions.send(.add)
+        try await settle()
+        bridge.hotkeys = temporaryKeys
+        try press(.init(surface: .edgeShortcuts, tool: .notes))
+        try await settle()
+        try recordOption(kVK_ANSI_S, in: bridge)
+        XCTAssertTrue(HotkeyRecordingCapture.isActive)
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertFalse(HotkeyRecordingCapture.isActive)
+        XCTAssertEqual(temporaryKeys.toolShortcuts[.notes], .combo(.optionD))
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
         for tool in [HoverTool.hotkeys, .notes, .translate, .subtitles, .meetingRecord, .help, .screenshot, .settings, .quit] {
             requests.removeAll()
             bridge.edgeActions.send(.tool(tool))
@@ -535,6 +630,17 @@ final class EdgeCommandTests: XCTestCase {
         preferences.hideIslandHoverWidgets = false
         try await settle()
         XCTAssertEqual(presentation?.fan?.permitsHover, true)
+        state.agentPhase = .textInputActive
+        flow.agentPhaseChanged(.textInputActive)
+        try await settle()
+        XCTAssertTrue(composing)
+        XCTAssertEqual(presentation?.fan?.voice, .agentTextInputActive)
+        XCTAssertEqual(presentation?.showsRow, false)
+        state.agentPhase = .idle
+        flow.agentPhaseChanged(.idle)
+        try await settle()
+        XCTAssertFalse(composing)
+        XCTAssertNil(presentation?.fan?.voice)
         window.orderOut(nil)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(window.isKeyWindow)
@@ -628,7 +734,10 @@ final class EdgeCommandTests: XCTestCase {
             let anchor = EdgeAnchor(side: side, fraction: [0.5, 0.47, 0.96, 0.5][index])
             let area = CGRect(origin: .zero, size: anchor.fanSize)
             let recording = side == .top
-            model.layout = EdgeFanLayout(anchor: anchor, slots: pinned, recording: recording, in: area)
+            var keys = HotkeyConfiguration.defaults
+            keys.toolShortcuts = [.clipboard: .combo(.optionTwo), .notes: .combo(.optionThree)]
+            model.layout = EdgeFanLayout(anchor: anchor, slots: pinned, recording: recording, in: area,
+                                         mode: .smart, bindings: keys.edgeBindings())
             model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false, dropMode: .smart)
             model.expanded = true
             model.hovered = .tool(.clipboard)
@@ -656,12 +765,42 @@ final class EdgeCommandTests: XCTestCase {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             let duration = EdgeCommandMotion(mode).duration
             for index in 0...Int(ceil(duration * 60)) {
-                let progress = UnitCurve.easeOut.value(at: min(1, Double(index) / 60 / duration))
+                let progress = EdgeCommandMotion.curve.value(at: min(1, Double(index) / 60 / duration))
                 let frame = Sample(mode: mode, ring: model, flow: flow, meeting: meeting,
                                    area: area, content: content, progress: progress)
                 try await renderSample(frame, size: area.size,
                     to: folder.appendingPathComponent(String(format: "%03d.png", index)), settle: .milliseconds(135))
             }
+            for tick in 1...8 {
+                let opacity = 1 - UnitCurve.easeOut.value(at: min(1, Double(tick) / 60 / 0.12))
+                let frame = Sample(mode: mode, ring: model, flow: flow, meeting: meeting,
+                                   area: area, content: content, opacity: opacity)
+                try await renderSample(frame, size: area.size,
+                    to: folder.appendingPathComponent(String(format: "out-%02d.png", tick)), settle: .milliseconds(135))
+            }
+        }
+        let edgeTools = HoverLayoutStore(defaults: defaults)
+        edgeTools.replaceEditableSlots(with: pinned)
+        let hotkeys = HotkeyPreferences(defaults: defaults)
+        hotkeys.toolShortcuts = [.clipboard: .combo(.optionTwo), .notes: .combo(.optionThree)]
+        let shortcutBridge = IslandHoverHitBridge()
+        shortcutBridge.layoutStore = edgeTools
+        shortcutBridge.hotkeys = hotkeys
+        shortcutBridge.setEnabled(true)
+        shortcutBridge.monitorsHotkeyEvents = false
+        shortcutBridge.setSurface(.edgeShortcuts)
+        shortcutBridge.requestHotkeyFocus = { $0 }
+        let shortcuts = EdgeShortcutPicker(store: edgeTools, hotkeys: hotkeys, bridge: shortcutBridge,
+                                           mode: .smart, context: "fixture", width: 310, done: {})
+        try await draw(.edgeShortcuts, shortcuts)
+        do {
+            defer { shortcutBridge.setEnabled(false) }
+            XCTAssertTrue(shortcutBridge.editHotkey(for: .calendar, in: .edgeShortcuts))
+            try await draw(.edgeShortcuts, shortcuts, suffix: "-listening")
+            try recordOption(kVK_ANSI_M, in: shortcutBridge)
+            try await draw(.edgeShortcuts, shortcuts, suffix: "-conflict")
+            try recordOption(kVK_ANSI_D, in: shortcutBridge)
+            try await draw(.edgeShortcuts, shortcuts, suffix: "-review")
         }
         let en = AppLanguage.find(code: "en")
         try await draw(.languagePicker, IslandLanguagePickerPanel(selectedLanguage: nil) { _ in })

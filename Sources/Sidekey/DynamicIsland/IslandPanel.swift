@@ -668,7 +668,8 @@ final class IslandPanel: NSPanel {
         let fan = edgeFan?.isVisible == true ? edgeFan : nil
         var cluster = EdgePopupLayout(anchor: fan?.currentAnchor ?? edge, expanded: fan?.isExpanded == true,
                                      voice: presentation.fan?.voice != nil,
-                                     answerRing: presentation.fan?.showsFullRing == true)
+                                     answerRing: presentation.fan?.showsFullRing == true,
+                                      expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil)
         if presentation.showsIsland {
             let layout = currentLayout()
             let row = presentation.row(in: layout.compactFrame)
@@ -863,6 +864,9 @@ final class IslandPanel: NSPanel {
                 self.setKeyboardFocusRequested(true)
                 if self.isKeyWindow { return true }
             }
+            // The Edge picker is keyboard navigable before and after recording.
+            // Keep its key window until Done, Escape or an outside click.
+            if !acquire && self.hoverHitBridge.edgePickerOwnsFocus { return false }
             if self.acceptsKeyboardFocus { self.setKeyboardFocusRequested(false) }
             return false
         }
@@ -1445,8 +1449,9 @@ final class IslandPanel: NSPanel {
             return
         }
 
+        let edge = EdgeFanPreferences.shared.edge != nil
         if agentComposerPanel.isVisible {
-            agentComposerPanel.reposition(to: frame)
+            agentComposerPanel.reposition(to: frame, edge: edge)
         } else {
             let placeholder = agentFlow.activeSourceIsGoogle
                 ? IslandAgentWingView.googleComposerPlaceholder
@@ -1454,6 +1459,7 @@ final class IslandPanel: NSPanel {
             agentComposerPanel.show(
                 frame: frame,
                 placeholder: placeholder,
+                edge: edge,
                 submit: { [weak self] text in
                     self?.agentSubmitText(text)
                 },
@@ -1498,6 +1504,9 @@ final class IslandPanel: NSPanel {
 
     private func composingFieldScreenFrame() -> NSRect? {
         guard host != nil else { return nil }
+        if let edge = EdgeFanPreferences.shared.edge {
+            return edge.inputLayout(in: IslandScreenResolver.currentVisibleFrame()).composer
+        }
         let rect = composingFieldWindowRect()
         guard rect != .zero else { return nil }
         return NSRect(
@@ -2032,7 +2041,8 @@ final class IslandPanel: NSPanel {
             // Move the existing host so text selection, links, event routing
             // and the measured card all use one window-to-screen transform.
             let screen = IslandScreenResolver.currentDescriptor()
-            let answer = edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true)
+            let answer = edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
+                                          expandedBounds: edgeFan?.menuBounds)
             targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
             targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height
         }

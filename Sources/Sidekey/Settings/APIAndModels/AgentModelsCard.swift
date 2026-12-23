@@ -63,9 +63,6 @@ struct AgentModelsCard: View {
                 }
                 .frame(width: 116, alignment: .leading)
                 HStack(spacing: 7) {
-                    if model.connected {
-                        ProviderBrandIcon(brand: .whytapAgent, size: 13)
-                    }
                     ForEach(Array(model.summaryParts.enumerated()), id: \.offset) { index, part in
                         if index > 0 { Text("·").accessibilityHidden(true) }
                         Text(part).lineLimit(1).truncationMode(.middle)

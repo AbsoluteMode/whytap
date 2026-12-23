@@ -25,6 +25,8 @@ related: [decisions/2026-12-23-native-only-agent.md, decisions/2026-12-19-whytap
 Whytap provides native macOS dictation, meeting notes and
 [Whytap Agent](decisions/2026-12-23-native-only-agent.md). The Agent calls
 OpenAI, Anthropic or OpenRouter directly with the user's API key.
+It can search [approved connectors](decisions/2026-12-23-agent-connectors.md)
+that users set up in Whytap or prepare with Claude Code or Codex.
 Speech and text processing use the user's provider keys (BYOK) or their own
 OpenAI-compatible endpoints, plus optional dictation on the Mac with one
 downloaded speech model on Apple Silicon

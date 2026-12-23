@@ -426,7 +426,11 @@ final class HarnessAccessGate {
     /// the user's meetings, and writes to the dictation lists (Vocab, Filler),
     /// a speech profile the user builds by hand.
     // WHY: .project-docs/decisions/2026-11-23-agent-drop-lists.md
-    static let gatedOperations: Set<String> = AppControlMeetings.operations.union(AppControlDropLists.operations)
+    // Connector names are private. A proposal alone can only enqueue a local
+    // review, never read settings, run code or grant access.
+    // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+    static let gatedOperations: Set<String> = AppControlMeetings.operations
+        .union(AppControlDropLists.operations).union(["connectors_list"])
     /// Operations for apps in `DropLiveFeed.allowedClients` only, after the
     /// same Yes. A coding harness gets `unsupported_client` here, and such an
     /// app gets it for every `gatedOperations` tool.

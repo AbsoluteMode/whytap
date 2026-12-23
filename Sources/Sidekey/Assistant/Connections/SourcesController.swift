@@ -80,6 +80,28 @@ struct SourceProcessEnvironment: Sendable {
 final class SourcesController: ObservableObject {
     static let shared = SourcesController()
 
+    /// A proposal waits in memory for explicit review. Never persist or run
+    /// a client-supplied transport on receipt of a plugin request.
+    @Published private(set) var proposals: [AgentConnectorProposal] = []
+
+    func enqueueProposal(_ proposal: AgentConnectorProposal) {
+        if !proposals.contains(where: { $0.matches(proposal) }) {
+            proposals.append(proposal)
+        }
+    }
+
+    func dismissProposal(_ id: String) {
+        proposals.removeAll { $0.id == id }
+    }
+
+    func acceptProposal(_ id: String) async -> String? {
+        guard isEnabled, let proposal = proposals.first(where: { $0.id == id }) else { return nil }
+        dismissProposal(id)
+        let added = await add(proposal.draft)
+        if added == nil { enqueueProposal(proposal) }
+        return added
+    }
+
     static let readTimeout: TimeInterval = 10
     static let proofTimeout: TimeInterval = 15
     static let resultLimit = 24_000
@@ -118,7 +140,7 @@ final class SourcesController: ObservableObject {
     private var exits: [String: [Date]] = [:]
     private var idle: Task<Void, Never>?
     private var sleepObserver: NSObjectProtocol?
-    private var loaded = false
+    private(set) var hasLoadedManifest = false
 
     nonisolated static var defaultDirectory: URL {
         FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
@@ -143,12 +165,19 @@ final class SourcesController: ObservableObject {
     // MARK: - Manifest
 
     func loadIfNeeded() {
-        guard isEnabled, !loaded else { return }
-        loaded = true
-        if let data = try? Data(contentsOf: fileURL) {
-            do { sources = try JSONDecoder().decode([SourceRecord].self, from: data) }
-            catch { self.error = "Couldn’t read the list of sources." }
+        guard isEnabled, !hasLoadedManifest else { return }
+        do {
+            let data = try Data(contentsOf: fileURL)
+            sources = try JSONDecoder().decode([SourceRecord].self, from: data)
+        } catch CocoaError.fileReadNoSuchFile {
+            // A new installation. An unreadable or damaged list must never
+            // be replaced with a fresh one by an incoming connector.
+        } catch {
+            self.error = "Couldn’t read the connector list. Check the file and try again."
+            return
         }
+        hasLoadedManifest = true
+        error = nil
         for source in sources { statuses[source.id] = initialStatus(source) }
         if sleepObserver == nil {
             sleepObserver = NSWorkspace.shared.notificationCenter.addObserver(
@@ -158,8 +187,9 @@ final class SourcesController: ObservableObject {
         }
     }
 
-    private func save() {
-        guard isEnabled else { return }
+    @discardableResult
+    private func save() -> Bool {
+        guard isEnabled, hasLoadedManifest else { return false }
         do {
             let directory = fileURL.deletingLastPathComponent()
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
@@ -169,7 +199,11 @@ final class SourcesController: ObservableObject {
             try encoder.encode(sources).write(to: fileURL, options: [.atomic, .completeFileProtection])
             try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
             if error != nil { error = nil }
-        } catch { self.error = "Couldn’t save the list of sources." }
+            return true
+        } catch {
+            self.error = "Couldn’t save the connector list."
+            return false
+        }
     }
 
     private func update(_ id: String, _ change: (inout SourceRecord) -> Void) {
@@ -231,16 +265,13 @@ final class SourcesController: ObservableObject {
     func add(_ draft: SourceDraft) async -> String? {
         guard isEnabled else { return nil }
         loadIfNeeded()
+        guard hasLoadedManifest else { return nil }
         if let problem = draft.credentialProblem { error = problem; return nil }
         let id = Self.newID(name: draft.name, existing: Set(sources.map(\.id)))
         var record = SourceRecord(id: id, name: Self.uniqueName(draft.name, existing: sources.map(\.name)),
                                   kind: draft.kind, importedFrom: draft.importedFrom, transport: draft.transport,
                                   environment: draft.environment, headers: draft.headers)
         record.proof = draft.proof
-        for (name, value) in draft.secrets where !value.isEmpty && record.secretNames.contains(name) {
-            do { try keys?.save(value, account: SourceRecord.keychainAccount(source: id, name: name)) }
-            catch { self.error = "Couldn’t save a value in Keychain." }
-        }
         if case .folder(let path) = draft.transport {
             // The folder as selected: its real path and identity, checked at every open.
             guard let identity = FolderSource.identify(path) else { error = "That folder can’t be read."; return nil }
@@ -248,8 +279,24 @@ final class SourcesController: ObservableObject {
             record.folder = identity
             record.tools = FolderSource.tools
         }
+        var savedAccounts: [String] = []
+        do {
+            for (name, value) in draft.secrets where !value.isEmpty && record.secretNames.contains(name) {
+                let account = SourceRecord.keychainAccount(source: id, name: name)
+                try keys?.save(value, account: account)
+                savedAccounts.append(account)
+            }
+        } catch {
+            for account in savedAccounts { try? keys?.delete(account: account) }
+            self.error = "Couldn’t save a value in Keychain."
+            return nil
+        }
         sources.append(record)
-        save()
+        guard save() else {
+            sources.removeAll { $0.id == id }
+            for account in savedAccounts { try? keys?.delete(account: account) }
+            return nil
+        }
         await check(id)
         return id
     }
@@ -321,7 +368,8 @@ final class SourcesController: ObservableObject {
     private func refreshStatusAfterReview(_ id: String) {
         guard let record = record(id), record.enabled else { return }
         switch statuses[id] {
-        case .ready, .warning: statuses[id] = readyStatus(record, proof: nil)
+        case .ready, .connected, .warning:
+            statuses[id] = clients[id] == nil ? initialStatus(record) : readyStatus(record, proof: nil)
         // The change revoked a check in progress: check again.
         case .connecting: Task { await self.check(id) }
         default: break
@@ -529,8 +577,8 @@ final class SourcesController: ObservableObject {
         let count = "\(reads) read tool\(reads == 1 ? "" : "s")"
         switch proof {
         case .worked(let summary): return .ready(summary + " · " + count)
-        case .failed(let reason): return .warning("Connected, but the test call failed: " + reason)
-        case .some(.none), nil: return .ready("Connected · " + count)
+        case .failed(let reason): return .failed("Test read failed · " + reason)
+        case .some(.none), nil: return .connected("Connected · " + count + " · Read access unverified")
         }
     }
 
@@ -562,8 +610,8 @@ final class SourcesController: ObservableObject {
         guard record.enabled else { return .off }
         let missing = missingSecrets(record)
         if !missing.isEmpty { return .needsValue(missing.map(Self.displayName)) }
-        if record.neverConnected { return .warning("Not checked yet. Press Check again.") }
-        return readyStatus(record, proof: nil)
+        if record.pendingReviewCount > 0 { return .warning("Review the connector’s tools in Details") }
+        return .notChecked
     }
 
     func missingSecrets(_ record: SourceRecord) -> [String] {
@@ -692,6 +740,7 @@ final class SourcesController: ObservableObject {
     func stop(_ id: String) async {
         bump(id)
         validated[id] = nil
+        invalidateLiveStatus(id)
         connecting.removeValue(forKey: id)?.cancel()
         guard let client = clients.removeValue(forKey: id) else { return }
         await client.close()
@@ -710,6 +759,15 @@ final class SourcesController: ObservableObject {
     /// Live and connecting servers (tests and diagnostics).
     var liveClientCount: Int { clients.count + connecting.count }
 
+    /// An idle stop or sleep invalidates the last live check. A missing
+    /// credential, user decision or failure still needs attention.
+    private func invalidateLiveStatus(_ id: String) {
+        switch statuses[id] {
+        case .connected, .ready: statuses[id] = .notChecked
+        default: break
+        }
+    }
+
     /// Revokes every source first, synchronously, then closes them together.
     func stopAll() async {
         var closing: [MCPClient] = []
@@ -718,6 +776,8 @@ final class SourcesController: ObservableObject {
         for id in Set(sources.map(\.id)).union(leases.keys).union(clients.keys).union(connecting.keys).union(generations.keys) {
             bump(id)
             validated[id] = nil
+            if statuses[id] == .connecting { statuses[id] = .notChecked }
+            invalidateLiveStatus(id)
             connecting.removeValue(forKey: id)?.cancel()
             if let client = clients.removeValue(forKey: id) { closing.append(client) }
         }
@@ -777,6 +837,35 @@ final class SourcesController: ObservableObject {
         }
         guard arguments.object != nil else { throw MCPError.server(code: -32602, message: "arguments must be a JSON object") }
         let generation = generation(sourceID)
+        do {
+            let result = try await performRead(record, tool: tool, arguments: arguments, generation: generation)
+            guard isCurrent(sourceID, generation), let current = self.record(sourceID) else { throw MCPError.notAllowed }
+            // Never project real query results or their error payloads into
+            // Settings. Only a separate, controlled proof can show a summary.
+            statuses[sourceID] = result.isError
+                ? .failed("The last read failed. Try Check again.")
+                : readyStatus(current, proof: .worked("Works"))
+            return result
+        } catch {
+            if isCurrent(sourceID, generation), !Task.isCancelled {
+                switch error as? MCPError {
+                case .cancelled: break
+                case .notAllowed:
+                    if let current = self.record(sourceID), current.pendingReviewCount > 0 {
+                        statuses[sourceID] = readyStatus(current, proof: nil)
+                    } else { statuses[sourceID] = .notChecked }
+                case .missingSecret(let name): statuses[sourceID] = .needsValue([name])
+                case .server: statuses[sourceID] = .failed("The last read failed. Try Check again.")
+                default: statuses[sourceID] = .failed(message(error, id: sourceID))
+                }
+            }
+            throw error
+        }
+    }
+
+    private func performRead(_ record: SourceRecord, tool: String, arguments: MCPValue,
+                             generation: Int) async throws -> MCPToolResult {
+        let sourceID = record.id
         if case .folder = record.transport {
             guard let folder = FolderSource(record: record), let pin = approvedPin(sourceID, tool: tool) else { throw MCPError.notAllowed }
             let lease = lease(sourceID)
@@ -797,27 +886,14 @@ final class SourcesController: ObservableObject {
                     // A new connection, or the server said its tools changed: re-pin first.
                     do { try await validate(sourceID, client: client, generation: generation) }
                     catch {
-                        if let current = self.record(sourceID), isCurrent(sourceID, generation) {
-                            statuses[sourceID] = readyStatus(current, proof: nil)
-                        }
                         if let failure = error as? MCPError, failure == .cancelled { throw MCPError.notAllowed }
                         throw error
-                    }
-                    if let current = self.record(sourceID), current.pendingReviewCount > 0 {
-                        statuses[sourceID] = readyStatus(current, proof: nil)
                     }
                 }
                 return try await invoke(sourceID, tool: tool, arguments: arguments, client: client, generation: generation,
                                         timeout: Self.readTimeout, limit: Self.resultLimit)
             } catch MCPError.sessionExpired where attempt == 1 {
                 await drop(sourceID, client)
-            } catch let error as MCPError {
-                switch error {
-                case .exited, .commandNotFound, .unauthorized, .network, .tooLarge, .unsupportedProtocol, .insecureURL:
-                    if isCurrent(sourceID, generation) { statuses[sourceID] = .failed(message(error, id: sourceID)) }
-                default: break
-                }
-                throw error
             }
         }
     }

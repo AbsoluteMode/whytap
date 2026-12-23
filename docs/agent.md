@@ -42,6 +42,34 @@ Priority. Direct Anthropic accounts use their provider's automatic service tier.
 **Settings → Features → Agent** to limit the Agent to reading, searching and
 answering. It can still see the screen when your question requires it.
 
+## Connectors
+
+Open **Settings → Features → Agent → Connectors** to see what the Agent can
+search. Choose **Add connector** for GitHub, Jira, a folder on this Mac or an
+MCP server. You can import a compatible server from a coding client. Whytap
+needs its own access to the service, even if you're signed in elsewhere.
+
+For a custom connector, choose **Copy prompt** and paste it into Claude Code
+or Codex. If the [Whytap plugin](customization/app-control.md#propose-an-agent-connector)
+is already available there, you can ask directly.
+
+> Connect Whytap Agent to our release chat in Telegram. Find or build an MCP
+> server that can search and read that chat. Keep credentials out of chat.
+
+In **Connectors**, click **Review**. Check the command, address or folder
+before choosing **Connect**. A local command runs with your Mac account's
+permissions. Enter any required secrets in Whytap. For imported or custom
+servers, review the tools marked **Read** and choose **Approve tools** only
+if you trust them. If **Read access unverified** appears, ask a question
+that uses the connector. Use **Check again** after fixing a connection.
+You can switch a connector off or remove it here.
+
+Once both Telegram and GitHub are connected, press **Right Command** and ask
+“Which fixes did we announce in the release chat, and which ones merged on
+GitHub?” The Agent can compare results from several services in one answer.
+Results go to your selected model. After a connector returns content, the
+next question starts fresh. Include the topic again in follow-up questions.
+
 ## Whytap plugin and screen
 
 Whytap Agent uses the built-in Whytap plugin

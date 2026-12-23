@@ -151,7 +151,7 @@ struct AgentFeatureSettings: View {
     var models: APIAndModelsViewModel?
     var onAddKey: () -> Void = {}
 
-    /// Whether the Sources section and Add source… appear.
+    /// Settings, plugin and native Agent use the same connector availability.
     static var showsSources: Bool { AgentSourcesGate.isEnabled }
 
     var body: some View {
@@ -180,8 +180,7 @@ struct AgentFeatureSettings: View {
                     })
                 }
             }
-            // Gated off until the owner decides whether sources stay.
-            // WHY: .project-docs/decisions/2026-11-27-agent-sources-gated.md
+            // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
             if Self.showsSources {
                 AgentSourcesSection(controller: SourcesController.shared)
                     .padding(.top, 18)

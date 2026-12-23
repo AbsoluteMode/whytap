@@ -60,6 +60,7 @@ Knowledge workers — разработчики, продакт-менеджер�
 - Если в буфере обмена копия с другого устройства Apple, Drop оставляет её для ручной вставки и вводит диктовку обычным текстом прямо в поле исходного приложения. Если поле не принимает такой ввод, текст остаётся доступен через Retry.
 - В Dia при вставке с защищённым буфером Whytap проверяет перед каждой частью текста, что фокус остался в том же поле. Если ввод прервался после отправки первых символов, Whytap сохраняет диктовку в History → Drop при включённой истории и исключает повторную вставку.
 - Agent flow: Right Cmd tap/hold → Whytap Agent → выбранная пользователем модель OpenRouter, OpenAI или Anthropic, ответ в острове. Agent выключен по умолчанию; после включения «Allow file edits and commands» включён и даёт модели `write_file` и `run_command` с правами пользователя — это не песочница (`docs/agent.md`)
+- [Agent connectors](agent.md#connectors) in Settings → Features → Agent show connection status, access and pending setup requests. Claude Code or Codex can propose a folder or MCP server. The user reviews it in Whytap and approves read tools on custom servers. Right Command can ask one question across several sources. Results go to the selected Agent model.
 - Meeting Notes: always-on детектор → запись (mic + system audio) → BYOK-процессор (Soniox, Deepgram или ElevenLabs размечают спикеров; свой сервер и On this Mac — без спикеров; саммари — LLM пользователя) → notes window
 - App-aware форматирование (Notion/Linear/Slack/Telegram → markdown, остальное → plain)
 - Без аккаунта, без серверов Whytap, без телеметрии
@@ -125,7 +126,7 @@ Accept и Bypass настраиваются для приложения и пр�
 Само редактирование не даёт доступа. В режиме Bypass карточка использования
 ключа не появляется. Отдельный запрос на подключение приложения использует Y и N
 без Option. Подключение не открывает доступ к секретам.
-Встроенный Whytap Agent получает весь каталог плагина через инструмент `whytap`.
+Встроенный Whytap Agent получает общие инструменты плагина через `whytap`.
 Операции Case выполняются внутри приложения с регистрацией Case → Connect →
 Whytap Agent и её правами на проекты. Отдельная регистрация другого агента этих
 прав не даёт. [Решение](../.project-docs/decisions/2026-12-19-native-agent-plugin.md).

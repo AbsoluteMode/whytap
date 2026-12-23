@@ -619,13 +619,15 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   screenshots are not written into this new history. The system prompt is one
   app-owned source, supplied once per request; this is not an empty context on
   every question. Old project catalogs/indexes/workspaces remain unused on disk.
-  Sources (iteration 1 of docs/plans/2026-11-26-assistant.md) are built and
-  tested but gated off: AgentSourcesGate.isEnabled is false until the owner
-  decides whether the feature stays, so nothing below runs in shipped builds
-  (no Settings section, no source_call, no server processes, no config
-  scanning, no manifest or Keychain access). Tests enable it per instance.
-  WHY: .project-docs/decisions/2026-11-27-agent-sources-gated.md. Settings ->
-  Features -> Agent -> Sources (AgentSourcesSection, AddSourceSheet) adds MCP
+  Settings -> Features -> Agent -> Connectors (AgentSourcesSection) lists
+  connection status and pending setup requests. The external plugin accepts
+  whytap_connector_propose, also available via `whytap app propose-connector -`.
+  AgentConnectorProposal stores the transport and credential names in memory.
+  Only Connect in Whytap can start the proposed command,
+  contact the server or grant folder access. HarnessAccessGate restricts
+  whytap_connectors_list to approved Claude Code and Codex clients.
+  WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+  AddSourceSheet adds MCP
   servers imported from Claude Code, Claude Desktop, Cursor, Codex and VS Code
   (MCPConfigImporter, MiniTOML; read only on opening the sheet, nothing written
   back), GitHub (GitHub's remote MCP server, pasted fine-grained token or the gh
@@ -666,22 +668,23 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   pin in the same actor step that sends. Generations and leases are replaced by
   stop, disable, remove, new values, class changes and approvals; late answers
   are discarded. Operation-wide deadlines (MCPDeadline) and cancellation stop
-  the actual stdin write, HTTP task or folder read. Connecting a trusted or approved source runs one harmless read call
-  as proof. The Agent gets one strict function,
-  source_call(tool, arguments), whose tool enum lists only approved Read tools
-  of enabled sources (signatures in the system prompt, 10,000 characters);
-  SourcesController.callRead rechecks class, approval and enablement at every
-  call. NativeAgentSources.installed is set by AppDelegate only when the gate
-  is on, and NativeAgentSources.offered() ignores it while the gate is off.
-  Taint: after a request receives text from a source, write_file, run_command,
-  fetch_url, Tavily and the provider's search, read_file/list_directory/
-  search_files, capture_screen, show_actions and all plugin operations
-  leave the catalog and are refused for the rest of the request, and
-  source_call is narrowed to the sources already read. Source failures reach the
-  model only as fixed MCPError.agentMessage text. Both completion paths keep only
-  link cards to addresses a source returned verbatim (taintedActions), and the
-  conversation's sourceReads keep its later requests restricted. Nothing in this path
-  logs. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+  the actual stdin write, HTTP task or folder read. Whytap attempts an
+  approved test read when a suitable tool is available.
+  AppDelegate supplies the Agent with a catalog of approved Read tools on
+  enabled connectors. SourcesController.callRead checks the grant again on
+  every call. The Agent can use source_call for one read or source_batch
+  for 2–8 independent reads across connectors. Queries to different servers
+  can run concurrently. Reads sharing an MCP session are serialized.
+  The Agent plans the entire batch before any connector returns content.
+  Once content arrives,
+  file access, commands, web search, page fetches, screen capture, actions
+  and plugin operations close for the rest of the question. With one source
+  the Agent may continue reading it. With several, it can only answer.
+  Link cards must use addresses returned verbatim (taintedActions).
+  The next question starts fresh so a later tool call cannot relay connector
+  data from conversation history. Nothing in this path logs.
+  WHY: .project-docs/decisions/2026-11-26-agent-sources.md,
+  .project-docs/decisions/2026-12-23-agent-connectors.md
   Web search (NativeAgentWebSearch) is resolved per turn: the route provider's
   server-side tool when the model has it (Anthropic web_search_20250305 with
   max_uses 2, OpenAI Responses web_search with max_tool_calls 2 and
@@ -2035,8 +2038,8 @@ the same parts. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
 through FeaturesEnvironment.setAgent/setMeetings/setGoogle. Turning on
-the Agent requires a configured Agent model. The Agent screen adds Allow file edits
-and commands and things to ask, and its shortcuts include the four keys of the
+the Agent requires a configured Agent model. The Agent screen includes Connectors,
+Allow file edits and commands and things to ask. Its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
 and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode opens
@@ -2796,7 +2799,8 @@ and the three best replies with speaker and time), whytap_meeting_get,
 whytap_meeting_transcript (by index or around a moment, bounded by replies and
 bytes, a longer reply continued by fromOffset), whytap_meeting_open (busy
 while a note is being edited; a meeting link then shows nothing),
-whytap_vocab_add and whytap_filler_add. One Yes covers future content and action tools
+whytap_vocab_add, whytap_filler_add and whytap_connectors_list (names,
+statuses, enablement and approved tool counts). One Yes covers future content and action tools
 except deleting data. Settings and To-do tools keep the earlier boundary. The
 gate never loads the Case vault and a Case registration gives no access to
 meetings. whytap://meeting/<id without dashes> shows one note. WHY:
@@ -2883,8 +2887,8 @@ the provider may retain them according to its policy. Never substitute a vision
 model. The separate screen MCP helper remains for compatibility; the settings
 MCP scope does not accept capture. WHY:
 .project-docs/decisions/2026-10-22-native-agent.md
-Whytap controls in the Agent: the native Agent gets every operation of the
-plugin (AppControlMCPServer.pluginTools) through ONE strict tool, whytap, with two
+Whytap controls in the Agent: the native Agent gets the shared plugin
+operations (AppControlMCPServer.nativeTools) through ONE strict tool, whytap, with two
 required strings: operation (enum of the MCP names) and arguments (a JSON
 object string following that operation's MCP schema; descriptions and schemas
 are listed in the tool description). Separate strict tools broke Anthropic's
@@ -3591,13 +3595,13 @@ Details: `docs/hotkey.md` and
    data goes (provider routes/endpoints, notification scripts, Monitor,
    backup destination). WHY: .project-docs/decisions/2026-10-20-whytap-links.md,
    .project-docs/decisions/2026-10-21-whytap-link-hotkeys.md
-8. **No model output executes an outward action.** Connected sources (gated
-   off in shipped builds, see `AgentSourcesGate`) offer
-   the Agent only tools classified Read in app code (`source_call`'s enum and
-   `SourcesController.callRead`); tools that change or delete things are never
-   called by a model. An outward action will run only after a confirmation in
-   a Whytap-owned surface. Imported and custom servers are called only after
-   the user approves their tools. After a request reads source content, only
-   that source's Read tools and the answer remain; file edits and reads,
-   commands, web access, other sources and Whytap changes are refused. WHY:
-   .project-docs/decisions/2026-11-26-agent-sources.md
+8. **No model output executes an outward action.** Agent connectors expose
+   only approved reads. An outward action requires confirmation in a
+   Whytap-owned surface. `source_call` and
+   `source_batch` use the same `SourcesController.callRead` checks.
+   The user approves read tools on custom and imported servers. After
+   reading connector content, the Agent can answer or continue reading
+   the single connector it used. It cannot pass that content to another
+   connector or a web search. WHY:
+   .project-docs/decisions/2026-11-26-agent-sources.md,
+   .project-docs/decisions/2026-12-23-agent-connectors.md

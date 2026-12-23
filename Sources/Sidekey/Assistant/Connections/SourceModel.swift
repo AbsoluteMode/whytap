@@ -114,17 +114,35 @@ struct SourceRecord: Codable, Equatable, Identifiable, Sendable {
 /// What Settings shows for a source right now.
 enum SourceStatus: Equatable, Sendable {
     case off
+    case notChecked
     case connecting
+    case connected(String)
     case ready(String)
     case warning(String)
     case failed(String)
     case needsValue([String])
 
+    /// Only these stable codes cross the broker. The local text can include
+    /// diagnostic details, names from a proof call or missing key names.
+    var code: String {
+        switch self {
+        case .off: return "off"
+        case .notChecked: return "not_checked"
+        case .connecting: return "checking"
+        case .connected: return "connected"
+        case .ready: return "ready"
+        case .warning: return "needs_review"
+        case .failed: return "failed"
+        case .needsValue: return "needs_value"
+        }
+    }
+
     var text: String {
         switch self {
         case .off: return "Off"
+        case .notChecked: return "Not checked yet · Check in Details"
         case .connecting: return "Connecting…"
-        case .ready(let text), .warning(let text), .failed(let text): return text
+        case .connected(let text), .ready(let text), .warning(let text), .failed(let text): return text
         case .needsValue(let names): return "Needs a value for " + names.joined(separator: ", ")
         }
     }

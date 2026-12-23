@@ -24,14 +24,15 @@ that the installed application or a host's plugin connection has been updated.
 
 - Keep Whytap running for settings, models, island tools, hotkeys, Vocab,
   Filler, meetings and Case. To-do also works while Whytap is closed.
-- The meeting and vocabulary tools require a one-time **Yes** in Whytap
+- The meeting tools, vocabulary tools and connector list require a one-time **Yes** in Whytap
   for the recognized Claude Code or Codex client. Settings and hotkeys do
   not need this connection grant. **Case → Connect** controls access to
   Case separately.
 - Adding the MCP server through onboarding, `claude mcp add` or
   `codex mcp add` does not register a client in Case.
-- The [Agent](../agent.md) uses the plugin inside Whytap or through the
-  selected CLI. Agent confirmations and Case permissions are separate.
+- The [Agent](../agent.md) uses the plugin inside Whytap. Agent confirmations
+  and Case permissions are separate. External coding clients can
+  [propose a connector](#propose-an-agent-connector) for the Agent.
 
 ## Connect Codex to saved keys
 
@@ -64,6 +65,8 @@ set up with them. Other clients can invoke the CLI directly:
 | --- | --- | --- |
 | `whytap_get_state` | `status` | Live build/source, activity flags, every feature's route, the shared Speech and LLM rows (`shared`: label, Mixed, the model most features follow, custom and unset features), the Agent workspace folder (`agentWorkspace`) |
 | `whytap_get_settings` | `settings` | Current supported settings and accepted values |
+| `whytap_connectors_list` | — | Agent connector names and statuses for an approved Claude Code or Codex client |
+| `whytap_connector_propose` | `whytap app propose-connector -` | Submit a connector for review in Whytap. The CLI reads JSON on stdin. |
 | `whytap_list_models` | `models` | Search the app's cached compatible models; optional account and limit (1–100) |
 | `whytap_set_model` | `set-model` | Validate and select one account/model for one feature through Settings; preserve other routes. There is no shared write: set each feature of `shared.<kind>.features` the same way |
 | `whytap_list_providers` | `providers` | OpenRouter endpoints for the current model; free metadata request |
@@ -98,6 +101,47 @@ only a Soniox key exists; only an engine with a readable key can be set).
 `get_settings` enumerates accepted codes.
 Unknown fields, settings, feature IDs and wrong types are rejected. There is
 no arbitrary UserDefaults operation.
+
+## Propose an Agent connector
+
+Keep Whytap running. Ask [Claude Code or Codex](#install-in-an-agent-host)
+to “connect Whytap Agent to our orders database for read-only order counts.”
+The coding client can reuse a compatible MCP server or build one for the
+requested scope. Limit access at the service, for example with a database
+role that can read only the reporting views.
+
+1. Use `whytap_connectors_list` to check for existing connections. The user
+   must [allow the coding client](#meetings-and-access) in Whytap.
+   The list excludes credentials and connector results.
+2. Call `whytap_connector_propose` with a descriptive `name` and **one**
+   destination. Use `command` for a local stdio server with optional `args`
+   and `secretEnv` arrays, `url` for a Streamable HTTP server over HTTPS with
+   an optional `secretHeaders` array, or `folder` for an absolute directory path. Pass
+   only variable or header names. Keep secret values out of the proposal.
+3. Tell the user to review the request in **Settings → Features → Agent →
+   Connectors**. The proposal stays in memory until reviewed or the app
+   quits. The user decides whether to start the server or grant folder
+   access. For custom servers, the user also enters any required values in
+   Whytap and approves the read tools.
+4. Check `whytap_connectors_list` again. A `pending_review` proposal awaits
+   a decision. A `connected` server has listed tools but read access remains
+   unverified. A `ready` connector has passed a read check. Ask a question
+   about the specific data to confirm the intended scope.
+
+Here is an example for an already installed local server. Substitute the
+actual executable path and variable name.
+
+```json
+{
+  "name": "Orders reports",
+  "command": "/opt/homebrew/bin/orders-mcp",
+  "secretEnv": ["REPORTING_DATABASE_URL"]
+}
+```
+
+The CLI accepts the same object on stdin. Only the approved MCP client
+can list connections. The Agent queries approved connectors directly, so
+the coding client can close after setup.
 
 ## Vocab and Filler
 
@@ -529,7 +573,8 @@ authorization and the app-control namespace never returns secret values.
 
 ## The built-in Whytap Agent
 
-Whytap Agent uses the plugin's full `whytap_*` and `case_*` catalog.
+Whytap Agent uses the plugin's `whytap_*` and `case_*` tools except the
+two external connector setup tools.
 App controls run through the same controller. Case uses the Agent's own
 registration and the same project access checks and confirmations. Ask to
 add a key by project and variable name. The Agent opens the form and you

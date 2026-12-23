@@ -143,6 +143,9 @@ struct SourceToolModelClassifier: Sendable {
 
     @MainActor
     static let agentModel = SourceToolModelClassifier { tools in
+        // A saved model from a previous setup does not authorize an API call.
+        // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+        guard AgentProviderStore.shared.activeProvider == .native else { return nil }
         // Classification uses the Agent's route, but isn't an interactive Agent turn.
         // Leave the user's per-turn effort and paid Priority choice out of it.
         var options = AgentSettingsStore.shared.options(for: .native)

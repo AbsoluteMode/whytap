@@ -46,6 +46,81 @@ final class SourcesControllerTests: XCTestCase {
         return id
     }
 
+    // MARK: - Connector registration and health
+
+    func testUnavailableManifestCannotBeReplacedByNewConnector() async throws {
+        let (controller, script, log, _) = try fixture()
+        try FileManager.default.createDirectory(at: controller.fileURL.deletingLastPathComponent(),
+                                                withIntermediateDirectories: true)
+        let original = Data("{damaged".utf8)
+        try original.write(to: controller.fileURL)
+        let id = await controller.add(draft(script, log: log))
+        XCTAssertNil(id)
+        XCTAssertFalse(controller.hasLoadedManifest)
+        XCTAssertNotNil(controller.error)
+        XCTAssertTrue(controller.sources.isEmpty)
+        XCTAssertTrue(box.with { $0.isEmpty })
+        XCTAssertEqual(try Data(contentsOf: controller.fileURL), original)
+        XCTAssertEqual(controller.liveClientCount, 0)
+    }
+
+    func testFailedRegistrationCannotLeaveLiveConnectorOrKeychainValues() async throws {
+        let (controller, script, log, _) = try fixture()
+        controller.loadIfNeeded()
+        XCTAssertTrue(controller.hasLoadedManifest)
+        // A directory in place of the file makes an atomic write fail.
+        try FileManager.default.createDirectory(at: controller.fileURL, withIntermediateDirectories: true)
+        let id = await controller.add(draft(script, log: log, kind: .github))
+        XCTAssertNil(id)
+        XCTAssertNotNil(controller.error)
+        XCTAssertTrue(controller.sources.isEmpty)
+        XCTAssertTrue(box.with { $0.isEmpty })
+        XCTAssertEqual(controller.liveClientCount, 0)
+        XCTAssertTrue(FakeMCPServer.calls(log).isEmpty)
+    }
+
+    func testStoredToolListIsNotAHealthCheckAndARealReadRestoresReadiness() async throws {
+        let (controller, script, log, keys) = try fixture()
+        let id = try await approved(controller, script, log)
+        XCTAssertEqual(controller.statuses[id]?.code, "ready")
+        await controller.stop(id)
+        XCTAssertEqual(controller.statuses[id], .notChecked)
+        let reloaded = SourcesController(enabled: true, directory: controller.fileURL.deletingLastPathComponent(),
+                                         keys: keys, classifier: nil,
+                                         environment: .init(resolve: { $0 }, base: { ["PATH": "/usr/bin:/bin"] }))
+        addTeardownBlock { @MainActor in await reloaded.stopAll() }
+        reloaded.loadIfNeeded()
+        XCTAssertEqual(reloaded.statuses[id]?.code, "not_checked")
+        XCTAssertEqual(reloaded.liveClientCount, 0)
+        _ = try await reloaded.callRead(sourceID: id, tool: "get_me", arguments: .object([:]))
+        XCTAssertEqual(reloaded.statuses[id]?.code, "ready")
+        XCTAssertFalse(reloaded.statuses[id]?.text.contains("octo") ?? true)
+    }
+
+    func testListingWithoutAProofCallAndToolErrorAreNotReadiness() async throws {
+        let (controller, script, log, _) = try fixture()
+        let added = await controller.add(draft(script, log: log))
+        let id = try XCTUnwrap(added)
+        XCTAssertEqual(controller.statuses[id]?.code, "needs_review")
+        // Only search_issues remains readable and it requires an argument.
+        controller.setClass(.outward, tool: "get_me", id: id)
+        await controller.approveChanges(id: id)
+        XCTAssertEqual(controller.statuses[id]?.code, "connected")
+        XCTAssertTrue(FakeMCPServer.calls(log).isEmpty)
+        let arguments = MCPValue.object(["query": .string("private-query")])
+        FakeMCPServer.setMode("leak", file: modeFile)
+        let failure = try await controller.callRead(sourceID: id, tool: "search_issues", arguments: arguments)
+        XCTAssertTrue(failure.isError)
+        XCTAssertEqual(controller.statuses[id]?.code, "failed")
+        XCTAssertFalse(controller.statuses[id]?.text.contains("failed for") ?? true)
+        FakeMCPServer.setMode("normal", file: modeFile)
+        _ = try await controller.callRead(sourceID: id, tool: "search_issues", arguments: arguments)
+        XCTAssertEqual(controller.statuses[id]?.code, "ready")
+        XCTAssertFalse(controller.statuses[id]?.text.contains("private-query") ?? true)
+        await controller.setEnabled(false, id: id)
+        XCTAssertEqual(controller.statuses[id]?.code, "off")
+    }
+
     // MARK: - Secrets, classes, explicit approval, proof
 
     func testACustomServerIsNotCalledBeforeTheUserApprovesItsTools() async throws {

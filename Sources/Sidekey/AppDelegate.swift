@@ -4342,15 +4342,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let inspector = CaseSystemProcessInspector()
         let controls = AppControlController(meetings: AppControlMeetings(
             source: { [weak self] in self?.meetingsStore },
-            open: { [weak self] id in self?.showMeetingNote(id: id) ?? .unavailable }))
+            open: { [weak self] id in self?.showMeetingNote(id: id) ?? .unavailable }),
+            connectors: AgentSourcesGate.isEnabled ? SourcesController.shared : nil)
         appControlController = controls
         // The built-in agent uses this same controller in process: one
         // allowlist, one write lock. Its user is at this Mac, so meetings
         // need no harness prompt. WHY:
         // .project-docs/decisions/2026-11-22-native-agent-app-control.md
-        // Connected sources' read tools for the Agent, gated off until the
-        // owner decides. WHY: .project-docs/decisions/2026-11-26-agent-sources.md,
-        // .project-docs/decisions/2026-11-27-agent-sources-gated.md
+        // The Agent can search only reviewed connectors. External setup
+        // requests share the Settings controller but never join this catalog.
+        // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
         if AgentSourcesGate.isEnabled {
             NativeAgentSources.installed = { SourcesController.shared.agentCatalog() }
         }

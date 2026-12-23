@@ -61,6 +61,8 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertEqual(Set(names).count, names.count, "no tool name twice")
         XCTAssertTrue(names.contains("whytap_meetings_search"))
         XCTAssertTrue(names.contains("whytap_todo_add"))
+        XCTAssertTrue(names.contains("whytap_connectors_list"))
+        XCTAssertTrue(names.contains("whytap_connector_propose"))
         XCTAssertFalse(names.contains("whytap_capture_screen"), "screen capture stays in the agent's own server")
         XCTAssertFalse(names.contains { $0.contains("run") || $0.contains("value") || $0.contains("secret") })
 
@@ -111,6 +113,9 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertTrue(instructions.contains(CaseMCPServer.keyFormInstructions))
         XCTAssertTrue(AppControlMCPServer.agentGuide.contains(CaseMCPServer.keyFormInstructions))
         XCTAssertTrue(instructions.contains("whytap_meetings_search"))
+        XCTAssertTrue(instructions.contains("whytap_connectors_list"))
+        XCTAssertTrue(instructions.contains("whytap_connector_propose"))
+        XCTAssertTrue(instructions.contains("Settings → Features → Agent → Connectors"))
         XCTAssertTrue(instructions.contains("Whytap Case keeps secrets on this Mac. You can see project and key names, never values."))
         XCTAssertTrue(instructions.contains("\(helperPath) case run --only KEY_NAME"))
         XCTAssertTrue(instructions.contains("No key values, clipboard, shell commands or app installation here."))

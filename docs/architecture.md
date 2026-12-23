@@ -370,6 +370,14 @@ Voice flow (Drop / dictation):
             spaces = verbatim join; word-level providers = word-boundary join.
             WHY: docs/decisions/2026-07-22-hub-token-join-and-batch-recovery-deadline.md
 
+Owner-local Drop pairs:
+  Only the opted-in owner build compiles OwnerDropJournal. It binds the
+  verified external paste or Edit replacement to its original field, tracks
+  edits in memory and stores a pair on a send gesture followed by a stable
+  clear. This independent private dataset is outside History, macOS logs,
+  sync, backups and model requests. Removing the directory stops writes.
+  WHY: docs/decisions/2026-12-23-owner-drop-pairs.md
+
 Edit after Drop:
   DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
   before paste. DropEditSession verifies the focused external field, UTF-16

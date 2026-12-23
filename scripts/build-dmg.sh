@@ -558,6 +558,12 @@ BUILD_SOURCE_SHA="$(/usr/bin/python3 "${PROJECT_DIR}/scripts/release-provenance.
 
 BUILD_COMPOSITION=""
 if [ "${LOCAL_INSTALL}" = "1" ]; then
+    # Private calibration is excluded from distribution, dev-run and normal
+    # local installs. Only an opted-in owner build can compile the recorder.
+    if [ "${FLAVOR}" = "prod" ] && [ -n "${EXODIA_BUILD_COMPOSITION:-}" ] \
+        && [ -d "${HOME}/.whytap-owner-local/drop-pairs" ]; then
+        SWIFT_FLAGS="${SWIFT_FLAGS} -Xswiftc -DWHYTAP_OWNER_DROP_JOURNAL"
+    fi
     # The composition must describe this source: its base and every member head are
     # in the built commit. Checked before compiling.
     BUILD_COMPOSITION="$(cd "${PROJECT_DIR}" && /usr/bin/python3 - "${BUILD_SOURCE_SHA}" \

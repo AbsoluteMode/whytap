@@ -4,6 +4,18 @@ Whytap has no accounts, no Whytap-operated servers and no telemetry. This
 document lists every way data can leave the Mac, so that "no Whytap servers"
 is a verifiable claim rather than a slogan.
 
+## Private owner build only
+
+Release downloads, normal source builds and beta builds exclude the Drop
+pair recorder. An explicitly opted-in local maintainer build can collect
+plaintext pairs for development, independently of History and Edit settings.
+After an identifiable send gesture and a cleared editor it records the
+dictated span before and after manual edits, the replacement, app bundle ID,
+gesture kind, random ID and time. A cleared field indicates a likely send.
+Whytap cannot verify delivery to the recipient. The file stays local, outside
+Whytap backup and sync, until its owner removes it. See the
+[storage and capture rules](decisions/2026-12-23-owner-drop-pairs.md).
+
 ## Edit with a second Drop
 
 **Settings → Features → Drop → Edit** is off by default. When enabled,

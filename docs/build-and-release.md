@@ -114,6 +114,11 @@ provide the corresponding modified sources to recipients.
 
 ## Local install of the working app
 
+For a composed local production build only, an existing private
+`~/.whytap-owner-local/drop-pairs/` directory opts the maintainer into the
+[Drop pair recorder](decisions/2026-12-23-owner-drop-pairs.md) at compile
+time. The release packaging path never sets its Swift compilation flag.
+
 The builder's local refresh installs the maintainer's one working app without
 a release archive
 ([builder quick wins](../.project-docs/decisions/2026-11-26-builder-quick-wins.md)):

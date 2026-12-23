@@ -478,6 +478,10 @@ final class AutoPasteEngine {
         await acquirePasteTurn()
         operationRefusal = nil
         operationPostedUnicode = false
+        #if WHYTAP_OWNER_DROP_JOURNAL
+        let insertion = editSelection == nil
+            ? OwnerDropJournal.shared.prepare(text, formatting: formatting, to: boundTarget) : nil
+        #endif
         let pasted = await pasteHoldingTurn(text, formatting: formatting, target: boundTarget, generation: generation, editSelection: editSelection)
         // Retry may repeat a complete take only before the first post.
         // WHY: docs/decisions/2026-12-17-clipboard-and-drop-retry.md
@@ -485,6 +489,9 @@ final class AutoPasteEngine {
             pasted: pasted, refusal: pasted || operationPostedUnicode ? nil : operationRefusal,
             target: boundTarget, partialUnicode: !pasted && operationPostedUnicode
         ))
+        #if WHYTAP_OWNER_DROP_JOURNAL
+        if pasted, editSelection == nil { OwnerDropJournal.shared.posted(insertion) }
+        #endif
         releasePasteTurn()
         return outcome
     }

@@ -278,6 +278,9 @@ final class DropEditSession {
         if changed && !context.isNewDraft { glow.finishReplacement(updated) } else { glow.hide() }
         context.pending = nil
         active = nil
+        #if WHYTAP_OWNER_DROP_JOURNAL
+        OwnerDropJournal.shared.revised(updated)
+        #endif
         let next = context.target.nextOffer(after: result, updated: updated)
         arm(next.recipient, Task { Context(target: next, route: context.route) })
         return true

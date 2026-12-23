@@ -1463,7 +1463,7 @@ struct ArtifactSettingsPayload: Codable, Equatable {
         catch { throw ArtifactBackupError.invalidContent("settings") }
         let sections = appliedSections
         for key in values.keys {
-            guard let entry = ConfigBackupRegistry.entries[key], sections.contains(entry.section) else {
+            guard let entry = ConfigBackupRegistry.archiveEntry(for: key), sections.contains(entry.section) else {
                 throw ArtifactBackupError.invalidContent("settings")
             }
         }

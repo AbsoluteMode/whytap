@@ -788,6 +788,7 @@ final class CaseApprovalPanel: NSPanel {
             present(self)
         } else {
             finishMinutesEditing()
+            EdgePopupCoordinator.shared.remove(self, for: .approval)
             orderOut(nil)
         }
     }
@@ -809,7 +810,8 @@ final class CaseApprovalPanel: NSPanel {
         let top = targetFrame(islandFrame: islandFrame, height: 0).maxY
         // Leave room for the header, duration row, scroll hint and margins
         // even when an Agent answer already occupies most of a small screen.
-        let limit = min(270, max(64, top - screen.visibleFrame.minY - 160))
+        let available = screen.edge == nil ? top - screen.visibleFrame.minY : screen.visibleFrame.height
+        let limit = min(270, max(64, available - 160))
         host.rootView = AnyView(CaseApprovalHostView(controller: controller, width: islandFrame.width,
                                                     reviewLimit: limit) {
             [weak self] serial, height in
@@ -836,7 +838,7 @@ final class CaseApprovalPanel: NSPanel {
 
     private func position(islandFrame: NSRect, height: CGFloat) {
         let target = targetFrame(islandFrame: islandFrame, height: max(height, 1))
-        setFrame(target, display: true, animate: false)
+        EdgePopupCoordinator.shared.position(self, for: .approval, fallback: target)
         host.frame = NSRect(origin: .zero, size: target.size)
     }
 }

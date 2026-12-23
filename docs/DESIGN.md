@@ -89,6 +89,102 @@ new server's first check and 16 models (scrolling) in light and dark, plus
 the tiles. Real pointer,
 keyboard focus order and VoiceOver in the installed app remain acceptance.
 
+## Edge commands — 2026-12-23
+
+General previews Notch and Edge with a display glyph on each segment.
+The thumb follows the selection. Arrow keys move the selection and focus.
+In Edge, General names the idle effect “Dim edge light when idle”. The compact
+eye moves to General as “Show tools on hover” so a hidden fan can be
+restored without switching modes. Both modes use the same saved choice.
+The resting light is 4 × 30 pt, parallel to the selected edge and 2 pt
+inside the work area. A thin dark outline keeps it visible on light
+backgrounds. The menu bar and a visible Dock keep their space. The center
+can approach to within 24 pt of each corner. The tools turn inward.
+After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
+The pointer target extends 17 pt into the display and stays active through
+the movement. The ring center stays clear until a command is active.
+Each glass button is 32 pt high and fits the title, icon and available
+keycaps. The fan wraps into rows or columns as needed. All labels stay
+horizontal. Crossing a gap keeps the fan open and lets the app underneath
+receive the click.
+
+Hover brightens a button and grows it by about 10% toward the desktop.
+Its neighbors stay still. The hit area includes the enlarged part.
+Pressing increases contrast. Unavailable tools stay dim. Reduce Motion
+skips both movement and enlargement. A click on the light or ring
+focuses search. Dragging by 5 pt or more moves the light and snaps it to
+the nearest edge on release. The display choice stays intact.
+
+The fan follows Toolbox until customized. Show up to five commands and a
+separate plus, with a small scroll indicator when more commands are available.
+Scroll one command at a time. Keep the host and the opening direction stable.
+On any edge, press and drag a card onto another to swap the two on release.
+Holding still also lifts the card. Show its place with a dashed outline.
+Keep the held card under the pointer while the list scrolls. A straight
+vertical drag follows the rows even when the fan curves away from the pointer.
+Show the destination as an empty outline and keep the held card opaque.
+A secondary click opens Set Hotkey and Remove from Edge. The plus opens
+Edge shortcuts. Keep tool selection and hotkey recording separate.
+
+During dictation the ring follows the voice level. When voice editing is
+available after a verified paste, place the Drop key and Edit beside the
+light in one short, passive label. Meeting recording turns the resting light
+red. Keep elapsed time and Stop within the five visible commands regardless
+of scroll position. Opening tools next
+to a completed answer moves that answer toward the center of the display.
+
+| Concurrent activity | Presentation in Edge |
+| --- | --- |
+| Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
+| Fast or Smart and a keyboard layout change | A passive panel slides in from the selected edge. Move the highlight in place on repeat presses. Mode and keyboard layout feedback expire independently. |
+| Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close, or secondary-click it to search. |
+| Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
+| Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
+
+A 12 pt gap separates the active ring and the input capsule. Agent text has
+a 248 × 36 pt field with a centered line, a matching placeholder and
+horizontal scrolling. Live speech grows inward up to 360 pt wide and leaves
+12 pt after the text. Side anchors stack cards above and below the voice
+line. At the top and bottom the timer and Notify can sit on opposite
+sides of the orb. The
+transcript and larger cards extend toward the center of the display.
+Near a corner or on a short display, the next card can use a free column.
+The usable display frame excludes a visible menu bar and Dock.
+
+A shortcut opens its command directly. The ring carries its symbol while
+the card is open. Hover the ring to reveal Close or use the Back arrow to
+return to all tools. The dark tiles use one line below the icon and leave
+room for shortcut hints. Fan, grid, search and More tools share hover and
+pressed treatments. A release only operates the item pressed on that surface.
+
+The search field stays on the same baseline as its results change. Place it
+below the results on the bottom edge and the lower half of a side edge.
+Use the top for the other positions. A single match uses a single row.
+Reopening the ring during a fade starts a fresh search with the full grid.
+Within the same session, Escape restores the previous More tools expansion.
+Keep the input and output language lists at the same height and preserve
+native names and variants. Use a globe for input and a text box for output.
+Duplicate terms keep the edit visible with the explanation by its field.
+
+Size More tools in whole rows after reserving the ring and pinned grid.
+Scroll just the list if the remaining area is short. Put the History back
+button and three tabs in one row. Keep up to five results between this row
+and the hints. Reserve a separate line for the paste target. Escape clears
+marks before dismissing the drawer. The calendar picker fits its connected accounts.
+In To-do the input replaces Add a step while a subtask is being entered.
+
+A card measures its own contents. A short brightness control and an empty
+task list take only the room they need. The recording timer, attached
+requests and notifications use the remaining space. Keep the hover icon
+for secure input under the pointer when the label opens.
+
+Each panel enters from the ring in one motion with its background.
+A brightness track extends along its length, lists travel 8–13 pt, and
+editable fields move without scaling the text. Entry takes 200–270 ms.
+Reduce Motion places the content directly. Launches of separate windows
+briefly show their symbol. Capture and Quit skip that feedback.
+
 ## More tools in Hover — 2026-12-16
 
 - Each 30 pt capsule retains its symbol and name. The main button launches

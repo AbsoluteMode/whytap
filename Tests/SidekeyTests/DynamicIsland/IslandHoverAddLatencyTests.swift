@@ -67,7 +67,7 @@ final class IslandHoverAddLatencyTests: XCTestCase {
         let toggle = try XCTUnwrap(find { $0 == .moreToolsToggle }, "The island offers More tools")
         _ = click(toggle)
         pump(hosting, seconds: 0.8)
-        let row = try XCTUnwrap(find { $0.surface == .moreTools && $0.tool == .filler }, "More offers Filler")
+        let row = try XCTUnwrap(find { $0 == .init(pin: .filler) }, "Only the plus next to Filler pins it")
 
         var report: [String] = []
         // 1. Add from More by a real click, measured.
@@ -81,7 +81,7 @@ final class IslandHoverAddLatencyTests: XCTestCase {
         var plain = Transaction(); plain.disablesAnimations = true
         withTransaction(plain) { _ = store.unpin(.filler) }
         pump(hosting, seconds: 0.8)
-        let rowAgain = try XCTUnwrap(find { $0.surface == .moreTools && $0.tool == .filler })
+        let rowAgain = try XCTUnwrap(find { $0 == .init(pin: .filler) })
         try capture("add-from-more", host: hosting, destination: destination) { _ = click(rowAgain) }
         XCTAssertEqual(store.slots, addedOrder)
         pump(hosting, seconds: 0.8)
@@ -136,7 +136,7 @@ final class IslandHoverAddLatencyTests: XCTestCase {
         for _ in 0..<8 {
             withTransaction(plain) { _ = store.unpin(.filler) }
             pump(hosting, seconds: 0.3)
-            let rowNow = try XCTUnwrap(find { $0.surface == .moreTools && $0.tool == .filler })
+            let rowNow = try XCTUnwrap(find { $0 == .init(pin: .filler) })
             _ = bridge.mouseDown(at: rowNow, in: window, allowed: true)
             pump(hosting, seconds: 0.05)
             parts["release of the click (mouseUp, add)", default: []].append(cost { bridge.mouseUp(at: rowNow, in: window, allowed: true) })

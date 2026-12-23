@@ -3,7 +3,7 @@ id: nowplaying-artwork-recovery-2026-10-19
 type: decision
 title: Recover missing Now Playing artwork with a bounded fresh read
 summary: A background MediaRemote get retries missing covers without waiting for another stream event and rejects results from an earlier track or lifecycle.
-status: confirmed
+status: stale
 tags: [nowplaying, spotify, dj, artwork, recovery]
 canonical_for: [nowplaying-artwork-recovery]
 verified_at: 2026-10-19
@@ -11,12 +11,9 @@ sources:
   - type: user-confirmed
     reference: On 2026-10-19 the user reported that the music-note placeholder sometimes remains after a Spotify DJ interlude.
     confirmed_at: 2026-10-19
-  - type: repository
-    reference: Sources/Sidekey/NowPlaying/MediaRemoteNowPlayingSource.swift
-    confirmed_at: 2026-10-19
-  - type: repository
-    reference: Sources/Sidekey/NowPlaying/MediaRemoteStreamParsing.swift
-    confirmed_at: 2026-10-19
+  - type: commit
+    reference: 8f31b6ff2fdfa1b8dfb7d5b47affba29443adae0
+    confirmed_at: 2026-12-23
   - type: url
     reference: https://github.com/ungive/mediaremote-adapter#caveats
     confirmed_at: 2026-10-19
@@ -82,4 +79,5 @@ as the authority for the track and playback state.
 
 ## Supersedes / superseded by
 
-No prior decision is superseded. The adapter shutdown contract remains in force.
+Retired on 2026-12-23 with the player. See
+[Edge commands and playback](../../docs/decisions/2026-12-23-edge-commands.md).

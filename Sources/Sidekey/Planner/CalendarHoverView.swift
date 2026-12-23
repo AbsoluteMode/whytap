@@ -193,6 +193,7 @@ final class CalendarHoverModel: ObservableObject {
 
 struct CalendarHoverView: View {
     static let contentHeight: CGFloat = 350
+    @Environment(\.islandEdgeStyle) private var edge
     @ObservedObject var model: CalendarHoverModel
     @ObservedObject private var store: PlannerStore
     @ObservedObject private var connections: CalendarConnections
@@ -216,7 +217,7 @@ struct CalendarHoverView: View {
             header
             content
         }
-        .padding(12).frame(height: Self.contentHeight)
+        .padding(12).frame(height: edge ? nil : Self.contentHeight)
         .foregroundStyle(.white.opacity(0.96))
         .environment(\.colorScheme, .dark)
         .task(id: "\(model.selectedDay.timeIntervalSince1970):\(model.refreshToken)") {
@@ -249,7 +250,7 @@ struct CalendarHoverView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: edge ? 8 : 6) {
             IslandHoverBackButton(destination: "calendar:\(model.page)",
                 accessibilityLabel: model.page == .agenda ? "Back to tools" : "Back to calendar") {
                 if model.page == .agenda { onBack() }
@@ -312,21 +313,36 @@ struct CalendarHoverView: View {
             let events = model.events
             let allDay = events.filter(\.event.allDay)
             if !allDay.isEmpty { allDayRow(allDay) }
-            dayGrid(events)
-                .overlay {
-                    if events.isEmpty {
-                        VStack(spacing: 4) {
-                            Text(connections.refreshing ? "Updating calendars…" : "No events for this day")
-                                .font(.system(size: 12, weight: .medium))
-                            Text(connections.accounts.isEmpty && !connections.appleEnabled
-                                 ? "Connect a calendar to see your schedule." : "Events from your connected calendars appear here.")
-                                .font(.system(size: 11)).multilineTextAlignment(.center)
-                        }
-                        .foregroundStyle(.white.opacity(0.86)).padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-                        .allowsHitTesting(false)
+            if edge && events.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "calendar").font(.system(size: 20)).foregroundStyle(.secondary)
+                    Text(connections.refreshing ? "Updating calendars…" : "No events for this day")
+                        .font(.system(size: 12, weight: .medium))
+                    if connections.accounts.isEmpty && !connections.appleEnabled && !connections.refreshing {
+                        Text("Connect a calendar to see your schedule.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .preference(key: EdgeContentHeight.self,
+                            value: .init(mode: .calendar, height: needsAttention ? 236 : 196))
+            } else {
+                dayGrid(events)
+                    .overlay {
+                        if events.isEmpty {
+                            VStack(spacing: 4) {
+                                Text(connections.refreshing ? "Updating calendars…" : "No events for this day")
+                                    .font(.system(size: 12, weight: .medium))
+                                Text(connections.accounts.isEmpty && !connections.appleEnabled
+                                     ? "Connect a calendar to see your schedule." : "Events from your connected calendars appear here.")
+                                    .font(.system(size: 11)).multilineTextAlignment(.center)
+                            }
+                            .foregroundStyle(.white.opacity(0.86)).padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                            .allowsHitTesting(false)
+                        }
+                    }
+            }
             Text(TimeZone.current.identifier).font(.system(size: 10)).foregroundStyle(.white.opacity(0.76))
         }
     }
@@ -447,7 +463,9 @@ struct CalendarHoverView: View {
                     Text("Accounts connected directly: Settings → Features → Calendar.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.76)).padding(.horizontal, 2)
                 }
-            }.padding(3)
+            }
+            .padding(3)
+            .edgeContentHeight(.calendar, adding: 12 * 2 + 26 + 8)
         }.scrollIndicators(.visible)
     }
 

@@ -328,6 +328,16 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
+In Edge, secondary-click or Control-click a command and choose **Set Hotkey**.
+You can also open **+** and click the keyboard icon or the shortcut on a row.
+Both use the same recorder. Release all keys
+and confirm with the checkmark. The recorder checks conflicts and waits for
+a different combination when necessary. Escape cancels the draft. **Done**
+closes the picker. Clicking a tool name changes fan membership only.
+The Record row shows the meeting shortcut when no extra tool shortcut is
+available. Editing this row sets the extra binding. Use Settings → Hotkeys
+to change the primary meeting shortcut or remove a tool shortcut.
+
 In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
 For an unpinned tool, expand **More tools**, open its context menu and
 choose **Bind Hotkey**. The tool stays in More tools and its shortcut works
@@ -344,7 +354,7 @@ a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
 produces registrations with independent Carbon IDs, and `AppDelegate` captures
 the tool directly. Tile clicks, search and hotkeys share `HoverSlotRouter`.
 Inline panels request the existing policy-gated hover expansion; actions and
-navigation run directly. With "Hide Hover and Music" (the island's eye) on, an
+navigation run directly. With "Hide Hover" (the island's eye) on, an
 inline panel's hotkey still opens its panel: the eye hides only the drawer
 appearing under the mouse. WHY:
 `.project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md`. Output Language retains its Smart Mode requirement.
@@ -454,7 +464,7 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
   Whytap's own first decrease (above), its switch, heat, a display change or
   another app adjusting the display end it.
 - ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧) and an unadjustable display leave the keys
-  with macOS. The island's eye does not: with "Hide Hover and Music" on, a
+  with macOS. The island's eye does not: with "Hide Hover" on, a
   press still opens the strip as a glance (WHY:
   `.project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md`); ⌥ still opens Displays settings. Fn and
   Caps Lock do not matter. A press belongs wholly to whoever got its first

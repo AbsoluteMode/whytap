@@ -373,8 +373,10 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let store = makeStore()
         XCTAssertTrue(MonitorHoverPanel.pickerIsEmpty(serverStatusListed: store.serverStatusListed,
                                                       dashboardCount: store.dashboards.count))
-        for size in [NSSize(width: 310, height: 290), NSSize(width: 312, height: 159)] {
-            let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {}))
+        let sizes = [NSSize(width: 310, height: 290), NSSize(width: 312, height: 159)]
+        for (size, edge) in sizes.flatMap({ [($0, false), ($0, true)] }) {
+            let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {})
+                .environment(\.islandEdgeStyle, edge))
             let window = NSPanel(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false

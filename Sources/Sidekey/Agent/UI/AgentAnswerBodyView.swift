@@ -8,6 +8,7 @@ import SwiftUI
 /// surface renders the body bit-for-bit identically.
 @MainActor
 struct AgentAnswerBodyView: View {
+    @Environment(\.islandEdgeStyle) private var edge
     /// Max width the inner pills hug before truncating / wrapping. Pill 1
     /// caps its single-line title at this width; the value tracks the
     /// historical response-panel content width (336pt) so the pills keep
@@ -56,6 +57,13 @@ struct AgentAnswerBodyView: View {
         }
         .padding(.top, Self.topPadding)
         .padding(.bottom, Self.bottomPadding)
+        .background {
+            if edge && store.displayedPermission == nil {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .fill(Color(white: 0.075).opacity(0.97))
+                    .overlay(EdgeControlSurface(radius: 16))
+            }
+        }
     }
 
     private var hasHeader: Bool {
@@ -218,6 +226,7 @@ struct AgentAnswerBodyView: View {
 /// the user dismisses the panel. No spinner, no bullet — Pill 2 owns the
 /// tool action labels separately.
 private struct ChatTitlePill: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let text: String
     let shimmer: Bool
     /// Cap on the title chip's width. Driven from the host's `contentMaxWidth`
@@ -236,18 +245,24 @@ private struct ChatTitlePill: View {
         // Width is capped at `panelWidth` (see `.frame(maxWidth:)` below)
         // so a long title truncates at one line (lineLimit(1) + tail)
         // rather than overflowing the panel.
-        HStack(spacing: 0) {
+        HStack(spacing: 6) {
+            if edge {
+                Image(systemName: "quote.opening")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(.white.opacity(0.58))
+                    .accessibilityHidden(true)
+            }
             Text(text)
                 .font(Self.font)
-                .foregroundColor(.primary)
+                .foregroundColor(edge ? .white.opacity(0.72) : .primary)
                 .lineLimit(1)
                 .truncationMode(.tail)
         }
         // Padding shrunk alongside the font (Subtask A): 12/8 → 9/4 so
         // the capsule's intrinsic envelope tracks the smaller glyphs
         // and the whole chip lands in the ~21pt-tall neighbourhood.
-        .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        .padding(.horizontal, edge ? 12 : 9)
+        .padding(.vertical, edge ? 7 : 4)
         // Hug short titles, but CAP at the panel width so a long title
         // truncates instead of overflowing. The old `.fixedSize(horizontal:
         // true)` was the bug: it forced the full single-line text width
@@ -255,24 +270,22 @@ private struct ChatTitlePill: View {
         // view past `panelWidth` and the NSWindow clipped every pill on
         // the right edge.
         .frame(maxWidth: contentMaxWidth, alignment: .leading)
-        .background(
-            // `.thickMaterial` is an NSVisualEffectView under the hood —
-            // gives real frosted-glass blur of the wallpaper behind the
-            // panel, not just a translucent tint. Without it the pill
-            // reads "see-through" on dark backgrounds and the
-            // wallpaper bleeds through the text.
-            Capsule(style: .continuous)
-                .fill(.thickMaterial)
-        )
-        .overlay(
-            Capsule(style: .continuous)
-                .strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
-        )
+        .background {
+            if !edge { Capsule(style: .continuous).fill(.thickMaterial) }
+        }
+        .overlay(alignment: .bottom) {
+            if edge {
+                Rectangle().fill(.white.opacity(0.12)).frame(height: 1).padding(.horizontal, 12)
+            } else {
+                Capsule(style: .continuous).strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5)
+            }
+        }
     }
 }
 
 /// The in-flight tool label becomes a vertically scrolling Markdown answer.
 private struct ToolLabelPill: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let text: String
     let shimmer: Bool
     let isAnswerMode: Bool
@@ -312,22 +325,21 @@ private struct ToolLabelPill: View {
         // dwarf the body content. The body itself (MarkdownBodyText
         // 12pt with lineSpacing 2pt) is unchanged so the streamed
         // answer stays legible.
-        .padding(.horizontal, 9)
+        .padding(.horizontal, edge ? 12 : 9)
         .padding(.vertical, Self.verticalPadding)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            // Same frosted-glass treatment as Pill 1 — `.thickMaterial`
-            // (NSVisualEffectView) blurs the wallpaper so the streaming
-            // markdown is readable without bleed-through.
-            RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
-                .fill(.thickMaterial)
-        )
-        .overlay(
-            ShineBorderView(
-                shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
-                lineWidth: 1.2
-            )
-        )
+        .background {
+            if !edge {
+                RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                    .fill(.thickMaterial)
+            }
+        }
+        .overlay {
+            if !edge {
+                ShineBorderView(shape: RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous),
+                                lineWidth: 1.2)
+            }
+        }
     }
 
     private var answerViewport: some View {

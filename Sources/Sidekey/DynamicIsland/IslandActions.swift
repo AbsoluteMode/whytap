@@ -106,17 +106,6 @@ struct IslandActions {
     var retryDelivery: () -> Void = {}
     /// Close a terminal Drop error and discard only its in-memory retry take.
     var dismissDeliveryFailure: () -> Void = {}
-    /// Skip to the previous track in the active media player. Wired by
-    /// `AppDelegate` to `NowPlayingCoordinator.previous()`; the Stage 3
-    /// player strip's ⏮ button fires this.
-    var musicPrevious: () -> Void = {}
-    /// Toggle play/pause on the active media player (discrete play vs
-    /// pause chosen by the controller from the last known state). Wired to
-    /// `NowPlayingCoordinator.playPause()`; the strip's ⏯ button fires it.
-    var musicPlayPause: () -> Void = {}
-    /// Skip to the next track in the active media player. Wired to
-    /// `NowPlayingCoordinator.next()`; the strip's ⏭ button fires it.
-    var musicNext: () -> Void = {}
     /// Current transcription / agent response language. `nil` means
     /// Auto detection.
     var currentLanguage: () -> AppLanguage?

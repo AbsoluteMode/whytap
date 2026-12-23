@@ -3,6 +3,7 @@ import CoreGraphics
 import Foundation
 
 struct IslandScreenDescriptor: Equatable {
+    var edge: EdgeAnchor?
     let uuid: String?
     let frame: NSRect
     let visibleFrame: NSRect
@@ -160,7 +161,9 @@ enum IslandScreenResolver {
 
     @MainActor
     static func currentDescriptor() -> IslandScreenDescriptor {
-        IslandScreenCache.shared.selectedDescriptor()
+        var result = IslandScreenCache.shared.selectedDescriptor()
+        result.edge = EdgeFanPreferences.shared.edge
+        return result
     }
 
     /// Anchor frame for overlay panels that only need the selected screen's

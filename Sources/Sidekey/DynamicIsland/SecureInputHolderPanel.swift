@@ -221,6 +221,11 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
     static func frame(on screen: IslandScreenDescriptor, size: CGSize) -> NSRect {
         let island = IslandFrameLayout.islandFrame(on: screen)
         let height = max(islandHeight(on: screen), size.height)
+        if screen.edge?.opensRight == false {
+            let width = min(size.width, availableWidth(on: screen))
+            return NSRect(x: island.minX - gapFromIsland - width, y: island.maxY - height,
+                          width: width, height: height)
+        }
         let x = island.maxX + gapFromIsland
         let fitted = max(islandHeight(on: screen), min(size.width, screen.frame.maxX - x))
         return NSRect(x: x, y: island.maxY - height, width: fitted, height: height)
@@ -228,6 +233,10 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
 
     /// Room for the pill between the island and the screen's right margin.
     static func availableWidth(on screen: IslandScreenDescriptor) -> CGFloat {
+        if screen.edge?.opensRight == false {
+            return max(islandHeight(on: screen), IslandFrameLayout.islandFrame(on: screen).minX
+                - gapFromIsland - screen.visibleFrame.minX - SecureInputHolderMetrics.screenMargin)
+        }
         let x = IslandFrameLayout.islandFrame(on: screen).maxX + gapFromIsland
         return screen.frame.maxX - SecureInputHolderMetrics.screenMargin - x
     }

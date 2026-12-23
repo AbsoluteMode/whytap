@@ -563,6 +563,9 @@ final class IslandHoverHitBridge: ObservableObject {
 
     /// Fires when the drawer must close now (`IslandView.dismissHoverMenu`).
     let dismissals = PassthroughSubject<Void, Never>()
+    let edgeActions = PassthroughSubject<EdgeFanTarget, Never>()
+    var edgeWantsSearch = false
+    var edgeShowsSmartNotice = false
 
     // MARK: - Press-and-drag reorder
 

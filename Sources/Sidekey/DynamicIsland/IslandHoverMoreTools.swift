@@ -334,6 +334,7 @@ struct IslandHoverMoreToolMetrics {
 
 @MainActor
 private struct IslandHoverMoreToolRow: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let tool: HoverTool
     let width: CGFloat
     let bridge: IslandHoverHitBridge
@@ -386,8 +387,14 @@ private struct IslandHoverMoreToolRow: View {
             }
             .accessibilityLabel("Add \(info.title) to Hover")
         }
-        .background(Capsule().fill(.white.opacity(0.085)))
-        .clipShape(Capsule())
+        .background {
+            if edge {
+                EdgeControlSurface(radius: 9)
+            } else {
+                Capsule().fill(.white.opacity(0.085))
+            }
+        }
+        .clipShape(edge ? AnyShape(RoundedRectangle(cornerRadius: 9)) : AnyShape(Capsule()))
         .accessibilityElement(children: .contain)
     }
 

@@ -90,15 +90,26 @@ struct IslandHoverGlassSurfaceModifier: ViewModifier {
     /// The hover drawer: its glass reports its own frame (`.drawer`), the
     /// frame a dragged tile must leave to be removed.
     var drawerBridge: IslandHoverHitBridge?
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder
     private func backdropView(_ backdrop: IslandHoverBackdrop) -> some View {
         if let drawerBridge {
             IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
+                .overlay { edgeTint }
                 .islandHoverHitRegion(bridge: drawerBridge, surface: .drawer)
         } else {
             IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
+                .overlay { edgeTint }
+        }
+    }
+
+    @ViewBuilder private var edgeTint: some View {
+        if edge {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .fill(Color(white: 0.06).opacity(reduceTransparency ? 1 : 0.77))
+                .allowsHitTesting(false)
         }
     }
 

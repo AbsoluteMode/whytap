@@ -515,32 +515,15 @@ enum SettingsSidebarStyle {
     }
 }
 
-/// The "‹ General" line above a tab that is not in the sidebar, drawn like
-/// the "‹ Features" link of a feature screen.
+/// A tab outside the sidebar has its own parent in Settings.
 struct SettingsBackBar: View {
     let title: String
     let action: () -> Void
-    @FocusState private var focused: Bool
 
     var body: some View {
-        HStack(spacing: 0) {
-            Button(action: action) {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
-                    Text(title).font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(MacSettingsTheme.accent)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(MacButtonInteractionStyle(highlight: MacSettingsTheme.accent, focused: focused))
-            .focused($focused)
-            .accessibilityLabel("Back to \(title)")
-            Spacer(minLength: 0)
-        }
-        .padding(.leading, 18)
-        .padding(.top, 12)
-        .padding(.bottom, 2)
+        SettingsBackButton(title: title, action: action)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.leading, SettingsBackButton.leadingInset)
+            .padding(.top, SettingsBackButton.topInset)
     }
 }

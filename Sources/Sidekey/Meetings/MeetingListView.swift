@@ -8,9 +8,20 @@ import os.log
 struct MeetingListRowItem: Identifiable, Equatable {
     let id: UUID
     let title: String
-    /// Right-aligned secondary label: time for recent buckets, date for older.
+    /// Start time in the overview, or the appropriate time/date in History.
     let dateLabel: String
     let progressStatus: MeetingProgressStatus
+    var durationLabel: String?
+    var isNoSpeech = false
+}
+
+/// One local calendar day among the newest five recordings.
+struct RecentMeetingDay: Identifiable, Equatable {
+    let id: Date
+    let month: String
+    let day: String
+    let year: String?
+    let rows: [MeetingListRowItem]
 }
 
 /// A date-bucketed section: an uppercase header + its meeting rows.
@@ -34,7 +45,9 @@ final class MeetingListModel: ObservableObject {
     private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "list")
 
     @Published private(set) var sections: [MeetingListSectionItem] = []
-    @Published private(set) var recentRows: [MeetingListRowItem] = []
+    static let overviewLimit = 5
+    @Published private(set) var recentDays: [RecentMeetingDay] = []
+    var recentRows: [MeetingListRowItem] { recentDays.flatMap(\.rows) }
     @Published private(set) var page: Page = .overview
     @Published private(set) var loadState: LoadState = .loading
     @Published private(set) var focusRequest: UInt64 = 0
@@ -48,7 +61,7 @@ final class MeetingListModel: ObservableObject {
     private let nowProvider: () -> Date
     private var loadTask: Task<Void, Error>?
 
-    /// Time-of-day for Today / Yesterday rows (the header already names the day).
+    /// Start time for rows with a separate day heading.
     private let timeFormatter: DateFormatter = {
         let f = DateFormatter()
         f.dateStyle = .none
@@ -118,12 +131,27 @@ final class MeetingListModel: ObservableObject {
         let now = nowProvider()
         // WHY: docs/DESIGN.md — the overview is a bounded entry point; History
         // retains the complete list and the existing date groups.
-        recentRows = meetings.prefix(5).map { meta in
-            MeetingListRowItem(
-                id: meta.id,
-                title: (meta.title?.isEmpty == false) ? meta.title! : "Untitled",
-                dateLabel: recentLabel(for: meta.startedAt, now: now),
-                progressStatus: meta.progressStatus
+        let calendar = Calendar.current
+        let days = Dictionary(grouping: meetings.prefix(Self.overviewLimit)) {
+            calendar.startOfDay(for: $0.startedAt)
+        }
+        recentDays = days.sorted { $0.key > $1.key }.map { date, entries in
+            RecentMeetingDay(
+                id: date,
+                month: date.formatted(.dateTime.month(.abbreviated)),
+                day: date.formatted(.dateTime.day()),
+                year: calendar.isDate(date, equalTo: now, toGranularity: .year)
+                    ? nil : date.formatted(.dateTime.year()),
+                rows: entries.map { meta in
+                    MeetingListRowItem(
+                        id: meta.id,
+                        title: (meta.title?.isEmpty == false) ? meta.title! : "Untitled",
+                        dateLabel: timeFormatter.string(from: meta.startedAt),
+                        progressStatus: meta.progressStatus,
+                        durationLabel: Self.durationLabel(seconds: meta.durationSeconds),
+                        isNoSpeech: meta.isNoSpeech
+                    )
+                }
             )
         }
         // Diagnostic: proves the refresh actually reached the @Published
@@ -151,21 +179,12 @@ final class MeetingListModel: ObservableObject {
         }
     }
 
-    private func recentLabel(for date: Date, now: Date) -> String {
-        let calendar = Calendar.current
-        if calendar.isDate(date, inSameDayAs: now) {
-            return "Today · \(timeFormatter.string(from: date))"
-        }
-        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
-           calendar.isDate(date, inSameDayAs: yesterday) {
-            return "Yesterday · \(timeFormatter.string(from: date))"
-        }
-        let formatter = DateFormatter()
-        formatter.setLocalizedDateFormatFromTemplate(
-            calendar.component(.year, from: date) == calendar.component(.year, from: now)
-                ? "MMMd" : "yMMMd"
+    static func durationLabel(seconds: Int) -> String? {
+        guard seconds > 0 else { return nil }
+        let units: Set<Duration.UnitsFormatStyle.Unit> = seconds < 60 ? [.seconds] : [.hours, .minutes]
+        return Duration.seconds(seconds).formatted(
+            .units(allowed: units, width: .abbreviated, fractionalPart: .hide(rounded: .down))
         )
-        return formatter.string(from: date)
     }
 
     private func label(for date: Date, bucket: MeetingsDateBucket) -> String {
@@ -192,10 +211,10 @@ struct MeetingListView: View {
     @FocusState private var focus: Focus?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 22) {
             header
                 .padding(.horizontal, 24)
-                .padding(.top, 24)
+                .padding(.top, model.page == .overview ? SettingsBackButton.titleSpacing : SettingsBackButton.topInset)
             ScrollView {
                 VStack(alignment: .leading, spacing: 24) {
                     if model.loadState == .failed {
@@ -226,29 +245,26 @@ struct MeetingListView: View {
     }
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: SettingsBackButton.titleSpacing) {
             if model.page == .history {
-                Button {
+                SettingsBackButton(title: "Meetings") {
                     model.showOverview()
                     focus = .navigation
-                } label: {
-                    Label("Meetings", systemImage: "chevron.left")
                 }
-                .buttonStyle(MacButtonInteractionStyle(focused: focus == .navigation))
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(MacSettingsTheme.text)
                 .focused($focus, equals: .navigation)
                 .accessibilityIdentifier("meetings.history.back")
             }
-            HStack(alignment: .top, spacing: 16) {
+            HStack(spacing: 16) {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(model.page == .overview ? "Meetings" : "History")
+                    Text(model.page == .overview ? "Recent meetings" : "History")
                         .font(.system(size: 23, weight: .semibold))
                         .foregroundStyle(MacSettingsTheme.text)
                         .accessibilityAddTraits(.isHeader)
-                    Text(model.page == .overview ? "Your latest meeting notes" : "All meeting notes")
-                        .font(.system(size: 12))
-                        .foregroundStyle(MacSettingsTheme.text2)
+                    if model.page == .history {
+                        Text("All meeting notes")
+                            .font(.system(size: 12))
+                            .foregroundStyle(MacSettingsTheme.text2)
+                    }
                 }
                 Spacer(minLength: 0)
                 if model.page == .overview {
@@ -262,8 +278,8 @@ struct MeetingListView: View {
                             .padding(.vertical, 6)
                             .foregroundStyle(MacSettingsTheme.text)
                     }
-                    .buttonStyle(MacButtonInteractionStyle(background: MacSettingsTheme.controlBg,
-                                                           focused: focus == .navigation))
+                    .buttonStyle(MacButtonInteractionStyle(background: MacSettingsTheme.segBg,
+                                                           focused: focus == .navigation, cornerRadius: 8))
                     .focused($focus, equals: .navigation)
                     .accessibilityIdentifier("meetings.overview.history")
                 }
@@ -272,9 +288,37 @@ struct MeetingListView: View {
     }
 
     private var recentMeetings: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            sectionHeader("Recent meetings")
-            rows(model.recentRows)
+        // A shared width keeps the titles aligned even with a localized AM/PM suffix.
+        let font = NSFont.monospacedDigitSystemFont(ofSize: 13, weight: .regular)
+        let timeWidth = model.recentRows.reduce(CGFloat(43)) { width, row in
+            max(width, ceil((row.dateLabel as NSString).size(withAttributes: [.font: font]).width))
+        }
+        return VStack(spacing: 16) {
+            ForEach(model.recentDays) { day in
+                HStack(alignment: .top, spacing: 12) {
+                    VStack(spacing: 1) {
+                        Text(day.month.uppercased(with: .current))
+                            .font(.system(size: 11.5, weight: .semibold))
+                            .tracking(0.7)
+                            .foregroundStyle(MacSettingsTheme.text2)
+                        Text(day.day)
+                            .font(.system(size: 26, weight: .medium))
+                            .monospacedDigit()
+                            .foregroundStyle(MacSettingsTheme.text)
+                        if let year = day.year {
+                            Text(year).font(.system(size: 11)).foregroundStyle(MacSettingsTheme.text2)
+                        }
+                    }
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .frame(minWidth: 34, minHeight: 60)
+                    .frame(width: 56, alignment: .leading)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(day.id.formatted(date: .long, time: .omitted))
+                    .accessibilityAddTraits(.isHeader)
+                    rows(day.rows, timeWidth: timeWidth)
+                }
+            }
         }
     }
 
@@ -296,11 +340,13 @@ struct MeetingListView: View {
             .accessibilityAddTraits(.isHeader)
     }
 
-    private func rows(_ items: [MeetingListRowItem]) -> some View {
+    private func rows(_ items: [MeetingListRowItem], timeWidth: CGFloat? = nil) -> some View {
         VStack(spacing: 0) {
             ForEach(items) { row in
                 MeetingListRow(
                     item: row,
+                    timeWidth: timeWidth,
+                    isFocused: focus == .meeting(row.id),
                     isSelected: row.id == model.selectedId,
                     onTap: { onSelect(row.id) }
                 )
@@ -313,14 +359,15 @@ struct MeetingListView: View {
                 if row.id != items.last?.id {
                     Rectangle()
                         .fill(MacSettingsTheme.sep)
-                        .frame(height: 1)
-                        .padding(.leading, 40)
+                        .frame(height: timeWidth == nil ? 1 : 0.5)
+                        .padding(.leading, timeWidth.map { $0 + 32 } ?? 40)
+                        .padding(.trailing, timeWidth == nil ? 0 : 16)
                         .accessibilityHidden(true)
                 }
             }
         }
         .background(MacSettingsTheme.bgCard,
-            in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            in: RoundedRectangle(cornerRadius: timeWidth == nil ? 10 : 14, style: .continuous))
     }
 
     private var loadFailure: some View {
@@ -358,27 +405,48 @@ struct MeetingListView: View {
 
 private struct MeetingListRow: View {
     let item: MeetingListRowItem
+    let timeWidth: CGFloat?
+    let isFocused: Bool
     let isSelected: Bool
     let onTap: () -> Void
+    @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
+    private var isRecent: Bool { timeWidth != nil }
     private var secondaryText: Color {
         isSelected || hovering ? MacSettingsTheme.text : MacSettingsTheme.text2
     }
 
     var body: some View {
         Button(action: onTap) {
-            HStack(spacing: 11) {
-                Image(systemName: "note.text")
-                    .font(.system(size: 13))
-                    .foregroundStyle(secondaryText)
-                    .frame(width: 16)
-                    .accessibilityHidden(true)
+            HStack(spacing: isRecent ? 14 : 11) {
+                if let timeWidth {
+                    Text(item.dateLabel)
+                        .font(.system(size: 13))
+                        .monospacedDigit()
+                        .foregroundStyle(secondaryText)
+                        .fixedSize()
+                        .frame(width: timeWidth, alignment: .leading)
+                } else {
+                    Image(systemName: "note.text")
+                        .font(.system(size: 13))
+                        .foregroundStyle(secondaryText)
+                        .frame(width: 16)
+                        .accessibilityHidden(true)
+                }
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(item.title)
-                        .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(MacSettingsTheme.text)
-                        .lineLimit(2)
-                        .fixedSize(horizontal: false, vertical: true)
+                    HStack(spacing: 6) {
+                        if item.isNoSpeech {
+                            Image(systemName: "mic.slash")
+                                .font(.system(size: 13))
+                                .foregroundStyle(secondaryText)
+                                .accessibilityHidden(true)
+                        }
+                        Text(item.title)
+                            .font(.system(size: isRecent ? 14 : 13, weight: item.isNoSpeech ? .regular : .medium))
+                            .foregroundStyle(item.isNoSpeech ? secondaryText : MacSettingsTheme.text)
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if item.progressStatus != .ready {
                         Text(item.progressStatus.displayLabel)
                             .font(.system(size: 12))
@@ -386,25 +454,33 @@ private struct MeetingListRow: View {
                                 ? MacSettingsTheme.red : secondaryText)
                     }
                 }
-                Spacer(minLength: 8)
-                Text(item.dateLabel)
-                    .font(.system(size: 12))
-                    .monospacedDigit()
-                    .foregroundStyle(secondaryText)
-                    .lineLimit(1)
-                    .fixedSize()
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if let detail = isRecent ? item.durationLabel : item.dateLabel {
+                    Text(detail)
+                        .font(.system(size: 12))
+                        .monospacedDigit()
+                        .foregroundStyle(secondaryText)
+                        .fixedSize()
+                }
+                if isRecent {
+                    Image(systemName: "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(secondaryText)
+                        .accessibilityHidden(true)
+                }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 13)
-            .frame(maxWidth: .infinity, minHeight: 54, alignment: .leading)
+            .padding(.horizontal, isRecent ? 18 : 14)
+            .padding(.vertical, isRecent ? 10 : 13)
+            .frame(maxWidth: .infinity, minHeight: isRecent ? 60 : 54, alignment: .leading)
             .contentShape(Rectangle())
-            .background(
-                RoundedRectangle(cornerRadius: 7, style: .continuous)
-                    .fill(isSelected ? MacSettingsTheme.selection : (hovering ? MacSettingsTheme.hover : .clear))
-            )
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(MacButtonInteractionStyle(
+            background: isSelected ? MacSettingsTheme.selection : .clear,
+            focused: isFocused,
+            cornerRadius: 7
+        ))
+        .onHover { hovering = isEnabled && $0 }
+        .opacity(isEnabled ? 1 : 0.45)
         .help(item.title)
         .accessibilityIdentifier("meetings.row.\(item.id.uuidString)")
     }

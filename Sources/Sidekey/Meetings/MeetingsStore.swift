@@ -71,6 +71,8 @@ struct MeetingMetaWithLocalState: Sendable, Equatable {
     let progressStatus: MeetingProgressStatus
     let statusUpdatedAt: Date
     let failureReason: String?
+    /// Presentation only. Unchecked rows keep their ordinary appearance.
+    let isNoSpeech: Bool
 
     init(
         id: UUID,
@@ -83,7 +85,8 @@ struct MeetingMetaWithLocalState: Sendable, Equatable {
         createdAt: Date,
         progressStatus: MeetingProgressStatus = .ready,
         statusUpdatedAt: Date = Date(),
-        failureReason: String? = nil
+        failureReason: String? = nil,
+        isNoSpeech: Bool = false
     ) {
         self.id = id
         self.startedAt = startedAt
@@ -96,6 +99,7 @@ struct MeetingMetaWithLocalState: Sendable, Equatable {
         self.progressStatus = progressStatus
         self.statusUpdatedAt = statusUpdatedAt
         self.failureReason = failureReason
+        self.isNoSpeech = isNoSpeech
     }
 }
 
@@ -404,16 +408,16 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
         }
     }
 
-    /// Returns rows sorted by `started_at` DESC so the menu bar
-    /// submenu and Stage 8b sidebar render newest-first without any
-    /// additional sort.
-    func list() throws -> [MeetingMetaWithLocalState] {
+    /// Only the overview needs to distinguish untouched silent recordings.
+    /// Its newest rows must match MeetingListModel even for equal start times.
+    func list(identifyingNoSpeechInNewest limit: Int = 0) throws -> [MeetingMetaWithLocalState] {
+        let tieBreak = limit > 0 ? ", id ASC" : ""
         let sql = """
             SELECT id, started_at, ended_at, duration_s, title,
                    sync_status, server_version, created_at,
                    progress_status, status_updated_at, failure_reason
             FROM meetings
-            ORDER BY started_at DESC
+            ORDER BY started_at DESC\(tieBreak)
             """
         var stmt: OpaquePointer?
         let prepareResult = sqlite3_prepare_v2(db, sql, -1, &stmt, nil)
@@ -435,7 +439,7 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
                     message: lastErrorMessage()
                 )
             }
-            let row = try Self.decodeRow(stmt: stmt)
+            let row = try decodeRow(stmt: stmt, identifyNoSpeech: rows.count < limit)
             rows.append(row)
         }
 
@@ -445,6 +449,30 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
             rows.count
         )
         return rows
+    }
+
+    /// Check only the fixed placeholder and an explicitly empty transcript.
+    /// A pending commit supersedes both files, including after a partial write.
+    /// WHY: .project-docs/decisions/2026-10-20-meeting-continuations.md
+    private func hasNoSpeechContent(id: UUID) -> Bool {
+        let placeholder = MeetingBYOKProcessor.noSpeechMarkdown
+        do {
+            // The compact JSON snapshot includes the placeholder, two keys and [].
+            if let pending = try pendingContent(id: id, byteLimit: placeholder.utf8.count + 128) {
+                return pending.transcript.isEmpty && pending.markdown == placeholder
+            }
+            return try matches(transcriptURL(for: id), "[]")
+                && matches(markdownURL(for: id), placeholder)
+        } catch {
+            return false
+        }
+    }
+
+    private func matches(_ url: URL, _ expected: String) throws -> Bool {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        // One extra byte rejects a note with anything appended to the placeholder.
+        return try file.read(upToCount: expected.utf8.count + 1) == Data(expected.utf8)
     }
 
     /// Flips `sync_status` from `new` to `read` for a specific meeting.
@@ -694,7 +722,7 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
         let transcript: [TranscriptSegment]
     }
 
-    private func pendingContent(id: UUID) throws -> PendingContent? {
+    private func pendingContent(id: UUID, byteLimit: Int? = nil) throws -> PendingContent? {
         var statement: OpaquePointer?
         let result = sqlite3_prepare_v2(db,
             "SELECT content FROM meeting_content_commits WHERE meeting_id = ?", -1, &statement, nil)
@@ -707,6 +735,9 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
         if step == SQLITE_DONE { return nil }
         guard step == SQLITE_ROW, let raw = sqlite3_column_text(statement, 0) else {
             throw MeetingsStoreError.sqliteStepFailed(code: step, message: lastErrorMessage())
+        }
+        if let byteLimit, Int(sqlite3_column_bytes(statement, 0)) > byteLimit {
+            throw MeetingsStoreError.invalidRow("Content exceeds the requested preview size")
         }
         return try JSONDecoder().decode(PendingContent.self, from: Data(String(cString: raw).utf8))
     }
@@ -1028,7 +1059,7 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
         try Self.executeRaw(db: db, sql: sql)
     }
 
-    private static func decodeRow(stmt: OpaquePointer?) throws -> MeetingMetaWithLocalState {
+    private func decodeRow(stmt: OpaquePointer?, identifyNoSpeech: Bool) throws -> MeetingMetaWithLocalState {
         guard let stmt else {
             throw MeetingsStoreError.invalidRow("nil stmt")
         }
@@ -1083,7 +1114,9 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
             createdAt: createdAt,
             progressStatus: progressStatus,
             statusUpdatedAt: statusUpdatedAt,
-            failureReason: failureReason
+            failureReason: failureReason,
+            isNoSpeech: identifyNoSpeech && progressRaw == MeetingProgressStatus.ready.rawValue
+                && title == MeetingBYOKProcessor.noSpeechTitle && hasNoSpeechContent(id: id)
         )
     }
 

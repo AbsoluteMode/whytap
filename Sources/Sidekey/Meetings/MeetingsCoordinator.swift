@@ -344,10 +344,7 @@ final class MeetingsCoordinator {
             },
             deleteHandler: { [weak self] id in
                 await self?.deleteMeeting(id: id) ?? false
-            },
-            // Settings top bar sits in the detail pane (right of the sidebar) —
-            // no traffic lights above it, so the big 72pt inset isn't needed.
-            topBarLeadingInset: 16
+            }
         )
         controller.notesRecovery = notesRecovery(store: store)
         controller.detailPane.todoStore = todoStore?()

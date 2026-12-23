@@ -95,8 +95,9 @@ struct FeatureScreenScaffold<Content: View>: View {
                 content
             }
             .frame(maxWidth: SettingsFeaturesView.contentWidth, alignment: .topLeading)
-            .padding(.horizontal, 24)
-            .padding(.vertical, 22)
+            .padding(.horizontal, SettingsBackButton.leadingInset)
+            .padding(.top, SettingsBackButton.topInset)
+            .padding(.bottom, 22)
             .frame(maxWidth: .infinity, alignment: .top)
         }
     }
@@ -107,25 +108,11 @@ struct FeatureScreenHeader: View {
     let info: FeatureInfo
     let about: String
     let back: () -> Void
-    @FocusState private var backFocused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Button(action: back) {
-                HStack(spacing: 3) {
-                    Image(systemName: "chevron.left").font(.system(size: 10, weight: .semibold))
-                    Text("Features").font(.system(size: 12.5, weight: .medium))
-                }
-                .foregroundStyle(MacSettingsTheme.accent)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 3)
-                .contentShape(Rectangle())
-            }
-            // The same hover, press and focus feedback as the Features rows.
-            .buttonStyle(MacButtonInteractionStyle(highlight: MacSettingsTheme.accent, focused: backFocused))
-            .focused($backFocused)
-            .padding(.leading, -6)
-            .accessibilityLabel("Back to Features")
+        VStack(alignment: .leading, spacing: 0) {
+            SettingsBackButton(title: "Features", action: back)
+                .padding(.bottom, SettingsBackButton.titleSpacing)
             HStack(alignment: .center, spacing: 8) {
                 FeatureIcon(feature: info.feature, size: .header)
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -139,6 +126,7 @@ struct FeatureScreenHeader: View {
                 }
             }
             Text(about)
+                .padding(.top, 8)
                 .font(.system(size: 13))
                 .foregroundStyle(MacSettingsTheme.text2)
                 .fixedSize(horizontal: false, vertical: true)

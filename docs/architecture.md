@@ -1005,7 +1005,13 @@ Translation tools:
   .project-docs/decisions/2026-10-20-translation-tools.md
 
 Meeting Notes:
-  Meetings opens an overview of the five newest notes with a History button.
+  The Recent meetings screen groups the five newest recordings by local day.
+  MeetingListModel applies the limit before grouping. Its sidebar source asks
+  MeetingsStore to check only those five for an untouched no-speech result
+  (ready status, original title and placeholder, empty transcript). The
+  committed snapshot takes precedence while files are pending. Edited notes
+  and unreadable content retain the ordinary appearance. Other list callers
+  read metadata only.
   History keeps the full date-grouped list. Back from a note preserves its list
   origin; the Settings Meetings entry and direct note links return to overview.
   Both use MeetingListModel and retain refresh, status and confirmed deletion.
@@ -2065,8 +2071,11 @@ Hotkeys and General. Meeting notes and Toolbox open from Meeting Notes and
 Hover; Backup and Integrations from General's More group
 (SettingsOtherView.moreRows). Each keeps its identifier and link, its
 sidebarHome row stays selected, and SettingsBackBar above it leads back
-(SettingsWindowSelection.backLink). The former Notifications tab repeated
-Notify's list and is gone: like agentMode, the notifications id stays only
+(SettingsWindowSelection.backLink). SettingsBackButton shows the destination
+in SettingsBackBar, FeatureScreenHeader, meeting History and NotesTopBar.
+The editor names the list that opened it. Only one Back control is present
+at a time. The former Notifications tab repeated Notify's list and is gone.
+Like agentMode, the notifications id stays only
 for links and What's new, and opens the Notify screen
 (SettingsWindowTab.featureScreen). WHY:
 .project-docs/decisions/2026-11-26-notifications-in-notify.md
@@ -2084,9 +2093,9 @@ feature, no Assign window; after a download only if the feature's route is
 still the one it had when the download began, so a model picked meanwhile
 stays), Add a key and Fix the key (SettingsWindowSelection.showAPIKeys opens
 Keys & models on API keys; the sidebar entry still opens Models), Allow,
-Restart Whytap and Retry; the back link to Features uses
-MacButtonInteractionStyle like the Features rows; Settings holds
-Mode, Language you speak, Language Drop writes in (Smart's output language,
+Restart Whytap and Retry. The back link to Features uses SettingsBackButton.
+Settings holds Mode, Language you speak, Language Drop writes in (Smart's
+output language,
 PrivacyPreferences.targetLanguage through FeaturesEnvironment.targetLanguage,
 the island's Output Lang), Lower other audio and Stop Drop automatically (off
 and disabled unless the shortcut is Toggle); Vocab and Filler open their

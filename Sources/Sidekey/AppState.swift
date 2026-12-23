@@ -86,7 +86,7 @@ final class AppState: ObservableObject {
     @Published var caseClosePressed = false
     var caseEditorBusy = false
 
-    /// The right-wing label and its actual keyboard route share one decision.
+    /// The Notch wing, Edge ring and Escape handler share one decision.
     nonisolated static func canCloseAnswerWithEscape(
         phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool
     ) -> Bool {

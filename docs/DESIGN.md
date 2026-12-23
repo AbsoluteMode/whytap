@@ -144,7 +144,7 @@ to a completed answer moves that answer toward the center of the display.
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
 | Fast or Smart and a keyboard layout change | A passive panel slides in from the selected edge. Move the highlight in place on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
-| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When the ring can close the answer, show × at rest with Esc below it whenever Escape is available. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
@@ -319,6 +319,11 @@ See the [History multi-paste decision](../.project-docs/decisions/2026-11-22-his
   item, beginning with its name.
 - After eight rows, a full-width button reveals the remaining rows beneath it.
   The button stays in place and has visible hover, press and keyboard focus.
+- In Edge, keep the icon and title of each suggestion on the left of an
+  inset row. The selected row has a lighter fill. Separate the keyboard hint
+  on the right from the clickable title. Reserve the widest configured hint
+  so the title stays in place as the actions change. In Notch the hint
+  remains to the left of the selected suggestion.
 - Note and Warning use a tinted surface, a text label and an icon so their
   meaning is available without color. Code and source cards retain their
   existing controls.
@@ -1662,21 +1667,16 @@ button; their empty space is not clickable. Header heights and Monitor's title
 centering stay fixed. Contextual accessibility labels still name the destination.
 Why: navigation must look consistent without shifting neighboring controls.
 
-The full target has a 6% white resting fill, 15% hover fill, 25% pressed fill
-and 20% keyboard focus fill. Disabled buttons use 42% opacity and no
-active feedback or native pointer registration. Navigation waits for mouse-up;
-dragging out, Escape, hiding the panel, a changed page/destination or a disabled
-button cancels the old press. Root tool/search targets cannot dispatch through the submenu surface. Reduce Motion removes the brief
-hover color transition; target geometry never animates.
+Use a standalone left arrow in panel headers. Calendar keeps the short
+chevrons for moving between days. Hover brightens the arrow and shifts it
+1.5 pt left. The capsule fill is 10% white on hover, 17% for keyboard focus
+and 23% while pressed. Reduce Motion keeps the arrow stationary. Disabled
+buttons use 42% opacity and have no active feedback or pointer registration.
 
-Synthetic invisible-panel checks exercise the actual To-do and Monitor labels
-at 310/360pt, their padding, repeated clicks and cancellation. Offscreen fixtures
-cover both appearances, disabled transactions and all five feedback states.
-These verify local event dispatch and layout; physical first mouse, keyboard
-navigation and native glass remain acceptance on the installed app after the
-shared builder promotes the change. Calculated white-label contrast over the
-synthetic 12% gray backdrop is 12.97:1 at rest, 9.67:1 on hover and 7.34:1 while
-pressed; this does not establish contrast on every native glass backdrop.
+Navigation waits for mouse-up. Dragging out, Escape, hiding the panel,
+changing the destination or disabling the button cancels the press.
+Offscreen tests cover both appearances, five feedback states and repeated
+first clicks on To-do and Monitor at widths of 310 and 360 pt.
 
 ### Case Connect polish — 2026-10-21
 

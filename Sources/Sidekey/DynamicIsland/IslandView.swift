@@ -621,7 +621,9 @@ struct IslandView: View {
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
-                                         voice: inputMode, closesAnswer: standaloneAnswer, hasRequest: request,
+                                         voice: inputMode, closesAnswer: standaloneAnswer,
+                                         showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
+                                         hasRequest: request,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
                                             : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch),
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,

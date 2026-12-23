@@ -229,6 +229,63 @@ final class RendererSupportTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
+    func testOffscreenEdgeActionHintsFitWhenSelectionChanges() async throws {
+        let cards: [ActionItem] = [
+            .copy(text: "Подготовить подробный отчёт о запуске приложения и результатах проверки", description: nil),
+            .path(path: "/tmp/Подробный отчёт о запуске приложения и результатах проверки.pdf", description: nil),
+            .copy(text: "Отправить команде", description: nil)
+        ]
+        let store = AskResponseStore()
+        store.showTitle("Подготовь отчёт")
+        await store.consume(AsyncStream { stream in
+            stream.yield(.finalAnswer(text: "Отчёт готов. Можно скопировать текст или открыть файл."))
+            stream.yield(.blockComplete(.usefulActions(UsefulActionsBlock(items: cards))))
+            stream.yield(.done(sources: []))
+            stream.finish()
+        })
+        let selection = UsefulLinksSelectionState(items: cards)
+        let width = EdgeAnchor.answerWidth
+        XCTAssertEqual(width, 292)
+        let panel = IslandAgentAnswerPanelView(responseStore: store, linksSelection: selection, panelWidth: width)
+            .environment(\.islandEdgeStyle, true)
+            .environment(\.colorScheme, .dark)
+            .transaction { $0.disablesAnimations = true }
+        let host = NSHostingView(rootView: panel)
+        let bounds = CGRect(x: -20_000, y: -20_000, width: width, height: IslandFrameLayout.agentAnswerZoneHeight)
+        let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        defer { window.close() }
+
+        var firstHeight: CGFloat?
+        for index in 0...1 {
+            if index == 1 { selection.selectNext() }
+            XCTAssertEqual(selection.currentIndex, index)
+            XCTAssertEqual(selection.selectedItemSupportsOpen, index == 1)
+            for _ in 0..<3 {
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(15))
+            }
+            let size = host.fittingSize
+            XCTAssertEqual(size.width, width, accuracy: 1)
+            XCTAssertLessThanOrEqual(size.height, IslandFrameLayout.agentAnswerZoneHeight)
+            if let firstHeight { XCTAssertEqual(size.height, firstHeight, accuracy: 1) }
+            firstHeight = size.height
+            if let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
+                let directory = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                window.setContentSize(size)
+                host.layoutSubtreeIfNeeded()
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                    .write(to: directory.appendingPathComponent("edge-actions-\(index).png"))
+            }
+        }
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+
     // MARK: - Column-width layout (pure logic)
     //
     // The layout helper exists so every row in a table draws its cells at

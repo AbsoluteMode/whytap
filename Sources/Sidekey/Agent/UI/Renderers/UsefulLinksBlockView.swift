@@ -8,7 +8,7 @@ import SwiftUI
 ///
 /// When a `UsefulLinksSelectionState` is supplied (production wiring
 /// from the response panel), the view also surfaces the rolling
-/// selection-marker chip to the left of the currently selected row.
+/// keyboard hints for the selected row.
 /// Without state (e.g. block-renderer registry calls that don't know
 /// about selection) the view falls back to the legacy chip-only stack
 /// — the keyboard hotkey controller stays inactive and the chip
@@ -17,13 +17,9 @@ struct UsefulLinksBlockView: View {
     let block: UsefulLinksBlock
     @ObservedObject var selectionState: UsefulLinksSelectionState
 
-    /// Inter-column spacing between the selection chip and the link
-    /// chips. 6pt matches `HotkeyHintView.elementSpacing` so a chip
-    /// neighbouring its own caps reads with consistent visual rhythm.
-    private static let selectionColumnSpacing: CGFloat = 6
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// Default viewport: exactly three compact link rows plus the two
-    /// inter-row spacings between them.
     private static let visibleRowCount = 3
     private static let rowSpacing: CGFloat = 8
 
@@ -47,7 +43,7 @@ struct UsefulLinksBlockView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+        VStack(alignment: .leading, spacing: edge ? 4 : Self.rowSpacing) {
             rows
             if shouldShowMoreChip {
                 moreRow
@@ -55,6 +51,8 @@ struct UsefulLinksBlockView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, edge ? 10 : 0)
+        .transaction { if reduceMotion { $0.disablesAnimations = true } }
         .onChange(of: rowIDs) { _, _ in
             withAnimation(.easeInOut(duration: 0.2)) {
                 topIndex = 0
@@ -141,24 +139,15 @@ struct UsefulLinksBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// One row: the link chip sits flush against the leading edge; the
-    /// rolling hint chip is inserted to the LEFT of the selected row only,
-    /// pushing that one chip rightward — the "pressed in" cursor look. The
-    /// hint chip itself is the cursor.
-    @ViewBuilder
     private func linkRow(_ row: LinkRow) -> some View {
-        HStack(alignment: .center, spacing: Self.selectionColumnSpacing) {
-            if row.index == selectionState.currentIndex
-                && selectionState.selectedLink != nil {
-                UsefulLinksRollingHintView(itemCount: linkRows.count)
-                    .matchedGeometryEffect(
-                        id: "useful-links-selection-chip",
-                        in: chipNamespace
-                    )
-            }
+        UsefulActionRow(
+            selected: row.index == selectionState.currentIndex && selectionState.selectedLink != nil,
+            count: linkRows.count,
+            openAvailable: true,
+            namespace: chipNamespace
+        ) {
             UsefulLinkChipView(link: row.link)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func showNextPage() {

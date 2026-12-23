@@ -21,7 +21,8 @@ struct AIRoutingState: Codable, Equatable {
     var servers: [ServerEndpoint]
     /// 0 — legacy migration pending; 1 — legacy routes carried over;
     /// 2 — subtitle translation detached from text Translation;
-    /// 3 — default Smart decision route added once; 4 — that route retired.
+    /// 3 — default Smart decision route added once; 4 — that route retired;
+    /// 5 — Edit detached from Drop Smart cleanup.
     var migrationVersion: Int
 }
 
@@ -53,7 +54,7 @@ final class AIRoutingStore: ObservableObject {
     /// The stored value as loaded, when part or all of it could not be read.
     private var pendingBackup: Any?
     /// An independent choice this build cannot decode is not an absent route.
-    private var hasUnreadSubtitleRoute: Bool
+    private var unreadRoutes: Set<String>
 
     /// Production uses `UserDefaults.standard`. Tests pass an isolated suite.
     init(defaults: UserDefaults = .standard) {
@@ -61,19 +62,20 @@ final class AIRoutingStore: ObservableObject {
         let loaded = Self.load(from: defaults)
         self.state = loaded.state
         self.pendingBackup = loaded.unreadValue
-        self.hasUnreadSubtitleRoute = loaded.hasUnreadSubtitleRoute
+        self.unreadRoutes = loaded.unreadRoutes
     }
 
     var isMigrated: Bool { state.migrationVersion >= 1 }
 
     /// Settings sync wrote another Mac's routing document: read it again so
-    /// the next request and Settings use it. Nothing is written here.
+    /// the next request and Settings use it. Apply pending route upgrades.
     // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
     func reloadFromDefaults() {
         let loaded = Self.load(from: defaults)
         pendingBackup = loaded.unreadValue
-        hasUnreadSubtitleRoute = loaded.hasUnreadSubtitleRoute
+        unreadRoutes = loaded.unreadRoutes
         if loaded.state != state { state = loaded.state }
+        separateDropEditIfNeeded()
         // Settings sync can bring a Meetings route from an older Mac that still
         // names a streaming Scribe model: the row, Check now and the recording
         // all use the recorded model.
@@ -86,10 +88,9 @@ final class AIRoutingStore: ObservableObject {
 
     func route(for feature: AIFeature) -> FeatureRoute? {
         guard feature.supportsModelRoute else { return nil }
-        // A partial v1 document cannot be rewritten at launch. Expose the
-        // same one-time split in memory so configured subtitles keep working
-        // before the first real edit commits it (and retains the raw backup).
-        return stateWithSubtitleSeparation.routes[feature.rawValue]
+        // Partial documents stay read-only until the first explicit change.
+        // Show the same destinations that change will preserve.
+        return stateWithRouteSplits.routes[feature.rawValue]
     }
 
     /// The route the migration chose for `feature`, if any. Not affected by
@@ -101,7 +102,7 @@ final class AIRoutingStore: ObservableObject {
     /// `nil` un-sets the feature.
     func setRoute(_ route: FeatureRoute?, for feature: AIFeature) {
         guard feature.supportsModelRoute else { return }
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         guard state.routes[feature.rawValue] != route || updated.routes[feature.rawValue] != route else { return }
         updated.routes[feature.rawValue] = route
         commit(updated)
@@ -120,7 +121,7 @@ final class AIRoutingStore: ObservableObject {
     /// features were left without a model. The migration snapshot stays.
     @discardableResult
     func clearRoutes(using account: ProviderAccount) -> [AIFeature] {
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         let cleared = AIFeature.routableCases.filter { updated.routes[$0.rawValue]?.account == account }
         guard !cleared.isEmpty else { return [] }
         for feature in cleared {
@@ -146,7 +147,7 @@ final class AIRoutingStore: ObservableObject {
             keyAccount: Self.serverKeyAccount(for: id),
             models: []
         )
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         updated.servers.append(server)
         commit(updated)
         return server
@@ -160,7 +161,7 @@ final class AIRoutingStore: ObservableObject {
     /// Adds a server exactly as the server window saved it (ID, address and
     /// models together), in one write.
     func insertServer(_ server: ServerEndpoint) {
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         guard !updated.servers.contains(where: { $0.id == server.id }) else { return }
         var server = server
         server.models = Self.deduplicated(server.models ?? [])
@@ -175,7 +176,7 @@ final class AIRoutingStore: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-22-server-explicit-models.md
     @discardableResult
     func updateServer(_ id: UUID, name: String, baseURL: String, models: [ServerModel]) -> [AIFeature] {
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         guard let index = updated.servers.firstIndex(where: { $0.id == id }) else { return [] }
         let old = updated.servers[index].models ?? []
         let kept = Self.deduplicated(models)
@@ -209,7 +210,7 @@ final class AIRoutingStore: ObservableObject {
     // WHY: .project-docs/decisions/2026-11-22-server-explicit-models.md
     @discardableResult
     func addModel(_ model: ServerModel, toServer id: UUID) -> Bool {
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         guard let index = updated.servers.firstIndex(where: { $0.id == id }),
               !updated.servers[index].hasModel(model.name, kind: model.kind) else { return false }
         updated.servers[index].models = (updated.servers[index].models ?? []) + [model]
@@ -221,7 +222,7 @@ final class AIRoutingStore: ObservableObject {
     /// that ran on it, in registry order. None moves to another model.
     @discardableResult
     func removeModel(named name: String, kind: ServerModel.Kind, fromServer id: UUID) -> [AIFeature] {
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         guard let index = updated.servers.firstIndex(where: { $0.id == id }) else { return [] }
         updated.servers[index].models = (updated.servers[index].models ?? []).filter { $0.name != name || $0.kind != kind }
         let cleared = AIFeature.activeCases.filter { feature in
@@ -260,7 +261,7 @@ final class AIRoutingStore: ObservableObject {
     /// Removes the server and un-sets every feature that ran on it. Those
     /// features become Not set; none moves to another provider.
     func removeServer(_ id: UUID) {
-        var updated = stateWithSubtitleSeparation
+        var updated = stateWithRouteSplits
         guard updated.servers.contains(where: { $0.id == id })
                 || updated.routes.values.contains(where: { $0.account == .server(id) }) else { return }
         updated.servers.removeAll { $0.id == id }
@@ -295,13 +296,32 @@ final class AIRoutingStore: ObservableObject {
     private var stateWithSubtitleSeparation: AIRoutingState {
         guard state.migrationVersion == 1 else { return state }
         var updated = state
-        if !hasUnreadSubtitleRoute,
+        if !unreadRoutes.contains(AIFeature.subtitlesTranslation.rawValue),
            updated.routes[AIFeature.subtitlesTranslation.rawValue] == nil,
            updated.routes[AIFeature.subtitlesAudio.rawValue] != nil,
            let previous = updated.routes[AIFeature.translation.rawValue] {
             updated.routes[AIFeature.subtitlesTranslation.rawValue] = previous
         }
         updated.migrationVersion = 2
+        return updated
+    }
+
+    /// Repeats used Smart before Edit had a model picker. Keep that exact
+    /// destination once, including a server ID or OpenRouter provider pin.
+    /// WHY: docs/decisions/2026-12-19-drop-edit.md
+    func separateDropEditIfNeeded() {
+        guard pendingBackup == nil else { return }
+        commit(stateWithRouteSplits)
+    }
+
+    private var stateWithRouteSplits: AIRoutingState {
+        guard (1...4).contains(state.migrationVersion) else { return state }
+        var updated = stateWithSubtitleSeparation
+        let edit = AIFeature.dropEdit.rawValue
+        if !unreadRoutes.contains(edit), updated.routes[edit] == nil {
+            updated.routes[edit] = updated.routes[AIFeature.dropSmartCleanup.rawValue]
+        }
+        updated.migrationVersion = 5
         return updated
     }
 
@@ -410,14 +430,14 @@ final class AIRoutingStore: ObservableObject {
     /// choices from the frozen old settings. Loading never writes; the first
     /// real change saves a copy of such a value under `backupKey`.
     // WHY: .project-docs/decisions/2026-10-19-api-and-models.md
-    private static func load(from defaults: UserDefaults) -> (state: AIRoutingState, unreadValue: Any?, hasUnreadSubtitleRoute: Bool) {
-        guard let stored = defaults.object(forKey: defaultsKey) else { return (emptyState, nil, false) }
+    private static func load(from defaults: UserDefaults) -> (state: AIRoutingState, unreadValue: Any?, unreadRoutes: Set<String>) {
+        guard let stored = defaults.object(forKey: defaultsKey) else { return (emptyState, nil, []) }
         guard let data = stored as? Data,
               let read = try? JSONDecoder().decode(LenientRoutingState.self, from: data)
         else {
-            return (AIRoutingState(routes: [:], migratedRoutes: [:], servers: [], migrationVersion: 1), stored, false)
+            return (AIRoutingState(routes: [:], migratedRoutes: [:], servers: [], migrationVersion: 1), stored, [])
         }
-        return (read.state, read.isComplete ? nil : data, read.hasUnreadSubtitleRoute)
+        return (read.state, read.isComplete ? nil : data, read.unreadRoutes)
     }
 
     /// Applies a change in one step (one `objectWillChange`) and saves the
@@ -446,7 +466,7 @@ private struct LenientRoutingState: Decodable {
     let state: AIRoutingState
     /// Nothing was skipped.
     let isComplete: Bool
-    let hasUnreadSubtitleRoute: Bool
+    let unreadRoutes: Set<String>
 
     private enum CodingKeys: String, CodingKey {
         case routes, migratedRoutes, servers, migrationVersion
@@ -464,11 +484,7 @@ private struct LenientRoutingState: Decodable {
         let migrated = (try? container.decodeIfPresent([String: Entry<FeatureRoute>].self, forKey: .migratedRoutes)) ?? nil
         let servers = (try? container.decodeIfPresent([Entry<ServerEndpoint>].self, forKey: .servers)) ?? nil
         let version = (try? container.decodeIfPresent(Int.self, forKey: .migrationVersion)) ?? nil
-        if let subtitle = routes?[AIFeature.subtitlesTranslation.rawValue] {
-            hasUnreadSubtitleRoute = subtitle.value == nil
-        } else {
-            hasUnreadSubtitleRoute = false
-        }
+        unreadRoutes = Set((routes ?? [:]).compactMap { key, route in route.value == nil ? key : nil })
 
         state = AIRoutingState(
             routes: (routes ?? [:]).compactMapValues(\.value),
@@ -476,7 +492,7 @@ private struct LenientRoutingState: Decodable {
             servers: (servers ?? []).compactMap(\.value),
             migrationVersion: version ?? 1
         )
-        let skippedEntry = (routes ?? [:]).values.contains { $0.value == nil }
+        let skippedEntry = !unreadRoutes.isEmpty
             || (migrated ?? [:]).values.contains { $0.value == nil }
             || (servers ?? []).contains { $0.value == nil }
         isComplete = routes != nil && migrated != nil && servers != nil && version != nil && !skippedEntry

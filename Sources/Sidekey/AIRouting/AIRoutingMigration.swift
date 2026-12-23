@@ -24,7 +24,7 @@ struct AIRoutingMigration {
     private static let agentModelKey = "agent.opencode.model"
 
     private static let realtimeFeatures: [AIFeature] = [.dropFast, .dropSmart, .agentVoice, .voiceSearch]
-    private static let llmFeatures: [AIFeature] = [.dropSmartCleanup, .meetingNotes]
+    private static let llmFeatures: [AIFeature] = [.dropSmartCleanup, .dropEdit, .meetingNotes]
 
     init(prefs: SelfKeyPreferences, defaults: UserDefaults, routing: AIRoutingStore, keys: ProviderKeyStore) {
         self.prefs = prefs
@@ -51,6 +51,7 @@ struct AIRoutingMigration {
         }
         routing.separateSubtitleTranslationIfNeeded()
         routing.retireSmartDecisionIfNeeded()
+        routing.separateDropEditIfNeeded()
         routing.retireMeetingRoutesIfNeeded()
         routing.upgradeElevenLabsScribeIfNeeded()
         routing.upgradeSonioxModelsIfNeeded()

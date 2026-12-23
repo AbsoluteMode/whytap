@@ -88,7 +88,7 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_meeting_open` | — | Show the note in Whytap |
 
 Supported settings are `dropMode` (`fast`/`smart`), `dropEdit` (boolean,
-off by default, requires a working Smart text model to enable and shares
+off by default, requires a working `dropEdit` text model to enable and shares
 the previous Drop on a repeat within ten seconds even in Fast),
 `inputLanguage` (language
 code/`null` for Auto), `outputLanguage` (code/`null` for off; enabling requires
@@ -287,7 +287,7 @@ file under its lock when Whytap is closed. They never launch Whytap; see
 `docs/planner.md`. The server's instructions point agents to local meeting
 notes so "split this call into tasks" works without extra setup.
 
-Feature IDs are `dropFast`, `dropSmart`, `dropSmartCleanup`, `meetings`,
+Feature IDs are `dropFast`, `dropSmart`, `dropSmartCleanup`, `dropEdit`, `meetings`,
 `meetingNotes`, `agent`, `agentVoice`, `voiceSearch` and `translation`.
 Subtitles have no route: their engine (Soniox or OpenAI live translation) is
 the `subtitlesEngine` setting. Accounts use the exact ID returned

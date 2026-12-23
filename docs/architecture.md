@@ -376,8 +376,12 @@ Edit after Drop:
   range, length and caret. A second Drop starting within ten seconds claims
   that insertion for the duration of recording and any processing Retry.
   The same Drop speech route handles both takes. PostProcessor.processRepeat
-  sends the verified draft and new speech once to dropSmartCleanup, including
-  in Fast. DropEditRequest validates edit, append or both. It applies unique,
+  sends the verified draft and new speech once to dropEdit, including
+  in Fast. Choose Edit under Keys & models → Models → Advanced. Migration
+  version 5 copies the former Smart destination once, including any pinned
+  provider. After that, changing Smart or clearing Edit cannot redirect
+  a repeat. Usage, errors and model refusals belong to Edit.
+  DropEditRequest validates edit, append or both. It applies unique,
   non-overlapping replacements locally and filters only new speech.
   DropEditSpeech repairs repeated Cyrillic starts and comma-delimited
   hesitation sounds in the new speech before the request. Fast append,
@@ -1811,7 +1815,7 @@ Presentation: Settings -> Keys & models has four internal tabs: API keys,
 Models (the initial tab), Costs and API hints. API keys holds the provider keys (Soniox,
 Deepgram, ElevenLabs, OpenRouter, OpenAI, Anthropic, and the user's
 OpenAI-compatible servers) and one model per AI feature (Drop Fast, Drop
-Smart, Drop Smart cleanup, Meetings, Meeting notes, Agent, Agent voice, Voice
+Smart, Drop Smart cleanup, Edit, Meetings, Meeting notes, Agent, Agent voice, Voice
 search); Local was removed. Models come from provider catalogs plus the
 built-in registry; a model outside the registry is checked with a synthetic
 probe when picked or on Check now. ElevenLabs speech is Scribe v3 Live
@@ -1846,7 +1850,8 @@ tools on Chat Completions (adapter version 2; WHY:
 .project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The row is read
 from the saved routes, never stored: the model more than half of the routed
 features follow, "N custom", "N not set", or "Mixed" (Advanced opens);
-re-picking asks before replacing custom models. app-control get_state has a
+re-picking asks before replacing custom models. Edit participates in the
+shared LLM choice and can keep its own model. app-control get_state has a
 read-only `shared`; set_model stays per feature. WHY:
 .project-docs/decisions/2026-11-22-shared-model-rows.md
 
@@ -1905,7 +1910,7 @@ OpenRouter rows also show the catalog's list price on their own line
 free /models response; `Free` only when the catalog states zero for both sides.
 A missing, malformed or negative (router) amount shows nothing, never a zero.
 Display only: not searchable, no effect on routes, checks or Costs. Direct
-Anthropic and OpenAI rows show the price, and in Drop Smart cleanup "always
+Anthropic and OpenAI rows show the price, and in Drop Smart cleanup and Edit "always
 reasons, slower", of the same model in that cached OpenRouter catalog
 (`openai/<id>` exactly; `anthropic/<id>`, also without the date suffix and with
 dots between version digits) and keep their own date. No OpenRouter catalog or

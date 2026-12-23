@@ -121,11 +121,13 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         return brand(for: route.account, in: routing)
     }
 
-    /// Brand of the provider Drop Smart's LLM cleanup runs on; `nil` when the
-    /// feature is Not set.
+    /// The text provider for a regular Smart take or a verified Edit.
     @MainActor
-    static func currentDropCleanup(routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
+    static func currentDropCleanup(routing: AIRoutingStore? = nil, take: DropTake? = nil) -> TranscriptionProviderBrand? {
         let routing = routing ?? .shared
+        if (take ?? .shared).textFeature == .dropEdit {
+            return routing.route(for: .dropEdit).map { brand(for: $0.account, in: routing) }
+        }
         guard let route = routing.route(for: .dropSmartCleanup) else { return nil }
         return brand(for: route.account, in: routing)
     }

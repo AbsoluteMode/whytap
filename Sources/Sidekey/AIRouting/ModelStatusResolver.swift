@@ -574,7 +574,7 @@ struct ModelStatusResolver {
         switch feature {
         case .agent: minimum = ModelRegistry.agentMinContext
         case .meetingNotes: minimum = ModelRegistry.meetingNotesMinContext
-        case .dropFast, .dropSmart, .dropSmartCleanup, .dropSmartDecision, .meetings, .agentVoice, .voiceSearch, .translation, .subtitlesTranslation, .subtitlesAudio, .retiredMeetingAudio, .retiredMeetingText: minimum = nil
+        case .dropFast, .dropSmart, .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetings, .agentVoice, .voiceSearch, .translation, .subtitlesTranslation, .subtitlesAudio, .retiredMeetingAudio, .retiredMeetingText: minimum = nil
         }
         if let minimum, let context = entry.contextLength, context < minimum {
             return "context under 64K tokens"
@@ -588,7 +588,7 @@ struct ModelStatusResolver {
         model: String, account: ProviderAccount, feature: AIFeature, use: ModelUse, listing: CatalogModel?
     ) -> String? {
         switch feature {
-        case .dropSmartCleanup:
+        case .dropSmartCleanup, .dropEdit:
             return listing?.reasoning?.mandatory == true ? "always reasons, slower" : nil
         case .dropSmartDecision:
             return nil // Historical feature only; never shown as a configurable row.

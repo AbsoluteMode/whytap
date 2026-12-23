@@ -237,10 +237,10 @@ final class AppControlController {
                 preferences.setMode(mode, source: .appControl)
             case ("dropEdit", .bool(let enabled)):
                 if enabled {
-                    let status = models.currentModelStatus(for: .dropSmartCleanup)
-                    let snapshot = FeatureSetupSnapshot(models: [.dropSmartCleanup: status])
-                    guard FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet else {
-                        return .failure("not_configured", "Choose a working text model for Drop before enabling Edit.")
+                    let status = models.currentModelStatus(for: .dropEdit)
+                    let snapshot = FeatureSetupSnapshot(models: [.dropEdit: status])
+                    guard FeatureCatalog.modelState(.dropEdit, snapshot: snapshot).isMet else {
+                        return .failure("not_configured", "Choose a working text model for Edit in Keys & models.")
                     }
                 }
                 dropEdit.isEnabled = enabled

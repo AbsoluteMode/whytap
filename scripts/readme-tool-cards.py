@@ -39,7 +39,7 @@ DEMOS = [
      'Smart drops fillers and keeps your final wording; Fast pastes it as said. Your key or on-device Parakeet.', ["demo-drop-smart.webp"]),
     ("edit", "pencil-line", "Edit", "Repeat Drop within 10 seconds to revise or add to your draft",
      ["Repeat Drop within 10s", "Say what to change"],
-     'Turn on Edit in Settings → Features → Drop. Both dictations go to Smart’s text model, even in Fast.', ["demo-edit.webp"]),
+     'Turn on Edit in Settings → Features → Drop. Both dictations go to the Edit model, even in Fast.', ["demo-edit.webp"]),
     ("agent", "sparkles", "Agent", "Get an answer in the notch",
      ["Tap or hold the shortcut", "Ask", "Insert"],
      'Your model, your key. Searches the web, reads local files, returns cards you open or insert.', ["demo-agent.webp"]),

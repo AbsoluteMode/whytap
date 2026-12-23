@@ -225,26 +225,26 @@ extension ModelRegistry {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio: return sonioxRealtimeModel
             case .meetings: return sonioxRecordedModel
-            case .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
+            case .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
             }
         case .deepgram:
             switch feature {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio, .meetings: return "nova-3"
-            case .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
+            case .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
             }
         case .elevenLabs:
             switch feature {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch, .subtitlesAudio: return elevenLabsRealtimeModel
             case .meetings: return elevenLabsRecordedModel
-            case .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
+            case .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent: return nil
             }
         case .openRouter:
             switch feature {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropSmartDecision: return nil
-            case .dropSmartCleanup, .meetingNotes, .translation, .subtitlesTranslation: return "google/gemini-3.8-flash"
+            case .dropSmartCleanup, .dropEdit, .meetingNotes, .translation, .subtitlesTranslation: return "google/gemini-3.8-flash"
             case .agent: return "anthropic/claude-sonnet-5.5"
             case .dropFast, .dropSmart, .meetings, .agentVoice, .voiceSearch, .subtitlesAudio: return nil
             }
@@ -253,7 +253,7 @@ extension ModelRegistry {
             case .retiredMeetingText, .retiredMeetingAudio: return nil
             case .dropSmartDecision: return nil
             case .agent: return anthropicAgentModel
-            case .dropSmartCleanup, .meetingNotes, .translation, .subtitlesTranslation: return anthropicAgentModel
+            case .dropSmartCleanup, .dropEdit, .meetingNotes, .translation, .subtitlesTranslation: return anthropicAgentModel
             case .dropFast, .dropSmart, .meetings, .agentVoice, .voiceSearch, .subtitlesAudio: return nil
             }
         case .openAI:
@@ -263,7 +263,7 @@ extension ModelRegistry {
             case .dropFast, .dropSmart, .agentVoice, .voiceSearch: return openAILiveModel
             // Text models: the authenticated live catalog is the source of IDs.
             case .retiredMeetingText, .retiredMeetingAudio, .meetings, .subtitlesAudio,
-                 .dropSmartCleanup, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent:
+                 .dropSmartCleanup, .dropEdit, .dropSmartDecision, .meetingNotes, .translation, .subtitlesTranslation, .agent:
                 return nil
             }
         case .openAICompatible:

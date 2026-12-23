@@ -6,31 +6,92 @@ final class DropEditRequestTests: XCTestCase {
     private final class Client: OpenRouterLLMClienting {
         var reply = ""
         var models: [String] = []
+        var features: [AIFeature] = []
+        var error: OpenRouterLLMError?
         var messages: [OpenRouterChatMessage] = []
 
         func listModels(endpoint: OpenAICompatibleLLMEndpoint) async throws -> [OpenRouterModelOption] { [] }
 
         func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String {
             models.append(model)
+            if let feature = AIUsageTaskScope.context?.feature { features.append(feature) }
+            if let error { throw error }
             self.messages = messages
             return reply
         }
     }
 
-    private func processor(_ client: Client) -> (PostProcessor, AIRoutingStore, ServerEndpoint) {
+    private func processor(_ client: Client, checks: ModelCheckStore? = nil) -> (PostProcessor, AIRoutingStore, ServerEndpoint) {
         let suite = UUID().uuidString
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let routing = AIRoutingStore(defaults: defaults)
         let server = routing.addServer(name: "Test", baseURL: "http://localhost:8000/v1")
-        routing.setRoute(.init(account: .server(server.id), model: "cleanup"), for: .dropSmartCleanup)
+        routing.setRoute(.init(account: .server(server.id), model: "edit-model"), for: .dropEdit)
         let box = InMemoryTokenStore.Box()
         let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
         let processor = PostProcessor(
             llmRoute: .init(feature: .dropSmartCleanup, routing: routing, keys: keys),
-            openRouterClient: client, checks: ModelCheckStore(defaults: defaults)
+            openRouterClient: client, checks: checks ?? ModelCheckStore(defaults: defaults)
         )
         return (processor, routing, server)
+    }
+
+    func testEditAndSmartUseSeparateModelsAndUsageEvenOnTheSameServer() async throws {
+        let client = Client()
+        let (processor, routing, server) = processor(client)
+        let offer = await processor.repeatRoute()
+        routing.setRoute(.init(account: .server(server.id), model: "cleanup"), for: .dropSmartCleanup)
+        client.reply = "Edited."
+        _ = try await processor.process("Edited")
+        client.reply = #"["append",[],""]"#
+        _ = try await processor.processRepeat(
+            "more", previous: "Edited.", mode: .fast, fillerTerms: [], expectedRoute: XCTUnwrap(offer)
+        )
+        XCTAssertEqual(client.models, ["cleanup", "edit-model"])
+        XCTAssertEqual(client.features, [.dropSmartCleanup, .dropEdit])
+        routing.setRoute(nil, for: .dropEdit)
+        let missing = await processor.repeatRoute()
+        XCTAssertNil(missing)
+        for model: String? in [nil, "cleanup"] {
+            routing.setRoute(model.map { .init(account: .server(server.id), model: $0) }, for: .dropEdit)
+            do {
+                _ = try await processor.processRepeat(
+                    "more", previous: "private", mode: .smart, fillerTerms: [], expectedRoute: XCTUnwrap(offer)
+                )
+                XCTFail("A changed or missing Edit model must invalidate the offer")
+            } catch OpenRouterLLMError.notConfigured {}
+        }
+        XCTAssertEqual(client.models.count, 2)
+    }
+
+    func testEditRefusalAndRecoveryAffectOnlyEdit() async throws {
+        let suite = UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let checks = ModelCheckStore(defaults: defaults)
+        checks.recordRefusal(feature: .dropSmartCleanup, model: "edit-model", at: Date())
+        let client = Client()
+        let (processor, _, _) = processor(client, checks: checks)
+        let offer = await processor.repeatRoute()
+        func run() async throws {
+            _ = try await processor.processRepeat(
+                "more", previous: "Hello", mode: .fast, fillerTerms: [], expectedRoute: XCTUnwrap(offer)
+            )
+        }
+        client.error = .unexpectedStatus(404, nil)
+        do {
+            try await run()
+            XCTFail("Expected a model refusal")
+        } catch {
+            XCTAssertEqual(DropOutputPolicy.failureMessage(for: error, feature: .dropEdit), "Edit failed (404)")
+        }
+        XCTAssertEqual(checks.refusedModel(for: .dropEdit), "edit-model")
+        client.error = nil
+        client.reply = #"["append",[],""]"#
+        try await run()
+        XCTAssertNil(checks.refusedModel(for: .dropEdit))
+        XCTAssertEqual(checks.refusedModel(for: .dropSmartCleanup), "edit-model")
     }
 
     func testOneSmartRequestForEditAndAppendCarriesOnlyDropTextAndRawSpeechWithHints() async throws {
@@ -49,7 +110,7 @@ final class DropEditRequestTests: XCTestCase {
         XCTAssertEqual(output.chunk, "Check `timeout`.")
         XCTAssertEqual(output.text, "📌 Meet on Tuesday.\n\nKeep \"this\". Check `timeout`.")
         XCTAssertEqual(output.formatting, .commonMark)
-        XCTAssertEqual(client.models, ["cleanup"])
+        XCTAssertEqual(client.models, ["edit-model"])
         XCTAssertEqual(client.messages.map(\.role), ["system", "user"])
         let system = try XCTUnwrap(client.messages.first?.content)
         XCTAssertTrue(system.contains(PostProcessor.writingRules))
@@ -72,7 +133,7 @@ final class DropEditRequestTests: XCTestCase {
             "Эм, ну проверь отчёт !", previous: previous, mode: .fast, fillerTerms: ["эм"],
             expectedRoute: XCTUnwrap(route), outputLanguage: "fr", formatting: .slack
         )
-        XCTAssertEqual(client.models, ["cleanup"])
+        XCTAssertEqual(client.models, ["edit-model"])
         XCTAssertFalse(client.messages[0].content.contains(PostProcessor.writingRules))
         XCTAssertFalse(client.messages[1].content.contains("Output language hint"))
         XCTAssertEqual(output.action, .append)
@@ -116,7 +177,7 @@ final class DropEditRequestTests: XCTestCase {
             )
             XCTFail("The new server must not receive the previous Drop")
         } catch OpenRouterLLMError.notConfigured {}
-        routing.setRoute(.init(account: .openRouter, model: "cleanup"), for: .dropSmartCleanup)
+        routing.setRoute(.init(account: .openRouter, model: "edit-model"), for: .dropEdit)
         let missing = await processor.repeatRoute()
         XCTAssertNil(missing)
         XCTAssertTrue(client.models.isEmpty)
@@ -202,7 +263,7 @@ extension DropEditRequestTests {
             XCTAssertEqual(result.action, .edit)
             XCTAssertEqual(result.text, expected)
             XCTAssertNil(result.chunk)
-            XCTAssertEqual(client.models, ["cleanup"])
+            XCTAssertEqual(client.models, ["edit-model"])
             let system = try XCTUnwrap(client.messages.first?.content)
             XCTAssertFalse(system.contains("append"))
             XCTAssertFalse(client.messages.contains { $0.content.contains("отдельный фильтр") })
@@ -281,7 +342,7 @@ extension DropEditRequestTests {
         }
         let result = try await run()
         XCTAssertEqual(result.action, .append)
-        routing.setRoute(.init(account: .openRouter, model: "cleanup"), for: .dropSmartCleanup)
+        routing.setRoute(.init(account: .openRouter, model: "edit-model"), for: .dropEdit)
         do {
             _ = try await run()
             XCTFail("Missing key must stop the request")

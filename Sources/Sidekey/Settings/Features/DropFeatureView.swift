@@ -228,10 +228,10 @@ struct DropFeatureView: View {
     }
 
     private var editRow: some View {
-        let ready = FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet
+        let ready = FeatureCatalog.modelState(.dropEdit, snapshot: snapshot).isMet
         let detail = ready
-            ? "Repeat Drop within 10 seconds to revise or add text. Whytap sends both dictations to Smart’s text model, even in Fast."
-            : "To revise or add text with a second Drop, set up Smart’s text model in Keys & models."
+            ? "Repeat Drop within 10 seconds to revise or add text. Both dictations go to the Edit model, even in Fast."
+            : "Choose a text model for Edit in Keys & models → Models → Advanced."
         return MacRow(title: "Edit", subtitle: detail) {
             // A disconnected model never prevents revoking a previous opt-in.
             MacSwitch(isOn: Binding(get: { edit }, set: {

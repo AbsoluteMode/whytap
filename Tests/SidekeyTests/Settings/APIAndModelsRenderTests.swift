@@ -152,6 +152,7 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
         routing.setRoute(FeatureRoute(account: .soniox, model: "stt-rt-v5"), for: .dropSmart)
         routing.setRoute(FeatureRoute(account: .openRouter, model: "google/gemini-3.8-flash"), for: .dropSmartCleanup)
+        routing.setRoute(FeatureRoute(account: .openAI, model: "gpt-6.2-sol"), for: .dropEdit)
         routing.retireSmartDecisionIfNeeded()
         let stub = NoNetwork(list: [])
         let vm = APIAndModelsViewModel(routing: routing, keys: keys,
@@ -162,6 +163,9 @@ final class APIAndModelsRenderTests: XCTestCase {
         XCTAssertFalse(vm.rows.contains { $0.feature == .dropSmartDecision })
         for dark in [false, true] {
             for width in [600.0, 900.0] {
+                try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
+                    initiallyExpandedGroup: "Edit"), size: NSSize(width: width, height: 850), dark: dark,
+                    to: directory.appendingPathComponent("drop-edit-\(dark ? "dark" : "light")-\(Int(width)).png"))
                 try await render(APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil),
                     initiallyExpandedGroup: "Drop Smart"), size: NSSize(width: width, height: 850), dark: dark,
                     to: directory.appendingPathComponent("decision-smart-\(dark ? "dark" : "light")-\(Int(width)).png"))

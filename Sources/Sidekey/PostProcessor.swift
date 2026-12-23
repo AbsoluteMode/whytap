@@ -16,6 +16,7 @@ struct PostProcessor {
         }
     }
     let llmRoute: DirectLLMRouteResolver
+    private let editRoute: DirectLLMRouteResolver
     let openRouterClient: any OpenRouterLLMClienting
     /// Where a model refusal is recorded; `nil` is `ModelCheckStore.shared`.
     private let checks: ModelCheckStore?
@@ -35,6 +36,7 @@ struct PostProcessor {
         checks: ModelCheckStore? = nil
     ) {
         self.llmRoute = llmRoute
+        self.editRoute = llmRoute.forFeature(.dropEdit)
         self.openRouterClient = openRouterClient
         self.checks = checks
     }
@@ -90,8 +92,7 @@ struct PostProcessor {
     /// The offer retains no key. A repeat must resolve to the same destination
     /// before the prior fragment can be included in a request.
     func repeatRoute() async -> DropEditRequest.Route? {
-        guard llmRoute.feature == .dropSmartCleanup,
-              let route = try? await llmRoute.routeIfEnabled() else { return nil }
+        guard let route = try? await editRoute.routeIfEnabled() else { return nil }
         return DropEditRequest.Route(route: route)
     }
 
@@ -127,12 +128,12 @@ struct PostProcessor {
         validate: (String) async throws -> T
     ) async throws -> T {
         try Task.checkCancellation()
-        guard let route = try await llmRoute.routeIfEnabled() else {
+        let resolver = expectedRoute == nil ? llmRoute : editRoute
+        guard let route = try await resolver.routeIfEnabled() else {
             throw OpenRouterLLMError.notConfigured
         }
-        if let expectedRoute {
-            guard llmRoute.feature == .dropSmartCleanup, DropEditRequest.Route(route: route) == expectedRoute
-            else { throw OpenRouterLLMError.notConfigured }
+        if let expectedRoute, DropEditRequest.Route(route: route) != expectedRoute {
+            throw OpenRouterLLMError.notConfigured
         }
         try Task.checkCancellation()
         do {
@@ -140,7 +141,7 @@ struct PostProcessor {
             try Task.checkCancellation()
             let output = try await validate(reply)
             await MainActor.run {
-                (checks ?? .shared).clearRefusal(feature: .dropSmartCleanup, model: route.model)
+                (checks ?? .shared).clearRefusal(feature: resolver.feature, model: route.model)
             }
             try Task.checkCancellation()
             return output
@@ -148,7 +149,7 @@ struct PostProcessor {
             // The row says so until this model works or is picked again; Drop still inserts the
             // retained transcript for Retry (the caller's concern).
             await MainActor.run {
-                (checks ?? .shared).recordRefusal(feature: .dropSmartCleanup, model: route.model, at: Date())
+                (checks ?? .shared).recordRefusal(feature: resolver.feature, model: route.model, at: Date())
             }
             throw error
         }

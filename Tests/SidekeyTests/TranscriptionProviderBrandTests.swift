@@ -111,6 +111,19 @@ final class TranscriptionProviderBrandTests: XCTestCase {
     }
 
     @MainActor
+    func test_edit_brand_uses_the_edit_provider_and_resets_on_the_next_take() {
+        let routing = makeRouting()
+        let take = DropTake()
+        routing.setRoute(.init(account: .openRouter, model: "smart"), for: .dropSmartCleanup)
+        take.textFeature = .dropEdit
+        XCTAssertNil(TranscriptionProviderBrand.currentDropCleanup(routing: routing, take: take))
+        routing.setRoute(.init(account: .anthropic, model: "edit"), for: .dropEdit)
+        XCTAssertEqual(TranscriptionProviderBrand.currentDropCleanup(routing: routing, take: take), .anthropic)
+        take.begin(mode: .smart, route: nil)
+        XCTAssertEqual(TranscriptionProviderBrand.currentDropCleanup(routing: routing, take: take), .openRouter)
+    }
+
+    @MainActor
     func test_cleanup_brand_follows_the_cleanup_route() {
         let routing = makeRouting()
         XCTAssertNil(TranscriptionProviderBrand.currentDropCleanup(routing: routing))

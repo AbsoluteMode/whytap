@@ -146,6 +146,7 @@ struct FeatureGroup: Equatable, Identifiable {
     static let layout: [(title: String, features: [AIFeature])] = [
         ("Drop Fast", [.dropFast]),
         ("Drop Smart", [.dropSmart, .dropSmartCleanup]),
+        (AIFeature.dropEdit.title, [.dropEdit]),
         ("Meetings", [.meetings, .meetingNotes]),
         ("Agent voice", [.agentVoice]),
         ("Voice search", [.voiceSearch]),

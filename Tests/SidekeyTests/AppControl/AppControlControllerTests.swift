@@ -122,8 +122,8 @@ final class AppControlControllerTests: XCTestCase {
         XCTAssertEqual(llm["mixed"], .bool(false))
         XCTAssertEqual(llm["features"], .array(SharedModelKind.llm.features.map { .string($0.rawValue) }))
         XCTAssertEqual(llm["custom"], .array([]))
-        XCTAssertEqual(llm["unset"], .array(["meetingNotes", "translation"].map { .string($0) }))
-        XCTAssertEqual(llm["label"], .string("OpenRouter · old-text · 2 not set"))
+        XCTAssertEqual(llm["unset"], .array(["dropEdit", "meetingNotes", "translation"].map { .string($0) }))
+        XCTAssertEqual(llm["label"], .string("OpenRouter · old-text · 3 not set"))
         let speech = try XCTUnwrap(shared["speech"]?.object)
         XCTAssertEqual(speech["features"], .array(SharedModelKind.speech.features.map { .string($0.rawValue) }))
         XCTAssertEqual(e.routing.state, before)
@@ -236,12 +236,13 @@ final class AppControlControllerTests: XCTestCase {
         XCTAssertEqual(initial.data.object?["acceptedValues"]?.object?["dropEdit"], .array([.bool(true), .bool(false)]))
         let enable = AppControlRequest("set_setting", arguments: [
             "key": .string("dropEdit"), "value": .bool(true), "expected": .bool(false)])
-        e.routing.setRoute(nil, for: .dropSmartCleanup)
+        XCTAssertNotNil(e.routing.route(for: .dropSmartCleanup))
         let missing = await e.controller.handle(enable)
         XCTAssertEqual(missing.data.object?["code"], .string("not_configured"))
         XCTAssertFalse(e.dropEdit.isEnabled)
 
-        e.routing.setRoute(FeatureRoute(account: .openRouter, model: "candidate-text"), for: .dropSmartCleanup)
+        e.routing.setRoute(nil, for: .dropSmartCleanup)
+        e.routing.setRoute(FeatureRoute(account: .openRouter, model: "candidate-text"), for: .dropEdit)
         let changed = await e.controller.handle(enable)
         XCTAssertTrue(changed.ok)
         XCTAssertTrue(e.dropEdit.isEnabled)
@@ -256,7 +257,7 @@ final class AppControlControllerTests: XCTestCase {
         XCTAssertEqual(invalid.data.object?["code"], .string("invalid_arguments"))
         XCTAssertTrue(e.dropEdit.isEnabled)
 
-        e.routing.setRoute(nil, for: .dropSmartCleanup)
+        e.routing.setRoute(nil, for: .dropEdit)
         let disabled = await e.controller.handle(AppControlRequest("set_setting", arguments: [
             "key": .string("dropEdit"), "value": .bool(false), "expected": .bool(true)]))
         XCTAssertTrue(disabled.ok)

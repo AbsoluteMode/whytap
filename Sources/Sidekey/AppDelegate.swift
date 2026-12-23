@@ -1393,7 +1393,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func editTarget(for text: String, formatting: SmartFormattingProfile,
                             recipient: AutoPasteEngine.RememberedTarget?) -> DropEditTarget? {
         guard DropEditPreferences.shared.isEnabled, !autoPasteEngine.hasLocalDropTarget,
-              AIRoutingStore.shared.route(for: .dropSmartCleanup) != nil, let recipient,
+              AIRoutingStore.shared.route(for: .dropEdit) != nil, let recipient,
               let field = DropEditTarget.Field.focusedField(pid: recipient.pid) else { return nil }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
         return DropEditTarget(recipient: recipient, field: field, text: plain,
@@ -3435,7 +3435,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Ordinary Fast bypasses the LLM. A verified, opted-in repeat gets
-    /// exactly one decision on the Smart route, including when started in Fast.
+    /// exactly one decision on the Edit route, including when started in Fast.
     /// Smart either delivers processed text or retains
     /// its transcript for Retry. The mode belongs to the take, not the current
     /// preference when an asynchronous provider happens to finish.
@@ -3455,10 +3455,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var formatting = SmartFormattingProfile.plain
         var deliveryFormatting = SmartFormattingProfile.plain
         let targetBundleID = targetPID.flatMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier }
+        let hadOffer = dropEdit.hasRepeat
+        DropTake.shared.textFeature = hadOffer ? .dropEdit : .dropSmartCleanup
         if mode == .smart { AppState.shared.phase = .verifying }
         let take = DropProcessingRetry(rawText: rawText, targetApp: targetApp, targetPID: targetPID, mode: mode)
         do {
-            let hadOffer = dropEdit.hasRepeat
             let context = hadOffer ? await dropEdit.claim(turnID: turnID) : nil
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
             if context == nil, DropEditPreferences.shared.isEnabled {
@@ -3505,6 +3506,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // The field cleared or the user typed a short addition.
                 // Process only this take, still bound to the verified caret.
             }
+            if hadOffer {
+                // A stale offer or an emptied field leaves an ordinary take.
+                DropTake.shared.textFeature = .dropSmartCleanup
+                if mode == .smart { AppState.shared.phase = .verifying }
+            }
             let final = try await policy.prepare(
                 rawText: rawText, fillerTerms: FillerTermsStore().terms(),
                 preservingMarkdown: { formatting != .plain }
@@ -3535,14 +3541,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         } catch {
             guard !Task.isCancelled, generation == streamingSetupGeneration else { return false }
             DropTake.shared.pendingRetry = dropEdit.processingRetry(for: take, recorder: dropHistoryRecorder)
-            let message = error is DropEditRequest.Failure || (dropEdit.hasRepeat && error is DecodingError)
-                ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error)
+            let feature = DropTake.shared.textFeature
+            let message = error is DropEditRequest.Failure || (feature == .dropEdit && error is DecodingError)
+                ? "Unclear Edit response" : DropOutputPolicy.failureMessage(for: error, feature: feature)
             AppState.shared.dropDeliveryFailureMessage = message
-            failDropTurnTelemetry(reason: "smart_cleanup_failed")
+            failDropTurnTelemetry(reason: feature == .dropEdit ? "edit_failed" : "smart_cleanup_failed")
             AppState.shared.phase = .deliveryFailed
             os_log("drop cleanup failed: %{public}@", log: Self.log, type: .error, message)
             if DropOutputPolicy.requiresConfiguration(for: error) {
-                openSettingsWindow(tab: .apiAndModels, feature: .dropSmartCleanup)
+                openSettingsWindow(tab: .apiAndModels, feature: feature)
             }
             return false
         }

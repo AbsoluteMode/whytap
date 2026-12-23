@@ -250,11 +250,12 @@ final class DropFeatureTests: XCTestCase {
 
     // MARK: - Offscreen pictures
 
-    func testRenderEditWithSmartTextModelInFastMode() async throws {
+    func testRenderEditWithItsOwnModelInFastMode() async throws {
         let fixture = try await fixture(.usual)
         var snapshot = fixture.snapshot
-        snapshot.models[.dropSmartCleanup] = .ok
-        XCTAssertTrue(FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet)
+        snapshot.models[.dropEdit] = .ok
+        XCTAssertTrue(FeatureCatalog.modelState(.dropEdit, snapshot: snapshot).isMet)
+        XCTAssertFalse(FeatureCatalog.modelState(.dropSmartCleanup, snapshot: snapshot).isMet)
         let selection = SettingsWindowSelection()
         selection.open(.drop)
         for enabled in [false, true] {

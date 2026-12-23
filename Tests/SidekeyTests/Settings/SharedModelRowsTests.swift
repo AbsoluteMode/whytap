@@ -160,6 +160,20 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertEqual(APIAndModelsView.replaceQuestion(1), "1 feature has its own model. Replace it too?")
     }
 
+    func testEditPickerChangesOnlyEditAndKeepsItsOwnProviderPin() async throws {
+        let env = try makeEnv(snapshots: [.openRouter: fresh([llm("a/one"), llm("b/two")])], keyed: [.openRouter])
+        let vm = env.makeViewModel()
+        await vm.selectShared(model: "a/one", account: .openRouter, kind: .llm, replaceCustom: false)
+        vm.selectProvider("first", for: .dropSmartCleanup)
+        await vm.select(model: "b/two", account: .openRouter, for: .dropEdit)
+        vm.selectProvider("second", for: .dropEdit)
+        XCTAssertEqual(try row(.llm, vm).custom, [.dropEdit])
+        XCTAssertEqual(env.routing.route(for: .dropSmartCleanup), .init(account: .openRouter, model: "a/one", provider: "first"))
+        XCTAssertEqual(env.routing.route(for: .dropEdit), .init(account: .openRouter, model: "b/two", provider: "second"))
+        await vm.selectShared(model: "a/one", account: .openRouter, kind: .llm, replaceCustom: false)
+        XCTAssertEqual(env.routing.route(for: .dropEdit)?.model, "b/two")
+    }
+
     func test_older_mac_with_different_models_reads_as_mixed_and_nothing_moves() throws {
         let env = try makeEnv(snapshots: [.openRouter: fresh([llm("a/one"), llm("b/two")]),
                                           .anthropic: fresh([llm("claude-opus-5")])],
@@ -180,7 +194,7 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertEqual(env.routing.state, before, "reading the shared rows changes no route")
         let text = try row(.llm, vm)
         XCTAssertTrue(text.isMixed)
-        XCTAssertEqual(text.label, "Mixed · 3 custom")
+        XCTAssertEqual(text.label, "Mixed · 3 custom · 1 not set")
         XCTAssertNil(text.choice)
         XCTAssertEqual(try row(.speech, vm).label, "ElevenLabs · scribe_v3_live", "Scribe v3 on Meetings follows v3 Live")
         XCTAssertFalse(try row(.speech, vm).isMixed)
@@ -260,7 +274,7 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertEqual(env2.probe.calls.map(\.use), [.realtimeSTT], "Meetings on a server use the same live check")
 
         await vm.selectShared(model: "qwen3:8b", account: account, kind: .llm, replaceCustom: false)
-        for feature in [AIFeature.dropSmartCleanup, .meetingNotes, .translation] {
+        for feature in [AIFeature.dropSmartCleanup, .dropEdit, .meetingNotes, .translation] {
             XCTAssertEqual(env.routing.route(for: feature)?.model, "qwen3:8b")
         }
         XCTAssertEqual(env2.probe.calls.map(\.use), [.realtimeSTT, .chat])
@@ -332,7 +346,7 @@ final class SharedModelRowsTests: XCTestCase {
         let start = Date()
         let vm = env.makeViewModel()
         let elapsed = Date().timeIntervalSince(start)
-        XCTAssertEqual(try row(.llm, vm).label, "OpenRouter · vendor/model-1200 · 2 not set")
+        XCTAssertEqual(try row(.llm, vm).label, "OpenRouter · vendor/model-1200 · 3 not set")
         XCTAssertLessThan(elapsed, 1.0, "view model init took \(elapsed) s")
     }
 

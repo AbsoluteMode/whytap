@@ -836,6 +836,7 @@ final class ServerExplicitModelsTests: XCTestCase {
         }
         XCTAssertEqual(env.offered(account, for: .voiceSearch), ["whisper-large-v3"])
         XCTAssertEqual(env.offered(account, for: .dropSmartCleanup), ["qwen3:0.6b"])
+        XCTAssertEqual(env.offered(account, for: .dropEdit), ["qwen3:0.6b"])
 
         let saved = String(decoding: try XCTUnwrap(env.defaults.data(forKey: AIRoutingStore.defaultsKey)), as: UTF8.self)
         XCTAssertFalse(saved.contains("modelKinds"), "the retired choice is not written back")

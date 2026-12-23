@@ -28,4 +28,19 @@ final class IslandHoverMenuDismissTests: XCTestCase {
         }
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
     }
+
+    func testClickThroughAGapDismissesOnlyWhenRequested() throws {
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 440, height: 314),
+                              styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let coordinator = IslandHoverMenuDismissObserver.Coordinator()
+        coordinator.view = window.contentView
+        let screen = window.convertPoint(toScreen: NSPoint(x: 150, y: 120))
+        let click = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: screen, modifierFlags: [],
+            timestamp: 0, windowNumber: 0, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        XCTAssertFalse(coordinator.shouldDismiss(click, at: screen))
+        coordinator.dismissOnClickThrough = true
+        XCTAssertTrue(coordinator.shouldDismiss(click, at: screen))
+    }
 }

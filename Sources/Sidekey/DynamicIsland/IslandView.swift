@@ -688,6 +688,7 @@ struct IslandView: View {
         hoverHitBridge.requestedEdgeHotkey = nil
         showEdgeLaunch(nil)
         switch target {
+        case .search: return // The field lives entirely inside EdgeFanPanel.
         case .closeAnswer:
             if canShareAnswer { cancelAgentFlow() }
             return

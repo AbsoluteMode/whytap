@@ -135,6 +135,15 @@ Show the destination as an empty outline and keep the held card opaque.
 A secondary click opens Set Hotkey and Remove from Edge. The plus opens
 Edge shortcuts. Keep tool selection and hotkey recording separate.
 
+Place a 40 × 32 pt loupe above the commands, opposite the plus on a
+vertical edge. At the top of the display it shares the ring's band. At
+the bottom it sits above the highest row. A click expands it into a
+184 pt field. Keep the insertion point visible and the field in place
+as matches change. A query replaces the saved cards with up to five
+results. Move the scroll indicator from the plus to the field. The
+selected card has a lighter fill. The ring shows × to close search.
+Clearing the query restores the saved viewport.
+
 During dictation the ring follows the voice level. When voice editing is
 available after a verified paste, place the Drop key and Edit beside the
 light in one short, passive label. Meeting recording turns the resting light

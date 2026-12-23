@@ -118,7 +118,10 @@ the nearest edge on release. The display choice stays intact.
 The fan follows Toolbox until customized. Show up to five commands and a
 separate plus, with a small scroll indicator when more commands are available.
 Scroll one command at a time. Keep the host and the opening direction stable.
-On a horizontal edge, hold a card and drop it on another to swap the two.
+On any edge, press and drag a card onto another to swap the two on release.
+Holding still also lifts the card. Show its place with a dashed outline.
+Keep the held card under the pointer while the list scrolls. A straight
+vertical drag follows the rows even when the fan curves away from the pointer.
 Show the destination as an empty outline and keep the held card opaque.
 A secondary click opens Set Hotkey and Remove from Edge. The plus opens
 Edge shortcuts. Keep tool selection and hotkey recording separate.

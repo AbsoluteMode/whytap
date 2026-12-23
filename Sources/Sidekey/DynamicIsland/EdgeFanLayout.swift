@@ -168,6 +168,17 @@ struct EdgeFanLayout: Equatable {
     static let buttonHeight: CGFloat = 32
     static let magnification: CGFloat = 1.10
     private static let columnStep: CGFloat = 42
+
+    private static func columnInset(fromAxis delta: CGFloat) -> CGFloat {
+        let steps = delta / columnStep
+        return max(16, 68 - 7 * steps * steps)
+    }
+
+    /// Keep a vertically dragged card on the same curve as its neighbours.
+    func columnShift(from y: CGFloat, by dy: CGFloat) -> CGFloat {
+        let shift = Self.columnInset(fromAxis: y + dy - axis) - Self.columnInset(fromAxis: y - axis)
+        return anchor.side == .right ? -shift : shift
+    }
     private static let rowStep: CGFloat = 45
     private static let gap: CGFloat = 10
     private static let margin: CGFloat = 12
@@ -176,6 +187,7 @@ struct EdgeFanLayout: Equatable {
     let window: EdgeFanWindow
     let tools: [HoverTool]
     let mirrored: Bool
+    let singleColumn: Bool
     let labels: [HoverTool: EdgeShortcutLabel]
     let size: CGSize
     private let axis: CGFloat
@@ -218,6 +230,7 @@ struct EdgeFanLayout: Equatable {
         let perColumn = max(1, min(11, Int((maxHeight - 2 * Self.margin) / Self.columnStep)))
         let perLine = horizontal ? perRow : perColumn
         let lines = (cards.count + perLine - 1) / perLine
+        singleColumn = !horizontal && lines == 1
         let count = (cards.count + lines - 1) / lines
         let columnWidth = ceil(largest * Self.magnification) + Self.gap
         let rowWidth = lines == 1 ? longestRow : CGFloat(count) * columnWidth
@@ -267,8 +280,7 @@ struct EdgeFanLayout: Equatable {
                 let center = max(half + 24, min(size.height - half - 24, axis))
                 for i in indices {
                     let y = (center + half - CGFloat(i - first) * Self.columnStep).rounded()
-                    let distance = (y - axis) / Self.columnStep
-                    let inset = line == 0 ? max(16, 68 - (7 * distance * distance).rounded())
+                    let inset = line == 0 ? Self.columnInset(fromAxis: y - axis).rounded()
                                           : 68 + line * columnWidth
                     let x = anchor.side == .left ? inset : size.width - inset - widths[i]
                     frames[cards[i]] = CGRect(x: x, y: y - Self.buttonHeight / 2,

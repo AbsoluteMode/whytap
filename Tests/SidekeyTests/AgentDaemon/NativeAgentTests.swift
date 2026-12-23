@@ -374,11 +374,99 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.capturedRequests.last?.value(forHTTPHeaderField: "Authorization"), "Bearer own-openai-key")
     }
 
+    func testSavedServerAgentCallsOnlyItsEndpointAndContinuesTools() async throws {
+        let (directory, keys, http) = try fixture()
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let routing = AIRoutingStore(defaults: defaults)
+        let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing)
+        let server = routing.addServer(name: "Models", baseURL: "https://models.test/path/v1/")
+        let model = "openrouter/local-model"
+        routing.addModel(.init(name: model, kind: .llm, checked: true), toServer: server.id)
+        routing.setRoute(.init(account: .server(server.id), model: model), for: .agent)
+        let options = settings.options(for: .native)
+        XCTAssertEqual(options.model, model)
+        XCTAssertEqual(settings.selectedOpenCodeModelLabel, "models.test · \(model)")
+        XCTAssertTrue(settings.nativeEfforts.isEmpty)
+        XCTAssertFalse(settings.nativePriorityAvailable)
+        XCTAssertNil(options.openRouterProvider)
+        XCTAssertEqual(NativeAgentWebSearch.resolve(options: options, tavilyConnected: false), .none)
+        try keys.save("unrelated", account: ProviderAccount.openAIKeychainAccount)
+        try keys.save("unrelated", account: OpenRouterLLMKeyStore.account)
+        try "sample".write(to: directory.appendingPathComponent("sample.txt"), atomically: true, encoding: .utf8)
+        var usage: [AIUsageEvent] = []
+        let provider = NativeAgentProvider(keys: keys, http: http, routing: routing, workspace: { directory },
+            appControl: { nil }, sources: { nil }, usageSink: { usage.append($0) }, diagnosticsSink: { _ in })
+        StubURLProtocol.handler = { _ in
+            if StubURLProtocol.capturedRequests.count == 1 {
+                return self.serve(self.router(["role": "assistant", "content": NSNull(), "reasoning_content": "plan",
+                    "tool_calls": [["id": "r", "type": "function", "function": [
+                        "name": "read_file", "arguments": #"{"path":"sample.txt"}"#]]]], finish: "tool_calls"))
+            }
+            return self.serve(self.completion("Answer"))
+        }
+        func ask(_ options: AgentRunOptions, resume: String? = nil) async -> [AgentSSEEvent] {
+            var events: [AgentSSEEvent] = []
+            for await event in provider.run(prompt: "Question", resumeSessionID: resume, options: options) {
+                events.append(event)
+            }
+            return events
+        }
+        let events = await ask(options)
+        XCTAssertTrue(events.contains(.finalAnswer(text: "Answer")), "\(events)")
+        guard StubURLProtocol.capturedRequests.count == 2 else { return XCTFail("Expected one tool continuation") }
+        for request in StubURLProtocol.capturedRequests {
+            XCTAssertEqual(request.url?.absoluteString, "https://models.test/path/v1/chat/completions")
+            XCTAssertNil(request.value(forHTTPHeaderField: "Authorization"))
+            XCTAssertNil(request.value(forHTTPHeaderField: "X-Title"))
+        }
+        XCTAssertEqual(usage.map(\.context.account), [.server(server.id), .server(server.id)])
+        let request = try body(1)
+        XCTAssertEqual(request["model"] as? String, model)
+        XCTAssertEqual(request["tool_choice"] as? String, "required")
+        for field in ["provider", "reasoning", "service_tier"] { XCTAssertNil(request[field], field) }
+        let tools = try XCTUnwrap(request["tools"] as? [[String: Any]])
+        XCTAssertTrue(tools.allSatisfy { $0["type"] as? String == "function" })
+        let messages = try XCTUnwrap(request["messages"] as? [[String: Any]])
+        XCTAssertEqual(messages.first?["role"] as? String, "system")
+        XCTAssertTrue(messages.contains { $0["reasoning_content"] as? String == "plan" })
+        XCTAssertTrue(messages.contains { $0["tool_call_id"] as? String == "r" })
+        let previous = try XCTUnwrap(provider.lastSessionID)
+        routing.updateServer(server.id, name: "Other", baseURL: "http://localhost:11434",
+                             models: try XCTUnwrap(routing.server(server.id)?.models))
+        try keys.save("server-key", account: server.keyAccount)
+        _ = await ask(options)
+        XCTAssertEqual(StubURLProtocol.capturedRequests.count, 2, "Old options cannot send a new key to the old address")
+        let current = settings.options(for: .native)
+        let next = await ask(current, resume: previous)
+        XCTAssertTrue(next.contains(.finalAnswer(text: "Answer")))
+        XCTAssertNotEqual(previous, provider.lastSessionID)
+        XCTAssertEqual(StubURLProtocol.capturedRequests.last?.url?.absoluteString, "http://localhost:11434/v1/chat/completions")
+        XCTAssertEqual(StubURLProtocol.capturedRequests.last?.value(forHTTPHeaderField: "Authorization"), "Bearer server-key")
+        let history = try String(contentsOf: directory.appendingPathComponent(NativeAgentConversation.fileName), encoding: .utf8)
+        XCTAssertFalse(history.contains("localhost"))
+        XCTAssertFalse(history.contains("server-key"))
+        struct Locked: TokenStore {
+            func save(_ token: String) throws {}
+            func read() throws -> String? { throw URLError(.userAuthenticationRequired) }
+            func delete() throws {}
+        }
+        XCTAssertThrowsError(try current.nativeAPIKey(keys: ProviderKeyStore { _ in Locked() }, routing: routing)) {
+            XCTAssertEqual($0 as? FeatureRouteError, .missingKey(.agent))
+        }
+        routing.removeServer(server.id)
+        XCTAssertNil(settings.options(for: .native).model)
+        _ = await ask(current)
+        XCTAssertEqual(StubURLProtocol.capturedRequests.count, 3)
+    }
+
     func testStructuredCompletionAcrossAllNativeProviders() async throws {
         for route: OpenCodeModelProvider in [.openRouter, .openAI, .anthropic] {
             let (directory, keys, http) = try fixture()
             let account: String
             switch route {
+            case .server(let endpoint): account = endpoint.keyAccount
             case .openRouter: account = OpenRouterLLMKeyStore.account
             case .openAI: account = ProviderAccount.openAIKeychainAccount
             case .anthropic: account = ProviderAccount.anthropicKeychainAccount
@@ -388,7 +476,7 @@ final class NativeAgentTests: XCTestCase {
             let json = String(decoding: try JSONSerialization.data(withJSONObject: args), as: UTF8.self)
             StubURLProtocol.handler = { _ in
                 switch route {
-                case .openRouter: return self.serve(self.completion("The price is about $2,314.", sources: [["url": "https://example.com/phone", "title": "Phone"]]))
+                case .openRouter, .server: return self.serve(self.completion("The price is about $2,314.", sources: [["url": "https://example.com/phone", "title": "Phone"]]))
                 case .openAI: return self.serve(["status": "completed", "output": [
                     ["type": "message", "content": [["type": "output_text", "text": "NARRATION_NOT_THE_ANSWER"]]],
                     ["type": "function_call", "call_id": "final", "name": "finish_answer", "arguments": json]]])

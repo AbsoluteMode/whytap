@@ -57,7 +57,7 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose-closed", "choose-open", "native"] {
+        for state in ["choose-closed", "choose-open", "native", "server"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
@@ -81,6 +81,11 @@ final class APIAndModelsRenderTests: XCTestCase {
                 try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
                 routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
                 await agent.useModel()
+            } else if state == "server" {
+                let server = routing.addServer(name: "Local", baseURL: "http://localhost:1234/v1")
+                routing.addModel(.init(name: "my-chat-model", kind: .llm, checked: true), toServer: server.id)
+                routing.setRoute(.init(account: .server(server.id), model: "my-chat-model"), for: .agent)
+                await agent.useModel()
             }
             let vm = APIAndModelsViewModel(routing: routing, keys: keys, catalogs: catalogs,
                 checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
@@ -95,6 +100,16 @@ final class APIAndModelsRenderTests: XCTestCase {
                     APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded),
                     size: NSSize(width: 720, height: 980), dark: dark,
                     to: directory.appendingPathComponent("agent-\(state)-\(dark ? "dark" : "light").png"))
+                if state == "server" {
+                    XCTAssertEqual(agent.menuLabel(for: try XCTUnwrap(vm.agentModelRow)), "my-chat-model")
+                    XCTAssertTrue(agent.statusLine.text.contains("localhost:1234"))
+                    let sections = vm.sections(for: .agent)
+                    XCTAssertTrue(sections.flatMap(\.options).contains { $0.model == "my-chat-model" })
+                    try await render(ModelPicker(sections: sections, missingProviderHint: nil,
+                        onSelect: { _, _ in }, onRefresh: {}, onAddKey: {}, onClose: {}),
+                        size: NSSize(width: 440, height: 400), dark: dark,
+                        to: directory.appendingPathComponent("agent-server-picker-\(dark ? "dark" : "light").png"))
+                }
                 if state == "native" {
                     let size = NSSize(width: 590, height: 300)
                     let card = NativeAgentCard(models: vm, agent: agent)

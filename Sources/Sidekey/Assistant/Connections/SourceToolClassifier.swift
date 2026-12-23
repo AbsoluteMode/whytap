@@ -149,16 +149,9 @@ struct SourceToolModelClassifier: Sendable {
         options.effort = nil
         options.serviceTier = nil
         guard options.model != nil, options.openCodeModelSpec?.toolCall != false else { return nil }
-        let keys = ProviderKeyStore()
-        let account: String
-        switch options.openCodeProvider {
-        case .openRouter: account = OpenRouterLLMKeyStore.account
-        case .openAI: account = ProviderAccount.openAIKeychainAccount
-        case .anthropic: account = ProviderAccount.anthropicKeychainAccount
-        }
-        guard let key = keys.read(account: account) else { return nil }
-        var model = NativeAgentModel(options: options, key: key, system: system, history: [], prompt: prompt(tools))
         do {
+            let key = try options.nativeAPIKey(keys: ProviderKeyStore())
+            var model = NativeAgentModel(options: options, key: key, system: system, history: [], prompt: prompt(tools))
             let (_, calls) = try await model.next(tools: [definition], structuredCompletion: true)
             guard let call = calls.first(where: { $0.name == toolName }) else { return nil }
             return parse(call.arguments, known: tools)

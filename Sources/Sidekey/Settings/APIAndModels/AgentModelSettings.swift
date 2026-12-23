@@ -65,14 +65,24 @@ final class AgentModelSettings: ObservableObject {
         return parts
     }
 
+    /// Keep long server addresses out of the narrow model field.
+    func menuLabel(for row: FeatureRow) -> String {
+        if case .server = settings.selectedOpenCodeProvider { return row.modelSummary }
+        return row.selectionLabel
+    }
+
     var statusLine: (text: String, isProblem: Bool) {
         if isChecking { return ("Checking Whytap Agent…", false) }
         if let problem { return (problem, true) }
+        if case .server(let endpoint) = settings.selectedOpenCodeProvider {
+            return connected ? ("Server · \(endpoint.displayName)", false)
+                             : ("Use the saved model on \(endpoint.displayName) or choose another model.", true)
+        }
         if connected { return ("Whytap Agent uses your API key.", false) }
         if settings.selectedOpenCodeModel != nil {
             return ("Use the saved model with your API key or choose another model.", true)
         }
-        return ("Choose a model for Whytap Agent. It uses your API key.", store.needsModelSetup)
+        return ("Choose a model for Whytap Agent.", store.needsModelSetup)
     }
 
     var actionTitle: String? {

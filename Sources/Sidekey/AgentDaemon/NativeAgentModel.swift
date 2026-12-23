@@ -28,7 +28,7 @@ extension NativeAgentToolResult {
 /// OpenAI reasoning items and Anthropic thinking signatures.
 struct NativeAgentModel {
     let options: AgentRunOptions
-    let key: String
+    let key: String?
     var system: String
     var messages: [[String: Any]]
     /// Adds the route provider's server-side web search to tool requests.
@@ -74,7 +74,7 @@ struct NativeAgentModel {
     /// a later request with the same ones marks them for the prompt cache.
     private var cachedPrefix: String?
 
-    init(options: AgentRunOptions, key: String, system: String, history: [NativeAgentConversation.Pair], prompt: String,
+    init(options: AgentRunOptions, key: String?, system: String, history: [NativeAgentConversation.Pair], prompt: String,
          http: NativeAgentHTTP = NativeAgentHTTP(), usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
          diagnosticsSink: @escaping (NativeAgentDiagnostics.Event) -> Void = NativeAgentDiagnostics.record) {
         self.options = options; self.key = key; self.system = system; self.http = http; self.usageSink = usageSink
@@ -103,7 +103,7 @@ struct NativeAgentModel {
         // and a request may wait up to the turn's own time limit, as a
         // non-streamed answer sends nothing until it is complete.
         // WHY: .project-docs/decisions/2026-11-23-agent-low-effort.md
-        let direct = options.openCodeProvider != .openRouter
+        let direct = !options.openCodeProvider.usesChatCompletions
         let outputCap = direct ? Self.directOutputCap : 8192
         // The catalog's own output limit wins even when it gives no context
         // length (no spec); the spec's limit defaults to 16,384 when unknown.
@@ -194,10 +194,17 @@ struct NativeAgentModel {
                 request.setValue(nil, forHTTPHeaderField: "Authorization")
                 request.setValue(key, forHTTPHeaderField: "x-api-key")
                 request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-            case .openRouter:
+            case .openRouter, .server:
                 var body: [String: Any] = ["model": model, "messages": [["role": "system", "content": system]] + messages,
                                           "max_tokens": outputLimit,
                                           "tools": tools.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
+                if case .server(let endpoint) = options.openCodeProvider {
+                    guard let url = endpoint.apiURL("chat/completions") else {
+                        throw NativeAgentError.message("Check your server address in Settings → Keys & models.")
+                    }
+                    request = try NativeAgentHTTP.request(url: url, key: key, body: body, timeout: Self.directTimeout)
+                    break
+                }
                 if let provider = options.openRouterProvider {
                     body["provider"] = ["only": [provider], "allow_fallbacks": false]
                 } else if options.serviceTier == "priority" {
@@ -271,7 +278,7 @@ struct NativeAgentModel {
             pinned: options.openCodeProvider == .openRouter && options.openRouterProvider != nil,
             toolsCount: toolsCount, outputLimit: outputLimit, effort: reasoning?.effort, thinking: reasoning?.thinking,
             effortRetry: effortRetry ? true : nil, sink: diagnosticsSink)
-        let wireMessages = options.openCodeProvider == .openRouter ? [["role": "system", "content": system]] + messages : messages
+        let wireMessages = options.openCodeProvider.usesChatCompletions ? [["role": "system", "content": system]] + messages : messages
         trace.emit(.request, bytes: request.httpBody?.count, shape: .init(messages: wireMessages))
         var responseStatus: Int?, responseBytes: Int?
         // Counts of a response that is then rejected (an HTTP-200 error, a
@@ -298,11 +305,11 @@ struct NativeAgentModel {
             switch options.openCodeProvider {
             case .openRouter: cost = AIUsageNumber.nonnegative(usage?["cost"]); basis = .reported
             case .anthropic: cost = AnthropicUsagePrices.cost(model: model, usage: usage); basis = .estimated
-            case .openAI: cost = nil; basis = .unavailable
+            case .openAI, .server: cost = nil; basis = .unavailable
             }
             usageSink(.init(context: .init(feature: .agent, account: options.openCodeProvider.account, model: model),
                                         currency: .usd, amount: cost, basis: cost == nil ? .unavailable : basis))
-            if options.openCodeProvider == .openRouter,
+            if options.openCodeProvider.usesChatCompletions,
                let error = NativeAgentHTTP.openRouterError(in: response) { throw error }
             let result = try accept(response)
             let finish = (response["choices"] as? [[String: Any]])?.first?["finish_reason"] as? String
@@ -441,7 +448,7 @@ struct NativeAgentModel {
             }
             plainTextReply = onlyText && calls.isEmpty
             pendingSearch = !requested.subtracting(answered).isEmpty
-        case .openRouter:
+        case .openRouter, .server:
             guard let choice = (response["choices"] as? [[String: Any]])?.first,
                   ["stop", "tool_calls"].contains(choice["finish_reason"] as? String ?? ""),
                   let message = choice["message"] as? [String: Any] else {
@@ -480,7 +487,11 @@ struct NativeAgentModel {
                         "arguments": arguments]]
                 }
             }
-            if let details = message["reasoning_details"] as? [[String: Any]], !details.isEmpty {
+            if case .server = options.openCodeProvider {
+                // Some compatible servers require their own reasoning field on tool continuations.
+                if let reasoning = message["reasoning_content"] as? String { replay["reasoning_content"] = reasoning }
+                else if let reasoning = message["reasoning"] as? String { replay["reasoning"] = reasoning }
+            } else if let details = message["reasoning_details"] as? [[String: Any]], !details.isEmpty {
                 replay["reasoning_details"] = details
             } else if let reasoning = message["reasoning"] as? String ?? message["reasoning_content"] as? String {
                 replay["reasoning"] = reasoning

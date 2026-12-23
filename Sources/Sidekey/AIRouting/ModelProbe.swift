@@ -6,7 +6,7 @@ protocol ModelProbing: Sendable {
 }
 
 /// Tries a model with a synthetic request before the user relies on it: one
-/// second of silence for speech models, a one-word prompt for text models. The
+/// second of silence for speech models, a short test prompt for text models. The
 /// request goes only to the route's own provider. Logs the provider, the use,
 /// the outcome and the milliseconds taken; never a model id, a key or an answer.
 // WHY: .project-docs/decisions/2026-10-19-api-and-models.md
@@ -203,10 +203,12 @@ struct ModelProbe: ModelProbing {
         let provider: Preferences?
         let reasoning: OpenRouterReasoningSetting?
         let tools: [Tool]?
+        let toolChoice: String?
 
         enum CodingKeys: String, CodingKey {
             case model, messages, stream, provider, reasoning, tools
             case maxTokens = "max_tokens"
+            case toolChoice = "tool_choice"
             case maxCompletionTokens = "max_completion_tokens"
         }
     }
@@ -214,15 +216,20 @@ struct ModelProbe: ModelProbing {
     private func probeChat(_ route: ResolvedRoute, withTools: Bool, catalog: CatalogModel?) async -> ProbeOutcome {
         let key = route.apiKey.flatMap { $0.isEmpty ? nil : $0 }
         let url: URL
+        let requireCall = withTools && route.account.kind == .openAICompatible
         let isOpenRouter: Bool
         switch route.account {
         case .openRouter:
             guard key != nil else { return .inconclusive(reason: "Key problem") }
-            url = URL(string: "https://openrouter.ai/api/v1")!
+            url = URL(string: "https://openrouter.ai/api/v1/chat/completions")!
             isOpenRouter = true
         case .server:
-            guard let base = Self.serverBaseURL(route.server) else { return .inconclusive(reason: "Invalid server address") }
-            url = base
+            // Match the Agent's endpoint. Plain chat continues to use the
+            // configured base verbatim, as DirectLLMRouteResolver does.
+            let endpoint = requireCall ? route.server?.apiURL("chat/completions")
+                : Self.serverBaseURL(route.server)?.appendingPathComponent("chat/completions")
+            guard let endpoint else { return .inconclusive(reason: "Invalid server address") }
+            url = endpoint
             isOpenRouter = false
         case .anthropic:
             return await probeAnthropic(route, withTools: withTools)
@@ -232,27 +239,31 @@ struct ModelProbe: ModelProbing {
             // newer reasoning models refuse function tools on Chat Completions.
             // WHY: .project-docs/decisions/2026-11-22-openai-agent-probe-responses.md
             if withTools { return await probeOpenAIResponses(route, key: key) }
-            url = URL(string: "https://api.openai.com/v1")!
+            url = URL(string: "https://api.openai.com/v1/chat/completions")!
             isOpenRouter = false
         case .soniox, .deepgram, .elevenLabs, .thisMac:
             return .inconclusive(reason: "Not supported yet")
         }
 
-        var maxTokens = 16
+        // A server has no tool-capability catalog. Check the same required
+        // function call the Agent relies on, leaving room for reasoning.
+        var maxTokens = requireCall ? 1024 : 16
+        let prompt = requireCall ? "Call whytap_probe once with no arguments." : "Reply with OK."
         var attempt = 0
         while true {
             attempt += 1
             let body = ChatBody(
                 model: route.model,
-                messages: [.init(role: "user", content: "Reply with OK.")],
+                messages: [.init(role: "user", content: prompt)],
                 maxTokens: route.account == .openAI ? nil : maxTokens,
                 maxCompletionTokens: route.account == .openAI ? 512 : nil,
                 stream: false,
                 provider: isOpenRouter ? .init(requireParameters: true) : nil,
                 reasoning: isOpenRouter ? catalog?.reasoning?.dictationSetting : nil,
-                tools: withTools ? [Self.probeTool] : nil
+                tools: withTools ? [Self.probeTool(requireCall: requireCall)] : nil,
+                toolChoice: requireCall ? "required" : nil
             )
-            var request = URLRequest(url: url.appendingPathComponent("chat").appendingPathComponent("completions"))
+            var request = URLRequest(url: url)
             request.httpMethod = "POST"
             request.timeoutInterval = Self.seconds(timeout)
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
@@ -275,18 +286,20 @@ struct ModelProbe: ModelProbing {
                 maxTokens = 512
                 continue
             }
-            return Self.interpretChat(status: status, data: data, key: key)
+            return Self.interpretChat(status: status, data: data, key: key, requireCall: requireCall)
         }
     }
 
-    private static let probeTool = ChatBody.Tool(
-        type: "function",
-        function: .init(
-            name: "whytap_probe",
-            description: "Probe tool. Do not call.",
-            parameters: .init(type: "object", properties: .init())
+    private static func probeTool(requireCall: Bool) -> ChatBody.Tool {
+        ChatBody.Tool(
+            type: "function",
+            function: .init(
+                name: "whytap_probe",
+                description: requireCall ? "Test tool support." : "Probe tool. Do not call.",
+                parameters: .init(type: "object", properties: .init())
+            )
         )
-    )
+    }
 
     // MARK: - OpenAI Responses
 
@@ -428,13 +441,18 @@ struct ModelProbe: ModelProbing {
         inputSchema: .init(type: "object", properties: .init())
     )
 
-    private static func interpretChat(status: Int, data: Data, key: String?) -> ProbeOutcome {
+    private static func interpretChat(status: Int, data: Data, key: String?, requireCall: Bool) -> ProbeOutcome {
         switch status {
         case 200..<300:
             guard let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 return .inconclusive(reason: "Unexpected answer")
             }
-            if let choices = object["choices"] as? [Any], !choices.isEmpty { return .passed }
+            if let choices = object["choices"] as? [Any], !choices.isEmpty {
+                if requireCall, !hasProbeCall(choices.first) {
+                    return .inconclusive(reason: "Whytap Agent needs tool calls. The server didn’t return a valid one.")
+                }
+                return .passed
+            }
             return .failed(reason: "Provider refused: " + (providerMessage(object, key: key) ?? "empty answer"))
         case 400, 404, 422:
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
@@ -445,6 +463,20 @@ struct ModelProbe: ModelProbing {
         default:
             return .inconclusive(reason: "No answer from the provider")
         }
+    }
+
+    private static func hasProbeCall(_ value: Any?) -> Bool {
+        guard let choice = value as? [String: Any],
+              ["stop", "tool_calls"].contains(choice["finish_reason"] as? String ?? ""),
+              let message = choice["message"] as? [String: Any],
+              let call = (message["tool_calls"] as? [[String: Any]])?.first,
+              let id = call["id"] as? String, !id.isEmpty,
+              let function = call["function"] as? [String: Any],
+              function["name"] as? String == "whytap_probe" else { return false }
+        if let arguments = function["arguments"] as? String {
+            return (try? JSONSerialization.jsonObject(with: Data(arguments.utf8))) is [String: Any]
+        }
+        return function["arguments"] is [String: Any]
     }
 
     /// The provider's own error message (`error.message`, `error` or

@@ -568,7 +568,7 @@ extension NativeAgentWebSearchTests {
                 case .openAI:
                     return self.serve(["status": "completed", "output": [
                         ["type": "function_call", "call_id": "c\(modelRequests)", "name": name, "arguments": self.arguments(arguments)]]])
-                case .openRouter:
+                case .openRouter, .server:
                     return self.serve(["choices": [["finish_reason": "tool_calls", "message": ["role": "assistant", "content": NSNull(),
                         "tool_calls": [["id": "c\(modelRequests)", "type": "function", "function": ["name": name, "arguments": self.arguments(arguments)]]]]]]])
                 }

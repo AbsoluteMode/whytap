@@ -155,13 +155,15 @@ choose a speech model again: the old local models were removed.
 
 ### Set up the optional Agent
 
-1. Add your OpenAI, Anthropic or OpenRouter key in **Settings → Keys & models → API keys**.
+1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
+   OpenRouter key or an **LLM** under **Custom server**. Skip this step if
+   you already set up your model.
 2. In **Settings → Features → Agent**, choose a model that supports tools and
    turn on **Agent**. You can also pick the model in **Keys & models → Models → Agent**.
 3. Tap **Right Command** to type a question. To ask by voice, set up speech
    and hold **Right Command**.
 
-Your provider bills model requests. See the [Agent guide](agent.md#connect)
+Your provider may charge for model requests. See the [Agent guide](agent.md#connect)
 for setup after an update, action approvals and voice settings.
 
 ## What it costs
@@ -190,7 +192,7 @@ It is built for people and teams who already have one of these:
 | --- | --- | --- |
 | Drop Fast | On this Mac | a speech provider or server on Intel |
 | Drop Smart | speech only | a language model for the cleanup |
-| Agent (text) | no | an OpenAI, Anthropic or OpenRouter API key and a model with tool support |
+| Agent (text) | if your server accepts requests without a key | a model with tool support on OpenAI, Anthropic, OpenRouter or your own OpenAI-compatible server |
 | Agent (voice) | On this Mac for speech | the same Agent setup, plus a speech provider or server on Intel |
 | Voice search | On this Mac | a speech provider or server on Intel |
 | Meeting Notes | no: a meeting waits until both rows are set | a language model for the notes, plus speech (On this Mac gives no speaker labels; Soniox, Deepgram or ElevenLabs label speakers) |

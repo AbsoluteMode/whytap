@@ -182,7 +182,7 @@ final class AIRoutingStore: ObservableObject {
         updated.servers[index].name = name
         updated.servers[index].baseURL = baseURL
         updated.servers[index].models = kept
-        let cleared = AIFeature.activeCases.filter { feature in
+        let cleared = AIFeature.routableCases.filter { feature in
             guard let route = updated.routes[feature.rawValue], route.account == .server(id),
                   let kind = ServerModel.Kind(feature) else { return false }
             let wasListed = old.contains { $0.name == route.model && $0.kind == kind }
@@ -224,7 +224,7 @@ final class AIRoutingStore: ObservableObject {
         var updated = stateWithSubtitleSeparation
         guard let index = updated.servers.firstIndex(where: { $0.id == id }) else { return [] }
         updated.servers[index].models = (updated.servers[index].models ?? []).filter { $0.name != name || $0.kind != kind }
-        let cleared = AIFeature.activeCases.filter { feature in
+        let cleared = AIFeature.routableCases.filter { feature in
             guard let route = updated.routes[feature.rawValue] else { return false }
             return route.account == .server(id) && route.model == name && ServerModel.Kind(feature) == kind
         }

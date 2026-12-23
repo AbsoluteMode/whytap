@@ -18,6 +18,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
     }
 
     private struct Drawer: View {
+        @Environment(\.islandEdgeStyle) private var edge
         @ObservedObject var harness: Harness
         @ObservedObject var store: HoverLayoutStore
         let bridge: IslandHoverHitBridge
@@ -31,7 +32,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
         var body: some View {
             let height = IslandView.hoverPanelHeight(
                 for: harness.panelMode, musicActive: false, toolCount: store.slots.count,
-                moreTools: harness.moreExpanded ? store.unpinnedTools.count : nil
+                moreTools: harness.moreExpanded ? store.unpinnedTools.count : nil, edge: edge
             ) - IslandDropModeControl.detachedPanelGap
             VStack(spacing: 0) {
                 IslandDropModeHoverPanel(
@@ -300,7 +301,7 @@ extension IslandHoverDrawerMotionTests {
         let bridge = IslandHoverHitBridge()
         bridge.setEnabled(true)
         bridge.monitorsHotkeyEvents = false
-        let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count)
+        let height = IslandView.hoverPanelHeight(for: .controls, musicActive: false, toolCount: store.slots.count, edge: true)
             - IslandDropModeControl.detachedPanelGap
         let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
                             width: 310, hostHeight: height).environment(\.islandEdgeStyle, true)
@@ -308,6 +309,8 @@ extension IslandHoverDrawerMotionTests {
                                    to: directory.appendingPathComponent("edge-tools.png"))
         let query = "language"
         let matches = IslandHoverToolSearch.results(for: query)
+        let searchHeight = IslandHoverToolSearch.searchBandHeight
+            + CGFloat(matches.count) * (IslandHoverSearchResultsList.edgeRowHeight + 2) + 4
         let results = VStack(spacing: 6) {
             IslandHoverSearchField(text: .constant(query), onFocusChange: { _ in }, onCommand: { _ in })
                 .frame(height: IslandHoverToolSearch.fieldHeight)
@@ -317,11 +320,11 @@ extension IslandHoverDrawerMotionTests {
                                          bridge: bridge, hitContext: "preview", unreadNotifications: 0,
                                          onActivate: { _ in }, onHover: { _, _, _ in })
         }
-        .frame(width: 310, height: 240)
+        .frame(width: 310, height: searchHeight)
         .islandHoverGlassSurface()
         .background(Color(white: 0.32))
         .environment(\.islandEdgeStyle, true)
-        try FeaturesFixture.render(results, size: NSSize(width: 310, height: 240), dark: true,
+        try FeaturesFixture.render(results, size: NSSize(width: 310, height: searchHeight), dark: true,
                                    to: directory.appendingPathComponent("edge-search.png"))
         for dark in [true, false] {
             let view = VStack(spacing: 12) {

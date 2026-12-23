@@ -565,7 +565,6 @@ final class IslandHoverHitBridge: ObservableObject {
     let dismissals = PassthroughSubject<Void, Never>()
     let edgeActions = PassthroughSubject<EdgeFanTarget, Never>()
     var edgeWantsSearch = false
-    var edgeShowsSmartNotice = false
 
     // MARK: - Press-and-drag reorder
 

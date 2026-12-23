@@ -40,6 +40,52 @@ final class EdgePopupTests: XCTestCase {
         XCTAssertFalse(approval.isVisible || question.isVisible)
     }
 
+    func testSecondaryWindowsFollowTheCommandAndKeepTheHoverIconStill() {
+        let area = CGRect(x: -20000, y: -20000, width: 1120, height: 720)
+        var screen = IslandScreenDescriptor(uuid: nil, frame: area, visibleFrame: area,
+                                            safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+        var placed: [CGRect] = []
+        let coordinator = EdgePopupCoordinator(screen: { screen }, publish: { layout, _ in placed = layout?.occupied ?? [] })
+        let card = CGRect(x: area.midX, y: area.midY, width: 430, height: 42)
+        func panel() -> NSPanel {
+            let panel = NSPanel(contentRect: card, styleMask: [.borderless, .nonactivatingPanel],
+                                backing: .buffered, defer: true)
+            panel.isReleasedWhenClosed = false
+            return panel
+        }
+        let history = panel(), input = panel(), drop = panel()
+        defer { history.close(); input.close(); drop.close() }
+        for side in [IslandPosition.left, .right, .bottom, .top] {
+            for fraction: CGFloat in [0, 0.5, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                screen.edge = edge
+                let cluster = EdgePopupLayout(anchor: edge, answerRing: true)
+                let command = cluster.place(CGSize(width: 310, height: 314), in: area)
+                coordinator.follow(EdgePopupLayout(anchor: edge, answerRing: true, occupied: [command]))
+                coordinator.position(history, for: .caseHistory, fallback: card.insetBy(dx: -32, dy: -32), padding: 32)
+                let file = CGRect(x: 0, y: 0, width: 340, height: 84)
+                coordinator.position(drop, for: .fileDrop, fallback: file.insetBy(dx: -12, dy: -12), padding: 12)
+                let full = CGRect(x: 0, y: 0, width: 340, height: 76)
+                coordinator.position(input, for: .inputBlocker, fallback: CGRect(x: 0, y: 0, width: 38, height: 38),
+                                     expandedSize: full.size)
+                let icon = input.frame
+                coordinator.position(input, for: .inputBlocker, fallback: full, expandedSize: full.size)
+                XCTAssertTrue(input.frame.contains(icon), "Hover must stay inside the label")
+                XCTAssertEqual(edge.opensRight ? icon.minX : icon.maxX, edge.opensRight ? input.frame.minX : input.frame.maxX)
+                XCTAssertEqual(placed, [command, drop.frame.insetBy(dx: 12, dy: 12),
+                                        history.frame.insetBy(dx: 32, dy: 32), input.frame])
+                for (i, frame) in placed.enumerated() {
+                    XCTAssertTrue(area.contains(frame))
+                    XCTAssertFalse(placed.prefix(i).contains(where: { $0.intersects(frame) }))
+                }
+                coordinator.remove(drop, for: .fileDrop)
+                coordinator.remove(history, for: .caseHistory)
+                coordinator.remove(input, for: .inputBlocker)
+                XCTAssertEqual(placed, [command])
+            }
+        }
+    }
+
     func testAnswerControlsAndDismissalShareOneDisc() {
         let edge = EdgeAnchor(side: .right, fraction: 0.5)
         let layout = EdgeFanLayout(anchor: edge, slots: [.clipboard])

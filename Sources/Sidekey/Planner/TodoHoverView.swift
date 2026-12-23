@@ -291,6 +291,7 @@ struct TodoHoverRowModel: Identifiable, Equatable {
 
 struct TodoHoverView: View {
     static let contentHeight: CGFloat = 290
+    @Environment(\.islandEdgeStyle) private var edge
     @ObservedObject var model: TodoHoverModel
     @ObservedObject private var store: PlannerStore
     let onBack: () -> Void
@@ -303,6 +304,7 @@ struct TodoHoverView: View {
     @Environment(\.islandHoverNavigation) private var navigation
     @State private var panelWidth: CGFloat = 310
     @State private var listHeight: CGFloat = 0
+    @State private var fieldHovered = false
     @State private var titleHovered = false
     @State private var titlePressed = false
     @FocusState private var titleFocused: Bool
@@ -328,7 +330,7 @@ struct TodoHoverView: View {
     @ViewBuilder private var dragTitle: some View {
         let title = model.showingHistory ? "History" : "To-do"
         let label = Text(title).font(.system(size: 13, weight: .semibold))
-            .padding(.horizontal, 8)
+            .padding(.horizontal, edge ? 4 : 8)
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
         if let drag = floating?.panel?.drag ?? (controller == nil ? nil : navigation?.bridge.todoDrag) {
             let detach = {
@@ -401,9 +403,12 @@ struct TodoHoverView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).frame(height: 32)
-                    .background(.white.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
+                    .background(.white.opacity(edge && store.canWrite && fieldHovered ? 0.16 : 0.1),
+                                in: RoundedRectangle(cornerRadius: 10))
+                    .onHover { if edge { fieldHovered = store.canWrite && $0 } }
                     .overlay(RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(.white.opacity(inputFocused ? 0.7 : 0.18), lineWidth: 1))
+                        .strokeBorder(edge && inputFocused && store.canWrite ? Color(red: 0.51, green: 0.77, blue: 1)
+                                        : .white.opacity(inputFocused ? 0.7 : 0.18), lineWidth: edge && inputFocused ? 1.5 : 1))
                     .focused($inputFocused)
                     .onSubmit { if model.submit() { inputFocused = true } }
                     .disabled(!store.canWrite)
@@ -427,7 +432,7 @@ struct TodoHoverView: View {
                         if rows.isEmpty {
                             Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))
-                                .frame(maxWidth: .infinity).padding(.vertical, 28)
+                                .frame(maxWidth: .infinity).padding(.vertical, edge ? 13 : 28)
                         } else {
                             ForEach(rows) { row in
                                 VStack(spacing: 3) {
@@ -450,6 +455,7 @@ struct TodoHoverView: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .edgeContentHeight(.tasks, adding: model.showingHistory ? 58 : 98)
                 }
                 .scrollPosition(id: Binding(get: { model.scrollID }, set: {
                     if model.detached == (floating != nil) { model.scrollID = $0 }
@@ -464,7 +470,10 @@ struct TodoHoverView: View {
             }
         }
         .padding(12)
-        .frame(height: floating == nil ? Self.contentHeight : nil)
+        .frame(height: floating == nil && !edge ? Self.contentHeight : nil)
+        .transformPreference(EdgeContentHeight.self) { size in
+            if model.validationMessage != nil || store.errorMessage != nil { size = nil }
+        }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { panelWidth = $0 }
         .task {
             guard floating == nil else { return }

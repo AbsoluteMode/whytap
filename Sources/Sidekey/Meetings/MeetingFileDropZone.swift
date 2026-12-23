@@ -203,7 +203,11 @@ final class MeetingFileDropZone {
         self.panel = panel
         showGeneration += 1
         areaView.reset()
-        panel.setFrame(Self.targetFrame(islandFrame: islandFrame()), display: true)
+        var frame = Self.targetFrame(islandFrame: islandFrame())
+        if IslandScreenResolver.currentDescriptor().edge != nil {
+            frame.size.height = Self.areaHeight + 2 * Self.motionMargin
+        }
+        EdgePopupCoordinator.shared.position(panel, for: .fileDrop, fallback: frame, padding: Self.motionMargin)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
         NSAnimationContext.runAnimationGroup { context in
@@ -270,13 +274,17 @@ final class MeetingFileDropZone {
         guard let panel, panel.isVisible else { return }
         guard animated else {
             panel.orderOut(nil)
+            EdgePopupCoordinator.shared.remove(panel, for: .fileDrop)
             areaView.reset()
             return
         }
         let generation = showGeneration
         areaView.playDismiss { [weak self] in
             guard let self, self.showGeneration == generation else { return }
-            self.panel?.orderOut(nil)
+            if let panel = self.panel {
+                panel.orderOut(nil)
+                EdgePopupCoordinator.shared.remove(panel, for: .fileDrop)
+            }
             self.areaView.reset()
         }
     }
@@ -448,6 +456,13 @@ final class MeetingFileDropAreaView: NSView {
 
     /// The middle of the island's rectangle at the top of the panel.
     private var islandPoint: NSPoint {
+        if let window = window as? DropPanel {
+            let screen = IslandScreenResolver.currentDescriptor()
+            if let edge = screen.edge {
+                let orb = window.convertPoint(fromScreen: edge.orbCenter(in: screen.visibleFrame))
+                return NSPoint(x: min(bounds.maxX, max(0, orb.x)), y: min(bounds.maxY, max(0, orb.y)))
+            }
+        }
         let islandHeight = max(0, bounds.height - MeetingFileDropZone.areaHeight - MeetingFileDropZone.areaGap
             - MeetingFileDropZone.motionMargin)
         return NSPoint(x: bounds.midX, y: bounds.maxY - islandHeight / 2)

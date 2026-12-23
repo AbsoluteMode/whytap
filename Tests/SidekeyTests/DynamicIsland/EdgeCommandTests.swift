@@ -1,0 +1,560 @@
+import AppKit
+import CryptoKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class EdgeCommandTests: XCTestCase {
+    private let sides: [IslandPosition] = [.left, .right, .top, .bottom]
+
+    func testEdgeSymbolsAreAvailableAndIdentifyTheModeAndLanguage() {
+        for mode in TranscriptionMode.allCases {
+            for tool in HoverTool.allCases {
+                let name = tool.edgeSymbol(mode: mode)
+                XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+            }
+            XCTAssertNotEqual(HoverTool.inputLang.edgeSymbol(mode: mode), HoverTool.outputLang.edgeSymbol(mode: mode))
+            XCTAssertTrue(HoverTool.dropMode.edgeTitle(mode: mode).contains(IslandDropModeControl.label(for: mode)))
+        }
+    }
+
+    func testEveryCommandKeepsItsOwnDestination() {
+        let modes = IslandHoverPanelMode.allCases
+        let embedded = Set(modes.compactMap(\.edgeTool))
+        let actions: Set<HoverTool> = [.dropMode, .hotkeys, .notes, .meetingRecord, .translate,
+                                       .subtitles, .quit, .settings, .screenshot, .help]
+        XCTAssertEqual(embedded.count, modes.count - 1)
+        XCTAssertEqual(embedded.union(actions), Set(HoverTool.allCases))
+        XCTAssertTrue(embedded.isDisjoint(with: actions))
+        for tool in embedded {
+            guard case .openPanel(let panel) = HoverSlotRouter.effect(for: tool) else {
+                return XCTFail("No panel for \(tool)")
+            }
+            XCTAssertEqual(IslandView.panelMode(for: panel, mode: .smart).edgeTool, tool)
+            let fast = IslandView.panelMode(for: panel, mode: .fast)
+            XCTAssertEqual(fast.edgeTool, tool == .outputLang ? nil : tool)
+        }
+    }
+
+    func testLanguageChooserPreservesVariantsAndSearchesByCodeOrNativeName() throws {
+        let english = try XCTUnwrap(AppLanguage.find(code: "en"))
+        let russian = try XCTUnwrap(AppLanguage.find(code: "ru"))
+        for leading in [IslandLanguageControl.autoOption(), IslandLanguageControl.offOption()] {
+            func matches(_ text: String) -> [IslandLanguageOption] {
+                EdgeLanguagePicker.choices(selected: english, leading: leading, query: text)
+            }
+            let options = matches("")
+            XCTAssertEqual(options.first?.id, leading.id)
+            XCTAssertEqual(options.dropFirst().first?.language, english)
+            XCTAssertEqual(options.count, AppLanguage.all.count + 1)
+            XCTAssertEqual(Set(options.map(\.id)).count, options.count)
+            XCTAssertEqual(matches("  RU ").first?.language, russian)
+            XCTAssertEqual(matches(russian.displayName).first?.language, russian)
+            XCTAssertTrue(matches("zzzzzz").isEmpty)
+        }
+    }
+
+    func testShortAndTallCommandsIgnoreTheNumberOfShortcuts() {
+        for mode in IslandHoverPanelMode.allCases where mode != .controls {
+            let one = IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 1, edge: true)
+            let many = IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 15, edge: true)
+            XCTAssertEqual(one, many, "\(mode)")
+            let stale = EdgeContentHeight(mode: .controls, height: 900)
+            XCTAssertEqual(one, IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 1,
+                                                            edge: true, measured: stale))
+            for side in sides {
+                let motion = EdgeCommandMotion(mode)
+                let delta = motion.offset(from: side)
+                XCTAssertEqual(side.horizontal ? delta.width : delta.height, 0)
+                XCTAssertEqual(hypot(delta.width, delta.height), motion.travel)
+                XCTAssertTrue((0.12...0.25).contains(motion.duration))
+            }
+        }
+    }
+
+    func testHistoryAndPlannerPreviewsFitBetweenTheHostTopAndDock() {
+        let area = CGRect(x: -1580, y: -300, width: 800, height: 600)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.47, 0.5, 0.94, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                for tool in [HoverTool.clipboard, .tasks, .calendar] {
+                    let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true, command: tool)
+                    let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                        presentation: EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight),
+                        bandHeight: 208, wingWidth: 0, answerSize: .zero, music: false)
+                    let range = EdgeCommandLayout.previewRange(compact: layout.compact, in: area)
+                    let width = HistoryHoverPreviewPolicy.bubbleWidth
+                    for height: CGFloat in [52, 200, 384, 900] {
+                        let top = EdgePreviewPlacement.top(row: 170, height: height, in: range)
+                        let visible = min(height, range.upperBound - range.lowerBound)
+                        let bubble = CGRect(x: edge.opensRight ? layout.drawer.maxX + 8 : layout.drawer.minX - width - 8,
+                            y: layout.compact.maxY - top - visible, width: width, height: visible)
+                        XCTAssertTrue(area.contains(bubble), "\(edge) \(bubble)")
+                        XCTAssertFalse(layout.drawer.intersects(bubble))
+                    }
+                }
+            }
+        }
+    }
+
+    func testSearchStaysStillWhileTheResultsShrink() {
+        let area = CGRect(x: 1250.5, y: -112.5, width: 1024, height: 600)
+        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.125, 0.47, 0.5, 0.9, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight)
+                for music in [false, true] {
+                    for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
+                        var fieldY: CGFloat?
+                        for height: CGFloat? in [nil, 306, 150, 98, 128, nil] {
+                            let band = IslandView.hoverPanelHeight(for: .controls, musicActive: music, toolCount: 12,
+                                edge: true, measured: height.map { .init(mode: .controls, height: $0) })
+                            let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                                presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer, music: music)
+                            let edgeY = edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
+                            if let fieldY {
+                                XCTAssertEqual(edgeY, fieldY, accuracy: 1, "\(side) \(fraction) music \(music) \(answer)")
+                            }
+                            fieldY = edgeY
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testActualCommandAndCompanionFitAtCornersAndFollowTheHitRegion() {
+        let screens = [CGRect(x: -1480, y: -430, width: 1440, height: 812),
+                       CGRect(x: 1250.5, y: -112.5, width: 1024, height: 600)]
+        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)
+        for area in screens {
+            for side in sides {
+                for fraction: CGFloat in [0, 0.125, 0.47, 0.5, 0.9, 1] {
+                    let edge = EdgeAnchor(side: side, fraction: fraction)
+                    let frame = edge.fanFrame(in: area)
+                    let ring = EdgeFanLayout(anchor: edge, slots: [], in: area).rect(.orb, open: true)
+                        .offsetBy(dx: frame.minX, dy: frame.minY)
+                    for mode in IslandHoverPanelMode.allCases {
+                        var status = fan
+                        status.command = mode.edgeTool
+                        let presentation = EdgePresentation(fan: status, showsIsland: true, wide: false, leading: edge.opensRight)
+                        for music in [false, true] {
+                            for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
+                                let band = IslandView.hoverPanelHeight(for: mode, musicActive: music, toolCount: 12,
+                                    moreTools: mode == .controls ? 10 : nil, edge: true)
+                                let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                                    presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer, music: music)
+                                let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: answer.height)
+                                let hit = IslandHoverPanelHitZone(compactFrame: layout.compact.offsetBy(dx: 0, dy: -shift),
+                                    bandHeight: band, musicStripActive: music).drawerFrame
+                                let detail = "\(side) \(fraction) \(mode) music \(music) answer \(answer) \(area) \(layout)"
+                                XCTAssertTrue(layout.row.isNull)
+                                XCTAssertTrue(layout.drawer.contains(hit), detail)
+                                XCTAssertEqual(layout.drawer.minY, hit.minY, accuracy: 0.1)
+                                XCTAssertTrue(area.contains(layout.drawer), detail)
+                                XCTAssertFalse(ring.intersects(layout.drawer), detail)
+                                if answer != .zero {
+                                    XCTAssertTrue(area.contains(layout.answer), detail)
+                                    if edge.searchAtBottom && shift > 0 {
+                                        XCTAssertEqual(layout.answer.minY, hit.minY, accuracy: 0.1, detail)
+                                    }
+                                    XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
+                                    XCTAssertFalse(ring.intersects(layout.answer), detail)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Only synthetic models in an offscreen NSWindow. Never touch the live
+    // calendar, microphone, brightness, pasteboard or credential stores.
+    private struct MemoryVault: CaseVaultStoring {
+        func load(using key: SymmetricKey) throws -> CaseVaultPayload { CaseVaultPayload() }
+        func save(_ payload: CaseVaultPayload, using key: SymmetricKey) throws {}
+        func reset() throws {}
+    }
+
+    private struct Keys: CaseVaultKeyProviding {
+        func readOrCreateKey() throws -> SymmetricKey { SymmetricKey(size: .bits256) }
+    }
+
+    private final class NoAuth: CaseAuthenticating {
+        func authenticate(reason: String) async throws {}
+    }
+
+    private final class Display: ScreenBrightnessDevice {
+        func displays() -> [ScreenBrightnessDisplay] { [.init(id: 1, potentialHeadroom: 2)] }
+        func read(_ id: CGDirectDisplayID) -> Double? { 0.68 }
+        func write(_ value: Double, to id: CGDirectDisplayID) -> Bool { false }
+        func makeBoost(for id: CGDirectDisplayID, onEnd: @escaping (BrightnessBoostEnd) -> Void) -> BrightnessBoost? { nil }
+    }
+
+    private struct Sample<Content: View>: View {
+        let mode: IslandHoverPanelMode
+        let ring: EdgeFanModel
+        let flow: IslandAgentFlowStore
+        let meeting: AppState
+        let area: CGRect
+        let content: Content
+        var progress: CGFloat = 1
+        @State private var measured: EdgeContentHeight?
+
+        var body: some View {
+            let edge = ring.layout.anchor
+            let band = IslandView.hoverPanelHeight(for: mode, musicActive: false, edge: true, measured: measured)
+            let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                presentation: EdgePresentation(fan: ring.status, showsIsland: true, wide: false, leading: edge.opensRight),
+                bandHeight: band, wingWidth: 0, answerSize: .zero, music: false)
+            let fan = edge.fanFrame(in: area)
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [Color(white: 0.93), Color(white: 0.58)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                VStack(spacing: 0) {
+                    if let title = mode.edgeTitle, let tool = mode.edgeTool {
+                        EdgeCommandHeader(title: title, tool: tool) {}
+                    }
+                    content
+                }
+                .frame(width: layout.drawer.width, height: layout.drawer.height)
+                .islandHoverGlassSurface()
+                .modifier(EdgeCommandPhase(motion: .init(mode), side: edge.side, progress: progress))
+                .position(x: layout.drawer.midX, y: area.height - layout.drawer.midY)
+                .onPreferenceChange(EdgeContentHeight.self) { size in
+                    if size?.mode == mode { measured = size }
+                }
+                EdgeFanView(model: ring, flow: flow, meeting: meeting)
+                    .position(x: fan.midX, y: area.height - fan.midY)
+            }
+            .environment(\.islandEdgeStyle, true)
+            .environment(\.islandEdgeAnchor, edge)
+        }
+    }
+
+    func testOpenFromRingBackSearchSwitchAndDismiss() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let preferences = DisplayPreferences(defaults: defaults)
+        preferences.hideIslandHoverWidgets = false
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: [.clipboard, .inputLang, .notes, .vocab, .outputLang], persist: false)
+        let bridge = IslandHoverHitBridge()
+        bridge.monitorsHotkeyEvents = false
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        var presentation: EdgePresentation?
+        var requests: [HoverTool] = []
+        var keyboard = false
+        var band: CGFloat = 0
+        var mode = TranscriptionMode.fast
+        var outputCode: String?
+        var actions = IslandActions.noOp
+        actions.currentDropMode = { mode }
+        actions.setTargetLanguage = { outputCode = $0?.code }
+        actions.toggleDropMode = { _ in
+            requests.append(.dropMode)
+            mode = mode == .fast ? .smart : .fast
+            return mode
+        }
+        actions.openHotkeys = { requests.append(.hotkeys) }
+        actions.openMeetings = { requests.append(.notes) }
+        actions.openSettings = { requests.append(.settings) }
+        actions.toggleMeetingRecord = { requests.append(.meetingRecord) }
+        actions.openTranslate = { requests.append(.translate) }
+        actions.openSubtitles = { requests.append(.subtitles) }
+        actions.openScreenshot = { requests.append(.screenshot) }
+        actions.openHelpCenter = { requests.append(.help) }
+        actions.quitApplication = { requests.append(.quit) }
+        actions.historyCards = { _ in
+            [.clipboard(.init(id: 1, createdAt: Date(), payload: .text("Synthetic clipboard item")))]
+        }
+        let view = IslandView(compactHeight: 38, edge: .init(side: .bottom, fraction: 0.02),
+            onEdgeChange: { presentation = $0 }, appState: state,
+            onKeyboardFocusRequest: { keyboard = $0 }, hoverHitBridge: bridge,
+            onHoverPanelBandHeightChange: { band = $0 }, actions: actions, agentFlow: flow,
+            displayPreferences: preferences, hoverLayout: store, vocabulary: { VocabularyCache(defaults: defaults) })
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(310))
+            host.layoutSubtreeIfNeeded()
+        }
+        func center(_ id: IslandHoverHitTargetID, file: StaticString = #filePath, line: UInt = #line) throws -> CGPoint {
+            let frame = try XCTUnwrap(bridge.targetFrame(id, in: window), "\(id)", file: file, line: line)
+            let drawer = try XCTUnwrap(bridge.drawerFrame(in: window), file: file, line: line)
+            XCTAssertTrue(drawer.contains(frame), "\(drawer) vs \(frame)", file: file, line: line)
+            XCTAssertEqual(drawer.height, band - IslandDropModeControl.detachedPanelGap, accuracy: 1, file: file, line: line)
+            return CGPoint(x: frame.midX, y: frame.midY)
+        }
+        func press(_ id: IslandHoverHitTargetID, file: StaticString = #filePath, line: UInt = #line) throws {
+            let point = try center(id, file: file, line: line)
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true), file: file, line: line)
+            XCTAssertEqual(bridge.pressedID, id, file: file, line: line)
+            bridge.mouseUp(at: point, in: window, allowed: true)
+            XCTAssertNil(bridge.pressedID, file: file, line: line)
+        }
+
+        try await settle()
+        XCTAssertFalse(bridge.dispatchEnabled)
+        for tool in [HoverTool.hotkeys, .notes, .translate, .subtitles, .meetingRecord, .help, .screenshot, .settings, .quit] {
+            requests.removeAll()
+            bridge.edgeActions.send(.tool(tool))
+            XCTAssertEqual(requests, [tool])
+            XCTAssertFalse(bridge.dispatchEnabled)
+        }
+        bridge.edgeActions.send(.tool(.outputLang))
+        try await settle()
+        XCTAssertTrue(presentation?.feedback.smartOnly == true)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
+        bridge.edgeActions.send(.tool(.dropMode))
+        try await settle()
+        XCTAssertEqual(presentation?.feedback.mode, .smart)
+        XCTAssertFalse(presentation?.feedback.smartOnly == true)
+        bridge.edgeActions.send(.tool(.clipboard))
+        try await settle()
+        XCTAssertTrue(keyboard)
+        XCTAssertEqual(presentation?.fan?.command, .clipboard)
+        try press(.init(back: HoverTool.clipboard.rawValue))
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertNil(presentation?.fan?.command)
+        XCTAssertFalse(keyboard)
+        try press(.init(surface: .tile, tool: .inputLang))
+        try await settle()
+        XCTAssertTrue(keyboard)
+        XCTAssertEqual(presentation?.fan?.command, .inputLang)
+        let down = try center(.init(back: HoverTool.inputLang.rawValue))
+        XCTAssertTrue(bridge.mouseDown(at: down, in: window, allowed: true))
+        state.programmaticHoverExpansion = true
+        state.programmaticHoverPanelRequest = .init(panel: .outputLanguagePicker, token: 1)
+        try await settle()
+        bridge.mouseUp(at: down, in: window, allowed: true)
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.command, .outputLang, "A release must not operate a replacement surface")
+        try press(.init(back: HoverTool.outputLang.rawValue))
+        try await settle()
+        requests.removeAll()
+        try press(.init(surface: .tile, tool: .notes))
+        try await settle()
+        XCTAssertEqual(requests, [.notes])
+        XCTAssertFalse(keyboard)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertTrue(presentation?.fan?.drawerOpen == true)
+        func search(_ root: NSView) -> IslandHoverSearchNativeField? {
+            if let field = root as? IslandHoverSearchNativeField { return field }
+            for child in root.subviews {
+                if let field = search(child) { return field }
+            }
+            return nil
+        }
+        let editor = NSTextView()
+        func type(_ text: String, in field: IslandHoverSearchNativeField) throws {
+            let handler = try XCTUnwrap(field.delegate as? IslandHoverSearchField.Coordinator)
+            handler.controlTextDidBeginEditing(Notification(name: NSControl.textDidBeginEditingNotification, object: field))
+            field.stringValue = text
+            handler.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        }
+        func send(_ selector: Selector, to field: IslandHoverSearchNativeField) throws {
+            let handler = try XCTUnwrap(field.delegate as? IslandHoverSearchField.Coordinator)
+            XCTAssertTrue(handler.control(field, textView: editor, doCommandBy: selector))
+        }
+        let tools = try XCTUnwrap(search(host))
+        let initialHeight = band
+        try type("doesnotexist", in: tools)
+        try await settle()
+        XCTAssertTrue(keyboard)
+        XCTAssertLessThan(band, initialHeight)
+        try send(#selector(NSResponder.insertNewline(_:)), to: tools)
+        try send(#selector(NSResponder.cancelOperation(_:)), to: tools)
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertTrue(keyboard)
+        XCTAssertEqual(tools.stringValue, "")
+        XCTAssertEqual(band, initialHeight)
+        try type("output lang", in: tools)
+        try await settle()
+        try send(#selector(NSResponder.insertNewline(_:)), to: tools)
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.command, .outputLang)
+        let languages = try XCTUnwrap(search(host))
+        try type("русский", in: languages)
+        try await settle()
+        state.programmaticHoverExpansion = true
+        state.programmaticHoverPanelRequest = .init(panel: .brightness, token: 2, isGlance: true)
+        try await settle()
+        XCTAssertTrue(keyboard)
+        XCTAssertEqual(presentation?.fan?.command, .outputLang)
+        XCTAssertEqual(languages.stringValue, "русский")
+        try send(#selector(NSResponder.insertNewline(_:)), to: languages)
+        try await settle()
+        XCTAssertEqual(outputCode, "ru")
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertNil(presentation?.fan?.command)
+        bridge.edgeActions.send(.orb)
+        try await Task.sleep(for: .milliseconds(36))
+        bridge.edgeActions.send(.tool(.clipboard))
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertEqual(presentation?.fan?.command, .clipboard)
+        try press(.init(back: HoverTool.clipboard.rawValue))
+        try await settle()
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
+    func testOpenCommandRingHasNoGhostShortcuts() {
+        let area = CGRect(x: -600, y: -500, width: 1120, height: 640)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.3, 0.5, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let fan = EdgeFanLayout(anchor: edge, slots: [.clipboard, .notes, .settings], in: area)
+                for target in fan.targets {
+                    let frame = fan.rect(target, open: true)
+                    let point = CGPoint(x: frame.midX, y: frame.midY)
+                    XCTAssertEqual(fan.target(at: point, open: false, drawerOpen: true), target == .orb ? .orb : nil)
+                    XCTAssertEqual(fan.target(at: point, open: false, closesAnswer: true), target == .orb ? .closeAnswer : nil)
+                }
+            }
+        }
+    }
+
+    func testRenderCommandSurfaces() async throws {
+        guard let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let fixture = try await FeaturesFixture(.usual)
+        defer { fixture.cleanUp() }
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        let meeting = AppState()
+        let pinned: [HoverTool] = [.dropMode, .clipboard, .notes, .calendar, .meetingRecord, .settings]
+        for (index, side) in sides.enumerated() {
+            let model = EdgeFanModel()
+            let anchor = EdgeAnchor(side: side, fraction: [0.5, 0.47, 0.96, 0.5][index])
+            let area = CGRect(origin: .zero, size: anchor.fanSize)
+            let recording = side == .top
+            model.layout = EdgeFanLayout(anchor: anchor, slots: pinned, recording: recording, in: area)
+            model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false, dropMode: .smart)
+            model.expanded = true
+            model.hovered = .tool(.clipboard)
+            if side == .left { model.pressed = model.hovered }
+            let view = EdgeFanView(model: model, flow: flow, meeting: meeting)
+                .background(LinearGradient(colors: [Color(white: 0.87), Color(white: 0.53)],
+                                           startPoint: .topLeading, endPoint: .bottomTrailing))
+            try FeaturesFixture.render(view, size: area.size, dark: index.isMultiple(of: 2),
+                                       to: directory.appendingPathComponent("menu-\(side.rawValue).png"))
+        }
+        let edge = EdgeAnchor(side: .right, fraction: 0.5)
+        func draw<V: View>(_ mode: IslandHoverPanelMode, _ content: V, suffix: String = "") throws {
+            let area = CGRect(x: 0, y: 0, width: 398, height: 434)
+            let model = EdgeFanModel()
+            model.layout = EdgeFanLayout(anchor: edge, slots: [], in: area)
+            model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                         drawerOpen: true, command: mode.edgeTool)
+            let view = Sample(mode: mode, ring: model, flow: flow, meeting: meeting, area: area, content: content)
+            try FeaturesFixture.render(view, size: area.size, dark: true,
+                                       to: directory.appendingPathComponent("command-\(mode)\(suffix).png"))
+            guard suffix.isEmpty, let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MOTION_DIR"] else { return }
+            // Sample the same modifier and ease-out curve at 60 Hz. Hidden test
+            // windows have no display link to drive SwiftUI transitions.
+            let folder = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("\(mode)")
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let duration = EdgeCommandMotion(mode).duration
+            for index in 0...Int(ceil(duration * 60)) {
+                let progress = UnitCurve.easeOut.value(at: min(1, Double(index) / 60 / duration))
+                let frame = Sample(mode: mode, ring: model, flow: flow, meeting: meeting,
+                                   area: area, content: content, progress: progress)
+                try FeaturesFixture.render(frame, size: area.size, dark: true,
+                    to: folder.appendingPathComponent(String(format: "%03d.png", index)), settle: 0.14)
+            }
+        }
+        let en = AppLanguage.find(code: "en")
+        try draw(.languagePicker, IslandLanguagePickerPanel(selectedLanguage: nil) { _ in })
+        try draw(.outputLanguagePicker, IslandLanguagePickerPanel(selectedLanguage: en,
+            leadingOption: IslandLanguageControl.offOption()) { _ in })
+        let vocab = IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: fixture.defaults))
+        for word in ["Whytap", "AppKit", "SwiftUI", "Core Audio", "macOS"] {
+            vocab.query = word
+            await vocab.submitCurrentQuery()
+        }
+        try draw(.vocabularyEditor, IslandVocabularyEditorPanel(viewModel: vocab))
+        vocab.query = "Whytap"
+        await vocab.submitCurrentQuery()
+        try draw(.vocabularyEditor, IslandVocabularyEditorPanel(viewModel: vocab), suffix: "-duplicate")
+        let filler = IslandFillerViewModel(store: FillerTermsStore(defaults: fixture.defaults))
+        for word in ["um", "you know", "э-э", "как бы"] {
+            filler.query = word
+            filler.submitCurrentQuery()
+        }
+        try draw(.fillerEditor, IslandFillerEditorPanel(viewModel: filler))
+        filler.query = "um"
+        filler.submitCurrentQuery()
+        try draw(.fillerEditor, IslandFillerEditorPanel(viewModel: filler), suffix: "-duplicate")
+        let controller = LayoutSwitchController(defaults: fixture.defaults)
+        controller.addException("API")
+        try draw(.switchWords, IslandSwitchWordsPanel(controller: controller))
+        let cards: [HistoryStripCard] = [
+            .clipboard(.init(id: 1, createdAt: Date(), payload: .text("Meeting notes from Tuesday"))),
+            .clipboard(.init(id: 2, createdAt: Date(), payload: .text("A long clipboard item that must fit on one row and keep the preview available."))),
+            .clipboard(.init(id: 3, createdAt: Date(), payload: .text("Обновить макет")))
+        ]
+        for count in [0, 3] {
+            try draw(.history, HistoryHoverView(mode: .constant(.clipboard), cards: Array(cards.prefix(count)),
+                targetAppName: "TextEdit", onSelectMode: { _ in }, onCopy: { _ in }, onPreviewAnchorChange: { _, _ in },
+                onPaste: { _ in }, allowsKeyboardPaste: false), suffix: count == 0 ? "-empty" : "")
+        }
+        let store = PlannerStore(url: fixture.files.appendingPathComponent("planner.json"))
+        let todo = TodoHoverModel(store: store)
+        todo.begin()
+        try draw(.tasks, TodoHoverView(model: todo, onBack: {}), suffix: "-empty")
+        for task in ["Review the recording", "Обсудить план встречи"] {
+            todo.draft = task
+            XCTAssertTrue(todo.submit())
+        }
+        try draw(.tasks, TodoHoverView(model: todo, onBack: {}))
+        todo.end()
+        let calendar = CalendarHoverModel(store: store, connections: fixture.calendars)
+        try draw(.calendar, CalendarHoverView(model: calendar, liveUpdates: false, onBack: {}))
+        let hub = LocalNotificationHub(directory: fixture.files.appendingPathComponent("alerts"))
+        hub.setSuspended(true)
+        let notices = MeetingReadyNotifications(defaults: fixture.defaults, hub: hub)
+        for sources in [false, true] {
+            try draw(.notifications, NotifyHoverPanel(hub: hub, supervisor: fixture.notifySupervisor,
+                meetingNotifications: notices, showsSources: sources, onBack: {}), suffix: sources ? "-sources" : "")
+        }
+        _ = await hub.receive(LocalNotificationEvent(id: "test", source: "sample", sourceName: "Feedback",
+            title: "Новый комментарий", body: "Макет готов к проверке", link: nil, timestamp: Date(),
+            customTint: "#4A7CC0", customLogo: "bubble.left.fill"))
+        try draw(.notifications, NotifyHoverPanel(hub: hub, supervisor: fixture.notifySupervisor,
+            meetingNotifications: notices, onBack: {}), suffix: "-list")
+        try draw(.monitor, MonitorHoverPanel(store: fixture.monitor, onBack: {}))
+        let brightness = ScreenBrightnessController(device: Display(), selectedDisplayID: { 1 },
+            observeSystem: false, isDisplayAwake: { _ in true })
+        defer { brightness.shutdown() }
+        try draw(.brightness, IslandBrightnessStrip(controller: brightness, onBack: {}))
+        let vault = CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
+                                  authenticator: NoAuth())
+        try await vault.unlock()
+        try draw(.caseVault, IslandCaseVaultPanel(viewModel: vault))
+    }
+}

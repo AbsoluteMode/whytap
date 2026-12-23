@@ -133,6 +133,8 @@ struct HistoryHoverView: View {
     /// overlay is anchored.
     static let hoverZoneSpaceName = "islandHoverZone"
 
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Binding var mode: HistoryStripMode
     let cards: [HistoryStripCard]
     let targetAppName: String?
@@ -201,9 +203,10 @@ struct HistoryHoverView: View {
                 hintRow
             }
         }
-        .animation(.easeOut(duration: 0.14), value: cards.count)
+        .animation(edge && reduceMotion ? nil : .easeOut(duration: 0.14), value: cards.count)
         .padding(.horizontal, 8)
         .padding(.top, Self.topPadding)
+        .edgeContentHeight(.history, adding: 8)
         .onAppear {
             keyMonitor.onPaste = onPaste
             keyMonitor.selectedCards = { [selection] in selection.cards }
@@ -239,8 +242,8 @@ struct HistoryHoverView: View {
                     onSelectMode(candidate)
                 } label: {
                     Text(title(for: candidate))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(candidate == mode ? IslandInk.color : IslandInk.color.opacity(0.58))
+                        .font(.system(size: edge ? 11 : 10, weight: .semibold))
+                        .foregroundStyle(candidate == mode ? IslandInk.color : IslandInk.color.opacity(edge ? 0.72 : 0.58))
                         .frame(maxWidth: .infinity, minHeight: 24)
                         .background(
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
@@ -254,13 +257,20 @@ struct HistoryHoverView: View {
                         // filterButton (HistoryStripSidebarView).
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .modifier(EdgeButton(radius: 8))
                 .accessibilityLabel(title(for: candidate))
+                .accessibilityAddTraits(candidate == mode ? .isSelected : [])
             }
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, edge ? 3 : 9)
         .frame(height: Self.rowHeight)
-        .background(rowBackground(isHovered: false))
+        .background {
+            if edge {
+                RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.22))
+            } else {
+                rowBackground(isHovered: false)
+            }
+        }
     }
 
     private var results: some View {
@@ -332,11 +342,11 @@ struct HistoryHoverView: View {
 
     private var emptyStateRow: some View {
         Text(emptyStateText)
-            .font(.system(size: 10.5, weight: .medium))
-            .foregroundStyle(IslandInk.color.opacity(0.45))
+            .font(.system(size: edge ? 12 : 10.5, weight: .medium))
+            .foregroundStyle(IslandInk.color.opacity(edge ? 0.72 : 0.45))
             .frame(maxWidth: .infinity)
             .frame(height: Self.rowHeight)
-            .background(rowBackground(isHovered: false))
+            .background { if !edge { rowBackground(isHovered: false) } }
     }
 
     private var emptyStateText: String {
@@ -357,7 +367,9 @@ struct HistoryHoverView: View {
             .frame(maxWidth: .infinity)
             .frame(height: Self.hintHeight)
             .background {
-                if IslandHoverGlass.usesNativeLiquidGlass {
+                if edge {
+                    Color.clear
+                } else if IslandHoverGlass.usesNativeLiquidGlass {
                     historyForegroundLens(cornerRadius: 10, isHovered: false)
                 } else {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)
@@ -445,6 +457,8 @@ private struct HistoryHintBar: View {
 }
 
 private struct HistoryHoverRow: View {
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let card: HistoryStripCard
     let isHovered: Bool
     /// 1-based paste order when the row is marked with ⌘-click.
@@ -457,10 +471,10 @@ private struct HistoryHoverRow: View {
 
     @State private var rowFrame: CGRect = .zero
 
-    var body: some View {
+    private var label: some View {
         HStack(spacing: 8) {
             Text(HistoryHoverContent.rowText(for: card))
-                .font(.system(size: 10.5, weight: .semibold))
+                .font(.system(size: edge ? 12 : 10.5, weight: edge ? .medium : .semibold))
                 .foregroundStyle(IslandInk.color.opacity(0.84))
                 .lineLimit(1)
                 .truncationMode(.tail)
@@ -472,12 +486,38 @@ private struct HistoryHoverRow: View {
         .padding(.leading, 12)
         .padding(.trailing, selectionPosition == nil ? 12 : 8)
         .frame(height: HistoryHoverView.rowHeight)
-        .background(rowBackground(isHovered: isHovered, isSelected: selectionPosition != nil))
+        .background {
+            if edge && selectionPosition == nil {
+                RoundedRectangle(cornerRadius: 8).fill(.white.opacity(0.06))
+            } else {
+                rowBackground(isHovered: isHovered, isSelected: selectionPosition != nil)
+            }
+        }
         .contentShape(Rectangle())
-        .onTapGesture(perform: onCopy)
+    }
+
+    var body: some View {
+        Group {
+            if edge {
+                Button(action: onCopy) { label }
+                    .modifier(EdgeButton(radius: 8))
+                    .accessibilityHint("Click to copy. Command-click to mark several items.")
+            } else {
+                label.onTapGesture(perform: onCopy)
+            }
+        }
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(HistoryHoverView.hoverZoneSpaceName))
-        } action: { rowFrame = $0 }
+        } action: { frame in
+            rowFrame = frame
+            if edge && isHovered { onAnchorChange(frame) }
+        }
+        .onDisappear {
+            if edge && isHovered {
+                onHover(false)
+                onAnchorChange(nil)
+            }
+        }
         .onHover { hovering in
             onHover(hovering)
             onAnchorChange(hovering ? rowFrame : nil)
@@ -487,8 +527,8 @@ private struct HistoryHoverRow: View {
                 NSCursor.arrow.set()
             }
         }
-        .animation(.easeOut(duration: 0.12), value: isHovered)
-        .animation(.easeOut(duration: 0.12), value: selectionPosition)
+        .animation(edge && reduceMotion ? nil : .easeOut(duration: 0.12), value: isHovered)
+        .animation(edge && reduceMotion ? nil : .easeOut(duration: 0.12), value: selectionPosition)
         .accessibilityAddTraits(selectionPosition == nil ? [] : .isSelected)
     }
 }

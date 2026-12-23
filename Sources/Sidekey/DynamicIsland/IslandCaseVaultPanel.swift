@@ -70,6 +70,7 @@ struct IslandCaseVaultPanel: View {
 
     private let topScrollID = "case-list-top"
     private let bottomScrollID = "case-list-bottom"
+    @Environment(\.islandEdgeStyle) private var edge
     @State private var isUnlocking = false
     @State private var hasTriggeredInitialUnlock = false
 
@@ -84,10 +85,18 @@ struct IslandCaseVaultPanel: View {
                 } else if let casePin {
                     pinnedPanel(casePin)
                 } else {
-                    unlockedPanel
+                    rootPanel
                 }
             } else {
-                lockedPanel
+                if edge && casePin == nil {
+                    VStack(spacing: 0) {
+                        edgeHeader
+                        lockedPanel
+                    }
+                    .preference(key: EdgeContentHeight.self, value: .init(mode: .caseVault, height: 154))
+                } else {
+                    lockedPanel
+                }
             }
         }
         .onExitCommand {
@@ -128,6 +137,27 @@ struct IslandCaseVaultPanel: View {
         }
     }
 
+    private var edgeHeader: some View {
+        EdgeCommandHeader(title: "Case", tool: .caseVault, back: onDismiss)
+            .disabled(busy || viewModel.isSystemInteractionActive)
+    }
+
+    @ViewBuilder private var rootPanel: some View {
+        if edge {
+            VStack(spacing: 0) {
+                edgeHeader
+                unlockedPanel
+            }
+            .transformPreference(EdgeContentHeight.self) { size in
+                if busy || lastError != nil {
+                    size = .init(mode: .caseVault, height: IslandCaseVaultStyle.panelHeight + EdgeCommandHeader.height)
+                }
+            }
+        } else {
+            unlockedPanel
+        }
+    }
+
     private var lockedPanel: some View {
         VStack(spacing: 8) {
             Spacer(minLength: 6)
@@ -161,7 +191,14 @@ struct IslandCaseVaultPanel: View {
                     .padding(.horizontal, 14)
             } else {
                 if isUnlocking || !hasTriggeredInitialUnlock {
-                    unlockPill(title: "Opening…")
+                    if edge {
+                        HStack(spacing: 8) {
+                            ProgressView().controlSize(.small)
+                            Text("Opening Case…").font(.system(size: 12, weight: .semibold))
+                        }
+                    } else {
+                        unlockPill(title: "Opening…")
+                    }
                 } else {
                     Button(action: unlock) {
                         unlockPill(title: "Try again")
@@ -172,7 +209,7 @@ struct IslandCaseVaultPanel: View {
 
                 Text("Touch ID or your Mac password")
                     .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(IslandInk.color.opacity(0.46))
+                    .foregroundStyle(IslandInk.color.opacity(edge ? 0.70 : 0.46))
 
                 if case let .failed(message) = viewModel.unlockState {
                     Text(message)
@@ -601,8 +638,8 @@ struct IslandCaseVaultPanel: View {
                 ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(spacing: 4) {
                         Color.clear.frame(height: 1).id(topScrollID)
-                        if sections.isEmpty, searching {
-                            Text("No results")
+                        if sections.isEmpty, searching || (edge && !busy) {
+                            Text(searching ? "No results" : "Create a project to add your first key.")
                                 .font(.system(size: 11))
                                 .foregroundStyle(IslandInk.color.opacity(0.78))
                                 .padding(.vertical, 12)
@@ -618,6 +655,9 @@ struct IslandCaseVaultPanel: View {
                         Color.clear.frame(height: 1).id(bottomScrollID)
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .edgeContentHeight(.caseVault, adding: EdgeCommandHeader.height
+                        + IslandCaseVaultStyle.topPadding + IslandCaseVaultStyle.inputHeight
+                        + IslandCaseVaultStyle.rowSpacing * 2 + 34 + 7)
                 }
                 .onChange(of: pendingDeletion?.id) { _, ticket in
                     if let ticket { proxy.scrollTo(ticket) }

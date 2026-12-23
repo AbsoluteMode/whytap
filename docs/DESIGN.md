@@ -89,7 +89,7 @@ new server's first check and 16 models (scrolling) in light and dark, plus
 the tiles. Real pointer,
 keyboard focus order and VoiceOver in the installed app remain acceptance.
 
-## Edge fan — 2026-12-19
+## Edge commands — 2026-12-23
 
 General previews Notch and Edge with a display glyph on each segment.
 The thumb follows the selection. Arrow keys move the selection and focus.
@@ -128,10 +128,29 @@ transcript and larger cards extend toward the center of the display.
 Near a corner or on a short display, the next card can use a free column.
 The usable display frame excludes a visible menu bar and Dock.
 
-The full Edge drawer opens directly to the search field and tools.
-The neutral dark tiles use a single line of text below the icon. Fan,
-grid, search and More tools share highlight and pressed treatments.
-The grid retains its pointer targets and space for shortcut hints.
+A shortcut opens its command directly. The ring carries its symbol while
+the card is open. Hover the ring to reveal Close or use the Back arrow to
+return to all tools. The dark tiles use one line below the icon and leave
+room for shortcut hints. Fan, grid, search and More tools share hover and
+pressed treatments. A release only operates the item pressed on that surface.
+
+The search field stays on the same baseline as its results change. Place it
+below the results on the bottom edge and the lower half of a side edge.
+Use the top for the other positions. A single match uses a single row.
+Keep the input and output language lists at the same height and preserve
+native names and variants. Use a globe for input and a text box for output.
+Duplicate terms keep the edit visible with the explanation by its field.
+
+A card measures its own contents. A short brightness control and an empty
+task list take only the room they need. The recording timer, attached
+requests and notifications use the remaining space. Keep the hover icon
+for secure input under the pointer when the label opens.
+
+The entrance starts toward the ring. A brightness track extends along
+its length, lists travel 8–16 pt, and editable fields move without scaling
+the text. Entry takes 150–230 ms. The previous surface fades over 90 ms.
+Reduce Motion places the content directly. Launches of separate windows
+briefly show their symbol. Capture and Quit skip that feedback.
 
 ## More tools in Hover — 2026-12-16
 

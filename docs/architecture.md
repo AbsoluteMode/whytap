@@ -1716,11 +1716,20 @@ Edge placement (Settings → General → Island position)
   IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
   monitors, mirrors screenshot protection and hides it with the main panel.
   IslandView sends one EdgePresentation for the voice, meeting and drawer
-  states. A click reuses HoverSlotRouter and the existing search and editors.
+  states. HoverSlotRouter maps shortcuts, grid cells and search results
+  to the existing actions and panel modes. EdgeCommandSurface associates
+  each mode with its heading, height limits and motion. EdgeContentHeight
+  reports a measurement only for the current command. EdgeLanguagePicker
+  keeps the native search field and the existing language selection actions.
+  EdgeCommandLayout fits the drawer, music strip, visible row and reply
+  to the selected display. Its geometry drives the host and pointer routing.
+  A short command can share the reply's baseline at the bottom. Row previews
+  use the portion of the host visible above the Dock.
   EdgePopupLayout places measured cards around the ring, speech, fan,
-  active answer and drawer. EdgePopupCoordinator positions the meeting,
-  Case and Switch panels and passes the occupied frames to Notify and
-  the passive EdgeFeedbackPanel. Each controller owns its lifetime and input.
+  active answer and drawer. EdgePopupCoordinator positions meeting, Case,
+  Switch, secure input and file drop panels. It passes their visible frames
+  to Notify and the passive EdgeFeedbackPanel. Each controller owns its
+  lifetime and input.
   IslandAgentFlowStore.dropFace carries the current take independently
   of the answer wing. The original host moves with the measured answer
   and only visible surfaces participate in pointer routing.

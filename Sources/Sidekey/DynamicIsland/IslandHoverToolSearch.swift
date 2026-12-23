@@ -119,6 +119,7 @@ struct IslandHoverSearchResultsList: View {
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
     let unreadNotifications: Int
+    var mode: TranscriptionMode = .fast
     let onActivate: (HoverTool) -> Void
     /// (tool, index, pointer inside)
     let onHover: (HoverTool, Int, Bool) -> Void
@@ -166,7 +167,7 @@ struct IslandHoverSearchResultsList: View {
         let showsUnread = tool == .notifs && unreadNotifications > 0
         return Button { onActivate(tool) } label: {
             HStack(spacing: 10) {
-                Image(systemName: info.sfSymbol)
+                Image(systemName: edge ? tool.edgeSymbol(mode: mode) : info.sfSymbol)
                     .font(.system(size: 15))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
@@ -189,7 +190,7 @@ struct IslandHoverSearchResultsList: View {
             }
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
+            .frame(maxWidth: .infinity, minHeight: edge ? Self.edgeRowHeight : Self.rowHeight, alignment: .leading)
             .background {
                 if edge {
                     if !tool.isComingSoon && (isSelected || isPressed) {
@@ -222,6 +223,7 @@ struct IslandHoverSearchResultsList: View {
     }
 
     static let rowHeight: CGFloat = 42
+    static let edgeRowHeight: CGFloat = 50
 }
 
 enum IslandHoverSearchCommand {
@@ -235,13 +237,14 @@ struct IslandHoverSearchField: NSViewRepresentable {
     let onFocusChange: (Bool) -> Void
     let onCommand: (IslandHoverSearchCommand) -> Void
     var takeFocusRequest: (() -> Bool)? = nil
+    var placeholder = "Search all tools"
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
         let field = IslandHoverSearchNativeField(frame: .zero)
         field.delegate = context.coordinator
         field.stringValue = text
-        field.placeholderString = "Search all tools"
-        field.setAccessibilityLabel("Search all tools")
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(placeholder)
         field.sendsSearchStringImmediately = true
         field.sendsWholeSearchString = false
         field.focusRingType = .none

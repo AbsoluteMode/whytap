@@ -22,6 +22,18 @@ enum IslandFillerEditorStyle {
 struct IslandFillerEditorPanel: View {
     @ObservedObject var viewModel: IslandFillerViewModel
 
+    @Environment(\.islandEdgeStyle) private var edge
+
+    private var rejection: String? {
+        switch viewModel.lastRejection {
+        case .empty: "Enter a filler word."
+        case .duplicate: "This word is already on the list."
+        case .tooLong: "Use up to \(FillerTermsStore.maxTermLength) characters."
+        case .tooMany: "The list is full. Remove an entry to add another."
+        case nil: nil
+        }
+    }
+
     @State private var inputFocused = false
 
     var body: some View {
@@ -31,6 +43,14 @@ struct IslandFillerEditorPanel: View {
                 .padding(.horizontal, IslandFillerEditorStyle.horizontalPadding)
                 .padding(.top, IslandFillerEditorStyle.topPadding)
 
+            if edge, let rejection {
+                Text(rejection)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+            }
             ZStack(alignment: .topLeading) {
                 ScrollView(.vertical, showsIndicators: false) {
                     IslandFillerFlowLayout(spacing: 6) {
@@ -41,6 +61,7 @@ struct IslandFillerEditorPanel: View {
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .topLeading)
+                    .edgeContentHeight(.fillerEditor, adding: rejection == nil ? 56 : 78)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -57,9 +78,10 @@ struct IslandFillerEditorPanel: View {
     private var fillerInput: some View {
         ZStack(alignment: .leading) {
             if viewModel.query.isEmpty {
-                Text("Add a filler word, press Enter")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(IslandInk.color.opacity(0.42))
+                Text(edge ? "Type a word to remove, then press Return" : "Add a filler word, press Enter")
+                    .lineLimit(1)
+                    .font(.system(size: edge ? 11.5 : 10.5, weight: .medium))
+                    .foregroundStyle(IslandInk.color.opacity(edge ? 0.66 : 0.42))
                     .padding(.leading, 10)
                     .allowsHitTesting(false)
             }
@@ -69,19 +91,14 @@ struct IslandFillerEditorPanel: View {
                 isFocused: inputFocused,
                 onSubmit: {
                     viewModel.submitCurrentQuery()
-                }
+                },
+                onFocusChange: { if edge { inputFocused = $0 } }
             )
+            .accessibilityLabel("Add a filler word")
             .padding(.horizontal, 10)
         }
         .frame(height: IslandFillerEditorStyle.inputHeight)
-        .background(
-            Capsule()
-                .fill(IslandInk.color.opacity(0.13))
-        )
-        .overlay(
-            Capsule()
-                .stroke(inputBorderColor, lineWidth: 0.8)
-        )
+        .modifier(EdgeEditorSurface(focused: inputFocused, invalid: viewModel.lastRejection != nil, border: inputBorderColor))
     }
 
     private var inputBorderColor: Color {
@@ -97,8 +114,17 @@ struct IslandFillerChip: View {
     let onRemove: () -> Void
 
     @State private var hovering = false
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
+        if edge {
+            EdgeTermChip(term: term, remove: onRemove)
+        } else {
+            originalChip
+        }
+    }
+
+    private var originalChip: some View {
         HStack(spacing: 5) {
             Text(term)
                 .font(.system(size: 10.5, weight: .semibold))
@@ -206,10 +232,12 @@ struct IslandFillerInputField: NSViewRepresentable {
     @Binding var text: String
     let isFocused: Bool
     let onSubmit: () -> Void
+    var onFocusChange: (Bool) -> Void = { _ in }
 
     func makeNSView(context: Context) -> IslandFillerTextView {
         let textView = IslandFillerTextView(frame: .zero)
         textView.delegate = context.coordinator
+        textView.onFocusChange = onFocusChange
         textView.string = text
         textView.shouldAutoFocusOnWindowAttach = isFocused
         Self.configure(textView)
@@ -219,6 +247,7 @@ struct IslandFillerInputField: NSViewRepresentable {
     func updateNSView(_ textView: IslandFillerTextView, context: Context) {
         context.coordinator.parent = self
         textView.delegate = context.coordinator
+        textView.onFocusChange = onFocusChange
         textView.shouldAutoFocusOnWindowAttach = isFocused
         Self.configure(textView)
 
@@ -237,6 +266,11 @@ struct IslandFillerInputField: NSViewRepresentable {
                 }
             }
         }
+    }
+
+    static func dismantleNSView(_ textView: IslandFillerTextView, coordinator: Coordinator) {
+        textView.onFocusChange = { _ in }
+        textView.delegate = nil
     }
 
     func makeCoordinator() -> Coordinator {
@@ -310,6 +344,19 @@ struct IslandFillerInputField: NSViewRepresentable {
 @MainActor
 final class IslandFillerTextView: NSTextView {
     var shouldAutoFocusOnWindowAttach = false
+    var onFocusChange: (Bool) -> Void = { _ in }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { onFocusChange(true) }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { onFocusChange(false) }
+        return accepted
+    }
 
     var fillerCursorColor: NSColor {
         IslandInk.ns.withAlphaComponent(0.86)

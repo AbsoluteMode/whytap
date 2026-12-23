@@ -360,7 +360,7 @@ private struct IslandHoverMoreToolRow: View {
                 onActivate(tool)
             }) {
                 HStack(spacing: IslandHoverMoreToolMetrics.spacing) {
-                    Image(systemName: info.sfSymbol)
+                    Image(systemName: edge ? tool.edgeSymbol(mode: mode) : info.sfSymbol)
                         .resizable()
                         .scaledToFit()
                         .frame(width: metrics.iconSize, height: metrics.iconSize)

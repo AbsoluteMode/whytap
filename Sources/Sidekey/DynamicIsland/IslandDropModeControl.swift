@@ -91,8 +91,10 @@ enum IslandHoverControlsLayout {
     }
 
     /// Visible grid height used by both the SwiftUI viewport and AppKit hit band.
-    static func gridHeight(toolCount: Int) -> CGFloat {
-        height(rows: visibleRowCount(toolCount: toolCount))
+    static func gridHeight(toolCount: Int, edge: Bool = false) -> CGFloat {
+        // Each row already reserves 16 points for the saved shortcut.
+        let rows = visibleRowCount(toolCount: toolCount)
+        return height(rows: rows) - (edge ? CGFloat(rows - 1) * rowSpacing : 0)
     }
 
     private static func height(rows: Int) -> CGFloat {
@@ -120,9 +122,9 @@ enum IslandDropModeControl {
     /// `moreTools`: the number of tools in the expanded More section, or nil
     /// while it is collapsed; the band grows with the section so its rows
     /// stay inside the hover zone.
-    static func controlsHoverPanelHeight(toolCount: Int, moreTools: Int? = nil) -> CGFloat {
+    static func controlsHoverPanelHeight(toolCount: Int, moreTools: Int? = nil, edge: Bool = false) -> CGFloat {
         detachedPanelGap + IslandHoverToolSearch.searchBandHeight
-            + IslandHoverControlsLayout.gridHeight(toolCount: toolCount)
+            + IslandHoverControlsLayout.gridHeight(toolCount: toolCount, edge: edge)
             + IslandHoverControlsLayout.dividerHeight + IslandHoverControlsLayout.descriptionHeight
             + (moreTools.map { IslandHoverMoreToolsLayout.sectionHeight(toolCount: $0) } ?? 0)
     }

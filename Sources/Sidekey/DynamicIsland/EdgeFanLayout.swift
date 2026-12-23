@@ -63,6 +63,7 @@ struct EdgeAnchor: Equatable {
     let fraction: CGFloat
 
     /// Direction with more room for the answer, previews and secondary cards.
+    var searchAtBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
     var opensRight: Bool { side == .left || (side.horizontal && fraction < 0.5) }
     var fanSize: CGSize {
         side.horizontal ? CGSize(width: 446, height: 190) : CGSize(width: 226, height: 314)
@@ -216,16 +217,17 @@ struct EdgeFanLayout: Equatable {
         }
     }
 
-    func target(at point: CGPoint, open: Bool, closesAnswer: Bool = false) -> EdgeFanTarget? {
+    func target(at point: CGPoint, open: Bool, closesAnswer: Bool = false,
+                drawerOpen: Bool = false, fullRing: Bool = false) -> EdgeFanTarget? {
         guard CGRect(origin: .zero, size: size).contains(point) else { return nil }
         // The pointer can be flush against the edge when the circle slides
         // inward. Keep the original half-disc clickable throughout the slide.
-        if open && !closesAnswer {
+        if open && !closesAnswer && !drawerOpen {
             let parked = rect(.orb, open: false)
             if hypot(point.x - parked.midX, point.y - parked.midY) <= parked.width / 2 { return .orb }
         }
         let hit = targets.first { target in
-            let r = rect(target, open: open || (closesAnswer && target == .orb))
+            let r = rect(target, open: target == .orb ? (open || closesAnswer || drawerOpen || fullRing) : open && !drawerOpen)
             guard r.contains(point) else { return false }
             let radius = target == .orb ? r.height / 2 : Self.toolRadius
             let x = min(r.maxX - radius, max(r.minX + radius, point.x))
@@ -266,11 +268,12 @@ struct EdgeFeedback: Equatable {
     var keyboard: LayoutSwitchIslandStatus?
     var elapsed: String?
     var paused = false
+    var smartOnly = false
 
     var size: CGSize? {
-        guard mode != nil || keyboard != nil || elapsed != nil else { return nil }
+        guard mode != nil || keyboard != nil || elapsed != nil || smartOnly else { return nil }
         let width = (mode != nil ? 72 : 0) + (keyboard != nil ? 46 : 0) + (elapsed != nil ? 76 : 0)
-        return CGSize(width: width + 14, height: 32)
+        return CGSize(width: width + 14 + (smartOnly ? 215 : 0), height: 32)
     }
 }
 

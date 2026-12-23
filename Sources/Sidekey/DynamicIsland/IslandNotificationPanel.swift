@@ -80,6 +80,10 @@ struct EdgeFeedbackView: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel((feedback.paused ? "Meeting paused " : "Recording meeting ") + elapsed)
             }
+            if feedback.smartOnly {
+                Label("Output language needs Smart mode", systemImage: "globe")
+                    .font(.system(size: 11, weight: .medium))
+            }
             if let mode = feedback.mode { IslandDropModeStatusView(mode: mode) }
             if let keyboard = feedback.keyboard { IslandLayoutSwitchStatusView(status: keyboard) }
         }

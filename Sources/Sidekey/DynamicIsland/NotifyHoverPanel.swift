@@ -8,6 +8,7 @@ struct NotifyHoverPanel: View {
     @ObservedObject var meetingNotifications: MeetingReadyNotifications
     let onBack: () -> Void
     let showsBackButton: Bool
+    @Environment(\.islandEdgeStyle) private var edge
     @State private var showsSources: Bool
     @State private var pendingRemoval: String?
     @FocusState private var focusedEvent: String?
@@ -28,18 +29,26 @@ struct NotifyHoverPanel: View {
                         IslandHoverBackButton(destination: "notify", action: onBack)
                     }
                     else { Color.clear.frame(height: 1) }
-                }.frame(width: 68, alignment: .leading)
-                Text("Notify").font(.system(size: 13, weight: .semibold)).frame(maxWidth: .infinity)
-                Button {
-                    if showsSources { NSWorkspace.shared.open(NotifyPaths.root) }
-                    else { Task { await hub.clear() } }
-                } label: {
-                    if showsSources { Image(systemName: "folder") }
-                    else { Text("Clear All") }
+                }.frame(width: edge ? 32 : 68, alignment: .leading)
+                Text("Notify").font(.system(size: 13, weight: .semibold))
+                    .frame(maxWidth: .infinity, alignment: edge ? .leading : .center)
+                if !edge || showsSources || !hub.isHistoryEmpty {
+                    Button {
+                        if showsSources { NSWorkspace.shared.open(NotifyPaths.root) }
+                        else { Task { await hub.clear() } }
+                    } label: {
+                        Group {
+                            if showsSources { Image(systemName: "folder") }
+                            else { Text("Clear All") }
+                        }
+                        .frame(minWidth: edge ? 30 : nil, minHeight: edge ? 24 : nil)
+                        .padding(.horizontal, edge ? 5 : 0)
+                        .contentShape(Rectangle())
+                    }
+                    .modifier(EdgeButton()).frame(width: 68, alignment: .trailing)
+                    .disabled(!showsSources && hub.isHistoryEmpty)
+                    .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
                 }
-                .buttonStyle(.plain).frame(width: 68, alignment: .trailing)
-                .disabled(!showsSources && hub.isHistoryEmpty)
-                .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
             }
             .font(.system(size: 11, weight: .medium)).frame(height: 24)
             HStack(spacing: 2) {
@@ -87,11 +96,13 @@ struct NotifyHoverPanel: View {
                 }
                 // Leave room inside the scroll clip for the keyboard focus ring.
                 .padding(showsSources ? 0 : 4)
+                .edgeContentHeight(.notifications, adding: (hub.error ?? supervisor.error) == nil ? 87 : 120)
             }
             .padding(showsSources ? 0 : -4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .padding(10)
+        .padding(.horizontal, edge ? 2 : 0)
         // The island's window is dark; in Settings the panel follows the
         // window's appearance.
         .foregroundStyle(IslandInk.color)
@@ -120,7 +131,7 @@ struct NotifyHoverPanel: View {
                 .background(RoundedRectangle(cornerRadius: 5).fill(IslandInk.color.opacity(selected ? 0.14 : 0)))
                 .contentShape(RoundedRectangle(cornerRadius: 5))
         }
-        .buttonStyle(.plain)
+        .modifier(EdgeButton(radius: 5))
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
     private func empty(_ title: String, detail: String) -> some View {

@@ -207,6 +207,7 @@ struct HistoryHoverView: View {
         }
     }
     @State private var hoveredSource: HistoryStripMode?
+    @State private var resultsViewport: CGRect = .zero
     @StateObject private var keyMonitor = HistoryHoverKeyMonitor()
     @StateObject private var selection = HistoryPasteSelection()
 
@@ -393,6 +394,7 @@ struct HistoryHoverView: View {
                         HistoryHoverRow(
                             card: card,
                             isHovered: keyMonitor.activeCard == card,
+                            viewport: resultsViewport,
                             selectionPosition: selection.position(of: card),
                             onCopy: {
                                 if NSEvent.modifierFlags.contains(.command) {
@@ -406,11 +408,12 @@ struct HistoryHoverView: View {
                             },
                             onAnchorChange: { frame in
                                 if let frame,
+                                   let visible = HistoryRowGeometry(row: frame, viewport: resultsViewport).visible,
                                    HistoryHoverPreviewPolicy.needsPreview(
                                        for: card,
                                        availableTextWidth: frame.width - 24
                                    ) {
-                                    onPreviewAnchorChange(card, frame)
+                                    onPreviewAnchorChange(card, visible)
                                 } else {
                                     onPreviewAnchorChange(card, nil)
                                 }
@@ -436,6 +439,10 @@ struct HistoryHoverView: View {
                 }
             }
             .frame(height: Self.viewportHeight(forCardCount: cards.count))
+            .contentShape(Rectangle())
+            .onGeometryChange(for: CGRect.self) { proxy in
+                proxy.frame(in: .named(Self.hoverZoneSpaceName))
+            } action: { resultsViewport = $0 }
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.top)
             .onChange(of: keyMonitor.keyboardFocus) { _, focus in
@@ -574,15 +581,34 @@ private struct HistoryHintBar: View {
     }
 }
 
+/// The eager stack keeps rows alive outside the scroll view. A row can
+/// receive pointer events there even though its pixels have been clipped.
+struct HistoryRowGeometry {
+    let row: CGRect
+    let viewport: CGRect
+
+    var visible: CGRect? {
+        let rect = row.intersection(viewport)
+        return rect.isEmpty ? nil : rect
+    }
+
+    func contains(localPoint: CGPoint) -> Bool {
+        visible?.contains(CGPoint(x: row.minX + localPoint.x, y: row.minY + localPoint.y)) == true
+    }
+}
+
 private struct HistoryHoverRow: View {
     let card: HistoryStripCard
     let isHovered: Bool
+    let viewport: CGRect
     /// 1-based paste order when the row is marked with ⌘-click.
     let selectionPosition: Int?
     let onCopy: () -> Void
     /// Follow the active row through keyboard scrolling and mouse hover.
     let onAnchorChange: (CGRect?) -> Void
     let onHover: (Bool) -> Void
+
+    private var geometry: HistoryRowGeometry { .init(row: rowFrame, viewport: viewport) }
 
     @State private var rowFrame: CGRect = .zero
 
@@ -609,6 +635,7 @@ private struct HistoryHoverRow: View {
         } action: { rowFrame = $0 }
         .onHover { hovering in
             if hovering {
+                guard geometry.visible != nil else { return }
                 NSCursor.pointingHand.set()
             } else {
                 NSCursor.arrow.set()
@@ -617,18 +644,22 @@ private struct HistoryHoverRow: View {
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .animation(.easeOut(duration: 0.12), value: selectionPosition)
         .accessibilityAddTraits(selectionPosition == nil ? [] : .isSelected)
-        .onChange(of: isHovered && !rowFrame.isEmpty ? rowFrame : nil) { _, frame in
+        .onChange(of: isHovered ? geometry.visible : nil) { _, frame in
             onAnchorChange(frame)
+        }
+        .onChange(of: geometry.visible == nil) { _, hidden in
+            if hidden { onHover(false) }
         }
         .onDisappear {
             if isHovered { onAnchorChange(nil) }
         }
         .onContinuousHover { phase in
             switch phase {
-            case .active: onHover(true)
+            case .active(let point): onHover(geometry.contains(localPoint: point))
             case .ended: onHover(false)
             }
         }
+        .allowsHitTesting(geometry.visible != nil)
     }
 }
 

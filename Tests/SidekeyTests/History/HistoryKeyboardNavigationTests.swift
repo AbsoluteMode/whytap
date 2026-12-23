@@ -104,17 +104,38 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         XCTAssertEqual(HistoryKeyDecision.action(keyCode: 124, hovered: row, selection: []), .handled)
     }
 
+    func testPointerCannotReachClippedHistoryRowsOrPartsOfRows() {
+        let list = CGRect(x: 8, y: 44, width: 296, height: HistoryHoverView.viewportHeight(forCardCount: 10))
+        let first = CGRect(x: 8, y: 44, width: 296, height: HistoryHoverView.rowHeight)
+        let stride = HistoryHoverView.rowHeight + HistoryHoverView.rowSpacing
+        let point = CGPoint(x: 30, y: 12)
+        for index in 0..<10 {
+            let frame = first.offsetBy(dx: 0, dy: CGFloat(index) * stride)
+            let geometry = HistoryRowGeometry(row: frame, viewport: list)
+            XCTAssertEqual(geometry.contains(localPoint: point), index < 5)
+            XCTAssertEqual(geometry.visible, index < 5 ? frame : nil)
+        }
+        let partial = HistoryRowGeometry(row: first.offsetBy(dx: 0, dy: -16), viewport: list)
+        XCTAssertFalse(partial.contains(localPoint: point))
+        XCTAssertTrue(partial.contains(localPoint: CGPoint(x: 30, y: 20)))
+        XCTAssertEqual(partial.visible?.minY, list.minY)
+        XCTAssertEqual(partial.visible?.height, HistoryHoverView.rowHeight - 16)
+    }
+
     func testPanelScrollsPreviewClearsItAtHeaderAndPastesTheVisibleCard() throws {
         let rows = (1...12).map(card)
         var monitor: HistoryHoverKeyMonitor?
         var preview: HistoryHoverPreviewAnchor?
+        var publishedFrames: [CGRect] = []
         var pastes: [[HistoryStripCard]] = []
         let view = HistoryHoverView(
             mode: .constant(.clipboard), cards: rows, targetAppName: "Notes",
             onSelectMode: { _ in }, onCopy: { _ in XCTFail("Navigation is not a copy") },
             onPreviewAnchorChange: { card, frame in
-                if let frame { preview = HistoryHoverPreviewAnchor(card: card, rowFrame: frame) }
-                else if preview?.card == card { preview = nil }
+                if let frame {
+                    publishedFrames.append(frame)
+                    preview = HistoryHoverPreviewAnchor(card: card, rowFrame: frame)
+                } else if preview?.card == card { preview = nil }
             }, onPaste: { pastes.append($0) }, onKeyMonitorReady: { monitor = $0 }
         )
         .frame(width: 312, height: 280, alignment: .top)
@@ -143,6 +164,11 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         }
         settle()
         let keys = try XCTUnwrap(monitor)
+        // Even a stale hover from a hidden row must never publish an anchor.
+        keys.hoveredCard = rows[7]
+        settle()
+        XCTAssertNil(preview)
+        keys.hoveredCard = nil
         XCTAssertTrue(keys.handle(keyCode: 125))
         settle()
         XCTAssertEqual(preview?.card, rows.first)
@@ -150,12 +176,24 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         settle()
         XCTAssertNil(preview)
         try render("header")
-        for _ in 1...9 { XCTAssertTrue(keys.handle(keyCode: 125)) }
+        for i in 0...7 {
+            XCTAssertTrue(keys.handle(keyCode: 125))
+            settle()
+            XCTAssertEqual(preview?.card, rows[i])
+        }
+        XCTAssertTrue(keys.handle(keyCode: 126))
+        settle()
+        XCTAssertEqual(preview?.card, rows[6])
+        for _ in 0..<2 { XCTAssertTrue(keys.handle(keyCode: 125)) }
         settle(0.35)
         let visible = try XCTUnwrap(preview)
         XCTAssertEqual(visible.card, rows[8])
         XCTAssertGreaterThan(visible.rowFrame.minY, 34)
         XCTAssertLessThanOrEqual(visible.rowFrame.maxY, 240)
+        for frame in publishedFrames {
+            XCTAssertGreaterThanOrEqual(frame.minY, 43)
+            XCTAssertLessThanOrEqual(frame.maxY, 240)
+        }
         try render("row")
         XCTAssertTrue(keys.handle(keyCode: 123))
         XCTAssertTrue(keys.handle(keyCode: 123, isRepeat: true))

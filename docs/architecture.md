@@ -3055,6 +3055,9 @@ and drives the same preview as pointer hover. Scrolling under a stationary
 pointer preserves keyboard focus until the pointer moves. Marks do not override
 source navigation. On an entry, Left shares Return's paste action. Both require
 a target. History consumes plain horizontal arrows even when no paste is available.
+The eager scroll stack retains hidden rows. Only the part of each row inside
+the results viewport accepts pointer hover or anchors a preview, including
+while scrolling to the keyboard selection.
 
 Island History pastes several rows in one opening: with a paste target,
 ⌘-click marks rows in click order (a blue numbered badge; ⌘-click again

@@ -4,6 +4,133 @@ import XCTest
 
 @MainActor
 final class CaseVaultServiceTests: XCTestCase {
+    func test_key_grants_follow_rotations_but_not_moves_or_same_name_replacements() throws {
+        let sample = GrantFixture()
+        let store = MemoryStore(payload: sample.payload)
+        let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+        try service.mutate { $0.values[0].value = "rotated-fixture" }
+        XCTAssertEqual(store.payload.apps[0].allowlistedKeys, sample.grants)
+        try service.mutate { $0.secrets[0].projectID = sample.second.projectID }
+        try service.mutate { $0.secrets[0].projectID = sample.first.projectID }
+        XCTAssertEqual(store.payload.apps[0].allowlistedKeys, [sample.second])
+        try service.mutate {
+            $0.secrets[1].id = UUID()
+            $0.values[1].secretID = $0.secrets[1].id
+        }
+        XCTAssertNil(try service.reloadFromDisk().apps[0].allowlistedKeys)
+    }
+
+    func test_project_scope_revokes_only_newly_excluded_projects() throws {
+        let sample = GrantFixture()
+        var initial = sample.payload
+        initial.apps[0].allowedProjectIDs = [sample.first.projectID]
+        initial.apps[0].allowlistedKeys = nil
+        let store = MemoryStore(payload: initial)
+        let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+        try service.mutate { $0.apps[0].allowlistedKeys = sample.grants }
+        try service.mutate {
+            $0.apps[0].defaultMode = .bypass
+            $0.apps[0].projectModes[sample.first.projectID] = .approve
+        }
+        let app = try service.reloadFromDisk().apps[0]
+        XCTAssertEqual(app.allowlistedKeys, sample.grants)
+        XCTAssertFalse(app.allows(projectID: sample.second.projectID))
+        try service.mutate { $0.apps[0].allowedProjectIDs = [] }
+        XCTAssertEqual(store.payload.apps[0].allowlistedKeys, [sample.second])
+        try service.mutate { $0.apps[0].allowedProjectIDs = nil }
+        XCTAssertEqual(store.payload.apps[0].allowlistedKeys, [sample.second])
+        try service.mutate { $0.apps[0].allowedProjectIDs = [sample.first.projectID] }
+        XCTAssertNil(store.payload.apps[0].allowlistedKeys)
+    }
+
+    func test_project_and_key_deletion_remove_references_from_each_agent() throws {
+        let sample = GrantFixture()
+        var initial = sample.payload
+        var other = initial.apps[0]
+        other.id = UUID()
+        other.identity = .executablePath("/test/second-client")
+        initial.apps.append(other)
+        let store = MemoryStore(payload: initial)
+        let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+        try service.deleteProjects([sample.second.projectID])
+        for app in store.payload.apps { XCTAssertEqual(app.allowlistedKeys, [sample.first]) }
+        try service.mutate {
+            $0.secrets.removeAll()
+            $0.values.removeAll()
+        }
+        for app in try service.reloadFromDisk().apps { XCTAssertNil(app.allowlistedKeys) }
+    }
+
+    func test_identity_change_and_reconnection_cannot_inherit_an_old_grant() throws {
+        let sample = GrantFixture()
+        let store = MemoryStore(payload: sample.payload)
+        let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+        try service.mutate { $0.apps[0].identity = .executablePath("/test/new-client") }
+        XCTAssertNil(store.payload.apps[0].allowlistedKeys)
+        try service.mutate { $0.apps.removeAll() }
+        var copy = sample.payload.apps[0]
+        copy.id = UUID()
+        try service.mutate { $0.apps.append(copy) }
+        XCTAssertNil(store.payload.apps[0].allowlistedKeys)
+    }
+
+    func test_stale_and_ambiguous_grants_are_ignored_before_first_publication() throws {
+        let sample = GrantFixture()
+        var initial = sample.payload
+        initial.secrets.append(initial.secrets[0])
+        initial.apps[0].allowlistedKeys?.insert(CaseKeyGrant(projectID: sample.first.projectID, secretID: UUID()))
+        let store = MemoryStore(payload: initial)
+        let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+        XCTAssertEqual(try service.loadIfNeeded().apps[0].allowlistedKeys, [sample.second])
+        XCTAssertEqual(store.saveCount, 0)
+        try service.mutate { $0.secrets.removeLast() }
+        XCTAssertEqual(store.payload.apps[0].allowlistedKeys, [sample.second])
+    }
+
+    func test_multi_agent_grant_rejects_malformed_bindings_before_any_write() throws {
+        let sample = GrantFixture()
+        var initial = sample.payload
+        initial.apps[0].allowlistedKeys = nil
+        var agent = initial.apps[0]
+        agent.id = UUID()
+        agent.identity = .executablePath("/test/other")
+        initial.apps.append(agent)
+        let recipients = Set(initial.apps.map(\.id))
+        let malformed: [(inout CaseVaultPayload) -> Void] = [
+            { $0.apps.append(agent) },
+            { payload in
+                var duplicate = agent
+                duplicate.id = UUID()
+                payload.apps.append(duplicate)
+            },
+            { payload in
+                var duplicate = payload.secrets[0]
+                duplicate.projectID = sample.second.projectID
+                payload.secrets.append(duplicate)
+            },
+            { $0.projects.removeLast() },
+            { payload in payload.projects.append(payload.projects[1]) }
+        ]
+        for corrupt in malformed {
+            var broken = initial
+            corrupt(&broken)
+            let store = MemoryStore(payload: broken)
+            let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+            let loaded = try service.loadIfNeeded()
+            XCTAssertThrowsError(try service.grantKeyBypass(sample.grants, to: recipients, at: service.revision)) {
+                guard case CaseVaultService.AllowlistError.changed = $0 else { return XCTFail("Expected changed selection") }
+            }
+            XCTAssertEqual(store.saveCount, 0)
+            XCTAssertEqual(service.payload, loaded)
+        }
+        let store = MemoryStore(payload: initial)
+        let service = CaseVaultService(store: store, keyProvider: FixedKeys())
+        try service.loadIfNeeded()
+        try service.grantKeyBypass(sample.grants, to: recipients, at: service.revision)
+        XCTAssertEqual(store.saveCount, 1)
+        for app in store.payload.apps { XCTAssertEqual(app.allowlistedKeys, sample.grants) }
+    }
+
     func test_service_loads_without_touch_id() async throws {
         let auth = CountingAuthenticator()
         let store = MemoryStore(payload: CaseVaultPayload())
@@ -105,6 +232,28 @@ final class CaseVaultServiceTests: XCTestCase {
 
         XCTAssertThrowsError(try service.reloadFromDisk())
         XCTAssertNil(service.payload, "an unreadable disk must not leave stale values served")
+    }
+}
+
+private struct GrantFixture {
+    let first = CaseKeyGrant(projectID: CaseProject.generalID, secretID: UUID())
+    let second = CaseKeyGrant(projectID: UUID(), secretID: UUID())
+    var grants: Set<CaseKeyGrant> { [first, second] }
+
+    var payload: CaseVaultPayload {
+        let now = Date(timeIntervalSinceReferenceDate: 1)
+        let other = CaseProject(id: second.projectID, name: "Other", description: "",
+                                createdAt: now, updatedAt: now)
+        let keys = [first, second].enumerated().map { index, grant in
+            CaseSecret(id: grant.secretID, name: "DEMO_\(index)", projectID: grant.projectID,
+                       description: "", copyCount: 0, lastCopiedAt: nil, createdAt: now, updatedAt: now)
+        }
+        let agent = CaseAppRegistration(id: UUID(), displayName: "Demo", identity: .builtInOpenCode,
+                                        defaultMode: .approve, projectModes: [:], createdAt: now,
+                                        allowlistedKeys: grants)
+        return CaseVaultPayload(projects: [.general(now: now), other], secrets: keys,
+                                values: keys.map { CaseSecretValue(secretID: $0.id, value: "test") },
+                                apps: [agent])
     }
 }
 

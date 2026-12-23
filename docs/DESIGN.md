@@ -1666,6 +1666,23 @@ Case", "connect Cursor to Case") because macOS shows them as "Whytap is trying
 to <reason>." Hover search keeps the old Russian aliases and adds English key
 terms. Why: Case was the only Russian surface in an English app and website.
 
+## Case key Bypass — 2026-12-22
+
+Keep Allow next to Connect below the keys. In the 320 pt drawer, anchor
+the back action, agent marks, search and confirmation around a scrolling
+list of projects and keys. Search preserves selection. The count filters
+to selected rows for a final check. The footer states the number of keys
+and recipients and explains that future use skips prompts. Allow Bypass
+requires both selections.
+
+The plugin card starts with the requester's name. Its mark is selected
+and locked. Other connected agents remain available. Both surfaces use
+the same brand marks, restrained glow and blue check for selection. Keep
+the name below the mark and use the full name for VoiceOver. Group exact
+key names by project in monospaced text. Cancel and Allow Bypass stay
+visible as the list scrolls. A successful save triggers the checkmark.
+Individual grants appear under Allowed keys in the agent editor.
+
 ## Case approval controls — 2026-10-21
 
 Agent actions and Case key-use requests share `ApprovalCard` and

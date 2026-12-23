@@ -3,8 +3,9 @@
 The local `plugins/whytap` plugin runs one stdio MCP server, `whytap mcp`. It
 serves live application state, models, allowlisted settings, To-do and (after
 the user's Yes) meetings. Authorized clients can also list Case project and
-key names, create empty projects, open the Add Key form and request deletion
-of selected projects with a separate confirmation. Case never returns secret
+key names, create empty projects, open the Add Key form, request Bypass
+for specific keys and request deletion of selected projects with a separate
+confirmation. Case never returns secret
 values over MCP. The server does not need Accessibility,
 mouse/keyboard automation, a source checkout at runtime, or provider keys in
 the agent's configuration. The plugin requires a Whytap build that includes
@@ -350,6 +351,50 @@ Both `whytap mcp` and `whytap case mcp` expose these Case tools.
 | `case_create_project` | Create one empty project with the requested `project` name. Requires access to all current and future Case projects. |
 | `case_open_key_form` | Open an unsaved Add Key form in an exact, authorized `project`. Pass the public variable `name` and a short public `description` when known. |
 
+### Allow agents to use specific keys
+
+In **Case → Allow**, select one or more connected agents. Search across
+projects and mark the keys they can use. Select the count to review just
+those keys. **Allow Bypass** saves every selected key for every selected
+agent. It runs no command. Agents can use those keys without a prompt.
+
+An agent can also ask for this access through the unified `whytap mcp`
+plugin. On an explicit request for ongoing access, call
+`case_request_allowlist` with 1–128 exact project and key pairs in one
+request. The agent can request only keys it can already see.
+
+```json
+{
+  "keys": [
+    {"project": "Analytics", "name": "API_TOKEN"},
+    {"project": "Reports", "name": "REPORT_TOKEN"}
+  ]
+}
+```
+
+Whytap highlights the requesting agent. Review the keys and optionally
+select more connected agents. Only the person at the Mac can choose
+recipients. Click **Allow Bypass** or press ⌥Y to save. **Cancel**, ⌥N or
+Escape refuses the request. An existing Bypass or temporary approval never
+confirms this card. The plugin returns a status without values or the other
+agents' identities. Report success only when the status is `saved`.
+After an app update, start a new chat if the tool list still looks old.
+
+Use `whytap case run --only API_TOKEN,REPORT_TOKEN '<command>'` for
+approved keys with unique names, even across projects. When a name is
+ambiguous, specify the project with `-p`. A key granted outside an agent's
+usual projects gives it access to that key alone. Other project and
+command permissions stay in force.
+
+To withdraw a grant, open the agent's icon in Case, find **Allowed keys**,
+choose **Remove** and **Save**. **Undo** cancels a pending removal.
+Project-wide Bypass and unexpired approvals can still allow access.
+Disconnecting the agent removes its key grants. Updating the value of an
+existing key preserves its grant. Moving, deleting or replacing the key
+removes it.
+
+### Delete selected projects
+
 Only `whytap mcp` offers `case_delete_projects`. On an explicit request to
 remove local projects, send the exact names and counts from `case_list_projects`,
 for example `{"projects":[{"name":"Sample / dev","keyCount":2}]}`. Each
@@ -361,6 +406,8 @@ The user confirms with ⌥Y or cancels with ⌥N or Escape. Bypass and timed
 grants do not apply. If the selection changes, the review times out, or the
 user declines, the request deletes nothing. On an uncertain response, list
 the projects again. Never retry automatically. Remote services are unaffected.
+
+### Create projects and use keys
 
 When the user explicitly asks to create a project, call `case_create_project`
 directly with the name, for example `{"project":"Billing"}`. The client needs

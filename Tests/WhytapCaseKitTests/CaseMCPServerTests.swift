@@ -1,12 +1,15 @@
 import XCTest
 @testable import WhytapCaseKit
 
-private final class FakeBroker: CaseBrokerCalling {
+private final class FakeBroker: CancellableCaseBrokerCalling {
     var response: Result<CaseBrokerResponse, Error>
     var requests: [CaseBrokerRequest] = []
     init(_ r: Result<CaseBrokerResponse, Error>) { response = r }
     func send(_ request: CaseBrokerRequest) throws -> CaseBrokerResponse {
         requests.append(request); return try response.get()
+    }
+    func send(_ request: CaseBrokerRequest, cancellation: AppControlCancellation?) throws -> CaseBrokerResponse {
+        try send(request)
     }
 }
 
@@ -137,6 +140,134 @@ final class CaseMCPServerTests: XCTestCase {
             XCTAssertFalse(reply.contains("bogus"))
         }
         XCTAssertTrue(broker.requests.allSatisfy { $0 == .openKeyForm(.init(project: "P")) })
+    }
+
+    private func allowlistCall(_ arguments: [String: Any]) throws -> String {
+        let json = String(decoding: try JSONSerialization.data(withJSONObject: arguments), as: UTF8.self)
+        return #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"case_request_allowlist","arguments":\#(json)}}"#
+    }
+
+    func testAllowlistSchemaDescribesOneOwnerReviewedWriteWithoutRecipientFields() throws {
+        let tool = try XCTUnwrap(AppControlMCPServer.pluginTools.first {
+            $0.object?["name"] == .string("case_request_allowlist")
+        }?.object)
+        let schema = try XCTUnwrap(tool["inputSchema"]?.object)
+        XCTAssertEqual(schema["properties"]?.object?.keys.sorted(), ["keys"])
+        XCTAssertEqual(schema["required"], .array([.string("keys")]))
+        XCTAssertEqual(schema["additionalProperties"], .bool(false))
+        let keys = try XCTUnwrap(schema["properties"]?.object?["keys"]?.object)
+        XCTAssertEqual(keys["minItems"], .int(1))
+        XCTAssertEqual(keys["maxItems"], .int(CaseAllowlistKey.maxKeys))
+        XCTAssertEqual(keys["uniqueItems"], .bool(true))
+        let item = try XCTUnwrap(keys["items"]?.object)
+        XCTAssertEqual(item["properties"]?.object?.keys.sorted(), ["name", "project"])
+        XCTAssertEqual(item["required"], .array([.string("project"), .string("name")]))
+        XCTAssertEqual(item["additionalProperties"], .bool(false))
+        XCTAssertEqual(tool["annotations"]?.object?["readOnlyHint"], .bool(false))
+        XCTAssertEqual(tool["annotations"]?.object?["idempotentHint"], .bool(false))
+        XCTAssertEqual(tool["annotations"]?.object?["openWorldHint"], .bool(false))
+        XCTAssertTrue(AppControlMCPServer.agentGuide.contains(CaseMCPServer.allowlistInstructions))
+        XCTAssertFalse(server(nil).instructions.contains("case_request_allowlist"))
+    }
+
+    func testAllowlistSendsOneSelectionAcrossProjectsAndReturnsOnlySavedStatus() throws {
+        let broker = FakeBroker(.success(.allowlistSaved))
+        let cases = server(broker)
+        let unified = AppControlMCPServer(caseServer: cases, call: AppControlCommand(client: broker).call)
+        let keys = [CaseAllowlistKey(project: "App / dev", name: "API_KEY"),
+                    CaseAllowlistKey(project: "Пример", name: "API_KEY"),
+                    CaseAllowlistKey(project: "App / dev", name: "TOKEN")]
+        let line = try allowlistCall(["keys": keys.map { ["project": $0.project, "name": $0.name] }])
+        XCTAssertTrue(try XCTUnwrap(cases.handle(line: line)).contains("Unknown tool"))
+        XCTAssertTrue(broker.requests.isEmpty)
+        let raw = try XCTUnwrap(unified.handle(line: line))
+        let result = try XCTUnwrap(try json(raw)["result"] as? [String: Any])
+        XCTAssertEqual(result["structuredContent"] as? [String: String], ["status": "saved"])
+        XCTAssertEqual(result["isError"] as? Bool, false)
+        XCTAssertFalse(raw.contains("API_KEY"))
+        XCTAssertEqual(broker.requests, [.requestAllowlist(keys)])
+    }
+
+    func testBothServersRejectExtraFieldsPatternsAndPartialSelectionsBeforeDispatch() throws {
+        let broker = FakeBroker(.success(.allowlistSaved))
+        let cases = server(broker)
+        let unified = AppControlMCPServer(caseServer: cases, call: AppControlCommand(client: broker).call)
+        let key = ["project": "Example", "name": "TOKEN"]
+        var bad: [[String: Any]] = [
+            [:], ["keys": []], ["keys": key], ["keys": ["TOKEN"]], ["keys": [key, key]],
+            ["keys": [key, ["project": "EXAMPLE", "name": "TOKEN"]]],
+            ["keys": [key, ["name": "TOKEN"]]], ["keys": [key, ["project": "App"]]],
+            ["keys": [["project": false, "name": "TOKEN"]]], ["keys": [["project": "App", "name": NSNull()]]]
+        ]
+        for field in ["agent", "clientID", "value", "command", "approve", "description"] {
+            bad.append(["keys": [key], field: "private-fixture"])
+            bad.append(["keys": [key.merging([field: "private-fixture"]) { $1 }]])
+        }
+        for project in ["", " Example", "A\nB", "A\u{202e}B", "*", "A?", "[abc]", "x=private-fixture",
+                        String(repeating: "P", count: 49)] {
+            bad.append(["keys": [["project": project, "name": "TOKEN"]]])
+        }
+        for name in ["", "*", "A?", "FOO__BAR", "TOKEN\n", "token", "TOKEN=private-fixture",
+                     String(repeating: "A", count: 65)] {
+            bad.append(["keys": [["project": "Example", "name": name]]])
+        }
+        for args in bad {
+            let line = try allowlistCall(args)
+            for raw in [cases.handle(line: line), unified.handle(line: line)] {
+                let result = try XCTUnwrap(try json(raw)["result"] as? [String: Any])
+                XCTAssertEqual(result["isError"] as? Bool, true)
+                XCTAssertFalse(try XCTUnwrap(raw).contains("private-fixture"))
+            }
+        }
+        let notification = try allowlistCall(["keys": [key]]).replacingOccurrences(of: #""id":9,"#, with: "")
+        XCTAssertNil(cases.handle(line: notification))
+        XCTAssertNil(unified.handle(line: notification))
+        XCTAssertTrue(broker.requests.isEmpty)
+    }
+
+    func testAllowlistFailureNeverEchoesBrokerDetailsOrClaimsSuccess() throws {
+        let broker = FakeBroker(.success(.allowlistSaved))
+        let cases = server(broker)
+        let unified = AppControlMCPServer(caseServer: cases, call: AppControlCommand(client: broker).call)
+        let line = try allowlistCall(["keys": [["project": "Example", "name": "API_KEY"]]])
+        for response: Result<CaseBrokerResponse, Error> in [
+            .failure(CaseBrokerClientError.protocolFailure), .success(.denied(reason: .userDeclined)),
+            .success(.denied(reason: .timedOut)), .success(.denied(reason: .unknownKey)),
+            .success(.denied(reason: .projectSaveFailed)), .success(.denied(reason: .projectSelectionChanged)),
+            .success(.keys([.init(name: "KEY", description: "private-fixture", project: "P")])),
+            .success(.runEnvironment(["API_KEY": "private-fixture"])), .success(.projectCreated)
+        ] {
+            broker.response = response
+            for raw in [cases.handle(line: line), unified.handle(line: line)] {
+                let result = try XCTUnwrap(try json(raw)["result"] as? [String: Any])
+                XCTAssertEqual(result["isError"] as? Bool, true)
+                XCTAssertNil((result["structuredContent"] as? [String: String])?["status"])
+                XCTAssertFalse(try XCTUnwrap(raw).contains("private-fixture"))
+            }
+        }
+    }
+
+    @MainActor
+    func testNativeAgentUsesSameSelectionAndCannotSpecifyRecipients() async {
+        let row: AppControlValue = .object(["project": .string("Example"), "name": .string("TOKEN")])
+        var requests: [CaseBrokerRequest] = []
+        let call = AppControlRequest("case_request_allowlist", arguments: ["keys": .array([row])])
+        let saved = await CaseMCPServer.callFromAgent(call) { request in
+            requests.append(request)
+            return .allowlistSaved
+        }
+        XCTAssertEqual(requests, [.requestAllowlist([.init(project: "Example", name: "TOKEN")])])
+        XCTAssertEqual(saved, .success(.object(["status": .string("saved"),
+                                                "message": .string("Whytap saved the Case allowlist.")])))
+        let extra = AppControlRequest("case_request_allowlist", arguments: [
+            "keys": .array([row]), "agent": .string("private-fixture")
+        ])
+        let failure = await CaseMCPServer.callFromAgent(extra) { _ in
+            XCTFail("Recipient supplied by the caller")
+            return .allowlistSaved
+        }
+        XCTAssertFalse(failure.ok)
+        XCTAssertEqual(failure.data.object?["code"], .string("invalid_selection"))
     }
 
     func test_list_keys_output_has_no_values() throws {

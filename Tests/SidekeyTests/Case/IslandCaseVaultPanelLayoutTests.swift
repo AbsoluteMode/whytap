@@ -11,6 +11,36 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     private let serversID = UUID()
     private let terraID = UUID()
 
+    func test_allow_clicks_grant_exactly_two_keys_to_two_agents() async throws {
+        var payload = samplePayload()
+        payload.secrets = [payload.secrets[0], payload.secrets[2]]
+        payload.values = payload.secrets.map { CaseSecretValue(secretID: $0.id, value: "placeholder") }
+        let fixture = try await PanelFixture(payload: payload, width: 324, height: 320)
+        defer { fixture.close() }
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
+            return XCTFail("No isolated window")
+        }
+        fixture.settle()
+        try fixture.saveImage("case-allow-entry")
+        try fixture.click(x: 192, y: 298)
+        try fixture.saveImage("case-allow-open")
+        try fixture.click(x: 80, y: 63)
+        try fixture.click(x: 238, y: 63)
+        try fixture.click(x: 90, y: 171)
+        try fixture.click(x: 90, y: 224)
+        try fixture.saveImage("case-allow-ready")
+        XCTAssertTrue(fixture.viewModel.registrations.allSatisfy { $0.allowlistedKeys == nil })
+        try fixture.click(x: 259, y: 298)
+        fixture.settle()
+        try fixture.saveImage("case-allow-saved")
+        let expected = Set(payload.secrets.map { CaseKeyGrant(projectID: $0.projectID, secretID: $0.id) })
+        XCTAssertEqual(fixture.viewModel.registrations.count, 2)
+        for app in fixture.viewModel.registrations {
+            XCTAssertEqual(app.allowlistedKeys, expected)
+            XCTAssertEqual(app.defaultMode, .approve)
+        }
+    }
+
     func test_case_pin_height_and_click_boundary_follow_zero_one_and_many_keys() async throws {
         for width in [CGFloat(310), CGFloat(390)] {
             var previous: CGFloat = 0

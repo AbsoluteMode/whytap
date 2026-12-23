@@ -431,7 +431,7 @@ final class NativeAgentTests: XCTestCase {
         let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
         var events: [AgentSSEEvent] = []
         for await event in provider.run(prompt: "price", resumeSessionID: nil, options: .init(model: "model")) { events.append(event) }
-        XCTAssertTrue(events.contains(.finalAnswer(text: "Couldn’t verify\n\nCould not read the price file.")))
+        XCTAssertTrue(events.contains(.finalAnswer(text: "Could not read the price file.")))
         XCTAssertFalse(events.contains(.finalAnswer(text: "Earlier price.")))
         XCTAssertEqual(step, 2)
     }

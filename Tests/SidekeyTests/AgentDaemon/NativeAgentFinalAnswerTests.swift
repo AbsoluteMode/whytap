@@ -39,12 +39,17 @@ final class NativeAgentFinalAnswerTests: XCTestCase {
         }
     }
 
-    func testUnverifiedAndClarificationStatusStayVisibleEvenWithOptimisticProse() throws {
+    func testUnverifiedStatusStaysInternalAndAnswerHasNoAddedHeading() throws {
         var value = arguments("The available evidence is inconclusive.")
         value["status"] = "unverified"
         let unverified = try NativeAgentFinalAnswer(arguments: value)
-        XCTAssertEqual(unverified.visibleText, "Couldn’t verify\n\nThe available evidence is inconclusive.")
-        value["status"] = "needs_clarification"; value["answer"] = "Which year do you mean?"
+        XCTAssertEqual(unverified.status, .unverified)
+        XCTAssertEqual(unverified.visibleText, "The available evidence is inconclusive.")
+    }
+
+    func testClarificationKeepsItsHeading() throws {
+        var value = arguments("Which year do you mean?")
+        value["status"] = "needs_clarification"
         XCTAssertEqual(try NativeAgentFinalAnswer(arguments: value).visibleText, "Clarification needed\n\nWhich year do you mean?")
     }
 

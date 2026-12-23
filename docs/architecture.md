@@ -2845,8 +2845,9 @@ Claude uses auto tool choice directly and through OpenRouter to avoid unsupporte
 forced-tool HTTP400s; other Agent routes request required tool choice. In all cases
 local validation rejects missing/unknown fields, empty/source-only prose answers, invalid
 cards and mixed final/tool batches. No automatic repair or repeated actions.
-Unverified/clarification statuses are visibly labeled; invalid finals are errors,
-not successful History. Structural checks do not prove factual correctness.
+An unverified answer shows the model’s explanation directly. Clarification
+requests keep their heading. Invalid finals are errors and stay out of History.
+Structural checks do not prove factual correctness.
 Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 

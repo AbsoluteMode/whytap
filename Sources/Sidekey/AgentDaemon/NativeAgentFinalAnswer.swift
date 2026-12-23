@@ -20,8 +20,7 @@ struct NativeAgentFinalAnswer {
 
     var visibleText: String {
         switch status {
-        case .answered, .done: return answer
-        case .unverified: return "Couldn’t verify\n\n" + answer
+        case .answered, .unverified, .done: return answer
         case .needs_clarification: return "Clarification needed\n\n" + answer
         }
     }

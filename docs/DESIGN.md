@@ -1670,7 +1670,9 @@ terms. Why: Case was the only Russian surface in an English app and website.
 
 Keep Allow next to Connect below the keys. In the 320 pt drawer, anchor
 the back action, agent marks, search and confirmation around a scrolling
-list of projects and keys. Search preserves selection. The count filters
+list of projects and keys. Search preserves selection. The search field
+brightens on hover and shows the insertion point without a focus border.
+The count filters
 to selected rows for a final check. The footer states the number of keys
 and recipients and explains that future use skips prompts. Allow Bypass
 requires both selections.

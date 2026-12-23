@@ -46,7 +46,7 @@ struct IslandCaseAllowPanel: View {
     @State private var revision: UInt64?
     @State private var error: String?
     @State private var collapsed: Set<UUID> = []
-    @FocusState private var searching: Bool
+    @State private var searchHovered = false
     @FocusState private var saveFocused: Bool
 
     private var agentCount: String { draft.agents.count == 1 ? "1 agent" : "\(draft.agents.count) agents" }
@@ -130,7 +130,7 @@ struct IslandCaseAllowPanel: View {
             Image(systemName: "magnifyingglass").foregroundStyle(.white.opacity(0.58))
             TextField("Search keys and projects", text: $draft.query)
                 .textFieldStyle(.plain)
-                .focused($searching)
+                .focusEffectDisabled()
                 .accessibilityLabel("Search keys and projects")
                 .accessibilityIdentifier("case.allow.search")
             if !draft.query.isEmpty {
@@ -145,8 +145,8 @@ struct IslandCaseAllowPanel: View {
         .font(.system(size: 11, weight: .medium))
         .padding(.leading, 9).padding(.trailing, 4)
         .frame(height: 27)
-        .background(.white.opacity(0.09), in: RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(searching ? accent : .clear))
+        .background(.white.opacity(searchHovered ? 0.15 : 0.09), in: RoundedRectangle(cornerRadius: 8))
+        .onHover { searchHovered = $0 }
     }
 
     private var keyList: some View {

@@ -858,8 +858,12 @@ Translation tools:
   saved as sidekey.translation.textLanguages; first launch: English and the
   Mac's language). There is no automatic direction: the last chosen target is
   restored (textTarget). The source language is never asked for: the model
-  translates whatever was typed into the chosen target. Text already in the
-  chosen target goes to the previous choice (textPreviousTarget), whose chip
+  translates whatever was typed into the chosen target. For English and
+  Russian targets, TranslationService sends two fixed examples before the
+  actual input in the same request. Each shows how to translate a question
+  or a request without answering it. Other targets keep the system instruction
+  and input alone. Text already in the chosen target goes to the previous
+  choice (textPreviousTarget), whose chip
   is lit as the text is pasted or typed (TextTranslationModel.activeTarget;
   no click can leave a text going into its own language). The swap is
   computed from the text on every change and never saved: the saved choice

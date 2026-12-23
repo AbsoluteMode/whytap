@@ -49,7 +49,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
 
     var isActive: Bool {
         switch self {
-        // Harness owns its optional text route outside the general Models list.
+        // Agent owns its text route outside the general Models list.
         case .agent,
              .dropSmartDecision, .retiredMeetingText, .retiredMeetingAudio,
              .subtitlesAudio, .subtitlesTranslation: return false
@@ -58,7 +58,7 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
     }
     static var activeCases: [AIFeature] { allCases.filter(\.isActive) }
 
-    /// Only the explicit Whytap harness picker uses the separate Agent route.
+    /// Only the Whytap Agent model picker uses the separate Agent route.
     /// Keep it out of shared defaults, onboarding and app-control assignments.
     // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
     var supportsModelRoute: Bool { isActive || self == .agent }
@@ -154,8 +154,8 @@ enum AIFeature: String, CaseIterable, Codable, Sendable {
             }
         case .llmWithTools:
             switch kind {
-            case .openRouter, .openAI, .anthropic: return .chatWithTools
-            case .soniox, .deepgram, .elevenLabs, .openAICompatible, .onDevice: return nil
+            case .openRouter, .openAI, .anthropic, .openAICompatible: return .chatWithTools
+            case .soniox, .deepgram, .elevenLabs, .onDevice: return nil
             }
         }
     }

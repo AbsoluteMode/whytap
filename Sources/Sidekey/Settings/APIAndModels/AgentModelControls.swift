@@ -15,7 +15,7 @@ struct AgentModelControls: View {
         VStack(alignment: .leading, spacing: 8) {
             if let row = models.agentModelRow {
                 Self.field("Model") {
-                    ModelMenu(viewModel: models, feature: .agent, label: row.selectionLabel,
+                    ModelMenu(viewModel: models, feature: .agent, label: model.menuLabel(for: row),
                               onAddKey: onAddKey, onSelected: { await model.useModel() }, width: Self.controlWidth)
                         .disabled(row.isChecking || model.isChecking)
                     if row.isChecking { ProgressView().controlSize(.small) }

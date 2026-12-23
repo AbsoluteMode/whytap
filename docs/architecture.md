@@ -500,7 +500,7 @@ Drop auto-stop (opt-in, Settings -> Features -> Drop, off by default):
   .project-docs/decisions/2026-11-12-drop-auto-stop-local-rule-only.md,
   .project-docs/decisions/2026-11-13-drop-auto-stop-voice-guard.md
 
-Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
+Agent flow (native Whytap runtime):
   The Agent voice ticker shows the selected model author's bundled mark instead
   of the generic star; OpenRouter's hosting-provider pin does not change authorship.
   OpenAI, Anthropic, Gemini, DeepSeek, Qwen, Mistral, Cohere and Perplexity have
@@ -530,7 +530,15 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   Settings -> Keys & models chooses the exact Agent route/key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
-  Anthropic uses Messages. AgentSettingsStore reads the local Reasoning and
+  Anthropic uses Messages. Custom servers use OpenAI-compatible Chat
+  Completions with tools at the selected server's address, with its exact
+  saved LLM name and optional key. A server route omits provider routing,
+  built-in search, reasoning and service tier parameters.
+  For custom servers the finish_answer schema also requires empty answer and
+  insert_text strings and empty sources and actions arrays when status is done.
+  Whytap checks these fields and the action receipt locally even if the server
+  ignores the condition.
+  AgentSettingsStore reads the local Reasoning and
   Speed choices for the exact provider and model. Explicit effort stays fixed
   across tool calls and bypasses Auto's refusal cache and retry. A Priority
   opt-in sets service_tier on supported OpenAI models and on OpenRouter with
@@ -538,7 +546,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   The provider menu refreshes endpoint availability. Direct Anthropic keeps
   automatic service tiers. WHY:
   .project-docs/decisions/2026-12-19-agent-reasoning-priority.md
-  In Auto every route asks for the least reasoning the model
+  In Auto the three provider routes ask for the least reasoning the model
   accepts (NativeAgentEffort, from the tables Drop Smart uses: OpenAI
   reasoning.effort none, minimal or low; Anthropic output_config.effort low
   plus thinking disabled on Claude Haiku 5.5 and Claude Sonnet 5 and
@@ -597,7 +605,8 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   pin, Reasoning and Speed.
   The route uses supportsModelRoute validation and stays separate from
   shared LLM and speech defaults. Local setup checks the model, tool
-  support, key and workspace. A model selection can also run a provider probe.
+  support, required credentials and workspace. A model selection can also
+  run a provider probe.
   Interactive requests do not start a coding CLI or load its integrations.
   To-do connectors, Case registrations and external clients of the Whytap
   plugin remain independent.
@@ -1769,7 +1778,9 @@ recorded model) keeps its route and the row says why.
 A model the feature's picker rules out is refused even where a server takes
 a typed name. Rows are planned per model (ModelStatusResolver.pickerReach),
 never from full picker lists. One probe per pick (a tools probe also passes
-plain chat). The OpenAI tools probe uses the Responses API with one function
+plain chat). Agent selection on a custom server requires a valid call to a
+synthetic function. Its result is scoped to the server, address and exact model.
+The OpenAI tools probe uses the Responses API with one function
 tool, like the Agent; reasoning models such as gpt-6.2-sol refuse function
 tools on Chat Completions (adapter version 2; WHY:
 .project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The row is read
@@ -3513,7 +3524,7 @@ Details: `docs/hotkey.md` and
    traffic, public OpenRouter model-author artwork (without keys or user content),
    optional Tavily search queries/usage checks and requested tool destinations, the model catalogs and free key checks of providers the user added
    a key for, OpenRouter's provider list (latency, throughput) for a model
-   selected on an OpenRouter route, synthetic model probes (silence or a one-word prompt, never user
+   selected on an OpenRouter route, synthetic model probes (silence or a short test prompt, never user
    audio or text) sent only to that provider when a model is picked or on
    Check now, its official OpenCode native package downloads from the npm registry, `google.com`, the Whytap site and Help Center (`whytap.ai`, `whytap.ai/help/`) opened in the
    browser, the Sparkle feed on GitHub Releases, and optional encrypted backups

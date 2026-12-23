@@ -47,6 +47,24 @@ struct NativeAgentFinalAnswer {
                 ])]
     }
 
+    /// Custom servers get the same closed object plus the cross-field rule.
+    /// Keep the shared strict schema portable and still validate locally if
+    /// the server ignores conditional keywords.
+    static func enforcingDoneForServer(_ tool: [String: Any]) -> [String: Any] {
+        guard tool["name"] as? String == toolName, var parameters = tool["parameters"] as? [String: Any] else {
+            return tool
+        }
+        let emptyText = ["const": ""]
+        let emptyCards = ["maxItems": 0]
+        parameters["if"] = ["properties": ["status": ["const": Status.done.rawValue]]]
+        parameters["then"] = ["properties": [
+            "answer": emptyText, insertField: emptyText, "sources": emptyCards, "actions": emptyCards
+        ] as [String: Any]]
+        var result = tool
+        result["parameters"] = parameters
+        return result
+    }
+
     /// `openAICitations`: the turn ran on OpenAI (directly or an `openai/`
     /// model on OpenRouter), whose built-in search can leave its citation
     /// markup in the text. `anthropicCitations`: the turn ran on a Claude
@@ -54,60 +72,88 @@ struct NativeAgentFinalAnswer {
     /// (`<cite index="1-9">`) into finish_answer. Other output is never touched.
     init(arguments: [String: Any], openAICitations: Bool = true, anthropicCitations: Bool = false) throws {
         let clean: (String) -> String = { openAICitations ? Self.withoutProviderCitationMarks($0) : $0 }
-        guard Set(arguments.keys).subtracting([Self.insertField]) == ["status", "answer", "sources", "actions"],
-              let rawStatus = arguments["status"] as? String, let status = Status(rawValue: rawStatus),
-              let answer = arguments["answer"] as? String,
-              let sources = arguments["sources"] as? [[String: Any]],
-              let actions = arguments["actions"] as? [[String: Any]],
-              sources.count + actions.count <= 20 else { throw Self.invalid() }
+        let root = Self.toolName
+        let rawStatus = try Self.string("status", in: arguments, at: root)
+        guard let status = Status(rawValue: rawStatus) else {
+            throw Self.invalid("\(root).status must be answered, unverified, needs_clarification or done.")
+        }
+        let answer = try Self.string("answer", in: arguments, at: root)
+        let sources = try Self.cards(arguments["sources"], at: "\(root).sources")
+        let actions = try Self.cards(arguments["actions"], at: "\(root).actions")
+        guard arguments.keys.allSatisfy(["status", "answer", "sources", "actions", Self.insertField].contains) else {
+            throw Self.invalid("\(root) has an unexpected field. Only status, answer, sources, actions and insert_text are allowed.")
+        }
+        guard sources.count + actions.count <= 20 else {
+            throw Self.invalid("\(root).sources and actions contain more than 20 cards in total.")
+        }
         // Claude's citation tags are cleaned from the prose only: Insert and
         // Copy payloads are literal (they may be HTML with a <cite> of its own).
         let prose = anthropicCitations ? Self.withoutCitationTags(answer) : answer
         let text = clean(prose).trimmingCharacters(in: .whitespacesAndNewlines)
         let insertField = (arguments[Self.insertField] as? String).map(clean) ?? arguments[Self.insertField]
         if status == .done {
-            guard answer.isEmpty, sources.isEmpty, actions.isEmpty,
-                  arguments[Self.insertField] == nil || arguments[Self.insertField] as? String == "" else { throw Self.invalid() }
+            if !answer.isEmpty { throw Self.invalid("\(root).answer must be empty for status done.") }
+            if !sources.isEmpty { throw Self.invalid("\(root).sources must be empty for status done.") }
+            if !actions.isEmpty { throw Self.invalid("\(root).actions must be empty for status done.") }
+            if let raw = arguments[Self.insertField], raw as? String != "" {
+                throw Self.invalid("\(root).insert_text must be an empty string for status done.")
+            }
         } else {
-            guard !text.isEmpty, text.count <= 32_000, Self.hasAnswerContent(text, hasSources: !sources.isEmpty) else { throw Self.invalid() }
+            guard !text.isEmpty else { throw Self.invalid("\(root).answer is empty.") }
+            guard text.count <= 32_000 else { throw Self.invalid("\(root).answer exceeds 32,000 characters.") }
+            guard Self.hasAnswerContent(text, hasSources: !sources.isEmpty) else {
+                throw Self.invalid("\(root).answer has no answer text beyond links, headings or punctuation.")
+            }
         }
         let insert: String
         switch insertField {
         case nil, is NSNull: insert = ""
         case let value as String: insert = Self.pasteText(value)
-        default: throw Self.invalid()
+        default: throw Self.expected("a string", at: "\(root).insert_text", received: insertField)
         }
-        guard insert.count <= 32_000 else { throw Self.invalid() }
+        guard insert.count <= 32_000 else { throw Self.invalid("\(root).insert_text exceeds 32,000 characters.") }
         var links: [ActionItem] = []
         var items: [ActionItem] = insert.isEmpty ? [] : [.copy(text: insert, description: nil)]
-        for source in sources {
-            guard Set(source.keys) == ["title", "url"],
-                  let title = source["title"] as? String, let raw = source["url"] as? String,
-                  !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
-                  raw.count <= 4096, !raw.contains(where: { $0.isWhitespace }),
-                  let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
-                  url.host?.isEmpty == false, url.user == nil, url.password == nil else { throw Self.invalid() }
+        for (index, source) in sources.enumerated() {
+            let field = "\(root).sources[\(index)]"
+            let title = try Self.string("title", in: source, at: field)
+            let raw = try Self.string("url", in: source, at: field)
+            guard source.count == 2 else { throw Self.invalid("\(field) accepts only title and url.") }
+            guard !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+                throw Self.invalid("\(field).title is empty.")
+            }
+            guard raw.count <= 4096 else { throw Self.invalid("\(field).url exceeds 4,096 characters.") }
+            guard !raw.contains(where: { $0.isWhitespace }) else { throw Self.invalid("\(field).url contains whitespace.") }
+            guard let url = URL(string: raw), ["http", "https"].contains(url.scheme?.lowercased() ?? ""),
+                  url.host?.isEmpty == false else { throw Self.invalid("\(field).url must be an HTTP or HTTPS URL with a host.") }
+            guard url.user == nil, url.password == nil else { throw Self.invalid("\(field).url contains credentials.") }
             links.append(.link(url: url, description: String(title.trimmingCharacters(in: .whitespacesAndNewlines)
                 .prefix(UsefulLink.maxDescriptionLength)), provider: nil))
         }
-        for action in actions {
-            guard let type = action["type"] as? String,
-                  let description = action["description"] as? String else { throw Self.invalid() }
+        for (index, action) in actions.enumerated() {
+            let field = "\(root).actions[\(index)]"
+            let type = try Self.string("type", in: action, at: field)
+            guard type == "path" || type == "copy" else { throw Self.invalid("\(field).type must be path or copy.") }
+            let description = try Self.string("description", in: action, at: field)
             let label = String(description.trimmingCharacters(in: .whitespacesAndNewlines).prefix(UsefulLink.maxDescriptionLength))
-            switch type {
-            case "path":
-                guard Set(action.keys) == ["type", "path", "description"], let path = action["path"] as? String,
-                      path.hasPrefix("/"), !path.hasPrefix("//"), path.count <= 4096,
-                      !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else { throw Self.invalid() }
+            if type == "path" {
+                let path = try Self.string("path", in: action, at: field)
+                guard action.count == 3 else { throw Self.invalid("\(field) accepts only type, path and description.") }
+                guard path.hasPrefix("/"), !path.hasPrefix("//") else { throw Self.invalid("\(field).path must be an absolute local path.") }
+                guard path.count <= 4096 else { throw Self.invalid("\(field).path exceeds 4,096 characters.") }
+                guard !path.unicodeScalars.contains(where: { CharacterSet.controlCharacters.contains($0) }) else {
+                    throw Self.invalid("\(field).path contains a control character.")
+                }
                 items.append(.path(path: path, description: label.isEmpty ? nil : label))
-            case "copy":
-                guard Set(action.keys) == ["type", "text", "description"], let raw = action["text"] as? String,
-                      !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, raw.count <= 32_000 else { throw Self.invalid() }
+            } else {
+                let raw = try Self.string("text", in: action, at: field)
+                guard action.count == 3 else { throw Self.invalid("\(field) accepts only type, text and description.") }
+                guard !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { throw Self.invalid("\(field).text is empty.") }
+                guard raw.count <= 32_000 else { throw Self.invalid("\(field).text exceeds 32,000 characters.") }
                 let text = clean(raw)
                 // A copy card that was only a citation mark is dropped; the answer stays.
                 if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
                 items.append(.copy(text: text, description: label.isEmpty ? nil : label))
-            default: throw Self.invalid()
             }
         }
         self.status = status
@@ -287,9 +333,41 @@ struct NativeAgentFinalAnswer {
         return lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    static func invalid(actionsAttempted: Bool = false) -> NativeAgentError {
-        .message("The model didn’t provide a valid structured answer."
-            + (actionsAttempted ? actionWarning : " Try again."))
+    // Paths use schema keys and array indices only. Unknown keys and values
+    // can contain private text, so never interpolate them or a decoder error.
+    private static func string(_ key: String, in fields: [String: Any], at path: String) throws -> String {
+        guard let value = fields[key] as? String else {
+            throw expected("a string", at: "\(path).\(key)", received: fields[key])
+        }
+        return value
+    }
+
+    private static func cards(_ value: Any?, at path: String) throws -> [[String: Any]] {
+        guard let array = value as? [Any] else { throw expected("an array", at: path, received: value) }
+        return try array.enumerated().map { index, item in
+            guard let card = item as? [String: Any] else {
+                throw expected("an object", at: "\(path)[\(index)]", received: item)
+            }
+            return card
+        }
+    }
+
+    static func expected(_ type: String, at path: String, received value: Any?) -> NativeAgentError {
+        let kind: String
+        switch value {
+        case nil: return invalid("\(path) is missing. Expected \(type).")
+        case is NSNull: kind = "null"
+        case is String: kind = "a string"
+        case is [Any]: kind = "an array"
+        case is [String: Any]: kind = "an object"
+        case let number as NSNumber: kind = CFGetTypeID(number) == CFBooleanGetTypeID() ? "a boolean" : "a number"
+        default: kind = "an unsupported value"
+        }
+        return invalid("\(path) expected \(type), received \(kind).")
+    }
+
+    static func invalid(_ reason: String) -> NativeAgentError {
+        .message("Invalid structured answer. " + reason)
     }
 
     /// A conservative format check, not a semantic verifier. Rejects URL lists

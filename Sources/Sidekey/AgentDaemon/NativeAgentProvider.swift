@@ -11,6 +11,7 @@ final class NativeAgentProvider: CLIProvider {
     private var sessionID: String?
     var lastSessionID: String? { lock.withLock { sessionID } }
     private let keys: ProviderKeyStore
+    private let routing: AIRoutingStore?
     private let tavilyEnabled: Bool
     private let usageSink: (AIUsageEvent) -> Void
     private let diagnosticsSink: (NativeAgentDiagnostics.Event) -> Void
@@ -22,6 +23,7 @@ final class NativeAgentProvider: CLIProvider {
     private let sources: @MainActor () -> AgentSourceCatalog?
 
     init(keys: ProviderKeyStore = ProviderKeyStore(), http: NativeAgentHTTP = NativeAgentHTTP(),
+         routing: AIRoutingStore? = nil,
          workspace: @escaping () throws -> URL = AgentDaemonWorkingDirectory.ensure,
          appControl: @escaping @MainActor () -> NativeAgentAppControl.Handler? = { NativeAgentAppControl.installed },
          sources: @escaping @MainActor () -> AgentSourceCatalog? = { NativeAgentSources.offered() },
@@ -29,6 +31,7 @@ final class NativeAgentProvider: CLIProvider {
          usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
          diagnosticsSink: @escaping (NativeAgentDiagnostics.Event) -> Void = NativeAgentDiagnostics.record,
          reasoningRefusals: SmartReasoningRefusals = NativeAgentEffort.refusals) {
+        self.routing = routing
         self.keys = keys; self.http = http; self.workspace = workspace; self.usageSink = usageSink
         self.reasoningRefusals = reasoningRefusals
         self.appControl = appControl
@@ -104,20 +107,12 @@ final class NativeAgentProvider: CLIProvider {
             guard options.openCodeModelSpec?.toolCall != false else {
                 return .failed(code: "unsupported_model", message: "Choose a model that supports tools.")
             }
-            guard self.key(for: options) != nil else { return .notLoggedIn }
+            do { _ = try options.nativeAPIKey(keys: keys, routing: routing) }
+            catch FeatureRouteError.missingKey { return .notLoggedIn }
+            catch { return .failed(code: "missing_model", message: "Choose a model for Whytap Agent.") }
             do { _ = try workspace(); return .connected(sessionID: nil) }
             catch { return .failed(code: "workspace", message: "Couldn’t prepare the agent workspace. Check its permissions.") }
         }
-    }
-
-    private func key(for options: AgentRunOptions) -> String? {
-        let account: String
-        switch options.openCodeProvider {
-        case .openRouter: account = OpenRouterLLMKeyStore.account
-        case .openAI: account = ProviderAccount.openAIKeychainAccount
-        case .anthropic: account = ProviderAccount.anthropicKeychainAccount
-        }
-        return keys.read(account: account)
     }
 
     func run(prompt: String, resumeSessionID: String?, options: AgentRunOptions) -> AsyncStream<AgentSSEEvent> {
@@ -153,10 +148,14 @@ final class NativeAgentProvider: CLIProvider {
         guard let modelID = options.model, !modelID.isEmpty else {
             throw NativeAgentError.message("Choose a model in Settings → Features → Agent.")
         }
-        guard let key = key(for: options) else { throw NativeAgentError.message("Add the selected model provider’s API key in Settings → Keys & models.") }
+        let key: String?
+        do { key = try options.nativeAPIKey(keys: keys, routing: routing) }
+        catch FeatureRouteError.missingKey {
+            throw NativeAgentError.message("Check the selected model provider’s API key in Settings → Keys & models.")
+        } catch { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
         guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable Agent model in Keys & models.") }
         let directory = try options.workingDirectory ?? workspace()
-        let route = "\(options.openCodeProvider.rawValue)/\(modelID)/\(options.openRouterProvider ?? "")"
+        let route = options.conversationRoute(model: modelID)
         var conversation = NativeAgentConversation.load(directory: directory, resumeID: resumeSessionID, route: route)
         let appControl = self.appControl()
         let tools = NativeAgentTools(directory: directory, allowActions: options.allowActions, keys: keys,
@@ -217,6 +216,10 @@ final class NativeAgentProvider: CLIProvider {
         }
         var definitions = catalogNow()
         var actionsAttempted = false
+        func completionFailure(_ error: NativeAgentError) -> NativeAgentError {
+            guard actionsAttempted else { return error }
+            return .message(error.localizedDescription + NativeAgentFinalAnswer.actionWarning)
+        }
         var accepted = false
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
@@ -276,12 +279,14 @@ final class NativeAgentProvider: CLIProvider {
                 // finish_answer's with no sources or actions of its own; links,
                 // paths and commands in it become cards as in every answer.
                 // WHY: .project-docs/decisions/2026-11-23-agent-low-effort.md
-                guard options.openCodeProvider == .anthropic, model.plainTextReply,
-                      let plain = try? NativeAgentFinalAnswer(arguments: ["status": "answered", "answer": text,
-                                                                         "sources": [], "actions": []],
-                                                              openAICitations: false, anthropicCitations: model.searchesUsed > 0)
-                else { throw NativeAgentFinalAnswer.invalid(actionsAttempted: actionsAttempted) }
-                completion = plain
+                guard options.openCodeProvider == .anthropic, model.plainTextReply else {
+                    throw completionFailure(NativeAgentFinalAnswer.invalid("The model omitted the finish_answer call."))
+                }
+                do {
+                    completion = try NativeAgentFinalAnswer(arguments: ["status": "answered", "answer": text,
+                                                                          "sources": [], "actions": []],
+                                                             openAICitations: false, anthropicCitations: model.searchesUsed > 0)
+                } catch let error as NativeAgentError { throw completionFailure(error) }
             } else if calls.allSatisfy({ $0.name == NativeAgentFinalAnswer.toolName }), model.pendingSearch {
                 // Anthropic runs a search requested beside a function call only
                 // in the next request; an answer written now has not seen it,
@@ -296,17 +301,28 @@ final class NativeAgentProvider: CLIProvider {
                 // valid one is the answer and the turn ends there.
                 // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
                 guard calls.allSatisfy({ $0.name == NativeAgentFinalAnswer.toolName }) else {
-                    throw NativeAgentFinalAnswer.invalid(actionsAttempted: actionsAttempted)
+                    throw completionFailure(NativeAgentFinalAnswer.invalid("The model called finish_answer alongside another tool."))
                 }
                 let modelID = options.model?.lowercased() ?? ""
                 let openAI = options.openCodeProvider == .openAI || (options.openCodeProvider == .openRouter && modelID.hasPrefix("openai/"))
                 // Citation tags come only from a turn that ran the search.
                 let claude = model.searchesUsed > 0 && (options.openCodeProvider == .anthropic
                     || (options.openCodeProvider == .openRouter && modelID.hasPrefix("anthropic/")))
-                guard let first = calls.lazy.compactMap({
-                    try? NativeAgentFinalAnswer(arguments: $0.arguments, openAICitations: openAI, anthropicCitations: claude)
-                }).first else { throw NativeAgentFinalAnswer.invalid(actionsAttempted: actionsAttempted) }
-                completion = first
+                var firstError: NativeAgentError?
+                var valid: NativeAgentFinalAnswer?
+                for call in calls {
+                    do {
+                        if let error = call.finalArgumentError { throw error }
+                        valid = try NativeAgentFinalAnswer(arguments: call.arguments, openAICitations: openAI, anthropicCitations: claude)
+                        break
+                    } catch let error as NativeAgentError {
+                        if firstError == nil { firstError = error }
+                    }
+                }
+                guard let valid else {
+                    throw completionFailure(firstError ?? NativeAgentFinalAnswer.invalid("Missing finish_answer."))
+                }
+                completion = valid
             } else {
                 completion = nil
             }

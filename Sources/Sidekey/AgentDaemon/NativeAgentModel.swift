@@ -4,6 +4,8 @@ struct NativeAgentToolCall {
     let id: String
     let name: String
     let arguments: [String: Any]
+    /// A later finish_answer in the same response can still be valid.
+    var finalArgumentError: NativeAgentError? = nil
 }
 
 struct NativeAgentToolResult {
@@ -28,7 +30,7 @@ extension NativeAgentToolResult {
 /// OpenAI reasoning items and Anthropic thinking signatures.
 struct NativeAgentModel {
     let options: AgentRunOptions
-    let key: String
+    let key: String?
     var system: String
     var messages: [[String: Any]]
     /// Adds the route provider's server-side web search to tool requests.
@@ -74,7 +76,7 @@ struct NativeAgentModel {
     /// a later request with the same ones marks them for the prompt cache.
     private var cachedPrefix: String?
 
-    init(options: AgentRunOptions, key: String, system: String, history: [NativeAgentConversation.Pair], prompt: String,
+    init(options: AgentRunOptions, key: String?, system: String, history: [NativeAgentConversation.Pair], prompt: String,
          http: NativeAgentHTTP = NativeAgentHTTP(), usageSink: @escaping (AIUsageEvent) -> Void = AIUsageRecorder.record,
          diagnosticsSink: @escaping (NativeAgentDiagnostics.Event) -> Void = NativeAgentDiagnostics.record) {
         self.options = options; self.key = key; self.system = system; self.http = http; self.usageSink = usageSink
@@ -84,7 +86,7 @@ struct NativeAgentModel {
     }
 
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {
-        guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid() }
+        guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid("No tools were provided for finish_answer.") }
         guard let model = options.model, !model.isEmpty else { throw NativeAgentError.message("Choose an Agent model in Settings → Keys & models.") }
         // Bound accumulated text before a provider request; image data has its own cap.
         let textBudget = min(180_000, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
@@ -103,7 +105,7 @@ struct NativeAgentModel {
         // and a request may wait up to the turn's own time limit, as a
         // non-streamed answer sends nothing until it is complete.
         // WHY: .project-docs/decisions/2026-11-23-agent-low-effort.md
-        let direct = options.openCodeProvider != .openRouter
+        let direct = !options.openCodeProvider.usesChatCompletions
         let outputCap = direct ? Self.directOutputCap : 8192
         // The catalog's own output limit wins even when it gives no context
         // length (no spec); the spec's limit defaults to 16,384 when unknown.
@@ -194,10 +196,21 @@ struct NativeAgentModel {
                 request.setValue(nil, forHTTPHeaderField: "Authorization")
                 request.setValue(key, forHTTPHeaderField: "x-api-key")
                 request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
-            case .openRouter:
+            case .openRouter, .server:
+                var functions = tools
+                if case .server = options.openCodeProvider {
+                    functions = tools.map(NativeAgentFinalAnswer.enforcingDoneForServer)
+                }
                 var body: [String: Any] = ["model": model, "messages": [["role": "system", "content": system]] + messages,
                                           "max_tokens": outputLimit,
-                                          "tools": tools.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
+                                          "tools": functions.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
+                if case .server(let endpoint) = options.openCodeProvider {
+                    guard let url = endpoint.apiURL("chat/completions") else {
+                        throw NativeAgentError.message("Check your server address in Settings → Keys & models.")
+                    }
+                    request = try NativeAgentHTTP.request(url: url, key: key, body: body, timeout: Self.directTimeout)
+                    break
+                }
                 if let provider = options.openRouterProvider {
                     body["provider"] = ["only": [provider], "allow_fallbacks": false]
                 } else if options.serviceTier == "priority" {
@@ -271,7 +284,7 @@ struct NativeAgentModel {
             pinned: options.openCodeProvider == .openRouter && options.openRouterProvider != nil,
             toolsCount: toolsCount, outputLimit: outputLimit, effort: reasoning?.effort, thinking: reasoning?.thinking,
             effortRetry: effortRetry ? true : nil, sink: diagnosticsSink)
-        let wireMessages = options.openCodeProvider == .openRouter ? [["role": "system", "content": system]] + messages : messages
+        let wireMessages = options.openCodeProvider.usesChatCompletions ? [["role": "system", "content": system]] + messages : messages
         trace.emit(.request, bytes: request.httpBody?.count, shape: .init(messages: wireMessages))
         var responseStatus: Int?, responseBytes: Int?
         // Counts of a response that is then rejected (an HTTP-200 error, a
@@ -298,11 +311,11 @@ struct NativeAgentModel {
             switch options.openCodeProvider {
             case .openRouter: cost = AIUsageNumber.nonnegative(usage?["cost"]); basis = .reported
             case .anthropic: cost = AnthropicUsagePrices.cost(model: model, usage: usage); basis = .estimated
-            case .openAI: cost = nil; basis = .unavailable
+            case .openAI, .server: cost = nil; basis = .unavailable
             }
             usageSink(.init(context: .init(feature: .agent, account: options.openCodeProvider.account, model: model),
                                         currency: .usd, amount: cost, basis: cost == nil ? .unavailable : basis))
-            if options.openCodeProvider == .openRouter,
+            if options.openCodeProvider.usesChatCompletions,
                let error = NativeAgentHTTP.openRouterError(in: response) { throw error }
             let result = try accept(response)
             let finish = (response["choices"] as? [[String: Any]])?.first?["finish_reason"] as? String
@@ -441,7 +454,7 @@ struct NativeAgentModel {
             }
             plainTextReply = onlyText && calls.isEmpty
             pendingSearch = !requested.subtracting(answered).isEmpty
-        case .openRouter:
+        case .openRouter, .server:
             guard let choice = (response["choices"] as? [[String: Any]])?.first,
                   ["stop", "tool_calls"].contains(choice["finish_reason"] as? String ?? ""),
                   let message = choice["message"] as? [String: Any] else {
@@ -480,7 +493,11 @@ struct NativeAgentModel {
                         "arguments": arguments]]
                 }
             }
-            if let details = message["reasoning_details"] as? [[String: Any]], !details.isEmpty {
+            if case .server = options.openCodeProvider {
+                // Some compatible servers require their own reasoning field on tool continuations.
+                if let reasoning = message["reasoning_content"] as? String { replay["reasoning_content"] = reasoning }
+                else if let reasoning = message["reasoning"] as? String { replay["reasoning"] = reasoning }
+            } else if let details = message["reasoning_details"] as? [[String: Any]], !details.isEmpty {
                 replay["reasoning_details"] = details
             } else if let reasoning = message["reasoning"] as? String ?? message["reasoning_content"] as? String {
                 replay["reasoning"] = reasoning
@@ -510,17 +527,27 @@ struct NativeAgentModel {
         guard let id = id as? String, !id.isEmpty, let name = name as? String, !name.isEmpty else {
             throw NativeAgentError.message("The model returned an invalid tool call.")
         }
-        let object: [String: Any]?
-        if let string = arguments as? String, string.utf8.count <= 128_000 {
-            object = (try? JSONSerialization.jsonObject(with: Data(string.utf8))) as? [String: Any]
-        } else { object = arguments as? [String: Any] }
-        guard let object else {
-            // A malformed finish_answer is an invalid answer, not a broken
-            // batch: a valid sibling finish_answer can still be the answer
-            // (NativeAgentProvider). Any other malformed call fails the turn.
-            // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
-            if name == NativeAgentFinalAnswer.toolName { return NativeAgentToolCall(id: id, name: name, arguments: [:]) }
-            throw NativeAgentError.message("The model returned invalid tool arguments.")
+        // A malformed finish_answer must not hide a valid sibling. Keep the
+        // reason until the terminal batch is validated, without model text.
+        // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
+        func malformed(_ error: NativeAgentError) throws -> NativeAgentToolCall {
+            guard name == NativeAgentFinalAnswer.toolName else {
+                throw NativeAgentError.message("The model returned invalid tool arguments.")
+            }
+            return NativeAgentToolCall(id: id, name: name, arguments: [:], finalArgumentError: error)
+        }
+        let decoded: Any?
+        if let string = arguments as? String {
+            guard string.utf8.count <= 128_000 else {
+                return try malformed(NativeAgentFinalAnswer.invalid("finish_answer arguments exceed 128,000 bytes."))
+            }
+            do { decoded = try JSONSerialization.jsonObject(with: Data(string.utf8), options: .fragmentsAllowed) }
+            catch { return try malformed(NativeAgentFinalAnswer.invalid("finish_answer arguments contain invalid JSON.")) }
+        } else {
+            decoded = arguments
+        }
+        guard let object = decoded as? [String: Any] else {
+            return try malformed(NativeAgentFinalAnswer.expected("an object", at: "finish_answer arguments", received: decoded))
         }
         return NativeAgentToolCall(id: id, name: name, arguments: object)
     }

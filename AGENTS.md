@@ -32,7 +32,7 @@ compatibility contracts that must not change.
 
 Main features: **Drop** (hold Space in a text field, speak, release: the text
 is pasted), **Whytap Agent** (Right Command, off by default, requires a
-provider API key), **Meeting
+model with tool support), **Meeting
 Notes**, **Case** (a local secrets vault for coding agents), a Whytap **MCP
 server** for Claude Code / Codex, and island tools (Shot, History, Translate,
 Subtitles, To-do, Notify, Monitor, Display). Calendar opens in the current source. The published

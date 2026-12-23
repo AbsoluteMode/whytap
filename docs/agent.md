@@ -1,8 +1,8 @@
 # Whytap Agent
 
 Tap **Right Command** to ask by text or hold it to ask by voice. The answer
-appears in the island. Whytap Agent sends your request directly to OpenAI,
-Anthropic or OpenRouter with your API key. Your provider bills your account.
+appears in the island. Whytap Agent sends your request directly to the
+provider or custom server you select. Your provider may charge for requests.
 Press **Escape** to stop a request. Check the result before repeating an
 interrupted action.
 
@@ -16,13 +16,28 @@ locally before sending a request or naming a history entry.
 
 ## Connect
 
-1. Add your OpenAI, Anthropic or OpenRouter key in **Settings → Keys & models → API keys**.
+1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
+   OpenRouter key, or add an **LLM** under **Custom server**. If your model
+   is already there, go straight to step 2.
 2. Pick a model that supports tools in **Settings → Features → Agent** or
    **Settings → Keys & models → Models → Agent**. Selecting a model can
    send a test request to the provider.
 3. Turn on **Agent** in **Settings → Features → Agent**. It is off by default.
    For spoken requests, choose a **Speech** model. Use **Advanced → Agent voice**
    to choose a separate speech model for the Agent.
+
+**Using your own server?** The model must support tool calls through
+OpenAI-compatible Chat Completions. When you first pick the model, Whytap
+asks it to call a test function. If the check fails, the previous selection
+stays in place. The Agent uses the server's saved address
+and optional key. Choosing the model here leaves Drop and other features
+unchanged. Whytap leaves reasoning and speed to the server and does not
+request built-in web search.
+
+If the model returns an invalid structured answer, the error card identifies
+the failed check. For example, `finish_answer.sources[0].url` refers to the
+first source link. Whytap keeps the whole answer out of history and does
+not retry automatically. Check any earlier actions before trying again.
 
 **Upgrading from Claude Code or Codex?** Whytap waits for you to set up
 an Agent model before sending a request. Click **Use model** to confirm

@@ -1898,6 +1898,10 @@ the maintainer; new offers are proposed, not added. WHY:
 Model selection uses ModelPicker: a searchable native popover sharing the 30 pt
 MacPopupLabel. Name/size terms match in any order (`qwen 27`, `qwen27`), ignoring
 case/separators. Search never changes routes; explicit picks retain verification.
+For LLMs on a custom server, the picker, its closed label and the Smart
+cleanup ticker use the same bundled mark for recognized model families
+(e.g. Qwen4-35B-A3B). Unknown IDs retain the server symbol. Matching uses
+only the local model name and never fetches artwork or changes routing.
 Known catalog dates appear under model IDs: Anthropic Released, OpenAI Created,
 OpenRouter Added to OpenRouter. Unknown/epoch dates stay hidden.
 OpenRouter rows also show the catalog's list price on their own line

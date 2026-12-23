@@ -34,6 +34,25 @@ enum AgentModelBrand: String, CaseIterable, Sendable {
         return URL(string: "https://openrouter.ai/images/icons/\(file)")!
     }
 
+    /// Custom servers may publish a plain ID, an Ollama tag or a repository path.
+    /// Only match the leading family of the model itself. A fine-tune can name
+    /// several models, e.g. DeepSeek-R1-Distill-Qwen.
+    static func serverModel(_ id: String) -> Self? {
+        guard let name = id.trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased().split(separator: "/").last else { return nil }
+        switch name.prefix(while: { $0.isLetter }) {
+        case "qwen": return .qwen
+        case "deepseek": return .deepseek
+        case "mistral", "mixtral", "ministral", "codestral", "devstral": return .mistral
+        case "gemma", "gemini": return .google
+        case "gpt", "chatgpt": return .openai
+        case "claude": return .anthropic
+        case "sonar": return .perplexity
+        case "command" where name.starts(with: #/^command-[ar]($|[-+.:_])/#): return .cohere
+        default: return nil
+        }
+    }
+
     static func resolve(_ route: FeatureRoute) -> AgentModelBrand? {
         switch route.account {
         case .openAI: return .openai

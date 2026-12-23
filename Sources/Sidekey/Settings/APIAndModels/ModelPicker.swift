@@ -5,6 +5,7 @@ import SwiftUI
 @MainActor
 struct ModelPicker: View {
     let sections: [PickerSection]
+    let feature: AIFeature?
     let missingProviderHint: String?
     let onSelect: (ProviderAccount, String) -> Void
     let onRefresh: () async -> Void
@@ -20,12 +21,13 @@ struct ModelPicker: View {
     /// The provider bar's choice; nil shows every provider.
     @State private var providerFilter: ProviderAccount?
 
-    init(sections: [PickerSection], missingProviderHint: String?,
+    init(sections: [PickerSection], feature: AIFeature? = nil, missingProviderHint: String?,
          initialQuery: String = "", initialProvider: ProviderAccount? = nil,
          onSelect: @escaping (ProviderAccount, String) -> Void,
          onRefresh: @escaping () async -> Void, onAddKey: @escaping () -> Void,
          onClose: @escaping () -> Void) {
         self.sections = sections
+        self.feature = feature
         self.missingProviderHint = missingProviderHint
         self.onSelect = onSelect
         self.onRefresh = onRefresh
@@ -246,6 +248,11 @@ struct ModelPicker: View {
                     .opacity(result.option.isSelected ? 1 : 0)
                     .frame(width: 12)
                     .accessibilityHidden(true)
+                if let feature, case .server = result.account,
+                   let brand = TranscriptionProviderBrand.serverLLM(
+                       FeatureRoute(account: result.account, model: result.option.model), for: feature) {
+                    ProviderBrandIcon(brand: brand, size: 15, color: MacSettingsTheme.text)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(result.option.model)
                         .lineLimit(2)

@@ -119,10 +119,39 @@ final class TranscriptionProviderBrandTests: XCTestCase {
         XCTAssertEqual(TranscriptionProviderBrand.currentDropCleanup(routing: routing), .openRouter)
 
         let server = routing.addServer(name: "llm.local", baseURL: "http://llm.local/v1")
-        routing.setRoute(FeatureRoute(account: .server(server.id), model: "qwen"), for: .dropSmartCleanup)
+        let account = ProviderAccount.server(server.id)
+        for id in ["qwen", "Qwen4-35B-A3B", "Qwen/Qwen3.6-35B-A3B", "qwen2.5:7b"] {
+            let route = FeatureRoute(account: account, model: id)
+            routing.setRoute(route, for: .dropSmartCleanup)
+            let cleanup = TranscriptionProviderBrand.currentDropCleanup(routing: routing)
+            XCTAssertEqual(cleanup?.assetName, "model-qwen", id)
+            XCTAssertEqual(cleanup?.label, "Qwen")
+            XCTAssertNil(cleanup?.modelBrand, "custom servers never request remote artwork")
+            XCTAssertEqual(cleanup, .serverLLM(route, for: .meetingNotes))
+            XCTAssertNil(TranscriptionProviderBrand.serverLLM(route, for: .dropSmart))
+        }
+        routing.setRoute(FeatureRoute(account: account, model: "local-editor"), for: .dropSmartCleanup)
         let brand = TranscriptionProviderBrand.currentDropCleanup(routing: routing)
         XCTAssertEqual(brand?.systemName, "server.rack")
         XCTAssertEqual(brand?.label, "llm.local")
+    }
+
+    func testCustomModelMarksOnlyMatchTheModelFamily() {
+        let account = ProviderAccount.server(UUID())
+        for (id, asset) in [
+            ("DeepSeek-R1-Distill-Qwen-7B", "model-deepseek"), ("mistralai/Ministral-8B", "model-mistral"),
+            ("google/gemma4:12b", "model-google"), ("openai/gpt-oss-20b", "model-openai"),
+            ("claude-sonnet-5", "model-anthropic"), ("command-r-plus", "model-cohere"), ("sonar-pro", "model-perplexity")
+        ] {
+            let route = FeatureRoute(account: account, model: id)
+            XCTAssertEqual(TranscriptionProviderBrand.serverLLM(route, for: .dropSmartCleanup)?.assetName, asset, id)
+        }
+        for id in ["my-qwen", "qwenish", "qwen/local-alias", "llm.local", "command-runner"] {
+            let route = FeatureRoute(account: account, model: id)
+            XCTAssertEqual(TranscriptionProviderBrand.serverLLM(route, for: .dropSmartCleanup)?.systemName, "server.rack", id)
+        }
+        XCTAssertNil(TranscriptionProviderBrand.serverLLM(nil, for: .dropSmartCleanup))
+        XCTAssertNil(TranscriptionProviderBrand.serverLLM(.init(account: .openRouter, model: "qwen/qwen4"), for: .dropSmartCleanup))
     }
 
     // MARK: assets resolve to bundled files

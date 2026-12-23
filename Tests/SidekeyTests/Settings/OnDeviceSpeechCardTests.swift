@@ -55,6 +55,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
     func test_each_state_says_what_it_is_and_offers_one_action() {
         typealias Presentation = OnDeviceSpeechCard.Presentation
         let fresh = Presentation(.notDownloaded)
+        XCTAssertNil(fresh.symbol, "The default card shows the Whytap icon")
         XCTAssertEqual(fresh.title, "Dictate without a key")
         XCTAssertEqual(fresh.action, "Download")
         XCTAssertTrue(fresh.detail.contains("audio never leaves it"))
@@ -129,6 +130,11 @@ final class OnDeviceSpeechCardTests: XCTestCase {
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let icons = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Resources/UsefulLinkIcons")
+        ProviderBrandIconAsset.setResourceDirectoryForTesting(icons)
+        defer { ProviderBrandIconAsset.setResourceDirectoryForTesting(nil) }
         let viewModel = try makeViewModel()
         let states: [(String, OnDeviceSpeechModelStatus)] = [
             ("1-fresh", .notDownloaded), ("2-downloading", .downloading(0.42)), ("3-ready", .ready), ("4-failed", .failed),

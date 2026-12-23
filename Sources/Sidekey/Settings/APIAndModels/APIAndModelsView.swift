@@ -756,8 +756,7 @@ struct APIAndModelsView: View {
     }
 }
 
-/// The one place a provider kind becomes a brand mark. A kind without a brand
-/// asset (a user's server, this Mac) shows an SF Symbol.
+/// The server itself keeps its symbol. Its models have their own marks.
 @MainActor
 struct ProviderKindIcon: View {
     private let assetName: String?
@@ -800,7 +799,8 @@ struct ProviderKindIcon: View {
         case .openRouter: return "openrouter"
         case .openAI: return TranscriptionProviderBrand.openAI.assetName
         case .anthropic: return TranscriptionProviderBrand.anthropic.assetName
-        case .openAICompatible, .onDevice: return nil
+        case .onDevice: return TranscriptionProviderBrand.whytapAsset
+        case .openAICompatible: return nil
         }
     }
 }

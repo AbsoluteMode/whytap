@@ -1,7 +1,7 @@
 import AppKit
 import SwiftUI
 
-/// Compact monochrome provider marks for Settings and Case.
+/// Compact provider marks for Settings and Case.
 @MainActor
 struct ProviderBrandIcon: View {
     let assetName: String?
@@ -47,7 +47,7 @@ struct ProviderBrandIcon: View {
         } else if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
             Image(nsImage: image)
                 .resizable()
-                .renderingMode(.template)
+                .renderingMode(image.isTemplate ? .template : .original)
                 .scaledToFit()
         } else {
             Image(systemName: systemName ?? "circle")
@@ -71,6 +71,7 @@ enum ProviderBrandIconAsset {
         "claude-code",
         "google",
         "openrouter",
+        TranscriptionProviderBrand.whytapAsset,
     ] + AgentModelBrand.allCases.map(\.assetName)
     static let prewarmedPointSizes: [CGFloat] = [15, 18]
 
@@ -101,7 +102,7 @@ enum ProviderBrandIconAsset {
         guard let source = sourceImage(named: assetName) else {
             return nil
         }
-        let rendered = renderTemplateImage(source, pointSize: key.pointSize)
+        let rendered = renderImage(source, pointSize: key.pointSize)
         renderedCache[key] = rendered
         return rendered
     }
@@ -112,14 +113,14 @@ enum ProviderBrandIconAsset {
             return nil
         }
         let image = NSImage(contentsOf: url)
-        image?.isTemplate = true
+        image?.isTemplate = assetName != TranscriptionProviderBrand.whytapAsset
         if let image {
             sourceCache[assetName] = image
         }
         return image
     }
 
-    private static func renderTemplateImage(_ source: NSImage, pointSize: CGFloat) -> NSImage {
+    private static func renderImage(_ source: NSImage, pointSize: CGFloat) -> NSImage {
         let side = max(pointSize, 1)
         let size = NSSize(width: side, height: side)
         let rendered = NSImage(size: size)
@@ -132,22 +133,23 @@ enum ProviderBrandIconAsset {
             fraction: 1
         )
         rendered.unlockFocus()
-        rendered.isTemplate = true
+        rendered.isTemplate = source.isTemplate
         return rendered
     }
 
     private static func url(named assetName: String) -> URL? {
+        let ext = assetName == TranscriptionProviderBrand.whytapAsset ? "png" : "pdf"
         if let resourceDirectoryForTesting {
-            let url = resourceDirectoryForTesting.appendingPathComponent("\(assetName).pdf")
+            let url = resourceDirectoryForTesting.appendingPathComponent("\(assetName).\(ext)")
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
         return Bundle.main.url(
             forResource: assetName,
-            withExtension: "pdf",
+            withExtension: ext,
             subdirectory: "UsefulLinkIcons"
         ) ?? Bundle.main.url(
             forResource: assetName,
-            withExtension: "pdf"
+            withExtension: ext
         )
     }
 

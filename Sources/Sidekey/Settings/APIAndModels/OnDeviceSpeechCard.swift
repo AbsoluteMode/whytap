@@ -14,7 +14,7 @@ struct OnDeviceSpeechCard: View {
     /// What the card shows for a status. Pure, so the copy is tested without
     /// a view.
     struct Presentation: Equatable {
-        let symbol: String
+        let symbol: String?
         let title: String
         let detail: String
         let action: String
@@ -37,7 +37,7 @@ struct OnDeviceSpeechCard: View {
             }
             switch status {
             case .notDownloaded:
-                symbol = "laptopcomputer"
+                symbol = nil
                 title = "Dictate without a key"
                 detail = "Speech is recognized on this Mac: no account, and audio never leaves it. "
                     + "\(model.displayName), \(model.approximateSize)."
@@ -158,23 +158,27 @@ struct OnDeviceSpeechCard: View {
         .accessibilityElement(children: .contain)
     }
 
-    private var icon: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 11)
-                .fill(tint.opacity(0.13))
-            symbol
-                .font(.system(size: 19, weight: .medium))
-                .foregroundStyle(tint)
+    @ViewBuilder private var icon: some View {
+        if let name = presentation.symbol {
+            ZStack {
+                RoundedRectangle(cornerRadius: 11)
+                    .fill(tint.opacity(0.13))
+                symbol(name)
+                    .font(.system(size: 19, weight: .medium))
+                    .foregroundStyle(tint)
+            }
+            .frame(width: 44, height: 44)
+            .accessibilityHidden(true)
+        } else {
+            ProviderKindIcon(kind: .onDevice, size: 44)
         }
-        .frame(width: 44, height: 44)
-        .accessibilityHidden(true)
     }
 
     /// The symbol replaces itself between states; the arrow pulses while the
     /// download runs and the checkmark bounces once when it lands. With
     /// Reduce Motion the symbol only changes.
-    @ViewBuilder private var symbol: some View {
-        let image = Image(systemName: presentation.symbol)
+    @ViewBuilder private func symbol(_ name: String) -> some View {
+        let image = Image(systemName: name)
         if reduceMotion {
             image
         } else {

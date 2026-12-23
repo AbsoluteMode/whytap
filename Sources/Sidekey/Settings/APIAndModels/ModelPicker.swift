@@ -248,8 +248,7 @@ struct ModelPicker: View {
                     .opacity(result.option.isSelected ? 1 : 0)
                     .frame(width: 12)
                     .accessibilityHidden(true)
-                if let feature, case .server = result.account,
-                   let brand = TranscriptionProviderBrand.serverLLM(
+                if let feature, let brand = TranscriptionProviderBrand.localModel(
                        FeatureRoute(account: result.account, model: result.option.model), for: feature) {
                     ProviderBrandIcon(brand: brand, size: 15, color: MacSettingsTheme.text)
                 }

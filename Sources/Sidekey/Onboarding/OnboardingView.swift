@@ -286,7 +286,7 @@ struct OnboardingSpeechPage: View {
                     OnboardingCard {
                         VStack(alignment: .leading, spacing: 10) {
                             HStack(alignment: .center, spacing: 12) {
-                                OnboardingIconTile(systemImage: "laptopcomputer", tint: OnboardingTheme.accent)
+                                ProviderKindIcon(kind: .onDevice, size: 34)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text("On this Mac")
                                         .font(OnboardingTheme.sans(13.5, weight: .semibold))

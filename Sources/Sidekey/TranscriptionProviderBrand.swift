@@ -54,6 +54,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         case .claude:
             return TranscriptionProviderBrand(assetName: "claude-code", label: "Claude Code")
         case .native:
+            if let local = localModel(route, for: .agent) { return local }
             if let route, let model = AgentModelBrand.resolve(route) {
                 var brand = TranscriptionProviderBrand(assetName: model.assetName, label: model.label)
                 brand.modelBrand = model
@@ -82,16 +83,26 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     static let anthropic = TranscriptionProviderBrand(
         assetName: AgentModelBrand.anthropic.assetName, label: "Anthropic")
 
-    /// Brand shown while Drop's LLM cleanup runs through a custom
-    /// OpenAI-compatible endpoint.
-    static let customLLM = TranscriptionProviderBrand(systemName: "server.rack", label: "Custom LLM")
+    static let whytapAsset = "whytap"
+    static let thisMac = TranscriptionProviderBrand(assetName: whytapAsset, label: "On this Mac")
 
-    /// Use the bundled artwork only. Server model IDs are local display hints.
-    static func serverLLM(_ route: FeatureRoute?, for feature: AIFeature,
-                          fallback: Self = .customLLM) -> Self? {
-        guard let route, case .server = route.account, ServerModel.Kind(feature) == .llm else { return nil }
-        guard let author = AgentModelBrand.serverModel(route.model) else { return fallback }
-        return Self(assetName: author.assetName, label: author.label)
+    /// Only LLM names identify an author. A server may offer speech under
+    /// the very same ID. All local marks come from the app bundle.
+    static func localModel(_ route: FeatureRoute?, for feature: AIFeature,
+                           serverLabel: String = "Custom server") -> Self? {
+        guard let route else { return nil }
+        switch route.account {
+        case .thisMac:
+            return .thisMac
+        case .server:
+            if feature.mode == .llm || feature.mode == .llmWithTools,
+               let author = AgentModelBrand.serverModel(route.model) {
+                return Self(assetName: author.assetName, label: author.label)
+            }
+            return Self(assetName: whytapAsset, label: serverLabel)
+        default:
+            return nil
+        }
     }
 
     /// Brand for the provider account a route runs on: the built-in
@@ -113,7 +124,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         case .anthropic:
             return .anthropic
         case .thisMac:
-            return TranscriptionProviderBrand(systemName: "laptopcomputer", label: "On this Mac")
+            return .thisMac
         case .server(let id):
             return TranscriptionProviderBrand(systemName: "server.rack", label: routing.server(id)?.name ?? "Server")
         }
@@ -124,9 +135,9 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     /// `nil` when the take had no route (Not set).
     @MainActor
     static func currentDrop(take: DropTake? = nil, routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
-        let routing = routing ?? .shared
-        guard let route = (take ?? .shared).route else { return nil }
-        return brand(for: route.account, in: routing)
+        let take = take ?? .shared
+        guard let route = take.route else { return nil }
+        return dropBrand(route, for: take.feature, in: routing ?? .shared)
     }
 
     /// Brand of the provider Drop Smart's LLM cleanup runs on; `nil` when the
@@ -135,7 +146,12 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     static func currentDropCleanup(routing: AIRoutingStore? = nil) -> TranscriptionProviderBrand? {
         let routing = routing ?? .shared
         guard let route = routing.route(for: .dropSmartCleanup) else { return nil }
+        return dropBrand(route, for: .dropSmartCleanup, in: routing)
+    }
+
+    @MainActor
+    private static func dropBrand(_ route: FeatureRoute, for feature: AIFeature, in routing: AIRoutingStore) -> Self {
         let provider = brand(for: route.account, in: routing)
-        return serverLLM(route, for: .dropSmartCleanup, fallback: provider) ?? provider
+        return localModel(route, for: feature, serverLabel: provider.label) ?? provider
     }
 }

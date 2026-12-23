@@ -36,7 +36,14 @@ struct AssignModelsSheet: View {
                                 }
                             ), label: item.feature.title)
                         },
-                        trailing: { ProviderKindIcon(kind: item.account.kind) }
+                        trailing: {
+                            if let brand = TranscriptionProviderBrand.localModel(
+                                FeatureRoute(account: item.account, model: item.model), for: item.feature) {
+                                ProviderBrandIcon(brand: brand, size: 16)
+                            } else {
+                                ProviderKindIcon(kind: item.account.kind)
+                            }
+                        }
                     )
                 }
             }

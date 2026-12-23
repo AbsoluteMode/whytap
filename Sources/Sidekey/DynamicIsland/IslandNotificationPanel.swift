@@ -69,6 +69,7 @@ struct NotifyPanelRoot: View {
 struct EdgeFeedbackView: View {
     let feedback: EdgeFeedback
     var position: CGFloat? = nil
+    var accent: TranscriptionMode? = nil
     @Environment(\.accessibilityReduceTransparency) private var opaque
 
     var body: some View {
@@ -87,7 +88,7 @@ struct EdgeFeedbackView: View {
                     .font(.system(size: 11, weight: .medium))
             }
             if let mode = feedback.mode {
-                EdgeModeReadout(mode: mode, position: position ?? (mode == .smart ? 1 : 0))
+                EdgeModeReadout(mode: mode, position: position ?? (mode == .smart ? 1 : 0), accent: accent)
             }
             if let keyboard = feedback.keyboard { IslandLayoutSwitchStatusView(status: keyboard) }
         }
@@ -113,13 +114,14 @@ private final class EdgeFeedbackState: ObservableObject {
     @Published var side: IslandPosition = .right
     @Published var reveal: CGFloat = 1
     @Published var position: CGFloat = 0
+    @Published var accent: TranscriptionMode?
 }
 
 private struct EdgeFeedbackSurface: View {
     @ObservedObject var state: EdgeFeedbackState
 
     var body: some View {
-        EdgeFeedbackView(feedback: state.value, position: state.position)
+        EdgeFeedbackView(feedback: state.value, position: state.position, accent: state.accent)
             .frame(width: state.value.size?.width, height: state.value.size?.height)
             .modifier(EdgeStatusSlide(side: state.side, progress: state.reveal))
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -130,7 +132,7 @@ private struct EdgeFeedbackSurface: View {
 final class EdgeFeedbackPanel: NSPanel {
     private let state = EdgeFeedbackState()
     private lazy var host = NSHostingView(rootView: EdgeFeedbackSurface(state: state))
-    private var transition: Task<Void, Never>?
+    private var dismissal: Task<Void, Never>?
     private(set) var hiding = false
     var current: EdgeFeedback { state.value }
 
@@ -147,6 +149,7 @@ final class EdgeFeedbackPanel: NSPanel {
         level = .screenSaver
         sharingType = protected ? .none : .readOnly
         collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary]
+        animationBehavior = .none
         host.sizingOptions = []
         host.autoresizingMask = [.width, .height]
         contentView = host
@@ -155,60 +158,67 @@ final class EdgeFeedbackPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
+    /// Lay out both symbols while Edge is idle, without ordering a window
+    /// or publishing a mode change on the first shortcut's critical path.
+    func prepareModeReadout(from side: IslandPosition) {
+        guard !isVisible, state.value.size == nil else { return }
+        let preview = EdgeFeedback(mode: .fast)
+        guard let size = preview.size else { return }
+        state.side = side
+        state.value = preview
+        state.reveal = 0
+        setContentSize(EdgeStatusSlide.panelFrame(for: CGRect(origin: .zero, size: size), from: side).size)
+        host.layoutSubtreeIfNeeded()
+        state.value = EdgeFeedback()
+    }
+
     func present(_ feedback: EdgeFeedback, at target: CGRect, from side: IslandPosition,
                  reduced: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
         let first = !isVisible
-        let changed = state.value.mode != feedback.mode
-        let entering = first && !reduced && feedback.mode != nil
+        let switching = first || state.value.mode != feedback.mode || hiding
+        let animate = !reduced && feedback.mode != nil
+        let newReadout = first || state.value.mode == nil
         let destination: CGFloat = feedback.mode == .smart ? 1 : 0
-        let resume = hiding
-        if first || changed || resume {
-            transition?.cancel()
+        if switching {
+            dismissal?.cancel()
             hiding = false
         }
         if state.side != side { state.side = side }
         if state.value != feedback { state.value = feedback }
-        if first {
-            state.reveal = entering ? 0 : 1
-            state.position = entering ? 1 - destination : destination
+        if first { state.reveal = animate ? 0 : 1 }
+        if newReadout && feedback.mode != nil {
+            state.position = animate ? 1 - destination : destination
+            state.accent = nil
         }
         let bounds = feedback.mode == nil ? target : EdgeStatusSlide.panelFrame(for: target, from: side)
         if frame != bounds { setFrame(bounds, display: true) }
-        if first {
-            host.layoutSubtreeIfNeeded()
-            orderFrontRegardless()
-        }
-        // Updating the meeting clock or moving another window must not
-        // replay the entrance or cancel a switch still in flight.
-        guard first || changed || resume else { return }
-        guard !reduced, feedback.mode != nil else {
+        if first || (newReadout && animate) { host.layoutSubtreeIfNeeded() }
+        if first { orderFrontRegardless() }
+
+        // Clock ticks and companion layout changes must leave the switch alone.
+        guard switching else { return }
+        // On the right edge the panel moves left as Smart moves right. A
+        // delayed highlight would visibly travel backwards before turning.
+        withAnimation(animate ? .smooth(duration: 0.24) : nil) {
             state.reveal = 1
             state.position = destination
-            return
-        }
-        transition = Task { @MainActor [weak self] in
-            if entering { await Task.yield() }
-            guard !Task.isCancelled, let self else { return }
-            withAnimation(.smooth(duration: 0.22)) { self.state.reveal = 1 }
-            withAnimation(.smooth(duration: 0.27).delay(entering ? 0.05 : 0)) {
-                self.state.position = destination
-            }
+            state.accent = animate ? feedback.mode : nil
         }
     }
 
     func dismiss(animated: Bool) {
         guard isVisible else { return }
         guard animated, state.value.mode != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
-            transition?.cancel()
+            dismissal?.cancel()
             hiding = false
             orderOut(nil)
             return
         }
         guard !hiding else { return }
         hiding = true
-        transition?.cancel()
+        dismissal?.cancel()
         withAnimation(.easeIn(duration: 0.14)) { state.reveal = 0 }
-        transition = Task { @MainActor [weak self] in
+        dismissal = Task { @MainActor [weak self] in
             do { try await Task.sleep(for: .milliseconds(150)) } catch { return }
             guard let self, self.hiding else { return }
             self.hiding = false
@@ -237,7 +247,10 @@ final class IslandNotificationPanel: NSPanel {
         guard layout != companions || self.feedback != feedback else { return }
         companions = layout
         self.feedback = feedback
-        if isVisible || feedback.size != nil || feedbackPanel?.isVisible == true { reposition() }
+        if isVisible || feedback.size != nil || feedbackPanel?.isVisible == true
+            || (isEnabled && layout != nil && feedbackPanel == nil) {
+            reposition()
+        }
     }
 
     private init(protected: Bool) {
@@ -297,12 +310,15 @@ final class IslandNotificationPanel: NSPanel {
             setFrame(target, display: true)
             host.frame = NSRect(origin: .zero, size: target.size)
         }
-        guard isEnabled, screen.edge != nil, let companions, let size = feedback.size else {
+        if isEnabled, let edge = screen.edge, feedbackPanel == nil {
+            let panel = EdgeFeedbackPanel(protected: protected)
+            if feedback.mode == nil { panel.prepareModeReadout(from: edge.side) }
+            feedbackPanel = panel
+        }
+        guard isEnabled, screen.edge != nil, let companions, let panel = feedbackPanel, let size = feedback.size else {
             feedbackPanel?.dismiss(animated: isEnabled && screen.edge != nil && companions != nil)
             return
         }
-        let panel = feedbackPanel ?? EdgeFeedbackPanel(protected: protected)
-        feedbackPanel = panel
         let notification = LocalNotificationHub.shared.current == nil ? nil : target
         panel.present(feedback, at: companions.place(size, in: screen.visibleFrame, avoiding: notification,
                                                     kind: .status), from: companions.anchor.side)

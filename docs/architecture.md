@@ -1762,8 +1762,10 @@ Edge placement (Settings → General → Island position)
   placement and Edge-specific presentation separate from Notch.
   EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
   It adds no pointer target and never mounts the Notch wing. EdgeModeReadout
-  slides in from the active side. EdgeFeedbackPanel reuses its host across
-  rapid switches. Mode and keyboard layout confirmations expire independently.
+  and its highlight slide together from the active side. EdgeFeedbackPanel
+  prepares the hidden host when Edge becomes active and reuses it across
+  switches. Only the selected symbol plays a short accent. Reduce Motion
+  skips both effects. Mode and keyboard layout confirmations expire independently.
   A completed answer can use the space alongside the drawer. Composition,
   active approvals and attached prompts keep their existing input ownership.
   A visible answer takes the space normally used by transient row previews.

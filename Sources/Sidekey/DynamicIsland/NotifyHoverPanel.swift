@@ -95,7 +95,6 @@ struct NotifyHoverPanel: View {
                         }
                     }
                 }
-                // Leave room inside the scroll clip for the keyboard focus ring.
                 .padding(showsSources ? 0 : 4)
                 .edgeContentHeight(.notifications, adding: (showsSources ? 87 : 79) + ((hub.error ?? supervisor.error) == nil ? 0 : 33))
             }
@@ -188,8 +187,7 @@ struct NotifyHoverPanel: View {
         Group {
             if event.canActivate || colorScheme == .dark {
                 Button { hub.activate(event) } label: { historyRowLabel(event) }
-                    .buttonStyle(MacButtonInteractionStyle(highlight: IslandInk.color,
-                                                           focused: focusedEvent == event.id, cornerRadius: 10))
+                    .buttonStyle(IslandActionButtonStyle(radius: 10, ink: IslandInk.color))
                     .focused($focusedEvent, equals: event.id)
                     .disabled(!event.canActivate)
                     .opacity(event.canActivate ? 1 : 0.84)

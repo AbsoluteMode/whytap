@@ -1,16 +1,5 @@
 import SwiftUI
 
-private struct IslandEdgeAnchor: EnvironmentKey {
-    static let defaultValue = EdgeAnchor(side: .right, fraction: 0.5)
-}
-
-extension EnvironmentValues {
-    var islandEdgeAnchor: EdgeAnchor {
-        get { self[IslandEdgeAnchor.self] }
-        set { self[IslandEdgeAnchor.self] = newValue }
-    }
-}
-
 /// Let the preview follow the row until its lower edge reaches the visible
 /// host. A long preview fades into the plate like an overflowing History item.
 struct EdgePreviewPlacement: ViewModifier {
@@ -105,8 +94,7 @@ extension IslandHoverPanelMode {
         let height: CGFloat
         switch self {
         case .controls:
-            // Search results carry their own descriptions. Hide the duplicate footer.
-            height = fit ?? base
+            return 0
         case .edgeShortcuts:
             height = EdgeShortcutPicker.height
         case .history:

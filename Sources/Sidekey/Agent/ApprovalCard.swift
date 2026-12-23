@@ -224,20 +224,21 @@ struct DecisionStyle: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     @Environment(\.islandHoverNativePressed) private var nativePressed
 
-    static func fillOpacity(enabled: Bool, chosen: Bool, pressed: Bool, hovered: Bool) -> Double {
+    static func fillOpacity(enabled: Bool, chosen: Bool, pressed: Bool, hovered: Bool, focused: Bool = false) -> Double {
         if chosen { return 0.34 }
         guard enabled else { return 0 }
         if pressed { return 0.32 }
-        return hovered ? 0.16 : 0
+        return hovered ? 0.16 : focused ? 0.24 : 0
     }
 
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed || nativePressed
-        let fill = Self.fillOpacity(enabled: enabled, chosen: chosen, pressed: pressed, hovered: hovered)
+        let fill = Self.fillOpacity(enabled: enabled, chosen: chosen, pressed: pressed, hovered: hovered, focused: focused)
         let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         configuration.label
             .background(tint.opacity(fill), in: shape)
-            .overlay(shape.strokeBorder(chosen ? tint : .white.opacity(enabled && focused ? 1 : 0), lineWidth: chosen ? 1 : 2))
+            .overlay(shape.strokeBorder(chosen ? tint : .clear, lineWidth: 1))
+            .focusEffectDisabled()
             .opacity(enabled || chosen ? 1 : 0.45)
             .onHover { hovered = $0 }
     }

@@ -20,6 +20,28 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
+    func testFieldAndKeyboardFocusUseFillWithoutAnOutline() throws {
+        func check<V: View>(_ view: V, file: StaticString = #filePath, line: UInt = #line) throws {
+            let host = NSHostingView(rootView: view.frame(width: 100, height: 32)
+                .padding(4).background(Color.black).environment(\.colorScheme, .dark))
+            host.frame = NSRect(x: 0, y: 0, width: 108, height: 40)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let x = bitmap.pixelsWide / 2
+            let scale = bitmap.pixelsHigh / 40
+            let fill = try XCTUnwrap(bitmap.colorAt(x: x, y: 20 * scale))
+            XCTAssertNotEqual(fill, bitmap.colorAt(x: x, y: 0), file: file, line: line)
+            // The first pixel of the flat top and bottom must match the field interior.
+            for y in [4 * scale, 36 * scale - 1] {
+                XCTAssertEqual(bitmap.colorAt(x: x, y: y), fill, file: file, line: line)
+            }
+        }
+        try check(Color.clear.modifier(EdgeEditorSurface()).environment(\.islandEdgeStyle, true))
+        try check(Color.clear.modifier(IslandFieldSurface(radius: 10)))
+        try check(IslandHoverBackSurface(focused: true))
+    }
+
     func testEveryCommandKeepsItsOwnDestination() {
         let modes = IslandHoverPanelMode.allCases
         let embedded = Set(modes.compactMap(\.edgeTool))
@@ -116,65 +138,19 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
-    func testMoreUsesAllAvailableRowsWithoutCrowdingTheRing() {
-        for available: CGFloat in [600, 700, 812, 1024] {
-            for pinned in 1...HoverTool.allCases.count {
-                let limit = EdgeCommandLayout.moreRows(pinned: pinned, visibleHeight: available)
-                let rest = HoverTool.allCases.count - pinned
-                let height = IslandView.hoverPanelHeight(for: .controls, toolCount: pinned,
-                    moreTools: rest, edge: true, edgeWorkHeight: available)
-                let visible = height - IslandDropModeControl.detachedPanelGap
-                XCTAssertLessThanOrEqual(visible + EdgeCommandLayout.ringInset + EdgeCommandLayout.outerInset, available)
-                XCTAssertFalse(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: rest, limit: limit))
-            }
-        }
-        XCTAssertEqual(EdgeCommandLayout.moreRows(pinned: 12, visibleHeight: 600), 4)
-    }
-
-    func testSearchStaysStillWhileTheResultsShrink() {
-        let area = CGRect(x: 1250.5, y: -112.5, width: 1024, height: 600)
-        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)
+    func testEdgeCatalogHasNoVisibleOrInteractiveAreaEvenWithStaleMeasurements() {
+        let oldGrid = EdgeContentHeight(mode: .controls, height: 340)
+        let band = IslandView.hoverPanelHeight(for: .controls, toolCount: 12, moreTools: 10,
+                                              edge: true, measured: oldGrid)
+        XCTAssertEqual(band, 0)
+        XCTAssertGreaterThan(IslandView.hoverPanelHeight(for: .controls, toolCount: 12), 0)
+        let area = CGRect(x: 0, y: 0, width: 1200, height: 700)
         for side in sides {
-            for fraction: CGFloat in [0, 0.125, 0.47, 0.5, 0.9, 1] {
-                let edge = EdgeAnchor(side: side, fraction: fraction)
-                let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight)
-                for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
-                    var fieldY: CGFloat?
-                    for height: CGFloat? in [nil, 306, 150, 98, 128, nil] {
-                        let band = IslandView.hoverPanelHeight(for: .controls, toolCount: 12,
-                            edge: true, measured: height.map { .init(mode: .controls, height: $0) })
-                        let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
-                            presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer)
-                        let edgeY = edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
-                        if let fieldY {
-                            XCTAssertEqual(edgeY, fieldY, accuracy: 1, "\(side) \(fraction) \(answer)")
-                        }
-                        fieldY = edgeY
-                    }
-                }
-            }
-        }
-    }
-
-    func testFilteringFromMoreKeepsTheFieldOnShortSideEdges() {
-        let area = CGRect(x: -1056, y: 170, width: 1024, height: 600)
-        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)
-        for side in [IslandPosition.left, .right] {
-            for fraction: CGFloat in [0.47, 0.5] {
-                let edge = EdgeAnchor(side: side, fraction: fraction)
-                let expanded = IslandView.hoverPanelHeight(for: .controls,
-                    toolCount: 12, moreTools: 10, edge: true, edgeWorkHeight: area.height)
-                let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight,
-                    fullToolsHeight: expanded - IslandDropModeControl.detachedPanelGap)
-                func fieldEdge(_ band: CGFloat) -> CGFloat {
-                    let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
-                        presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero)
-                    return edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
-                }
-                let one = IslandView.hoverPanelHeight(for: .controls, toolCount: 12,
-                    moreTools: 10, edge: true, edgeWorkHeight: area.height, measured: .init(mode: .controls, height: 98))
-                XCTAssertEqual(fieldEdge(expanded), fieldEdge(one), accuracy: 1)
-            }
+            let edge = EdgeAnchor(side: side, fraction: 0.5)
+            let presentation = EdgePresentation(fan: nil, showsIsland: false, wide: false, leading: edge.opensRight)
+            let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero)
+            XCTAssertTrue(layout.drawer.isNull)
         }
     }
 
@@ -218,13 +194,12 @@ final class EdgeCommandTests: XCTestCase {
                     let frame = edge.fanFrame(in: area)
                     let ring = EdgeFanLayout(anchor: edge, slots: [], in: area).rect(.orb, open: true)
                         .offsetBy(dx: frame.minX, dy: frame.minY)
-                    for mode in IslandHoverPanelMode.allCases {
+                    for mode in IslandHoverPanelMode.allCases where mode != .controls {
                         var status = fan
                         status.command = mode.edgeTool
                         let presentation = EdgePresentation(fan: status, showsIsland: true, wide: false, leading: edge.opensRight)
                         for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
-                            let band = IslandView.hoverPanelHeight(for: mode, toolCount: 12,
-                                moreTools: mode == .controls ? 10 : nil, edge: true, edgeWorkHeight: area.height)
+                            let band = IslandView.hoverPanelHeight(for: mode, toolCount: 12, edge: true)
                             let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                                 presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer)
                             let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: answer.height)
@@ -238,7 +213,7 @@ final class EdgeCommandTests: XCTestCase {
                             XCTAssertFalse(ring.intersects(layout.drawer), detail)
                             if answer != .zero {
                                 XCTAssertTrue(area.contains(layout.answer), detail)
-                                if edge.searchAtBottom && shift > 0 {
+                                if edge.alignsToBottom && shift > 0 {
                                     XCTAssertEqual(layout.answer.minY, hit.minY, accuracy: 0.1, detail)
                                 }
                                 XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
@@ -313,7 +288,6 @@ final class EdgeCommandTests: XCTestCase {
                     .position(x: fan.midX, y: area.height - fan.midY)
             }
             .environment(\.islandEdgeStyle, true)
-            .environment(\.islandEdgeAnchor, edge)
         }
     }
 
@@ -392,6 +366,35 @@ final class EdgeCommandTests: XCTestCase {
         // before we compare the rendered hit regions with AppKit's final band.
         XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
 
+        func search(_ root: NSView) -> IslandHoverSearchNativeField? {
+            if let field = root as? IslandHoverSearchNativeField { return field }
+            for child in root.subviews {
+                if let field = search(child) { return field }
+            }
+            return nil
+        }
+        func assertNoCatalog(file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertNil(bridge.regionFrame(.tile, in: window), file: file, line: line)
+            XCTAssertNil(bridge.regionFrame(.result, in: window), file: file, line: line)
+            XCTAssertNotEqual(search(host)?.placeholderString, "Search all tools", file: file, line: line)
+        }
+        // The retiring view can mount the catalog during its fade even when
+        // pointer dispatch is already disabled. Inspect the live views mid-transition.
+        func checkTransition(for interval: Duration = .milliseconds(180)) async throws {
+            let end = ContinuousClock.now.advanced(by: interval)
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                assertNoCatalog()
+                try await Task.sleep(for: .milliseconds(12))
+            } while ContinuousClock.now < end
+        }
+        func assertClosed(file: StaticString = #filePath, line: UInt = #line) {
+            assertNoCatalog(file: file, line: line)
+            XCTAssertFalse(bridge.dispatchEnabled, file: file, line: line)
+            XCTAssertEqual(presentation?.fan?.drawerOpen, false, file: file, line: line)
+            XCTAssertFalse(keyboard, file: file, line: line)
+        }
         func settle() async throws {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(310))
@@ -401,6 +404,7 @@ final class EdgeCommandTests: XCTestCase {
             repeat {
                 host.layoutSubtreeIfNeeded()
                 host.displayIfNeeded()
+                assertNoCatalog()
                 if !bridge.dispatchEnabled { return }
                 if let rect = bridge.drawerFrame(in: window),
                    abs(rect.height - (band - IslandDropModeControl.detachedPanelGap)) < 0.5 { return }
@@ -426,12 +430,18 @@ final class EdgeCommandTests: XCTestCase {
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
         let initialTools = store.slots
+        bridge.edgeActions.send(.orb)
+        XCTAssertEqual(requests, [.settings])
+        requests.removeAll()
+        try await settle()
+        XCTAssertFalse(state.programmaticHoverExpansion)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
         bridge.edgeActions.send(.add)
         try await settle()
         XCTAssertTrue(keyboard)
         XCTAssertEqual(presentation?.fan?.drawerOpen, true)
         XCTAssertEqual(band - IslandDropModeControl.detachedPanelGap, EdgeShortcutPicker.height, accuracy: 1)
-        XCTAssertFalse(bridge.edgeWantsSearch)
         try press(.init(edgePin: .notes))
         try await settle()
         XCTAssertFalse(store.edgeTools.contains(.notes))
@@ -486,6 +496,7 @@ final class EdgeCommandTests: XCTestCase {
         bridge.edgeActions.send(.orb)
         try await settle()
         XCTAssertFalse(HotkeyRecordingCapture.isActive)
+        XCTAssertTrue(requests.isEmpty, "A click on an open drawer must only dismiss it")
         XCTAssertEqual(temporaryKeys.toolShortcuts[.notes], .combo(.optionD))
         XCTAssertNil(temporaryKeys.toolShortcuts[.settings])
         XCTAssertFalse(bridge.dispatchEnabled)
@@ -515,11 +526,9 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertEqual(try XCTUnwrap(bridge.drawerFrame(in: window)).height, band - IslandDropModeControl.detachedPanelGap,
                        accuracy: 0.5)
         try press(.init(back: HoverTool.clipboard.rawValue))
-        try await settle()
-        XCTAssertTrue(bridge.dispatchEnabled)
-        XCTAssertNil(presentation?.fan?.command)
-        XCTAssertFalse(keyboard)
-        try press(.init(surface: .tile, tool: .inputLang))
+        try await checkTransition()
+        assertClosed()
+        bridge.edgeActions.send(.tool(.inputLang))
         try await settle()
         XCTAssertTrue(keyboard)
         XCTAssertEqual(presentation?.fan?.command, .inputLang)
@@ -533,23 +542,16 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertEqual(presentation?.fan?.command, .outputLang, "A release must not operate a replacement surface")
         try press(.init(back: HoverTool.outputLang.rawValue))
         try await settle()
+        assertClosed()
         requests.removeAll()
-        try press(.init(surface: .tile, tool: .notes))
+        bridge.edgeActions.send(.tool(.notes))
         try await settle()
         XCTAssertEqual(requests, [.notes])
-        XCTAssertFalse(keyboard)
-        XCTAssertFalse(bridge.dispatchEnabled)
-        bridge.edgeActions.send(.orb)
+        assertClosed()
+        bridge.edgeActions.send(.tool(.outputLang))
         try await settle()
-        XCTAssertTrue(bridge.dispatchEnabled)
-        XCTAssertTrue(presentation?.fan?.drawerOpen == true)
-        func search(_ root: NSView) -> IslandHoverSearchNativeField? {
-            if let field = root as? IslandHoverSearchNativeField { return field }
-            for child in root.subviews {
-                if let field = search(child) { return field }
-            }
-            return nil
-        }
+        XCTAssertTrue(keyboard)
+        XCTAssertEqual(presentation?.fan?.command, .outputLang)
         let editor = NSTextView()
         func type(_ text: String, in field: IslandHoverSearchNativeField) throws {
             let handler = try XCTUnwrap(field.delegate as? IslandHoverSearchField.Coordinator)
@@ -561,34 +563,6 @@ final class EdgeCommandTests: XCTestCase {
             let handler = try XCTUnwrap(field.delegate as? IslandHoverSearchField.Coordinator)
             XCTAssertTrue(handler.control(field, textView: editor, doCommandBy: selector))
         }
-        let tools = try XCTUnwrap(search(host))
-        let initialHeight = band
-        try press(.moreToolsToggle)
-        try await settle()
-        let withMore = band
-        XCTAssertGreaterThan(withMore, initialHeight)
-        XCTAssertEqual(presentation?.fullToolsHeight, withMore - IslandDropModeControl.detachedPanelGap)
-        try type("doesnotexist", in: tools)
-        try await settle()
-        XCTAssertTrue(keyboard)
-        XCTAssertLessThan(band, initialHeight)
-        XCTAssertEqual(presentation?.fullToolsHeight, withMore - IslandDropModeControl.detachedPanelGap)
-        XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .filler), in: window))
-        try send(#selector(NSResponder.insertNewline(_:)), to: tools)
-        try send(#selector(NSResponder.cancelOperation(_:)), to: tools)
-        try await settle()
-        XCTAssertTrue(bridge.dispatchEnabled)
-        XCTAssertTrue(keyboard)
-        XCTAssertEqual(tools.stringValue, "")
-        XCTAssertEqual(band, withMore)
-        try press(.moreToolsToggle)
-        try await settle()
-        XCTAssertEqual(band, initialHeight)
-        try type("output lang", in: tools)
-        try await settle()
-        try send(#selector(NSResponder.insertNewline(_:)), to: tools)
-        try await settle()
-        XCTAssertEqual(presentation?.fan?.command, .outputLang)
         let languages = try XCTUnwrap(search(host))
         try type("русский", in: languages)
         try await settle()
@@ -601,10 +575,13 @@ final class EdgeCommandTests: XCTestCase {
         try send(#selector(NSResponder.insertNewline(_:)), to: languages)
         try await settle()
         XCTAssertEqual(outputCode, "ru")
-        XCTAssertTrue(bridge.dispatchEnabled)
-        XCTAssertNil(presentation?.fan?.command)
+        assertClosed()
+        bridge.edgeActions.send(.tool(.brightness))
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.command, .brightness)
+        XCTAssertTrue(keyboard)
         bridge.edgeActions.send(.orb)
-        try await Task.sleep(for: .milliseconds(36))
+        try await checkTransition(for: .milliseconds(36))
         count = 1
         bridge.edgeActions.send(.tool(.clipboard))
         try await settle()
@@ -615,39 +592,45 @@ final class EdgeCommandTests: XCTestCase {
                          + IslandDropModeControl.detachedPanelGap, accuracy: 0.1)
         try press(.init(back: HoverTool.clipboard.rawValue))
         try await settle()
-        bridge.edgeActions.send(.orb)
-        try await settle()
-        XCTAssertFalse(bridge.dispatchEnabled)
+        assertClosed()
+
+        // Brightness keys set expansion before the requested panel is applied.
+        // Neither the first frame nor the timeout may show the old tool grid.
+        state.programmaticHoverExpansion = true
+        state.programmaticHoverPanelRequest = .init(panel: .brightness, token: 3, isGlance: true)
+        try await checkTransition()
+        XCTAssertEqual(presentation?.fan?.command, .brightness)
+        XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertFalse(keyboard)
+        try await checkTransition(for: .seconds(IslandView.programmaticCollapseDelay(glance: true) + 0.3))
+        assertClosed()
+        XCTAssertFalse(state.programmaticHoverExpansion)
         preferences.hideIslandHoverWidgets = true
         try await settle()
         XCTAssertEqual(presentation?.fan?.permitsHover, false)
+        requests.removeAll()
         bridge.edgeActions.send(.orb)
         try await settle()
-        XCTAssertTrue(bridge.dispatchEnabled, "An explicit click still opens tools when hover is off")
-        XCTAssertEqual(band, initialHeight)
-        for (index, query) in ["no such tool", "input lang"].enumerated() {
-            let field = try XCTUnwrap(search(host))
-            try type(query, in: field)
-            try await settle()
-            XCTAssertLessThan(band, initialHeight)
-            bridge.edgeActions.send(.orb)
-            if index == 0 { try await settle() }
-            else { try await Task.sleep(for: .milliseconds(36)) }
-            bridge.edgeActions.send(.orb)
-            try await settle()
-            XCTAssertTrue(bridge.dispatchEnabled)
-            XCTAssertEqual(search(host)?.stringValue, "")
-            XCTAssertTrue(keyboard, "The reopened catalog must be ready for typing at step \(index)")
-            XCTAssertFalse(bridge.edgeWantsSearch)
-            XCTAssertEqual(band, initialHeight, "A reopened catalog must forget the last results height")
-            try press(.moreToolsToggle)
-            try await settle()
-            XCTAssertEqual(band, withMore)
-            try press(.moreToolsToggle)
-            try await settle()
-        }
-        try press(.init(surface: .tile, tool: .inputLang))
+        XCTAssertEqual(requests, [.settings], "An explicit click opens Settings even when hover is off")
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
+
+        // A stale secondary action on an answer cannot bring back the catalog.
+        let response = flow.responseStoreForViews
+        await response.consume(AsyncStream { stream in
+            stream.yield(.summaryDelta(text: "The train leaves at five."))
+            stream.finish()
+        })
+        flow.refreshFromResponseStore()
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.closesAnswer, true)
+        requests.removeAll()
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        assertClosed()
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertTrue(flow.answerPanelVisible)
+        bridge.edgeActions.send(.tool(.inputLang))
         try await settle()
         try type("русский", in: XCTUnwrap(search(host)))
         try await settle()
@@ -660,9 +643,11 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertTrue(keyboard)
         try press(.init(back: HoverTool.inputLang.rawValue))
         try await settle()
-        XCTAssertEqual(band, initialHeight)
-        bridge.edgeActions.send(.orb)
-        try await settle()
+        assertClosed()
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertTrue(requests.isEmpty)
+        response.reset()
+        flow.refreshFromResponseStore()
         preferences.hideIslandHoverWidgets = false
         try await settle()
         XCTAssertEqual(presentation?.fan?.permitsHover, true)

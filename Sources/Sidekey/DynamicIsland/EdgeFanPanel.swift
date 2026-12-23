@@ -61,7 +61,6 @@ final class EdgeFanPanel: NSPanel {
     var showMenu: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
     private var workArea = CGRect.zero
     private var start: CGPoint?
-    private var rightPressed = false
     private var dragging = false
     private var suppressUntilExit = false
     private var pendingOpen: Task<Void, Never>?
@@ -164,7 +163,6 @@ final class EdgeFanPanel: NSPanel {
         if dragging, let anchor { move(to: anchor) }
         cancelToolPress()
         wheel = EdgeFanScroll()
-        rightPressed = false
         dragging = false
         model.hovered = nil
         let changed = model.expanded
@@ -205,7 +203,7 @@ final class EdgeFanPanel: NSPanel {
             if !ignoresMouseEvents { ignoresMouseEvents = true }
             return false
         }
-        if start != nil || rightPressed || trackingMenu { return true }
+        if start != nil || trackingMenu { return true }
         if model.expanded && !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds,
             notification: IslandNotificationPanel.shared.adjacentFrame) { collapse() }
         let target = hit(cursor)
@@ -336,18 +334,10 @@ final class EdgeFanPanel: NSPanel {
             scroll(by: count)
             if count != 0 { _ = route(cursor) }
         case .rightMouseDown:
-            if openMenu(for: event, at: cursor) { return }
-            rightPressed = start == nil && hit(cursor) == .closeAnswer && !model.status.hasRequest
-            if rightPressed { model.pressed = .closeAnswer }
-        case .rightMouseUp:
-            guard rightPressed else { return }
-            rightPressed = false
-            model.pressed = nil
-            if hit(cursor) == .closeAnswer { activate(.orb) }
-            _ = route(cursor)
+            _ = openMenu(for: event, at: cursor)
         case .leftMouseDown:
             if event.modifierFlags.contains(.control), openMenu(for: event, at: cursor) { return }
-            guard !rightPressed, let target = hit(cursor) else { return }
+            guard let target = hit(cursor) else { return }
             start = cursor
             model.pressed = target
             prepareLift(of: target, timestamp: event.timestamp)
@@ -555,10 +545,9 @@ struct EdgeFanView: View {
         .accessibilityHidden(passive)
         .accessibilityLabel(target == .add ? "Edit Edge shortcuts"
             : model.status.drawerOpen && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
-            : closing ? "Close answer" : title ?? (model.status.recording ? "Search tools, meeting recording" : "Search all tools"))
+            : closing ? "Close answer" : title ?? (model.status.recording ? "Open Settings, meeting recording" : "Open Settings"))
         .accessibilityHint(shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .accessibilityActions {
-            if closing { Button("Search all tools") { model.activate(.orb) } }
             if let tool {
                 Button("Set Hotkey") { model.customize(.hotkey(tool)) }
                 if model.layout.window.selection.contains(tool) {

@@ -111,9 +111,18 @@ receive the click.
 Hover brightens a button and grows it by about 10% toward the desktop.
 Its neighbors stay still. The hit area includes the enlarged part.
 Pressing increases contrast. Unavailable tools stay dim. Reduce Motion
-skips both movement and enlargement. A click on the light or ring
-focuses search. Dragging by 5 pt or more moves the light and snaps it to
-the nearest edge on release. The display choice stays intact.
+skips both movement and enlargement. Clicking the idle light or the center
+of the ring opens Settings directly, even with hover turned off. When a
+command is open, clicking the ring still closes it. Dragging by 5 pt or
+more moves the light and snaps it to the nearest edge on release. The
+display choice stays intact.
+
+Island panels use the insertion point to show where typing will go.
+Focusing a field leaves its background in place, so opening Case or To-do
+doesn't draw a bright outline above the list. Hover brightens the field.
+A rejected entry keeps its error feedback. Keyboard focus on buttons and
+rows changes the fill or the icon brightness. Selection marks still show
+which items are selected.
 
 The fan follows Toolbox until customized. Show up to five commands and a
 separate plus, with a small scroll indicator when more commands are available.
@@ -135,7 +144,7 @@ to a completed answer moves that answer toward the center of the display.
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
 | Fast or Smart and a keyboard layout change | A passive panel slides in from the selected edge. Move the highlight in place on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
-| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close, or secondary-click it to search. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
@@ -150,23 +159,17 @@ Near a corner or on a short display, the next card can use a free column.
 The usable display frame excludes a visible menu bar and Dock.
 
 A shortcut opens its command directly. The ring carries its symbol while
-the card is open. Hover the ring to reveal Close or use the Back arrow to
-return to all tools. The dark tiles use one line below the icon and leave
-room for shortcut hints. Fan, grid, search and More tools share hover and
-pressed treatments. A release only operates the item pressed on that surface.
+the card is open. The top-level Back button, Escape and the ring dismiss
+the command. A nested Back stays within that tool. The outgoing card keeps
+its contents while fading out, including when another command opens quickly.
+The tool grid, Search all tools and More tools belong only to Notch.
+The plus button still edits Edge shortcuts.
 
-The search field stays on the same baseline as its results change. Place it
-below the results on the bottom edge and the lower half of a side edge.
-Use the top for the other positions. A single match uses a single row.
-Reopening the ring during a fade starts a fresh search with the full grid.
-Within the same session, Escape restores the previous More tools expansion.
 Keep the input and output language lists at the same height and preserve
 native names and variants. Use a globe for input and a text box for output.
 Duplicate terms keep the edit visible with the explanation by its field.
 
-Size More tools in whole rows after reserving the ring and pinned grid.
-Scroll just the list if the remaining area is short. Put the History back
-button and three tabs in one row. Keep up to five results between this row
+Put the History back button and three tabs in one row. Keep up to five results between this row
 and the hints. Reserve a separate line for the paste target. Escape clears
 marks before dismissing the drawer. The calendar picker fits its connected accounts.
 In To-do the input replaces Add a step while a subtask is being entered.
@@ -1587,7 +1590,7 @@ Later query parts that start a key-name word add to a partial match; parts of th
 
 Drag the existing title and the space beside it, between Back and History.
 Inset both To-do and History by 8 pt inside the same full-width drag region.
-The highlight, press and keyboard ring never move the text. A four-point
+The hover, press and keyboard highlights never move the text. A four-point
 drag closes Hover immediately and moves the list without animation. A new
 pill entry can open Hover again. × closes quietly until the next To-do call.
 Clip the frame and host to the glass's 16 pt corners and omit the rectangular
@@ -1608,7 +1611,7 @@ catalog entry's former large-window direction.
   the shared glass drawer. A 26pt header contains Back, To-do and History. Rows
   scroll within the panel; titles use 12pt, history dates 10pt. Why: the list stays
   compact and its native pointer band matches visible content.
-- Input has a stable 32pt height and a visible focus outline. Return adds; empty
+- Input stays 32pt high and shows a caret on focus. Return adds. Empty
   input does nothing; invalid input or failed persistence keeps the draft.
   A successful Return scrolls the new row into view, including in a long list.
   Opening the tool explicitly acquires keyboard focus, ordinary hover does not.
@@ -1659,8 +1662,8 @@ button; their empty space is not clickable. Header heights and Monitor's title
 centering stay fixed. Contextual accessibility labels still name the destination.
 Why: navigation must look consistent without shifting neighboring controls.
 
-The full target has a 6% white resting fill, 15% hover fill, 23% pressed fill
-and a separate 1.5pt focus outline. Disabled buttons use 42% opacity and no
+The full target has a 6% white resting fill, 15% hover fill, 25% pressed fill
+and 20% keyboard focus fill. Disabled buttons use 42% opacity and no
 active feedback or native pointer registration. Navigation waits for mouse-up;
 dragging out, Escape, hiding the panel, a changed page/destination or a disabled
 button cancels the old press. Root tool/search targets cannot dispatch through the submenu surface. Reduce Motion removes the brief
@@ -1726,8 +1729,8 @@ user's chosen direction; they have not been tested with other people.
 
 Case control feedback follow-up — 2026-10-21: every custom/plain access control,
 including Back, retry, mode, scope, project rows, disconnect and Save/Connect,
-uses a shared full-target hover overlay, stronger pressed fill and keyboard-focus
-outline. Disabled controls are dimmed and ignore hover/pressed/focus highlights.
+uses a shared full-target hover overlay and distinct pressed and keyboard
+focus fills. Disabled controls are dimmed and ignore hover/pressed/focus highlights.
 Why: the user requires visible evidence of interactivity, beyond a button shape
 or tooltip. Picker rows use the same feedback family. Offscreen state fixtures
 cover normal/hover/pressed/focus/disabled at 310 pt; physical focus remains
@@ -1742,7 +1745,7 @@ without case or diacritic sensitivity. General remains searchable. No matches
 shows "No matching projects". Why: a long project list needs filtering while the
 current layout already satisfies the user. Search affects only visible rows;
 hidden selections remain in the saved draft. The field has full-area hover,
-native text editing and a focus outline; clear and project rows retain shared
+native text editing and a caret. Clear and project rows retain shared
 hover/press/focus/disabled feedback. Escape keeps the existing panel dismissal.
 Synthetic offscreen fixtures cover 310/390 pt, long names, matches, no matches
 and disabled controls; native field edits verify search never writes the scope.
@@ -1795,7 +1798,7 @@ the joined black card with its own confirmation.
   and key status. Why: numeric entry must not trigger approval answers or trap later
   typing in a panel that no longer contains the original field.
 - Buttons visibly highlight their full target on hover, change fill while
-  pressed and show a keyboard-focus outline. Disabled/unarmed buttons dim and
+  pressed and change brightness on keyboard focus. Disabled/unarmed buttons dim and
   suppress active hover/pressed feedback. The number field shows hover and focus
   feedback. No geometry shifts or new motion are added; the existing arming fade
   respects Reduce Motion. Why: every interactive target must show feedback.
@@ -1915,7 +1918,7 @@ own calendar with one click.
 - The grid opens an hour before now (or before the first event, or at 8 AM).
   The hour label above the line stays visible.
 - A click joins the meeting, else opens the original. A block without either
-  is not a button. The tooltip names the action. There is a 1.5 pt focus outline.
+  is not a button. The tooltip names the action. Focus brightens the block.
 - The empty day keeps the grid with a centered dark note. The copy is the
   former empty state.
 - Superseded on 2026-11-21 (below): calendar colours and the calendar list.
@@ -1953,7 +1956,7 @@ The user can inspect an event or connect another provider without losing Hover.
   further connections are disabled, and Cancel is available on the source list.
   Empty, loading, disconnected, stale/error and busy states retain a path back.
 - All rows and header actions use a full-target rounded highlight (6% normal,
-  15% hover, 23% pressed white), 1.5pt focus outline and 42% disabled opacity.
+  15% hover, 23% pressed white), a brighter fill on focus and 42% disabled opacity.
   Disabled controls suppress active hover/press. Foreground is 96% white, secondary
   text at least 76%. Reduce Motion removes the short hover color animation and
   disables panel transactions; geometry never changes during hover/press.

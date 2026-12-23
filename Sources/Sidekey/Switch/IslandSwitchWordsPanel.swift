@@ -37,8 +37,7 @@ struct IslandSwitchWordsPanel: View {
                         .padding(.horizontal, 10)
                 }
                 .frame(height: 30)
-                .modifier(EdgeEditorSurface(focused: focused, invalid: refused,
-                    border: refused ? Color.red.opacity(0.62) : IslandInk.color.opacity(0.18)))
+                .modifier(EdgeEditorSurface(invalid: refused))
                 IslandSwitchWordsButton(title: "Always", enabled: !typed.isEmpty) { add(always: true) }
                 IslandSwitchWordsButton(title: "Never", enabled: !typed.isEmpty) { add(always: false) }
             }

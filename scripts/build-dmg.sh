@@ -745,13 +745,6 @@ if [ ! -f "${BUILD_DIR}/${EXECUTABLE_NAME}" ]; then
     exit 1
 fi
 
-# Note: pre-#NN the release build also compiled `Sources/Sidekey/OrbShader.metal`
-# into `Sidekey_Sidekey.bundle/default.metallib` (xcbuild auto-rule, with an
-# `xcrun metal` + `metallib` fallback for runners that lacked the Metal
-# toolchain). The orb is now drawn with SwiftUI `Shape`s — no shader, no
-# SwiftPM resource bundle, no metallib. Runtime assets below are copied as
-# normal app resources.
-
 # Static verification: the built executable MUST contain both x86_64 and
 # arm64 slices. If lipo reports only one, the multi-arch build silently
 # fell through to a single-arch slice (e.g. an SDK that did not link both
@@ -771,6 +764,7 @@ echo "▶ Creating app bundle ${APP_BUNDLE_NAME}.app..."
 rm -rf "${APP_BUNDLE}"
 mkdir -p "${APP_BUNDLE}/Contents/MacOS"
 mkdir -p "${APP_BUNDLE}/Contents/Resources"
+bash "${PROJECT_DIR}/scripts/build-orb-shader.sh" "${APP_BUNDLE}/Contents/Resources"
 
 # Executable name stays "Sidekey" (matches Package.swift target). The .app
 # wrapper carries the flavor name; CFBundleExecutable in the plist also

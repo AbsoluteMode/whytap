@@ -36,6 +36,14 @@ contracts. WHY: .project-docs/decisions/2026-10-19-whytap-name.md
 
 ## Architecture
 
+The Drop and Agent orb uses the existing 30 Hz audio meter. `VoiceOrbThreads`
+converts the gated dB scale back to relative amplitude. `VoiceOrbMotion`
+integrates the phase from recent level rises with a bounded step after a
+stall. Each view keeps its own history. Processing uses elapsed time alone.
+`Resources/VoiceOrb.metal` draws a SwiftUI shape on the existing transparent
+canvas. Google and builds without the shader keep the SwiftUI stroke stack.
+The live dictation feed retains its original energy scale.
+
 ```
 Voice flow (Drop / dictation):
   User -> hold Space in an editable field + speech -> CGEventTap
@@ -2885,8 +2893,8 @@ and gets unsupported_client for every gated tool, and a coding harness gets
 unsupported_client for drop_live. Same one Yes and store; the card asks "Let
 Whycode show your dictation?" and its VoiceOver detail and Settings row name
 that scope only. The gate answers it itself with the client's pid: phase,
-takeId, level, energy (VoiceOrbView.voiceEnergy, the orb before
-AudioEnergyFollower, recording only) and the take's words only while the
+takeId, level, energy (VoiceOrbView.voiceEnergy before smoothing,
+recording only) and the take's words only while the
 phase can still deliver and the take's target pid (captured at
 startDropTurnTelemetry) is the caller. Partials carry the take id of their
 session; endTake() runs from endDropTurn (before the trace guard) and on

@@ -144,7 +144,7 @@ to a completed answer moves that answer toward the center of the display.
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
 | Fast or Smart and a keyboard layout change | A passive panel slides in from the selected edge. Move the highlight in place on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
-| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close, or secondary-click it to search. |
+| Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. Hover the idle ring for Close. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
@@ -159,23 +159,17 @@ Near a corner or on a short display, the next card can use a free column.
 The usable display frame excludes a visible menu bar and Dock.
 
 A shortcut opens its command directly. The ring carries its symbol while
-the card is open. Hover the ring to reveal Close or use the Back arrow to
-return to all tools. The dark tiles use one line below the icon and leave
-room for shortcut hints. Fan, grid, search and More tools share hover and
-pressed treatments. A release only operates the item pressed on that surface.
+the card is open. The top-level Back button, Escape and the ring dismiss
+the command. A nested Back stays within that tool. The outgoing card keeps
+its contents while fading out, including when another command opens quickly.
+The tool grid, Search all tools and More tools belong only to Notch.
+The plus button still edits Edge shortcuts.
 
-The search field stays on the same baseline as its results change. Place it
-below the results on the bottom edge and the lower half of a side edge.
-Use the top for the other positions. A single match uses a single row.
-Returning to tools from a command restores the full grid.
-Within the same session, Escape restores the previous More tools expansion.
 Keep the input and output language lists at the same height and preserve
 native names and variants. Use a globe for input and a text box for output.
 Duplicate terms keep the edit visible with the explanation by its field.
 
-Size More tools in whole rows after reserving the ring and pinned grid.
-Scroll just the list if the remaining area is short. Put the History back
-button and three tabs in one row. Keep up to five results between this row
+Put the History back button and three tabs in one row. Keep up to five results between this row
 and the hints. Reserve a separate line for the paste target. Escape clears
 marks before dismissing the drawer. The calendar picker fits its connected accounts.
 In To-do the input replaces Add a step while a subtask is being entered.

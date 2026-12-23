@@ -140,7 +140,6 @@ struct IslandView: View {
     /// notch cutout on notched screens, synthetic placeholder elsewhere.
     let notchWidth: CGFloat
     let edge: EdgeAnchor?
-    let edgeWorkHeight: CGFloat
     let onEdgeChange: (EdgePresentation?) -> Void
     let previewRange: () -> ClosedRange<CGFloat>?
 
@@ -198,7 +197,6 @@ struct IslandView: View {
             + IslandFrameLayout.rightSideWidth,
         notchWidth: CGFloat = IslandFrameLayout.syntheticNotchWidth,
         edge: EdgeAnchor? = nil,
-        edgeWorkHeight: CGFloat = 600,
         onEdgeChange: @escaping (EdgePresentation?) -> Void = { _ in },
         previewRange: @escaping () -> ClosedRange<CGFloat>? = { nil },
         appState: AppState? = nil,
@@ -222,7 +220,6 @@ struct IslandView: View {
         self.compactWidth = compactWidth
         self.notchWidth = notchWidth
         self.edge = edge
-        self.edgeWorkHeight = edgeWorkHeight
         self.onEdgeChange = onEdgeChange
         self.previewRange = previewRange
         self.actions = resolvedActions
@@ -324,17 +321,14 @@ struct IslandView: View {
         moreTools: Int? = nil,
         pinnedCaseHeight: CGFloat? = nil,
         edge: Bool = false,
-        edgeWorkHeight: CGFloat = 600,
         measured: EdgeContentHeight? = nil
     ) -> CGFloat {
         var base: CGFloat
         switch mode {
         case .controls:
-            let limit = edge && moreTools != nil
-                ? EdgeCommandLayout.moreRows(pinned: toolCount, visibleHeight: edgeWorkHeight)
-                : IslandHoverMoreToolsLayout.maxVisibleRows
-            base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount, moreTools: moreTools,
-                                                                  edge: edge, moreRowLimit: limit)
+            // In Edge, .controls is the closed state and owns no window or hit area.
+            guard !edge else { return 0 }
+            base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount, moreTools: moreTools)
         case .monitor, .notifications:
             base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount)
         case .tasks:
@@ -366,7 +360,7 @@ struct IslandView: View {
             toolCount: hoverStore.slots.count,
             moreTools: moreToolsCount(for: hoverPanelMode),
             pinnedCaseHeight: appState.casePin?.panelHeight,
-            edge: edge != nil, edgeWorkHeight: edgeWorkHeight, measured: measuredEdgeContent
+            edge: edge != nil, measured: measuredEdgeContent
         )
     }
 
@@ -376,7 +370,7 @@ struct IslandView: View {
     }
 
     private var hoverDrawerHeight: CGFloat {
-        visibleHoverPanelHeight - IslandDropModeControl.detachedPanelGap
+        max(0, visibleHoverPanelHeight - IslandDropModeControl.detachedPanelGap)
     }
 
     /// Hover zone and host band: the drawer, or a still-held taller height.
@@ -598,7 +592,6 @@ struct IslandView: View {
 
     private var holdsHoverMenu: Bool {
         Self.menuStaysOpen(hoverPanelMode, glance: hoverPanelGlance)
-            || (edge != nil && explicitlyOpened && !hoverPanelGlance)
     }
 
     private var isCasePinned: Bool { appState.casePin != nil }
@@ -635,11 +628,6 @@ struct IslandView: View {
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
-            fullToolsHeight: tools && hoverPanelMode == .controls && hoverMoreToolsExpanded
-                ? Self.hoverPanelHeight(for: .controls, toolCount: hoverStore.slots.count,
-                                        moreTools: hoverStore.unpinnedTools.count, edge: true, edgeWorkHeight: edgeWorkHeight)
-                    - IslandDropModeControl.detachedPanelGap
-                : 0,
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -692,27 +680,25 @@ struct IslandView: View {
             if target == .orb { dismissHoverMenu() }
             return
         }
-        if target == .closeAnswer {
+        guard !fan.hasRequest || target == .closeAnswer else { return }
+        let destination: IslandHoverPanelMode
+        let mode = actions.currentDropMode()
+        hoverHitBridge.requestedEdgeHotkey = nil
+        showEdgeLaunch(nil)
+        switch target {
+        case .closeAnswer:
             if canShareAnswer { cancelAgentFlow() }
             return
-        }
-        guard !fan.hasRequest else { return }
-        // While an answer is visible, .orb is the secondary action for tool search.
-        if target == .orb && !fan.closesAnswer {
-            performEdgeAction(.settings)
+        case .orb:
+            if !fan.closesAnswer { performEdgeAction(.settings) }
             return
-        }
-        var destination: IslandHoverPanelMode = target == .add ? .edgeShortcuts : .controls
-        hoverHitBridge.requestedEdgeHotkey = nil
-        if case .hotkey(let tool) = target {
+        case .add:
+            destination = .edgeShortcuts
+        case .hotkey(let tool):
             guard !tool.isComingSoon else { return }
             hoverHitBridge.requestedEdgeHotkey = tool
             destination = .edgeShortcuts
-        }
-        let mode = actions.currentDropMode()
-        hoverHitBridge.edgeWantsSearch = target == .orb
-        showEdgeLaunch(nil)
-        if case .tool(let tool) = target {
+        case .tool(let tool):
             let effect = HoverSlotRouter.effect(for: tool)
             switch effect {
             case .openPanel(let panel):
@@ -739,6 +725,18 @@ struct IslandView: View {
         hoverPanelMode = destination
         appState.programmaticHoverExpansion = true
         requestPanelKeyboardFocus(destination, glance: false)
+    }
+
+    // Keep an outgoing command bound to its own content during the exit animation.
+    // A late Back from that command cannot dismiss the next one.
+    private var presentedPanelMode: Binding<IslandHoverPanelMode> {
+        guard edge != nil else { return $hoverPanelMode }
+        let command = hoverPanelMode
+        return Binding(get: { command }, set: { next in
+            guard command == hoverPanelMode else { return }
+            if next == .controls { dismissHoverMenu() }
+            else { hoverPanelMode = next }
+        })
     }
 
     private func dismissHoverMenu() {
@@ -775,6 +773,12 @@ struct IslandView: View {
     }
 
     private var isHoverExpanded: Bool {
+        (edge == nil || hoverPanelMode != .controls) && hoverExpansionAllowed
+    }
+
+    // A shortcut asks for permission before it supplies its destination.
+    // The pending request must never present the Notch catalog in Edge.
+    private var hoverExpansionAllowed: Bool {
         // Union the mouse-hover signal with programmatic expansion (a Hover-slot
         // ⌥N press — D4), then gate the result on the policy so neither path
         // forces the drawer open during a meeting suggestion / agent flow.
@@ -928,7 +932,6 @@ struct IslandView: View {
         }
         .frame(width: outerWidth, height: outerHeight, alignment: .topTrailing)
         .environment(\.islandEdgeStyle, edge != nil)
-        .environment(\.islandEdgeAnchor, edge ?? EdgeAnchor(side: .right, fraction: 0.5))
         .allowsHitTesting(edgePresentation?.showsIsland != false)
         .accessibilityHidden(edgePresentation?.showsIsland == false)
         .onChange(of: edgePresentation, initial: true) { _, presentation in
@@ -1359,15 +1362,11 @@ struct IslandView: View {
                             selectedLanguage: selectedLanguage,
                             targetLanguage: targetLanguage,
                             meetingRecordingActive: appState.meetingRecordingActive,
-                            panelMode: $hoverPanelMode,
+                            panelMode: presentedPanelMode,
                             moreToolsExpanded: $hoverMoreToolsExpanded,
                             hoverHitBridge: hoverHitBridge,
                             onSearchFocusChange: { focused in
                                 hoverSearchFocused = focused
-                                if focused, edge != nil, explicitlyOpened {
-                                    // The search field now holds the drawer until Escape or blur.
-                                    appState.programmaticHoverExpansion = false
-                                }
                                 onKeyboardFocusRequest(
                                     isHoverExpanded && Self.panelWantsKeyboardFocus(
                                         hoverPanelMode, searchFocused: focused, glance: hoverPanelGlance
@@ -1432,20 +1431,16 @@ struct IslandView: View {
                             onOpenHelp: actions.openHelp,
                             onQuit: actions.quitApplication,
                             onToggleMeetingRecord: actions.toggleMeetingRecord,
-                            onEdgeAction: edge == nil ? nil : performEdgeAction,
                             edgeSession: edgeDrawerSession,
-                            moreRowLimit: edge == nil ? IslandHoverMoreToolsLayout.maxVisibleRows
-                                : EdgeCommandLayout.moreRows(pinned: hoverStore.slots.count,
-                                                             visibleHeight: edgeWorkHeight),
                             onSelectLanguage: { language in
                                 selectedLanguage = language
                                 actions.setLanguage(language)
-                                hoverPanelMode = .controls
+                                presentedPanelMode.wrappedValue = .controls
                             },
                             onSelectOutputLanguage: { language in
                                 targetLanguage = language
                                 actions.setTargetLanguage(language)
-                                hoverPanelMode = .controls
+                                presentedPanelMode.wrappedValue = .controls
                             }
                         )
                         .frame(width: compactWidth, height: hoverDrawerHeight)
@@ -1698,7 +1693,7 @@ struct IslandView: View {
                     toolCount: hoverStore.slots.count,
                     moreTools: moreToolsCount(for: mode),
                     pinnedCaseHeight: appState.casePin?.panelHeight,
-                    edge: edge != nil, edgeWorkHeight: edgeWorkHeight, measured: measuredEdgeContent
+                    edge: edge != nil, measured: measuredEdgeContent
                 )
             }
             // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md
@@ -1757,7 +1752,6 @@ struct IslandView: View {
         .onChange(of: isHoverExpanded) { _, expanded in
             if !expanded {
                 explicitlyOpened = false
-                hoverHitBridge.edgeWantsSearch = false
                 if edge != nil {
                     edgeDrawerSession += 1
                     measuredEdgeContent = nil
@@ -1813,7 +1807,7 @@ struct IslandView: View {
             if (edge != nil || displayPreferences.hideIslandHoverWidgets), appState.programmaticHoverExpansion {
                 explicitlyOpened = true
             }
-            guard isHoverExpanded else {
+            guard hoverExpansionAllowed else {
                 explicitlyOpened = false
                 return
             }
@@ -2984,9 +2978,7 @@ struct IslandDropModeHoverPanel: View {
     /// Manual meeting-record toggle (the "Record" tile). Defaults to a
     /// no-op so previews/tests don't need to wire it.
     var onToggleMeetingRecord: () -> Void = {}
-    var onEdgeAction: ((HoverTool) -> Void)? = nil
     var edgeSession = 0
-    var moreRowLimit = IslandHoverMoreToolsLayout.maxVisibleRows
     let onSelectLanguage: (AppLanguage?) -> Void
     let onSelectOutputLanguage: (AppLanguage?) -> Void
 
@@ -3008,7 +3000,6 @@ struct IslandDropModeHoverPanel: View {
     @State private var tileFrameBox = IslandHoverTileFrameBox()
     @State private var searchQuery = ""
     @Environment(\.islandEdgeStyle) private var edgeStyle
-    @Environment(\.islandEdgeAnchor) private var edgeAnchor
     @State private var searchFocused = false
     @State private var selectedSearchIndex = 0
     @State private var historyMode: HistoryStripMode = .clipboard
@@ -3036,6 +3027,8 @@ struct IslandDropModeHoverPanel: View {
                 .id(panelMode)
                 .id(edgeSession)
                 .transition(.identity)
+            } else if panelMode == .controls {
+                controls.transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
                 panelContents
             }
@@ -3058,15 +3051,6 @@ struct IslandDropModeHoverPanel: View {
             }
         }
         .animation(edgeStyle || reduceMotion ? nil : .easeInOut(duration: 0.16), value: panelMode)
-        .onChange(of: edgeSession) { _, _ in
-            // A second click during fade-out can revive this view before
-            // onDisappear. Start with a clean search and a fresh field.
-            searchQuery = ""
-            selectedSearchIndex = 0
-            searchFocused = false
-            outputFastNoticeGeneration += 1
-            outputFastNoticeVisible = false
-        }
         .onChange(of: panelMode) { _, newMode in
             hoverHitBridge.setSurface(hitTargetSurface)
             hoverHitBridge.setContext(hitTargetContext)
@@ -3106,8 +3090,10 @@ struct IslandDropModeHoverPanel: View {
                 historyMode = onOpenHistory()
                 historyTargetAppName = historyPasteTargetName()
             }
-            // After the drawer's entrance, build More while nothing moves.
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { moreToolsMounted = true }
+            if !edgeStyle {
+                // After the Notch drawer's entrance, build More while nothing moves.
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { moreToolsMounted = true }
+            }
             hoverHitBridge.setSurface(hitTargetSurface)
             hoverHitBridge.setContext(hitTargetContext)
             hoverHitBridge.layoutStore = hoverStore
@@ -3135,11 +3121,7 @@ struct IslandDropModeHoverPanel: View {
         .onChange(of: hoverHitBridge.reorderPhase) { _, phase in reorderPhaseChanged(phase) }
         .onChange(of: mode) { _, _ in hoverHitBridge.setContext(hitTargetContext) }
         .onChange(of: searchQuery) { _, _ in
-            // In Edge, Escape returns to the same grid and the field keeps
-            // its position. The hidden rows must not accept clicks or hotkeys.
-            if edgeStyle {
-                hoverHitBridge.setMoreToolsExpanded(showsMoreToolsSection)
-            } else if IslandHoverToolSearch.isFiltering(searchQuery) {
+            if IslandHoverToolSearch.isFiltering(searchQuery) {
                 moreToolsExpanded = false
             }
             hoverHitBridge.setSurface(hitTargetSurface)
@@ -3250,9 +3232,6 @@ struct IslandDropModeHoverPanel: View {
                 onBusyChange: onCaseBusyChange
             )
             .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
-        } else {
-            controls
-                .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
         }
     }
 
@@ -3275,12 +3254,7 @@ struct IslandDropModeHoverPanel: View {
         IslandHoverSearchField(
             text: $searchQuery,
             onFocusChange: setSearchFocus,
-            onCommand: handleSearchCommand,
-            takeFocusRequest: { [weak hoverHitBridge] in
-                guard let bridge = hoverHitBridge, bridge.edgeWantsSearch else { return false }
-                bridge.edgeWantsSearch = false
-                return true
-            }
+            onCommand: handleSearchCommand
         )
         .switchLayoutOnTyping()
         .frame(height: IslandHoverToolSearch.fieldHeight)
@@ -3292,19 +3266,11 @@ struct IslandDropModeHoverPanel: View {
     }
 
     private var controls: some View {
-        let fieldAtBottom = edgeStyle && edgeAnchor.searchAtBottom
-        return VStack(spacing: 0) {
-            if !fieldAtBottom { toolSearchField }
+        VStack(spacing: 0) {
+            toolSearchField
 
             if IslandHoverToolSearch.isFiltering(searchQuery) {
                 searchResults
-                    .background {
-                        if edgeStyle {
-                            Color.clear.preference(key: EdgeContentHeight.self, value: .init(mode: .controls,
-                                height: IslandHoverToolSearch.searchBandHeight
-                                    + (searchMatches.isEmpty ? 86 : CGFloat(min(5, searchMatches.count)) * (IslandHoverSearchResultsList.edgeRowHeight + 2) + 4)))
-                        }
-                    }
             } else {
                 // Every row centers the complete button in the free region
                 // between search and description. Hints overlay the top edge;
@@ -3318,53 +3284,51 @@ struct IslandDropModeHoverPanel: View {
             }
 
             // Divider
-            if !edgeStyle || !IslandHoverToolSearch.isFiltering(searchQuery) {
-                Rectangle()
-                    .fill(Color.white.opacity(0.10))
-                    .frame(height: IslandHoverControlsLayout.dividerHeight)
+            Rectangle()
+                .fill(Color.white.opacity(0.10))
+                .frame(height: IslandHoverControlsLayout.dividerHeight)
 
-                // Description strip. With tools to add it is one full-width
-                // More tools button (WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md).
-                Group {
-                    if let editor = hoverHitBridge.hotkeyEditor {
-                        IslandHoverHotkeyFooter(editor: editor)
-                    } else if let notice = hoverHitBridge.hotkeyNotice {
-                        Text(notice)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(.white)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 12)
-                            .task(id: notice) {
-                                do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                                hoverHitBridge.clearHotkeyNotice()
-                            }
-                    } else if showsMoreToolsToggle {
-                        IslandHoverMoreToolsStrip(
-                            expanded: moreToolsExpanded,
-                            description: descriptionText,
-                            shortcut: hoveredMoreShortcut,
-                            bridge: hoverHitBridge,
-                            hitContext: hitTargetContext,
-                            action: toggleMoreTools
-                        )
-                    } else {
-                        HStack(spacing: 0) {
-                            Text(descriptionText ?? "")
-                                .font(.system(size: 12, weight: .regular))
-                                .foregroundStyle(.white.opacity(0.55))
-                                .lineLimit(2)
-                                .fixedSize(horizontal: false, vertical: true)
-                                .animation(.easeInOut(duration: 0.15), value: descriptionText)
-                                .padding(.leading, 16)
-                                .padding(.trailing, 8)
-                            Spacer()
+            // Description strip. With tools to add it is one full-width
+            // More tools button (WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md).
+            Group {
+                if let editor = hoverHitBridge.hotkeyEditor {
+                    IslandHoverHotkeyFooter(editor: editor)
+                } else if let notice = hoverHitBridge.hotkeyNotice {
+                    Text(notice)
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 12)
+                        .task(id: notice) {
+                            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                            hoverHitBridge.clearHotkeyNotice()
                         }
+                } else if showsMoreToolsToggle {
+                    IslandHoverMoreToolsStrip(
+                        expanded: moreToolsExpanded,
+                        description: descriptionText,
+                        shortcut: hoveredMoreShortcut,
+                        bridge: hoverHitBridge,
+                        hitContext: hitTargetContext,
+                        action: toggleMoreTools
+                    )
+                } else {
+                    HStack(spacing: 0) {
+                        Text(descriptionText ?? "")
+                            .font(.system(size: 12, weight: .regular))
+                            .foregroundStyle(.white.opacity(0.55))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .animation(.easeInOut(duration: 0.15), value: descriptionText)
+                            .padding(.leading, 16)
+                            .padding(.trailing, 8)
+                        Spacer()
                     }
                 }
-                .frame(height: IslandHoverControlsLayout.descriptionHeight)
-                .islandHoverHitRegion(bridge: hoverHitBridge, surface: .moreToggle)
             }
+            .frame(height: IslandHoverControlsLayout.descriptionHeight)
+            .islandHoverHitRegion(bridge: hoverHitBridge, surface: .moreToggle)
 
             // Built once the drawer has settled and kept while it is open:
             // opening More then only animates its height and opacity. Built on
@@ -3372,7 +3336,7 @@ struct IslandDropModeHoverPanel: View {
             if moreToolsMounted || showsMoreToolsSection {
                 IslandHoverMoreToolsSection(
                     tools: hoverStore.unpinnedTools,
-                    rowLimit: moreRowLimit,
+                    rowLimit: IslandHoverMoreToolsLayout.maxVisibleRows,
                     panelWidth: panelWidth,
                     bridge: hoverHitBridge,
                     hitContext: hitTargetContext,
@@ -3382,7 +3346,7 @@ struct IslandDropModeHoverPanel: View {
                     onActivate: activateTool
                 )
                 .frame(height: showsMoreToolsSection
-                       ? IslandHoverMoreToolsLayout.sectionHeight(toolCount: hoverStore.unpinnedTools.count, limit: moreRowLimit) : 0,
+                       ? IslandHoverMoreToolsLayout.sectionHeight(toolCount: hoverStore.unpinnedTools.count) : 0,
                        alignment: .top)
                 .clipped()
                 .opacity(showsMoreToolsSection ? 1 : 0)
@@ -3390,7 +3354,6 @@ struct IslandDropModeHoverPanel: View {
                 .allowsHitTesting(showsMoreToolsSection && hoverHitBridge.hotkeyEditor?.surface != .tile)
                 .accessibilityHidden(!showsMoreToolsSection || hoverHitBridge.hotkeyEditor?.surface == .tile)
             }
-            if fieldAtBottom { toolSearchField }
         }
     }
 
@@ -3410,7 +3373,7 @@ struct IslandDropModeHoverPanel: View {
     )
 
     private var tiles: some View {
-        IslandHoverTileGridLayout(rowSpacing: edgeStyle ? 0 : IslandHoverControlsLayout.rowSpacing) {
+        IslandHoverTileGridLayout(rowSpacing: IslandHoverControlsLayout.rowSpacing) {
             // Identity by tool, so a reorder slides tiles instead of redrawing them.
             ForEach(hoverStore.slots, id: \.self) { tool in
                 gridTile(tool)
@@ -3445,7 +3408,7 @@ struct IslandDropModeHoverPanel: View {
                 tiles
             }
         }
-        .frame(height: IslandHoverControlsLayout.gridHeight(toolCount: count, edge: edgeStyle), alignment: .top)
+        .frame(height: IslandHoverControlsLayout.gridHeight(toolCount: count), alignment: .top)
         .clipped()
         // Measure the clipped viewport, never the entire scrolling grid.
         .islandHoverHitRegion(bridge: hoverHitBridge, surface: .tile)
@@ -3530,7 +3493,6 @@ struct IslandDropModeHoverPanel: View {
         if let control = hoverHitBridge.hoveredMoreControl, control.isPin, let tool = control.tool, showsMoreToolsSection {
             return "Add \(HoverToolRegistry.info(for: tool).title) to Hover"
         }
-        if edgeStyle && outputFastNoticeVisible { return IslandOutputLanguageControl.smartOnlyNotice }
         if showsMoreToolsSection && outputFastNoticeVisible && (descriptionTool == nil || descriptionTool == .outputLang) {
             return IslandOutputLanguageControl.smartOnlyNotice
         }
@@ -3546,7 +3508,8 @@ struct IslandDropModeHoverPanel: View {
 
     private var hitTargetSurface: IslandHoverHitTargetID.Surface {
         if panelMode == .edgeShortcuts { return .edgeShortcuts }
-        return panelMode == .controls ? (IslandHoverToolSearch.isFiltering(searchQuery) ? .result : .tile) : .navigation
+        guard !edgeStyle, panelMode == .controls else { return .navigation }
+        return IslandHoverToolSearch.isFiltering(searchQuery) ? .result : .tile
     }
 
     private var searchMatches: [HoverTool] { IslandHoverToolSearch.results(for: searchQuery) }
@@ -3612,10 +3575,6 @@ struct IslandDropModeHoverPanel: View {
             setSearchFocus(false)
         }
         let effect = HoverSlotRouter.effect(for: tool)
-        if edgeStyle, let onEdgeAction, !effect.requiresExpansion {
-            onEdgeAction(tool)
-            return
-        }
         switch effect {
         case .toggleDropMode: onToggle()
         case .openSettings: onOpenSettings()
@@ -3763,8 +3722,7 @@ struct IslandDropModeHoverPanel: View {
         let info = HoverToolRegistry.info(for: tool)
         // VoiceOver can discover the binding without moving the pointer.
         let shortcut = tileShortcut(for: tool).map { " Hotkey \(HotkeySettingRow.spokenKeys($0.contents))" } ?? ""
-        let title = edgeStyle && (tool == .dropMode || tool == .screenshot)
-            ? tool.edgeTitle(mode: mode) : presentation.title
+        let title = presentation.title
         return IslandHoverPanelControl(
             title: title,
             systemImage: tool == .dropMode ? IslandDropModeControl.systemImage(for: mode) : info.sfSymbol,
@@ -3792,7 +3750,6 @@ struct IslandDropModeHoverPanel: View {
         switch tool {
         case .inputLang: return IslandLanguageControl.hoverIconPresentation(for: selectedLanguage)
         case .outputLang:
-            if edgeStyle && targetLanguage == nil { return .systemImage(tool.edgeSymbol(mode: mode)) }
             return IslandLanguageControl.hoverIconPresentation(for: targetLanguage)
         default: return nil
         }

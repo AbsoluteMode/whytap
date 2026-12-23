@@ -21,11 +21,14 @@ extension EnvironmentValues {
 /// identifies the current page so a press cannot navigate a replacement page.
 struct IslandHoverBackButton: View {
     let destination: String
-    var accessibilityLabel = "Back to tools"
+    var accessibilityLabel: String?
     let action: () -> Void
     @Environment(\.islandHoverNavigation) private var navigation
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandEdgeStyle) private var edge
     @FocusState private var focused: Bool
+
+    private var label: String { accessibilityLabel ?? (edge ? "Close panel" : "Back to tools") }
 
     var body: some View {
         Group {
@@ -48,8 +51,8 @@ struct IslandHoverBackButton: View {
         .buttonStyle(IslandHoverBackButtonStyle(focused: focused))
         .focused($focused)
         .focusEffectDisabled()
-        .accessibilityLabel(accessibilityLabel)
-        .help(accessibilityLabel)
+        .accessibilityLabel(label)
+        .help(label)
     }
 }
 

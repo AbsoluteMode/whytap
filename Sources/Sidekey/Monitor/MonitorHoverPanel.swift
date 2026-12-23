@@ -49,7 +49,7 @@ struct MonitorHoverPanel: View {
             // Equal side slots center the title without overlapping navigation.
             HStack(spacing: 8) {
                 IslandHoverBackButton(destination: "monitor:\(selectedID ?? "picker")",
-                    accessibilityLabel: selectedID == nil ? "Back to tools" : "Back to dashboards") {
+                    accessibilityLabel: selectedID == nil ? nil : "Back to dashboards") {
                     if selectedID == nil { onBack() }
                     else { selectedID = nil }
                 }

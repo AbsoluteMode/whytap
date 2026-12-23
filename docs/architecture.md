@@ -1715,7 +1715,11 @@ Edge placement (Settings → General → Island position)
   Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
   as the Notch eye, with positive wording. The idle light and ring route
   a click to the Settings action. An open drawer still owns dismissal.
-  A completed answer retains its separate Close and secondary search actions.
+  The Notch catalog is never mounted in Edge. There, .controls is a closed
+  state with zero height. A shortcut checks the expansion policy before
+  presenting its command, so no intermediate grid can appear. An outgoing
+  command retains its own contents while fading out. A completed answer
+  retains its Close action.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
   EdgeFanLayout measures the selected commands and their hotkeys once per
   layout change. Pointer routing uses the same frames, including hovered
@@ -1733,8 +1737,8 @@ Edge placement (Settings → General → Island position)
   IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
   monitors, mirrors screenshot protection and hides it with the main panel.
   IslandView sends one EdgePresentation for the voice, meeting and drawer
-  states. HoverSlotRouter maps shortcuts, grid cells and search results
-  to the existing actions and panel modes. EdgeCommandSurface associates
+  states. HoverSlotRouter maps Edge shortcuts directly to actions and
+  panel modes. EdgeCommandSurface associates
   each mode with its heading, height limits and motion. EdgeCommandEntrance
   animates the complete surface once after AppKit placement. EdgeContentHeight
   reports a measurement only for the current command. EdgeLanguagePicker

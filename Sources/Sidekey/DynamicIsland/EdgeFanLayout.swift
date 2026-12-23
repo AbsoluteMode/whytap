@@ -63,7 +63,7 @@ struct EdgeAnchor: Equatable {
     let fraction: CGFloat
 
     /// Direction with more room for the answer, previews and secondary cards.
-    var searchAtBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
+    var alignsToBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
     var opensRight: Bool { side == .left || (side.horizontal && fraction < 0.5) }
     var fanSize: CGSize {
         side.horizontal ? CGSize(width: 548, height: 200) :
@@ -385,7 +385,6 @@ struct EdgePresentation: Equatable {
     let showsIsland: Bool
     let wide: Bool
     let leading: Bool
-    var fullToolsHeight: CGFloat = 0
     var feedback = EdgeFeedback()
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }

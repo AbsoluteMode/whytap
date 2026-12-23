@@ -252,7 +252,7 @@ struct CalendarHoverView: View {
     private var header: some View {
         HStack(spacing: edge ? 8 : 6) {
             IslandHoverBackButton(destination: "calendar:\(model.page)",
-                accessibilityLabel: model.page == .agenda ? "Back to tools" : "Back to calendar") {
+                accessibilityLabel: model.page == .agenda ? nil : "Back to calendar") {
                 if model.page == .agenda { onBack() }
                 else { connectionFlow.cancel(); model.page = .agenda }
             }

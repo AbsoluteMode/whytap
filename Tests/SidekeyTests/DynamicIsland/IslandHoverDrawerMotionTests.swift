@@ -15,7 +15,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
     private final class Harness: ObservableObject {
         @Published var panelMode: IslandHoverPanelMode = .controls
         @Published var moreExpanded = false
-        @Published var edgeWorkHeight: CGFloat = 600
+        @Published var fading = false
     }
 
     private struct Drawer: View {
@@ -33,8 +33,9 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
         var body: some View {
             let height = IslandView.hoverPanelHeight(
                 for: harness.panelMode, toolCount: store.slots.count,
-                moreTools: harness.moreExpanded ? store.unpinnedTools.count : nil, edge: edge,
-                edgeWorkHeight: harness.edgeWorkHeight
+                moreTools: harness.moreExpanded ? store.unpinnedTools.count : nil,
+                // Give a retiring Edge drawer real space, so zero height cannot hide a stray grid.
+                edge: edge && harness.panelMode != .controls
             ) - IslandDropModeControl.detachedPanelGap
             VStack(spacing: 0) {
                 IslandDropModeHoverPanel(
@@ -50,12 +51,11 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
                     onHistoryPreviewAnchorChange: { _, _ in }, onPasteHistoryCards: { _ in },
                     historyPasteTargetName: { nil }, onOpenNotes: onNotes, onOpenScreenshot: onScreenshot,
                     onOpenHelp: {}, onQuit: onQuit,
-                    moreRowLimit: edge ? EdgeCommandLayout.moreRows(pinned: store.slots.count, visibleHeight: harness.edgeWorkHeight)
-                                       : IslandHoverMoreToolsLayout.maxVisibleRows,
                     onSelectLanguage: { _ in }, onSelectOutputLanguage: { _ in }
                 )
                 .frame(width: width, height: height)
                 .modifier(GlassIfWanted())
+                .opacity(harness.fading ? 0 : 1)
                 Spacer(minLength: 0)
             }
             .frame(width: width, height: hostHeight, alignment: .top)
@@ -290,8 +290,7 @@ final class IslandHoverDrawerMotionTests: XCTestCase {
 }
 
 extension IslandHoverDrawerMotionTests {
-    func testEdgeToolSurfaces() throws {
-        guard let directory = FeaturesFixture.renderDirectory else { return }
+    func testEdgeControlsNeverMountTheToolCatalog() throws {
         suiteName = "IslandEdgeDrawer.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suiteName))
         let store = HoverLayoutStore(defaults: defaults)
@@ -305,47 +304,64 @@ extension IslandHoverDrawerMotionTests {
         let bridge = IslandHoverHitBridge()
         bridge.setEnabled(true)
         bridge.monitorsHotkeyEvents = false
-        let height = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count, edge: true)
-            - IslandDropModeControl.detachedPanelGap
-        let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
-                            width: 310, hostHeight: height).environment(\.islandEdgeStyle, true)
-        try FeaturesFixture.render(drawer, size: NSSize(width: 310, height: height), dark: true,
-                                   to: directory.appendingPathComponent("edge-tools.png"))
-        let expanded = Harness()
-        expanded.moreExpanded = true
-        let moreHeight = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count,
-            moreTools: store.unpinnedTools.count, edge: true) - IslandDropModeControl.detachedPanelGap
-        let more = Drawer(harness: expanded, store: store, bridge: bridge, deps: deps,
-                          width: 310, hostHeight: moreHeight).environment(\.islandEdgeStyle, true)
-        try FeaturesFixture.render(more, size: NSSize(width: 310, height: moreHeight), dark: true,
-                                   to: directory.appendingPathComponent("edge-more.png"))
-        let otherTools = store.unpinnedTools
-        store.replaceEditableSlots(with: otherTools)
-        let otherHeight = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count,
-            edge: true) - IslandDropModeControl.detachedPanelGap
-        let other = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
-                           width: 310, hostHeight: otherHeight).environment(\.islandEdgeStyle, true)
-        try FeaturesFixture.render(other, size: NSSize(width: 310, height: otherHeight), dark: true,
-                                   to: directory.appendingPathComponent("edge-other.png"))
-        let query = "language"
-        let matches = IslandHoverToolSearch.results(for: query)
-        let searchHeight = IslandHoverToolSearch.searchBandHeight
-            + CGFloat(matches.count) * (IslandHoverSearchResultsList.edgeRowHeight + 2) + 4
-        let results = VStack(spacing: 6) {
-            IslandHoverSearchField(text: .constant(query), onFocusChange: { _ in }, onCommand: { _ in })
-                .frame(height: IslandHoverToolSearch.fieldHeight)
-                .modifier(IslandToolSearchSurface())
-                .padding(.horizontal, 10).padding(.top, 6)
-            IslandHoverSearchResultsList(query: query, matches: matches, selectedIndex: 0,
-                                         bridge: bridge, hitContext: "preview", unreadNotifications: 0,
-                                         onActivate: { _ in }, onHover: { _, _, _ in })
+        let harness = Harness()
+        harness.moreExpanded = true
+        let drawer = Drawer(harness: harness, store: store, bridge: bridge, deps: deps)
+        let host = NSHostingView(rootView: drawer.environment(\.islandEdgeStyle, false))
+        let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 312, height: 640),
+                             styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer {
+            bridge.setEnabled(false)
+            window.contentView = nil
+            window.close()
         }
-        .frame(width: 310, height: searchHeight)
-        .islandHoverGlassSurface()
-        .background(Color(white: 0.32))
-        .environment(\.islandEdgeStyle, true)
-        try FeaturesFixture.render(results, size: NSSize(width: 310, height: searchHeight), dark: true,
-                                   to: directory.appendingPathComponent("edge-search.png"))
+
+        func hasSearchField(_ view: NSView) -> Bool {
+            view is IslandHoverSearchNativeField || view.subviews.contains { hasSearchField($0) }
+        }
+        func assertNoCatalog(for duration: TimeInterval, line: UInt = #line) {
+            let end = Date().addingTimeInterval(duration)
+            repeat {
+                pump(host, seconds: 0.005)
+                XCTAssertFalse(hasSearchField(host), line: line)
+                for surface in [IslandHoverHitTargetID.Surface.tile, .result, .moreTools, .moreToggle] {
+                    XCTAssertNil(bridge.regionFrame(surface, in: window), "\(surface)", line: line)
+                }
+                XCTAssertNil(bridge.targetFrame(.moreToolsToggle, in: window), line: line)
+                XCTAssertNil(bridge.targetFrame(.init(surface: .tile, tool: .notes), in: window), line: line)
+                XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .quit), in: window), line: line)
+            } while Date() < end
+        }
+
+        // Reuse the same host and expanded More state across placement changes.
+        pump(host, seconds: 0.5)
+        XCTAssertTrue(hasSearchField(host))
+        let notes = IslandHoverHitTargetID(surface: .tile, tool: .notes)
+        let frame = try XCTUnwrap(bridge.targetFrame(notes, in: window))
+        XCTAssertNotNil(bridge.regionFrame(.moreTools, in: window))
+        host.rootView = drawer.environment(\.islandEdgeStyle, true)
+        assertNoCatalog(for: 0.5)
+        let point = NSPoint(x: frame.midX, y: frame.midY)
+        XCTAssertFalse(bridge.mouseDown(at: point, in: window, allowed: true))
+        XCTAssertNil(bridge.contextMenuTarget(at: point, in: window, allowed: true))
+
+        harness.moreExpanded = false
+        harness.panelMode = .edgeShortcuts
+        pump(host, seconds: 0.2)
+        XCTAssertNotNil(bridge.targetFrame(.finishEdgeSelection, in: window))
+        // Dismissal resets the mode while the outgoing drawer can still be mounted.
+        withAnimation(.linear(duration: 0.18)) {
+            harness.fading = true
+            harness.panelMode = .controls
+        }
+        assertNoCatalog(for: 0.25)
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+
+    func testIslandPlacementControlSurfaces() throws {
+        guard let directory = FeaturesFixture.renderDirectory else { return }
         for dark in [true, false] {
             let view = VStack(spacing: 12) {
                 ForEach(IslandPlacement.allCases, id: \.self) { mode in
@@ -376,19 +392,17 @@ extension IslandHoverDrawerMotionTests {
         XCTAssertEqual(deps.hotkeys.assignToolShortcut(history, to: .clipboard), .saved)
         let output = ProcessInfo.processInfo.environment["WHYTAP_HOVER_HOTKEY_RENDER_DIR"]
         let widths: [CGFloat] = output == nil ? [326] : [310, 312, 326, 390]
-        let layouts = widths.map { (width: $0, edge: false) } + [(width: CGFloat(310), edge: true)]
-        for (width, edge) in layouts {
+        for width in widths {
             deps.hotkeys.assignToolShortcut(nil, to: .notes)
             let bridge = IslandHoverHitBridge()
             bridge.setEnabled(true)
             bridge.monitorsHotkeyEvents = false
             bridge.requestHotkeyFocus = { $0 }
-            let height = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count, edge: edge)
+            let height = IslandView.hoverPanelHeight(for: .controls, toolCount: store.slots.count)
                 - IslandDropModeControl.detachedPanelGap
             var opened = 0
             let drawer = Drawer(harness: Harness(), store: store, bridge: bridge, deps: deps,
                                 width: width, hostHeight: height, onNotes: { opened += 1 })
-                .environment(\.islandEdgeStyle, edge)
             let host = NSHostingView(rootView: drawer)
             let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: height),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -414,7 +428,7 @@ extension IslandHoverDrawerMotionTests {
                 let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
                 host.cacheDisplay(in: host.bounds, to: rep)
                 try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-                    .write(to: folder.appendingPathComponent("hover-\(edge ? "edge-" : "")\(Int(width))-\(name).png"))
+                    .write(to: folder.appendingPathComponent("hover-\(Int(width))-\(name).png"))
             }
             func click(_ point: NSPoint) {
                 XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
@@ -627,10 +641,9 @@ extension IslandHoverDrawerMotionTests {
     /// No system hotkeys, real defaults, activation or quit.
     func testBindHotkeyInMoreTools() throws {
         for width: CGFloat in [310, 326] { try verifyMoreEditor(width: width) }
-        try verifyMoreEditor(width: 310, edge: true)
     }
 
-    private func verifyMoreEditor(width: CGFloat, edge: Bool = false) throws {
+    private func verifyMoreEditor(width: CGFloat) throws {
         let suite = "MoreHotkey.\(UUID().uuidString)"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -655,7 +668,6 @@ extension IslandHoverDrawerMotionTests {
         var calls: [HoverTool] = []
         let drawer = Drawer(harness: harness, store: store, bridge: bridge, deps: deps, width: width,
                             onQuit: { calls.append(.quit) }, onScreenshot: { calls.append(.screenshot) })
-            .environment(\.islandEdgeStyle, edge)
         let host = NSHostingView(rootView: drawer)
         let window = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: width, height: 640),
                              styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
@@ -681,7 +693,7 @@ extension IslandHoverDrawerMotionTests {
             let rep = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: area))
             host.cacheDisplay(in: area, to: rep)
             try XCTUnwrap(rep.representation(using: .png, properties: [:]))
-                .write(to: folder.appendingPathComponent("bind-\(edge ? "edge-" : "")\(Int(width))-\(name).png"))
+                .write(to: folder.appendingPathComponent("bind-\(Int(width))-\(name).png"))
         }
         func frame(_ id: IslandHoverHitTargetID) throws -> CGRect {
             try XCTUnwrap(bridge.targetFrame(id, in: window))
@@ -806,18 +818,8 @@ extension IslandHoverDrawerMotionTests {
         // The entire recorder, including its buttons, must scroll into view.
         store.replaceEditableSlots(with: [.notes, .screenshot])
         pump(host, seconds: 0.42)
-        if edge {
-            // With a single pinned row the whole catalog fits. Shrink the work
-            // area to exercise the scroll-to-editor path on Edge, too.
-            XCTAssertNotNil(bridge.targetFrame(.init(surface: .moreTools, tool: .quit), in: window))
-            harness.edgeWorkHeight = 350
-            pump(host, seconds: 0.42)
-        }
         let viewport = try XCTUnwrap(bridge.regionFrame(.moreTools, in: window))
-        let limit = edge ? EdgeCommandLayout.moreRows(pinned: store.slots.count,
-                                                        visibleHeight: harness.edgeWorkHeight)
-                         : IslandHoverMoreToolsLayout.maxVisibleRows
-        XCTAssertTrue(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: store.unpinnedTools.count, limit: limit))
+        XCTAssertTrue(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: store.unpinnedTools.count))
         XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .quit), in: window))
         XCTAssertTrue(bridge.editHotkey(for: .quit, in: .moreTools))
         key(kVK_ANSI_S)

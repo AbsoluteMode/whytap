@@ -4,6 +4,17 @@ import WhytapCaseKit
 /// The same registrations and marks as the Case drawer. A requested grant
 /// always includes its requester. Manual selection has no locked agent.
 struct CaseAllowlistAgents: View {
+    /// Borrow the gap above the scroll view for the first row's glow.
+    /// The viewport and its content grow equally, so labels and scroll limits stay put.
+    struct GlowMargin: ViewModifier {
+        func body(content: Content) -> some View {
+            let inset: CGFloat = 6
+            content
+                .contentMargins(.top, inset, for: .scrollContent)
+                .padding(.top, -inset)
+        }
+    }
+
     let agents: [CaseAppRegistration]
     let selectedIDs: Set<UUID>
     var requesterID: UUID? = nil
@@ -160,6 +171,7 @@ struct CaseAllowlistView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
             }
+            .modifier(CaseAllowlistAgents.GlowMargin())
             .frame(height: min(reviewLimit, ceil(contentHeight) + 2))
             .scrollBounceBehavior(.basedOnSize)
             if contentHeight > reviewLimit {

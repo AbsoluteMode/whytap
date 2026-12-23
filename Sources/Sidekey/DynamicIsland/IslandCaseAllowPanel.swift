@@ -120,6 +120,7 @@ struct IslandCaseAllowPanel: View {
             draft.toggleAgent($0)
         }
         return ScrollView { picker }
+            .modifier(CaseAllowlistAgents.GlowMargin())
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: viewModel.registrations.count > 4 ? 87 : 58)
     }

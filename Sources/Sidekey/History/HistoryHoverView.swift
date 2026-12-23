@@ -53,53 +53,102 @@ enum HistoryHoverVisualStyle {
     static let selectionColor = Color(red: 0.04, green: 0.52, blue: 1.0)
 }
 
-/// Enter→paste for the hover History panel, mirroring the bottom strip's
-/// proven path: a local NSEvent keyDown monitor (Return 36 / Numpad Enter
-/// 76) that fires while a row is hovered and swallows the event so AppKit
-/// does not beep. SwiftUI key-press handlers + programmatic focus never
-/// received Return reliably on the non-activating island panel.
-/// Rows marked with ⌘-click win over the hovered row, and Escape clears
-/// the marks (`HistoryKeyDecision`).
+/// Keep the same local monitor for navigation and paste. The non-activating
+/// panel does not reliably deliver Return to SwiftUI focus handlers.
 @MainActor
 final class HistoryHoverKeyMonitor: ObservableObject {
-    var hoveredCard: HistoryStripCard?
+    enum Focus: Equatable {
+        case header
+        case row(HistoryStripCard)
+    }
+
+    /// nil follows the pointer. While navigating, a scroll can move rows under
+    /// a stationary pointer without the user choosing a different card.
+    @Published private(set) var keyboardFocus: Focus?
+    private var pointerAtKeyPress: NSPoint?
+    var pointerInHeader = false
+    @Published var hoveredCard: HistoryStripCard?
+    private(set) var cards: [HistoryStripCard] = []
+    private(set) var mode: HistoryStripMode = .clipboard
+    var onSelectMode: (HistoryStripMode) -> Void = { _ in }
     var selectedCards: () -> [HistoryStripCard] = { [] }
-    /// False without a paste target: Enter then never takes marked rows.
     var canPaste = true
     var onClearSelection: () -> Void = {}
     var onPaste: ([HistoryStripCard]) -> Void = { _ in }
     private var monitor: Any?
 
+    var activeCard: HistoryStripCard? {
+        switch keyboardFocus {
+        case .header: nil
+        case .row(let card): card
+        case nil: hoveredCard
+        }
+    }
+
+    func followPointer(at location: NSPoint) {
+        guard keyboardFocus != nil, location != pointerAtKeyPress else { return }
+        keyboardFocus = nil
+    }
+
+    func update(mode: HistoryStripMode, cards: [HistoryStripCard]) {
+        self.mode = mode
+        // The previous feed can still be on screen while the next source loads.
+        self.cards = cards.first?.source == mode ? cards : []
+        if let hoveredCard, !self.cards.contains(hoveredCard) { self.hoveredCard = nil }
+        if case .row(let card) = keyboardFocus, !self.cards.contains(card) { keyboardFocus = .header }
+    }
+
     func start() {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
-            guard let self else { return event }
-            // A modal alert owns the keyboard: Return there must never paste
-            // the row still under the pointer.
-            guard NSApp.modalWindow == nil else { return event }
-            switch HistoryKeyDecision.action(
-                keyCode: event.keyCode,
-                hovered: self.hoveredCard,
-                selection: self.selectedCards(),
-                canPaste: self.canPaste
-            ) {
-            case .paste(let cards):
-                let paste = self.onPaste
-                DispatchQueue.main.async { paste(cards) }
-                return nil
-            case .clearSelection:
-                self.onClearSelection()
-                return nil
-            case .pass:
-                return event
-            }
+            // The local monitor also sees other Whytap windows and modal alerts.
+            guard let self, NSApp.modalWindow == nil, (event.window ?? NSApp.keyWindow) is IslandPanel
+            else { return event }
+            return self.handle(keyCode: event.keyCode, modifiers: event.modifierFlags,
+                               isRepeat: event.isARepeat) ? nil : event
         }
+    }
+
+    func handle(keyCode: UInt16, modifiers: NSEvent.ModifierFlags = [], isRepeat: Bool = false) -> Bool {
+        let active = activeCard
+        switch HistoryKeyDecision.action(keyCode: keyCode, hovered: active,
+                                         selection: selectedCards(), canPaste: canPaste,
+                                         inHeader: keyboardFocus == .header || (keyboardFocus == nil && pointerInHeader),
+                                         modifiers: modifiers) {
+        case .move(let step):
+            pointerAtKeyPress = NSEvent.mouseLocation
+            let current = active.flatMap { cards.firstIndex(of: $0) } ?? -1
+            let next = min(current + step, cards.count - 1)
+            keyboardFocus = next < 0 ? .header : .row(cards[next])
+        case .switchSource(let step):
+            pointerAtKeyPress = NSEvent.mouseLocation
+            keyboardFocus = .header
+            let sources = HistoryHoverView.modeOrder
+            guard let index = sources.firstIndex(of: mode), sources.indices.contains(index + step)
+            else { return true }
+            mode = sources[index + step]
+            cards = []
+            hoveredCard = nil
+            onSelectMode(mode)
+        case .paste(let cards):
+            guard !isRepeat else { return true }
+            let paste = onPaste
+            DispatchQueue.main.async { paste(cards) }
+        case .clearSelection:
+            onClearSelection()
+        case .pass:
+            return false
+        }
+        return true
     }
 
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        pointerInHeader = false
         hoveredCard = nil
+        keyboardFocus = nil
+        cards = []
     }
 }
 
@@ -151,7 +200,13 @@ struct HistoryHoverView: View {
     /// Test seam: receives the panel's key monitor when the panel appears.
     var onKeyMonitorReady: ((HistoryHoverKeyMonitor) -> Void)? = nil
 
-    @State private var hoveredCard: HistoryStripCard?
+    private var hoveredCard: HistoryStripCard? {
+        get { keyMonitor.hoveredCard }
+        nonmutating set {
+            if keyMonitor.hoveredCard != newValue { keyMonitor.hoveredCard = newValue }
+        }
+    }
+    @State private var hoveredSource: HistoryStripMode?
     @StateObject private var keyMonitor = HistoryHoverKeyMonitor()
     @StateObject private var selection = HistoryPasteSelection()
 
@@ -205,6 +260,10 @@ struct HistoryHoverView: View {
         .padding(.horizontal, 8)
         .padding(.top, Self.topPadding)
         .onAppear {
+            keyMonitor.onSelectMode = { [binding = $mode, onSelectMode] next in
+                binding.wrappedValue = next
+                onSelectMode(next)
+            }
             keyMonitor.onPaste = onPaste
             keyMonitor.selectedCards = { [selection] in selection.cards }
             keyMonitor.onClearSelection = { [selection] in selection.clear() }
@@ -216,8 +275,11 @@ struct HistoryHoverView: View {
             keyMonitor.stop()
             selection.clear()
         }
-        .onChange(of: hoveredCard) { _, newValue in
-            keyMonitor.hoveredCard = newValue
+        .onChange(of: cards, initial: true) { _, cards in
+            keyMonitor.update(mode: mode, cards: cards)
+        }
+        .onChange(of: mode) { _, mode in
+            keyMonitor.update(mode: mode, cards: cards)
         }
         // The island captures the paste target in the same panelMode change
         // that shows this panel, so the name can arrive after onAppear. A
@@ -231,6 +293,21 @@ struct HistoryHoverView: View {
     }
 
     private var modeRow: some View {
+        sourceTabs
+            .contentShape(Rectangle())
+            .onContinuousHover { phase in
+                switch phase {
+                case .active:
+                    keyMonitor.pointerInHeader = true
+                    hoveredCard = nil
+                    keyMonitor.followPointer(at: NSEvent.mouseLocation)
+                case .ended:
+                    keyMonitor.pointerInHeader = false
+                }
+            }
+    }
+
+    private var sourceTabs: some View {
         HStack(spacing: 0) {
             ForEach(Self.modeOrder, id: \.self) { candidate in
                 Button {
@@ -246,6 +323,22 @@ struct HistoryHoverView: View {
                             RoundedRectangle(cornerRadius: 8, style: .continuous)
                                 .fill(candidate == mode ? IslandInk.color.opacity(0.18) : Color.clear)
                         )
+                        .onHover { inside in
+                            if inside { hoveredSource = candidate }
+                            else if hoveredSource == candidate { hoveredSource = nil }
+                        }
+                        .overlay {
+                            if hoveredSource == candidate && keyMonitor.keyboardFocus == nil {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .fill(IslandInk.color.opacity(0.10))
+                                    .allowsHitTesting(false)
+                            }
+                            if candidate == mode && keyMonitor.keyboardFocus == .header {
+                                RoundedRectangle(cornerRadius: 8)
+                                    .strokeBorder(IslandInk.color.opacity(0.7), lineWidth: 1.5)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         // Whole tab tappable, not just the text glyphs. With
                         // .buttonStyle(.plain) the hit area is the label's
                         // content shape, which for a Text is the glyphs only —
@@ -274,7 +367,7 @@ struct HistoryHoverView: View {
                     ForEach(cards) { card in
                         HistoryHoverRow(
                             card: card,
-                            isHovered: hoveredCard == card,
+                            isHovered: keyMonitor.activeCard == card,
                             selectionPosition: selection.position(of: card),
                             onCopy: {
                                 if NSEvent.modifierFlags.contains(.command) {
@@ -298,13 +391,22 @@ struct HistoryHoverView: View {
                                 }
                             },
                             onHover: { hovering in
-                                if hovering {
+                                if hovering, card.source == mode {
+                                    keyMonitor.pointerInHeader = false
+                                    keyMonitor.followPointer(at: NSEvent.mouseLocation)
                                     hoveredCard = card
                                 } else if hoveredCard == card {
                                     hoveredCard = nil
                                 }
                             }
                         )
+                        .overlay {
+                            if keyMonitor.keyboardFocus == .row(card) {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .strokeBorder(IslandInk.color.opacity(0.7), lineWidth: 1.5)
+                                    .allowsHitTesting(false)
+                            }
+                        }
                         .id(card.id)
                     }
                 }
@@ -312,6 +414,9 @@ struct HistoryHoverView: View {
             .frame(height: Self.viewportHeight(forCardCount: cards.count))
             .scrollIndicators(.hidden)
             .defaultScrollAnchor(.top)
+            .onChange(of: keyMonitor.keyboardFocus) { _, focus in
+                if case .row(let card) = focus { proxy.scrollTo(card.id) }
+            }
             // The drawer grows 137→275 with a spring while this view is
             // born inside it (plus a scale transition) — the scroll view
             // inherits a clamped offset from the transient smaller viewport
@@ -320,6 +425,7 @@ struct HistoryHoverView: View {
             .onAppear {
                 guard let firstID = cards.first?.id else { return }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+                    guard keyMonitor.keyboardFocus == nil else { return }
                     var transaction = Transaction()
                     transaction.disablesAnimations = true
                     withTransaction(transaction) {
@@ -450,8 +556,7 @@ private struct HistoryHoverRow: View {
     /// 1-based paste order when the row is marked with ⌘-click.
     let selectionPosition: Int?
     let onCopy: () -> Void
-    /// Reports this row's frame (hover-zone space) on hover enter, `nil`
-    /// on exit — drives the preview bubble anchored to the row.
+    /// Follow the active row through keyboard scrolling and mouse hover.
     let onAnchorChange: (CGRect?) -> Void
     let onHover: (Bool) -> Void
 
@@ -479,8 +584,6 @@ private struct HistoryHoverRow: View {
             proxy.frame(in: .named(HistoryHoverView.hoverZoneSpaceName))
         } action: { rowFrame = $0 }
         .onHover { hovering in
-            onHover(hovering)
-            onAnchorChange(hovering ? rowFrame : nil)
             if hovering {
                 NSCursor.pointingHand.set()
             } else {
@@ -490,6 +593,18 @@ private struct HistoryHoverRow: View {
         .animation(.easeOut(duration: 0.12), value: isHovered)
         .animation(.easeOut(duration: 0.12), value: selectionPosition)
         .accessibilityAddTraits(selectionPosition == nil ? [] : .isSelected)
+        .onChange(of: isHovered && !rowFrame.isEmpty ? rowFrame : nil) { _, frame in
+            onAnchorChange(frame)
+        }
+        .onDisappear {
+            if isHovered { onAnchorChange(nil) }
+        }
+        .onContinuousHover { phase in
+            switch phase {
+            case .active: onHover(true)
+            case .ended: onHover(false)
+            }
+        }
     }
 }
 

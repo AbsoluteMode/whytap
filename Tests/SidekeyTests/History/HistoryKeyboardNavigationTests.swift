@@ -1,0 +1,144 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class HistoryKeyboardNavigationTests: XCTestCase {
+    private func card(_ id: Int) -> HistoryStripCard {
+        .clipboard(.init(id: Int64(id), createdAt: Date(timeIntervalSince1970: Double(id)),
+                         payload: .text("Entry \(id)\nSecond line")))
+    }
+
+    func testArrowsFollowPointerThenKeepKeyboardChoiceWhileRowsScroll() {
+        let keys = HistoryHoverKeyMonitor()
+        let rows = (1...3).map(card)
+        keys.update(mode: .clipboard, cards: rows)
+        keys.hoveredCard = rows[0]
+        XCTAssertTrue(keys.handle(keyCode: 125, modifiers: [.function, .numericPad]))
+        XCTAssertEqual(keys.activeCard, rows[1])
+        keys.hoveredCard = rows[0]
+        XCTAssertEqual(keys.activeCard, rows[1])
+        XCTAssertTrue(keys.handle(keyCode: 125, isRepeat: true))
+        XCTAssertTrue(keys.handle(keyCode: 125, isRepeat: true))
+        XCTAssertEqual(keys.activeCard, rows.last)
+        keys.followPointer(at: NSPoint(x: -99_999, y: -99_999))
+        XCTAssertEqual(keys.activeCard, rows[0])
+        XCTAssertTrue(keys.handle(keyCode: 126))
+        XCTAssertEqual(keys.keyboardFocus, .header)
+        XCTAssertNil(keys.activeCard)
+        XCTAssertTrue(keys.handle(keyCode: 125))
+        XCTAssertEqual(keys.activeCard, rows[0])
+        keys.update(mode: .clipboard, cards: [])
+        XCTAssertNil(keys.activeCard)
+        XCTAssertFalse(keys.handle(keyCode: 36))
+    }
+
+    func testHeaderSwitchesEvenWithMarksAndAnEmptySource() {
+        let keys = HistoryHoverKeyMonitor()
+        var modes: [HistoryStripMode] = []
+        let marked = card(1)
+        keys.selectedCards = { [marked] }
+        keys.onSelectMode = { modes.append($0) }
+        keys.onPaste = { _ in XCTFail("Changing source must not paste") }
+        keys.update(mode: .clipboard, cards: [marked])
+        XCTAssertFalse(keys.handle(keyCode: 123))
+        keys.pointerInHeader = true
+        XCTAssertTrue(keys.handle(keyCode: 123))
+        keys.update(mode: .drop, cards: [marked]) // Previous rows while loading.
+        XCTAssertEqual(keys.keyboardFocus, .header)
+        XCTAssertTrue(keys.handle(keyCode: 125))
+        XCTAssertNil(keys.activeCard)
+        XCTAssertTrue(keys.handle(keyCode: 123))
+        XCTAssertTrue(keys.handle(keyCode: 123))
+        XCTAssertTrue(keys.handle(keyCode: 124))
+        XCTAssertEqual(modes, [.drop, .agent, .drop])
+        XCTAssertEqual(keys.selectedCards(), [marked])
+        let drop = HistoryStripCard.drop(.init(id: 1, createdAt: Date(), formattedText: "New", targetApp: nil))
+        keys.update(mode: .drop, cards: [drop])
+        XCTAssertTrue(keys.handle(keyCode: 125))
+        XCTAssertEqual(keys.activeCard, drop)
+        XCTAssertTrue(keys.handle(keyCode: 126))
+        keys.pointerInHeader = false
+        XCTAssertTrue(keys.handle(keyCode: 124))
+        XCTAssertEqual(modes.last, .clipboard)
+    }
+
+    func testPasteUsesTheSameChoiceForLeftReturnAndKeypadEnter() {
+        let row = card(1)
+        let marks = [card(3), card(2)]
+        for code: UInt16 in [123, 36, 76] {
+            XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: []), .paste([row]))
+            XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: marks), .paste(marks))
+            XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: [], canPaste: false), .pass)
+        }
+        for code: UInt16 in 123...126 {
+            for modifier: NSEvent.ModifierFlags in [.command, .control, .option, .shift] {
+                XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: marks,
+                                                         modifiers: modifier), .pass)
+            }
+        }
+        XCTAssertEqual(HistoryKeyDecision.action(keyCode: 124, hovered: row, selection: []), .pass)
+    }
+
+    func testPanelScrollsPreviewClearsItAtHeaderAndPastesTheVisibleCard() throws {
+        let rows = (1...12).map(card)
+        var monitor: HistoryHoverKeyMonitor?
+        var preview: HistoryHoverPreviewAnchor?
+        var pastes: [[HistoryStripCard]] = []
+        let view = HistoryHoverView(
+            mode: .constant(.clipboard), cards: rows, targetAppName: "Notes",
+            onSelectMode: { _ in }, onCopy: { _ in XCTFail("Navigation is not a copy") },
+            onPreviewAnchorChange: { card, frame in
+                if let frame { preview = HistoryHoverPreviewAnchor(card: card, rowFrame: frame) }
+                else if preview?.card == card { preview = nil }
+            }, onPaste: { pastes.append($0) }, onKeyMonitorReady: { monitor = $0 }
+        )
+        .frame(width: 312, height: 280, alignment: .top)
+        .coordinateSpace(name: HistoryHoverView.hoverZoneSpaceName)
+        .background(Color.black)
+        .environment(\.colorScheme, .dark)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: 312, height: 280),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { monitor?.stop(); window.contentView = nil; window.close() }
+        func settle(_ delay: TimeInterval = 0.1) {
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: delay))
+            host.layoutSubtreeIfNeeded()
+        }
+        func render(_ name: String) throws {
+            guard let output = ProcessInfo.processInfo.environment["WHYTAP_HISTORY_RENDER_DIR"] else { return }
+            let folder = URL(fileURLWithPath: output)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            let image = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: image)
+            try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                .write(to: folder.appendingPathComponent("keyboard-\(name).png"))
+        }
+        settle()
+        let keys = try XCTUnwrap(monitor)
+        XCTAssertTrue(keys.handle(keyCode: 125))
+        settle()
+        XCTAssertEqual(preview?.card, rows.first)
+        XCTAssertTrue(keys.handle(keyCode: 126))
+        settle()
+        XCTAssertNil(preview)
+        try render("header")
+        for _ in 1...9 { XCTAssertTrue(keys.handle(keyCode: 125)) }
+        settle(0.35)
+        let visible = try XCTUnwrap(preview)
+        XCTAssertEqual(visible.card, rows[8])
+        XCTAssertGreaterThan(visible.rowFrame.minY, 34)
+        XCTAssertLessThanOrEqual(visible.rowFrame.maxY, 240)
+        try render("row")
+        XCTAssertTrue(keys.handle(keyCode: 123))
+        XCTAssertTrue(keys.handle(keyCode: 123, isRepeat: true))
+        settle()
+        XCTAssertEqual(pastes, [[rows[8]]])
+        XCTAssertFalse(window.isVisible)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+}

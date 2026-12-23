@@ -410,6 +410,18 @@ other apps, a `takenEverywhere` line; a hold Drop on a bare key still types on
 a quick press. Only tool hotkeys can be cleared. WHY:
 [Every hotkey from the Agent](../.project-docs/decisions/2026-11-28-agent-all-hotkeys.md).
 
+## History
+
+While History is open in the island, ↓ moves from the source tabs to the
+first entry. ↑ and ↓ move the highlight and preview through the list. ↑
+from the first entry returns to the tabs. Point at the tabs or move there
+with ↑, then use ← and → to switch between Agent, Drop and Clipboard.
+
+On an entry, ← and Return (including keypad Enter) paste into the previous
+app. With ⌘-click marks, both paste the marked entries in order. In the
+header, ← always changes sources and Return can still paste marked entries.
+Escape clears marks. These keys apply only in the open History panel.
+
 ## Meeting-record hotkey
 
 Manual Meeting Notes recording has a configurable global hotkey (default

@@ -182,6 +182,11 @@ Voice flow (Drop / dictation):
             the transcript verbatim with plain delivery; otherwise use the edited
             message. Only text with nothing to remove, repair or structure
             should pass; fillers, repeats, errors and wrong names still edit.
+            For ordinary Smart dictation on a custom server with model ID
+            `Qwen4-35B-A3B` (case-insensitive), PostProcessor adds guidance on
+            exact model names, literal quotes and self-corrections. It selects
+            the prompt using the resolved request route. Output-language
+            translation and Edit repeats keep their existing instructions.
             Translation cannot pass. Failed, empty, malformed or cancelled
             responses retain strict Retry behavior. The separate Jev/OpenAI
             Decision stage and settings row are removed; migration4 retires only

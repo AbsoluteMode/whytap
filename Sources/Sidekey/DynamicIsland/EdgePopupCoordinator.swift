@@ -7,12 +7,12 @@ import AppKit
 final class EdgePopupCoordinator {
     static let shared = EdgePopupCoordinator()
     enum Request: CaseIterable {
-        case approval, meeting, replacement, fileDrop, caseHistory, inputBlocker
+        case approval, meeting, replacement, fileDrop, caseHistory, inputBlocker, copied
 
         var kind: EdgePopupLayout.Kind {
             switch self {
             case .approval, .meeting, .replacement: .request
-            case .fileDrop, .caseHistory, .inputBlocker: .notification
+            case .fileDrop, .caseHistory, .inputBlocker, .copied: .notification
             }
         }
     }
@@ -54,10 +54,6 @@ final class EdgePopupCoordinator {
             panel.setFrame(fallback, display: true, animate: false)
             return
         }
-        if request.kind == .request {
-            panel.contentView?.layer?.cornerRadius = min(16, fallback.height / 2)
-            panel.contentView?.layer?.masksToBounds = true
-        }
         let size = fallback.insetBy(dx: padding, dy: padding).size
         entries[request] = Entry(panel: panel, size: size, reservedSize: expandedSize ?? size, padding: padding)
         arrange(fallback: EdgePopupLayout(anchor: edge))
@@ -66,10 +62,6 @@ final class EdgePopupCoordinator {
     func remove(_ panel: NSPanel, for request: Request) {
         guard entries[request]?.panel === panel else { return }
         entries[request] = nil
-        if request.kind == .request {
-            panel.contentView?.layer?.cornerRadius = 0
-            panel.contentView?.layer?.masksToBounds = false
-        }
         arrange()
     }
 

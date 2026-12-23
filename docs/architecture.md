@@ -1765,9 +1765,18 @@ Edge placement (Settings → General → Island position)
   original away from the main actor and falls back to the thumbnail.
   EdgePopupLayout places measured cards around the ring, speech, fan,
   active answer and drawer. EdgePopupCoordinator positions meeting, Case,
-  Switch, secure input and file drop panels. It passes their visible frames
+  Switch, secure input, file drop and History's Copied panels. It passes their visible frames
   to Notify and the passive EdgeFeedbackPanel. Each controller owns its
   lifetime and input.
+  EdgeMeetingPrompt uses the deadline of the current suggestion. Its
+  horizontal layout fits beside the reserved ring. MeetingPillView checks
+  the original suggestion again before dispatching a closing card's answer.
+  EdgeSurfacePhase opens a detached card inside its final bounds.
+  EdgePanelSurface draws the card rim and the speech and editor capsules.
+  IslandNotificationPill shares one hover anchor between its native insets,
+  visible bounds and hit testing. EdgeWindowArrival animates the presentation
+  layer of a newly opened window. It leaves dragging, the native editor,
+  focus and window placement under AppKit's control.
   EdgeInputLayout places the ring, speech viewport and the separate
   IslandAgentComposerPanel. The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.

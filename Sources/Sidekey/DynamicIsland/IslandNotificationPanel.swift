@@ -12,6 +12,7 @@ private final class NotifyHostingView<Content: View>: NSHostingView<Content> {
 
 struct NotifyPanelRoot: View {
     @ObservedObject var hub: LocalNotificationHub
+    var edgeSide: IslandPosition?
     let onRect: (CGRect, CGFloat) -> Void
     @State private var hovered = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -20,11 +21,12 @@ struct NotifyPanelRoot: View {
             if let event = hub.current, let deadline = hub.deadline {
                 IslandNotificationPill(event: event, deadline: deadline,
                     duration: event.resolvedDuration, onTap: { activate(event) },
-                    onHoverChanged: { hover($0, event: event) })
+                    onHoverChanged: { hover($0, event: event) }, side: edgeSide)
                     .fixedSize(horizontal: true, vertical: false)
                     .background(GeometryReader { geometry in
                         let layout = geometry.frame(in: .named("notify-panel"))
-                        let visual = IslandNotificationPill.visualFrame(for: layout, hovered: hovered, reduceMotion: reduceMotion)
+                        let visual = IslandNotificationPill.visualFrame(for: layout, hovered: hovered,
+                                                                         reduceMotion: reduceMotion, side: edgeSide)
                         // The outgoing card can still report geometry for the
                         // duration of its slide. It must not move its successor.
                         Color.clear.onAppear {
@@ -34,15 +36,13 @@ struct NotifyPanelRoot: View {
                             if hub.isPresented(event.id) { onRect(value, layout.width) }
                         }
                     })
-                    .padding(.trailing, 8)
-                    .transition(reduceMotion ? .opacity
-                        : .move(edge: .trailing).combined(with: .opacity))
+                    .transition(edgeSide.map { EdgeSurfacePhase.transition(from: $0, reduced: reduceMotion) }
+                        ?? (reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity)))
                     .id(event.id)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
-        .padding(.leading, IslandNotificationPill.panelLeadingOverflow)
-        .padding(.bottom, IslandNotificationPill.panelBottomOverflow)
+        .padding(IslandNotificationPill.panelInsets(side: edgeSide))
         .coordinateSpace(name: "notify-panel")
         .onChange(of: hub.current?.id) { _, _ in hovered = false }
         .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: hub.current?.id)
@@ -70,18 +70,13 @@ struct EdgeFeedbackView: View {
     let feedback: EdgeFeedback
     var position: CGFloat? = nil
     var accent: TranscriptionMode? = nil
-    @Environment(\.accessibilityReduceTransparency) private var opaque
 
     var body: some View {
         HStack(spacing: 8) {
             if let elapsed = feedback.elapsed {
-                HStack(spacing: 5) {
-                    Image(systemName: feedback.paused ? "pause.fill" : "circle.fill")
-                        .font(.system(size: 8)).foregroundStyle(feedback.paused ? Color.yellow : .red)
-                    Text(elapsed).font(.system(size: 11, weight: .semibold)).monospacedDigit()
-                }
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel((feedback.paused ? "Meeting paused " : "Recording meeting ") + elapsed)
+                EdgeRecordingReadout(elapsed: elapsed, paused: feedback.paused)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel((feedback.paused ? "Meeting paused " : "Recording meeting ") + elapsed)
             }
             if feedback.smartOnly {
                 Label("Output language needs Smart mode", systemImage: "globe")
@@ -95,16 +90,32 @@ struct EdgeFeedbackView: View {
         .lineLimit(1)
         .foregroundStyle(.white)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background {
-            if feedback.mode == nil {
-                Capsule().fill(.black.opacity(0.94))
-            } else {
-                let shape = RoundedRectangle(cornerRadius: 13, style: .continuous)
-                shape.fill(EdgeControlSurface.tint(opaque: opaque))
-                    .overlay(shape.strokeBorder(.white.opacity(0.18), lineWidth: 0.75))
-            }
-        }
+        .background { EdgePanelSurface(radius: 13) }
         .allowsHitTesting(false)
+    }
+}
+
+/// Only pausing and resuming change the mark. Seconds never bounce
+/// or replay the entrance.
+struct EdgeRecordingReadout: View {
+    let elapsed: String
+    let paused: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduced
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: paused ? "pause.fill" : "record.circle.fill")
+                .symbolRenderingMode(.hierarchical)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(paused ? Color.yellow : Color(red: 1, green: 0.36, blue: 0.35))
+                .frame(width: 14)
+                .contentTransition(.opacity)
+                .animation(reduced ? nil : .easeInOut(duration: 0.16), value: paused)
+            Text(elapsed)
+                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
+                .monospacedDigit()
+                .fixedSize()
+        }
     }
 }
 
@@ -176,7 +187,7 @@ final class EdgeFeedbackPanel: NSPanel {
                  reduced: Bool = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion) {
         let first = !isVisible
         let switching = first || state.value.mode != feedback.mode || hiding
-        let animate = !reduced && feedback.mode != nil
+        let animate = !reduced
         let newReadout = first || state.value.mode == nil
         let destination: CGFloat = feedback.mode == .smart ? 1 : 0
         if switching {
@@ -190,9 +201,9 @@ final class EdgeFeedbackPanel: NSPanel {
             state.position = animate ? 1 - destination : destination
             state.accent = nil
         }
-        let bounds = feedback.mode == nil ? target : EdgeStatusSlide.panelFrame(for: target, from: side)
+        let bounds = EdgeStatusSlide.panelFrame(for: target, from: side)
         if frame != bounds { setFrame(bounds, display: true) }
-        if first || (newReadout && animate) { host.layoutSubtreeIfNeeded() }
+        if first || (newReadout && animate && feedback.mode != nil) { host.layoutSubtreeIfNeeded() }
         if first { orderFrontRegardless() }
 
         // Clock ticks and companion layout changes must leave the switch alone.
@@ -208,7 +219,7 @@ final class EdgeFeedbackPanel: NSPanel {
 
     func dismiss(animated: Bool) {
         guard isVisible else { return }
-        guard animated, state.value.mode != nil, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+        guard animated, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
             dismissal?.cancel()
             hiding = false
             orderOut(nil)
@@ -240,6 +251,7 @@ final class IslandNotificationPanel: NSPanel {
     private var companions: EdgePopupLayout?
     private var feedback = EdgeFeedback()
     private var feedbackPanel: EdgeFeedbackPanel?
+    private var exitTask: Task<Void, Never>?
 
     var adjacentFrame: CGRect? { isVisible ? frame : nil }
 
@@ -266,7 +278,8 @@ final class IslandNotificationPanel: NSPanel {
         level = .screenSaver
         let host = NotifyHostingView(rootView: NotifyPanelRoot(hub: .shared, onRect: { _, _ in }))
         self.host = host
-        host.rootView = NotifyPanelRoot(hub: .shared, onRect: { [weak self] rect, width in
+        host.rootView = NotifyPanelRoot(hub: .shared, edgeSide: IslandScreenResolver.currentDescriptor().edge?.side,
+                                         onRect: { [weak self] rect, width in
             guard let self else { return }
             self.host.interactiveRect = NSRect(x: rect.minX, y: self.host.isFlipped ? rect.minY : self.host.bounds.height - rect.maxY,
                                                width: rect.width, height: rect.height)
@@ -280,9 +293,10 @@ final class IslandNotificationPanel: NSPanel {
         host.autoresizingMask = [.width, .height]; contentView = host
         cancellable = LocalNotificationHub.shared.$current.receive(on: RunLoop.main).sink { [weak self] event in
             guard let self else { return }
+            self.exitTask?.cancel()
             self.ignoresMouseEvents = event == nil
             if event != nil && self.isEnabled { self.reposition(); self.orderFrontRegardless() }
-            else if event == nil { self.host.interactiveRect = .zero; self.orderOut(nil); self.reposition() }
+            else if event == nil { self.dismissNotification() }
         }
         for name in [NSApplication.didChangeScreenParametersNotification, IslandScreenResolver.selectionDidChangeNotification] {
             NotificationCenter.default.addObserver(self, selector: #selector(reposition), name: name, object: nil)
@@ -293,7 +307,25 @@ final class IslandNotificationPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     func show() { isEnabled = true; reposition(); if LocalNotificationHub.shared.current != nil { orderFrontRegardless() } }
-    func hide() { isEnabled = false; feedbackPanel?.dismiss(animated: false); orderOut(nil) }
+    func hide() { isEnabled = false; exitTask?.cancel(); feedbackPanel?.dismiss(animated: false); orderOut(nil) }
+
+    private func dismissNotification() {
+        host.interactiveRect = .zero
+        guard isVisible, host.rootView.edgeSide != nil,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            orderOut(nil)
+            reposition()
+            return
+        }
+        // A new event interrupts this exit. Its predecessor stops taking
+        // clicks immediately and must never order out the new card.
+        exitTask = Task { @MainActor [weak self] in
+            do { try await Task.sleep(for: .milliseconds(145)) } catch { return }
+            guard let self, LocalNotificationHub.shared.current == nil else { return }
+            self.orderOut(nil)
+            self.reposition()
+        }
+    }
     static func setScreenshotProtectionEnabled(_ enabled: Bool) {
         guard storage.protected != enabled else { return }
         let wasEnabled = storage.isEnabled
@@ -305,6 +337,7 @@ final class IslandNotificationPanel: NSPanel {
     }
     @objc private func reposition() {
         let screen = IslandScreenResolver.currentDescriptor()
+        if host.rootView.edgeSide != screen.edge?.side { host.rootView.edgeSide = screen.edge?.side }
         let target = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: companions)
         if target != frame {
             setFrame(target, display: true)

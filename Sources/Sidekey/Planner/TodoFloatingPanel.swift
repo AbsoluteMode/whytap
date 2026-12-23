@@ -315,9 +315,11 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         window.dock = { [weak self] in self?.dock() }
         model.detach()
         leaveIsland()
+        let edge = IslandScreenResolver.currentDescriptor().edge
         let content = TodoHoverView(model: model, floating: self, onBack: window.dock)
             .coordinateSpace(name: HistoryHoverView.hoverZoneSpaceName)
             .islandHoverGlassSurface()
+            .environment(\.islandEdgeStyle, edge != nil)
             .environment(\.colorScheme, .dark)
         let host = TodoPanelHost(rootView: content)
         host.sizingOptions = []
@@ -326,6 +328,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         host.addTrackingArea(NSTrackingArea(rect: .zero,
             options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window))
         window.updateCorners()
+        if !moving { EdgeWindowArrival.prepare(window, from: edge?.side) }
         window.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil)

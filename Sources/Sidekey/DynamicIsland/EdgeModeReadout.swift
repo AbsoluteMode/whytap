@@ -152,13 +152,7 @@ struct EdgeStatusSlide: ViewModifier, Animatable {
 
     var offset: CGSize {
         let travel = (1 - min(1, max(0, progress))) * Self.travel
-        switch side {
-        case .left: return CGSize(width: -travel, height: 0)
-        case .right: return CGSize(width: travel, height: 0)
-        case .top: return CGSize(width: 0, height: -travel)
-        case .bottom: return CGSize(width: 0, height: travel)
-        case .notch: return .zero
-        }
+        return side.surfaceOffset(travel)
     }
 
     func body(content: Content) -> some View {

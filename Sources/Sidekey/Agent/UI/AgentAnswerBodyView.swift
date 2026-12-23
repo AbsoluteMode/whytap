@@ -59,9 +59,7 @@ struct AgentAnswerBodyView: View {
         .padding(.bottom, Self.bottomPadding)
         .background {
             if edge && store.displayedPermission == nil {
-                RoundedRectangle(cornerRadius: 16, style: .continuous)
-                    .fill(Color(white: 0.075).opacity(0.97))
-                    .overlay(EdgeControlSurface(radius: 16))
+                EdgePanelSurface()
             }
         }
     }

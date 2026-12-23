@@ -187,9 +187,10 @@ struct IslandHoverHotkeyHint: View {
     }
 
     var body: some View {
+        let caps = Self.compactKeys(contents)
         let natural = Self.naturalWidth(contents)
         let scale = min(saved ? Self.savedScale : 1, width / max(1, natural))
-        HotkeyHintView(contents: Self.compactKeys(contents), style: .keycaps, size: .compact)
+        HotkeyHintView(contents: caps, style: .keycaps, size: .compact)
             .fixedSize()
             .scaleEffect(scale)
             .frame(width: width, height: KeycapView.compactSize * scale)

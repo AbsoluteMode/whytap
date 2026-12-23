@@ -7,12 +7,11 @@ struct EdgeCommandLayout {
     static let outerInset: CGFloat = 10
 
     /// Show every unpinned action when it fits. On a short display keep the last
-    /// complete row above the Dock, including when a music strip joins the panel.
-    static func moreRows(pinned: Int, music: Bool, visibleHeight: CGFloat) -> Int {
+    /// complete row above the Dock.
+    static func moreRows(pinned: Int, visibleHeight: CGFloat) -> Int {
         let grid = IslandDropModeControl.controlsHoverPanelHeight(toolCount: pinned, edge: true)
             - IslandDropModeControl.detachedPanelGap
-        let strip = music ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap : 0
-        let list = visibleHeight - ringInset - outerInset - grid - strip
+        let list = visibleHeight - ringInset - outerInset - grid
         let available = list - IslandHoverMoreToolsLayout.dividerHeight - 2 * IslandHoverMoreToolsLayout.verticalInset
         let spacing = IslandHoverMoreToolsLayout.rowSpacing
         return max(1, Int((available + spacing) / (IslandHoverMoreToolsLayout.rowHeight + spacing)))
@@ -20,7 +19,7 @@ struct EdgeCommandLayout {
 
     // When the reply extends past a short tool, bottom-anchored commands share
     // its baseline. The window, SwiftUI content and event rectangles all use
-    // this inset, including the music strip.
+    // this inset.
     static func drawerInset(anchor: EdgeAnchor?, bandHeight: CGFloat, answerHeight: CGFloat) -> CGFloat {
         guard let anchor, anchor.searchAtBottom, bandHeight > 0, answerHeight > 0 else { return 0 }
         return max(0, IslandFrameLayout.agentWingGap + answerHeight - bandHeight)
@@ -42,16 +41,11 @@ struct EdgeCommandLayout {
     let answer: CGRect
 
     init(anchor: EdgeAnchor, in area: CGRect, compact: CGRect, presentation: EdgePresentation,
-         bandHeight: CGFloat, wingWidth: CGFloat, answerSize: CGSize, music: Bool) {
+         bandHeight: CGFloat, wingWidth: CGFloat, answerSize: CGSize) {
         let expanded = bandHeight > 0
         let inset = Self.drawerInset(anchor: anchor, bandHeight: bandHeight, answerHeight: answerSize.height)
-        let band = IslandHoverPanelHitZone(compactFrame: compact.offsetBy(dx: 0, dy: -inset), bandHeight: bandHeight,
-                                           musicStripActive: music)
-        var drawer = expanded ? band.drawerFrame : CGRect.null
-        if expanded && music {
-            drawer = drawer.union(CGRect(x: compact.minX, y: band.compactFrame.minY - IslandDropModeControl.musicStripTopGap
-                - IslandDropModeControl.musicStripHeight, width: compact.width, height: IslandDropModeControl.musicStripHeight))
-        }
+        let band = IslandHoverPanelHitZone(compactFrame: compact.offsetBy(dx: 0, dy: -inset), bandHeight: bandHeight)
+        let drawer = expanded ? band.drawerFrame : CGRect.null
         var row = presentation.showsRow ? presentation.row(in: compact) : CGRect.null
         if !row.isNull { row.size.width += wingWidth }
         let answer = answerSize == .zero ? CGRect.null : CGRect(
@@ -75,12 +69,11 @@ struct EdgeCommandLayout {
                 let grid = IslandDropModeControl.controlsHoverPanelHeight(
                     toolCount: HoverLayoutStore.columns * IslandHoverControlsLayout.maxVisibleRows, edge: true
                 ) - IslandDropModeControl.detachedPanelGap
-                let strip = music ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap : 0
                 let lower = anchor.searchAtBottom
                 let room = lower ? area.maxY - orb.y : orb.y - area.minY
                 // Filtering hides More's rows without moving the field away
                 // from the cursor. Reserve only the height of the open catalog.
-                let reach = max(72, max(grid + strip, presentation.fullToolsHeight) + Self.outerInset - room)
+                let reach = max(72, max(grid, presentation.fullToolsHeight) + Self.outerInset - room)
                 y = lower ? orb.y - reach - primary.minY : orb.y + reach - primary.maxY
             }
             switch anchor.side {

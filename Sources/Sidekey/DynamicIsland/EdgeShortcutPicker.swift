@@ -40,8 +40,17 @@ struct EdgeShortcutPicker: View {
                     .padding(.vertical, 4)
                 }
                 .scrollDisabled(bridge.hotkeyEditor != nil)
-                .onChange(of: bridge.hotkeyEditor?.tool) { _, tool in
-                    if let tool { reader.scrollTo(tool) }
+                .onChange(of: bridge.hotkeyEditor?.tool, initial: true) { _, tool in
+                    if let tool { reader.scrollTo(tool, anchor: .center) }
+                }
+                .task {
+                    // Wait for the drawer to own the keyboard and finish installing
+                    // its normal recorder. The context menu has released tracking.
+                    guard let requested = bridge.requestedEdgeHotkey else { return }
+                    await Task.yield()
+                    guard !Task.isCancelled, bridge.requestedEdgeHotkey == requested else { return }
+                    bridge.requestedEdgeHotkey = nil
+                    bridge.editHotkey(for: requested, in: .edgeShortcuts)
                 }
             }
         }

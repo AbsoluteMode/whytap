@@ -100,8 +100,8 @@ final class EdgePopupTests: XCTestCase {
         let card = CGRect(x: 0, y: 32, width: 292, height: 96)
         let frames = IslandPanelMouseEventPolicy.activeFrames(
             compactFrame: hidden, expandedFrame: .zero, leftNotificationFrame: .zero,
-            musicStripFrame: .zero, agentSurfaceFrames: [card], idleHidden: false,
-            expanded: false, notificationActive: false, musicStripActive: false, showsCompact: false)
+            agentSurfaceFrames: [card], idleHidden: false,
+            expanded: false, notificationActive: false, showsCompact: false)
         XCTAssertEqual(frames, [card])
     }
 

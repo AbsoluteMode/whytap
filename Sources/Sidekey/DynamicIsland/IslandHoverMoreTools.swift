@@ -118,11 +118,15 @@ enum IslandHoverToolMenu {
 final class IslandHoverToolMenuItem: NSMenuItem {
     private let run: () -> Void
 
-    init(item: IslandHoverToolMenu.Item, run: @escaping () -> Void) {
+    convenience init(item: IslandHoverToolMenu.Item, run: @escaping () -> Void) {
+        self.init(title: item.title, enabled: item.isEnabled, run: run)
+    }
+
+    init(title: String, enabled: Bool = true, run: @escaping () -> Void) {
         self.run = run
-        super.init(title: item.title, action: #selector(fire), keyEquivalent: "")
+        super.init(title: title, action: #selector(fire), keyEquivalent: "")
         target = self
-        isEnabled = item.isEnabled
+        isEnabled = enabled
     }
 
     @available(*, unavailable)

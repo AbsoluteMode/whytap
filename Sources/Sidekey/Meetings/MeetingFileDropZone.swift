@@ -53,7 +53,7 @@ final class MeetingFileDropZone {
     nonisolated static let panelLevel = NSWindow.Level.popUpMenu
 
     private let islandFrame: @MainActor () -> NSRect
-    /// `false` while the island's eye is closed ("Hide Hover and Music"): no
+    /// `false` while the island's eye is closed ("Hide Hover"): no
     /// area comes up for a drag and no drop is taken.
     private let isEnabled: @MainActor () -> Bool
     /// Why none of the dropped files can become a meeting (asked from their

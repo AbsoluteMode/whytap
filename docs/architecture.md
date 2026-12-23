@@ -1216,7 +1216,7 @@ Meeting Notes:
 
 Case secrets manager:
   The Case drawer has a 320 pt content viewport (the outer hit band includes
-  its gap/music strip) and retains the notch-derived width. Connected clients
+  its gap) and retains the notch-derived width. Connected clients
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
@@ -1409,7 +1409,7 @@ Hover capsules and materials:
   ease over 0.18 s and highlights over 0.1 s; Reduce Motion disables both.
   The editor can be hosted independently of Case/Vocab/provider stores. WHY:
   `.project-docs/decisions/2026-10-18-toolbox-drag-feedback.md`.
-  Drawer, compact pill, music, detached inline panels and native hit zones all
+  Drawer, compact pill, detached inline panels and native hit zones all
   use the actual compactWidth. Hints overlay stable targets without moving them.
   History needs no drawer overhang: its 300 pt left reservation still fits a
   280 pt preview and 8 pt gap without moving the island's right/top anchors.
@@ -1436,9 +1436,9 @@ Monitor inside hover:
   88 pt navigation/refresh slots. Do not remove the heading or grow the drawer
   with dashboard count. IslandView .controls/.monitor share
   controlsHoverPanelHeight(toolCount:): six tools give a 243 pt host band/235 pt
-  content; three tools give 167/159 pt. Music adds 50 pt to the host band for its
-  strip and gap. The picker scrolls vertically in a bounded LazyVStack; long
-  dashboard lists stay within the normal controls height. Keep user-facing
+  content. Three tools give 167/159 pt. The picker scrolls vertically in a
+  bounded LazyVStack. Long dashboard lists stay within the normal controls
+  height. Keep user-facing
   dashboard choices here; setup instructions and local paths belong in the guide.
   Its compactPresentation uses vertical CPU/RAM/load/GPU metrics and one flexible
   column of custom widgets; the legacy window keeps its existing presentation.
@@ -1490,7 +1490,7 @@ Brightness inside hover:
   appears only for a notice or unavailable brightness. The switch is the Settings MacSwitch
   at its 30x18 compact size, blue while on: the island is never the active
   app's key window, where the native switch draws its on state gray. The strip
-  is 68 pt (76 pt band, 126 pt with music) and needsKeyboardFocus for its
+  is 68 pt (76 pt band) and needsKeyboardFocus for its
   controls. Opened from a lower tile, the band keeps the previous height as
   transparent hover space under the top-aligned drawer until the pointer is
   over the drawer's final frame (onContinuousHover with
@@ -1720,10 +1720,14 @@ Edge placement (Settings → General → Island position)
   extents. The 4 pt resting light keeps a 17 pt hit radius at the boundary.
   EdgeLightReveal opens its stroke into the existing ring. The voice input
   and drag position use the same boundary point independently of the light.
-  HoverLayoutStore.edgeSelection persists an optional ordered list
-  separately from Toolbox. An exact match to the first five slots resumes
-  following Toolbox. EdgeShortcutPicker uses the existing IslandHoverHitBridge
-  and IslandHoverHotkeyEditor with its own surface and keyboard focus.
+  HoverLayoutStore.edgeSelection follows the whole Toolbox until the owner
+  edits the Edge list. Restoring the same order reconnects them. EdgeFanWindow
+  exposes at most five commands and keeps Stop available during recording.
+  The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
+  EdgeToolDrag swaps two saved tools on release after a 260 ms horizontal
+  hold. The native context menu removes from Edge or opens the same
+  IslandHoverHotkeyEditor as EdgeShortcutPicker through IslandHoverHitBridge.
+  Neither scrolling nor reordering changes hotkey assignments.
   IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
   monitors, mirrors screenshot protection and hides it with the main panel.
   IslandView sends one EdgePresentation for the voice, meeting and drawer
@@ -1733,10 +1737,13 @@ Edge placement (Settings → General → Island position)
   animates the complete surface once after AppKit placement. EdgeContentHeight
   reports a measurement only for the current command. EdgeLanguagePicker
   keeps the native search field and the existing language selection actions.
-  EdgeCommandLayout fits the drawer, music strip, visible row and reply
+  EdgeCommandLayout fits the drawer, visible row and reply
   to the selected display. Its geometry drives the host and pointer routing.
   A short command can share the reply's baseline at the bottom. Row previews
-  use the portion of the host visible above the Dock.
+  use the portion of the host visible above the Dock. History measures
+  one navigation row, the list viewport and the footer together. Image rows
+  use embedded thumbnails. HistoryHoverImageLoader downsamples a hovered
+  original away from the main actor and falls back to the thumbnail.
   EdgePopupLayout places measured cards around the ring, speech, fan,
   active answer and drawer. EdgePopupCoordinator positions meeting, Case,
   Switch, secure input and file drop panels. It passes their visible frames
@@ -1750,33 +1757,25 @@ Edge placement (Settings → General → Island position)
   and only visible surfaces participate in pointer routing.
   IslandPlacementControl and the islandEdgeStyle environment value keep
   placement and Edge-specific presentation separate from Notch.
-  A mode change and a layout change expire independently in Edge.
+  EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
+  It adds no pointer target and never mounts the Notch wing. EdgeModeReadout
+  slides in from the active side. EdgeFeedbackPanel reuses its host across
+  rapid switches. Mode and keyboard layout confirmations expire independently.
   A completed answer can use the space alongside the drawer. Composition,
   active approvals and attached prompts keep their existing input ownership.
   A visible answer takes the space normally used by transient row previews.
   See docs/DESIGN.md and docs/SPEC.md for interaction and geometry.
 
-Now Playing:
-  MediaRemoteNowPlayingSource runs the vendored adapter as a long-lived child
-  (`perl run.pl <framework> stream --no-diff --micros`). The AppleScript
-  source is the fallback. applicationWillTerminate calls
-  NowPlayingCoordinator.shutdown(), which terminates that child synchronously
-  (the async stop() would never run before exit()); the stream keeps running
-  through sleep. For SIGKILL/crash the stream runs under a perl guard
-  (parentWatchGuardScript) that ends it when the app's end of the guard's
-  stdin closes; vendored run.pl stays untouched. WHY:
-  .project-docs/decisions/2026-10-19-nowplaying-adapter-shutdown.md
-  Missing artwork triggers a background get --micros with a 2s deadline,
-  one request at a time and a 5s retry cooldown. Recovery copies only the image
-  into current metadata, matching player/process/content item/title/artist/album
-  and the request generation; track changes, clears and lifecycle resets reject
-  stale results. No Automation prompt is added. WHY:
-  .project-docs/decisions/2026-10-19-nowplaying-artwork-recovery.md
+Playback and dictation:
+  Whytap does not read player metadata or control playback in either placement.
+  AppDelegate.installVolumeDuck still observes the dictation state and uses
+  the system output volume. ConfigBackupRegistry.archiveEntry accepts the
+  retired player Boolean in an older archive. It is excluded from capture,
+  restore and sync. See docs/decisions/2026-12-23-edge-commands.md.
 
-Hover eye ("Hide Hover and Music"):
-  DisplayPreferences.hideIslandHoverWidgets hides the hover drawer appearing
-  under the mouse and the music strip; the compact music wing stays. An
-  explicit request still opens its panel: Settings -> Features Open/Edit, a
+Hover eye ("Hide Hover"):
+  DisplayPreferences.hideIslandHoverWidgets hides the automatic drawer. An
+  explicit request still opens its panel. Settings -> Features Open/Edit, a
   tool's hotkey and a whytap link all set programmaticHoverPanelRequest, and a
   non-glance request with the eye on sets IslandView.explicitlyOpened. Until
   that drawer closes (Escape, outside click, the usual collapse), the pointer
@@ -1791,7 +1790,7 @@ Island idle-hide:
   ~20s without activity -> the compact pill fades to the bare notch (opacity
   0 + click-through; the window never moves or resizes). IslandIdleController
   with injectable clock; blockers keep it active (meeting recording, nudge,
-  agent flow, drop, update pill, music, hover, held modifiers, programmatic
+  agent flow, drop, update pill, hover, held modifiers, programmatic
   expansion, "Updated" indicator). Wake = cursor in the pill rect + 24px, any
   of our hotkeys, or a blocker rising. Toggle "Auto-hide island" in
   Settings -> General. WHY:
@@ -2500,8 +2499,7 @@ or the former onboarding's key = ran before, never shown on update;
 sidekey.onboarding.pending.v1 brings it back after a quit until it is
 finished; neither key is in backups or sync. A first Drop press with the
 microphone never asked asks it and records nothing
-(DropHotkeyRecovery.startGate); Now Playing's Automation prompt waits while the
-onboarding is visible. To see it again on a Mac:
+(DropHotkeyRecovery.startGate). To see it again on a Mac:
 `defaults delete com.rootwise.sidekey sidekey.permissions.firstLaunchPresented.v1`
 and relaunch; it starts at the first step not yet done (a set-up Mac goes
 straight to Try Drop), and every step is seen in the preview. A key press

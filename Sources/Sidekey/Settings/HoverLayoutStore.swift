@@ -24,16 +24,39 @@ final class HoverLayoutStore: ObservableObject {
     private static let edgeKey = "sidekey.dynamicIsland.edgeShortcuts"
     @Published private(set) var edgeSelection: [HoverTool]?
 
-    /// Follow Toolbox until the owner edits Edge. Adding a sixth shortcut
-    /// should never evict a command or change another surface's order.
-    var edgeTools: [HoverTool] { edgeSelection ?? Array(slots.prefix(5)) }
+    /// Follow the entire Toolbox until Edge is customized. The fan, not the
+    /// saved selection, owns the five-command viewport.
+    var edgeTools: [HoverTool] { edgeSelection ?? slots }
 
     func toggleEdgeTool(_ tool: HoverTool) {
         var tools = edgeTools
         if let index = tools.firstIndex(of: tool) { tools.remove(at: index) }
         else if !tool.isComingSoon { tools.append(tool) }
         else { return }
-        if tools == Array(slots.prefix(5)) {
+        saveEdgeTools(tools)
+    }
+
+    /// The caller acts on tool identities, not the indices in a scrolled window.
+    @discardableResult
+    func removeEdgeTool(_ tool: HoverTool) -> Bool {
+        guard edgeTools.contains(tool) else { return false }
+        saveEdgeTools(edgeTools.filter { $0 != tool })
+        return true
+    }
+
+    @discardableResult
+    func swapEdgeTools(_ first: HoverTool, _ second: HoverTool) -> Bool {
+        var tools = edgeTools
+        guard first != second, let a = tools.firstIndex(of: first), let b = tools.firstIndex(of: second) else {
+            return false
+        }
+        tools.swapAt(a, b)
+        saveEdgeTools(tools)
+        return true
+    }
+
+    private func saveEdgeTools(_ tools: [HoverTool]) {
+        if tools == slots {
             edgeSelection = nil
             defaults.removeObject(forKey: Self.edgeKey)
         } else {

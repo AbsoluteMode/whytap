@@ -3,14 +3,14 @@ id: nowplaying-adapter-shutdown-2026-10-19
 type: decision
 title: Terminate the MediaRemote stream child synchronously on quit
 summary: applicationWillTerminate stops Now Playing through a synchronous shutdown, and a perl stdin-EOF guard around the untouched vendored run.pl ends the stream when the app is killed or crashes.
-status: confirmed
+status: stale
 tags: [nowplaying, lifecycle, processes]
 canonical_for: [nowplaying-adapter-lifecycle]
 verified_at: 2026-10-19
 sources:
-  - type: repository
-    reference: Sources/Sidekey/NowPlaying/MediaRemoteNowPlayingSource.swift
-    confirmed_at: 2026-10-19
+  - type: commit
+    reference: 8f31b6ff2fdfa1b8dfb7d5b47affba29443adae0
+    confirmed_at: 2026-12-23
   - type: user-confirmed
     reference: On 2026-10-19 the user approved a stdin-EOF guard and required the vendored run.pl to remain untouched.
     confirmed_at: 2026-10-19
@@ -21,6 +21,9 @@ related: [2026-10-19-notify-parent-death-guard.md, 2026-10-19-one-running-copy.m
 ---
 
 # MediaRemote adapter shutdown
+
+Historical as of 2026-12-23. Whytap no longer ships or launches the adapter.
+See [Edge commands and playback](../../docs/decisions/2026-12-23-edge-commands.md).
 
 ## Context
 

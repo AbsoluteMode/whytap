@@ -75,11 +75,11 @@ final class EdgeCommandTests: XCTestCase {
 
     func testShortAndTallCommandsIgnoreTheNumberOfShortcuts() {
         for mode in IslandHoverPanelMode.allCases where mode != .controls {
-            let one = IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 1, edge: true)
-            let many = IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 15, edge: true)
+            let one = IslandView.hoverPanelHeight(for: mode, toolCount: 1, edge: true)
+            let many = IslandView.hoverPanelHeight(for: mode, toolCount: 15, edge: true)
             XCTAssertEqual(one, many, "\(mode)")
             let stale = EdgeContentHeight(mode: .controls, height: 900)
-            XCTAssertEqual(one, IslandView.hoverPanelHeight(for: mode, musicActive: false, toolCount: 1,
+            XCTAssertEqual(one, IslandView.hoverPanelHeight(for: mode, toolCount: 1,
                                                             edge: true, measured: stale))
             for side in sides {
                 let motion = EdgeCommandMotion(mode)
@@ -100,7 +100,7 @@ final class EdgeCommandTests: XCTestCase {
                     let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true, command: tool)
                     let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                         presentation: EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight),
-                        bandHeight: 208, wingWidth: 0, answerSize: .zero, music: false)
+                        bandHeight: 208, wingWidth: 0, answerSize: .zero)
                     let range = EdgeCommandLayout.previewRange(compact: layout.compact, in: area)
                     let width = HistoryHoverPreviewPolicy.bubbleWidth
                     for height: CGFloat in [52, 200, 384, 900] {
@@ -116,24 +116,19 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
-    func testMoreUsesAllAvailableRowsWithoutCrowdingMusicOrTheRing() {
+    func testMoreUsesAllAvailableRowsWithoutCrowdingTheRing() {
         for available: CGFloat in [600, 700, 812, 1024] {
             for pinned in 1...HoverTool.allCases.count {
-                for music in [false, true] {
-                    let limit = EdgeCommandLayout.moreRows(pinned: pinned, music: music, visibleHeight: available)
-                    let rest = HoverTool.allCases.count - pinned
-                    let height = IslandView.hoverPanelHeight(for: .controls, musicActive: music, toolCount: pinned,
-                        moreTools: rest, edge: true, edgeWorkHeight: available)
-                    let visible = height - IslandDropModeControl.detachedPanelGap
-                    XCTAssertLessThanOrEqual(visible + EdgeCommandLayout.ringInset + EdgeCommandLayout.outerInset, available)
-                    if available >= 700 || !music {
-                        XCTAssertFalse(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: rest, limit: limit))
-                    }
-                }
+                let limit = EdgeCommandLayout.moreRows(pinned: pinned, visibleHeight: available)
+                let rest = HoverTool.allCases.count - pinned
+                let height = IslandView.hoverPanelHeight(for: .controls, toolCount: pinned,
+                    moreTools: rest, edge: true, edgeWorkHeight: available)
+                let visible = height - IslandDropModeControl.detachedPanelGap
+                XCTAssertLessThanOrEqual(visible + EdgeCommandLayout.ringInset + EdgeCommandLayout.outerInset, available)
+                XCTAssertFalse(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: rest, limit: limit))
             }
         }
-        XCTAssertEqual(EdgeCommandLayout.moreRows(pinned: 12, music: true, visibleHeight: 600), 3)
-        XCTAssertEqual(EdgeCommandLayout.moreRows(pinned: 12, music: false, visibleHeight: 600), 4)
+        XCTAssertEqual(EdgeCommandLayout.moreRows(pinned: 12, visibleHeight: 600), 4)
     }
 
     func testSearchStaysStillWhileTheResultsShrink() {
@@ -143,20 +138,18 @@ final class EdgeCommandTests: XCTestCase {
             for fraction: CGFloat in [0, 0.125, 0.47, 0.5, 0.9, 1] {
                 let edge = EdgeAnchor(side: side, fraction: fraction)
                 let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight)
-                for music in [false, true] {
-                    for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
-                        var fieldY: CGFloat?
-                        for height: CGFloat? in [nil, 306, 150, 98, 128, nil] {
-                            let band = IslandView.hoverPanelHeight(for: .controls, musicActive: music, toolCount: 12,
-                                edge: true, measured: height.map { .init(mode: .controls, height: $0) })
-                            let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
-                                presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer, music: music)
-                            let edgeY = edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
-                            if let fieldY {
-                                XCTAssertEqual(edgeY, fieldY, accuracy: 1, "\(side) \(fraction) music \(music) \(answer)")
-                            }
-                            fieldY = edgeY
+                for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
+                    var fieldY: CGFloat?
+                    for height: CGFloat? in [nil, 306, 150, 98, 128, nil] {
+                        let band = IslandView.hoverPanelHeight(for: .controls, toolCount: 12,
+                            edge: true, measured: height.map { .init(mode: .controls, height: $0) })
+                        let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                            presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer)
+                        let edgeY = edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
+                        if let fieldY {
+                            XCTAssertEqual(edgeY, fieldY, accuracy: 1, "\(side) \(fraction) \(answer)")
                         }
+                        fieldY = edgeY
                     }
                 }
             }
@@ -169,19 +162,46 @@ final class EdgeCommandTests: XCTestCase {
         for side in [IslandPosition.left, .right] {
             for fraction: CGFloat in [0.47, 0.5] {
                 let edge = EdgeAnchor(side: side, fraction: fraction)
-                for music in [false, true] {
-                    let expanded = IslandView.hoverPanelHeight(for: .controls, musicActive: music,
-                        toolCount: 12, moreTools: 10, edge: true, edgeWorkHeight: area.height)
-                    let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight,
-                        fullToolsHeight: expanded - IslandDropModeControl.detachedPanelGap)
-                    func fieldEdge(_ band: CGFloat) -> CGFloat {
-                        let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
-                            presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero, music: music)
-                        return edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
+                let expanded = IslandView.hoverPanelHeight(for: .controls,
+                    toolCount: 12, moreTools: 10, edge: true, edgeWorkHeight: area.height)
+                let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight,
+                    fullToolsHeight: expanded - IslandDropModeControl.detachedPanelGap)
+                func fieldEdge(_ band: CGFloat) -> CGFloat {
+                    let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                        presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero)
+                    return edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
+                }
+                let one = IslandView.hoverPanelHeight(for: .controls, toolCount: 12,
+                    moreTools: 10, edge: true, edgeWorkHeight: area.height, measured: .init(mode: .controls, height: 98))
+                XCTAssertEqual(fieldEdge(expanded), fieldEdge(one), accuracy: 1)
+            }
+        }
+    }
+
+    func testMeasuredHistoryKeepsEveryRowAndItsFooterInsideTheScreenAndHitRegion() {
+        let work = CGRect(x: -1480, y: -430, width: 1440, height: 812)
+        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true,
+                                command: .clipboard)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.04, 0.5, 0.96, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight)
+                for count in [0, 1, 5, 8] {
+                    for selected in [false, true] {
+                        for canPaste in [false, true] {
+                            let height = HistoryHoverView.edgeHeight(count: count, selected: selected, canPaste: canPaste)
+                            let band = IslandView.hoverPanelHeight(for: .history, edge: true,
+                                measured: EdgeContentHeight(mode: .history, height: height))
+                            let layout = EdgeCommandLayout(anchor: edge, in: work, compact: edge.compactFrame(in: work),
+                                presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero)
+                            let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: 0)
+                            let hit = IslandHoverPanelHitZone(compactFrame: layout.compact.offsetBy(dx: 0, dy: -shift),
+                                                             bandHeight: band).drawerFrame
+                            XCTAssertTrue(work.contains(layout.drawer))
+                            XCTAssertTrue(layout.drawer.contains(hit))
+                            XCTAssertEqual(hit.height, height, accuracy: 0.1)
+                        }
                     }
-                    let one = IslandView.hoverPanelHeight(for: .controls, musicActive: music, toolCount: 12,
-                        moreTools: 10, edge: true, edgeWorkHeight: area.height, measured: .init(mode: .controls, height: 98))
-                    XCTAssertEqual(fieldEdge(expanded), fieldEdge(one), accuracy: 1)
                 }
             }
         }
@@ -202,29 +222,27 @@ final class EdgeCommandTests: XCTestCase {
                         var status = fan
                         status.command = mode.edgeTool
                         let presentation = EdgePresentation(fan: status, showsIsland: true, wide: false, leading: edge.opensRight)
-                        for music in [false, true] {
-                            for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
-                                let band = IslandView.hoverPanelHeight(for: mode, musicActive: music, toolCount: 12,
-                                    moreTools: mode == .controls ? 10 : nil, edge: true, edgeWorkHeight: area.height)
-                                let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
-                                    presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer, music: music)
-                                let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: answer.height)
-                                let hit = IslandHoverPanelHitZone(compactFrame: layout.compact.offsetBy(dx: 0, dy: -shift),
-                                    bandHeight: band, musicStripActive: music).drawerFrame
-                                let detail = "\(side) \(fraction) \(mode) music \(music) answer \(answer) \(area) \(layout)"
-                                XCTAssertTrue(layout.row.isNull)
-                                XCTAssertTrue(layout.drawer.contains(hit), detail)
-                                XCTAssertEqual(layout.drawer.minY, hit.minY, accuracy: 0.1)
-                                XCTAssertTrue(area.contains(layout.drawer), detail)
-                                XCTAssertFalse(ring.intersects(layout.drawer), detail)
-                                if answer != .zero {
-                                    XCTAssertTrue(area.contains(layout.answer), detail)
-                                    if edge.searchAtBottom && shift > 0 {
-                                        XCTAssertEqual(layout.answer.minY, hit.minY, accuracy: 0.1, detail)
-                                    }
-                                    XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
-                                    XCTAssertFalse(ring.intersects(layout.answer), detail)
+                        for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
+                            let band = IslandView.hoverPanelHeight(for: mode, toolCount: 12,
+                                moreTools: mode == .controls ? 10 : nil, edge: true, edgeWorkHeight: area.height)
+                            let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                                presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer)
+                            let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: answer.height)
+                            let hit = IslandHoverPanelHitZone(compactFrame: layout.compact.offsetBy(dx: 0, dy: -shift),
+                                bandHeight: band).drawerFrame
+                            let detail = "\(side) \(fraction) \(mode) answer \(answer) \(area) \(layout)"
+                            XCTAssertTrue(layout.row.isNull)
+                            XCTAssertTrue(layout.drawer.contains(hit), detail)
+                            XCTAssertEqual(layout.drawer.minY, hit.minY, accuracy: 0.1)
+                            XCTAssertTrue(area.contains(layout.drawer), detail)
+                            XCTAssertFalse(ring.intersects(layout.drawer), detail)
+                            if answer != .zero {
+                                XCTAssertTrue(area.contains(layout.answer), detail)
+                                if edge.searchAtBottom && shift > 0 {
+                                    XCTAssertEqual(layout.answer.minY, hit.minY, accuracy: 0.1, detail)
                                 }
+                                XCTAssertFalse(layout.drawer.intersects(layout.answer), detail)
+                                XCTAssertFalse(ring.intersects(layout.answer), detail)
                             }
                         }
                     }
@@ -269,10 +287,10 @@ final class EdgeCommandTests: XCTestCase {
 
         var body: some View {
             let edge = ring.layout.anchor
-            let band = IslandView.hoverPanelHeight(for: mode, musicActive: false, edge: true, measured: measured)
+            let band = IslandView.hoverPanelHeight(for: mode, edge: true, measured: measured)
             let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                 presentation: EdgePresentation(fan: ring.status, showsIsland: true, wide: false, leading: edge.opensRight),
-                bandHeight: band, wingWidth: 0, answerSize: .zero, music: false)
+                bandHeight: band, wingWidth: 0, answerSize: .zero)
             let fan = edge.fanFrame(in: area)
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [Color(white: 0.93), Color(white: 0.58)],
@@ -350,9 +368,14 @@ final class EdgeCommandTests: XCTestCase {
         actions.openScreenshot = { requests.append(.screenshot) }
         actions.openHelpCenter = { requests.append(.help) }
         actions.quitApplication = { requests.append(.quit) }
+        var count = 8
         actions.historyCards = { _ in
-            [.clipboard(.init(id: 1, createdAt: Date(), payload: .text("Synthetic clipboard item")))]
+            try? await Task.sleep(for: .milliseconds(36))
+            return (0..<count).map { index in
+                .clipboard(.init(id: Int64(index), createdAt: Date(), payload: .text("Synthetic item \(index)")))
+            }
         }
+        actions.historyPasteTargetName = { "TextEdit" }
         let view = IslandView(compactHeight: 38, edge: .init(side: .bottom, fraction: 0.02),
             onEdgeChange: { presentation = $0 }, appState: state,
             onKeyboardFocusRequest: { keyboard = $0 }, hoverHitBridge: bridge,
@@ -448,17 +471,23 @@ final class EdgeCommandTests: XCTestCase {
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertFalse(keyboard)
-        bridge.edgeActions.send(.add)
+        // A secondary click can open the recorder for a command that
+        // starts below the visible rows of the shortcut picker.
+        bridge.edgeActions.send(.hotkey(.settings))
         try await settle()
-        bridge.hotkeys = temporaryKeys
-        try press(.init(surface: .edgeShortcuts, tool: .notes))
+        XCTAssertEqual(bridge.hotkeyEditor?.tool, .settings)
+        XCTAssertEqual(bridge.hotkeyEditor?.surface, .edgeShortcuts)
+        XCTAssertNil(bridge.requestedEdgeHotkey)
         try await settle()
         try recordOption(kVK_ANSI_S, in: bridge)
+        try await settle()
         XCTAssertTrue(HotkeyRecordingCapture.isActive)
+        _ = try center(.init(hotkey: .cancel, surface: .edgeShortcuts))
         bridge.edgeActions.send(.orb)
         try await settle()
         XCTAssertFalse(HotkeyRecordingCapture.isActive)
         XCTAssertEqual(temporaryKeys.toolShortcuts[.notes], .combo(.optionD))
+        XCTAssertNil(temporaryKeys.toolShortcuts[.settings])
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertFalse(keyboard)
         for tool in [HoverTool.hotkeys, .notes, .translate, .subtitles, .meetingRecord, .help, .screenshot, .settings, .quit] {
@@ -481,6 +510,10 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertTrue(keyboard)
         XCTAssertEqual(presentation?.fan?.command, .clipboard)
         XCTAssertNotNil(bridge.edgeHistoryKeys)
+        XCTAssertEqual(band, HistoryHoverView.edgeHeight(count: 5, selected: false, canPaste: true)
+                         + IslandDropModeControl.detachedPanelGap, accuracy: 0.1)
+        XCTAssertEqual(try XCTUnwrap(bridge.drawerFrame(in: window)).height, band - IslandDropModeControl.detachedPanelGap,
+                       accuracy: 0.5)
         try press(.init(back: HoverTool.clipboard.rawValue))
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
@@ -572,11 +605,14 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertNil(presentation?.fan?.command)
         bridge.edgeActions.send(.orb)
         try await Task.sleep(for: .milliseconds(36))
+        count = 1
         bridge.edgeActions.send(.tool(.clipboard))
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertEqual(presentation?.fan?.command, .clipboard)
         XCTAssertNotNil(bridge.edgeHistoryKeys)
+        XCTAssertEqual(band, HistoryHoverView.edgeHeight(count: 1, selected: false, canPaste: true)
+                         + IslandDropModeControl.detachedPanelGap, accuracy: 0.1)
         try press(.init(back: HoverTool.clipboard.rawValue))
         try await settle()
         bridge.edgeActions.send(.orb)
@@ -732,7 +768,7 @@ final class EdgeCommandTests: XCTestCase {
         for (index, side) in sides.enumerated() {
             let model = EdgeFanModel()
             let anchor = EdgeAnchor(side: side, fraction: [0.5, 0.47, 0.96, 0.5][index])
-            let area = CGRect(origin: .zero, size: anchor.fanSize)
+            let area = CGRect(x: 0, y: 0, width: 1440, height: 900)
             let recording = side == .top
             var keys = HotkeyConfiguration.defaults
             keys.toolShortcuts = [.clipboard: .combo(.optionTwo), .notes: .combo(.optionThree)]
@@ -745,7 +781,7 @@ final class EdgeCommandTests: XCTestCase {
             let view = EdgeFanView(model: model, flow: flow, meeting: meeting)
                 .background(LinearGradient(colors: [Color(white: 0.87), Color(white: 0.53)],
                                            startPoint: .topLeading, endPoint: .bottomTrailing))
-            try FeaturesFixture.render(view, size: area.size, dark: index.isMultiple(of: 2),
+            try FeaturesFixture.render(view, size: model.layout.size, dark: index.isMultiple(of: 2),
                                        to: directory.appendingPathComponent("menu-\(side.rawValue).png"))
         }
         let edge = EdgeAnchor(side: .right, fraction: 0.5)
@@ -842,6 +878,31 @@ final class EdgeCommandTests: XCTestCase {
             onCopy: { _ in }, onPreviewAnchorChange: { _, _ in }, onPaste: { _ in },
             initialSelection: [cards[2], cards[0]]), suffix: "-selected")
         let store = PlannerStore(url: fixture.files.appendingPathComponent("planner.json"))
+        // Synthetic clipboard rows, no clipboard read and no real image sidecars.
+        var mixed: [HistoryStripCard] = []
+        let symbols = ["paperplane.fill", "leaf.fill", "moon.fill", "camera.fill", "cloud.fill", "sun.max.fill"]
+        let colors: [NSColor] = [.systemIndigo, .systemTeal, .systemBlue, .systemOrange, .systemGreen, .systemPink]
+        for (index, symbol) in symbols.enumerated() {
+            let thumb = NSImage(size: .init(width: 64, height: 44), flipped: false) { rect in
+                colors[index].setFill()
+                rect.fill()
+                let icon = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+                icon?.draw(in: rect.insetBy(dx: 17, dy: 9))
+                return true
+            }
+            let data = try XCTUnwrap(thumb.tiffRepresentation)
+            let payload = ClipboardImagePayload(uuid: UUID(), fileExtension: "png", thumbnailData: data)
+            mixed.append(.clipboard(.init(id: Int64(10 + index), createdAt: Date().addingTimeInterval(-102 * Double(index)),
+                                          payload: .image(payload))))
+        }
+        try await draw(.history, HistoryHoverView(mode: .constant(.clipboard), cards: mixed,
+            targetAppName: nil, onSelectMode: { _ in }, onCopy: { _ in }, onPreviewAnchorChange: { _, _ in },
+            onPaste: { _ in }), suffix: "-images")
+        mixed[2] = cards[1]
+        mixed[4] = .clipboard(.init(id: 30, createdAt: Date(), payload: .fileURLs([URL(fileURLWithPath: "/sample/Notes.pdf")])))
+        try await draw(.history, HistoryHoverView(mode: .constant(.clipboard), cards: mixed,
+            targetAppName: "TextEdit", onSelectMode: { _ in }, onCopy: { _ in }, onPreviewAnchorChange: { _, _ in },
+            onPaste: { _ in }), suffix: "-mixed")
         let todo = TodoHoverModel(store: store)
         todo.begin()
         try await draw(.tasks, TodoHoverView(model: todo, onBack: {}), suffix: "-empty")

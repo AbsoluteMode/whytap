@@ -65,7 +65,6 @@ final class EdgeFanTests: XCTestCase {
         for side in sides {
             for step in 0...100 {
                 let edge = EdgeAnchor(side: side, fraction: CGFloat(step) / 100)
-                let frame = edge.fanFrame(in: area)
                 let expected = edge.orbCenter(in: area)
                 let requested = side.horizontal ? area.width : area.height
                 let actual = side.horizontal ? expected.x - area.minX : expected.y - area.minY
@@ -73,6 +72,11 @@ final class EdgeFanTests: XCTestCase {
                 for count in 1...slots.count {
                     let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)),
                                                recording: count == 6, in: area)
+                    let frame = edge.fanFrame(in: area, size: layout.size)
+                    let origin = CGPoint(x: expected.x - frame.minX, y: expected.y - frame.minY)
+                    XCTAssertEqual(layout.target(at: origin, open: false), .orb)
+                    XCTAssertTrue(EdgeFanLayout.retainsFan(at: expected,
+                        frame: layout.menuBounds.offsetBy(dx: frame.minX, dy: frame.minY), notification: nil))
                     let parked = layout.rect(.orb, open: false)
                     let light = parked.offsetBy(dx: frame.minX, dy: frame.minY)
                     XCTAssertEqual(abs(light.midX - expected.x), side.horizontal ? 0 : 4)
@@ -264,7 +268,8 @@ final class EdgeFanTests: XCTestCase {
             for count in 1...slots.count {
                 let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)), recording: count == 6)
                 let bounds = CGRect(origin: .zero, size: layout.size)
-                XCTAssertEqual(Array(layout.tools.prefix(5)), Array(slots.prefix(min(count, 5))))
+                let expected = count > 5 ? Array(slots.prefix(4)) + [.meetingRecord] : Array(slots.prefix(count))
+                XCTAssertEqual(layout.tools, expected)
                 for button in layout.targets {
                     let rect = layout.rect(button, open: true)
                     XCTAssertTrue(bounds.contains(rect))
@@ -281,7 +286,8 @@ final class EdgeFanTests: XCTestCase {
     func testRecordingKeepsStopInReachWithoutModifyingSlots() {
         let edge = EdgeAnchor(side: .top, fraction: 0.6)
         let layout = EdgeFanLayout(anchor: edge, slots: slots, recording: true)
-        XCTAssertEqual(layout.tools, [.clipboard, .notes, .inputLang, .tasks, .monitor, .meetingRecord])
+        XCTAssertEqual(layout.tools, [.clipboard, .notes, .inputLang, .tasks, .meetingRecord])
+        XCTAssertEqual(layout.window.tools(at: 2), [.inputLang, .tasks, .monitor, .settings, .meetingRecord])
         XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: slots).tools, Array(slots.prefix(5)))
         let pinned = [HoverTool.meetingRecord] + slots
         XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: pinned, recording: true).tools, Array(pinned.prefix(5)))

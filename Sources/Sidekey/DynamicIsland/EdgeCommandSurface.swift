@@ -88,7 +88,7 @@ extension IslandHoverPanelMode {
         switch self {
         case .languagePicker: "Input language"
         case .outputLanguagePicker: "Output language"
-        case .history: "History"
+        case .history: nil  // History puts Back alongside the tabs.
         case .vocabularyEditor: "Vocabulary"
         case .fillerEditor: "Filler words"
         case .switchWords: "Layout switch"
@@ -110,8 +110,9 @@ extension IslandHoverPanelMode {
         case .edgeShortcuts:
             height = EdgeShortcutPicker.height
         case .history:
-            let maxContent = HistoryHoverView.requiredContentHeight - HistoryHoverView.hintHeight + HistoryHoverView.edgeHintHeight
-            height = min(maxContent + 8, max(86, fit ?? 86))
+            let minimum = HistoryHoverView.edgeHeight(count: 0, selected: false, canPaste: false)
+            let maximum = HistoryHoverView.edgeHeight(count: HistoryHoverView.visibleRowCount, selected: true, canPaste: true)
+            height = min(maximum, max(minimum, fit ?? minimum))
         case .notifications:
             height = min(340, max(136, fit ?? 196))
         case .monitor:

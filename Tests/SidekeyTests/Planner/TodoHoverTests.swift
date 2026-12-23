@@ -107,10 +107,8 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertEqual(HoverToolRegistry.info(for: .tasks).kind, .inlinePanel)
         XCTAssertTrue(IslandHoverPanelMode.tasks.needsKeyboardFocus)
         XCTAssertTrue(IslandView.menuStaysOpen(.tasks, glance: false))
-        let height = IslandView.hoverPanelHeight(for: .tasks, musicActive: false)
+        let height = IslandView.hoverPanelHeight(for: .tasks)
         XCTAssertEqual(height, IslandDropModeControl.detachedPanelGap + TodoHoverView.contentHeight)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .tasks, musicActive: true) - height,
-                       IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap)
         for width: CGFloat in [310, 360, 500] {
             let pill = CGRect(x: 500, y: 600, width: width, height: 38)
             let zone = IslandHoverPanelHitZone(compactFrame: pill, bandHeight: height)

@@ -132,29 +132,6 @@ enum IslandDropModeControl {
     static let modeCircleSize: CGFloat = IslandHoverPanelIconStyle.circleSize
     /// Gap between the compact island and the detached hover panel.
     static let detachedPanelGap: CGFloat = 8
-    /// Top gap between the Dynamic Island and the music strip. Matches
-    /// `musicStripBottomGap` (strip → hover panel) so the player sits an equal
-    /// distance from the island above and the controls panel below. Stays > 0 so
-    /// a thin transparent slice remains inside the hover hit zone, letting the
-    /// cursor travel island -> strip without collapsing the expansion. The
-    /// band-height math (`hoverPanelHeight(for:musicActive:)`) is unaffected by
-    /// this value: the hover panel below absorbs the difference, so the total
-    /// drawer height stays `activeHoverPanelHeight`.
-    static let musicStripTopGap: CGFloat = 8
-    /// Height of the Now Playing player strip — the hover-gated player row
-    /// that renders in the gap between the compact island and the hover
-    /// panel while a track is active AND the island is hover-expanded.
-    /// Houses the album-art tile + a one-line title · artist marquee +
-    /// transport buttons. Compact (down from the old 52 pt always-on strip)
-    /// so the row reads tight; the one-line layout fits comfortably.
-    static let musicStripHeight: CGFloat = 42
-    /// Gap BELOW the music strip, separating it from the hover panel so the
-    /// player reads as its own floating card instead of fusing with the
-    /// controls drawer (they used to sit flush, their rounded corners
-    /// colliding). Added on top of the band height so the panel keeps its full
-    /// size — the drawer grows by `musicStripHeight + musicStripBottomGap`.
-    // WHY: docs/decisions/2026-06-16-island-music-progress-and-gap.md
-    static let musicStripBottomGap: CGFloat = 8
     /// Hover band height while the History inline panel is on screen. The
     /// History content (mode row + 5 visible rows + hint) is ~267pt — far
     /// taller than the default 145pt band — so the band grows with the mode

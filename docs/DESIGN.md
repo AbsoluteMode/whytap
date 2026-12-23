@@ -140,6 +140,8 @@ pressed treatments. A release only operates the item pressed on that surface.
 The search field stays on the same baseline as its results change. Place it
 below the results on the bottom edge and the lower half of a side edge.
 Use the top for the other positions. A single match uses a single row.
+Reopening the ring during a fade starts a fresh search with the full grid.
+Within the same session, Escape restores the previous More tools expansion.
 Keep the input and output language lists at the same height and preserve
 native names and variants. Use a globe for input and a text box for output.
 Duplicate terms keep the edit visible with the explanation by its field.

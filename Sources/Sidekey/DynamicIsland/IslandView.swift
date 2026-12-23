@@ -288,6 +288,7 @@ struct IslandView: View {
     @State private var layoutSwitchStatus: LayoutSwitchIslandStatus?
     @State private var hoverPanelMode: IslandHoverPanelMode = .controls
     @State private var measuredEdgeContent: EdgeContentHeight?
+    @State private var edgeDrawerSession = 0
     @State private var edgeLaunch: HoverTool?
     @State private var edgeLaunchGeneration = 0
     /// The drawer was opened by an explicit request (Settings -> Features
@@ -1511,6 +1512,7 @@ struct IslandView: View {
                             onQuit: actions.quitApplication,
                             onToggleMeetingRecord: actions.toggleMeetingRecord,
                             onEdgeAction: edge == nil ? nil : performEdgeAction,
+                            edgeSession: edgeDrawerSession,
                             moreRowLimit: edge == nil ? IslandHoverMoreToolsLayout.maxVisibleRows
                                 : EdgeCommandLayout.moreRows(pinned: hoverStore.slots.count, music: hoverNowPlaying != nil,
                                                              visibleHeight: edgeWorkHeight),
@@ -1527,7 +1529,7 @@ struct IslandView: View {
                         )
                         .frame(width: compactWidth, height: hoverDrawerHeight)
                         .onPreferenceChange(EdgeContentHeight.self) { size in
-                            guard edge != nil, measuredEdgeContent != size else { return }
+                            guard edge != nil, isHoverExpanded, measuredEdgeContent != size else { return }
                             if let size, size.mode != hoverPanelMode { return }
                             measuredEdgeContent = size
                         }
@@ -1852,6 +1854,10 @@ struct IslandView: View {
             if !expanded {
                 explicitlyOpened = false
                 hoverHitBridge.edgeWantsSearch = false
+                if edge != nil {
+                    edgeDrawerSession += 1
+                    measuredEdgeContent = nil
+                }
             }
             hoverHitBridge.setEnabled(expanded)
             // The AppKit hit band follows keyboard-held search and inline tools too.
@@ -3132,6 +3138,7 @@ struct IslandDropModeHoverPanel: View {
     /// no-op so previews/tests don't need to wire it.
     var onToggleMeetingRecord: () -> Void = {}
     var onEdgeAction: ((HoverTool) -> Void)? = nil
+    var edgeSession = 0
     var moreRowLimit = IslandHoverMoreToolsLayout.maxVisibleRows
     let onSelectLanguage: (AppLanguage?) -> Void
     let onSelectOutputLanguage: (AppLanguage?) -> Void
@@ -3179,6 +3186,7 @@ struct IslandDropModeHoverPanel: View {
                     panelContents
                 }
                 .id(panelMode)
+                .id(edgeSession)
                 .transition(EdgeCommandMotion(panelMode).transition(from: edgeAnchor.side, reduced: reduceMotion))
             } else {
                 panelContents
@@ -3202,6 +3210,15 @@ struct IslandDropModeHoverPanel: View {
             }
         }
         .animation(reduceMotion ? nil : .easeInOut(duration: 0.16), value: panelMode)
+        .onChange(of: edgeSession) { _, _ in
+            // A second click during fade-out can revive this view before
+            // onDisappear. Start with a clean search and a fresh field.
+            searchQuery = ""
+            selectedSearchIndex = 0
+            searchFocused = false
+            outputFastNoticeGeneration += 1
+            outputFastNoticeVisible = false
+        }
         .onChange(of: panelMode) { _, newMode in
             hoverHitBridge.setSurface(hitTargetSurface)
             hoverHitBridge.setContext(hitTargetContext)

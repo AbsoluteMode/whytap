@@ -12,7 +12,6 @@ struct EdgeLanguagePicker: View {
     let choose: (AppLanguage?) -> Void
 
     @State private var query = ""
-    @State private var focused = false
     @State private var highlighted: Int?
     @Environment(\.islandHoverNavigation) private var navigation
 
@@ -43,11 +42,11 @@ struct EdgeLanguagePicker: View {
     var body: some View {
         let options = self.options
         VStack(spacing: 6) {
-            IslandHoverSearchField(text: $query, onFocusChange: { focused = $0 }, onCommand: handle,
+            IslandHoverSearchField(text: $query, onFocusChange: { _ in }, onCommand: handle,
                                    takeFocusRequest: { true }, placeholder: "Search languages")
                 .switchLayoutOnTyping()
                 .frame(height: IslandHoverToolSearch.fieldHeight)
-                .modifier(IslandToolSearchSurface(focused: focused))
+                .modifier(IslandToolSearchSurface())
                 .padding(.horizontal, 2)
             if options.isEmpty {
                 Text("No matching languages")

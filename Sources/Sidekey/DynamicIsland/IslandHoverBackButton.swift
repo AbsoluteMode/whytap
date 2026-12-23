@@ -47,6 +47,7 @@ struct IslandHoverBackButton: View {
         }
         .buttonStyle(IslandHoverBackButtonStyle(focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel(accessibilityLabel)
         .help(accessibilityLabel)
     }
@@ -79,9 +80,7 @@ struct IslandHoverBackSurface: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: 7)
-            .fill(.white.opacity(enabled && pressed ? 0.23 : enabled && hovered ? 0.15 : 0.06))
-            .overlay(RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(.white.opacity(enabled && focused ? 0.85 : 0), lineWidth: 1.5))
+            .fill(.white.opacity(enabled && pressed ? 0.25 : enabled && hovered ? 0.15 : enabled && focused ? 0.20 : 0.06))
             .allowsHitTesting(false)
     }
 }

@@ -20,6 +20,28 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
+    func testFieldAndKeyboardFocusUseFillWithoutAnOutline() throws {
+        func check<V: View>(_ view: V, file: StaticString = #filePath, line: UInt = #line) throws {
+            let host = NSHostingView(rootView: view.frame(width: 100, height: 32)
+                .padding(4).background(Color.black).environment(\.colorScheme, .dark))
+            host.frame = NSRect(x: 0, y: 0, width: 108, height: 40)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let x = bitmap.pixelsWide / 2
+            let scale = bitmap.pixelsHigh / 40
+            let fill = try XCTUnwrap(bitmap.colorAt(x: x, y: 20 * scale))
+            XCTAssertNotEqual(fill, bitmap.colorAt(x: x, y: 0), file: file, line: line)
+            // The first pixel of the flat top and bottom must match the field interior.
+            for y in [4 * scale, 36 * scale - 1] {
+                XCTAssertEqual(bitmap.colorAt(x: x, y: y), fill, file: file, line: line)
+            }
+        }
+        try check(Color.clear.modifier(EdgeEditorSurface()).environment(\.islandEdgeStyle, true))
+        try check(Color.clear.modifier(IslandFieldSurface(radius: 10)))
+        try check(IslandHoverBackSurface(focused: true))
+    }
+
     func testEveryCommandKeepsItsOwnDestination() {
         let modes = IslandHoverPanelMode.allCases
         let embedded = Set(modes.compactMap(\.edgeTool))
@@ -403,6 +425,14 @@ final class EdgeCommandTests: XCTestCase {
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
         let initialTools = store.slots
+        bridge.edgeActions.send(.orb)
+        XCTAssertEqual(requests, [.settings])
+        requests.removeAll()
+        try await settle()
+        XCTAssertFalse(state.programmaticHoverExpansion)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
+        XCTAssertFalse(bridge.edgeWantsSearch)
         bridge.edgeActions.send(.add)
         try await settle()
         XCTAssertTrue(keyboard)
@@ -458,6 +488,7 @@ final class EdgeCommandTests: XCTestCase {
         bridge.edgeActions.send(.orb)
         try await settle()
         XCTAssertFalse(HotkeyRecordingCapture.isActive)
+        XCTAssertTrue(requests.isEmpty, "A click on an open drawer must only dismiss it")
         XCTAssertEqual(temporaryKeys.toolShortcuts[.notes], .combo(.optionD))
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertFalse(keyboard)
@@ -506,7 +537,9 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertEqual(requests, [.notes])
         XCTAssertFalse(keyboard)
         XCTAssertFalse(bridge.dispatchEnabled)
-        bridge.edgeActions.send(.orb)
+        bridge.edgeActions.send(.tool(.clipboard))
+        try await settle()
+        try press(.init(back: HoverTool.clipboard.rawValue))
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertTrue(presentation?.fan?.drawerOpen == true)
@@ -586,9 +619,28 @@ final class EdgeCommandTests: XCTestCase {
         preferences.hideIslandHoverWidgets = true
         try await settle()
         XCTAssertEqual(presentation?.fan?.permitsHover, false)
+        requests.removeAll()
         bridge.edgeActions.send(.orb)
         try await settle()
-        XCTAssertTrue(bridge.dispatchEnabled, "An explicit click still opens tools when hover is off")
+        XCTAssertEqual(requests, [.settings], "An explicit click opens Settings even when hover is off")
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertFalse(keyboard)
+
+        // Secondary-click on a completed answer still opens the searchable catalog.
+        let response = flow.responseStoreForViews
+        await response.consume(AsyncStream { stream in
+            stream.yield(.summaryDelta(text: "The train leaves at five."))
+            stream.finish()
+        })
+        flow.refreshFromResponseStore()
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.closesAnswer, true)
+        requests.removeAll()
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertTrue(requests.isEmpty)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertTrue(keyboard)
         XCTAssertEqual(band, initialHeight)
         for (index, query) in ["no such tool", "input lang"].enumerated() {
             let field = try XCTUnwrap(search(host))
@@ -627,6 +679,10 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertEqual(band, initialHeight)
         bridge.edgeActions.send(.orb)
         try await settle()
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertTrue(requests.isEmpty)
+        response.reset()
+        flow.refreshFromResponseStore()
         preferences.hideIslandHoverWidgets = false
         try await settle()
         XCTAssertEqual(presentation?.fan?.permitsHover, true)

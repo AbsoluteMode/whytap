@@ -423,11 +423,9 @@ private struct IslandHoverMoreToolRow: View {
         func makeBody(configuration: Configuration) -> some View {
             let pressing = enabled && (configuration.isPressed || nativePressed)
             let inside = enabled && hovered == id
-            let leading: CGFloat = id.isPin ? 3 : 15
-            let trailing: CGFloat = id.isPin ? 15 : 3
             let inverted = id.isPin && (inside || pressing || (enabled && focused))
             let tint: Color = inverted ? .black.opacity(0.84) : .white.opacity(enabled ? 0.97 : 0.42)
-            let surface: Color = pressing ? .black.opacity(0.24) : .white.opacity(inside ? 0.09 : 0)
+            let surface: Color = pressing ? .black.opacity(0.24) : .white.opacity(inside ? 0.09 : enabled && focused ? 0.17 : 0)
             let diskOpacity: Double = pressing ? 0.72 : inverted ? 0.95 : 0.14
             configuration.label
                 .foregroundStyle(tint)
@@ -438,14 +436,7 @@ private struct IslandHoverMoreToolRow: View {
                     }
                 }
                 .background(surface)
-                .overlay {
-                    if enabled && focused {
-                        UnevenRoundedRectangle(topLeadingRadius: leading, bottomLeadingRadius: leading,
-                                               bottomTrailingRadius: trailing, topTrailingRadius: trailing)
-                            .strokeBorder(.white.opacity(0.9), lineWidth: 1.5)
-                            .allowsHitTesting(false)
-                    }
-                }
+                .focusEffectDisabled()
                 .onHover(perform: updateHover)
                 .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: inside)
         }

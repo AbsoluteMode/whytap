@@ -334,7 +334,7 @@ extension IslandHoverDrawerMotionTests {
         let results = VStack(spacing: 6) {
             IslandHoverSearchField(text: .constant(query), onFocusChange: { _ in }, onCommand: { _ in })
                 .frame(height: IslandHoverToolSearch.fieldHeight)
-                .modifier(IslandToolSearchSurface(focused: true))
+                .modifier(IslandToolSearchSurface())
                 .padding(.horizontal, 10).padding(.top, 6)
             IslandHoverSearchResultsList(query: query, matches: matches, selectedIndex: 0,
                                          bridge: bridge, hitContext: "preview", unreadNotifications: 0,

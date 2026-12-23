@@ -741,6 +741,11 @@ struct IslandView: View {
             return
         }
         guard !fan.hasRequest else { return }
+        // While an answer is visible, .orb is the secondary action for tool search.
+        if target == .orb && !fan.closesAnswer {
+            performEdgeAction(.settings)
+            return
+        }
         var destination: IslandHoverPanelMode = target == .add ? .edgeShortcuts : .controls
         let mode = actions.currentDropMode()
         hoverHitBridge.edgeWantsSearch = target == .orb
@@ -3435,7 +3440,7 @@ struct IslandDropModeHoverPanel: View {
         )
         .switchLayoutOnTyping()
         .frame(height: IslandHoverToolSearch.fieldHeight)
-        .modifier(IslandToolSearchSurface(focused: searchFocused))
+        .modifier(IslandToolSearchSurface())
         .disabled(hoverHitBridge.hotkeyEditor != nil)
         .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
         .padding(.horizontal, 10)
@@ -4039,14 +4044,7 @@ struct IslandLanguagePickerPanel: View {
                 }
                 .padding(.horizontal, 8)
                 .frame(width: inputFrame.width, height: inputFrame.height)
-                .background(
-                    Capsule()
-                        .fill(IslandInk.color.opacity(0.14))
-                )
-                .overlay(
-                    Capsule()
-                        .stroke(IslandInk.color.opacity(0.18), lineWidth: 0.8)
-                )
+                .modifier(IslandFieldSurface(radius: nil, opacity: 0.14))
                 .position(x: inputFrame.midX, y: inputFrame.midY)
                 .accessibilityLabel("Search language")
 

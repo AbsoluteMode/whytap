@@ -1713,7 +1713,9 @@ Edge placement (Settings → General → Island position)
   and remembers the last position on this Mac across mode changes.
   SettingsOtherView labels idle fading and display selection for the edge light.
   Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
-  as the Notch eye, with positive wording. A click still opens the catalog.
+  as the Notch eye, with positive wording. The idle light and ring route
+  a click to the Settings action. An open drawer still owns dismissal.
+  A completed answer retains its separate Close and secondary search actions.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
   EdgeFanLayout measures the selected commands and their hotkeys once per
   layout change. Pointer routing uses the same frames, including hovered

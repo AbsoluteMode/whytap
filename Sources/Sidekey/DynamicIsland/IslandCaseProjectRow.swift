@@ -94,7 +94,7 @@ struct IslandCaseProjectRow: View {
         .background(CaseHoverRegion(active: $hovering))
     }
 
-    /// The press and focus ring span the card without extending the toggle's
+    /// The press and focus fills span the card without extending the toggle's
     /// hit target underneath any of the action buttons.
     private struct CardPressStyle: ButtonStyle {
         let trailing: CGFloat

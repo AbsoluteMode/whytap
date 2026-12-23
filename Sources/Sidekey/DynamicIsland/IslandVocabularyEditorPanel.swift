@@ -107,17 +107,7 @@ struct IslandVocabularyEditorPanel: View {
             .padding(.horizontal, 10)
         }
         .frame(height: IslandVocabularyEditorStyle.inputHeight)
-        .modifier(EdgeEditorSurface(focused: inputFocused, invalid: viewModel.lastRejection != nil, border: inputBorderColor))
-    }
-
-    private var inputBorderColor: Color {
-        if viewModel.lastRejection != nil {
-            return Color.red.opacity(0.62)
-        }
-        if viewModel.state == .saving {
-            return IslandInk.color.opacity(0.28)
-        }
-        return IslandInk.color.opacity(0.18)
+        .modifier(EdgeEditorSurface(invalid: viewModel.lastRejection != nil))
     }
 }
 

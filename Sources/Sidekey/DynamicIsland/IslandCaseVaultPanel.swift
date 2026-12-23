@@ -464,8 +464,7 @@ struct IslandCaseVaultPanel: View {
                     .focused($inputFocused, equals: .search)
             }
             .frame(height: IslandCaseVaultStyle.inputHeight)
-            .modifier(CaseVaultFieldFeedback(focused: inputFocused == .search, border: inputBorderColor,
-                                             fillOpacity: 0.13, invalid: lastError != nil))
+            .modifier(EdgeEditorSurface(invalid: lastError != nil))
             .contentShape(inputShape)
             .onTapGesture { if isEnabled { inputFocused = .search } }
 
@@ -626,13 +625,9 @@ struct IslandCaseVaultPanel: View {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .frame(height: IslandCaseVaultStyle.inputHeight)
-        .modifier(CaseVaultFieldFeedback(focused: inputFocused == focus, border: IslandInk.color.opacity(0.40), fillOpacity: 0.08))
+        .modifier(EdgeEditorSurface(opacity: 0.08))
         .contentShape(inputShape)
         .onTapGesture { if isEnabled { inputFocused = focus } }
-    }
-
-    private var inputBorderColor: Color {
-        lastError == nil ? IslandInk.color.opacity(0.18) : Color.red.opacity(0.60)
     }
 
     private var caseList: some View {
@@ -1164,33 +1159,6 @@ struct IslandCaseVaultPanel: View {
     }
 }
 
-/// Shared field feedback changes drawing only; bindings and submission stay with callers.
-// WHY: docs/DESIGN.md — Case English copy and interaction feedback.
-private struct CaseVaultFieldFeedback: ViewModifier {
-    let focused: Bool
-    var border: Color = IslandInk.color.opacity(0.18)
-    var fillOpacity: Double = 0
-    var invalid = false
-    @Environment(\.islandEdgeStyle) private var edge
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovered = false
-
-    func body(content: Content) -> some View {
-        if edge && fillOpacity > 0 {
-            content.modifier(EdgeEditorSurface(focused: focused, invalid: invalid))
-        } else {
-            content
-                .background(Capsule(style: .circular).fill(IslandInk.color.opacity(fillOpacity)))
-                .overlay(Capsule(style: .circular).strokeBorder(enabled && focused ? IslandInk.color.opacity(hovered ? 1 : 0.8)
-                    : enabled && hovered ? IslandInk.color.opacity(0.55) : border, lineWidth: 1)
-                    .allowsHitTesting(false))
-                .opacity(enabled ? 1 : 0.4)
-                .onHover { hovered = enabled && $0 }
-                .onChange(of: enabled) { _, active in if !active { hovered = false } }
-        }
-    }
-}
-
 private struct CaseVaultEditField<Content: View>: View {
     let content: Content
     @Environment(\.isEnabled) private var isEnabled
@@ -1203,8 +1171,8 @@ private struct CaseVaultEditField<Content: View>: View {
             .foregroundStyle(IslandInk.color.opacity(0.90))
             .padding(.horizontal, 7)
             .frame(height: 22)
-            .background(Capsule().fill(IslandInk.color.opacity(0.10)))
-            .modifier(CaseVaultFieldFeedback(focused: focused))
+            .modifier(IslandFieldSurface(radius: nil))
+            .opacity(isEnabled ? 1 : 0.4)
             .contentShape(Capsule())
             .onTapGesture { if isEnabled { focused = true } }
     }

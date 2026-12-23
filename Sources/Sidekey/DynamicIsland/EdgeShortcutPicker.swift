@@ -76,7 +76,7 @@ struct EdgeShortcutPicker: View {
                         .frame(height: 26)
                         .background(.white.opacity(0.11), in: Capsule())
                 }
-                .buttonStyle(ShortcutButtonStyle(radius: 13))
+                .buttonStyle(IslandActionButtonStyle(radius: 13, disabledOpacity: 0.42))
                 .islandHoverHitTarget(bridge: bridge, id: .finishEdgeSelection, context: context, action: done)
             }
             .foregroundStyle(.white)
@@ -110,7 +110,7 @@ struct EdgeShortcutPicker: View {
                     .padding(.horizontal, 7)
                     .frame(maxWidth: .infinity, minHeight: 32)
                 }
-                .buttonStyle(ShortcutButtonStyle())
+                .buttonStyle(IslandActionButtonStyle(disabledOpacity: 0.42))
                 .islandHoverHitTarget(bridge: bridge, id: .init(edgePin: tool), context: context, action: toggle)
                 .accessibilityLabel(selected ? "Remove \(name) from Edge" : "Add \(name) to Edge")
                 .accessibilityAddTraits(selected ? .isSelected : [])
@@ -128,7 +128,7 @@ struct EdgeShortcutPicker: View {
                     .frame(minWidth: 42, minHeight: 30)
                     .padding(.horizontal, 5)
                 }
-                .buttonStyle(ShortcutButtonStyle())
+                .buttonStyle(IslandActionButtonStyle(disabledOpacity: 0.42))
                 .islandHoverHitTarget(bridge: bridge, id: .init(surface: .edgeShortcuts, tool: tool),
                                       context: context, action: edit)
                 .help(tool == .meetingRecord ? "Set extra hotkey for Record" : "Set hotkey for \(name)")
@@ -140,24 +140,6 @@ struct EdgeShortcutPicker: View {
             .foregroundStyle(.white)
             .disabled(bridge.hotkeyEditor != nil)
             .accessibilityHidden(bridge.hotkeyEditor != nil)
-        }
-    }
-
-    private struct ShortcutButtonStyle: ButtonStyle {
-        var radius: CGFloat = 8
-        @State private var hovered = false
-        @Environment(\.isEnabled) private var enabled
-        @Environment(\.isFocused) private var focused
-        @Environment(\.islandHoverNativePressed) private var pressed
-
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label
-                .contentShape(RoundedRectangle(cornerRadius: radius))
-                .background(MacButtonInteractionSurface(background: .clear, highlight: .white,
-                    hovered: enabled && hovered, pressed: enabled && (pressed || configuration.isPressed),
-                    focused: enabled && focused, enabled: enabled, cornerRadius: radius))
-                .opacity(enabled ? 1 : 0.42)
-                .onHover { hovered = enabled && $0 }
         }
     }
 }

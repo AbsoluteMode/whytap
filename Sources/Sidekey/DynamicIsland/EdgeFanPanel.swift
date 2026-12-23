@@ -374,7 +374,7 @@ struct EdgeFanView: View {
         .accessibilityHidden(passive)
         .accessibilityLabel(target == .add ? "Edit Edge shortcuts"
             : model.status.drawerOpen && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
-            : closing ? "Close answer" : title ?? (model.status.recording ? "Search tools, meeting recording" : "Search all tools"))
+            : closing ? "Close answer" : title ?? (model.status.recording ? "Open Settings, meeting recording" : "Open Settings"))
         .accessibilityHint(shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .accessibilityActions {
             if closing { Button("Search all tools") { model.activate(.orb) } }

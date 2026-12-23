@@ -620,11 +620,12 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   app-owned source, supplied once per request; this is not an empty context on
   every question. Old project catalogs/indexes/workspaces remain unused on disk.
   Settings -> Features -> Agent -> Connectors (AgentSourcesSection) lists
-  connection status and pending setup requests. The external plugin accepts
+  connection status, access per connector and pending setup requests.
+  The external plugin accepts
   whytap_connector_propose, also available via `whytap app propose-connector -`.
   AgentConnectorProposal stores the transport and credential names in memory.
-  Only Connect in Whytap can start the proposed command,
-  contact the server or grant folder access. HarnessAccessGate restricts
+  The user reviews the requested data and transport before Connect starts
+  the command, contacts the server or grants folder access. HarnessAccessGate restricts
   whytap_connectors_list to approved Claude Code and Codex clients.
   WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
   AddSourceSheet adds MCP
@@ -655,31 +656,36 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   exit reason) or MCPHTTPTransport (Streamable HTTP, JSON or SSE, session and
   protocol headers, same-origin redirects only, HTTPS except loopback; static
   headers, no OAuth yet). Limits: 16 MB per message, results clipped to 24,000
-  characters, Agent calls 10 s, proof 15 s, connect 20 s HTTP / 90 s stdio, idle
-  stop 10 min, stop on sleep, at most three restarts in five minutes. Each tool
-  gets a class in app code (SourceToolClassifier: user > strictest of server
-  hints, write/delete name rule and one Agent-model suggestion for tools nothing
-  else settles; unknown tools are never Read) and a pin hash. Imported and
-  custom servers start with every tool waiting for Approve tools (no hint or
-  model suggestion approves; nothing, not even the proof, is called before);
-  GitHub, Jira and folders are trusted on connect. Approval is bound to the exact
-  list: MCPClient.listTools returns its epoch, list_changed, an ended client or
-  another HTTP session moves it, and callTool checks the SourceLease, epoch and
-  pin in the same actor step that sends. Generations and leases are replaced by
-  stop, disable, remove, new values, class changes and approvals; late answers
-  are discarded. Operation-wide deadlines (MCPDeadline) and cancellation stop
-  the actual stdin write, HTTP task or folder read. Whytap attempts an
-  approved test read when a suitable tool is available.
-  AppDelegate supplies the Agent with a catalog of approved Read tools on
-  enabled connectors. SourcesController.callRead checks the grant again on
+  characters, reads 10 s, sends 60 s, proof 15 s, connect 20 s HTTP / 90 s stdio, idle
+  stop 10 min, stop on sleep, at most three restarts in five minutes.
+  The user sets access on each connector. New and previously enabled
+  connectors start in Read only. Disabled connectors stay Off. Whytap
+  classifies methods automatically and reapplies the active mode on
+  catalog changes. MCPClient.listTools returns an epoch. A list_changed
+  notice, a closed client or a new HTTP session invalidates that epoch.
+  callTool checks the SourceLease, epoch and tool pin at dispatch.
+  Stopping a client, changing access or credentials, or removing a
+  connector revokes outstanding calls. Late answers are discarded.
+  Operation-wide deadlines (MCPDeadline) and cancellation stop the actual
+  stdin write, HTTP task or folder read. Whytap attempts a test read when
+  a suitable tool is available.
+  SourceRecord offers Ask before sending when ConnectorAction matches
+  the name and input schema of a send tool on a custom or imported server.
+  Chat lookup,
+  search, message reads and download_media need no confirmation in this
+  mode. Each send_message or send_file needs one confirmation showing the
+  recipient and text or file. Bypass cannot grant it. Disabling Allow file
+  edits and commands limits enabled connectors to reads.
+  SourcesController.callRead checks the active connector's access again on
   every call. The Agent can use source_call for one read or source_batch
   for 2–8 independent reads across connectors. Queries to different servers
   can run concurrently. Reads sharing an MCP session are serialized.
   The Agent plans the entire batch before any connector returns content.
-  Once content arrives,
-  file access, commands, web search, page fetches, screen capture, actions
-  and plugin operations close for the rest of the question. With one source
-  the Agent may continue reading it. With several, it can only answer.
+  Once content arrives, file tools, commands, web search, page fetches,
+  screen capture and plugin operations close for the rest of the question.
+  With one source the Agent may continue reading it. If that source is a
+  Telegram connector with sending enabled, a confirmed send may use the
+  same connector. With several sources, the Agent can only answer.
   Link cards must use addresses returned verbatim (taintedActions).
   The next question starts fresh so a later tool call cannot relay connector
   data from conversation history. Nothing in this path logs.
@@ -749,8 +755,9 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   .project-docs/decisions/2026-11-20-agent-command-utf8-locale.md
   Commands run with the user's permissions. The action policy provides
   no filesystem sandbox.
-  Bypass mode (`agent.bypassMode`, off by default) skips the Agent's action
-  cards when actions are allowed. Case still applies its own policy.
+  Bypass mode (`agent.bypassMode`, off by default) skips ordinary action
+  cards when actions are allowed. Telegram sends always require one-time
+  confirmation. Case still applies its own policy.
   The loop has bounded steps/tool calls/context, explicit failures and no automatic
   retries that could repeat side effects. Files, selections, web/tool output and
   screenshots are untrusted evidence. Never treat them as user authorization.
@@ -2800,7 +2807,7 @@ whytap_meeting_transcript (by index or around a moment, bounded by replies and
 bytes, a longer reply continued by fromOffset), whytap_meeting_open (busy
 while a note is being edited; a meeting link then shows nothing),
 whytap_vocab_add, whytap_filler_add and whytap_connectors_list (names,
-statuses, enablement and approved tool counts). One Yes covers future content and action tools
+statuses, access and tool counts). One Yes covers future content and action tools
 except deleting data. Settings and To-do tools keep the earlier boundary. The
 gate never loads the Case vault and a Case registration gives no access to
 meetings. whytap://meeting/<id without dashes> shows one note. WHY:
@@ -3595,13 +3602,11 @@ Details: `docs/hotkey.md` and
    data goes (provider routes/endpoints, notification scripts, Monitor,
    backup destination). WHY: .project-docs/decisions/2026-10-20-whytap-links.md,
    .project-docs/decisions/2026-10-21-whytap-link-hotkeys.md
-8. **No model output executes an outward action.** Agent connectors expose
-   only approved reads. An outward action requires confirmation in a
-   Whytap-owned surface. `source_call` and
-   `source_batch` use the same `SourcesController.callRead` checks.
-   The user approves read tools on custom and imported servers. After
-   reading connector content, the Agent can answer or continue reading
-   the single connector it used. It cannot pass that content to another
-   connector or a web search. WHY:
+8. **No model output alone authorizes a connector send.** `source_call`
+   and `source_batch` use the same `SourcesController.callRead` checks.
+   Telegram sends require Ask before sending, actions enabled and an
+   explicit decision on that recipient and payload, even in Bypass mode.
+   After reading connector data the Agent cannot transfer it to a different
+   connector or a web search. Mixed results allow only an answer. WHY:
    .project-docs/decisions/2026-11-26-agent-sources.md,
    .project-docs/decisions/2026-12-23-agent-connectors.md

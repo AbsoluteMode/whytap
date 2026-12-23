@@ -1,8 +1,8 @@
 import XCTest
 @testable import Sidekey
 
-/// Settings → Agent → Sources end to end against a real stdio server:
-/// secrets, classes, explicit approval, proof, pinning at the current
+/// Settings → Agent → Connectors end to end against a real stdio server:
+/// secrets, read access, proof, pinning at the current
 /// connection, revocation, crash, removal and folders.
 @MainActor
 final class SourcesControllerTests: XCTestCase {
@@ -38,11 +38,10 @@ final class SourcesControllerTests: XCTestCase {
         return draft
     }
 
-    /// Adds a custom source and approves its tools, as the user would.
-    private func approved(_ controller: SourcesController, _ script: URL, _ log: URL) async throws -> String {
+    private func connected(_ controller: SourcesController, _ script: URL, _ log: URL) async throws -> String {
         let idValue = await controller.add(draft(script, log: log))
         let id = try XCTUnwrap(idValue)
-        await controller.approveChanges(id: id)
+        XCTAssertEqual(controller.record(id)?.access, .readOnly)
         return id
     }
 
@@ -81,7 +80,7 @@ final class SourcesControllerTests: XCTestCase {
 
     func testStoredToolListIsNotAHealthCheckAndARealReadRestoresReadiness() async throws {
         let (controller, script, log, keys) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         XCTAssertEqual(controller.statuses[id]?.code, "ready")
         await controller.stop(id)
         XCTAssertEqual(controller.statuses[id], .notChecked)
@@ -99,12 +98,10 @@ final class SourcesControllerTests: XCTestCase {
 
     func testListingWithoutAProofCallAndToolErrorAreNotReadiness() async throws {
         let (controller, script, log, _) = try fixture()
-        let added = await controller.add(draft(script, log: log))
+        // The only available tool requires a query. There is no automatic proof.
+        let added = await controller.add(draft(script, log: log, mode: "search_only"))
         let id = try XCTUnwrap(added)
-        XCTAssertEqual(controller.statuses[id]?.code, "needs_review")
-        // Only search_issues remains readable and it requires an argument.
-        controller.setClass(.outward, tool: "get_me", id: id)
-        await controller.approveChanges(id: id)
+        XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["search_issues"])
         XCTAssertEqual(controller.statuses[id]?.code, "connected")
         XCTAssertTrue(FakeMCPServer.calls(log).isEmpty)
         let arguments = MCPValue.object(["query": .string("private-query")])
@@ -121,27 +118,27 @@ final class SourcesControllerTests: XCTestCase {
         XCTAssertEqual(controller.statuses[id]?.code, "off")
     }
 
-    // MARK: - Secrets, classes, explicit approval, proof
+    // MARK: - Secrets, classes, proof
 
-    func testACustomServerIsNotCalledBeforeTheUserApprovesItsTools() async throws {
+    func testCustomAndImportedConnectorsStartWithOnlyReadToolsAndRunOneProof() async throws {
         let (controller, script, log, _) = try fixture()
-        let idValue = await controller.add(draft(script, log: log))
-        let id = try XCTUnwrap(idValue)
-        let record = try XCTUnwrap(controller.record(id))
-        XCTAssertEqual(record.readTools, [], "The server's own Read hints do not approve anything")
-        XCTAssertEqual(record.decisions["search_issues"]?.toolClass, .read)
-        XCTAssertEqual(record.decisions["create_issue"]?.toolClass, .outward)
-        XCTAssertEqual(record.decisions["delete_repository"]?.toolClass, .destructive)
-        XCTAssertEqual(controller.statuses[id], .warning("Connected · approve its tools in Details before the Agent uses them"))
-        XCTAssertEqual(FakeMCPServer.calls(log), [], "No tool, not even the proof, runs before approval")
-        XCTAssertNil(controller.agentCatalog())
-        await controller.approveChanges(id: id)
-        XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["search_issues", "get_me"])
-        XCTAssertEqual(controller.statuses[id], .ready("Works · signed in as @octo · 2 read tools"))
-        XCTAssertEqual(FakeMCPServer.calls(log), ["get_me {}"], "The proof is one harmless read call, after approval")
+        for kind in [SourceKind.custom, .imported] {
+            let idValue = await controller.add(draft(script, log: log, kind: kind))
+            let id = try XCTUnwrap(idValue)
+            let record = try XCTUnwrap(controller.record(id))
+            XCTAssertEqual(record.access, .readOnly)
+            XCTAssertEqual(record.decisions["search_issues"]?.toolClass, .read)
+            XCTAssertEqual(record.decisions["create_issue"]?.toolClass, .outward)
+            XCTAssertEqual(record.decisions["delete_repository"]?.toolClass, .destructive)
+            XCTAssertEqual(record.readTools.map(\.name), ["search_issues", "get_me"])
+            XCTAssertEqual(controller.agentCatalog()?.tools.filter { $0.sourceID == id }.map(\.tool),
+                           ["search_issues", "get_me"])
+            XCTAssertEqual(controller.statuses[id], .ready("Works · signed in as @octo"))
+            XCTAssertEqual(FakeMCPServer.calls(log), Array(repeating: "get_me {}", count: controller.sources.count))
+        }
     }
 
-    func testAModelSuggestionDoesNotApproveACustomServersTool() async throws {
+    func testModelCannotGrantAccessToWriteOrDestructiveToolsOnConnect() async throws {
         let classifier = SourceToolModelClassifier { tools in
             .init(classes: Dictionary(uniqueKeysWithValues: tools.map { ($0.name, SourceToolClass.read) }),
                   proof: SourceProofCall(tool: "search_issues", arguments: .object(["query": .string("x")])))
@@ -149,8 +146,10 @@ final class SourcesControllerTests: XCTestCase {
         let (controller, script, log, _) = try fixture(classifier: classifier)
         let idValue = await controller.add(draft(script, log: log))
         let id = try XCTUnwrap(idValue)
-        XCTAssertEqual(controller.record(id)?.readTools, [])
-        XCTAssertEqual(FakeMCPServer.calls(log), [])
+        XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["search_issues", "get_me"])
+        XCTAssertEqual(controller.record(id)?.decisions["create_issue"]?.toolClass, .outward)
+        XCTAssertEqual(controller.record(id)?.decisions["delete_repository"]?.toolClass, .destructive)
+        XCTAssertEqual(FakeMCPServer.calls(log), [#"search_issues {"query":"x"}"#])
     }
 
     func testAReviewedPresetIsTrustedOnConnectAndProvedAtOnce() async throws {
@@ -163,7 +162,7 @@ final class SourcesControllerTests: XCTestCase {
 
     func testSecretsStayInKeychainAndTheManifestKeepsNames() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         XCTAssertEqual(box.with { $0[SourceRecord.keychainAccount(source: id, name: "SECRET_TOKEN")] }, "tok-abcdef")
         let manifest = try String(contentsOf: controller.fileURL, encoding: .utf8)
         XCTAssertFalse(manifest.contains("tok-abcdef"), "The manifest keeps names, never secret values")
@@ -197,9 +196,9 @@ final class SourcesControllerTests: XCTestCase {
 
     // MARK: - Gating at the current connection
 
-    func testTheAgentCanCallOnlyApprovedReadTools() async throws {
+    func testTheAgentCanCallOnlyReadTools() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         let catalog = try XCTUnwrap(controller.agentCatalog())
         XCTAssertEqual(catalog.tools.map(\.id), ["tracker__search_issues", "tracker__get_me"])
         let result = try await controller.callRead(sourceID: id, tool: "search_issues", arguments: .object(["query": .string("retry")]))
@@ -218,23 +217,40 @@ final class SourcesControllerTests: XCTestCase {
 
     func testAToolThatChangedWhileDisconnectedIsReListedOnReconnectBeforeAnyCall() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
-        // The server is restarted (idle stop, sleep) and now describes a tool differently.
+        let id = try await connected(controller, script, log)
+        let oldPin = try XCTUnwrap(controller.record(id)?.decisions["search_issues"]?.pinHash)
+        let oldCatalog = try XCTUnwrap(controller.agentCatalog())
+        let oldSearch = try XCTUnwrap(oldCatalog.tools.first { $0.tool == "search_issues" })
+        // The server now accepts a limit. The stale call must be refused
+        // even though the newly described tool is still a read.
         await controller.stop(id)
         FakeMCPServer.setMode("changed", file: modeFile)
         do { _ = try await controller.callRead(sourceID: id, tool: "search_issues", arguments: .object(["query": .string("x")])); XCTFail() }
         catch let error as MCPError { XCTAssertEqual(error, .notAllowed) }
         XCTAssertFalse(FakeMCPServer.calls(log).contains { $0.hasPrefix("search_issues") })
-        XCTAssertEqual(controller.statuses[id], .warning("1 tool changed · Review in Details"))
-        XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["get_me"])
-        await controller.approveChanges(id: id)
-        let result = try await controller.callRead(sourceID: id, tool: "search_issues", arguments: .object(["query": .string("x")]))
+        XCTAssertEqual(controller.statuses[id], .notChecked)
+        let updated = try XCTUnwrap(controller.record(id))
+        XCTAssertEqual(updated.readTools.map(\.name), ["search_issues", "get_me"])
+        let newPin = try XCTUnwrap(updated.decisions["search_issues"]?.pinHash)
+        XCTAssertNotEqual(newPin, oldPin)
+        XCTAssertEqual(newPin, updated.tools.first { $0.name == "search_issues" }?.pinHash)
+        do {
+            _ = try await oldCatalog.call(oldSearch, .object(["query": .string("stale")]))
+            XCTFail("An existing catalog must not dispatch its old schema after a different call refreshed the pin")
+        } catch let error as MCPError { XCTAssertEqual(error, .notAllowed) }
+        XCTAssertEqual(FakeMCPServer.calls(log), ["get_me {}"])
+        let freshCatalog = try XCTUnwrap(controller.agentCatalog())
+        let freshSearch = try XCTUnwrap(freshCatalog.tools.first { $0.tool == "search_issues" })
+        XCTAssertEqual(oldSearch.id, freshSearch.id)
+        let result = try await freshCatalog.call(freshSearch, .object(["query": .string("x"), "limit": .number(1)]))
         XCTAssertTrue(result.text.hasPrefix("Found"))
+        XCTAssertEqual(FakeMCPServer.calls(log), ["get_me {}", #"search_issues {"limit":1,"query":"x"}"#])
+        XCTAssertEqual(controller.statuses[id]?.code, "ready")
     }
 
     func testAFailedReListOnReconnectKeepsEveryToolUnavailable() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         await controller.stop(id)
         FakeMCPServer.setMode("list_error", file: modeFile)
         for tool in ["get_me", "get_me"] {
@@ -246,7 +262,7 @@ final class SourcesControllerTests: XCTestCase {
 
     func testAListChangedNoticeHoldsToolsForConcurrentCallsUntilANewListIsApplied() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         FakeMCPServer.setMode("notify_change", file: modeFile)
         // The server announces a change before answering: that answer is discarded too.
         do { _ = try await controller.callRead(sourceID: id, tool: "get_me", arguments: .object([:])); XCTFail() }
@@ -256,8 +272,14 @@ final class SourcesControllerTests: XCTestCase {
         async let second = try? controller.callRead(sourceID: id, tool: "search_issues", arguments: .object(["query": .string("b")]))
         let results = await [first, second]
         XCTAssertEqual(results.compactMap { $0 }.count, 0, "Both calls saw the changed tool and were refused")
-        XCTAssertFalse(FakeMCPServer.calls(log).contains { $0.hasPrefix("search_issues") })
         XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["get_me"])
+        XCTAssertEqual(controller.record(id)?.decisions["search_issues"]?.toolClass, .outward)
+        XCTAssertEqual(controller.agentCatalog()?.tools.map(\.tool), ["get_me"])
+        do {
+            _ = try await controller.callRead(sourceID: id, tool: "search_issues", arguments: .object(["query": .string("c")]))
+            XCTFail("Reclassification as a write must also refuse a fresh request")
+        } catch let error as MCPError { XCTAssertEqual(error, .notAllowed) }
+        XCTAssertFalse(FakeMCPServer.calls(log).contains { $0.hasPrefix("search_issues") })
     }
 
     func testDisablingWhileClassifyingWinsAndNothingIsCalled() async throws {
@@ -301,17 +323,22 @@ final class SourcesControllerTests: XCTestCase {
         let idValue = await adding.value
         let id = try XCTUnwrap(idValue)
         XCTAssertEqual(controller.liveClientCount, 0)
-        XCTAssertNotEqual(controller.statuses[id], .ready("Works · signed in as @octo · 2 read tools"))
+        XCTAssertNotEqual(controller.statuses[id], .ready("Works · signed in as @octo"))
     }
 
-    func testUserCanMarkAToolReadOrTakeReadAway() async throws {
+    func testAccessSwitchRevokesThenRestoresOnlyReadTools() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
-        controller.setClass(.outward, tool: "get_me", id: id)
-        XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["search_issues"])
-        controller.setClass(.read, tool: "create_issue", id: id)
-        XCTAssertEqual(controller.record(id)?.readTools.map(\.name), ["search_issues", "create_issue"])
-        XCTAssertEqual(controller.record(id)?.decisions["create_issue"]?.origin, .user)
+        let id = try await connected(controller, script, log)
+        await controller.setAccess(.off, id: id)
+        XCTAssertEqual(controller.record(id)?.access, .off)
+        XCTAssertEqual(controller.statuses[id], .off)
+        XCTAssertNil(controller.agentCatalog())
+        XCTAssertEqual(controller.liveClientCount, 0)
+        await controller.setAccess(.readOnly, id: id)
+        XCTAssertEqual(controller.record(id)?.access, .readOnly)
+        XCTAssertEqual(controller.agentCatalog()?.tools.map(\.tool), ["search_issues", "get_me"])
+        XCTAssertEqual(controller.statuses[id]?.code, "ready")
+        XCTAssertEqual(FakeMCPServer.calls(log), ["get_me {}", "get_me {}"])
     }
 
     func testMissingSecretShowsWhatToPasteAndConnectsOnceGiven() async throws {
@@ -322,12 +349,14 @@ final class SourcesControllerTests: XCTestCase {
         XCTAssertNil(controller.agentCatalog())
         await controller.setSecret("  tok-later  ", name: "SECRET_TOKEN", id: id)
         XCTAssertEqual(box.with { $0[SourceRecord.keychainAccount(source: id, name: "SECRET_TOKEN")] }, "tok-later")
-        guard case .warning = controller.statuses[id] else { return XCTFail("\(String(describing: controller.statuses[id]))") }
+        XCTAssertEqual(controller.statuses[id]?.code, "ready")
+        XCTAssertEqual(controller.agentCatalog()?.tools.map(\.tool), ["search_issues", "get_me"])
+        XCTAssertEqual(FakeMCPServer.calls(log), ["get_me {}"])
     }
 
     func testCrashIsReportedAndTheNextCallRestartsAndReValidates() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         FakeMCPServer.setMode("crash_on_call", file: modeFile)
         do { _ = try await controller.callRead(sourceID: id, tool: "get_me", arguments: .object([:])); XCTFail() }
         catch let error as MCPError {
@@ -342,7 +371,7 @@ final class SourcesControllerTests: XCTestCase {
 
     func testRemovingASourceDeletesItsKeychainValuesAndStopsIt() async throws {
         let (controller, script, log, _) = try fixture()
-        let id = try await approved(controller, script, log)
+        let id = try await connected(controller, script, log)
         await controller.remove(id)
         XCTAssertNil(controller.record(id))
         XCTAssertEqual(controller.liveClientCount, 0)

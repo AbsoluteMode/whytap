@@ -182,7 +182,7 @@ struct AgentFeatureSettings: View {
             }
             // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
             if Self.showsSources {
-                AgentSourcesSection(controller: SourcesController.shared)
+                AgentSourcesSection(controller: SourcesController.shared, allowActions: settings.allowActions)
                     .padding(.top, 18)
             }
         }

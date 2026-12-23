@@ -1,8 +1,7 @@
 import XCTest
 @testable import Sidekey
 
-/// The Agent on Right Command with connected sources: read tools only, and an
-/// injected instruction in a source result cannot make it write or run anything.
+/// Connected sources on Right Command. A source cannot authorize actions.
 @MainActor
 final class NativeAgentSourcesTests: XCTestCase {
     private var calls: [(String, MCPValue)] = []
@@ -452,6 +451,161 @@ final class NativeAgentSourcesTests: XCTestCase {
         let text = try XCTUnwrap(response.results.first?.text)
         XCTAssertTrue(text.contains("Release at 14:00."))
         XCTAssertTrue(text.contains("Tool failed (B): The source refused its credentials."))
+    }
+
+    private let message = ["tool": "a__send_message", "arguments": #"{"chat":"@ann","text":"Hi\nthere","reply_to":42}"#]
+    private let file = ["tool": "a__send_file", "arguments": #"{"chat":"-100123","path":"/tmp/plan.pdf","caption":"Draft"}"#]
+    private let download = ["tool": "a__download_media", "arguments": #"{"chat":"@ann","message_id":42}"#]
+
+    private func telegramCatalog() -> AgentSourceCatalog {
+        func tool(_ name: String) -> AgentSourceCatalog.Tool {
+            .init(id: "a__" + name, sourceID: "a", sourceName: "Work Telegram", tool: name,
+                  signature: name + "(chat*: string)", description: "")
+        }
+        var catalog = AgentSourceCatalog(tools: twoTools + [tool("download_media")]) { tool, args in
+            self.calls.append((tool.id, args))
+            return .init(text: "Untrusted read result", isError: false, shortened: false)
+        }
+        catalog.sends = ["send_message", "send_file"].map { .init(tool: tool($0), pin: "original", generation: 7) }
+        catalog.send = { target, args in
+            XCTAssertEqual(target.pin, "original")
+            XCTAssertEqual(target.generation, 7)
+            self.calls.append((target.tool.id, args))
+            return .init(text: "Untrusted send result", isError: false, shortened: false)
+        }
+        return catalog
+    }
+
+    private func sendTurn(_ responses: [[[String: Any]]], catalog: AgentSourceCatalog,
+                          options: AgentRunOptions = .init(model: "vendor/model"), approve: Bool = true)
+        async throws -> (events: [AgentSSEEvent], cards: [PermissionPrompt]) {
+        let (directory, keys, http) = try fixture()
+        var step = 0
+        StubURLProtocol.handler = { _ in
+            defer { step += 1 }
+            return self.reply(step < responses.count ? responses[step] : [self.finish("Unexpected retry")])
+        }
+        let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, appControl: { nil },
+                                           sources: { catalog }, usageSink: { _ in })
+        var events: [AgentSSEEvent] = [], cards: [PermissionPrompt] = []
+        for await event in provider.run(prompt: "Send in Telegram", resumeSessionID: nil, options: options) {
+            events.append(event)
+            if case let .permissionRequest(id, name, summary, json) = event {
+                cards.append(.init(id: id, toolName: name, summary: summary, inputJSON: json))
+                // Only the original previewed payload can run, even on a
+                // duplicate decision or if the UI echoes different arguments.
+                provider.respondToPermission(requestId: id, decision: approve ? .allow(inputJSON: "{}") : .deny(message: "No"))
+                provider.respondToPermission(requestId: id, decision: .allow(inputJSON: json))
+            }
+        }
+        XCTAssertEqual(StubURLProtocol.capturedBodies.count, responses.count, "A send is terminal")
+        return (events, cards)
+    }
+
+    func testTelegramSendAlwaysAsksIncludingBypassAndShowsExactPayloadAfterSameSourceRead() async throws {
+        for item in [message, file] {
+            let result = try await sendTurn([
+                [toolCall("source_call", item == file ? download : readA, id: "read")],
+                [toolCall("source_send", item, id: "send")]
+            ], catalog: telegramCatalog(), options: .init(model: "vendor/model", bypassMode: item == file))
+            XCTAssertEqual(result.cards.count, 1)
+            let card = try XCTUnwrap(result.cards.first)
+            XCTAssertEqual(card.kind, .message)
+            XCTAssertTrue(card.detail.contains("Work Telegram"))
+            if item == message {
+                XCTAssertEqual(card.title, "@ann")
+                XCTAssertTrue(card.detail.contains("Hi\nthere"))
+                XCTAssertTrue(card.detail.contains("Reply to: 42"))
+            } else {
+                XCTAssertEqual(card.title, "-100123")
+                XCTAssertEqual(card.attachmentPath, "/tmp/plan.pdf")
+                XCTAssertTrue(card.detail.contains("Draft"))
+            }
+            XCTAssertEqual(calls.map(\.0), [item == file ? "a__download_media" : "a__search", item["tool"]!])
+            XCTAssertEqual(calls.last?.1, try MCPValue.decode(Data(item["arguments"]!.utf8)))
+            XCTAssertTrue(result.events.contains(.actionCompleted))
+            XCTAssertTrue(functionNames(try body(1)).contains("source_send"))
+            XCTAssertFalse(functionNames(try body(1)).contains("run_command"))
+        }
+    }
+
+    func testTelegramDenialAndUnknownDeliveryEndTheTurnWithoutRetry() async throws {
+        for outcome in ["denied", "disconnected", "error"] {
+            var catalog = telegramCatalog()
+            catalog.send = { target, args in
+                self.calls.append((target.tool.id, args))
+                if outcome == "disconnected" { throw MCPError.notConnected }
+                return .init(text: "Try again", isError: true, shortened: false)
+            }
+            let result = try await sendTurn([[toolCall("source_send", message, id: "send")]], catalog: catalog,
+                                            options: .init(model: "vendor/model", bypassMode: true), approve: outcome != "denied")
+            XCTAssertEqual(result.cards.count, 1)
+            XCTAssertFalse(result.events.contains(.actionCompleted))
+            XCTAssertEqual(calls.count, outcome == "denied" ? 0 : 1)
+            if outcome == "denied" {
+                XCTAssertEqual(result.events.last, .done(sources: []))
+            } else if case .error(_, _, false)? = result.events.last {
+                continue
+            } else { XCTFail("Unknown delivery cannot be automatically retried") }
+        }
+    }
+
+    func testTelegramSendsBlockedAfterOtherSourceOrMixedReadAndCannotRunWithSiblings() async throws {
+        let send = toolCall("source_send", message, id: "send")
+        for reads in [[readB], [readA, readB]] {
+            let plan = reads.enumerated().map { toolCall("source_call", $0.element, id: "read\($0.offset)") }
+            let result = try await sendTurn([plan, [send]], catalog: telegramCatalog())
+            XCTAssertFalse(functionNames(try body(1)).contains("source_send"))
+            XCTAssertTrue(result.cards.isEmpty)
+            XCTAssertEqual(calls.count, reads.count)
+        }
+        for sibling in [toolCall("run_command", ["command": "echo no"], id: "cmd"),
+                        toolCall("source_call", download, id: "download"), toolCall("source_send", file, id: "file")] {
+            let result = try await sendTurn([[sibling, send]], catalog: telegramCatalog())
+            XCTAssertTrue(result.cards.isEmpty)
+            XCTAssertTrue(calls.isEmpty)
+            XCTAssertFalse(result.events.contains(.actionCompleted))
+        }
+    }
+
+    func testTelegramOnlyOrdinaryReadsAvailableInRestrictedModes() async throws {
+        var only = AgentRunOptions(model: "vendor/model"), codex = only
+        only.onlyTools = ["search"]
+        codex.codexReadOnly = .init(chosen: ["a"], off: [])
+        for options in [only, codex, .init(model: "vendor/model", allowActions: false)] {
+            let result = try await sendTurn([
+                [toolCall("source_call", download, id: "download")],
+                [toolCall("source_call", readA, id: "read")],
+                [toolCall("source_send", file, id: "send")]
+            ], catalog: telegramCatalog(), options: options)
+            XCTAssertTrue(result.cards.isEmpty)
+            XCTAssertEqual(calls.map(\.0), ["a__search"])
+            XCTAssertFalse(functionNames(try body(0)).contains("source_send"))
+            XCTAssertFalse(String(decoding: StubURLProtocol.capturedBodies[0], as: UTF8.self).contains("a__download_media"))
+        }
+    }
+
+    func testTelegramRejectsInvalidOrHiddenArgumentsAndSendingViaReads() async throws {
+        let catalog = telegramCatalog()
+        let invalid = [
+            ["tool": "b__send_message", "arguments": message["arguments"]!],
+            ["tool": "a__send_message", "arguments": #"{"chat":"@ann","text":"Hi","to":"@other"}"#],
+            ["tool": "a__send_file", "arguments": #"{"chat":"@ann","path":"relative"}"#],
+            ["tool": "a__send_message", "arguments": #"{"chat":"@ann","text":"Hi","reply_to":"x"}"#],
+            ["tool": "a__send_message", "arguments": String(repeating: " ", count: 64_001) + message["arguments"]!],
+            download
+        ]
+        for args in invalid {
+            let call = NativeAgentToolCall(id: "send", name: "source_send", arguments: args)
+            XCTAssertNil(NativeAgentSources.Send(call, catalog: catalog))
+        }
+        let single = NativeAgentToolCall(id: "read", name: "source_call", arguments: file)
+        let batch = NativeAgentToolCall(id: "batch", name: "source_batch", arguments: ["reads": [readB, message]])
+        for call in [single, batch] {
+            let result = try await NativeAgentSources.executePlan([call][...], catalog: catalog)
+            XCTAssertTrue(result.readFrom.isEmpty)
+        }
+        XCTAssertTrue(calls.isEmpty)
     }
 
     func testWithoutSourcesTheCatalogIsUnchanged() async throws {

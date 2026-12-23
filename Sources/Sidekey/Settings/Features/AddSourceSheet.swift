@@ -49,8 +49,9 @@ struct AddSourceSheet: View {
                 Spacer()
                 MacButton(title: "Cancel", action: close).keyboardShortcut(.cancelAction).fixedSize()
             }
-            Text("Connect only servers you trust. Local commands run on your Mac. Whytap stores credentials in Keychain.")
+            Text("New connectors start with read-only access. Local commands run on your Mac, so only connect servers you trust. Whytap stores credentials in Keychain.")
                 .font(.system(size: 12)).foregroundStyle(MacSettingsTheme.text2)
+                .fixedSize(horizontal: false, vertical: true)
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     foundOnThisMac

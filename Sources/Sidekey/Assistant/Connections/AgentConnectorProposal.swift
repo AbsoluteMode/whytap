@@ -94,7 +94,7 @@ extension SourcesController {
             enqueueProposal(proposal)
             return .success(.object([
                 "status": .string("pending_review"),
-                "next": .string("Review in Settings → Features → Agent → Connectors before quitting Whytap. Enter secret values there and approve the read tools. Nothing has connected yet.")
+                "next": .string("Review in Settings → Features → Agent → Connectors before quitting Whytap. Enter any required values there. Connect grants read access. Nothing has connected yet.")
             ]))
         case "connectors_list":
             loadIfNeeded()
@@ -102,6 +102,7 @@ extension SourcesController {
             let registered: [AppControlValue] = sources.map { record in
                 .object(["name": .string(record.name), "enabled": .bool(record.enabled),
                          "status": .string(statuses[record.id]?.code ?? "not_checked"),
+                         "access": .string(record.access.rawValue),
                          "approvedReadTools": .int(record.readTools.count)])
             }
             let pending: [AppControlValue] = proposals.map {

@@ -56,19 +56,34 @@ is already available there, you can ask directly.
 > Connect Whytap Agent to our release chat in Telegram. Find or build an MCP
 > server that can search and read that chat. Keep credentials out of chat.
 
-In **Connectors**, click **Review**. Check the command, address or folder
-before choosing **Connect**. A local command runs with your Mac account's
-permissions. Enter any required secrets in Whytap. For imported or custom
-servers, review the tools marked **Read** and choose **Approve tools** only
-if you trust them. If **Read access unverified** appears, ask a question
-that uses the connector. Use **Check again** after fixing a connection.
-You can switch a connector off or remove it here.
+In **Connectors**, click **Review**. Check which data the Agent will reach
+and review the command, address or folder before choosing **Connect**.
+A local command runs with your Mac account's permissions. Enter any required
+credentials in Whytap.
+
+Choose access on each connector's row.
+
+- **Off** keeps the setup but stops the Agent using it.
+- **Read only** lets the Agent search and read without asking each time.
+  New connections start here. Previously enabled connectors also start
+  here, and disabled ones stay off.
+- **Ask before sending** is available for compatible Telegram servers.
+  The Agent can list chats, read and search messages, and download media
+  without asking. For each message or file, Whytap shows the recipient
+  and the text or file for your approval. Turning off **Allow file edits
+  and commands** limits the Agent to reads.
+
+Whytap applies your choice when the server changes its tools. Use the
+**…** menu on the row to check the connection, change saved credentials
+or remove the connector.
 
 Once both Telegram and GitHub are connected, press **Right Command** and ask
 “Which fixes did we announce in the release chat, and which ones merged on
 GitHub?” The Agent can compare results from several services in one answer.
-Results go to your selected model. After a connector returns content, the
-next question starts fresh. Include the topic again in follow-up questions.
+Results go to your selected model. A question that reads only Telegram can
+also send through that same connector with your approval. A question that
+combines sources can only return an answer. After a connector returns
+content, the next question starts fresh. Include the topic again in follow-ups.
 
 ## Whytap plugin and screen
 
@@ -90,7 +105,8 @@ take images.
 
 Whytap Agent can read files and web pages without asking. When an action
 needs approval, a card in the island shows the file and proposed change,
-the command and working directory, or the Whytap setting to change.
+the command and working directory, the Whytap setting to change, or the
+recipient and content of a Telegram message or file.
 
 Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
@@ -112,7 +128,8 @@ settings normally ask.
 **Settings → Features → Agent → Bypass mode** is off by default. The switch
 appears when **Allow file edits and commands** is on. Turning on Bypass lets
 the Agent edit files and run commands without showing its usual action
-cards. Case keeps its own access rules and always asks before deleting projects.
+cards. Telegram connectors still ask before each send. Case keeps its own
+access rules and always asks before deleting projects.
 
 ## Answers and actions
 

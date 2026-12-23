@@ -73,9 +73,9 @@ struct SourceProcessEnvironment: Sendable {
 /// a newer list is applied, and enablement, the live client and the tool's
 /// approved pin are checked again right before each proof or Agent call.
 /// Removing or turning off a source revokes it at once and discards answers
-/// still in flight. Tools of imported and custom servers wait for the user's
-/// approval before Whytap calls any of them.
-/// WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+/// still in flight. One access decision governs the connector. Sending also
+/// requires a fresh confirmation for the specific outgoing message or file.
+/// WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
 @MainActor
 final class SourcesController: ObservableObject {
     static let shared = SourcesController()
@@ -126,8 +126,8 @@ final class SourcesController: ObservableObject {
     /// A call is sent only on that client while it still has that epoch.
     private struct Validation: Equatable { let client: ObjectIdentifier; let epoch: Int }
     private var validated: [String: Validation] = [:]
-    /// Bumped by stop, disable, remove, new values and every class change or
-    /// approval: work started under an older generation must not publish,
+    /// Bumped by stop, disable, remove, new values and every access
+    /// change. Work started under an older generation must not publish,
     /// apply or call anything, and its lease is revoked at once.
     private var generations: [String: Int] = [:]
     private var leases: [String: SourceLease] = [:]
@@ -302,11 +302,32 @@ final class SourcesController: ObservableObject {
     }
 
     func setEnabled(_ enabled: Bool, id: String) async {
-        update(id) { $0.enabled = enabled }
+        await setAccess(enabled ? .readOnly : .off, id: id)
+    }
+
+    /// Access changes revoke pending calls and outstanding send approvals.
+    /// No server restart or proof call is needed between two active modes.
+    func setAccess(_ access: SourceAccess, id: String) async {
+        guard isEnabled, let index = sources.firstIndex(where: { $0.id == id }) else { return }
+        let previous = sources[index]
+        guard access != previous.access, access != .askBeforeSending || previous.supportsSending else { return }
         bump(id)
-        masks[id] = nil
-        if enabled { await check(id) }
-        else { statuses[id] = .off; await stop(id) }
+        sources[index].access = access
+        if !save(), access == .askBeforeSending || !previous.enabled {
+            // A failed save must not grant new access.
+            sources[index] = previous
+            return
+        }
+        if access == .off {
+            masks[id] = nil
+            statuses[id] = .off
+            await stop(id)
+        } else if !previous.enabled || statuses[id] == .connecting {
+            await check(id)
+        } else if previous.readTools.isEmpty, let current = record(id) {
+            if case .warning = statuses[id] { statuses[id] = readyStatus(current, proof: nil) }
+            if case .connected = statuses[id] { statuses[id] = readyStatus(current, proof: nil) }
+        }
     }
 
     /// Revokes first (the record, its generation, the Agent's access), then
@@ -338,42 +359,6 @@ final class SourcesController: ObservableObject {
 
     func hasSecret(_ name: String, id: String) -> Bool {
         keys?.hasKey(account: SourceRecord.keychainAccount(source: id, name: name)) ?? false
-    }
-
-    /// The user's own class for one tool, approved as the tool is now.
-    func setClass(_ toolClass: SourceToolClass, tool: String, id: String) {
-        guard let info = record(id)?.tools.first(where: { $0.name == tool }) else { return }
-        update(id) { $0.decisions[tool] = SourceToolDecision(toolClass: toolClass, origin: .user, pinHash: info.pinHash) }
-        // A class change revokes calls in flight; the next call re-checks.
-        bump(id)
-        refreshStatusAfterReview(id)
-    }
-
-    /// The user approves every tool waiting for review, as described now,
-    /// then the proof call runs.
-    func approveChanges(id: String) async {
-        update(id) { record in
-            for tool in record.tools {
-                guard var decision = record.decisions[tool.name], decision.needsReview else { continue }
-                decision.needsReview = false
-                decision.pinHash = tool.pinHash
-                record.decisions[tool.name] = decision
-            }
-        }
-        bump(id)
-        refreshStatusAfterReview(id)
-        await prove(id)
-    }
-
-    private func refreshStatusAfterReview(_ id: String) {
-        guard let record = record(id), record.enabled else { return }
-        switch statuses[id] {
-        case .ready, .connected, .warning:
-            statuses[id] = clients[id] == nil ? initialStatus(record) : readyStatus(record, proof: nil)
-        // The change revoked a check in progress: check again.
-        case .connecting: Task { await self.check(id) }
-        default: break
-        }
     }
 
     // MARK: - Connect, classify, prove
@@ -413,25 +398,6 @@ final class SourcesController: ObservableObject {
             guard isCurrent(id, generation) else { return }
             statuses[id] = .failed(message(error, id: id))
             await stop(id)
-        }
-    }
-
-    /// After approval: the proof call on the live (or a new) connection.
-    private func prove(_ id: String) async {
-        guard let record = record(id), record.enabled, !record.readTools.isEmpty else { return }
-        if case .folder = record.transport { return }
-        let generation = generation(id)
-        do {
-            let client = try await client(for: id, generation: generation)
-            if !(await isValidated(id, client)) {
-                try await validate(id, client: client, generation: generation)
-            }
-            let proof = await runProof(id, client: client, generation: generation)
-            guard isCurrent(id, generation), let current = self.record(id) else { return }
-            statuses[id] = readyStatus(current, proof: proof)
-        } catch {
-            guard isCurrent(id, generation) else { return }
-            statuses[id] = .failed(message(error, id: id))
         }
     }
 
@@ -483,29 +449,23 @@ final class SourcesController: ObservableObject {
         return validated[id] == Validation(client: ObjectIdentifier(client), epoch: epoch)
     }
 
-    /// Pinning: unchanged approved tools keep their class. New or changed
-    /// tools are classified again; a changed tool, a Read tool added after
-    /// the first connection, and every Read tool of a server that is not
-    /// trusted on connect wait for the user's approval.
+    /// Keep a classification only for the exact tool seen before. A change
+    /// makes old calls stale and the current connector policy applies anew.
     private func applyTools(_ tools: [MCPToolInfo], to id: String, suggestion: SourceToolModelClassifier.Suggestion?) {
         update(id) { record in
-            let firstConnect = record.neverConnected
-            let trusted = record.kind.trustedOnConnect
             var decisions: [String: SourceToolDecision] = [:]
             for tool in tools {
-                if let old = record.decisions[tool.name], old.pinHash == tool.pinHash {
+                if var old = record.decisions[tool.name], old.pinHash == tool.pinHash {
+                    old.needsReview = false
                     decisions[tool.name] = old
                     continue
                 }
                 let (toolClass, origin) = SourceToolClassifier.classify(tool, preset: nil, model: suggestion?.classes[tool.name])
-                let old = record.decisions[tool.name]
-                decisions[tool.name] = SourceToolDecision(
-                    toolClass: toolClass, origin: origin,
-                    pinHash: old?.pinHash ?? tool.pinHash,
-                    needsReview: old != nil || (toolClass == .read && (!trusted || !firstConnect)))
+                decisions[tool.name] = SourceToolDecision(toolClass: toolClass, origin: origin, pinHash: tool.pinHash)
             }
             record.tools = tools
             record.decisions = decisions
+            if record.askBeforeSending == true && !record.supportsSending { record.access = .readOnly }
             record.neverConnected = false
             if record.proof == nil, let proof = suggestion?.proof { record.proof = proof }
         }
@@ -531,18 +491,22 @@ final class SourcesController: ObservableObject {
         }
     }
 
-    /// The last gate before a server runs a tool: the source is current, the
-    /// client is the live validated one, and the tool is an approved Read
-    /// tool at its current pin. An answer that arrives after a revocation is
-    /// discarded.
-    ///
-    /// The client re-checks the lease, list epoch and pin in the same step
-    /// that sends, so a revocation on this actor after this check still wins.
-    /// The result is masked before anyone sees it.
+    /// Send only under the current connector policy, exact tool definition
+    /// and client lease. The model's read path can never opt into sending.
     private func invoke(_ id: String, tool: String, arguments: MCPValue, client: MCPClient, generation: Int,
-                        timeout: TimeInterval, limit: Int) async throws -> MCPToolResult {
+                        timeout: TimeInterval, limit: Int, approvedSend: AgentSourceCatalog.SendTool? = nil) async throws -> MCPToolResult {
+        func allowedPin() -> String? {
+            guard let approvedSend else { return approvedPin(id, tool: tool) }
+            guard approvedSend.generation == generation, approvedSend.tool.sourceID == id,
+                  approvedSend.tool.tool == tool, let action = ConnectorAction(name: tool),
+                  action != .download, action.accepts(arguments),
+                  let current = record(id)?.sendTools.first(where: { $0.name == tool }),
+                  current.pinHash == approvedSend.pin else { return nil }
+            return current.pinHash
+        }
+        try Task.checkCancellation()
         guard isCurrent(id, generation), clients[id] === client, let validation = validated[id],
-              validation.client == ObjectIdentifier(client), let pin = approvedPin(id, tool: tool) else { throw MCPError.notAllowed }
+              validation.client == ObjectIdentifier(client), let pin = allowedPin() else { throw MCPError.notAllowed }
         let lease = lease(id)
         let mask = mask(id)
         lastUsed[id] = Date()
@@ -555,30 +519,26 @@ final class SourcesController: ObservableObject {
         // The client returned it only under the approved list; the controller
         // checks its own side again: same lease, generation, validation and pin.
         guard lease.isValid, isCurrent(id, generation), validated[id] == validation,
-              approvedPin(id, tool: tool) == pin else { throw MCPError.notAllowed }
+              allowedPin() == pin else { throw MCPError.notAllowed }
         lastUsed[id] = Date()
         return mask.result(result)
     }
 
-    /// The pin of an approved Read tool, as the user approved it now.
+    /// Current permission for normal queries, excluding every send operation.
     private func approvedPin(_ id: String, tool: String) -> String? {
-        record(id)?.readTools.first { $0.name == tool }?.pinHash
+        record(id)?.queryTools.first { $0.name == tool }?.pinHash
     }
 
     private func readyStatus(_ record: SourceRecord, proof: ProofOutcome?) -> SourceStatus {
         let reads = record.readTools.count
-        let pending = record.pendingReviewCount
-        if pending > 0 {
-            return .warning(reads == 0 && !record.kind.trustedOnConnect
-                ? "Connected · approve its tools in Details before the Agent uses them"
-                : "\(pending) tool\(pending == 1 ? "" : "s") changed · Review in Details")
+        guard reads > 0 else {
+            return record.sendTools.isEmpty ? .warning("No readable data · Check the server’s permissions")
+                : .connected("Available for sending only")
         }
-        guard reads > 0 else { return .warning("Connected, but no read-only tools. Mark tools as Read in Details.") }
-        let count = "\(reads) read tool\(reads == 1 ? "" : "s")"
         switch proof {
-        case .worked(let summary): return .ready(summary + " · " + count)
+        case .worked(let summary): return .ready(summary)
         case .failed(let reason): return .failed("Test read failed · " + reason)
-        case .some(.none), nil: return .connected("Connected · " + count + " · Read access unverified")
+        case .some(.none), nil: return .connected("Connected · Read access unverified")
         }
     }
 
@@ -610,7 +570,7 @@ final class SourcesController: ObservableObject {
         guard record.enabled else { return .off }
         let missing = missingSecrets(record)
         if !missing.isEmpty { return .needsValue(missing.map(Self.displayName)) }
-        if record.pendingReviewCount > 0 { return .warning("Review the connector’s tools in Details") }
+        if !record.neverConnected && record.readTools.isEmpty { return readyStatus(record, proof: nil) }
         return .notChecked
     }
 
@@ -804,38 +764,76 @@ final class SourcesController: ObservableObject {
 
     // MARK: - The Agent
 
-    /// Approved Read tools of enabled sources, or nil without any. No server
-    /// is started for this: the tool lists come from the last check.
+    /// This snapshot includes only the actions allowed for each connector.
+    /// Starting a question does not launch a server.
     func agentCatalog() -> AgentSourceCatalog? {
         guard isEnabled else { return nil }
         loadIfNeeded()
         var tools: [AgentSourceCatalog.Tool] = []
+        var sends: [AgentSourceCatalog.SendTool] = []
+        var queryPins: [String: String] = [:]
         var used = Set<String>()
         for record in sources where record.enabled {
             if case .needsValue = statuses[record.id] { continue }
             let prefix = Self.slug(record.name)
-            for tool in record.readTools {
+            func entry(_ tool: MCPToolInfo) -> AgentSourceCatalog.Tool {
                 var id = String((prefix + "__" + Self.slug(tool.name, limit: 48)).prefix(64))
                 var suffix = 2
                 while used.contains(id) { id = String(id.prefix(60)) + "_\(suffix)"; suffix += 1 }
                 used.insert(id)
-                tools.append(.init(id: id, sourceID: record.id, sourceName: record.name, tool: tool.name,
-                                   signature: tool.signature, description: tool.description))
+                return .init(id: id, sourceID: record.id, sourceName: record.name, tool: tool.name,
+                             signature: tool.signature, description: tool.description)
+            }
+            for tool in record.queryTools {
+                let item = entry(tool)
+                queryPins[item.id] = tool.pinHash
+                tools.append(item)
+            }
+            for tool in record.sendTools {
+                sends.append(.init(tool: entry(tool), pin: tool.pinHash, generation: generation(record.id)))
             }
         }
-        guard !tools.isEmpty else { return nil }
-        return AgentSourceCatalog(tools: tools) { [weak self] tool, arguments in
-            guard let self else { throw MCPError.notConnected }
+        guard !tools.isEmpty || !sends.isEmpty else { return nil }
+        var catalog = AgentSourceCatalog(tools: tools) { [weak self, queryPins] tool, arguments in
+            guard let self, let pin = queryPins[tool.id], self.approvedPin(tool.sourceID, tool: tool.tool) == pin else {
+                throw MCPError.notAllowed
+            }
             return try await self.callRead(sourceID: tool.sourceID, tool: tool.tool, arguments: arguments)
         }
+        catalog.sends = sends
+        catalog.send = { [weak self] item, arguments in
+            guard let self else { throw MCPError.notConnected }
+            return try await self.sendConfirmed(item, arguments: arguments)
+        }
+        return catalog
     }
 
-    /// The only way the Agent reaches a source.
+    /// Called only by the Agent after the matching one-time decision. An
+    /// ambiguous failure must never replay a send on a replacement session.
+    private func sendConfirmed(_ item: AgentSourceCatalog.SendTool, arguments: MCPValue) async throws -> MCPToolResult {
+        let id = item.tool.sourceID
+        let name = item.tool.tool
+        guard isEnabled, isCurrent(id, item.generation),
+              let action = ConnectorAction(name: name), action != .download, action.accepts(arguments),
+              record(id)?.sendTools.contains(where: { $0.name == name && $0.pinHash == item.pin }) == true else {
+            throw MCPError.notAllowed
+        }
+        let client = try await client(for: id, generation: item.generation)
+        if !(await isValidated(id, client)) {
+            try await validate(id, client: client, generation: item.generation)
+        }
+        return try await invoke(id, tool: name, arguments: arguments, client: client, generation: item.generation,
+                                timeout: 60, limit: Self.resultLimit, approvedSend: item)
+    }
+
     func callRead(sourceID: String, tool: String, arguments: MCPValue) async throws -> MCPToolResult {
-        guard isEnabled, let record = record(sourceID), record.enabled, record.readTools.contains(where: { $0.name == tool }) else {
+        guard isEnabled, let record = record(sourceID), record.enabled, approvedPin(sourceID, tool: tool) != nil else {
             throw MCPError.notAllowed
         }
         guard arguments.object != nil else { throw MCPError.server(code: -32602, message: "arguments must be a JSON object") }
+        if let action = ConnectorAction(name: tool) {
+            guard action == .download, action.accepts(arguments) else { throw MCPError.notAllowed }
+        }
         let generation = generation(sourceID)
         do {
             let result = try await performRead(record, tool: tool, arguments: arguments, generation: generation)
@@ -850,10 +848,7 @@ final class SourcesController: ObservableObject {
             if isCurrent(sourceID, generation), !Task.isCancelled {
                 switch error as? MCPError {
                 case .cancelled: break
-                case .notAllowed:
-                    if let current = self.record(sourceID), current.pendingReviewCount > 0 {
-                        statuses[sourceID] = readyStatus(current, proof: nil)
-                    } else { statuses[sourceID] = .notChecked }
+                case .notAllowed: statuses[sourceID] = .notChecked
                 case .missingSecret(let name): statuses[sourceID] = .needsValue([name])
                 case .server: statuses[sourceID] = .failed("The last read failed. Try Check again.")
                 default: statuses[sourceID] = .failed(message(error, id: sourceID))
@@ -877,6 +872,9 @@ final class SourcesController: ObservableObject {
             }
             return result
         }
+        guard let originalPin = record.queryTools.first(where: { $0.name == tool })?.pinHash else {
+            throw MCPError.notAllowed
+        }
         var attempt = 0
         while true {
             attempt += 1
@@ -890,9 +888,10 @@ final class SourcesController: ObservableObject {
                         throw error
                     }
                 }
+                guard approvedPin(sourceID, tool: tool) == originalPin else { throw MCPError.notAllowed }
                 return try await invoke(sourceID, tool: tool, arguments: arguments, client: client, generation: generation,
                                         timeout: Self.readTimeout, limit: Self.resultLimit)
-            } catch MCPError.sessionExpired where attempt == 1 {
+            } catch MCPError.sessionExpired where attempt == 1 && ConnectorAction(name: tool) == nil {
                 await drop(sourceID, client)
             }
         }

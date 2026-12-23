@@ -47,7 +47,7 @@ credentials or the user's transcripts. Missing prerequisites cause a nonzero exi
 | Settings page | `Settings/SettingsWindowTab.swift` | `Settings/SettingsWindowView.swift` detail switch |
 | Persistence, keys or migrations | [Local data](local-data.md) | use existing stores rather than new raw file writes |
 | Agent execution | `Agent/AgentController.swift`, `AgentDaemon/NativeAgentProvider.swift`, `AgentDaemon/NativeAgentTools.swift` | Provider API requests, conversation memory, screen requests and [action approvals](../agent.md) |
-| [Agent connectors](app-control.md#propose-an-agent-connector) | `Assistant/Connections/SourcesController.swift`, `Assistant/Connections/MCPClient.swift`, `AgentDaemon/NativeAgentSources.swift`, `Settings/Features/AgentSourcesSettings.swift` | Setup proposals, local folders, approved MCP reads, Keychain credentials and independent searches |
+| [Agent connectors](app-control.md#propose-an-agent-connector) | `Assistant/Connections/SourcesController.swift`, `Assistant/Connections/MCPClient.swift`, `AgentDaemon/NativeAgentSources.swift`, `Settings/Features/AgentSourcesSettings.swift` | Setup proposals, connector access, independent searches, Telegram send confirmations and Keychain credentials |
 | Dictation | `Streaming/`, `PostProcessor.swift` | preserve graceful finish, retained audio and delivery recovery |
 | Meeting notes | `Meetings/MeetingsCoordinator.swift` | capture, staged audio, processing checkpoints and notes |
 

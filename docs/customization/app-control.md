@@ -112,7 +112,8 @@ role that can read only the reporting views.
 
 1. Use `whytap_connectors_list` to check for existing connections. The user
    must [allow the coding client](#meetings-and-access) in Whytap.
-   The list excludes credentials and connector results.
+   The list excludes credentials and connector results. Registered entries
+   report their access as `off`, `read_only` or `ask_before_sending`.
 2. Call `whytap_connector_propose` with a descriptive `name` and **one**
    destination. Use `command` for a local stdio server with optional `args`
    and `secretEnv` arrays, `url` for a Streamable HTTP server over HTTPS with
@@ -120,9 +121,9 @@ role that can read only the reporting views.
    only variable or header names. Keep secret values out of the proposal.
 3. Tell the user to review the request in **Settings → Features → Agent →
    Connectors**. The proposal stays in memory until reviewed or the app
-   quits. The user decides whether to start the server or grant folder
-   access. For custom servers, the user also enters any required values in
-   Whytap and approves the read tools.
+   quits. The user reviews the requested data and the command, address or
+   folder before connecting. They enter credentials in Whytap. Every new
+   connector starts in **Read only**.
 4. Check `whytap_connectors_list` again. A `pending_review` proposal awaits
    a decision. A `connected` server has listed tools but read access remains
    unverified. A `ready` connector has passed a read check. Ask a question
@@ -140,8 +141,25 @@ actual executable path and variable name.
 ```
 
 The CLI accepts the same object on stdin. Only the approved MCP client
-can list connections. The Agent queries approved connectors directly, so
-the coding client can close after setup.
+can list connections. The Agent queries connectors directly, so the coding
+client can close after setup.
+
+The user sets [access for each connector](../agent.md#connectors) in Whytap.
+For a Telegram server, expose the operations the user requests. Whytap
+checks the tool names and input schemas. Use a string for `chat`, positive
+integers for message IDs and `readOnlyHint` only for reads.
+
+| Tool | Required fields | Optional field |
+| --- | --- | --- |
+| `send_message` | `chat`, `text` (string) | `reply_to` (message ID) |
+| `send_file` | `chat`, `path` (absolute file path) | `caption` (string) |
+| `download_media` | `chat`, `message_id` | — |
+
+Whytap offers **Ask before sending** when a custom or imported server
+supports at least one of the two send operations. This mode allows chat
+lookup, search, reading and media downloads without a prompt. Each send
+requires confirmation of the recipient and text or file, even in Bypass
+mode. The proposal itself cannot authorize a send.
 
 ## Vocab and Filler
 

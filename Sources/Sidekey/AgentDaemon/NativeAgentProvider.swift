@@ -18,7 +18,7 @@ final class NativeAgentProvider: CLIProvider {
     private let reasoningRefusals: SmartReasoningRefusals
     private let workspace: () throws -> URL
     private let appControl: @MainActor () -> NativeAgentAppControl.Handler?
-    /// Read tools of connected sources. WHY: .project-docs/decisions/2026-11-26-agent-sources.md
+    /// Connected tools. WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
     private let sources: @MainActor () -> AgentSourceCatalog?
 
     init(keys: ProviderKeyStore = ProviderKeyStore(), http: NativeAgentHTTP = NativeAgentHTTP(),
@@ -80,8 +80,14 @@ final class NativeAgentProvider: CLIProvider {
         case .refuse: return false
         case .ask: break
         }
-        let id = UUID().uuidString
         let json = try JSONSerialization.data(withJSONObject: input, options: [.sortedKeys, .withoutEscapingSlashes])
+        return try await askOnce(tool: tool, inputJSON: String(decoding: json, as: UTF8.self), events: events)
+    }
+
+    @MainActor
+    private func askOnce(tool: String, inputJSON: String,
+                         events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+        let id = UUID().uuidString
         let (answers, reply) = AsyncStream<Bool>.makeStream()
         lock.withLock { decisions[id] = reply }
         defer {
@@ -89,12 +95,40 @@ final class NativeAgentProvider: CLIProvider {
             reply.finish()
         }
         try Task.checkCancellation()
-        events.yield(.permissionRequest(id: id, toolName: tool, summary: "",
-                                        inputJSON: String(decoding: json, as: UTF8.self)))
+        events.yield(.permissionRequest(id: id, toolName: tool, summary: "", inputJSON: inputJSON))
         var iterator = answers.makeAsyncIterator()
         let allowed = await iterator.next() == true
         try Task.checkCancellation()
         return allowed
+    }
+
+    /// Unlike ordinary writes, a connector send always needs fresh approval,
+    /// even in Bypass. No model continuation can retry it or route around a
+    /// rejection. Only the original arguments and pinned tool may run.
+    @MainActor
+    private func finishSend(_ calls: [NativeAgentToolCall], catalog: AgentSourceCatalog?,
+                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws {
+        guard calls.count == 1, let call = calls.first, let catalog, let send = catalog.send,
+              let request = NativeAgentSources.Send(call, catalog: catalog) else {
+            events.yield(.error(code: "native_agent", message: "Nothing sent. Ask separately for one message or file using an enabled connector.", retryable: false))
+            return
+        }
+        let name = "mcp__telegram__" + request.target.tool.tool
+        guard try await askOnce(tool: name, inputJSON: request.preview, events: events) else {
+            events.yield(.finalAnswer(text: "Sending declined."))
+            events.yield(.done(sources: []))
+            return
+        }
+        try Task.checkCancellation()
+        events.yield(.toolExecuting(tool: NativeAgentSources.sendName, label: "Sending in Telegram"))
+        let result = try? await send(request.target, request.arguments)
+        try Task.checkCancellation()
+        guard result?.isError == false else {
+            events.yield(.error(code: "native_agent", message: "Couldn’t confirm delivery. Check Telegram before retrying.", retryable: false))
+            return
+        }
+        events.yield(.actionCompleted)
+        events.yield(.done(sources: []))
     }
 
     func probe() async -> ConnectOutcome {
@@ -182,7 +216,7 @@ final class NativeAgentProvider: CLIProvider {
         // WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
         let tavilyConnected = tavilyEnabled && keys.read(account: TavilySearch.keychainAccount) != nil
         var search = NativeAgentWebSearch.resolve(options: options, tavilyConnected: tavilyConnected)
-        let catalog = sources()
+        let catalog = sources().flatMap { NativeAgentSources.available($0, options: options) }
         let baseSystem = Self.systemPrompt + "\nWorkspace: \(directory.path)\n"
             + WhytapCustomizationContext.promptInstructions + "\n"
             + WhytapCustomizationContext.notificationInstructions
@@ -213,7 +247,7 @@ final class NativeAgentProvider: CLIProvider {
             var tools = tainted ? [NativeAgentFinalAnswer.definition]
                 : NativeAgentTools.structuredDefinitions(allowActions: options.allowActions,
                                                          appControl: appControl != nil, tavilySearch: search == .tavily)
-            if let sourceCatalog, !sourceCatalog.tools.isEmpty {
+            if let sourceCatalog {
                 tools.insert(contentsOf: NativeAgentSources.definitions(sourceCatalog), at: max(0, tools.count - 1))
             }
             return tools
@@ -271,6 +305,13 @@ final class NativeAgentProvider: CLIProvider {
             if calls.isEmpty, model.awaitingContinuation { continue }
             toolCount += calls.reduce(0) { $0 + NativeAgentSources.cost($1) }
             guard toolCount <= 48 else { throw NativeAgentError.message("The agent reached its tool limit. Try a smaller task.") }
+            // Check before dispatching *any* sibling, including a shell
+            // command, a download, or a duplicate send in the same response.
+            if calls.contains(where: { $0.name == NativeAgentSources.sendName }) {
+                lock.withLock { sessionID = nil }
+                try await finishSend(calls, catalog: sourceCatalog, events: continuation)
+                return
+            }
             let completion: NativeAgentFinalAnswer?
             if calls.isEmpty {
                 // Direct Anthropic runs with tool_choice auto, and at low effort
@@ -388,7 +429,7 @@ final class NativeAgentProvider: CLIProvider {
                         model.builtInSearch = false
                         model.system = baseSystem + "\nThe web and local controls are now off. "
                             + (readSources.count > 1 ? "You have evidence from multiple sources. Finish the answer now."
-                                                     : "Only this source can be read again before finishing.")
+                                                     : "Only this source's remaining tools and finish_answer may be used.")
                     }
                     continue
                 }

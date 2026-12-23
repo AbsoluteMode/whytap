@@ -141,6 +141,12 @@ Keep the input and output language lists at the same height and preserve
 native names and variants. Use a globe for input and a text box for output.
 Duplicate terms keep the edit visible with the explanation by its field.
 
+Size More tools in whole rows after reserving the ring, the pinned grid
+and any music strip. Scroll just the list if the remaining area is short.
+History gives the paste target a separate line and lets Escape clear marks
+before dismissing the drawer. The calendar picker fits its connected accounts.
+In To-do the input replaces Add a step while a subtask is being entered.
+
 A card measures its own contents. A short brightness control and an empty
 task list take only the room they need. The recording timer, attached
 requests and notifications use the remaining space. Keep the hover icon

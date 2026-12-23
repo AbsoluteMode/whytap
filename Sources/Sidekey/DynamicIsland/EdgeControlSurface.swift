@@ -41,13 +41,15 @@ struct EdgeControlSurface: View {
 /// activation all go through the same native button.
 struct EdgeButton: ViewModifier {
     var radius: CGFloat = 7
+    var focus: FocusState<Bool>.Binding? = nil
     @Environment(\.islandEdgeStyle) private var edge
     @FocusState private var focused: Bool
 
     func body(content: Content) -> some View {
         if edge {
-            content.buttonStyle(MacButtonInteractionStyle(highlight: .white, focused: focused, cornerRadius: radius))
-                .focused($focused)
+            let binding = focus ?? $focused
+            content.buttonStyle(MacButtonInteractionStyle(highlight: .white, focused: binding.wrappedValue, cornerRadius: radius))
+                .focused(binding)
         } else {
             content.buttonStyle(.plain)
         }

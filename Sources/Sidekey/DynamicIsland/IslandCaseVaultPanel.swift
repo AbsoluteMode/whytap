@@ -437,12 +437,16 @@ struct IslandCaseVaultPanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private var inputShape: AnyShape {
+        edge ? AnyShape(RoundedRectangle(cornerRadius: 9)) : AnyShape(Capsule(style: .circular))
+    }
+
     private var inputBar: some View {
         HStack(spacing: 6) {
             ZStack(alignment: .leading) {
                 if viewModel.query.isEmpty {
                     Text("Search keys and projects")
-                        .font(.system(size: 10.5, weight: .medium))
+                        .font(.system(size: edge ? 11.5 : 10.5, weight: .medium))
                         .foregroundStyle(IslandInk.color.opacity(0.70))
                         .lineLimit(1)
                         .truncationMode(.middle)
@@ -460,9 +464,9 @@ struct IslandCaseVaultPanel: View {
                     .focused($inputFocused, equals: .search)
             }
             .frame(height: IslandCaseVaultStyle.inputHeight)
-            .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.13)))
-            .modifier(CaseVaultFieldFeedback(focused: inputFocused == .search, border: inputBorderColor))
-            .contentShape(Capsule())
+            .modifier(CaseVaultFieldFeedback(focused: inputFocused == .search, border: inputBorderColor,
+                                             fillOpacity: 0.13, invalid: lastError != nil))
+            .contentShape(inputShape)
             .onTapGesture { if isEnabled { inputFocused = .search } }
 
             Button(action: startCreatingProject) {
@@ -473,10 +477,12 @@ struct IslandCaseVaultPanel: View {
                     .fixedSize()
                     .padding(.horizontal, 9)
                     .frame(height: IslandCaseVaultStyle.inputHeight)
-                    .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.10)))
-                    .overlay(Capsule(style: .circular).stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
+                    .background(inputShape.fill(IslandInk.color.opacity(0.10)))
+                    .overlay(inputShape.stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
+                    .contentShape(inputShape)
             }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.inputHeight / 2))
+            .buttonStyle(CaseAccessButtonStyle(cornerRadius: edge ? 9 : IslandCaseVaultStyle.inputHeight / 2))
+            .accessibilityLabel("Create project")
             .accessibilityIdentifier("case.project.create")
             .disabled(creation != nil)
         }
@@ -620,9 +626,8 @@ struct IslandCaseVaultPanel: View {
         .font(.system(size: 13))
         .padding(.horizontal, 12)
         .frame(height: IslandCaseVaultStyle.inputHeight)
-        .background(Capsule(style: .circular).fill(IslandInk.color.opacity(0.08)))
-        .modifier(CaseVaultFieldFeedback(focused: inputFocused == focus, border: IslandInk.color.opacity(0.40)))
-        .contentShape(Capsule())
+        .modifier(CaseVaultFieldFeedback(focused: inputFocused == focus, border: IslandInk.color.opacity(0.40), fillOpacity: 0.08))
+        .contentShape(inputShape)
         .onTapGesture { if isEnabled { inputFocused = focus } }
     }
 
@@ -1164,17 +1169,25 @@ struct IslandCaseVaultPanel: View {
 private struct CaseVaultFieldFeedback: ViewModifier {
     let focused: Bool
     var border: Color = IslandInk.color.opacity(0.18)
+    var fillOpacity: Double = 0
+    var invalid = false
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
 
     func body(content: Content) -> some View {
-        content
-            .overlay(Capsule(style: .circular).strokeBorder(enabled && focused ? IslandInk.color.opacity(hovered ? 1 : 0.8)
-                : enabled && hovered ? IslandInk.color.opacity(0.55) : border, lineWidth: 1)
-                .allowsHitTesting(false))
-            .opacity(enabled ? 1 : 0.4)
-            .onHover { hovered = enabled && $0 }
-            .onChange(of: enabled) { _, active in if !active { hovered = false } }
+        if edge && fillOpacity > 0 {
+            content.modifier(EdgeEditorSurface(focused: focused, invalid: invalid))
+        } else {
+            content
+                .background(Capsule(style: .circular).fill(IslandInk.color.opacity(fillOpacity)))
+                .overlay(Capsule(style: .circular).strokeBorder(enabled && focused ? IslandInk.color.opacity(hovered ? 1 : 0.8)
+                    : enabled && hovered ? IslandInk.color.opacity(0.55) : border, lineWidth: 1)
+                    .allowsHitTesting(false))
+                .opacity(enabled ? 1 : 0.4)
+                .onHover { hovered = enabled && $0 }
+                .onChange(of: enabled) { _, active in if !active { hovered = false } }
+        }
     }
 }
 

@@ -122,11 +122,12 @@ enum IslandDropModeControl {
     /// `moreTools`: the number of tools in the expanded More section, or nil
     /// while it is collapsed; the band grows with the section so its rows
     /// stay inside the hover zone.
-    static func controlsHoverPanelHeight(toolCount: Int, moreTools: Int? = nil, edge: Bool = false) -> CGFloat {
+    static func controlsHoverPanelHeight(toolCount: Int, moreTools: Int? = nil, edge: Bool = false,
+                                         moreRowLimit: Int = IslandHoverMoreToolsLayout.maxVisibleRows) -> CGFloat {
         detachedPanelGap + IslandHoverToolSearch.searchBandHeight
             + IslandHoverControlsLayout.gridHeight(toolCount: toolCount, edge: edge)
             + IslandHoverControlsLayout.dividerHeight + IslandHoverControlsLayout.descriptionHeight
-            + (moreTools.map { IslandHoverMoreToolsLayout.sectionHeight(toolCount: $0) } ?? 0)
+            + (moreTools.map { IslandHoverMoreToolsLayout.sectionHeight(toolCount: $0, limit: moreRowLimit) } ?? 0)
     }
     static let modeCircleSize: CGFloat = IslandHoverPanelIconStyle.circleSize
     /// Gap between the compact island and the detached hover panel.

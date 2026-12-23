@@ -146,20 +146,20 @@ enum IslandHoverMoreToolsLayout {
         toolCount <= 0 ? 0 : (toolCount - 1) / HoverLayoutStore.columns + 1
     }
 
-    static func requiresScrolling(toolCount: Int) -> Bool {
-        rowCount(toolCount: toolCount) > maxVisibleRows
+    static func requiresScrolling(toolCount: Int, limit: Int = maxVisibleRows) -> Bool {
+        rowCount(toolCount: toolCount) > limit
     }
 
     /// The scroll viewport of the rows (or the empty message).
-    static func listHeight(toolCount: Int) -> CGFloat {
-        let rows = min(maxVisibleRows, rowCount(toolCount: toolCount))
+    static func listHeight(toolCount: Int, limit: Int = maxVisibleRows) -> CGFloat {
+        let rows = min(limit, rowCount(toolCount: toolCount))
         guard rows > 0 else { return emptyHeight }
         return CGFloat(rows) * rowHeight + CGFloat(rows - 1) * rowSpacing + verticalInset * 2
     }
 
     /// Everything the expanded section adds below the footer.
-    static func sectionHeight(toolCount: Int) -> CGFloat {
-        dividerHeight + listHeight(toolCount: toolCount)
+    static func sectionHeight(toolCount: Int, limit: Int = maxVisibleRows) -> CGFloat {
+        dividerHeight + listHeight(toolCount: toolCount, limit: limit)
     }
 }
 
@@ -231,6 +231,7 @@ struct IslandHoverMoreToolsStrip: View {
 @MainActor
 struct IslandHoverMoreToolsSection: View {
     let tools: [HoverTool]
+    var rowLimit = IslandHoverMoreToolsLayout.maxVisibleRows
     let panelWidth: CGFloat
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
@@ -266,7 +267,7 @@ struct IslandHoverMoreToolsSection: View {
                     .padding(.vertical, IslandHoverMoreToolsLayout.verticalInset)
                     // A scroll container only when the rows overflow; laid out
                     // directly it costs nothing extra per animation frame.
-                    if IslandHoverMoreToolsLayout.requiresScrolling(toolCount: tools.count) {
+                    if IslandHoverMoreToolsLayout.requiresScrolling(toolCount: tools.count, limit: rowLimit) {
                         ScrollViewReader { scroll in
                             ScrollView(.vertical) { rows }
                                 .scrollDisabled(bridge.hotkeyEditor != nil)
@@ -279,7 +280,7 @@ struct IslandHoverMoreToolsSection: View {
                     }
                 }
             }
-            .frame(height: IslandHoverMoreToolsLayout.listHeight(toolCount: tools.count))
+            .frame(height: IslandHoverMoreToolsLayout.listHeight(toolCount: tools.count, limit: rowLimit))
             .clipped()
             // Measure the clipped viewport, never the whole scrolling list.
             .islandHoverHitRegion(bridge: bridge, surface: .moreTools)

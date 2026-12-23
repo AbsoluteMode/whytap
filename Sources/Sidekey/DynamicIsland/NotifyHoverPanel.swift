@@ -48,6 +48,7 @@ struct NotifyHoverPanel: View {
                     .modifier(EdgeButton()).frame(width: 68, alignment: .trailing)
                     .disabled(!showsSources && hub.isHistoryEmpty)
                     .accessibilityLabel(showsSources ? "Open notification sources folder" : "Clear all notifications")
+                    .help(showsSources ? "Open notification sources folder" : "Clear all notifications")
                 }
             }
             .font(.system(size: 11, weight: .medium)).frame(height: 24)
@@ -96,7 +97,7 @@ struct NotifyHoverPanel: View {
                 }
                 // Leave room inside the scroll clip for the keyboard focus ring.
                 .padding(showsSources ? 0 : 4)
-                .edgeContentHeight(.notifications, adding: (hub.error ?? supervisor.error) == nil ? 87 : 120)
+                .edgeContentHeight(.notifications, adding: (showsSources ? 87 : 79) + ((hub.error ?? supervisor.error) == nil ? 0 : 33))
             }
             .padding(showsSources ? 0 : -4)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -142,6 +143,23 @@ struct NotifyHoverPanel: View {
         }.padding(.vertical, 14).frame(maxWidth: .infinity)
     }
     // A non-interactive, memory-only row without the regular copy menu.
+    @ViewBuilder private func eventTime(_ date: Date) -> some View {
+        if edge {
+            // Keep the text column still as the event ages.
+            Text(Calendar.current.isDateInToday(date)
+                ? date.formatted(.dateTime.hour().minute())
+                : date.formatted(.dateTime.day().month(.abbreviated)))
+                .font(.system(size: 10).monospacedDigit())
+                .foregroundStyle(secondaryInk)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
+                .help(date.formatted(date: .complete, time: .standard))
+        } else {
+            Text(date, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
+                .lineLimit(1).frame(maxWidth: 48)
+        }
+    }
+
     private func caseRow(_ item: CaseHistoryNotice) -> some View {
         HStack(spacing: 8) {
             if let icon = item.source.icon {
@@ -154,8 +172,7 @@ struct NotifyHoverPanel: View {
                 Text("Detected in \(item.source.title) chat")
                     .font(.system(size: 10)).foregroundStyle(secondaryInk)
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(item.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
-                .lineLimit(1).frame(maxWidth: 48)
+            eventTime(item.timestamp)
         }
         .padding(8)
         .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
@@ -195,8 +212,7 @@ struct NotifyHoverPanel: View {
                     Text(event.body).font(.system(size: 10)).foregroundStyle(secondaryInk).lineLimit(2)
                 }
             }.frame(maxWidth: .infinity, alignment: .leading)
-            Text(event.timestamp, style: .relative).font(.system(size: 9)).foregroundStyle(secondaryInk)
-                .lineLimit(1).frame(maxWidth: 48)
+            eventTime(event.timestamp)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
         .contentShape(RoundedRectangle(cornerRadius: 10))

@@ -98,6 +98,26 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
+    func testMoreUsesAllAvailableRowsWithoutCrowdingMusicOrTheRing() {
+        for available: CGFloat in [600, 700, 812, 1024] {
+            for pinned in 1...HoverTool.allCases.count {
+                for music in [false, true] {
+                    let limit = EdgeCommandLayout.moreRows(pinned: pinned, music: music, visibleHeight: available)
+                    let rest = HoverTool.allCases.count - pinned
+                    let height = IslandView.hoverPanelHeight(for: .controls, musicActive: music, toolCount: pinned,
+                        moreTools: rest, edge: true, edgeWorkHeight: available)
+                    let visible = height - IslandDropModeControl.detachedPanelGap
+                    XCTAssertLessThanOrEqual(visible + EdgeCommandLayout.ringInset + EdgeCommandLayout.outerInset, available)
+                    if available >= 700 || !music {
+                        XCTAssertFalse(IslandHoverMoreToolsLayout.requiresScrolling(toolCount: rest, limit: limit))
+                    }
+                }
+            }
+        }
+        XCTAssertEqual(EdgeCommandLayout.moreRows(pinned: 12, music: true, visibleHeight: 600), 3)
+        XCTAssertEqual(EdgeCommandLayout.moreRows(pinned: 12, music: false, visibleHeight: 600), 4)
+    }
+
     func testSearchStaysStillWhileTheResultsShrink() {
         let area = CGRect(x: 1250.5, y: -112.5, width: 1024, height: 600)
         let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)
@@ -143,7 +163,7 @@ final class EdgeCommandTests: XCTestCase {
                         for music in [false, true] {
                             for answer in [CGSize.zero, CGSize(width: EdgeAnchor.answerWidth, height: 480)] {
                                 let band = IslandView.hoverPanelHeight(for: mode, musicActive: music, toolCount: 12,
-                                    moreTools: mode == .controls ? 10 : nil, edge: true)
+                                    moreTools: mode == .controls ? 10 : nil, edge: true, edgeWorkHeight: area.height)
                                 let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                                     presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: answer, music: music)
                                 let shift = EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: band, answerHeight: answer.height)
@@ -327,6 +347,7 @@ final class EdgeCommandTests: XCTestCase {
         try await settle()
         XCTAssertTrue(keyboard)
         XCTAssertEqual(presentation?.fan?.command, .clipboard)
+        XCTAssertNotNil(bridge.edgeHistoryKeys)
         try press(.init(back: HoverTool.clipboard.rawValue))
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
@@ -412,6 +433,7 @@ final class EdgeCommandTests: XCTestCase {
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertEqual(presentation?.fan?.command, .clipboard)
+        XCTAssertNotNil(bridge.edgeHistoryKeys)
         try press(.init(back: HoverTool.clipboard.rawValue))
         try await settle()
         bridge.edgeActions.send(.orb)
@@ -420,6 +442,23 @@ final class EdgeCommandTests: XCTestCase {
         XCTAssertFalse(keyboard)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(window.isKeyWindow)
+    }
+
+    func testMarkedHistoryGetsEscapeBeforeTheEdgeDrawer() throws {
+        let keys = HistoryHoverKeyMonitor()
+        let selection = HistoryPasteSelection()
+        keys.selectedCards = { selection.cards }
+        keys.onClearSelection = { selection.clear() }
+        let bridge = IslandHoverHitBridge()
+        bridge.edgeHistoryKeys = keys
+        let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+            timestamp: 0, windowNumber: 0, context: nil, characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}",
+            isARepeat: false, keyCode: HistoryKeyDecision.escapeKeyCode))
+        XCTAssertFalse(bridge.escapeBelongsToHistory(escape))
+        selection.toggle(.clipboard(.init(id: 1, createdAt: Date(), payload: .text("Sample"))))
+        XCTAssertTrue(bridge.escapeBelongsToHistory(escape))
+        keys.onClearSelection()
+        XCTAssertFalse(bridge.escapeBelongsToHistory(escape))
     }
 
     func testOpenCommandRingHasNoGhostShortcuts() {
@@ -436,6 +475,28 @@ final class EdgeCommandTests: XCTestCase {
                 }
             }
         }
+    }
+
+    // Give .task and ScrollViewReader a turn on the main actor before sampling a panel.
+    // Pumping a nested RunLoop alone can leave a calendar at midnight.
+    private func renderSample<V: View>(_ view: V, size: CGSize, to url: URL,
+                                       settle: Duration = .milliseconds(210)) async throws {
+        let host = NSHostingView(rootView: view.environment(\.colorScheme, .dark))
+        host.frame = NSRect(origin: .zero, size: size)
+        let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: settle)
+        host.layoutSubtreeIfNeeded()
+        XCTAssertEqual(host.bounds.size, size)
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: url)
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
     }
 
     func testRenderCommandSurfaces() async throws {
@@ -465,15 +526,15 @@ final class EdgeCommandTests: XCTestCase {
                                        to: directory.appendingPathComponent("menu-\(side.rawValue).png"))
         }
         let edge = EdgeAnchor(side: .right, fraction: 0.5)
-        func draw<V: View>(_ mode: IslandHoverPanelMode, _ content: V, suffix: String = "") throws {
+        func draw<V: View>(_ mode: IslandHoverPanelMode, _ content: V, suffix: String = "") async throws {
             let area = CGRect(x: 0, y: 0, width: 398, height: 434)
             let model = EdgeFanModel()
             model.layout = EdgeFanLayout(anchor: edge, slots: [], in: area)
             model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
                                          drawerOpen: true, command: mode.edgeTool)
             let view = Sample(mode: mode, ring: model, flow: flow, meeting: meeting, area: area, content: content)
-            try FeaturesFixture.render(view, size: area.size, dark: true,
-                                       to: directory.appendingPathComponent("command-\(mode)\(suffix).png"))
+            try await renderSample(view, size: area.size,
+                                   to: directory.appendingPathComponent("command-\(mode)\(suffix).png"))
             guard suffix.isEmpty, let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MOTION_DIR"] else { return }
             // Sample the same modifier and ease-out curve at 60 Hz. Hidden test
             // windows have no display link to drive SwiftUI transitions.
@@ -484,77 +545,94 @@ final class EdgeCommandTests: XCTestCase {
                 let progress = UnitCurve.easeOut.value(at: min(1, Double(index) / 60 / duration))
                 let frame = Sample(mode: mode, ring: model, flow: flow, meeting: meeting,
                                    area: area, content: content, progress: progress)
-                try FeaturesFixture.render(frame, size: area.size, dark: true,
-                    to: folder.appendingPathComponent(String(format: "%03d.png", index)), settle: 0.14)
+                try await renderSample(frame, size: area.size,
+                    to: folder.appendingPathComponent(String(format: "%03d.png", index)), settle: .milliseconds(135))
             }
         }
         let en = AppLanguage.find(code: "en")
-        try draw(.languagePicker, IslandLanguagePickerPanel(selectedLanguage: nil) { _ in })
-        try draw(.outputLanguagePicker, IslandLanguagePickerPanel(selectedLanguage: en,
+        try await draw(.languagePicker, IslandLanguagePickerPanel(selectedLanguage: nil) { _ in })
+        try await draw(.outputLanguagePicker, IslandLanguagePickerPanel(selectedLanguage: en,
             leadingOption: IslandLanguageControl.offOption()) { _ in })
         let vocab = IslandVocabularyViewModel(vocabulary: VocabularyCache(defaults: fixture.defaults))
         for word in ["Whytap", "AppKit", "SwiftUI", "Core Audio", "macOS"] {
             vocab.query = word
             await vocab.submitCurrentQuery()
         }
-        try draw(.vocabularyEditor, IslandVocabularyEditorPanel(viewModel: vocab))
+        try await draw(.vocabularyEditor, IslandVocabularyEditorPanel(viewModel: vocab))
         vocab.query = "Whytap"
         await vocab.submitCurrentQuery()
-        try draw(.vocabularyEditor, IslandVocabularyEditorPanel(viewModel: vocab), suffix: "-duplicate")
+        try await draw(.vocabularyEditor, IslandVocabularyEditorPanel(viewModel: vocab), suffix: "-duplicate")
         let filler = IslandFillerViewModel(store: FillerTermsStore(defaults: fixture.defaults))
         for word in ["um", "you know", "э-э", "как бы"] {
             filler.query = word
             filler.submitCurrentQuery()
         }
-        try draw(.fillerEditor, IslandFillerEditorPanel(viewModel: filler))
+        try await draw(.fillerEditor, IslandFillerEditorPanel(viewModel: filler))
         filler.query = "um"
         filler.submitCurrentQuery()
-        try draw(.fillerEditor, IslandFillerEditorPanel(viewModel: filler), suffix: "-duplicate")
+        try await draw(.fillerEditor, IslandFillerEditorPanel(viewModel: filler), suffix: "-duplicate")
         let controller = LayoutSwitchController(defaults: fixture.defaults)
         controller.addException("API")
-        try draw(.switchWords, IslandSwitchWordsPanel(controller: controller))
+        try await draw(.switchWords, IslandSwitchWordsPanel(controller: controller))
         let cards: [HistoryStripCard] = [
             .clipboard(.init(id: 1, createdAt: Date(), payload: .text("Meeting notes from Tuesday"))),
             .clipboard(.init(id: 2, createdAt: Date(), payload: .text("A long clipboard item that must fit on one row and keep the preview available."))),
             .clipboard(.init(id: 3, createdAt: Date(), payload: .text("Обновить макет")))
         ]
         for count in [0, 3] {
-            try draw(.history, HistoryHoverView(mode: .constant(.clipboard), cards: Array(cards.prefix(count)),
+            try await draw(.history, HistoryHoverView(mode: .constant(.clipboard), cards: Array(cards.prefix(count)),
                 targetAppName: "TextEdit", onSelectMode: { _ in }, onCopy: { _ in }, onPreviewAnchorChange: { _, _ in },
-                onPaste: { _ in }, allowsKeyboardPaste: false), suffix: count == 0 ? "-empty" : "")
+                onPaste: { _ in }), suffix: count == 0 ? "-empty" : "")
         }
+        try await draw(.history, HistoryHoverView(mode: .constant(.clipboard), cards: cards,
+            targetAppName: "Research Notes — Weekly planning session", onSelectMode: { _ in },
+            onCopy: { _ in }, onPreviewAnchorChange: { _, _ in }, onPaste: { _ in },
+            initialSelection: [cards[2], cards[0]]), suffix: "-selected")
         let store = PlannerStore(url: fixture.files.appendingPathComponent("planner.json"))
         let todo = TodoHoverModel(store: store)
         todo.begin()
-        try draw(.tasks, TodoHoverView(model: todo, onBack: {}), suffix: "-empty")
+        try await draw(.tasks, TodoHoverView(model: todo, onBack: {}), suffix: "-empty")
         for task in ["Review the recording", "Обсудить план встречи"] {
             todo.draft = task
             XCTAssertTrue(todo.submit())
         }
-        try draw(.tasks, TodoHoverView(model: todo, onBack: {}))
+        try await draw(.tasks, TodoHoverView(model: todo, onBack: {}))
+        let parent = try XCTUnwrap(todo.rows.first)
+        todo.beginEditing(.subtask(parent: parent.id))
+        try await draw(.tasks, TodoHoverView(model: todo, onBack: {}), suffix: "-subtask")
         todo.end()
         let calendar = CalendarHoverModel(store: store, connections: fixture.calendars)
-        try draw(.calendar, CalendarHoverView(model: calendar, liveUpdates: false, onBack: {}))
+        try await draw(.calendar, CalendarHoverView(model: calendar, liveUpdates: false, onBack: {}))
+        calendar.moveDay(1)
+        let start = calendar.interval.start.addingTimeInterval(11 * 3600)
+        XCTAssertTrue(store.saveEvent(PlannerEvent(title: "Review command animations",
+            start: start, end: start.addingTimeInterval(2700))))
+        XCTAssertTrue(store.saveEvent(PlannerEvent(title: "Обсуждение итогов проверки интерфейса",
+            start: start.addingTimeInterval(3600), end: start.addingTimeInterval(7200))))
+        XCTAssertEqual(calendar.events.count, 2)
+        try await draw(.calendar, CalendarHoverView(model: calendar, liveUpdates: false, onBack: {}), suffix: "-day")
+        calendar.page = .providers
+        try await draw(.calendar, CalendarHoverView(model: calendar, liveUpdates: false, onBack: {}), suffix: "-providers")
         let hub = LocalNotificationHub(directory: fixture.files.appendingPathComponent("alerts"))
         hub.setSuspended(true)
         let notices = MeetingReadyNotifications(defaults: fixture.defaults, hub: hub)
         for sources in [false, true] {
-            try draw(.notifications, NotifyHoverPanel(hub: hub, supervisor: fixture.notifySupervisor,
+            try await draw(.notifications, NotifyHoverPanel(hub: hub, supervisor: fixture.notifySupervisor,
                 meetingNotifications: notices, showsSources: sources, onBack: {}), suffix: sources ? "-sources" : "")
         }
         _ = await hub.receive(LocalNotificationEvent(id: "test", source: "sample", sourceName: "Feedback",
             title: "Новый комментарий", body: "Макет готов к проверке", link: nil, timestamp: Date(),
             customTint: "#4A7CC0", customLogo: "bubble.left.fill"))
-        try draw(.notifications, NotifyHoverPanel(hub: hub, supervisor: fixture.notifySupervisor,
+        try await draw(.notifications, NotifyHoverPanel(hub: hub, supervisor: fixture.notifySupervisor,
             meetingNotifications: notices, onBack: {}), suffix: "-list")
-        try draw(.monitor, MonitorHoverPanel(store: fixture.monitor, onBack: {}))
+        try await draw(.monitor, MonitorHoverPanel(store: fixture.monitor, onBack: {}))
         let brightness = ScreenBrightnessController(device: Display(), selectedDisplayID: { 1 },
             observeSystem: false, isDisplayAwake: { _ in true })
         defer { brightness.shutdown() }
-        try draw(.brightness, IslandBrightnessStrip(controller: brightness, onBack: {}))
+        try await draw(.brightness, IslandBrightnessStrip(controller: brightness, onBack: {}))
         let vault = CaseViewModel(service: CaseVaultService(store: MemoryVault(), keyProvider: Keys()),
                                   authenticator: NoAuth())
         try await vault.unlock()
-        try draw(.caseVault, IslandCaseVaultPanel(viewModel: vault))
+        try await draw(.caseVault, IslandCaseVaultPanel(viewModel: vault))
     }
 }

@@ -140,6 +140,7 @@ struct IslandView: View {
     /// notch cutout on notched screens, synthetic placeholder elsewhere.
     let notchWidth: CGFloat
     let edge: EdgeAnchor?
+    let edgeWorkHeight: CGFloat
     let onEdgeChange: (EdgePresentation?) -> Void
     let previewRange: () -> ClosedRange<CGFloat>?
 
@@ -197,6 +198,7 @@ struct IslandView: View {
             + IslandFrameLayout.rightSideWidth,
         notchWidth: CGFloat = IslandFrameLayout.syntheticNotchWidth,
         edge: EdgeAnchor? = nil,
+        edgeWorkHeight: CGFloat = 600,
         onEdgeChange: @escaping (EdgePresentation?) -> Void = { _ in },
         previewRange: @escaping () -> ClosedRange<CGFloat>? = { nil },
         appState: AppState? = nil,
@@ -220,6 +222,7 @@ struct IslandView: View {
         self.compactWidth = compactWidth
         self.notchWidth = notchWidth
         self.edge = edge
+        self.edgeWorkHeight = edgeWorkHeight
         self.onEdgeChange = onEdgeChange
         self.previewRange = previewRange
         self.actions = resolvedActions
@@ -327,12 +330,17 @@ struct IslandView: View {
         moreTools: Int? = nil,
         pinnedCaseHeight: CGFloat? = nil,
         edge: Bool = false,
+        edgeWorkHeight: CGFloat = 600,
         measured: EdgeContentHeight? = nil
     ) -> CGFloat {
         var base: CGFloat
         switch mode {
         case .controls:
-            base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount, moreTools: moreTools, edge: edge)
+            let limit = edge && moreTools != nil
+                ? EdgeCommandLayout.moreRows(pinned: toolCount, music: musicActive, visibleHeight: edgeWorkHeight)
+                : IslandHoverMoreToolsLayout.maxVisibleRows
+            base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount, moreTools: moreTools,
+                                                                  edge: edge, moreRowLimit: limit)
         case .monitor, .notifications:
             base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount)
         case .tasks:
@@ -374,7 +382,7 @@ struct IslandView: View {
             toolCount: hoverStore.slots.count,
             moreTools: moreToolsCount(for: hoverPanelMode),
             pinnedCaseHeight: appState.casePin?.panelHeight,
-            edge: edge != nil, measured: measuredEdgeContent
+            edge: edge != nil, edgeWorkHeight: edgeWorkHeight, measured: measuredEdgeContent
         )
     }
 
@@ -1498,6 +1506,9 @@ struct IslandView: View {
                             onQuit: actions.quitApplication,
                             onToggleMeetingRecord: actions.toggleMeetingRecord,
                             onEdgeAction: edge == nil ? nil : performEdgeAction,
+                            moreRowLimit: edge == nil ? IslandHoverMoreToolsLayout.maxVisibleRows
+                                : EdgeCommandLayout.moreRows(pinned: hoverStore.slots.count, music: hoverNowPlaying != nil,
+                                                             visibleHeight: edgeWorkHeight),
                             onSelectLanguage: { language in
                                 selectedLanguage = language
                                 actions.setLanguage(language)
@@ -1521,6 +1532,7 @@ struct IslandView: View {
                             ignores: { event in
                                 guard edge != nil else { return false }
                                 if hoverHitBridge.showsToolMenu || hoverHitBridge.escapeBelongsToDrag(event)
+                                    || (hoverPanelMode == .history && hoverHitBridge.escapeBelongsToHistory(event))
                                     || (event.type == .keyDown && hoverHitBridge.hotkeyEditor != nil) { return true }
                                 if event.type == .keyDown, event.keyCode == 53,
                                    let editor = event.window?.firstResponder as? NSTextView,
@@ -1765,7 +1777,7 @@ struct IslandView: View {
                     toolCount: hoverStore.slots.count,
                     moreTools: moreToolsCount(for: mode),
                     pinnedCaseHeight: appState.casePin?.panelHeight,
-                    edge: edge != nil, measured: measuredEdgeContent
+                    edge: edge != nil, edgeWorkHeight: edgeWorkHeight, measured: measuredEdgeContent
                 )
             }
             // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md
@@ -3115,6 +3127,7 @@ struct IslandDropModeHoverPanel: View {
     /// no-op so previews/tests don't need to wire it.
     var onToggleMeetingRecord: () -> Void = {}
     var onEdgeAction: ((HoverTool) -> Void)? = nil
+    var moreRowLimit = IslandHoverMoreToolsLayout.maxVisibleRows
     let onSelectLanguage: (AppLanguage?) -> Void
     let onSelectOutputLanguage: (AppLanguage?) -> Void
 
@@ -3299,6 +3312,9 @@ struct IslandDropModeHoverPanel: View {
                 onPaste: { cards in
                     onPasteHistoryCards(cards)
                     panelMode = .controls  // release key before synth Cmd+V
+                },
+                onKeyMonitorReady: { keys in
+                    if edgeStyle { hoverHitBridge.edgeHistoryKeys = keys }
                 }
             )
             .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
@@ -3471,6 +3487,7 @@ struct IslandDropModeHoverPanel: View {
             if moreToolsMounted || showsMoreToolsSection {
                 IslandHoverMoreToolsSection(
                     tools: hoverStore.unpinnedTools,
+                    rowLimit: moreRowLimit,
                     panelWidth: panelWidth,
                     bridge: hoverHitBridge,
                     hitContext: hitTargetContext,
@@ -3480,7 +3497,7 @@ struct IslandDropModeHoverPanel: View {
                     onActivate: activateTool
                 )
                 .frame(height: showsMoreToolsSection
-                       ? IslandHoverMoreToolsLayout.sectionHeight(toolCount: hoverStore.unpinnedTools.count) : 0,
+                       ? IslandHoverMoreToolsLayout.sectionHeight(toolCount: hoverStore.unpinnedTools.count, limit: moreRowLimit) : 0,
                        alignment: .top)
                 .clipped()
                 .opacity(showsMoreToolsSection ? 1 : 0)

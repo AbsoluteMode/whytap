@@ -3,6 +3,21 @@ import CoreGraphics
 /// The host is larger than its contents. Only place what can actually be seen,
 /// then move the host and all its event regions by the same amount.
 struct EdgeCommandLayout {
+    static let ringInset: CGFloat = 56
+    static let outerInset: CGFloat = 10
+
+    /// Show every unpinned action when it fits. On a short display keep the last
+    /// complete row above the Dock, including when a music strip joins the panel.
+    static func moreRows(pinned: Int, music: Bool, visibleHeight: CGFloat) -> Int {
+        let grid = IslandDropModeControl.controlsHoverPanelHeight(toolCount: pinned, edge: true)
+            - IslandDropModeControl.detachedPanelGap
+        let strip = music ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap : 0
+        let list = visibleHeight - ringInset - outerInset - grid - strip
+        let available = list - IslandHoverMoreToolsLayout.dividerHeight - 2 * IslandHoverMoreToolsLayout.verticalInset
+        let spacing = IslandHoverMoreToolsLayout.rowSpacing
+        return max(1, Int((available + spacing) / (IslandHoverMoreToolsLayout.rowHeight + spacing)))
+    }
+
     // When the reply extends past a short tool, bottom-anchored commands share
     // its baseline. The window, SwiftUI content and event rectangles all use
     // this inset, including the music strip.
@@ -50,7 +65,7 @@ struct EdgeCommandLayout {
             offset = .zero
         } else {
             let orb = anchor.orbCenter(in: area)
-            let inset: CGFloat = presentation.fan != nil ? 56 : 10
+            let inset = presentation.fan != nil ? Self.ringInset : Self.outerInset
             var x = orb.x - primary.midX
             var y = orb.y - primary.midY
             // Keep the search field still from the pinned grid through a single

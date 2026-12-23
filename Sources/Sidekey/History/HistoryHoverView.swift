@@ -113,6 +113,7 @@ struct HistoryHoverView: View {
         + rowSpacing * CGFloat(visibleRowCount - 1)
     static let topPadding: CGFloat = 4
     static let hintHeight: CGFloat = 23
+    static let edgeHintHeight: CGFloat = 34
 
     /// Results viewport height for the rows the feed actually has (capped
     /// at `visibleRowCount`). A near-empty feed must not stretch to the
@@ -357,7 +358,34 @@ struct HistoryHoverView: View {
         }
     }
 
+    @ViewBuilder
     private var hintRow: some View {
+        if edge {
+            let count = selection.count
+            let canPaste = Self.canPaste(allowsKeyboardPaste: allowsKeyboardPaste, targetAppName: targetAppName)
+            VStack(spacing: 3) {
+                HStack(spacing: 8) {
+                    Text(count == 0 ? "Click to copy" : "Click to copy \(count)")
+                    Color.white.opacity(0.24).frame(width: 1, height: 10)
+                    Text(count == 0 ? "⌘-click to select" : allowsKeyboardPaste ? "Esc to clear" : "⌘-click to unmark")
+                }
+                if canPaste, let targetAppName {
+                    Text("Return to paste in \(targetAppName)")
+                        .truncationMode(.tail)
+                        .help(targetAppName)
+                }
+            }
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.white.opacity(0.74))
+            .lineLimit(1)
+            .frame(maxWidth: .infinity)
+            .frame(height: canPaste ? Self.edgeHintHeight : Self.hintHeight)
+        } else {
+            standardHintRow
+        }
+    }
+
+    private var standardHintRow: some View {
         HistoryHintBar(hints: Self.hints(
             targetAppName: targetAppName,
             selectedCount: selection.count,
@@ -367,9 +395,7 @@ struct HistoryHoverView: View {
             .frame(maxWidth: .infinity)
             .frame(height: Self.hintHeight)
             .background {
-                if edge {
-                    Color.clear
-                } else if IslandHoverGlass.usesNativeLiquidGlass {
+                if IslandHoverGlass.usesNativeLiquidGlass {
                     historyForegroundLens(cornerRadius: 10, isHovered: false)
                 } else {
                     RoundedRectangle(cornerRadius: 10, style: .continuous)

@@ -565,6 +565,12 @@ final class IslandHoverHitBridge: ObservableObject {
     let dismissals = PassthroughSubject<Void, Never>()
     let edgeActions = PassthroughSubject<EdgeFanTarget, Never>()
     var edgeWantsSearch = false
+    weak var edgeHistoryKeys: HistoryHoverKeyMonitor?
+
+    func escapeBelongsToHistory(_ event: NSEvent) -> Bool {
+        event.type == .keyDown && event.keyCode == HistoryKeyDecision.escapeKeyCode
+            && edgeHistoryKeys?.selectedCards().isEmpty == false
+    }
 
     // MARK: - Press-and-drag reorder
 

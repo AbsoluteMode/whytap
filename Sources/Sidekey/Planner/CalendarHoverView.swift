@@ -463,7 +463,9 @@ struct CalendarHoverView: View {
                     Text("Accounts connected directly: Settings → Features → Calendar.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.76)).padding(.horizontal, 2)
                 }
-            }.padding(3)
+            }
+            .padding(3)
+            .edgeContentHeight(.calendar, adding: 12 * 2 + 26 + 8)
         }.scrollIndicators(.visible)
     }
 

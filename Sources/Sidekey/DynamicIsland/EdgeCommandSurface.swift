@@ -108,9 +108,10 @@ extension IslandHoverPanelMode {
             // Search results carry their own descriptions. Hide the duplicate footer.
             height = fit ?? base
         case .history:
-            height = min(HistoryHoverView.requiredContentHeight + 8, max(86, fit ?? 86))
+            let maxContent = HistoryHoverView.requiredContentHeight - HistoryHoverView.hintHeight + HistoryHoverView.edgeHintHeight
+            height = min(maxContent + 8, max(86, fit ?? 86))
         case .notifications:
-            height = min(340, max(196, fit ?? 220))
+            height = min(340, max(136, fit ?? 196))
         case .monitor:
             height = min(352, max(156, fit ?? 320))
         case .vocabularyEditor, .fillerEditor:
@@ -130,7 +131,7 @@ extension IslandHoverPanelMode {
         case .languagePicker, .outputLanguagePicker:
             height = EdgeLanguagePicker.height
         case .calendar:
-            height = fit ?? base
+            height = min(base, fit ?? base)
         }
         return header + height
     }

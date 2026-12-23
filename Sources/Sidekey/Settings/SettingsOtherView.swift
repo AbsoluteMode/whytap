@@ -68,11 +68,11 @@ struct SettingsOtherView: View {
     }
 
     private var idleTitle: String {
-        placement.mode == .notch ? "Auto-hide island" : "Dim ring when idle"
+        placement.mode == .notch ? "Auto-hide island" : "Dim edge light when idle"
     }
 
     private var displayTitle: String {
-        placement.mode == .notch ? "Show island on" : "Show ring on"
+        placement.mode == .notch ? "Show island on" : "Show edge light on"
     }
 
     var body: some View {
@@ -96,7 +96,7 @@ struct SettingsOtherView: View {
                             title: "Island position",
                             subtitle: placement.mode == .notch
                                 ? "Choose Edge to move Whytap around the screen."
-                                : "Drag the ring to any edge. Click it to search all tools."
+                                : "Drag the light to any edge. Click it to search all tools."
                         ) {
                             IslandPlacementControl(selection: $placement.mode)
                         }
@@ -106,7 +106,7 @@ struct SettingsOtherView: View {
                             title: idleTitle,
                             subtitle: placement.mode == .notch
                                 ? "Fades into the notch after a while of no use. Hover it or press a hotkey to bring it back."
-                                : "Move the pointer over the ring to brighten it."
+                                : "Move the pointer over the light to brighten it."
                         ) {
                             if placement.mode == .notch { FeatureVideoButton(video: .autoHide) }
                         } trailing: {
@@ -119,7 +119,7 @@ struct SettingsOtherView: View {
                             MacRowSeparator()
                             MacRow(
                                 title: "Show tools on hover",
-                                subtitle: "Hover for your first five tools. Turning this off also hides music controls and disables audio file drops."
+                                subtitle: "Hover over the light to open your shortcuts. Turning this off also hides music controls and disables audio file drops."
                             ) {
                                 MacSwitch(isOn: Binding(
                                     get: { !displayPreferences.hideIslandHoverWidgets },
@@ -154,7 +154,7 @@ struct SettingsOtherView: View {
                             title: "Screenshot protection",
                             subtitle: placement.mode == .notch
                                 ? "Hide the island from screenshots and screen shares."
-                                : "Hide the ring and its tool panel from screenshots and screen shares."
+                                : "Hide the edge light and tools from screenshots and screen shares."
                         ) {
                             FeatureVideoButton(video: .screenshotProtection)
                         } trailing: {

@@ -328,7 +328,7 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
-In Edge, hover over the ring and click **+**. Click the keyboard icon or
+In Edge, hover over the light at the screen edge and click **+**. Click the keyboard icon or
 the existing shortcut on a row to record a tool shortcut. Release all keys
 and confirm with the checkmark. The recorder checks conflicts and waits for
 a different combination when necessary. Escape cancels the draft. **Done**

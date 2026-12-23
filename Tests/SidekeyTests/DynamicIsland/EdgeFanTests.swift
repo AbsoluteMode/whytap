@@ -74,8 +74,10 @@ final class EdgeFanTests: XCTestCase {
                     let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)),
                                                recording: count == 6, in: area)
                     let parked = layout.rect(.orb, open: false)
-                    XCTAssertEqual(parked.midX + frame.minX, expected.x)
-                    XCTAssertEqual(parked.midY + frame.minY, expected.y)
+                    let light = parked.offsetBy(dx: frame.minX, dy: frame.minY)
+                    XCTAssertEqual(abs(light.midX - expected.x), side.horizontal ? 0 : 4)
+                    XCTAssertEqual(abs(light.midY - expected.y), side.horizontal ? 4 : 0)
+                    XCTAssertTrue(frame.contains(light))
                     for target in layout.targets {
                         let r = layout.rect(target, open: true)
                         XCTAssertTrue(CGRect(origin: .zero, size: layout.size).contains(r))
@@ -177,16 +179,25 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
     }
 
-    func testParkedOrbIsHalfHiddenAndNeverDrawsOnAnotherDisplay() {
+    func testRestingLightIsFullyVisibleAndPreservesTheEdgeTarget() {
         for side in sides {
             for fraction: CGFloat in [0, 0.28, 0.8, 1] {
                 let edge = EdgeAnchor(side: side, fraction: fraction)
-                let layout = EdgeFanLayout(anchor: edge, slots: slots)
-                let frame = edge.fanFrame(in: area)
+                let layout = EdgeFanLayout(anchor: edge, slots: slots, in: area)
+                let frame = edge.fanFrame(in: area, size: layout.size)
                 XCTAssertTrue(area.contains(frame))
                 let bounds = CGRect(origin: .zero, size: layout.size)
-                let visible = bounds.intersection(layout.rect(.orb, open: false))
-                XCTAssertEqual(visible.width * visible.height, 17 * 34)
+                let visible = layout.rect(.orb, open: false)
+                XCTAssertTrue(bounds.contains(visible))
+                XCTAssertEqual(visible.width, side.horizontal ? 30 : 4)
+                XCTAssertEqual(visible.height, side.horizontal ? 4 : 30)
+                for x in [visible.minX, visible.maxX] {
+                    for y in [visible.minY, visible.maxY] {
+                        let corner = CGPoint(x: x, y: y)
+                        XCTAssertEqual(layout.target(at: corner, open: false), .orb)
+                        XCTAssertEqual(layout.target(at: corner, open: true), .orb)
+                    }
+                }
                 let point = CGPoint(x: visible.midX, y: visible.midY)
                 XCTAssertEqual(layout.target(at: point, open: false), .orb)
                 XCTAssertEqual(layout.target(at: point, open: true), .orb)
@@ -194,7 +205,55 @@ final class EdgeFanTests: XCTestCase {
                                         y: side.horizontal ? (side == .top ? bounds.maxY - 0.1 : 0) : point.y + 10)
                 XCTAssertEqual(layout.target(at: edgePoint, open: false), .orb)
                 XCTAssertEqual(layout.target(at: edgePoint, open: true), .orb)
+                let edgeAxis = edge.orbCenter(in: area)
+                let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
+                for distance: CGFloat in [0.1, 4, 8, 16.9, 17.1, 25] {
+                    let p = CGPoint(x: edgeAxis.x - frame.minX + (side.horizontal ? 0 : inward * distance),
+                                    y: edgeAxis.y - frame.minY + (side.horizontal ? inward * distance : 0))
+                    XCTAssertEqual(layout.target(at: p, open: false), distance < 17 ? .orb : nil)
+                    XCTAssertEqual(layout.target(at: p, open: true), .orb)
+                }
                 XCTAssertNil(layout.target(at: CGPoint(x: bounds.midX, y: bounds.midY), open: false))
+            }
+        }
+    }
+
+    func testRestingLightPaintsOnlyTheEdgeAndKeepsTheRecordingSignal() throws {
+        let work = CGRect(x: 0, y: 0, width: 220, height: 126)
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(),
+                                        dropProviderBrand: { nil }, agentProviderBrand: { nil })
+        for side in sides {
+            for recording in [false, true] {
+                let model = EdgeFanModel()
+                model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5),
+                                             slots: [], recording: recording, in: work)
+                model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false)
+                let desktop = Color(red: 0.16, green: 0.27, blue: 0.41)
+                let view = EdgeFanView(model: model, flow: flow, meeting: state).background(desktop)
+                let name = "light-\(side.rawValue)\(recording ? "-record" : "").png"
+                let image = try FeaturesFixture.render(view, size: work.size, dark: true,
+                    to: FeaturesFixture.renderDirectory?.appendingPathComponent(name), settle: 0.08)
+                let light = model.layout.rect(.orb, open: false)
+                let scale = CGFloat(image.pixelsWide) / work.width
+                func sample(_ x: CGFloat, _ y: CGFloat) throws -> NSColor {
+                    try XCTUnwrap(image.colorAt(x: Int(x * scale), y: Int((work.maxY - y) * scale))?
+                        .usingColorSpace(.sRGB), name)
+                }
+                let center = try sample(light.midX, light.midY)
+                XCTAssertGreaterThan(center.redComponent, 0.85, name)
+                if recording {
+                    XCTAssertLessThan(center.greenComponent, 0.55, name)
+                } else {
+                    XCTAssertGreaterThan(center.greenComponent, 0.85, name)
+                }
+                // A lingering disc or its material used to cover this point.
+                let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
+                let beside = try sample(light.midX + (side.horizontal ? 0 : inward * 10),
+                                        light.midY + (side.horizontal ? inward * 10 : 0))
+                let background = try sample(work.midX, work.midY)
+                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.08, name)
+                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.08, name)
             }
         }
     }

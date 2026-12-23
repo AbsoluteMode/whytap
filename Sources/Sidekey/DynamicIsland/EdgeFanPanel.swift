@@ -312,14 +312,16 @@ struct EdgeFanView: View {
         let large = highlighted && !center && !reduceMotion
         let rect = passive ? model.layout.input.ring
             : model.layout.rect(target, open: model.expanded || model.status.showsFullRing, magnified: large)
-        let radius = center ? rect.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
+        let showLight = center && !model.expanded && !model.status.showsFullRing
+        let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
+        let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
         return Button {
             model.activate(target)
         } label: {
             ZStack {
                 if center {
-                    EdgeRing(mode: model.status.voice ?? .idle, diameter: rect.width, state: meeting)
+                    EdgeRing(mode: model.status.voice ?? .idle, diameter: size.width, state: meeting)
                         .allowsHitTesting(false)
                     if let glyph = model.status.symbol(highlighted: highlighted) {
                         Image(systemName: glyph)
@@ -327,13 +329,6 @@ struct EdgeFanView: View {
                             .contentTransition(.opacity)
                             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: glyph)
                             .accessibilityHidden(true)
-                    }
-                    if model.status.recording && !model.expanded && !model.status.showsFullRing {
-                        let offset = rect.width / 2 - 5
-                        Capsule().fill(.red)
-                            .frame(width: side.horizontal ? 23 : 4, height: side.horizontal ? 4 : 23)
-                            .offset(x: side.horizontal ? 0 : (iconFirst ? offset : -offset),
-                                    y: side.horizontal ? (side == .top ? offset : -offset) : 0)
                     }
                 } else if target == .add {
                     Image(systemName: "plus")
@@ -354,7 +349,7 @@ struct EdgeFanView: View {
                     .padding(.horizontal, EdgeShortcutLabel.inset - 1)
                 }
             }
-            .frame(width: rect.width, height: rect.height)
+            .frame(width: size.width, height: size.height)
             .foregroundStyle(.white)
             .background {
                 IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
@@ -368,6 +363,9 @@ struct EdgeFanView: View {
                 EdgeControlSurface(radius: radius, highlighted: highlighted, pressed: down)
             }
             .clipShape(shape)
+            .modifier(EdgeLightReveal(horizontal: side.horizontal, recording: model.status.recording,
+                                       highlighted: highlighted, pressed: down, opaque: reduceTransparency,
+                                       progress: showLight ? 0 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
@@ -383,10 +381,74 @@ struct EdgeFanView: View {
         }
         .opacity(disabled ? 0.45 : (!passive && model.status.dimmed && !model.expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(center && !reduceMotion && down ? 0.96 : 1)
-        .shadow(color: .black.opacity(highlighted ? 0.30 : 0.22), radius: highlighted ? 7 : 5, y: 2)
+        .shadow(color: .black.opacity(showLight ? 0 : highlighted ? 0.30 : 0.22),
+                radius: highlighted ? 7 : 5, y: 2)
         .position(x: rect.midX, y: model.layout.size.height - rect.midY)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)
+    }
+}
+
+/// The white stroke starts as a solid line. Its inside opens up before
+/// the live orb takes over. Keeping the same button lets a new gesture
+/// interrupt the animation without moving the trigger or restarting audio.
+private struct EdgeLightReveal: ViewModifier, Animatable {
+    let horizontal: Bool
+    let recording: Bool
+    let highlighted: Bool
+    let pressed: Bool
+    let opaque: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    var progress: CGFloat
+
+    var animatableData: CGFloat {
+        get { progress }
+        set { progress = newValue }
+    }
+
+    func body(content: Content) -> some View {
+        let t = min(1, max(0, progress))
+        // Reveal the live ring underneath only once the stroke has almost
+        // reached its diameter. Fading both at once makes a dark double rim.
+        content.opacity(min(1, max(0, (t - 0.88) / 0.06)))
+            .overlay {
+                if t < 1 {
+                    light(at: t)
+                        .compositingGroup()
+                        .opacity(min(1, (1 - t) / 0.06))
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.identity)
+                }
+            }
+    }
+
+    private func light(at t: CGFloat) -> some View {
+        let depth = EdgeFanLayout.lightWidth + (40 - EdgeFanLayout.lightWidth) * t
+        let length = EdgeFanLayout.lightLength + (40 - EdgeFanLayout.lightLength) * t
+        let width = horizontal ? length : depth
+        let height = horizontal ? depth : length
+        let rim = 2 + 6 * t
+        let colors: [Color] = recording
+            ? [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
+            : [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
+        let glow = recording ? Color.red : Color(red: 0.52, green: 0.62, blue: 1)
+        let intensity = opaque ? 0.0 : (1 - t) * (highlighted ? 1 : 0.76)
+        return ZStack {
+            Capsule(style: .circular)
+                .fill(Color(white: 0.095).opacity(opaque ? 1 : 0.52 + 0.44 * t))
+                .frame(width: width + rim, height: height + rim)
+            Capsule(style: .circular)
+                .strokeBorder(LinearGradient(colors: colors, startPoint: horizontal ? .leading : .top,
+                                             endPoint: horizontal ? .trailing : .bottom),
+                              lineWidth: 2 + 1.25 * t)
+                .frame(width: width, height: height)
+                .shadow(color: glow.opacity(intensity), radius: 3)
+                .shadow(color: glow.opacity(intensity), radius: 5.5)
+        }
+        .opacity(pressed ? 0.72 : 1)
+        .brightness(highlighted && !pressed && opaque ? 0.15 * (1 - t) : 0)
+        .scaleEffect(highlighted && !pressed && !reduceMotion ? 1 + 0.09 * (1 - t) : 1)
     }
 }
 

@@ -160,6 +160,9 @@ enum EdgeFanTarget: Hashable {
 /// AppKit coordinates (y up). Layout is measured only when the screen,
 /// bindings or selection changes. Hover never reflows a neighboring tool.
 struct EdgeFanLayout: Equatable {
+    static let lightWidth: CGFloat = 4
+    static let lightLength: CGFloat = 30
+    static let triggerRadius: CGFloat = 17
     static let toolRadius: CGFloat = 10
     static let buttonHeight: CGFloat = 32
     static let magnification: CGFloat = 1.10
@@ -262,21 +265,30 @@ struct EdgeFanLayout: Equatable {
         menuBounds = hull.insetBy(dx: -10, dy: -10).intersection(CGRect(origin: .zero, size: size))
     }
 
+    // The trigger and voice input stay anchored to the screen boundary.
+    // Moving the light inward must not move either of them.
+    private var boundary: CGPoint {
+        let side = anchor.side
+        return CGPoint(x: side.horizontal ? axis : (side == .left ? 0 : size.width),
+                       y: side.horizontal ? (side == .top ? size.height : 0) : axis)
+    }
+
     var input: EdgeInputLayout {
-        let parked = rect(.orb, open: false)
-        return EdgeInputLayout(side: anchor.side, origin: CGPoint(x: parked.midX, y: parked.midY),
-                               bounds: CGRect(origin: .zero, size: size))
+        EdgeInputLayout(side: anchor.side, origin: boundary, bounds: CGRect(origin: .zero, size: size))
     }
 
     func rect(_ target: EdgeFanTarget, open: Bool, magnified: Bool = false) -> CGRect {
         let side = anchor.side
         switch target {
         case .orb, .closeAnswer:
-            let d: CGFloat = open ? 48 : 34
-            let inset: CGFloat = open ? 24 : 0
+            let depth = open ? EdgeInputLayout.diameter : Self.lightWidth
+            let length = open ? depth : Self.lightLength
+            let inset = depth / 2 + (open ? 0 : 2)
             let x = side.horizontal ? axis : (side == .left ? inset : size.width - inset)
             let y = side.horizontal ? (side == .top ? size.height - inset : inset) : axis
-            return CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d)
+            let width = side.horizontal ? length : depth
+            let height = side.horizontal ? depth : length
+            return CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
         case .tool, .add:
             guard open, let rect = resting[target] else { return .zero }
             guard magnified else { return rect }
@@ -293,11 +305,11 @@ struct EdgeFanLayout: Equatable {
                 drawerOpen: Bool = false, fullRing: Bool = false,
                 magnified: EdgeFanTarget? = nil) -> EdgeFanTarget? {
         guard CGRect(origin: .zero, size: size).contains(point) else { return nil }
-        // The pointer can be flush against the edge when the circle slides
-        // inward. Keep the original half-disc clickable throughout the slide.
-        if open && !closesAnswer && !drawerOpen {
-            let parked = rect(.orb, open: false)
-            if hypot(point.x - parked.midX, point.y - parked.midY) <= parked.width / 2 { return .orb }
+        // Keep the 17 pt edge target under the pointer as the light opens.
+        // An open command or reply has its own full-size close button.
+        if !closesAnswer && !drawerOpen && (open || !fullRing) {
+            if hypot(point.x - boundary.x, point.y - boundary.y) <= Self.triggerRadius { return .orb }
+            if !open { return nil }
         }
         let hit = targets.first { target in
             let shown = target == .orb ? (open || closesAnswer || drawerOpen || fullRing) : open && !drawerOpen
@@ -376,7 +388,7 @@ struct EdgePopupLayout: Equatable {
         // messages take the remaining space and never displace a request.
         let reserveVoice = voice || kind == .request || kind == .answer
         let input = anchor.inputLayout(in: area)
-        let distance: CGFloat = reserveVoice ? (side.horizontal ? EdgeInputLayout.depth : 56) : (answerRing ? 48 : 17)
+        let distance: CGFloat = reserveVoice ? (side.horizontal ? EdgeInputLayout.depth : 56) : (answerRing ? 48 : EdgeFanLayout.triggerRadius)
         let x = origin.x + (side.horizontal ? 0 : inward * (distance + 12 + size.width / 2))
         let y = origin.y + (side.horizontal ? inward * (distance + 12 + size.height / 2) : 0)
         var base = CGRect(x: x - size.width / 2, y: y - size.height / 2,
@@ -405,8 +417,9 @@ struct EdgePopupLayout: Equatable {
                 base.origin.x = right ? origin.x + 42 : origin.x - 42 - size.width
             }
         } else if !reserveVoice {
+            let span = answerRing ? distance : 2 * distance
             blocked.append(CGRect(x: side == .left ? origin.x : origin.x - distance,
-                                  y: origin.y - (answerRing ? 24 : 17), width: distance, height: answerRing ? 48 : 34))
+                                  y: origin.y - span / 2, width: distance, height: span))
         }
         let obstacles = blocked.map { $0.insetBy(dx: -12, dy: -9) }
         let xs = [base.minX] + obstacles.flatMap { [$0.minX - size.width, $0.maxX] }

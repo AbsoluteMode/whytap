@@ -1711,13 +1711,16 @@ Island display selection (multi-monitor):
 Edge placement (Settings → General → Island position)
   EdgeFanPreferences exposes Notch and Edge. It reads legacy side values
   and remembers the last position on this Mac across mode changes.
-  SettingsOtherView labels idle fading and display selection for the ring.
+  SettingsOtherView labels idle fading and display selection for the edge light.
   Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
   as the Notch eye, with positive wording. A click still opens the catalog.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
   EdgeFanLayout measures the selected commands and their hotkeys once per
   layout change. Pointer routing uses the same frames, including hovered
-  extents. HoverLayoutStore.edgeSelection persists an optional ordered list
+  extents. The 4 pt resting light keeps a 17 pt hit radius at the boundary.
+  EdgeLightReveal opens its stroke into the existing ring. The voice input
+  and drag position use the same boundary point independently of the light.
+  HoverLayoutStore.edgeSelection persists an optional ordered list
   separately from Toolbox. An exact match to the first five slots resumes
   following Toolbox. EdgeShortcutPicker uses the existing IslandHoverHitBridge
   and IslandHoverHotkeyEditor with its own surface and keyboard focus.

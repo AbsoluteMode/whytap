@@ -93,25 +93,26 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 
 General previews Notch and Edge with a display glyph on each segment.
 The thumb follows the selection. Arrow keys move the selection and focus.
-In Edge, General names the idle effect “Dim ring when idle”. The compact
+In Edge, General names the idle effect “Dim edge light when idle”. The compact
 eye moves to General as “Show tools on hover” so a hidden fan can be
 restored without switching modes. Both modes use the same saved choice.
-The resting orb uses the standard white
-Whytap ring in a 34 pt circle clipped halfway at the boundary of the
-selected display's usable area. The menu bar and a visible Dock keep their
-space. The center can approach to within 24 pt of each corner. The tools
-turn inward while the ring stays where the user left it.
-After 110 ms of hover the ring slides fully into view at 48 pt. Its center
-stays clear until a command is active. Each glass button is 32 pt high and
-fits the title, icon and available keycaps. The fan wraps into rows or
-columns as needed. All labels stay horizontal. Crossing a gap keeps the
-fan open and lets the app underneath receive the click.
+The resting light is 4 × 30 pt, parallel to the selected edge and 2 pt
+inside the work area. A thin dark outline keeps it visible on light
+backgrounds. The menu bar and a visible Dock keep their space. The center
+can approach to within 24 pt of each corner. The tools turn inward.
+After 110 ms of hover the stroke opens into the standard 48 pt Whytap ring.
+The pointer target extends 17 pt into the display and stays active through
+the movement. The ring center stays clear until a command is active.
+Each glass button is 32 pt high and fits the title, icon and available
+keycaps. The fan wraps into rows or columns as needed. All labels stay
+horizontal. Crossing a gap keeps the fan open and lets the app underneath
+receive the click.
 
 Hover brightens a button and grows it by about 10% toward the desktop.
 Its neighbors stay still. The hit area includes the enlarged part.
 Pressing increases contrast. Unavailable tools stay dim. Reduce Motion
-skips both movement and enlargement. Only an explicit click on the ring
-focuses search. Dragging by 5 pt or more moves the ring and snaps it to
+skips both movement and enlargement. A click on the light or ring
+focuses search. Dragging by 5 pt or more moves the light and snaps it to
 the nearest edge on release. The display choice stays intact.
 
 The fan starts with the first five Toolbox items. The last button is a
@@ -119,8 +120,8 @@ plus. It opens Edge shortcuts, with separate controls for fan membership
 and recording a tool hotkey. Keep the list in place while editing. A check
 marks a selected command. Even with no commands selected the plus remains.
 
-The orb follows the voice level during dictation. A red mark indicates
-meeting recording. Hover reveals elapsed time and Stop. A separate button
+The orb follows the voice level during dictation. The resting light turns red
+during meeting recording. Hover reveals elapsed time and Stop. A separate button
 appears when the selected shortcuts omit Record. Opening tools next
 to a completed answer moves that answer toward the center of the display.
 

@@ -61,8 +61,8 @@ struct IslandPlacementControl: View {
                     UnevenRoundedRectangle(bottomLeadingRadius: 2, bottomTrailingRadius: 2)
                         .frame(width: 10, height: 4.5)
                 } else {
-                    Circle().strokeBorder(lineWidth: 2.5).frame(width: 10, height: 10)
-                        .offset(x: 4).clipped()
+                    Capsule().frame(width: 2, height: 8)
+                        .padding(.trailing, 3)
                 }
             }
             .accessibilityHidden(true)

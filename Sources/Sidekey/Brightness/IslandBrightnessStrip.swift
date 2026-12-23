@@ -152,20 +152,14 @@ struct BrightnessHoldAppearance: ViewModifier {
     private var iconOpacity: Double {
         if !enabled { return 0.42 }
         if pressed { return 0.6 }
-        return hovered ? 1 : 0.82
+        return hovered ? 1 : focused ? 0.96 : 0.82
     }
 
     func body(content: Content) -> some View {
         content
             .foregroundStyle(isOn ? Color(red: 0.35, green: 0.65, blue: 1) : .white)
             .opacity(iconOpacity)
-            .overlay {
-                if enabled && focused {
-                    RoundedRectangle(cornerRadius: 7)
-                        .strokeBorder(.white.opacity(0.85), lineWidth: 1.5)
-                        .allowsHitTesting(false)
-                }
-            }
+            .focusEffectDisabled()
     }
 }
 

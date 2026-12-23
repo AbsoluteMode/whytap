@@ -2054,7 +2054,8 @@ the existing scrollable Toolbox viewport. Contract and rationale:
 
 The lock has no background or border. An open white lock means Hold is off.
 A filled blue lock means it is on. Hovering anywhere in the 24 pt target
-brightens the icon, pressing dims it, and keyboard focus adds a ring. Disabled
+brightens the icon. Pressing dims it. Keyboard focus brightens the icon
+without outlining it. Disabled
 uses 42% opacity with no hover response or native first-mouse activation,
 including inherited disabled state. The native Button retains keyboard and
 accessibility semantics with an On/Off value and an explanation. A second

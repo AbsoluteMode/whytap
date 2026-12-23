@@ -69,7 +69,12 @@ struct EdgeFanSearchBar: View {
                     .frame(height: IslandHoverToolSearch.fieldHeight)
                     .padding(.leading, 5)
                     .padding(.trailing, showMeter ? 11 : 5)
-                    .transition(reduceMotion ? .identity : .asymmetric(insertion: .opacity, removal: .identity))
+                    // AppKit lays out the full text before the capsule has room.
+                    // Fade in the paint after the leading inset clears the mask.
+                    // Mount the editor immediately so it takes the first key.
+                    .transition(reduceMotion ? .identity : .asymmetric(
+                        insertion: .opacity.animation(.easeInOut(duration: 0.10).delay(0.15)),
+                        removal: .identity))
                 if showMeter {
                     EdgeFanScrollMark(layout: model.layout, inSearch: true)
                 }
@@ -85,7 +90,8 @@ struct EdgeFanSearchBar: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Search all tools")
-                .transition(reduceMotion ? .identity : .opacity)
+                .transition(reduceMotion ? .identity : .asymmetric(
+                    insertion: .opacity, removal: .opacity.animation(.easeOut(duration: 0.07))))
             }
         }
         .frame(width: rect.width, height: rect.height)

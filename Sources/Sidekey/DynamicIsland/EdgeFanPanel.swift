@@ -590,6 +590,13 @@ struct EdgeFanView: View {
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
         .clipped()
+        // A result and the card it replaces share a slot. Retire the old
+        // label in the same frame, even when its hover animation is running.
+        .transaction(value: model.search?.query ?? "") { transaction in
+            guard model.expanded, model.search != nil else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         .onReceive(meeting.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
         .animation(reduceMotion || model.search != nil ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: model.expanded)

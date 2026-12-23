@@ -1734,8 +1734,17 @@ Edge placement (Settings → General → Island position)
   edits the Edge list. Restoring the same order reconnects them. EdgeFanWindow
   exposes at most five commands and keeps Stop available during recording.
   The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
-  EdgeToolDrag swaps two saved tools on release after a 260 ms horizontal
-  hold. The native context menu removes from Edge or opens the same
+  EdgeFanSearch stores the query, selected tool and saved offset in memory.
+  Clicking the loupe lets EdgeFanPanel become key for one native search
+  field. IslandHoverToolSearch supplies catalog matches. They use the
+  existing fan targets and command router. Only the search activity flag
+  reaches AppState so a visible Agent answer yields Escape. Closing search
+  releases keyboard focus. WHY: docs/decisions/2026-12-24-edge-search.md
+  On any edge, a 5 pt drag or a 260 ms hold lifts a command. EdgeToolDrag
+  preserves the pickup frame across scrolling and swaps saved tools only
+  when released over another movable tool. In a single column, a straight
+  vertical drag can target the row of a shorter card along the curve.
+  The native context menu removes from Edge or opens the same
   IslandHoverHotkeyEditor as EdgeShortcutPicker through IslandHoverHitBridge.
   Neither scrolling nor reordering changes hotkey assignments.
   IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse

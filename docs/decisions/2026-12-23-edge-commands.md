@@ -9,7 +9,7 @@ canonical_for: [edge-command-window, playback-removal]
 verified_at: 2026-12-23
 sources:
   - type: user-confirmed
-    reference: On 2026-12-23 the owner chose the light, five commands with scrolling, horizontal hold and swap, a secondary menu and removal of the player throughout Whytap.
+    reference: On 2026-12-23 the owner chose the light, five commands with scrolling, drag to swap, a secondary menu and removal of the player throughout Whytap. The owner then requested vertical swapping as well.
     confirmed_at: 2026-12-23
   - type: repository
     reference: Sources/Sidekey/DynamicIsland/EdgeFanWindow.swift
@@ -40,6 +40,8 @@ Hiding the player in Edge alone would leave the shared playback observer running
 
 Use a sliding window over the saved list. Leave the plus outside that window
 so editing is always reachable. Reserve a place for Stop during recording.
+Allow swapping on all four edges. Hold or drag to lift a command. Preserve
+its grab point while scrolling and commit the swap only on release.
 Use the same hint, key recorder and command actions across placements.
 Remove the player and its metadata sources across the app.
 

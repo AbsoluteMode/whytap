@@ -50,7 +50,7 @@ final class EdgeShortcutTests: XCTestCase {
         XCTAssertNil(simple.target(at: overhang, open: true))
         XCTAssertEqual(simple.target(at: overhang, open: true, magnified: .tool(.notes)), .tool(.notes))
         let empty = EdgeFanLayout(anchor: anchor, slots: [], selected: [])
-        XCTAssertEqual(empty.targets, [.orb, .add])
+        XCTAssertEqual(empty.targets, [.orb, .search, .add])
         XCTAssertEqual(empty.rect(.add, open: false), .zero)
     }
 

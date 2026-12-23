@@ -1289,14 +1289,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         )
     }
 
-    /// Toggle the same cached preference the Drop hotkey reads. The local
-    /// cache updates synchronously so the very next Drop uses the selected
-    /// route.
+    /// A release during setup already counts as Stop. A provider can also end
+    /// the stream before the phase leaves recording, so check the capture itself.
     private func toggleDropMode(from source: DropModeSource) -> TranscriptionMode {
-        let nextMode = IslandDropModeControl.nextMode(
-            after: UserPreferencesCache.shared.currentMode
-        )
-        UserPreferencesCache.shared.setMode(nextMode, source: source)
+        let recording = AppState.shared.phase == .recording
+            && (streamingSession != nil || recorder.startedAt != nil)
+        let capturing = recording || (streamingSetupInProgress && !streamingPendingStop)
+        return Self.toggleDropMode(from: source, preferences: .shared, recording: capturing ? .shared : nil)
+    }
+
+    // WHY: docs/decisions/2026-12-23-drop-mode-during-recording.md
+    static func toggleDropMode(
+        from source: DropModeSource, preferences: UserPreferencesCache, recording: DropTake?
+    ) -> TranscriptionMode {
+        let nextMode = IslandDropModeControl.nextMode(after: preferences.currentMode)
+        recording?.outputMode = nextMode
+        preferences.setMode(nextMode, source: source)
         return nextMode
     }
 
@@ -2802,8 +2810,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private static let dropTurnWatchdogTimeout: Duration = .seconds(640)
 
     private func startDropTurnTelemetry() {
-        // The one place a new take starts: the mode and its route are fixed
-        // here and every later read of the take's mode uses `DropTake`.
+        // The speech route stays fixed even if the user switches text processing.
         let mode = UserPreferencesCache.shared.currentMode
         DropTake.shared.begin(mode: mode, route: AIRoutingStore.shared.route(for: .drop(mode)))
         // Decided here for every take: one that follows an auto-stop take
@@ -2822,7 +2829,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         dropActivity.begin(reason: "drop voice turn")
         armDropTurnWatchdog(for: trace)
         armDropMaxHoldTimer(for: trace)
-        os_log("drop turn %{public}@ started mode=%{public}@", log: Self.log, type: .info, trace.turnId, DropTake.shared.mode.rawValue)
+        os_log("drop turn %{public}@ started mode=%{public}@", log: Self.log, type: .info, trace.turnId, mode.rawValue)
     }
 
     private func completeDropTurnTelemetry() {
@@ -3443,9 +3450,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @discardableResult
     private func runPostProcessAndPaste(
         rawText: String, targetApp: String?, targetPID: pid_t?,
-        mode retryMode: TranscriptionMode? = nil
+        mode: TranscriptionMode
     ) async -> Bool {
-        let mode = retryMode ?? DropTake.shared.mode
         let generation = streamingSetupGeneration
         let policy = DropOutputPolicy(mode: mode)
         let processStartedAt = ProcessInfo.processInfo.systemUptime
@@ -3582,7 +3588,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// side-effect wiring — phase, paste tail, retry-state, telemetry, and
     /// raw-partial salvage — is defined in exactly one place.
     private func dropDeliverySink(targetApp: String?, targetPID: pid_t?) -> DropBatchRecoverySink {
-        let mode = DropTake.shared.mode
+        let mode = DropTake.shared.outputMode
         let generation = streamingSetupGeneration
         // The raw-partial paste's own outcome, handed to the parking hook of
         // the same take (never an engine-wide field another paste may set).

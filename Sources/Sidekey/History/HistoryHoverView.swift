@@ -267,7 +267,7 @@ struct HistoryHoverView: View {
         .frame(height: Self.rowHeight)
         .background {
             if edge {
-                RoundedRectangle(cornerRadius: 10).fill(Color.black.opacity(0.22))
+                RoundedRectangle(cornerRadius: 10).fill(IslandInk.plate(0.22))
             } else {
                 rowBackground(isHovered: false)
             }

@@ -1762,6 +1762,7 @@ final class IslandPanel: NSPanel {
                     || self.edgePresentation?.showsRow != presentation?.showsRow
                     || self.edgePresentation?.fan?.command != presentation?.fan?.command
                     || self.edgePresentation?.leading != presentation?.leading
+                    || self.edgePresentation?.fullToolsHeight != presentation?.fullToolsHeight
                     || self.edgePresentation?.showsIsland != presentation?.showsIsland
                 self.edgePresentation = presentation
                 if moved, layout.edge != nil {

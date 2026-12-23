@@ -249,6 +249,7 @@ struct EdgePresentation: Equatable {
     let showsIsland: Bool
     let wide: Bool
     let leading: Bool
+    var fullToolsHeight: CGFloat = 0
     var feedback = EdgeFeedback()
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }

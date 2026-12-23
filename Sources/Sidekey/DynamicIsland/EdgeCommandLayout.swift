@@ -78,7 +78,9 @@ struct EdgeCommandLayout {
                 let strip = music ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap : 0
                 let lower = anchor.searchAtBottom
                 let room = lower ? area.maxY - orb.y : orb.y - area.minY
-                let reach = max(72, grid + strip + 10 - room)
+                // Filtering hides More's rows without moving the field away
+                // from the cursor. Reserve only the height of the open catalog.
+                let reach = max(72, max(grid + strip, presentation.fullToolsHeight) + Self.outerInset - room)
                 y = lower ? orb.y - reach - primary.minY : orb.y + reach - primary.maxY
             }
             switch anchor.side {

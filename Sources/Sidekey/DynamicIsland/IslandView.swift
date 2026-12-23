@@ -677,6 +677,11 @@ struct IslandView: View {
             showsIsland: agentFlow.answerPanelVisible || (active && voice == nil),
             wide: false,
             leading: edge.opensRight && !agentFlow.isActive && !isCasePinned,
+            fullToolsHeight: tools && hoverPanelMode == .controls && hoverMoreToolsExpanded
+                ? Self.hoverPanelHeight(for: .controls, musicActive: hoverNowPlaying != nil, toolCount: hoverStore.slots.count,
+                                        moreTools: hoverStore.unpinnedTools.count, edge: true, edgeWorkHeight: edgeWorkHeight)
+                    - IslandDropModeControl.detachedPanelGap
+                : 0,
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -3265,8 +3270,13 @@ struct IslandDropModeHoverPanel: View {
         .onChange(of: hoverHitBridge.reorderPhase) { _, phase in reorderPhaseChanged(phase) }
         .onChange(of: mode) { _, _ in hoverHitBridge.setContext(hitTargetContext) }
         .onChange(of: searchQuery) { _, _ in
-            // Search covers every tool; More gives way to its results.
-            if IslandHoverToolSearch.isFiltering(searchQuery) { moreToolsExpanded = false }
+            // In Edge, Escape returns to the same grid and the field keeps
+            // its position. The hidden rows must not accept clicks or hotkeys.
+            if edgeStyle {
+                hoverHitBridge.setMoreToolsExpanded(showsMoreToolsSection)
+            } else if IslandHoverToolSearch.isFiltering(searchQuery) {
+                moreToolsExpanded = false
+            }
             hoverHitBridge.setSurface(hitTargetSurface)
             hoverHitBridge.setContext(hitTargetContext)
             selectedSearchIndex = 0

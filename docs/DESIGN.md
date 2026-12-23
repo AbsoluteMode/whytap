@@ -93,12 +93,15 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 
 General previews Notch and Edge with a display glyph on each segment.
 The thumb follows the selection. Arrow keys move the selection and focus.
+In Edge, General names the idle effect “Dim ring when idle”. The compact
+eye moves to General as “Show tools on hover” so a hidden fan can be
+restored without switching modes. Both modes use the same saved choice.
 The resting orb uses the standard white
 Whytap ring in a 34 pt circle clipped halfway at the boundary of the
 selected display's usable area. The menu bar and a visible Dock keep their
 space. The center can approach to within 24 pt of each corner. The tools
 turn inward while the ring stays where the user left it.
-After 110 ms on the orb, a 48 pt search button slides in. Up to five
+With hover enabled, a 48 pt search button slides in after 110 ms. Up to five
 130 × 42 pt glass buttons fan out toward the desktop. On the top and bottom
 edges the buttons sit in two rows with horizontal labels. Crossing a gap
 keeps the fan open and lets the app underneath receive the click.

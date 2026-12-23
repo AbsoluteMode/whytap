@@ -145,6 +145,30 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
+    func testFilteringFromMoreKeepsTheFieldOnShortSideEdges() {
+        let area = CGRect(x: -1056, y: 170, width: 1024, height: 600)
+        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)
+        for side in [IslandPosition.left, .right] {
+            for fraction: CGFloat in [0.47, 0.5] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                for music in [false, true] {
+                    let expanded = IslandView.hoverPanelHeight(for: .controls, musicActive: music,
+                        toolCount: 12, moreTools: 10, edge: true, edgeWorkHeight: area.height)
+                    let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight,
+                        fullToolsHeight: expanded - IslandDropModeControl.detachedPanelGap)
+                    func fieldEdge(_ band: CGFloat) -> CGFloat {
+                        let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                            presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero, music: music)
+                        return edge.searchAtBottom ? layout.drawer.minY : layout.drawer.maxY
+                    }
+                    let one = IslandView.hoverPanelHeight(for: .controls, musicActive: music, toolCount: 12,
+                        moreTools: 10, edge: true, edgeWorkHeight: area.height, measured: .init(mode: .controls, height: 98))
+                    XCTAssertEqual(fieldEdge(expanded), fieldEdge(one), accuracy: 1)
+                }
+            }
+        }
+    }
+
     func testActualCommandAndCompanionFitAtCornersAndFollowTheHitRegion() {
         let screens = [CGRect(x: -1480, y: -430, width: 1440, height: 812),
                        CGRect(x: 1250.5, y: -112.5, width: 1024, height: 600)]
@@ -304,12 +328,26 @@ final class EdgeCommandTests: XCTestCase {
                               styleMask: .borderless, backing: .buffered, defer: false)
         window.isReleasedWhenClosed = false
         window.contentView = host
-        defer { window.contentView = nil; window.close() }
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        // SwiftUI needs a window server display cycle to finish the insertion
+        // before we compare the rendered hit regions with AppKit's final band.
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
 
         func settle() async throws {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(310))
-            host.layoutSubtreeIfNeeded()
+            // The compositor throttles offscreen windows. Poll the actual glass
+            // instead of treating a fixed delay as the end of the animation.
+            let end = ContinuousClock.now.advanced(by: .seconds(2))
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                host.displayIfNeeded()
+                if !bridge.dispatchEnabled { return }
+                if let rect = bridge.drawerFrame(in: window),
+                   abs(rect.height - (band - IslandDropModeControl.detachedPanelGap)) < 0.5 { return }
+                try await Task.sleep(for: .milliseconds(20))
+            } while ContinuousClock.now < end
+            XCTFail("Edge drawer did not reach its AppKit height")
         }
         func center(_ id: IslandHoverHitTargetID, file: StaticString = #filePath, line: UInt = #line) throws -> CGPoint {
             let frame = try XCTUnwrap(bridge.targetFrame(id, in: window), "\(id)", file: file, line: line)
@@ -397,16 +435,26 @@ final class EdgeCommandTests: XCTestCase {
         }
         let tools = try XCTUnwrap(search(host))
         let initialHeight = band
+        try press(.moreToolsToggle)
+        try await settle()
+        let withMore = band
+        XCTAssertGreaterThan(withMore, initialHeight)
+        XCTAssertEqual(presentation?.fullToolsHeight, withMore - IslandDropModeControl.detachedPanelGap)
         try type("doesnotexist", in: tools)
         try await settle()
         XCTAssertTrue(keyboard)
         XCTAssertLessThan(band, initialHeight)
+        XCTAssertEqual(presentation?.fullToolsHeight, withMore - IslandDropModeControl.detachedPanelGap)
+        XCTAssertNil(bridge.targetFrame(.init(surface: .moreTools, tool: .filler), in: window))
         try send(#selector(NSResponder.insertNewline(_:)), to: tools)
         try send(#selector(NSResponder.cancelOperation(_:)), to: tools)
         try await settle()
         XCTAssertTrue(bridge.dispatchEnabled)
         XCTAssertTrue(keyboard)
         XCTAssertEqual(tools.stringValue, "")
+        XCTAssertEqual(band, withMore)
+        try press(.moreToolsToggle)
+        try await settle()
         XCTAssertEqual(band, initialHeight)
         try type("output lang", in: tools)
         try await settle()
@@ -440,6 +488,18 @@ final class EdgeCommandTests: XCTestCase {
         try await settle()
         XCTAssertFalse(bridge.dispatchEnabled)
         XCTAssertFalse(keyboard)
+        preferences.hideIslandHoverWidgets = true
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.permitsHover, false)
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled, "An explicit click still opens tools when hover is off")
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        preferences.hideIslandHoverWidgets = false
+        try await settle()
+        XCTAssertEqual(presentation?.fan?.permitsHover, true)
+        window.orderOut(nil)
         XCTAssertFalse(window.isVisible)
         XCTAssertFalse(window.isKeyWindow)
     }
@@ -508,6 +568,24 @@ final class EdgeCommandTests: XCTestCase {
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
                                         agentProviderBrand: { nil })
         let meeting = AppState()
+        let settingsSuite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: settingsSuite))
+        defer { defaults.removePersistentDomain(forName: settingsSuite) }
+        let center = NotificationCenter()
+        let placement = EdgeFanPreferences(defaults: defaults, center: center)
+        placement.mode = .edge
+        let display = DisplayPreferences(defaults: defaults)
+        let picker = DisplayPickerViewModel(defaults: defaults, screens: { [("1", "Studio Display")] }, center: center)
+        for dark in [false, true] {
+            display.hideIslandHoverWidgets = dark
+            let general = SettingsOtherView(displayPicker: picker,
+                islandIdlePreferences: IslandIdlePreferences(defaults: defaults, center: center),
+                privacyPreferences: PrivacyPreferences(defaults: defaults),
+                placement: placement, displayPreferences: display)
+                .background(Color(nsColor: .windowBackgroundColor))
+            try FeaturesFixture.render(general, size: NSSize(width: dark ? 540 : 808, height: 740), dark: dark,
+                                       to: directory.appendingPathComponent("edge-general-\(dark ? "dark" : "light").png"))
+        }
         let pinned: [HoverTool] = [.dropMode, .clipboard, .notes, .calendar, .meetingRecord, .settings]
         for (index, side) in sides.enumerated() {
             let model = EdgeFanModel()

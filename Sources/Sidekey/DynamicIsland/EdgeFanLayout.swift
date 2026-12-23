@@ -63,7 +63,7 @@ struct EdgeAnchor: Equatable {
     let fraction: CGFloat
 
     /// Direction with more room for the answer, previews and secondary cards.
-    var searchAtBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
+    var alignsToBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
     var opensRight: Bool { side == .left || (side.horizontal && fraction < 0.5) }
     var fanSize: CGSize {
         side.horizontal ? CGSize(width: 548, height: 200) :
@@ -91,12 +91,15 @@ struct EdgeAnchor: Equatable {
                           y: side == .top ? area.maxY - size.height : area.minY,
                           width: size.width, height: size.height)
         }
+        // A taller search surface grows down from the current top. SwiftUI's
+        // top-leading origin then stays in place during the field transition.
+        let top = min(area.maxY, y + min(fanSize.height, size.height) / 2)
         return CGRect(x: side == .left ? area.minX : area.maxX - size.width,
-                      y: max(area.minY, min(y - size.height / 2, area.maxY - size.height)),
+                      y: max(area.minY, top - size.height),
                       width: size.width, height: size.height)
     }
 
-    // The panel has room for all tools. Only the search button needs to
+    // The panel has room for all tools. Only the ring needs to
     // clear the corner, so its center can travel inside the clamped panel.
     func orbCenter(in area: CGRect) -> CGPoint {
         let x = area.minX + (area.width * fraction).rounded()
@@ -153,6 +156,7 @@ struct EdgeAnchor: Equatable {
 enum EdgeFanTarget: Hashable {
     case orb
     case closeAnswer
+    case search
     case tool(HoverTool)
     case add
     case hotkey(HoverTool) // A menu action, never a separate visible button.
@@ -167,6 +171,7 @@ struct EdgeFanLayout: Equatable {
     static let toolRadius: CGFloat = 10
     static let buttonHeight: CGFloat = 32
     static let magnification: CGFloat = 1.10
+    static let searchWidth: CGFloat = 184
     private static let columnStep: CGFloat = 42
 
     private static func columnInset(fromAxis delta: CGFloat) -> CGFloat {
@@ -188,6 +193,8 @@ struct EdgeFanLayout: Equatable {
     let tools: [HoverTool]
     let mirrored: Bool
     let singleColumn: Bool
+    let searchOpen: Bool
+    let emptyResult: CGRect?
     let labels: [HoverTool: EdgeShortcutLabel]
     let size: CGSize
     private let axis: CGFloat
@@ -202,41 +209,74 @@ struct EdgeFanLayout: Equatable {
     @MainActor
     init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
          selected: [HoverTool]? = nil, mode: TranscriptionMode = .fast,
-         bindings: [HoverTool: HotkeyShortcut] = [:], offset: Int = 0) {
+         bindings: [HoverTool: HotkeyShortcut] = [:], offset: Int = 0, search: EdgeFanSearch? = nil) {
         self.anchor = anchor
-        let window = EdgeFanWindow(selection: selected ?? slots, recording: recording, offset: offset)
+        searchOpen = search != nil
+        let window = EdgeFanWindow(selection: selected ?? slots, recording: recording, offset: offset,
+                                   matches: search?.matches)
         self.window = window
         let visible = window.tools
         tools = visible
-        let labels = Dictionary(uniqueKeysWithValues: window.allTools.map { tool in
-            (tool, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording, shortcut: bindings[tool]))
+        let measured = searchOpen ? HoverTool.allCases : window.allTools
+        let labels = Dictionary(uniqueKeysWithValues: measured.map { tool in
+            (tool, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording, shortcut: bindings[tool],
+                                     query: search?.query ?? ""))
         })
         self.labels = labels
-        let cards = visible.map(EdgeFanTarget.tool) + [.add]
-        let widths = visible.map { labels[$0]?.width ?? 0 } + [40]
-        let largest = max(40, labels.values.map(\.width).max() ?? 0)
+        let horizontal = anchor.side.horizontal
+        let searchWidth: CGFloat = search == nil ? 40 : Self.searchWidth
+        let empty = search?.matches?.isEmpty == true
+        var cards = visible.map(EdgeFanTarget.tool)
+        var widths = visible.map { labels[$0]?.width ?? 0 }
+        if !horizontal {
+            cards.insert(.search, at: 0)
+            widths.insert(searchWidth, at: 0)
+        }
+        // The empty message borrows the add slot for measurement only.
+        if !window.filtering || empty {
+            cards.append(.add)
+            widths.append(empty ? 126 : 40)
+        }
+        // A shorter query must not flip the horizontal reading direction,
+        // change the row count under the editor, or move the panel.
+        let reserved = measured.map { tool -> CGFloat in
+            let width = labels[tool]?.width ?? 0
+            guard search != nil && tool == .screenshot else { return width }
+            return max(width, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording,
+                                                shortcut: bindings[tool], query: "ocr").width)
+        }
+        let largest = max(widths.max() ?? 40, reserved.max() ?? 0)
         let work = area.flatMap { $0.isEmpty ? nil : $0 }
         let maxWidth = work?.width ?? 1024
         let maxHeight = work?.height ?? 640
-        let horizontal = anchor.side.horizontal
         // Keep the host frame and reading direction fixed while scrolling. On
         // small displays allow room for the widest possible group after a swap.
         var longestRow: CGFloat = ceil(40 * Self.magnification)
-        for width in labels.values.map(\.width).sorted(by: >).prefix(EdgeFanWindow.limit) {
+        for width in reserved.sorted(by: >).prefix(EdgeFanWindow.limit) {
             longestRow += ceil(width * Self.magnification) + Self.gap
         }
+        // Search and add occupy opposite ends of a column. Horizontal
+        // layouts give the search bar its own band above the commands.
+        let slotCount = searchOpen ? EdgeFanWindow.limit + (horizontal ? 1 : 2) : cards.count
         let across = Int((maxWidth - 2 * Self.margin + Self.gap) / (ceil(largest * Self.magnification) + Self.gap))
-        let perRow: Int = longestRow + 2 * Self.margin <= maxWidth ? cards.count : max(1, min(3, across))
+        let perRow: Int = longestRow + 2 * Self.margin <= maxWidth ? slotCount : max(1, min(3, across))
         let perColumn = max(1, min(11, Int((maxHeight - 2 * Self.margin) / Self.columnStep)))
         let perLine = horizontal ? perRow : perColumn
-        let lines = (cards.count + perLine - 1) / perLine
+        let lines = (slotCount + perLine - 1) / perLine
         singleColumn = !horizontal && lines == 1
-        let count = (cards.count + lines - 1) / lines
+        let count = (slotCount + lines - 1) / lines
+        // A compact fan stays centred on the ring. Leave enough transparent
+        // room below it for five matches so opening search keeps the loupe
+        // under the pointer unless the screen itself ends there.
+        let extraStop = recording && !window.selection.contains(.meetingRecord) ? 1 : 0
+        let missing = searchOpen && singleColumn ? max(0, EdgeFanWindow.limit - window.selection.count - extraStop) : 0
+        let extraBelow = CGFloat(missing) * Self.columnStep / 2
         let columnWidth = ceil(largest * Self.magnification) + Self.gap
         let rowWidth = lines == 1 ? longestRow : CGFloat(count) * columnWidth
         let needed = horizontal
-            ? CGSize(width: rowWidth + 2 * Self.margin, height: 110 + CGFloat(lines - 1) * Self.rowStep)
-            : CGSize(width: 76 + CGFloat(lines) * columnWidth, height: CGFloat(count) * Self.columnStep + 16)
+            ? CGSize(width: rowWidth + 2 * Self.margin, height: 152 + CGFloat(lines - 1) * Self.rowStep)
+            : CGSize(width: 76 + CGFloat(lines) * columnWidth,
+                     height: max(anchor.fanSize.height, CGFloat(count) * Self.columnStep + 16) + extraBelow)
         let size = CGSize(width: min(maxWidth, max(anchor.fanSize.width, needed.width)),
                           height: min(maxHeight, max(anchor.fanSize.height, needed.height)))
         self.size = size
@@ -258,6 +298,7 @@ struct EdgeFanLayout: Equatable {
             if i.isMultiple(of: count) || (recording && card == .tool(.meetingRecord)) { group += 1 }
             groups[card] = group
         }
+        groups[.search] = 0
         motionGroup = groups
         for first in stride(from: 0, to: cards.count, by: count) {
             let indices = first..<min(first + count, cards.count)
@@ -276,8 +317,8 @@ struct EdgeFanLayout: Equatable {
                     start += (mirrored ? -1 : 1) * (length + Self.gap)
                 }
             } else {
-                let half = CGFloat(indices.count - 1) * Self.columnStep / 2
-                let center = max(half + 24, min(size.height - half - 24, axis))
+                let half = CGFloat(min(count, slotCount - first) - 1) * Self.columnStep / 2
+                let center = max(half + 24, min(size.height - half - 24, axis - extraBelow))
                 for i in indices {
                     let y = (center + half - CGFloat(i - first) * Self.columnStep).rounded()
                     let inset = line == 0 ? Self.columnInset(fromAxis: y - axis).rounded()
@@ -288,6 +329,19 @@ struct EdgeFanLayout: Equatable {
                 }
             }
         }
+        if horizontal {
+            // Above a top-edge row, share the ring's band and open away
+            // from it. At the bottom the field sits above the highest row.
+            let top = anchor.side == .top
+            let start = top ? (anchor.opensRight ? axis + 36 : axis - 36 - searchWidth) : axis - searchWidth / 2
+            let x = min(size.width - searchWidth - Self.margin, max(Self.margin, start))
+            let y = top ? size.height - 24 : 123 + CGFloat(lines - 1) * Self.rowStep
+            frames[.search] = CGRect(x: x.rounded(), y: y - Self.buttonHeight / 2,
+                                     width: searchWidth, height: Self.buttonHeight)
+            cards.insert(.search, at: 0)
+        }
+        emptyResult = empty ? frames.removeValue(forKey: .add) : nil
+        if empty { cards.removeLast() }
         resting = frames
         buttons = cards
         targets = [.orb] + cards
@@ -297,19 +351,23 @@ struct EdgeFanLayout: Equatable {
         var hull = cards.reduce(rect(.orb, open: true)) { $0.union(rect($1, open: true, magnified: true)) }
         // A shorter page must not close the fan or move nearby notifications
         // while the mouse is still. Hit testing still uses only visible cards.
-        if window.maxOffset > 0 {
+        if window.maxOffset > 0 || searchOpen {
+            let halfHeight = ceil(Self.buttonHeight * Self.magnification / 2)
             if horizontal {
                 let left = max(Self.margin, min(size.width - rowWidth - Self.margin, axis - rowWidth / 2))
-                let depth = 81 + CGFloat(lines - 1) * Self.rowStep + ceil(Self.buttonHeight * Self.magnification / 2)
+                let depth = 81 + CGFloat(lines - 1) * Self.rowStep + halfHeight
                 hull = CGRect(x: left, y: anchor.side == .top ? size.height - depth : 0,
                               width: rowWidth, height: depth)
-            } else {
+            } else if let field = frames[.search] {
                 let depth = 68 + CGFloat(lines) * columnWidth - Self.gap
-                hull = CGRect(x: anchor.side == .left ? 0 : size.width - depth, y: hull.minY,
-                              width: depth, height: hull.height)
+                let height = CGFloat(count - 1) * Self.columnStep + 2 * halfHeight
+                hull = CGRect(x: anchor.side == .left ? 0 : size.width - depth,
+                              y: field.midY + halfHeight - height, width: depth, height: height)
             }
         }
-        menuBounds = hull.union(rect(.orb, open: true)).insetBy(dx: -10, dy: -10).intersection(bounds)
+        if let emptyResult { hull = hull.union(emptyResult) }
+        menuBounds = hull.union(rect(.orb, open: true)).union(rect(.search, open: true, magnified: true))
+            .insetBy(dx: -10, dy: -10).intersection(bounds)
     }
 
     // The trigger and voice input stay anchored to the screen boundary.
@@ -349,9 +407,9 @@ struct EdgeFanLayout: Equatable {
             let height = side.horizontal ? depth : length
             return CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
         case .hotkey: return .zero
-        case .tool, .add:
+        case .tool, .add, .search:
             guard open, let rect = resting[target] else { return .zero }
-            guard magnified else { return rect }
+            guard magnified, target != .search || !searchOpen else { return rect }
             // Keep the settled title, symbol and keycaps on whole points.
             let dx = (rect.width * (Self.magnification - 1)).rounded()
             let dy = (rect.height * (Self.magnification - 1) / 2).rounded() * 2
@@ -397,7 +455,6 @@ struct EdgePresentation: Equatable {
     let showsIsland: Bool
     let wide: Bool
     let leading: Bool
-    var fullToolsHeight: CGFloat = 0
     var feedback = EdgeFeedback()
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }

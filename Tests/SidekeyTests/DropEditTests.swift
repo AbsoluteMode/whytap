@@ -1491,7 +1491,7 @@ extension DropEditTests {
         XCTAssertEqual(current?.showsIsland, false)
         XCTAssertEqual(current?.fan?.editHint, EdgeEditHint(shortcut: .combo(.optionQ), gesture: .tap))
         XCTAssertEqual(current?.fan?.permitsHover, true)
-        bridge.edgeActions.send(.orb)
+        bridge.edgeActions.send(.tool(.clipboard))
         try await settle()
         XCTAssertEqual(current?.fan?.drawerOpen, true)
         XCTAssertNil(current?.fan?.editHint)

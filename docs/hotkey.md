@@ -328,6 +328,11 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
+Click the magnifying glass above Edge commands to search all tools.
+Up and Down move the selection in the fan. Return runs the selected
+result. Escape first clears the query. With the field empty, Escape
+closes search. Hovering alone leaves typing in the current app.
+
 In Edge, secondary-click or Control-click a command and choose **Set Hotkey**.
 You can also open **+** and click the keyboard icon or the shortcut on a row.
 Both use the same recorder. Release all keys
@@ -603,8 +608,8 @@ it reaches the frontmost application. Its held repeats and release belong to
 that same press. After the answer closes, the next separate press passes
 through normally. Recording, composing, acting without answer content and idle without an answer
 never arm this answer interceptor; modified Escape chords and other keys keep
-their existing behavior. Drop recording, Screenshot, Case approval and shortcut recording
-temporarily keep Escape while an answer remains visible; afterwards only a
+their existing behavior. Drop recording, Screenshot, Case approval, shortcut recording
+and Edge search temporarily keep Escape while an answer remains visible. Only a
 still-visible answer rearms. The answer tap follows capture taps in the session
 chain, preserving cancellation even before an activity flag updates. It does
 not activate Whytap or steal keyboard focus.

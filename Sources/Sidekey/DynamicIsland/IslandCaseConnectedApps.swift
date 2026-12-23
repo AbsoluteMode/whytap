@@ -89,7 +89,7 @@ private struct CaseConnectedAppButton: View {
 
     var body: some View {
         Button(action: action) {
-            CaseConnectedAppIcon(app: app, isHighlighted: active, isFocused: focused && isEnabled)
+            CaseConnectedAppIcon(app: app, isHighlighted: hovering && isEnabled, isFocused: focused && isEnabled)
         }
         .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
         .focused($focused)
@@ -109,7 +109,7 @@ struct CaseConnectedAppIcon: View {
     let app: CaseAppRegistration
     let isHighlighted: Bool
     var isFocused = false
-    private var active: Bool { isHighlighted }
+    private var active: Bool { isHighlighted || isFocused }
     private var accent: Color { IslandCaseConnectedApps.highlight(for: app.identity).color }
 
     var body: some View {
@@ -117,7 +117,6 @@ struct CaseConnectedAppIcon: View {
                 .foregroundStyle(active ? accent : .white.opacity(0.88))
                 .frame(width: 28, height: 28)
                 .background(Circle().fill(active ? accent.opacity(0.15) : .clear))
-                .overlay(Circle().strokeBorder(isFocused ? accent : .clear, lineWidth: 1))
                 .shadow(color: active ? accent.opacity(0.45) : .clear, radius: 4)
                 .contentShape(Rectangle())
     }

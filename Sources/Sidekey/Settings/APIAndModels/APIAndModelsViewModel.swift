@@ -139,8 +139,7 @@ struct FeatureGroup: Equatable, Identifiable {
 
     /// Every active feature exactly once. Paired functions keep their speech
     /// route beside the LLM route that processes its text, speech first. The
-    /// Agent has no text model here: its selected harness owns the
-    /// Harness row; only its voice input is a Speech route. Subtitles'
+    /// Agent has a dedicated model card. Only its voice input is a Speech route. Subtitles'
     /// features are retired: the card shows the Audio translate slot instead
     /// of rows.
     static let layout: [(title: String, features: [AIFeature])] = [
@@ -220,8 +219,8 @@ final class APIAndModelsViewModel: ObservableObject {
     /// Speech and LLM, read from the per-feature routes.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     @Published private(set) var sharedRows: [SharedModelRow] = []
-    /// Harness: which of the user's coding tools runs the Agent, under Speech and LLM.
-    let harness: HarnessSettingsModel
+    /// Whytap Agent has a separate model and API key.
+    let agentModel: AgentModelSettings
     @Published private(set) var aliasGroups: [AliasGroupAction] = []
     @Published private(set) var unsetBanner: String?
     @Published var proposal: AssignProposal?
@@ -280,13 +279,13 @@ final class APIAndModelsViewModel: ObservableObject {
         inputLanguage: (@MainActor () -> String?)? = nil,
         onDevice: OnDeviceSpeechReadiness = .live,
         agentSettings: AgentSettingsStore? = nil,
-        harness: HarnessSettingsModel? = nil,
+        agentModel: AgentModelSettings? = nil,
         subtitleEngine: SubtitleAudioTranslate.Choice = SubtitleAudioTranslate.Choice()
     ) {
         self.onDevice = onDevice
         self.subtitleEngine = subtitleEngine
         self.agentSettings = agentSettings ?? .shared
-        self.harness = harness ?? HarnessSettingsModel(store: .shared, settings: agentSettings ?? .shared)
+        self.agentModel = agentModel ?? AgentModelSettings(store: .shared, settings: self.agentSettings)
         let routing = routing ?? .shared
         let catalogs = catalogs ?? .shared
         let checks = checks ?? .shared

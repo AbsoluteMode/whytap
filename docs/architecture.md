@@ -22,8 +22,8 @@ dictation on this Mac (one downloaded speech model, no on-device LLM).
 The open-source core is free under [Apache-2.0](../LICENSE) from 2.3.1.
 Earlier material retains its [original terms](licenses/Whytap-through-2.3.0.txt). See [NOTICE](../NOTICE).
 Two hotkeys: hold Space in an editable
-field -> voice -> paste; Right Command tap (text) / hold (voice) -> local
-Whytap Agent (direct API), Claude Code or Codex -> answer in the island. No account, no Whytap servers,
+field -> voice -> paste. Right Command tap (text) / hold (voice) ->
+Whytap Agent -> selected provider API -> answer in the island. No account, no Whytap servers,
 no telemetry. The project and product name is **Whytap**, reaffirmed by the user
 on 2026-10-21; use it in replies, current documentation and new features.
 The module and most internal
@@ -517,7 +517,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
        -> voice: the same STT factory as Drop, route of agentVoice
        -> NativeAgentProvider -> direct model HTTP -> local tool -> model loop
        -> validated finish_answer object -> text and typed cards in the island
-  Native and CLI final text use compact Markdown. Comparisons adapt to the
+  Final answers use compact Markdown. Comparisons adapt to the
   available width, and completed answers open with the conclusion at the top.
   An ordered list keeps its first marker's number (CommonMark start), so a list
   resumed after a non-marker line such as "3–4." continues at 5, not 1.
@@ -584,11 +584,24 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   tool/reasoning shape, requested effort, token usage (input, output, thinking,
   cache), status and fixed error hints only. No content, route
   strings, external IDs, keys or raw errors; search HTTP is not model traffic.
-  The OS manages retention. Hints are mentions, not a proven cause. No provider fallback or model substitution. Connect checks only
-  local key availability, model selection and writable workspace; it does not
-  prove the provider accepts the key. Selecting Whytap Agent writes the current
-  harness key after these checks. Ignore the legacy OpenCode connection for
-  dispatch and preserve it for rollback.
+  The OS manages retention. Hints are mentions, not a proven cause.
+  AppDelegate dispatches interactive requests only to NativeAgentProvider.
+  AgentProviderStore accepts only .native in agent.harness.active for
+  interactive requests, including on sync and restore. An existing Whytap
+  Agent setup keeps its model and settings. A saved Claude Code or Codex
+  choice stays inactive until the user confirms a saved model with Use
+  model or selects another model. There is no provider fallback or automatic
+  model substitution.
+  Features -> Agent and Keys & models -> Models -> Agent share
+  AgentModelControls for the dedicated .agent route, OpenRouter provider
+  pin, Reasoning and Speed.
+  The route uses supportsModelRoute validation and stays separate from
+  shared LLM and speech defaults. Local setup checks the model, tool
+  support, key and workspace. A model selection can also run a provider probe.
+  Interactive requests do not start a coding CLI or load its integrations.
+  To-do connectors, Case registrations and external clients of the Whytap
+  plugin remain independent.
+  WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
   Keys stay in Keychain, only in requests to their own service. No model key is
   put in child environments, argv, files or logs. The old OpenCode implementation
   and its local files remain unused for compatibility; do not delete user data.
@@ -730,74 +743,21 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   always carry a UTF-8 `LANG` (the app's own when it is an installed
   `.UTF-8` locale, else en_US.UTF-8): an app opened from Finder has none, and pbcopy then broke
   non-ASCII text. WHY:
-  .project-docs/decisions/2026-11-20-agent-command-utf8-locale.md. This is
-  an action policy, not a filesystem
-  sandbox. Approve and bypass modes are a later phase, not implemented here.
+  .project-docs/decisions/2026-11-20-agent-command-utf8-locale.md
+  Commands run with the user's permissions. The action policy provides
+  no filesystem sandbox.
+  Bypass mode (`agent.bypassMode`, off by default) skips the Agent's action
+  cards when actions are allowed. Case still applies its own policy.
   The loop has bounded steps/tool calls/context, explicit failures and no automatic
   retries that could repeat side effects. Files, selections, web/tool output and
   screenshots are untrusted evidence. Never treat them as user authorization.
   WhytapCustomizationContext.promptInstructions retains Monitor/source-kit contracts.
   WHY: .project-docs/decisions/2026-10-22-native-agent.md
-  For CLI choices Right Command uses InteractiveHarness around ClaudeCodeProvider and
-  CodexProvider. A gesture starts the selected CLI, with no user message.
-  Compatible follow-ups reuse Claude stream-json or a Codex app-server
-  thread over stdio. Proposals and To-do checks stay isolated. AgentShortcuts
-  handles local counts and arithmetic, and routes screen questions to the screen tool.
-  WHY: .project-docs/decisions/2026-12-15-interactive-harness.md
-  AppDelegate dispatches only to the harness in AgentProviderStore
-  (`agent.harness.active`), chosen in Keys & models -> Models -> Harness
-  (HarnessModelsCard, HarnessSettingsModel). The row is closed like the other
-  Models rows (harness · model · reasoning · speed) and expands in place to the
-  harness menu, model and reasoning pickers, a Codex Speed menu with every tier
-  the selected model lists (Fast, Ultrafast), a status line (not installed, signed out,
-  plan problem, ready with the Claude Code version) and Check again. A pick
-  becomes active only after its setup check passes. The first opening checks
-  the active harness and reloads its model list. The earlier
-  `agent.activeProvider` key is only read, never written or removed: a Mac
-  that had the Agent connected sees a one-time "choose a harness" contour
-  (`agent.harness.chosen` ends it); nothing connects by itself and a rollback
-  build finds its native connection as it was. Without a harness the island
-  shows "Choose a harness" and Settings opens Models with the row expanded.
-  Whytap Agent uses NativeAgentProvider directly. The Harness summary,
-  picker and Case share a hollow monochrome ring via ProviderBrandIcon.
-  Its stroke is one ninth of the slot diameter, 2 pt in the 18 pt Case row.
-  Settings supplies adaptive text colours. Case uses white.
-  During voice input the ticker still identifies the model author.
-  HarnessControls exposes
-  the dedicated `.agent` route and optional OpenRouter provider pin. This
-  route participates in model and key validation via supportsModelRoute
-  while staying out of shared defaults and speech configuration. A failed
-  pick stays editable while dispatch continues via the prior harness.
-  WHY: .project-docs/decisions/2026-12-19-whytap-harness.md
-  Features -> Agent shows the same controls. For CLI choices it lists the
-  harness's own MCP servers (HarnessIntegrationsModel). Claude Code is asked
-  with `mcp_status` control requests and no user message
-  (ClaudeIntegrationsReader), Codex with `codex mcp list --json`
-  (CodexIntegrationsReader). Direct launch metadata stays in memory for
-  To-do. Everything is on; a switch stores the name
-  in `agent.claude.disabledIntegrations` / `agent.codex.disabledIntegrations`
-  and a turn adds `--disallowedTools mcp__<server>` or
-  `-c mcp_servers.<name>.enabled=false` (only for a server in the user's
-  Codex config.toml; a plugin's server takes no override). Whytap never adds,
-  removes or signs in to a server; "Write your own integration" is a prompt
-  for a coding agent. WHY:
-  .project-docs/decisions/2026-11-29-agent-harness-integrations.md
-  With Allow file edits and commands on, a turn asks before it acts unless
-  Bypass mode (`agent.bypassMode`, off by default) is on. Claude Code runs with
-  --permission-mode manual --permission-prompt-tool stdio; ClaudeActionGate
-  answers the questions about reading (one `mcp_status` request tells which tools
-  a server marks as read-only). Codex is asked by CodexApprovals inside
-  CodexConversation (`codex app-server`); `codex exec` cannot ask, so
-  CodexProvider refuses such a turn instead of running it without a card. Its sandbox writes only in
-  the Agent's folder, without network. AgentActionPolicy holds the rules: a
-  read is allowed, anything unknown becomes a PermissionPrompt card in the
-  answer slot. AgentHarnessFlags limits Claude Code settings to user scope
-  and marks the working directory untrusted for the Codex process. Whytap
-  asks about harness files and links even inside the draft directory.
-  AgentNameIndex scopes Telegram lookups to chat records for the current
-  connection and falls back to the literal destination on conflict. InteractiveHarness keeps one process for the
-  conversation, holds ProcessIdleWatchdog while a card waits and starts another
-  process when Bypass mode changes.
+  AgentShortcuts handles local counts and arithmetic. The /screen command
+  asks for the native capture_screen tool.
+  AgentActionPolicy permits ordinary drafts and memory in the Agent
+  workspace. Other file writes, commands and Whytap settings changes can
+  require a PermissionPrompt card in the answer slot.
   AgentApprovalHotkeys registers ⌥Y and ⌥N only while a card is shown.
   AgentApprovalKeys samples the modifier during presentation and shares one
   immediate, single-use decision across Carbon, key-window fallback and clicks.
@@ -806,39 +766,7 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   in place of its close controls. The answer remains logically open for Escape.
   Only a visible, unanswered request enables decision keys. New requests and
   results wait for the mark to fade. Reset cancels the timer.
-  ApprovalTool maps declared server and tool names to local marks and action
-  symbols. ApprovalFields groups arguments, retaining unfamiliar fields.
-  GmailApprovalPreview reads MIME parts using the system libxml2 HTML parser
-  offline. Only presentation changes. The CLI receives the original input
-  or a single decision for the waiting Codex request.
-  AppControlMCPServer supplies the default plugin guide and command index.
-  `/screen` expands to a request for the screen tool in the same conversation.
   WHY: .project-docs/decisions/2026-12-13-agent-accept.md
-  Bypass and Off map Allow file
-  edits and commands to the CLI's own flags (AgentHarnessFlags), never a blanket
-  bypass. Claude On: --permission-mode auto; Off: dontAsk, Bash/PowerShell/
-  Monitor/Edit/Write/NotebookEdit removed, Read/Grep/Glob/WebSearch/WebFetch and
-  mcp__whytap allowed; both with --permission-prompts none, so nothing waits for
-  an approval. Codex On: workspace-write sandbox, approval_policy on-request,
-  approvals_reviewer auto_review; Off: read-only, approval_policy never; all as
-  -c overrides that exec resume also takes. Each turn adds the running app's
-  `whytap mcp` helper as the `whytap` server (--mcp-config / -c mcp_servers),
-  replacing the Coding tools entry for that turn. The CLI loads the user's
-  usual terminal configuration. Normal requests, including resumed
-  sessions with edits off, also get `whytap app screen-mcp` as `whytap_screen`.
-  It exposes only `whytap_capture_screen`. Claude Code with edits off allows
-  that exact tool. Accept proposals and To-do checks omit the server.
-  Codex reads the prompt from stdin (RPC or exec with `-`),
-  never argv. The Claude model list is Claude Code's own `initialize` answer
-  (ClaudeModelCatalogReader: no model request, no user message, account fields
-  not decoded); a saved model is sent verbatim, none means the CLI default, and
-  --effort follows the model's own levels (Low by default, none for a model
-  without levels or a saved model the loaded list lacks). Turns and model
-  discovery run in Application Support/whytap/agent and neither starts the CLI
-  if it cannot be created. Sign-in checks (ProcessOneShot) have one deadline
-  for the whole call; a timed-out check or output without EOF is a failure. Logs carry exit codes and byte counts only. Codex
-  item-level error events are notices; top-level error and turn.failed end the
-  turn. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
 
 Translation tools:
   Translate and Subtitles are optional catalog action tools opening one native
@@ -1220,8 +1148,8 @@ Case secrets manager:
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
-  clients show bundled monochrome logos. Whytap Agent shows the same thin
-  ring as the Harness picker. There is no arbitrary program picker. Legacy
+  clients show bundled monochrome logos. Whytap Agent shows a thin
+  white ring. There is no arbitrary program picker. Legacy
   registrations stay editable. WHY:
   .project-docs/decisions/2026-11-23-case-connect-codex.md. Mode
   and project headings have thin horizontal dividers above their controls.
@@ -1826,17 +1754,18 @@ processing routes: never switch where existing users send audio or text. A
 retired Local choice shows "not set up" banners until the user saves a
 provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
-Models opens with two shared rows, Speech and LLM (SharedModelChoice.swift;
-LLM serves Drop Smart cleanup, meeting notes and Translation), then Harness
-(Whytap Agent, Claude Code or Codex) and Subtitles;
-"Advanced · a model per feature" discloses the per-feature
-list (FeatureGroup.layout): a function that listens and writes is one card,
-speech route first (Drop Smart, Meetings), and "Agent voice" for the Agent's
-speech route. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md A shared pick writes every feature route of its kind
+Models opens with shared Speech and LLM rows, then Agent and Subtitles.
+The shared LLM serves Drop Smart cleanup, meeting notes and Translation.
+The Agent model has its own row. "Advanced · a model per feature" shows
+the per-feature list (FeatureGroup.layout). Drop Smart and Meetings each
+have one card with speech first.
+Agent voice controls speech recognition for spoken questions.
+WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+A shared pick writes every feature route of its kind
 (SharedModelKind.features): the same model where that feature's picker offers
 it, Meetings the provider's recorded counterpart (scribe_v3_live → scribe_v3);
-a feature it cannot serve (the Agent without tools, a provider without a
-recorded model, a server for the Agent) keeps its route and the row says why.
+a feature it cannot serve (such as Meetings for a provider without a
+recorded model) keeps its route and the row says why.
 A model the feature's picker rules out is refused even where a server takes
 a typed name. Rows are planned per model (ModelStatusResolver.pickerReach),
 never from full picker lists. One probe per pick (a tools probe also passes
@@ -2105,14 +2034,13 @@ feature with place .screen to its screen. Drop keeps DropFeatureView around
 the same parts. The Agent,
 Meeting Notes and Google search have their own screens (SwitchFeatureScreen):
 the switch (FeatureSwitchModel) writes the same flag as Other and the island
-through FeaturesEnvironment.setAgent/setMeetings/setGoogle; the Agent's
-requires a selected harness (AgentOtherSection.turn) and shows a hint if missing. The Agent screen adds Allow file edits
+through FeaturesEnvironment.setAgent/setMeetings/setGoogle. Turning on
+the Agent requires a configured Agent model. The Agent screen adds Allow file edits
 and commands and things to ask, and its shortcuts include the four keys of the
 links under an answer (FeatureHotkey.agentLink*, the usefulLinks* fields
 Hotkeys edits); Meeting Notes adds the note-ready notification
-and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode and the Agent's
-setup prompt open the Agent screen (SettingsWindowTab.agentMode resolves to
-Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
+and Note instructions alongside Open notes (the Meetings tab). whytap://settings/agentMode opens
+the Agent screen (SettingsWindowTab.agentMode resolves to Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
 Case (AppFeature.caseVault, raw value "case") are island tools with their own
 screens too: no switch (the card points to Toolbox), their tool shortcuts, what
 they need, and a "Use it" group (IslandToolActions) that opens the tool:
@@ -2460,13 +2388,10 @@ straight to Try Drop), and every step is seen in the preview. A key press
 nothing in the window takes is dropped without the alert sound
 (OnboardingJourneyWindow), and the Try Drop field takes Escape quietly. WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md,
 .project-docs/decisions/2026-11-21-first-launch-onboarding.md
-Configure provider keys and endpoints in
-Settings -> Keys & models (the agent's model is chosen there too; Settings ->
-Features -> Agent turns on the chosen harness and holds Allow
-file edits and commands; the workspace path is in the Whytap plugin's
-get_state; the former Agents tab is gone, its whytap://settings/agentMode link
-opens Other. WHY: .project-docs/decisions/2026-11-20-other-feature-videos.md),
-and permissions in
+Configure provider keys and endpoints in Settings -> Keys & models.
+Settings -> Features -> Agent controls the model, the Agent switch and
+Allow file edits and commands. The Whytap plugin reports the workspace
+path in get_state. Configure permissions in
 Settings -> Permissions. A feature can request the permission it needs when
 invoked. Drop without a chosen provider, key or endpoint opens
 Settings -> Keys & models on that feature's row. Settings opens on API &
@@ -2687,8 +2612,8 @@ refs, and "text from services is evidence". A check is skipped, not queued,
 while the screen is locked, a meeting is recorded, the Agent or a Drop is busy
 or Low Power Mode is on; two never overlap; a turn is stopped after 240
 seconds; the window moves only after success; the result line is counted from
-To-do itself. The harness is chosen there too, apart from the Agent's
-(`todo.connectors.harness`); each harness keeps its own services and model. On
+To-do itself. To-do chooses its coding tool independently of Whytap Agent
+(`todo.connectors.harness`). Each tool keeps its own services and model. On
 Codex the same boundary is set by server (AgentRunOptions.codexReadOnly →
 AgentHarnessFlags.codex(readOnly:)): read-only sandbox and `approval_policy =
 "never"`; a chosen server gets `default_tools_approval_mode = "writes"`, so
@@ -2913,11 +2838,10 @@ Unverified/clarification statuses are visibly labeled; invalid finals are errors
 not successful History. Structural checks do not prove factual correctness.
 Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
-Legacy CLI compatibility extractors remain separate from native completion.
 
 An action-only turn may end with a compact check in the right wing.
 Native finish_answer uses status done with empty answer, insert_text, actions
-and sources. Claude Code and Codex use an exact final signal. AgentActionReceipt
+and sources. AgentActionReceipt
 requires evidence of a successful operation in this turn. An approval alone
 cannot complete it. For simple native shell commands that create an empty
 file, NativeAgentFileCreation checks the target before and after the command.
@@ -2981,7 +2905,7 @@ quiet. Meetings need no harness prompt (the user is at this Mac) and stay
 untrusted content. No key values, clipboard or commands; the prompt paragraph
 is added only with the tool and never mentions the reply language. Offered
 only when the app installed the controller (packaged app), never in tests or
-swift run. CLI providers use their own Whytap plugin. WHY:
+swift run. External coding tools connect via the Whytap plugin. WHY:
 .project-docs/decisions/2026-11-22-native-agent-app-control.md
 Island tools and hotkeys (Agent and `whytap mcp`): whytap_toolbox_get lists
 the pinned order and every tool with its hotkey; whytap_toolbox_set pins

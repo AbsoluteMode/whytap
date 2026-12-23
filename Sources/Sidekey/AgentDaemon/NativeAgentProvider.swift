@@ -151,7 +151,7 @@ final class NativeAgentProvider: CLIProvider {
                          continuation: AsyncStream<AgentSSEEvent>.Continuation) async throws {
         try Task.checkCancellation()
         guard let modelID = options.model, !modelID.isEmpty else {
-            throw NativeAgentError.message("Choose a model in Settings → Features → Agent → Harness.")
+            throw NativeAgentError.message("Choose a model in Settings → Features → Agent.")
         }
         guard let key = key(for: options) else { throw NativeAgentError.message("Add the selected model provider’s API key in Settings → Keys & models.") }
         guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable Agent model in Keys & models.") }

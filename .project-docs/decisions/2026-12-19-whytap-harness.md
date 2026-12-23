@@ -14,8 +14,8 @@ sources:
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/NativeAgentProvider.swift
     confirmed_at: 2026-12-19
-  - type: repository
-    reference: Sources/Sidekey/Settings/APIAndModels/HarnessControls.swift
+  - type: commit
+    reference: 32e08025d03957338e57740239f0cd3c88a07f14:Sources/Sidekey/Settings/APIAndModels/HarnessControls.swift
     confirmed_at: 2026-12-19
   - type: repository
     reference: Tests/SidekeyTests/AgentDaemon/NativeAgentTests.swift

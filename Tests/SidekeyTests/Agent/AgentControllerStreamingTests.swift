@@ -47,6 +47,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             streamingVoiceEnabled: true,
@@ -76,6 +77,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             voiceSessionFactory: { legacySession },
             responseStore: store,
             agentEnabled: { true },
@@ -104,6 +106,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             voiceSessionFactory: { legacySession },
             responseStore: store,
             agentEnabled: { true }
@@ -255,6 +258,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             streamingVoiceEnabled: true,
@@ -390,6 +394,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             streamingVoiceEnabled: true,
@@ -493,6 +498,7 @@ final class AgentControllerStreamingTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProviderForStreaming() },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,

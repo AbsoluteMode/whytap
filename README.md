@@ -49,6 +49,10 @@
 <p>&emsp;&emsp;<img src="docs/assets/readme/demo-agent.webp" width="88%" loading="lazy" alt="Agent demo">
 </p>
 
+[Whytap Agent](docs/agent.md#connect) uses your OpenAI, Anthropic or OpenRouter
+API key. Choose a model with tool support in **Settings → Features → Agent**
+and turn on **Agent**.
+
 </details>
 
 <details name="tool-demo">

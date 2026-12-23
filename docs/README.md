@@ -4,7 +4,7 @@
 
 - [Install and update](install.md): download, verifying the download, first launch, what it costs, updates
 - [Privacy](privacy.md): what stays on your Mac and what goes to the providers you choose
-- [Whytap Agent](agent.md): connect Claude Code or Codex, review actions and manage Case access
+- [Set up Whytap Agent](agent.md), review actions and manage Case access
 - [Translation and subtitles](translation.md)
 - [Screenshots](screenshots.md): Shot editor, Blur and Copy text
 - [Planner](planner.md): To-do and Calendar

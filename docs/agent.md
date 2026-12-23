@@ -1,20 +1,10 @@
 # Whytap Agent
 
 Tap **Right Command** to ask by text or hold it to ask by voice. The answer
-appears in the island. Choose **Whytap Agent** to send requests directly
-to OpenAI, Anthropic or OpenRouter with your own API key. The provider bills
-your account. You can also use **Claude Code** or **Codex** with your own
-sign-in, plan, MCP servers and hooks.
-
-Opening the Agent with a CLI selected starts that tool on your Mac. Whytap
-sends your request when you submit it. A follow-up can reuse the conversation
-for 15 minutes. Escape during a request stops it. Check the service before
-repeating an interrupted action.
-
-Whytap asks Codex to skip its personal memory summary and memory generation
-for Agent turns. The first question after this change starts a fresh Codex
-conversation. Your usual login and global Codex instructions still apply.
-The Agent folder’s own AGENTS.md is used.
+appears in the island. Whytap Agent sends your request directly to OpenAI,
+Anthropic or OpenRouter with your API key. Your provider bills your account.
+Press **Escape** to stop a request. Check the result before repeating an
+interrupted action.
 
 ## Quick commands
 
@@ -26,29 +16,27 @@ locally before sending a request or naming a history entry.
 
 ## Connect
 
-Choose a harness in **Settings → Features → Agent → Harness** or
-**Settings → Keys & models → Models → Harness**.
+1. Add your OpenAI, Anthropic or OpenRouter key in **Settings → Keys & models → API keys**.
+2. Pick a model that supports tools in **Settings → Features → Agent** or
+   **Settings → Keys & models → Models → Agent**. Selecting a model can
+   send a test request to the provider.
+3. Turn on **Agent** in **Settings → Features → Agent**. It is off by default.
+   For spoken requests, choose a **Speech** model. Use **Advanced → Agent voice**
+   to choose a separate speech model for the Agent.
 
-- For **Whytap Agent**, add your provider key in **Keys & models → API keys**.
-  Pick a model that supports tools under **Harness**. You can reuse a saved
-  Agent model or pin an OpenRouter provider. Choosing a harness checks the
-  local setup. Selecting a new model can send a test request to the provider.
-  **Reasoning → Auto** asks for the least reasoning the model supports.
-  Pick a level to use it throughout each request, including tool calls.
-  Where available, **Speed → Priority** requests faster processing at a
-  higher price. Speed starts on **Auto**. Whytap remembers these choices
-  for each provider and model on this Mac. OpenRouter offers this menu
-  with **Provider → Auto** when it lists a working Priority endpoint.
-  An explicit provider selection takes precedence. Direct Anthropic
-  accounts use their provider's automatic service tier.
-- For **Claude Code** or **Codex**, install the tool and sign in once in
-  Terminal (`claude` or `codex login`). Whytap checks the installation and
-  sign-in. Choose a model and reasoning level or keep the tool's defaults.
-  Codex offers the **Speed** tiers supported by the model.
+**Upgrading from Claude Code or Codex?** Whytap waits for you to set up
+an Agent model before sending a request. Click **Use model** to confirm
+a saved model or choose another one. If Whytap Agent was already active,
+it keeps your model and settings.
 
-A failed check leaves your previous harness active. The Agent is off by
-default. Turn it on in **Settings → Features → Agent**. For spoken requests,
-choose a Speech model. **Advanced → Agent voice** gives the Agent its own.
+**Reasoning → Auto** asks for the least reasoning the model supports.
+Pick a level to use it throughout each request, including tool calls.
+Where available, **Speed → Priority** requests faster processing at a
+higher price. Speed starts on **Auto**. Whytap remembers these choices
+for each provider and model on this Mac. OpenRouter offers this menu
+with **Provider → Auto** when it lists a working Priority endpoint.
+You can also pin an OpenRouter provider. A pin takes precedence over
+Priority. Direct Anthropic accounts use their provider's automatic service tier.
 
 **Allow file edits and commands** is on by default. Turn it off in
 **Settings → Features → Agent** to limit the Agent to reading, searching and
@@ -56,10 +44,12 @@ answering. It can still see the screen when your question requires it.
 
 ## Whytap plugin and screen
 
-Whytap Agent, Claude Code and Codex share the built-in Whytap plugin
+Whytap Agent uses the built-in Whytap plugin
 and its commands for To-do, meetings, settings, models, island tools, hotkeys,
 vocabulary, fillers and Case projects. No separate plugin setup is needed.
-The usual app access controls still apply.
+The usual app access controls still apply. The Agent uses its own tools.
+[To-do connectors](planner.md) and [external coding tools](customization/app-control.md)
+keep their separate connections.
 
 Press **Right Command** and ask “What is on my screen?” or type
 `/screen What does this message say?` for a specific question. The Agent takes
@@ -70,16 +60,9 @@ take images.
 
 ## The Agent asks before it acts
 
-Whytap normally lets the Agent read files, web pages and messages without
-asking. For an action that needs your approval, the island shows a card.
-Check the details before you decide.
-
-- **A message or a file to someone** — who gets it and the whole text.
-- **Another action in a service** — the service and action, with the supplied
-  recipients, permissions, schedule or other options. New tools show their
-  argument names and values. Scroll to inspect long or unfamiliar fields.
-- **A file** — its path and change, including individual deletions in a batch.
-- **A command** — the command, arguments and working directory when supplied.
+Whytap Agent can read files and web pages without asking. When an action
+needs approval, a card in the island shows the file and proposed change,
+the command and working directory, or the Whytap setting to change.
 
 Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
@@ -87,63 +70,21 @@ same. Hold Option to see both Option keys light up. Your decision goes through
 immediately. The card fades away. The right side of the island shows a check
 for allow or a cross for decline for 3.25 seconds. You can still press Escape.
 This confirms your choice. The Agent reports the outcome separately.
-Gmail cards show the recipients, subject, body, link destinations and attachments.
-A refusal applies to that action. Closing
-the answer refuses what is waiting and stops the request.
-
-For Telegram, Whytap matches the destination against chat listings from the
-current session. If the match is missing or ambiguous, check the literal
-destination on the card.
-
-Whytap treats the Agent folder as a place for drafts and memory. It excludes
-project permission rules and hooks from that folder when starting the harness.
-When the harness asks about editing its configuration, Whytap shows a card.
+A refusal applies to that action. Closing the answer refuses what is
+waiting and stops the request.
 
 ### What can happen without a card
 
 The Agent can write ordinary drafts and memory in its folder, fetch a public
-page, list pull requests and update To-do, Vocab or Filler. Codex can run
-commands confined to its workspace. Changes to Whytap settings normally ask.
-Whytap can ask about an unfamiliar tool even if you expect it only to read.
-The tools and rules you allow in Claude Code or Codex also affect when you
-see a card.
+page, list pull requests and update To-do, Vocab or Filler. Changes to Whytap
+settings normally ask.
 
 ### Bypass mode
 
 **Settings → Features → Agent → Bypass mode** is off by default. The switch
 appears when **Allow file edits and commands** is on. Turning on Bypass lets
-the Agent send messages, edit files and run commands without showing its
-usual action cards. Claude Code or Codex still applies its own safeguards.
-Bypass does not grant Case access or approve deleting Case projects.
-
-## Integrations
-
-With Claude Code or Codex, **Settings → Features → Agent → Integrations** lists the MCP servers your
-harness already has: its plugins' servers, your claude.ai connectors (Claude
-Code) and the ones you added yourself. The section is closed until you open
-it; the closed line says how many are on. Opened, it shows the servers that
-work, and the ones that do not (no sign-in, no connection, off in the tool)
-wait behind **Show**. Whytap's own tools, Case key names among them, are part of
-Whytap, so they are not in the list.
-
-- Everything is on, as in your terminal. Switch one off to keep it away from
-  the Agent; your Claude Code or Codex itself is not changed. A Codex plugin's
-  server cannot be switched off here.
-- Add, remove or sign in through Claude Code or Codex, then press
-  **Refresh**.
-- An integration can act for you (send a message, create a task). With
-  **Allow file edits and commands** on, Whytap normally shows a card first
-  unless Bypass mode is on. Turning off **Allow file edits and commands**
-  also turns off these integrations for Agent requests.
-- **Write your own integration** copies a prompt for your coding agent: it
-  writes a small MCP server for the service you name and adds it to the
-  harness. It then appears in the list.
-
-What an integration returns goes to your harness's model provider, like the
-rest of the turn.
-
-Whytap Agent uses its own tools. To use your connected integrations, select
-Claude Code or Codex. Switching back preserves that tool's settings.
+the Agent edit files and run commands without showing its usual action
+cards. Case keeps its own access rules and always asks before deleting projects.
 
 ## Answers and actions
 
@@ -165,9 +106,7 @@ the answer.
 ## Web search
 
 Whytap Agent uses the model provider's web search when supported. Search
-may incur additional costs. Claude Code and Codex use the tools in your
-selected session. Search queries and results can go to the services you use
-with that tool. Check its settings and plan for availability and cost.
+may incur additional costs.
 
 ## How Case works with the Agent
 
@@ -176,9 +115,10 @@ lets coding tools use Whytap. Allowing an app connection with **Y** does
 not grant access to secrets. Press **N** or **Escape** to decline a
 connection.
 
-For the built-in harness, select **Case → Connect → Whytap Agent** and choose
-which projects it may use. Claude Code and Codex have separate registrations. A registered client sees names and descriptions. The helper
-passes secret values to an authorized command through its environment.
+Choose **Case → Connect → Whytap Agent** and select the projects it may use.
+Claude Code and Codex have separate registrations. A registered client sees
+names and descriptions. The helper passes secret values to an authorized
+command through its environment.
 
 - **Use a key.** In Case **Accept** mode, press **⌥Y** to allow one use or
   **⌥N** to decline. For temporary access, edit the duration (1–240 minutes,
@@ -201,7 +141,7 @@ Whytap keeps the Agent’s memory file, `AGENTS.md`, and session IDs in
 `~/Library/Application Support/whytap/agent`. A follow-up within 15 minutes
 can reuse the conversation. Whytap Agent keeps recent questions and answers
 in `native-conversation.json` and sends relevant context and Agent memory to
-your chosen provider. Starting a fresh session does not erase the
-history kept by your coding tool or provider.
+your chosen provider. A fresh session leaves any history your provider
+keeps intact.
 
 See [Privacy](privacy.md) for what leaves your Mac.

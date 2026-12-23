@@ -30,6 +30,22 @@ final class SwitchFeatureScreensTests: XCTestCase {
         XCTAssertEqual(selection.shownFeature, .agent)
     }
 
+    func testAgentRequiresAnExplicitModelChoiceEvenWithASavedRoute() async throws {
+        let fixture = try await fixture(.usual)
+        var snapshot = fixture.snapshot
+        snapshot.agentModelReady = false
+        snapshot.models[.agent] = .ok
+        let check = try XCTUnwrap(FeatureCatalog.checks(for: .agent, snapshot: snapshot)
+            .first { $0.requirement.kind == .agentModel })
+        XCTAssertTrue(check.isBlocking)
+        let selection = SettingsWindowSelection(selectedTab: .features)
+        let context = FeatureScreenContext(snapshot: snapshot, selection: selection, models: fixture.models,
+                                           permissions: fixture.permissions, environment: fixture.environment)
+        context.perform(try XCTUnwrap(check.action))
+        XCTAssertEqual(selection.selectedTab, .apiAndModels)
+        XCTAssertEqual(selection.focusedFeature, .agent)
+    }
+
     func testMeetingsAndGoogleSwitchesWriteTheirFlagAtOnce() async throws {
         let fixture = try await fixture(.freshInstall)
         var written: [String] = []
@@ -48,12 +64,12 @@ final class SwitchFeatureScreensTests: XCTestCase {
     func testAgentSwitchStaysOffAndSaysWhyWhenItCannotConnect() async throws {
         let fixture = try await fixture(.freshInstall)
         var environment = fixture.environment
-        environment.setAgent = { _ in AgentOtherSection.Problem.noHarness.message }
+        environment.setAgent = { _ in AgentOtherSection.Problem.noAgentModel.message }
         let agent = FeatureSwitchModel(feature: .agent, isOn: false, environment: environment)
         await agent.turn(true)?.value
         XCTAssertFalse(agent.isOn)
         XCTAssertFalse(agent.busy)
-        XCTAssertEqual(agent.problem, "Choose Whytap Agent, Claude Code or Codex under Harness in Keys & models → Models.")
+        XCTAssertEqual(agent.problem, "Choose a model in Keys & models → Models → Agent.")
 
         environment.setAgent = { _ in nil }
         let connected = FeatureSwitchModel(feature: .agent, isOn: false, environment: environment)
@@ -72,7 +88,7 @@ final class SwitchFeatureScreensTests: XCTestCase {
     func testAnAgentTurnedOnElsewhereDropsTheOldReason() async throws {
         let fixture = try await fixture(.freshInstall)
         var environment = fixture.environment
-        environment.setAgent = { _ in AgentOtherSection.Problem.noHarness.message }
+        environment.setAgent = { _ in AgentOtherSection.Problem.noAgentModel.message }
         let agent = FeatureSwitchModel(feature: .agent, isOn: false, environment: environment)
         await agent.turn(true)?.value
         XCTAssertNotNil(agent.problem)
@@ -226,24 +242,21 @@ final class SwitchFeatureScreensTests: XCTestCase {
         }
     }
 
-    // MARK: - The switch and the harness
-    // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
+    // MARK: - The switch and the Agent model
+    // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 
-    func testAgentSwitchNeedsAHarnessAndOffKeepsIt() {
-        let suite = "harness-switch-\(UUID())"
+    func testAgentSwitchNeedsAnAgentModelAndOffKeepsIt() {
+        let suite = "agent-switch-\(UUID())"
         let defaults = UserDefaults(suiteName: suite)!
         defer { defaults.removePersistentDomain(forName: suite) }
         let store = AgentProviderStore(defaults: defaults)
         var toggled: [Bool] = []
-        XCTAssertEqual(AgentOtherSection.turn(true, store: store) { toggled.append($0) }, .noHarness)
-        XCTAssertEqual(toggled, [], "never turns on without a harness")
-        store.markConnected(.codex)
+        XCTAssertEqual(AgentOtherSection.turn(true, store: store) { toggled.append($0) }, .noAgentModel)
+        XCTAssertEqual(toggled, [], "never turns on without an Agent model")
+        store.markConnected(.native)
         XCTAssertNil(AgentOtherSection.turn(true, store: store) { toggled.append($0) })
         XCTAssertNil(AgentOtherSection.turn(false, store: store) { toggled.append($0) })
         XCTAssertEqual(toggled, [true, false])
-        XCTAssertEqual(store.activeProvider, .codex, "turning the Agent off keeps the harness")
-        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .claude))
-        XCTAssertTrue(AgentOtherSection.isOn(enabled: true, activeProvider: .native))
-        XCTAssertFalse(AgentOtherSection.isOn(enabled: false, activeProvider: .codex))
+        XCTAssertEqual(store.activeProvider, .native, "turning the Agent off keeps its setup")
     }
 }

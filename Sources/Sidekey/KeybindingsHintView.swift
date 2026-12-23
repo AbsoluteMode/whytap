@@ -81,7 +81,7 @@ struct KeybindingsHintView: View {
     var body: some View {
         let entries = Self.hints(
             for: hotkeys.configuration,
-            agentConfigured: agentProviders.activeProvider != nil
+            agentConfigured: agentProviders.activeProvider == .native
         )
         ZStack {
             // Width-claimer: every possible hint laid out at full size

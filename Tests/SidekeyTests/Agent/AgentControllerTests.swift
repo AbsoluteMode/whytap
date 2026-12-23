@@ -39,6 +39,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -94,6 +95,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             agentEnabled: { true }
         )
 
@@ -116,6 +118,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -146,6 +149,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -177,6 +181,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             voiceSessionFactory: { voice },
             responseStore: store,
             agentEnabled: { true },
@@ -463,7 +468,7 @@ final class AgentControllerTests: XCTestCase {
             if case .stateError(let b) = block, b.code == "not_connected" { return b.message }
             return nil
         }.first
-        XCTAssertEqual(notConnectedMessage, "Choose Whytap Agent, Claude Code or Codex in Settings → Keys & models → Models → Harness.")
+        XCTAssertEqual(notConnectedMessage, "Choose a model in Settings → Keys & models → Models → Agent.")
         XCTAssertEqual(controller.state, .idle)
         // The "connect first" prompt surfaces as a transient wing notice — the
         // turn never dispatched, so no answer panel opens.
@@ -641,6 +646,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             voiceSessionFactory: { voiceSession },
             responseStore: store,
             agentEnabled: { true },
@@ -825,6 +831,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: MockRightCmdGestureMonitor(),
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -1237,6 +1244,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -1324,6 +1332,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow,
@@ -1865,6 +1874,7 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
+            resolveProvider: { ManualCLIProvider(id: .native) },
             responseStore: store,
             agentEnabled: { true },
             islandAgentFlow: islandFlow
@@ -1879,7 +1889,7 @@ final class AgentControllerTests: XCTestCase {
         XCTAssertEqual(islandFlow.wing, .composing)
     }
 
-    func test_handleTap_requestsSetup_whenNoProviderIsConfigured() async {
+    func testTapRequestsSetupByDefaultWithoutAnInjectedProvider() async {
         let snapshot = makeSnapshot()
         let monitor = MockRightCmdGestureMonitor()
         let store = AskResponseStore()
@@ -1888,7 +1898,6 @@ final class AgentControllerTests: XCTestCase {
         let controller = AgentController(
             gestureMonitor: monitor,
             snapshotProvider: { snapshot },
-            resolveProvider: { nil },
             responseStore: store,
             agentEnabled: { true },
             onAgentSetupRequired: { setupRequests += 1 },

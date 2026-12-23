@@ -345,7 +345,7 @@ private struct HelpView: View {
                     ForEach(
                         HelpWindowContent.hotkeyRows(
                         for: hotkeys.configuration,
-                        includeAgent: agentProviders.activeProvider != nil
+                        includeAgent: agentProviders.activeProvider == .native
                     )
                     ) { row in
                         HotkeyRow(row: row)

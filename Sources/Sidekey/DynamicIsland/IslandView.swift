@@ -286,6 +286,8 @@ struct IslandView: View {
     @State private var hoverSearchFocused = false
     /// A brightness-key glance: the strip shows without keyboard focus and closes sooner.
     @State private var hoverPanelGlance = false
+    /// The pointer can end a glance without changing how Display was opened.
+    @State private var brightnessOpenedByKey = false
     // NSTextView can hide the cursor during typing and end SwiftUI hover tracking.
     // Hold Vocab open until its actual responder/window focus ends.
     @State private var hoverVocabularyFocused = false
@@ -1333,6 +1335,7 @@ struct IslandView: View {
                                 hoverPanelMode = .controls
                             }
                         )
+                        .environment(\.brightnessOpenedByKey, brightnessOpenedByKey)
                         .frame(width: compactWidth, height: hoverDrawerHeight)
                         .background(IslandHoverMenuDismissObserver(
                             enabled: !isCasePinned && holdsHoverMenu && !(hoverPanelMode == .caseVault && caseViewModel.isSystemInteractionActive)
@@ -1554,6 +1557,7 @@ struct IslandView: View {
         }
         .onChange(of: hoverPanelMode) { oldValue, newValue in
             // A logical opening ends immediately, independently of exit animation.
+            if oldValue == .brightness { brightnessOpenedByKey = false }
             if oldValue == .tasks { TodoHoverModel.shared.end() }
             if newValue == .tasks { TodoHoverModel.shared.begin() }
             if oldValue == .calendar { CalendarHoverModel.shared.end() }
@@ -1696,6 +1700,10 @@ struct IslandView: View {
                                                        drawerWasShown: wasExpanded)
             let mode = Self.panelMode(for: request.panel, mode: dropMode)
             if request.panel == .calendar { CalendarHoverModel.shared.openToday() }
+            // A key adjusting an already open strip keeps its navigation.
+            if mode == .brightness && (hoverPanelMode != .brightness || !request.isGlance) {
+                brightnessOpenedByKey = request.isGlance
+            }
             hoverPanelGlance = glance
             hoverPanelMode = mode
             requestPanelKeyboardFocus(mode, glance: glance)

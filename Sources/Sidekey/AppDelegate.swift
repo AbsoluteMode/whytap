@@ -150,7 +150,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var postProcessor: PostProcessor?
     private let dropEdit = DropEditSession()
     private var agentController: AgentController?
-    private var harnessSelection: AnyCancellable?
     /// Retained alongside `agentController`; handles the R-Option Google
     /// gesture (text tap / hold voice). Created in `startAgentIfEnabled`.
     private var googleSearchController: GoogleSearchController?
@@ -372,7 +371,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         shelvedDropLearningTimer = Timer.scheduledTimer(withTimeInterval: 3_600, repeats: true) { _ in
             ShelvedDropLearningData().expireCalibration()
         }
-        Task { await AgentSettingsStore.shared.refreshCodexCatalog() }
         // Final-rubber-stamp diagnostic + last-resort retry. If we reach
         // `applicationDidFinishLaunching` with a non-`.accessory` policy
         // both earlier attempts lost the race to AppKit's Dock paint, so
@@ -2162,14 +2160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func startAgentIfEnabled() {
         guard AgentFeatureGate.isEnabled,
               agentController == nil else { return }
-        let claudeProvider = InteractiveHarness(ClaudeCodeProvider())
-        let codexProvider = InteractiveHarness(CodexProvider())
         let nativeProvider = NativeAgentProvider()
-        harnessSelection = AgentProviderStore.shared.$activeProvider.removeDuplicates().dropFirst()
-            .sink { [weak claudeProvider, weak codexProvider] selected in
-                if selected != .claude { claudeProvider?.shutdown() }
-                if selected != .codex { codexProvider?.shutdown() }
-            }
         // ONE shared response store backs both the controller's agent stream
         // and the island flow store the answer panel renders from. Building
         // the flow store here (not letting the controller mint its own) lets
@@ -2179,15 +2170,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let islandFlow = IslandAgentFlowStore(responseStore: responseStore)
         let agentController = AgentController(
             resolveProvider: {
-                // nil when no harness is chosen -> the agent refuses the turn
-                // and asks to choose one; it never picks a harness itself.
-                // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-                switch AgentProviderStore.shared.activeProvider {
-                case .claude: return claudeProvider
-                case .codex: return codexProvider
-                case .native: return nativeProvider
-                case .opencode, nil: return nil
-                }
+                // A former CLI choice requires explicit setup before any API request.
+                // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+                AgentProviderStore.shared.activeProvider == .native ? nativeProvider : nil
             },
             audioTranscriber: BatchAgentAudioTranscriber(batch: agentBatchTranscriber),
             responseStore: responseStore,
@@ -2196,7 +2181,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // changes in Settings take effect without restarting the controller.
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
-                // Without a harness the missing step is in Keys & models.
                 if AgentProviderStore.shared.activeProvider == nil {
                     self?.openSettingsWindow(tab: .apiAndModels, feature: .agent)
                 } else {
@@ -2226,6 +2210,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
         TodoCheckRunner.shared.busy = { TodoCheckRunner.liveBusy(appState: .shared) }
         TodoCheckRunner.shared.start()
+        // Only To-do needs the Codex catalog for its selected model's low effort setting.
+        let connectors = TodoConnectorsStore.shared
+        if connectors.enabled, connectors.harness == .codex, connectors.model != nil, !connectors.chosen.isEmpty {
+            Task { await AgentSettingsStore.shared.refreshCodexCatalog() }
+        }
         // GoogleSearchController shares the same streaming session factory as
         // the agent. Retained on the delegate so it lives as long as
         // `agentController`.

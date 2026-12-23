@@ -715,8 +715,7 @@ final class OnboardingJourneyModel: ObservableObject {
     /// The model the LLM step preselects for `provider`: the recommended one
     /// for the shared LLM row's features when the registry has it, otherwise
     /// the newest catalog model they can use. OpenAI has no registry default:
-    /// its live catalog is the source. The Agent runs on the user's Claude Code
-    /// or Codex and takes no model from here.
+    /// its live catalog is the source. Whytap Agent has a separate model choice.
     func preselectedModel(_ provider: AIProviderKind) -> String? {
         // The provider's current catalog decides (its recommended family's
         // newest model); the registry only before the catalog is there.

@@ -203,9 +203,9 @@ struct FeatureRequirement: Equatable, Identifiable {
         case permission(FeaturePermission)
         /// Drop's shortcut is installed and macOS delivers it.
         case dropShortcut
-        /// The Agent's harness: the user has chosen how to run it.
-        // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-        case harness
+        /// The dedicated Agent model requires explicit setup, even if a route was saved earlier.
+        // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+        case agentModel
     }
 
     let kind: Kind
@@ -220,7 +220,7 @@ struct FeatureRequirement: Equatable, Identifiable {
         case .subtitlesKey: return "subtitlesKey"
         case .permission(let permission): return "permission.\(permission.rawValue)"
         case .dropShortcut: return "dropShortcut"
-        case .harness: return "harness"
+        case .agentModel: return "agentModel"
         }
     }
 }
@@ -243,8 +243,6 @@ enum FeatureSetupAction: Equatable {
     case openInputMonitoring
     case restartWhytap
     case retryShortcut
-    /// Keys & models → Models → Harness, opened.
-    case chooseHarness
 
     var title: String {
         switch self {
@@ -259,7 +257,6 @@ enum FeatureSetupAction: Equatable {
         case .openInputMonitoring: return "Open Input Monitoring"
         case .restartWhytap: return "Restart Whytap"
         case .retryShortcut: return "Retry shortcut"
-        case .chooseHarness: return "Choose a harness"
         }
     }
 }
@@ -379,8 +376,8 @@ struct FeatureSetupSnapshot: Equatable {
     var systemAudioHeard = false
     var dropShortcut: DropHotkeyStatus = .ready
     var agentOn = false
-    /// Whytap Agent, Claude Code or Codex is chosen as the Agent's harness.
-    var harnessReady = false
+    /// The user chose a model and connected Whytap Agent.
+    var agentModelReady = false
     var meetingsOn = false
     var googleOn = false
     var switchOn = false
@@ -658,8 +655,8 @@ enum FeatureCatalog {
             ]
         case .agent:
             return [
-                FeatureRequirement(kind: .harness, title: "Whytap Agent, Claude Code or Codex",
-                                   detail: "Use your API key with Whytap Agent or sign in with a coding tool."),
+                FeatureRequirement(kind: .agentModel, title: "Agent model",
+                                   detail: "Whytap Agent uses your provider’s API key to send requests to this model."),
                 FeatureRequirement(kind: .permission(.keyboard), title: FeaturePermission.keyboard.title,
                                    detail: "To hear the shortcut and paste the Agent's results."),
                 FeatureRequirement(kind: .model(.agentVoice), title: "Speech-to-text model",
@@ -739,8 +736,8 @@ enum FeatureCatalog {
             return permissionState(permission, snapshot: snapshot)
         case .dropShortcut:
             return dropShortcutState(snapshot)
-        case .harness:
-            return snapshot.harnessReady ? .met : .unmet(reason: "No harness chosen", action: .chooseHarness)
+        case .agentModel:
+            return snapshot.agentModelReady ? .met : .unmet(reason: "No Agent model selected", action: .chooseModel(.agent))
         }
     }
 
@@ -946,8 +943,8 @@ enum FeatureCatalog {
         case .model(.dropSmartCleanup):
             let tidy = "Smart mode can’t tidy your text until it has a text model."
             return isFastWorking(snapshot) ? tidy + " Fast mode has a working model: switch to it to dictate without tidying." : tidy
-        case .harness:
-            return "The Agent can’t answer until you choose a harness."
+        case .agentModel:
+            return AgentOtherSection.Problem.noAgentModel.message
         case .model(.agentVoice):
             return "Talking to the Agent needs a speech-to-text model. Typing to it works without one."
         case .model(.voiceSearch):

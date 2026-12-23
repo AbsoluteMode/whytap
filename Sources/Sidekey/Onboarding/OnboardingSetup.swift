@@ -110,10 +110,9 @@ enum OnboardingFeatureAction: Equatable {
         return .toggle
     }
 
-    /// The Agent runs on a harness (Claude Code or Codex): without one, the
-    /// step opens Keys & models on Harness (`.agent` focuses that row).
-    // WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
-    static func agent(harness: CLIProviderID?) -> OnboardingFeatureAction {
-        harness == nil ? .addModel(.agent) : .toggle
+    /// A previous coding tool choice still needs explicit Agent model setup.
+    // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+    static func agent(activeProvider: CLIProviderID?) -> OnboardingFeatureAction {
+        activeProvider == .native ? .toggle : .addModel(.agent)
     }
 }

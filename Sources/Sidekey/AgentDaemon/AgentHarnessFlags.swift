@@ -58,7 +58,7 @@ enum AgentHarnessFlags {
     static let claudeReadTools = ["Read", "Grep", "Glob", "WebSearch", "WebFetch", "mcp__\(whytapServerName)"]
 
     /// `disabledIntegrations`: MCP servers of the user's Claude Code that the
-    /// user switched off for the Agent (Features → Agent → Integrations).
+    /// user switched off in earlier Agent settings.
     /// Their tools are denied for this turn only; Claude Code's own setup is
     /// not changed. Whytap's own server is never denied.
     // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md

@@ -138,14 +138,14 @@ nothing. `todo list` returns these fields under `details`.
 
 Settings → Features → To-do → **Connectors** lets To-do look into your services
 by itself. It is off until you switch on **Check my services**. The list shows
-the integrations of the harness you pick under Checking, Claude Code or Codex
-(the same ones Features → Agent → Integrations shows for it); you switch on the ones To-do should read and may write a
+the integrations of Claude Code or Codex, whichever you choose under **Checking**.
+Switch on the ones To-do should read. You can write a
 rule for each in plain words, for example "mail that asks me to answer or
 decide; skip receipts". A service added to the harness later is not read until
 you switch it on here. Each harness keeps its own list and model.
 
 Under **Checking** you choose how often it runs (5, 15, 30 or 60 minutes) and
-the harness and its model, separately from the Agent's. One check is one
+the coding tool and its model, independently of Whytap Agent. One check is one
 request to that harness for all the chosen services. It reads only what arrived
 since the last check that worked (the first one, the last 24 hours; never more
 than 72 hours back), adds a task with the service's mark, sender, link and gist,

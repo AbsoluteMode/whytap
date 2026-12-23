@@ -1328,9 +1328,8 @@ final class NativeAgentTests: XCTestCase {
         settings.nativePriority = true
         let store = AgentProviderStore(defaults: defaults)
         store.markConnected(.native)
-        let model = HarnessSettingsModel(store: store, settings: settings, probe: { _ in .connected(sessionID: nil) })
-        let models = APIAndModelsViewModel(routing: routing, keys: keys, agentSettings: settings, harness: model)
-        let integrations = HarnessIntegrationsModel(store: store, settings: settings, read: { _ in [] })
+        let model = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+        let models = APIAndModelsViewModel(routing: routing, keys: keys, agentSettings: settings, agentModel: model)
         let destination = URL(fileURLWithPath: output)
         try FileManager.default.createDirectory(at: destination, withIntermediateDirectories: true)
         // Show the ▶ buttons: look the clips up in the source Resources folder.
@@ -1345,7 +1344,7 @@ final class NativeAgentTests: XCTestCase {
                     // The Agents tab became the Agent's screen in Features;
                     // its own setting is drawn here.
                     await model.refresh()
-                    let view = AgentFeatureSettings(settings: settings, harness: model, models: models, integrations: integrations)
+                    let view = AgentFeatureSettings(settings: settings, models: models)
                         .padding(24)
                         .background(MacSettingsTheme.bgContent)
                         .environment(\.colorScheme, dark ? .dark : .light)

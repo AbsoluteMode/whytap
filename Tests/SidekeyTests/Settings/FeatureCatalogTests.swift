@@ -225,14 +225,14 @@ final class FeatureCatalogTests: XCTestCase {
         XCTAssertEqual(missing.map(\.action), [.useOnDeviceModel(.meetings), .addKey(.meetingNotes)])
     }
 
-    func testAgentOnWithoutAHarnessNeedsSetup() {
+    func testAgentOnWithoutAnAgentModelNeedsSetup() {
         var snapshot = readyDrop()
         snapshot.agentOn = true
         let status = FeatureCatalog.status(for: .agent, snapshot: snapshot)
         XCTAssertEqual(status.word, "Needs setup")
-        XCTAssertEqual(status.reason, "No harness chosen")
-        XCTAssertEqual(status.missing.first?.action, .chooseHarness)
-        snapshot.harnessReady = true
+        XCTAssertEqual(status.reason, "No Agent model selected")
+        XCTAssertEqual(status.missing.first?.action, .chooseModel(.agent))
+        snapshot.agentModelReady = true
         XCTAssertEqual(FeatureCatalog.status(for: .agent, snapshot: snapshot), .ready(note: nil),
                        "Voice, microphone and screen are optional for the Agent")
     }
@@ -317,7 +317,7 @@ final class FeatureCatalogTests: XCTestCase {
         snapshot.microphoneGranted = false
         snapshot.agentOn = true
         snapshot.googleOn = true
-        snapshot.harnessReady = true
+        snapshot.agentModelReady = true
         let agent = FeatureCatalog.checks(for: .agent, snapshot: snapshot)
         let google = FeatureCatalog.checks(for: .googleSearch, snapshot: snapshot)
         func say(_ checks: [FeatureCheck], _ kind: FeatureRequirement.Kind, _ feature: AppFeature) -> String {

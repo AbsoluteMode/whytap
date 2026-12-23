@@ -3,12 +3,12 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// The Harness row's disclosure (the whole 54 pt row) and Check again answer
+/// The Agent row's disclosure (the whole 54 pt row) and Check again answer
 /// hover, press and keyboard focus, and show none of it when disabled. Draws
 /// the interaction surface those controls use, at their own geometry, in
 /// light and dark, offscreen.
 @MainActor
-final class HarnessCardInteractionTests: XCTestCase {
+final class AgentCardInteractionTests: XCTestCase {
     private enum State: CaseIterable { case rest, hover, pressed, focus, disabledHover }
 
     private func pixels(width: CGFloat, height: CGFloat, highlight: Color, radius: CGFloat,
@@ -28,7 +28,7 @@ final class HarnessCardInteractionTests: XCTestCase {
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
         host.cacheDisplay(in: host.bounds, to: bitmap)
         if let dir = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] {
-            let name = "harness-\(Int(width))-\(state)-\(dark ? "dark" : "light").png"
+            let name = "agent-control-\(Int(width))-\(state)-\(dark ? "dark" : "light").png"
             try bitmap.representation(using: .png, properties: [:])?
                 .write(to: URL(fileURLWithPath: dir).appendingPathComponent(name))
         }
@@ -37,7 +37,7 @@ final class HarnessCardInteractionTests: XCTestCase {
 
     func testDisclosureAndCheckAgainShowHoverPressAndFocusButNothingWhenDisabled() throws {
         let controls: [(CGFloat, CGFloat, Color, CGFloat)] = [
-            (420, HarnessModelsCard.headerHeight, MacSettingsTheme.text, HarnessModelsCard.headerCornerRadius),
+            (420, AgentModelsCard.headerHeight, MacSettingsTheme.text, AgentModelsCard.headerCornerRadius),
             (80, 18, MacSettingsTheme.accent, 5),
         ]
         for dark in [false, true] {

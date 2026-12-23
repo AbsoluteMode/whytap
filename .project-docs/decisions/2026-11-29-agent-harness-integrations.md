@@ -14,8 +14,8 @@ sources:
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/HarnessIntegrations.swift
     confirmed_at: 2026-11-29
-  - type: repository
-    reference: Sources/Sidekey/Settings/Features/AgentIntegrations.swift
+  - type: commit
+    reference: 2ff296416b55bad7596f1fa45ba9cef0cff2a049:Sources/Sidekey/Settings/Features/AgentIntegrations.swift
     confirmed_at: 2026-11-29
   - type: repository
     reference: Sources/Sidekey/AgentDaemon/AgentHarnessFlags.swift

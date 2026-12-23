@@ -82,6 +82,8 @@ final class EdgeTranslationTests: XCTestCase {
         controller.show(.subtitles)
         XCTAssertEqual(ring.command, .subtitles)
         XCTAssertEqual(audio.started, 0)
+        try await Task.sleep(for: .milliseconds(150))
+        controller.subtitlePanel.contentView?.layoutSubtreeIfNeeded()
         let setup = controller.subtitlePanel.frame
         XCTAssertEqual(setup.size, EdgeTranslationLayout.captionSize(setup: true))
         let task = try XCTUnwrap(model.start())

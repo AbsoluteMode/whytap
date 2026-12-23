@@ -62,6 +62,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     private let defaults: UserDefaults
     private var textWidth: CGFloat
     private var applyingLayout = false
+    private var compactSubtitleSetup = false
     private var textHeight = TranslationPaletteLayout.compactHeight
     private var pendingTextFit = false
     /// The user's chosen centre outlives temporary clamping at a screen edge.
@@ -112,7 +113,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         text.onActivityChange = publish
         subtitles.onActivityChange = { [weak self] in
             if let self, self.subtitles.phase == .connecting, self.subtitlePanel.isVisible,
-               self.subtitlePanel.minSize.height < SubtitleOverlayFrame.minimumSize.height {
+               self.compactSubtitleSetup {
                 self.placeSubtitles()
                 self.edgePanels.moved(self.subtitlePanel, mode: .subtitles)
             }
@@ -138,7 +139,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         panel.becomesKeyOnlyIfNeeded = !isText
         panel.minSize = isText ? NSSize(width: Self.minimumWidth, height: 120) : SubtitleOverlayFrame.minimumSize
         panel.hitTargets = targets
-        panel.contentView = FirstClickHostingView(rootView: TranslationView(
+        let host = FirstClickHostingView(rootView: TranslationView(
             text: text, subtitles: subtitles, presentation: state,
             openSettings: { [weak self] feature in
                 self?.dismiss(mode)
@@ -153,7 +154,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
                 self?.fitTextPalette()
             }
         ))
-        panel.contentView?.wantsLayer = true
+        // Caption geometry belongs to the panel, including the short Edge setup.
+        // A SwiftUI layout pass must not replace its minimum during speech.
+        if !isText { host.sizingOptions = [] }
+        panel.contentView = host
+        host.wantsLayer = true
         // Subtitles draw their own shadow inside the transparent panel.
         if isText {
             panel.contentView?.layer?.cornerRadius = 16
@@ -233,9 +238,10 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         let saved = SubtitleOverlayFrame.load(from: defaults)
         var proposed = SubtitleOverlayFrame.restored(saved: saved, displays: displays(), fallback: islandScreen())
         var minimum = SubtitleOverlayFrame.minimumSize
+        compactSubtitleSetup = subtitlePresentation.edge != nil && saved == nil
+            && subtitles.phase == .idle && subtitles.lines.isEmpty && subtitles.issue == nil
         if subtitlePresentation.edge != nil, saved == nil {
-            let setup = subtitles.phase == .idle && subtitles.lines.isEmpty && subtitles.issue == nil
-            proposed.size = EdgeTranslationLayout.captionSize(setup: setup)
+            proposed.size = EdgeTranslationLayout.captionSize(setup: compactSubtitleSetup)
             minimum.height = min(minimum.height, proposed.height)
         }
         let screen = saved == nil ? islandScreen() : SubtitleOverlayFrame.screen(for: proposed, among: screens) ?? islandScreen()

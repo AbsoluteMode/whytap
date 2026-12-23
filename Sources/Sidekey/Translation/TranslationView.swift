@@ -58,7 +58,7 @@ struct TranslationView: View {
         }
         // Subtitles fit the panel's own minimum (360 pt); no wider floor here.
         .frame(minWidth: embedded || !isText ? 0 : 320, maxWidth: .infinity,
-               minHeight: embedded ? 0 : (isText ? 80 : 120), maxHeight: .infinity)
+               minHeight: embedded || !isText ? 0 : 80, maxHeight: .infinity)
         .background {
             if isText && edge { edgeGlass }
             else if !embedded && isText { Rectangle().fill(.regularMaterial) }

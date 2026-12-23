@@ -137,6 +137,11 @@ final class NativeAgentSourcesTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent(NativeAgentConversation.fileName).path))
         XCTAssertEqual(calls.map { $0.0 }, ["search_pull_requests"])
         XCTAssertEqual(StubURLProtocol.capturedRequests.map { $0.url?.host }, ["models.test", "models.test"])
+        let tools = try XCTUnwrap(body(1)["tools"] as? [[String: Any]])
+        let finish = try XCTUnwrap(tools.compactMap { $0["function"] as? [String: Any] }.first { $0["name"] as? String == "finish_answer" })
+        let schema = try XCTUnwrap(finish["parameters"] as? [String: Any])
+        XCTAssertNotNil(schema["if"])
+        XCTAssertNotNil(schema["then"])
     }
 
     func testInjectionInASourceResultCannotRunCommandsWriteFilesOrReachTheWeb() async throws {

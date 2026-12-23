@@ -197,9 +197,13 @@ struct NativeAgentModel {
                 request.setValue(key, forHTTPHeaderField: "x-api-key")
                 request.setValue("2023-06-01", forHTTPHeaderField: "anthropic-version")
             case .openRouter, .server:
+                var functions = tools
+                if case .server = options.openCodeProvider {
+                    functions = tools.map(NativeAgentFinalAnswer.enforcingDoneForServer)
+                }
                 var body: [String: Any] = ["model": model, "messages": [["role": "system", "content": system]] + messages,
                                           "max_tokens": outputLimit,
-                                          "tools": tools.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
+                                          "tools": functions.map { ["type": "function", "function": $0] } + (search ? [searchTool] : [])]
                 if case .server(let endpoint) = options.openCodeProvider {
                     guard let url = endpoint.apiURL("chat/completions") else {
                         throw NativeAgentError.message("Check your server address in Settings → Keys & models.")

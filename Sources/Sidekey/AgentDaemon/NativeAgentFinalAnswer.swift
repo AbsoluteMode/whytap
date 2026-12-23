@@ -47,6 +47,24 @@ struct NativeAgentFinalAnswer {
                 ])]
     }
 
+    /// Custom servers get the same closed object plus the cross-field rule.
+    /// Keep the shared strict schema portable and still validate locally if
+    /// the server ignores conditional keywords.
+    static func enforcingDoneForServer(_ tool: [String: Any]) -> [String: Any] {
+        guard tool["name"] as? String == toolName, var parameters = tool["parameters"] as? [String: Any] else {
+            return tool
+        }
+        let emptyText = ["const": ""]
+        let emptyCards = ["maxItems": 0]
+        parameters["if"] = ["properties": ["status": ["const": Status.done.rawValue]]]
+        parameters["then"] = ["properties": [
+            "answer": emptyText, insertField: emptyText, "sources": emptyCards, "actions": emptyCards
+        ] as [String: Any]]
+        var result = tool
+        result["parameters"] = parameters
+        return result
+    }
+
     /// `openAICitations`: the turn ran on OpenAI (directly or an `openai/`
     /// model on OpenRouter), whose built-in search can leave its citation
     /// markup in the text. `anthropicCitations`: the turn ran on a Claude

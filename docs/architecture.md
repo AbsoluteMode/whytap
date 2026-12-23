@@ -534,6 +534,10 @@ Agent flow (native Whytap runtime):
   Completions with tools at the selected server's address, with its exact
   saved LLM name and optional key. A server route omits provider routing,
   built-in search, reasoning and service tier parameters.
+  For custom servers the finish_answer schema also requires empty answer and
+  insert_text strings and empty sources and actions arrays when status is done.
+  Whytap checks these fields and the action receipt locally even if the server
+  ignores the condition.
   AgentSettingsStore reads the local Reasoning and
   Speed choices for the exact provider and model. Explicit effort stays fixed
   across tool calls and bypasses Auto's refusal cache and retry. A Priority

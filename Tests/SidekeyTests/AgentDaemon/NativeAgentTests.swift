@@ -31,7 +31,7 @@ final class NativeAgentTests: XCTestCase {
 
     private func finalArguments(_ answer: String, status: String = "answered",
                                 sources: [[String: Any]] = [], actions: [[String: Any]] = []) -> [String: Any] {
-        ["status": status, "answer": answer, "sources": sources, "actions": actions]
+        ["status": status, "answer": answer, "insert_text": "", "sources": sources, "actions": actions]
     }
 
     private func completion(_ answer: String, status: String = "answered",
@@ -374,6 +374,62 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertEqual(StubURLProtocol.capturedRequests.last?.value(forHTTPHeaderField: "Authorization"), "Bearer own-openai-key")
     }
 
+    func testServerDoneConstraintBeforeAndAfterCommandAndStrictLocalValidation() async throws {
+        for answer in ["", "Created file"] {
+            let (directory, keys, http) = try fixture()
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let routing = AIRoutingStore(defaults: defaults)
+            let server = routing.addServer(name: "Models", baseURL: "https://models.test/v1")
+            routing.addModel(.init(name: "fixture", kind: .llm, checked: true), toServer: server.id)
+            routing.setRoute(.init(account: .server(server.id), model: "fixture"), for: .agent)
+            let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing)
+            var options = settings.options(for: .native)
+            options.allowActions = true
+            options.bypassMode = true
+            let provider = NativeAgentProvider(keys: keys, http: http, routing: routing, workspace: { directory },
+                appControl: { nil }, sources: { nil }, usageSink: { _ in }, diagnosticsSink: { _ in })
+            StubURLProtocol.handler = { _ in
+                if StubURLProtocol.capturedRequests.count == 1 {
+                    return self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                        ["id": "run", "type": "function", "function": [
+                            "name": "run_command", "arguments": #"{"command":"touch example.txt","path":null}"#]]
+                    ]], finish: "tool_calls"))
+                }
+                return self.serve(self.completion(answer, status: "done"))
+            }
+
+            let store = AskResponseStore()
+            await store.consume(provider.run(prompt: "Create example.txt", resumeSessionID: nil, options: options))
+            XCTAssertTrue(FileManager.default.fileExists(atPath: directory.appendingPathComponent("example.txt").path))
+            XCTAssertEqual(StubURLProtocol.capturedRequests.count, 2)
+            for index in StubURLProtocol.capturedBodies.indices {
+                let tools = try XCTUnwrap(body(index)["tools"] as? [[String: Any]])
+                let functions = tools.compactMap { $0["function"] as? [String: Any] }
+                let finish = try XCTUnwrap(functions.first { $0["name"] as? String == "finish_answer" })
+                XCTAssertEqual(finish["strict"] as? Bool, true)
+                var schema = try XCTUnwrap(finish["parameters"] as? [String: Any])
+                XCTAssertEqual(schema.removeValue(forKey: "if") as? NSDictionary,
+                               ["properties": ["status": ["const": "done"]]])
+                XCTAssertEqual(schema.removeValue(forKey: "then") as? NSDictionary,
+                               ["properties": ["answer": ["const": ""], "insert_text": ["const": ""],
+                                               "sources": ["maxItems": 0], "actions": ["maxItems": 0]]])
+                XCTAssertEqual(schema as NSDictionary, NativeAgentFinalAnswer.definition["parameters"] as? NSDictionary)
+                let command = try XCTUnwrap(functions.first { $0["name"] as? String == "run_command" })
+                XCTAssertNil((command["parameters"] as? [String: Any])?["if"])
+            }
+            XCTAssertEqual(store.actionCompleted, answer.isEmpty)
+            if answer.isEmpty {
+                XCTAssertNil(store.errorMessage)
+            } else {
+                let error = try XCTUnwrap(store.errorMessage)
+                XCTAssertTrue(error.contains("finish_answer.answer must be empty for status done"))
+                XCTAssertTrue(error.contains(NativeAgentFinalAnswer.actionWarning))
+            }
+        }
+    }
+
     func testSavedServerAgentCallsOnlyItsEndpointAndContinuesTools() async throws {
         let (directory, keys, http) = try fixture()
         let suite = UUID().uuidString
@@ -500,7 +556,9 @@ final class NativeAgentTests: XCTestCase {
                 XCTAssertEqual(request["tool_choice"] as? String, "required")
                 // Responses uses flat function definitions; Chat Completions wraps them.
                 let functions = route == .openAI ? tools : tools.compactMap { $0["function"] as? [String: Any] }
-                XCTAssertEqual(functions.first { $0["name"] as? String == "finish_answer" }?["strict"] as? Bool, true)
+                let finish = try XCTUnwrap(functions.first { $0["name"] as? String == "finish_answer" })
+                XCTAssertEqual(finish["strict"] as? Bool, true)
+                XCTAssertEqual(finish["parameters"] as? NSDictionary, NativeAgentFinalAnswer.definition["parameters"] as? NSDictionary)
             }
         }
     }

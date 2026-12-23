@@ -200,10 +200,31 @@ final class BrightnessHoverToolTests: XCTestCase {
                 host.layoutSubtreeIfNeeded()
                 RunLoop.main.run(until: Date().addingTimeInterval(0.01))
             }
-            let point = host.convert(CGPoint(x: 20, y: 20), to: nil)
-            XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
-            bridge.mouseUp(at: point, in: window, allowed: true)
-            XCTAssertEqual(activations, local && inherited ? 1 : 0)
+            // The 24 pt target starts at x = 8. Its transparent edge is still clickable.
+            for x: CGFloat in [20, 9] {
+                let point = host.convert(CGPoint(x: x, y: 20), to: nil)
+                XCTAssertEqual(bridge.mouseDown(at: point, in: window, allowed: true), local && inherited)
+                bridge.mouseUp(at: point, in: window, allowed: true)
+            }
+            XCTAssertEqual(activations, local && inherited ? 2 : 0)
+        }
+    }
+
+    func testHoldButtonLeavesBackgroundVisibleAroundEitherLock() throws {
+        for isOn in [false, true] {
+            let host = NSHostingView(rootView:
+                BrightnessHoldButton(isOn: isOn, isEnabled: true, action: {})
+                    .padding(8).background(Color(white: 0.11)))
+            host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
+            host.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+            let y = bitmap.pixelsHigh / 2
+            let outside = try XCTUnwrap(bitmap.colorAt(x: Int(4 * scale), y: y))
+            for x: CGFloat in [8, 10, 29, 31] {
+                XCTAssertEqual(bitmap.colorAt(x: Int(x * scale), y: y), outside)
+            }
         }
     }
 
@@ -213,11 +234,9 @@ final class BrightnessHoverToolTests: XCTestCase {
                 let host = NSHostingView(rootView:
                     Image(systemName: isOn ? "lock.fill" : "lock.open")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.96))
                         .frame(width: 24, height: 24)
-                        .background(BrightnessHoldSurface(isOn: isOn, hovered: state == "hover" || state == "disabled",
+                        .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: state == "hover" || state == "disabled",
                             pressed: state == "pressed", focused: state == "focus", enabled: state != "disabled"))
-                        .opacity(state == "disabled" ? 0.42 : 1)
                         .padding(8).background(Color(white: 0.11)))
                 host.frame = CGRect(x: 0, y: 0, width: 40, height: 40)
                 host.layoutSubtreeIfNeeded()

@@ -135,29 +135,31 @@ private struct BrightnessHoldButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .foregroundStyle(.white.opacity(0.96))
-            .background(BrightnessHoldSurface(isOn: isOn, hovered: hovered,
+            .modifier(BrightnessHoldAppearance(isOn: isOn, hovered: hovered,
                 pressed: configuration.isPressed || nativePressed, focused: focused, enabled: enabled))
-            .opacity(enabled ? 1 : 0.42)
             .onHover { hovered = enabled && $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: enabled && hovered)
     }
 }
 
-struct BrightnessHoldSurface: View {
-    var isOn = false
-    var hovered = false
-    var pressed = false
-    var focused = false
-    var enabled = true
+struct BrightnessHoldAppearance: ViewModifier {
+    let isOn: Bool
+    let hovered: Bool
+    let pressed: Bool
+    let focused: Bool
+    let enabled: Bool
 
-    var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: 7)
-                .fill(isOn ? Color(red: 0, green: 100.0 / 255, blue: 210.0 / 255) : .clear)
-            IslandHoverBackSurface(hovered: hovered, pressed: pressed, focused: focused, enabled: enabled)
-        }
-        .allowsHitTesting(false)
+    private var iconOpacity: Double {
+        if !enabled { return 0.42 }
+        if pressed { return 0.6 }
+        return hovered ? 1 : focused ? 0.96 : 0.82
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .foregroundStyle(isOn ? Color(red: 0.35, green: 0.65, blue: 1) : .white)
+            .opacity(iconOpacity)
+            .focusEffectDisabled()
     }
 }
 

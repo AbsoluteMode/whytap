@@ -2052,9 +2052,10 @@ choice explicitly as Hold brightness, above Extra and Brightness keys, within
 the existing scrollable Toolbox viewport. Contract and rationale:
 [Brightness hold](../.project-docs/decisions/2026-10-28-brightness-hold.md).
 
-The lock is always visible. Off uses an open lock; selected uses a closed lock
-and the island's fixed blue accent. The entire 24 pt target highlights on
-hover, brightens while pressed and receives a distinct focus ring. Disabled
+The lock has no background or border. An open white lock means Hold is off.
+A filled blue lock means it is on. Hovering anywhere in the 24 pt target
+brightens the icon. Pressing dims it. Keyboard focus brightens the icon
+without outlining it. Disabled
 uses 42% opacity with no hover response or native first-mouse activation,
 including inherited disabled state. The native Button retains keyboard and
 accessibility semantics with an On/Off value and an explanation. A second

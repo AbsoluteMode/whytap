@@ -24,6 +24,39 @@ final class NativeAgentFinalAnswerTests: XCTestCase {
         XCTAssertThrowsError(try NativeAgentFinalAnswer(arguments: value))
     }
 
+    func testInvalidAnswersIdentifyOnlySchemaFieldsAndJSONTypes() {
+        let privateText = "SYNTHETIC_PRIVATE_CONTENT"
+        let cases: [(String, Any?, String)] = [
+            ("sources", nil, "finish_answer.sources is missing"),
+            ("sources", NSNull(), "finish_answer.sources expected an array, received null"),
+            ("actions", "[]", "finish_answer.actions expected an array, received a string"),
+            ("answer", false, "finish_answer.answer expected a string, received a boolean"),
+            ("answer", 1, "finish_answer.answer expected a string, received a number"),
+            ("status", privateText, "finish_answer.status must be"),
+            ("answer", "", "finish_answer.answer is empty"),
+            ("answer", "https://example.com/\(privateText)", "finish_answer.answer has no answer text"),
+            ("sources", [privateText], "finish_answer.sources[0] expected an object"),
+            ("sources", [["title": "A", "url": "https://example.com"], ["title": privateText]],
+             "finish_answer.sources[1].url is missing"),
+            ("sources", [["title": "A", "url": "https://user:\(privateText)@example.com"]], "finish_answer.sources[0].url contains credentials"),
+            ("sources", [["title": "A", "url": privateText]], "finish_answer.sources[0].url must be an HTTP"),
+            ("actions", [["type": "path", "path": privateText, "description": ""]], "finish_answer.actions[0].path must be an absolute"),
+            ("actions", [["type": "copy", "text": privateText]], "finish_answer.actions[0].description is missing"),
+            ("actions", [["type": privateText]], "finish_answer.actions[0].type must be"),
+            ("insert_text", [privateText: privateText], "finish_answer.insert_text expected a string, received an object"),
+            ("status", "done", "finish_answer.answer must be empty for status done"),
+            (privateText, "extra", "finish_answer has an unexpected field")
+        ]
+        for (key, value, reason) in cases {
+            var fields = arguments(privateText)
+            fields[key] = value
+            XCTAssertThrowsError(try NativeAgentFinalAnswer(arguments: fields)) { error in
+                XCTAssertTrue(error.localizedDescription.contains(reason), error.localizedDescription)
+                XCTAssertFalse(error.localizedDescription.contains(privateText))
+            }
+        }
+    }
+
     func testSourceDumpAndEmptyAnswerCannotMasqueradeAsACompletedAnswer() {
         for answer in ["", "  \n", "\u{200B}", "https://example.com", "HTTPS://example.com", "Sources:\n- https://example.com/a\n- https://example.com/b",
                        "Ссылки для проверки:\n- https://example.com/a\n- https://example.com/b",

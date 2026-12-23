@@ -216,6 +216,10 @@ final class NativeAgentProvider: CLIProvider {
         }
         var definitions = catalogNow()
         var actionsAttempted = false
+        func completionFailure(_ error: NativeAgentError) -> NativeAgentError {
+            guard actionsAttempted else { return error }
+            return .message(error.localizedDescription + NativeAgentFinalAnswer.actionWarning)
+        }
         var accepted = false
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
@@ -275,12 +279,14 @@ final class NativeAgentProvider: CLIProvider {
                 // finish_answer's with no sources or actions of its own; links,
                 // paths and commands in it become cards as in every answer.
                 // WHY: .project-docs/decisions/2026-11-23-agent-low-effort.md
-                guard options.openCodeProvider == .anthropic, model.plainTextReply,
-                      let plain = try? NativeAgentFinalAnswer(arguments: ["status": "answered", "answer": text,
-                                                                         "sources": [], "actions": []],
-                                                              openAICitations: false, anthropicCitations: model.searchesUsed > 0)
-                else { throw NativeAgentFinalAnswer.invalid(actionsAttempted: actionsAttempted) }
-                completion = plain
+                guard options.openCodeProvider == .anthropic, model.plainTextReply else {
+                    throw completionFailure(NativeAgentFinalAnswer.invalid("The model omitted the finish_answer call."))
+                }
+                do {
+                    completion = try NativeAgentFinalAnswer(arguments: ["status": "answered", "answer": text,
+                                                                          "sources": [], "actions": []],
+                                                             openAICitations: false, anthropicCitations: model.searchesUsed > 0)
+                } catch let error as NativeAgentError { throw completionFailure(error) }
             } else if calls.allSatisfy({ $0.name == NativeAgentFinalAnswer.toolName }), model.pendingSearch {
                 // Anthropic runs a search requested beside a function call only
                 // in the next request; an answer written now has not seen it,
@@ -295,17 +301,28 @@ final class NativeAgentProvider: CLIProvider {
                 // valid one is the answer and the turn ends there.
                 // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
                 guard calls.allSatisfy({ $0.name == NativeAgentFinalAnswer.toolName }) else {
-                    throw NativeAgentFinalAnswer.invalid(actionsAttempted: actionsAttempted)
+                    throw completionFailure(NativeAgentFinalAnswer.invalid("The model called finish_answer alongside another tool."))
                 }
                 let modelID = options.model?.lowercased() ?? ""
                 let openAI = options.openCodeProvider == .openAI || (options.openCodeProvider == .openRouter && modelID.hasPrefix("openai/"))
                 // Citation tags come only from a turn that ran the search.
                 let claude = model.searchesUsed > 0 && (options.openCodeProvider == .anthropic
                     || (options.openCodeProvider == .openRouter && modelID.hasPrefix("anthropic/")))
-                guard let first = calls.lazy.compactMap({
-                    try? NativeAgentFinalAnswer(arguments: $0.arguments, openAICitations: openAI, anthropicCitations: claude)
-                }).first else { throw NativeAgentFinalAnswer.invalid(actionsAttempted: actionsAttempted) }
-                completion = first
+                var firstError: NativeAgentError?
+                var valid: NativeAgentFinalAnswer?
+                for call in calls {
+                    do {
+                        if let error = call.finalArgumentError { throw error }
+                        valid = try NativeAgentFinalAnswer(arguments: call.arguments, openAICitations: openAI, anthropicCitations: claude)
+                        break
+                    } catch let error as NativeAgentError {
+                        if firstError == nil { firstError = error }
+                    }
+                }
+                guard let valid else {
+                    throw completionFailure(firstError ?? NativeAgentFinalAnswer.invalid("Missing finish_answer."))
+                }
+                completion = valid
             } else {
                 completion = nil
             }

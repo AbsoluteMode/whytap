@@ -4,6 +4,8 @@ struct NativeAgentToolCall {
     let id: String
     let name: String
     let arguments: [String: Any]
+    /// A later finish_answer in the same response can still be valid.
+    var finalArgumentError: NativeAgentError? = nil
 }
 
 struct NativeAgentToolResult {
@@ -84,7 +86,7 @@ struct NativeAgentModel {
     }
 
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {
-        guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid() }
+        guard !structuredCompletion || !tools.isEmpty else { throw NativeAgentFinalAnswer.invalid("No tools were provided for finish_answer.") }
         guard let model = options.model, !model.isEmpty else { throw NativeAgentError.message("Choose an Agent model in Settings → Keys & models.") }
         // Bound accumulated text before a provider request; image data has its own cap.
         let textBudget = min(180_000, max(8000, ((options.openCodeModelSpec?.contextLimit ?? 32_768) - 4096) * 2))
@@ -521,17 +523,27 @@ struct NativeAgentModel {
         guard let id = id as? String, !id.isEmpty, let name = name as? String, !name.isEmpty else {
             throw NativeAgentError.message("The model returned an invalid tool call.")
         }
-        let object: [String: Any]?
-        if let string = arguments as? String, string.utf8.count <= 128_000 {
-            object = (try? JSONSerialization.jsonObject(with: Data(string.utf8))) as? [String: Any]
-        } else { object = arguments as? [String: Any] }
-        guard let object else {
-            // A malformed finish_answer is an invalid answer, not a broken
-            // batch: a valid sibling finish_answer can still be the answer
-            // (NativeAgentProvider). Any other malformed call fails the turn.
-            // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
-            if name == NativeAgentFinalAnswer.toolName { return NativeAgentToolCall(id: id, name: name, arguments: [:]) }
-            throw NativeAgentError.message("The model returned invalid tool arguments.")
+        // A malformed finish_answer must not hide a valid sibling. Keep the
+        // reason until the terminal batch is validated, without model text.
+        // WHY: .project-docs/decisions/2026-11-26-agent-fast-search-answers.md
+        func malformed(_ error: NativeAgentError) throws -> NativeAgentToolCall {
+            guard name == NativeAgentFinalAnswer.toolName else {
+                throw NativeAgentError.message("The model returned invalid tool arguments.")
+            }
+            return NativeAgentToolCall(id: id, name: name, arguments: [:], finalArgumentError: error)
+        }
+        let decoded: Any?
+        if let string = arguments as? String {
+            guard string.utf8.count <= 128_000 else {
+                return try malformed(NativeAgentFinalAnswer.invalid("finish_answer arguments exceed 128,000 bytes."))
+            }
+            do { decoded = try JSONSerialization.jsonObject(with: Data(string.utf8), options: .fragmentsAllowed) }
+            catch { return try malformed(NativeAgentFinalAnswer.invalid("finish_answer arguments contain invalid JSON.")) }
+        } else {
+            decoded = arguments
+        }
+        guard let object = decoded as? [String: Any] else {
+            return try malformed(NativeAgentFinalAnswer.expected("an object", at: "finish_answer arguments", received: decoded))
         }
         return NativeAgentToolCall(id: id, name: name, arguments: object)
     }

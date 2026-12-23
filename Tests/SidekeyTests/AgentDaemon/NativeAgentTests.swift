@@ -559,7 +559,10 @@ final class NativeAgentTests: XCTestCase {
         let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
         var events: [AgentSSEEvent] = []
         for await event in provider.run(prompt: "write file", resumeSessionID: nil, options: .init(model: "model", allowActions: true)) { events.append(event) }
-        XCTAssertTrue(events.contains { if case .error = $0 { return true }; return false })
+        XCTAssertTrue(events.contains {
+            if case .error(_, let message, _) = $0 { return message.contains("finish_answer alongside another tool") }
+            return false
+        })
         XCTAssertFalse(events.contains(.done(sources: [])))
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("must-not-exist.txt").path))
         XCTAssertNil(provider.lastSessionID)
@@ -658,6 +661,32 @@ final class NativeAgentTests: XCTestCase {
         XCTAssertEqual(store.status, .ready)
     }
 
+    func testMalformedFinishArgumentsReportTheCauseWithoutReplayingOrEchoingInput() async throws {
+        for (raw, cause) in [
+            ("{PRIVATE", "invalid JSON"),
+            (#""PRIVATE""#, "expected an object, received a string"),
+            (#"["PRIVATE"]"#, "expected an object, received an array"),
+            (String(repeating: "PRIVATE", count: 20_000), "exceed 128,000 bytes"),
+            ("{}", "finish_answer.status is missing")
+        ] {
+            let (directory, keys, http) = try fixture()
+            try keys.save("fixture", account: OpenRouterLLMKeyStore.account)
+            StubURLProtocol.handler = { _ in
+                self.serve(self.router(["role": "assistant", "content": NSNull(), "tool_calls": [
+                    ["id": "final", "type": "function", "function": ["name": "finish_answer", "arguments": raw]]
+                ]], finish: "tool_calls"))
+            }
+            let provider = NativeAgentProvider(keys: keys, http: http, workspace: { directory }, usageSink: { _ in })
+            let store = AskResponseStore()
+            await store.consume(provider.run(prompt: "Question", resumeSessionID: nil, options: .init(model: "model")))
+            let message = try XCTUnwrap(store.errorMessage)
+            XCTAssertTrue(message.contains(cause), message)
+            XCTAssertFalse(message.contains("PRIVATE"))
+            XCTAssertEqual(StubURLProtocol.capturedRequests.count, 1)
+            XCTAssertNil(provider.lastSessionID)
+        }
+    }
+
     func testWriteIsNotRetriedWhenStructuredCompletionFails() async throws {
         for malformed in [false, true] {
             let (directory, keys, http) = try fixture()
@@ -679,6 +708,7 @@ final class NativeAgentTests: XCTestCase {
             XCTAssertEqual(count, 2)
             XCTAssertEqual(try String(contentsOf: directory.appendingPathComponent("written.txt"), encoding: .utf8), "fixture")
             XCTAssertEqual(store.status, .failed)
+            XCTAssertTrue(store.errorMessage?.contains(malformed ? "finish_answer arguments contain invalid JSON" : "finish_answer.answer is empty") == true)
             XCTAssertTrue(store.errorMessage?.contains("Earlier file edits, commands or Whytap changes may have completed") == true)
             XCTAssertFalse(store.errorMessage?.contains("SYNTHETIC_PRIVATE_BROKEN_JSON") == true)
             XCTAssertNil(provider.lastSessionID)

@@ -34,6 +34,11 @@ and optional key. Choosing the model here leaves Drop and other features
 unchanged. Whytap leaves reasoning and speed to the server and does not
 request built-in web search.
 
+If the model returns an invalid structured answer, the error card identifies
+the failed check. For example, `finish_answer.sources[0].url` refers to the
+first source link. Whytap keeps the whole answer out of history and does
+not retry automatically. Check any earlier actions before trying again.
+
 **Upgrading from Claude Code or Codex?** Whytap waits for you to set up
 an Agent model before sending a request. Click **Use model** to confirm
 a saved model or choose another one. If Whytap Agent was already active,

@@ -154,11 +154,15 @@ to a completed answer moves that answer toward the center of the display.
 | Concurrent activity | Presentation in Edge |
 | --- | --- |
 | Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
-| Fast or Smart and a keyboard layout change | A passive panel slides in from the selected edge. Move the highlight in place on repeat presses. Mode and keyboard layout feedback expire independently. |
+| Fast or Smart and a keyboard layout change | The panel and highlight move together on entry. Only the highlight changes position on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
 | Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When the ring can close the answer, show × at rest with Esc below it whenever Escape is available. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
 | Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
+
+A brief amber bolt marks Fast. Two small stars glint in sequence around
+the Smart symbol. Keep the effect inside the selected segment so both
+labels stay readable. Reduce Motion shows the final selection immediately.
 
 A 12 pt gap separates the active ring and the input capsule. Agent text has
 a 248 × 36 pt field with a centered line, a matching placeholder and

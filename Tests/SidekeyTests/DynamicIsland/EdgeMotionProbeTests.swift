@@ -144,4 +144,53 @@ final class EdgeMotionProbeTests: XCTestCase {
         try await draw(30)
         XCTAssertEqual(index, 150)
     }
+
+    func testPreparedReadoutStaysHiddenAndReducedMotionShowsOnlyTheFinalFrame() async throws {
+        let panel = EdgeFeedbackPanel(protected: true)
+        defer { panel.dismiss(animated: false); panel.close() }
+        panel.prepareModeReadout(from: .right)
+        XCTAssertFalse(panel.isVisible)
+        XCTAssertEqual(panel.current, EdgeFeedback())
+        let target = CGRect(origin: CGPoint(x: -20000, y: -20000), size: try XCTUnwrap(EdgeFeedback(mode: .smart).size))
+
+        func pixels() throws -> Data {
+            try XCTUnwrap(sample(panel).representation(using: .png, properties: [:]))
+        }
+
+        panel.present(.init(mode: .smart), at: target, from: .right, reduced: true)
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
+        let smart = try pixels()
+        try await Task.sleep(for: .milliseconds(175))
+        XCTAssertEqual(try pixels(), smart)
+        panel.present(.init(mode: .fast), at: target, from: .right, reduced: true)
+        let fast = try pixels()
+        XCTAssertNotEqual(fast, smart)
+        try await Task.sleep(for: .milliseconds(175))
+        XCTAssertEqual(try pixels(), fast)
+    }
+
+    func testRenderModeSwitchSequence() async throws {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MOTION_DIR"] else { return }
+        let folder = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("mode")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = CGRect(origin: CGPoint(x: -20000, y: -20000), size: try XCTUnwrap(EdgeFeedback(mode: .smart).size))
+        let panel = EdgeFeedbackPanel(protected: true)
+        defer { panel.dismiss(animated: false); panel.close() }
+        panel.prepareModeReadout(from: .right)
+        panel.present(.init(mode: .smart), at: target, from: .right, reduced: false)
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
+        var frames: [NSBitmapImageRep] = []
+        let clock = ContinuousClock.now
+        for tick in 0..<146 {
+            try await Task.sleep(until: clock.advanced(by: .seconds(Double(tick) / 60)), clock: .continuous)
+            if tick == 44 || tick == 88 {
+                panel.present(.init(mode: tick == 44 ? .fast : .smart), at: target, from: .right, reduced: false)
+            } else if tick == 132 { panel.dismiss(animated: true) }
+            frames.append(try sample(panel))
+        }
+        for (index, image) in frames.enumerated() {
+            let url = folder.appendingPathComponent(String(format: "%03d.png", index))
+            try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: url)
+        }
+    }
 }

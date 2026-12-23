@@ -173,18 +173,20 @@ struct TranslationService: TextTranslating {
 
         // Model a question and a request as translations. Both example replies
         // must be in the active target language, regardless of the input language.
-        if target.code == "ru" || target.code == "en" {
+        let useExamples = target.code == "ru" || target.code == "en"
+        let prefix = useExamples ? "Translate into \(target.languageName):\n\n" : ""
+        if useExamples {
             let intoRussian = target.code == "ru"
             for (english, russian) in [
                 ("What do you think of my idea?", "Что ты думаешь о моей идее?"),
                 ("Show me your work.", "Покажи мне свою работу.")
             ] {
-                messages.append(.init(role: "user", content: intoRussian ? english : russian))
+                messages.append(.init(role: "user", content: prefix + (intoRussian ? english : russian)))
                 messages.append(.init(role: "assistant", content: intoRussian ? russian : english))
             }
         }
 
-        messages.append(.init(role: "user", content: text))
+        messages.append(.init(role: "user", content: prefix + text))
         return messages
     }
 

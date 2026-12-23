@@ -4,8 +4,15 @@ import Combine
 /// In screen coordinates (y up). Keep the first tool still and give the
 /// second one the nearest free space. A caption panel has a transparent
 /// resize margin, so align the glass, not the NSWindow borders.
+// WHY: .project-docs/decisions/2026-12-24-edge-translation.md
 enum EdgeTranslationLayout {
     typealias Mode = TranslationWindowController.Mode
+
+    /// Match the visible width of a fresh Translate palette. Only the initial
+    /// setup is short. Once started, live text never changes the frame.
+    static func captionSize(setup: Bool) -> CGSize {
+        CGSize(width: 560 + 2 * SubtitleOverlayFrame.margin, height: setup ? 108 : 190)
+    }
 
     static func frame(for mode: Mode, proposed: CGRect, in area: CGRect, anchor: EdgeAnchor,
                       other: CGRect?, restored: Bool = false, occupied: [CGRect] = []) -> CGRect {
@@ -25,11 +32,14 @@ enum EdgeTranslationLayout {
             case .notch: break
             }
         }
-        let minimum = mode == .text ? CGSize(width: 360, height: 120) : SubtitleOverlayFrame.minimumSize
+        let minimum = mode == .text ? CGSize(width: 360, height: 120)
+            : CGSize(width: SubtitleOverlayFrame.minimumSize.width,
+                     height: min(SubtitleOverlayFrame.minimumSize.height, proposed.height))
         if bounds.width < minimum.width || bounds.height < minimum.height { bounds = area }
         let size = CGSize(width: min(proposed.width, bounds.width), height: min(proposed.height, bounds.height))
         var ideal = CGRect(x: ring.midX - size.width / 2, y: ring.midY - size.height / 2,
                            width: size.width, height: size.height)
+        if restored && other == nil && occupied.isEmpty { return proposed }
         if restored { ideal.origin = proposed.origin }
         else if vertical { ideal.origin.x = anchor.side == .left ? bounds.minX : bounds.maxX - size.width }
         else { ideal.origin.y = anchor.side == .bottom ? bounds.minY : bounds.maxY - size.height }
@@ -133,11 +143,12 @@ final class EdgeTranslationPanels {
         guard opening, let side = anchor?.side, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let layer = panel.contentView?.layer else { return }
         // Presentation only. AppKit gets the final frame and caret immediately.
-        let motion = EdgeCommandMotion(.tasks)
+        let motion = EdgeCommandMotion.editor
         let delta = motion.offset(from: side)
-        let move = CABasicAnimation(keyPath: "transform.translation")
-        move.fromValue = NSValue(point: NSPoint(x: delta.width, y: layer.isGeometryFlipped ? delta.height : -delta.height))
-        move.toValue = NSValue(point: .zero)
+        let move = CABasicAnimation(keyPath: "transform")
+        move.fromValue = NSValue(caTransform3D: CATransform3DMakeTranslation(
+            delta.width, layer.isGeometryFlipped ? delta.height : -delta.height, 0))
+        move.toValue = NSValue(caTransform3D: CATransform3DIdentity)
         let fade = CABasicAnimation(keyPath: "opacity")
         fade.fromValue = 0
         fade.toValue = 1

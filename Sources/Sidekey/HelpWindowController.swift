@@ -227,8 +227,10 @@ enum HelpWindowContent {
                 detail = info.description + ". Press again to close the island panel."
             case .openSettings, .openHotkeys, .openNotes:
                 detail = info.description + ". Press again on that screen to close the window."
-            case .openTranslate, .openSubtitles:
-                detail = info.description + ". Press again to close the window."
+            case .openTranslate:
+                detail = info.description + ". Press again to close Translate and keep subtitles running."
+            case .openSubtitles:
+                detail = info.description + ". Press Start to listen. Press the shortcut again to close only Subtitles."
             default:
                 detail = info.description
             }

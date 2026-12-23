@@ -110,7 +110,14 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
                             || self.text.isTranslating || self.subtitles.phase.isActive)
         }
         text.onActivityChange = publish
-        subtitles.onActivityChange = publish
+        subtitles.onActivityChange = { [weak self] in
+            if let self, self.subtitles.phase == .connecting, self.subtitlePanel.isVisible,
+               self.subtitlePanel.minSize.height < SubtitleOverlayFrame.minimumSize.height {
+                self.placeSubtitles()
+                self.edgePanels.moved(self.subtitlePanel, mode: .subtitles)
+            }
+            publish()
+        }
         edgePanels.onDismiss = { [weak self] mode in self?.dismiss(mode) }
         for name in [IslandScreenResolver.selectionDidChangeNotification, NSApplication.didChangeScreenParametersNotification] {
             NotificationCenter.default.publisher(for: name)
@@ -223,11 +230,19 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     }
 
     private func placeSubtitles(avoidingText: Bool = true) {
-        let proposed = subtitleFrame()
-        let screen = SubtitleOverlayFrame.screen(for: proposed, among: screens) ?? islandScreen()
+        let saved = SubtitleOverlayFrame.load(from: defaults)
+        var proposed = SubtitleOverlayFrame.restored(saved: saved, displays: displays(), fallback: islandScreen())
+        var minimum = SubtitleOverlayFrame.minimumSize
+        if subtitlePresentation.edge != nil, saved == nil {
+            let setup = subtitles.phase == .idle && subtitles.lines.isEmpty && subtitles.issue == nil
+            proposed.size = EdgeTranslationLayout.captionSize(setup: setup)
+            minimum.height = min(minimum.height, proposed.height)
+        }
+        let screen = saved == nil ? islandScreen() : SubtitleOverlayFrame.screen(for: proposed, among: screens) ?? islandScreen()
         let frame = edgePanels.frame(for: .subtitles, proposed: proposed, opening: true, screen: screen,
                                      other: avoidingText && textPanel.isVisible ? textPanel.frame : nil,
-                                     restored: SubtitleOverlayFrame.load(from: defaults) != nil)
+                                     restored: saved != nil)
+        subtitlePanel.minSize = minimum
         subtitlePanel.setFrame(frame, display: subtitlePanel.isVisible)
     }
 

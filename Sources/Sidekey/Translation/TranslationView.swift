@@ -52,6 +52,7 @@ struct TranslationView: View {
                 GeometryReader { proxy in
                     textContent(height: proxy.size.height)
                 }
+                .clipShape(RoundedRectangle(cornerRadius: edge ? 16 : 0, style: .continuous))
                 .onChange(of: palette.idealHeight, initial: true) { _, height in fitPalette(height) }
             }
         }
@@ -161,7 +162,7 @@ struct TranslationView: View {
                 Group {
                     if let issue = text.issue, let feature = issue.feature {
                         Button { openSettings(feature) } label: {
-                            Text(issue.message + " Open Keys & models →")
+                            Text(issue.message + (edge && issue.message.contains("Keys & models") ? " →" : " Open Keys & models →"))
                                 .frame(maxWidth: .infinity, alignment: .leading)
                         }
                         .buttonStyle(MacButtonInteractionStyle(highlight: .primary, focused: settingsFocused))
@@ -413,7 +414,8 @@ struct TranslationView: View {
                 if let feature = subtitles.issue?.feature {
                     // The panel is never key: the window dispatches the
                     // first click (`SubtitleOverlayHitTargets`), as for Stop.
-                    Button("Open Keys & models") { openSettings(feature) }.controlSize(.small)
+                    Button(edge && subtitles.issue?.message.contains("Keys & models") == true
+                           ? "Open Settings" : "Open Keys & models") { openSettings(feature) }.controlSize(.small)
                         .background(SubtitleOverlayHitReporter(control: .fix, targets: hitTargets,
                                                                action: "fix-\(feature.rawValue)",
                                                                activate: { openSettings(feature) }))
@@ -470,7 +472,8 @@ struct TranslationView: View {
     /// session, or the pairs with their scroll position.
     @ViewBuilder private func overlayCaption(_ rows: [SubtitleCaption.Row]) -> some View {
         if let status = SubtitleCaption.status(hasRows: !rows.isEmpty, phase: subtitles.phase, issue: subtitles.issue) {
-            captionText(status, compact: subtitles.issue != nil)
+            captionText(edge ? status.replacingOccurrences(of: "Keys & models", with: "Keys\u{a0}&\u{a0}models") : status,
+                        compact: subtitles.issue != nil)
                 .frame(maxWidth: .infinity, maxHeight: .infinity,
                        alignment: subtitles.issue == nil ? .bottomLeading : .topLeading)
                 // Inside the caption, so the box keeps its size when audio starts.
@@ -486,7 +489,7 @@ struct TranslationView: View {
             Text(Self.idleHint)
                 .font(.system(size: 13, weight: .medium, design: .rounded))
                 .foregroundStyle(.white.opacity(Self.idleHintOpacity))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge ? .leading : .bottomLeading)
         } else {
             caption(rows)
                 .overlay(alignment: .bottomTrailing) { if !scroll.isFollowing { latestButton } }
@@ -960,6 +963,7 @@ struct TranslationAddLanguageButton: View {
     let choose: (String) -> Void
     @State private var hovered = false
     @State private var anchor = TranslationMenuAnchor()
+    @FocusState private var focused: Bool
 
     var body: some View {
         let side: CGFloat = compact ? 24 : 28
@@ -971,13 +975,14 @@ struct TranslationAddLanguageButton: View {
             Image(systemName: "plus")
                 .font(.system(size: compact ? 11 : 12, weight: .semibold))
                 .frame(width: side, height: side)
-                .background(Color.primary.opacity(hovered ? 0.18 : 0.10), in: Circle())
+                .background(Color.primary.opacity(focused ? 0.26 : hovered ? 0.18 : 0.10), in: Circle())
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
         // The row's placeholder tint is dimmer; "+" reads like the chips.
         .foregroundStyle(Color.primary)
         .background(TranslationMenuAnchorView(anchor: anchor))
+        .focused($focused)
         .onHover { hovered = $0 }
         .help("Add a language")
         .accessibilityLabel("Add a language")

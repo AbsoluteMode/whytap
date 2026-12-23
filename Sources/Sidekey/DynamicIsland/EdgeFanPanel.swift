@@ -177,6 +177,12 @@ final class EdgeFanPanel: NSPanel {
         } else if model.status.dropMode != status.dropMode {
             updateLayout(for: anchor, status: status)
         }
+        // A press on Translate must never become a click on Subtitles if
+        // the user closes the editor with Escape before releasing the mouse.
+        if model.pressed == .orb, !dragging, model.status.command != status.command,
+           model.status.closesTranslation || status.closesTranslation {
+            cancelToolPress()
+        }
         if status.voice != model.status.voice || status.closesAnswer != model.status.closesAnswer
             || status.drawerOpen != model.status.drawerOpen || status.hasRequest != model.status.hasRequest
             || (!status.permitsHover && model.expanded) {

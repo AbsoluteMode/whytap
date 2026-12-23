@@ -75,7 +75,8 @@ final class EdgeTranslationRenderTests: XCTestCase {
         let area = CGRect(x: 0, y: 0, width: side.horizontal ? 1024 : 1440, height: side.horizontal ? 640 : 900)
         let edge = EdgeAnchor(side: side, fraction: 0.5)
         let captions = EdgeTranslationLayout.frame(for: .subtitles,
-            proposed: SubtitleOverlayFrame.defaultFrame(on: area), in: area, anchor: edge, other: nil)
+            proposed: CGRect(origin: .zero, size: EdgeTranslationLayout.captionSize(setup: subtitles.phase == .idle)),
+            in: area, anchor: edge, other: nil)
         let palette = EdgeTranslationLayout.frame(for: .text,
             proposed: CGRect(origin: .zero, size: paletteSize), in: area, anchor: edge, other: captions)
         let fan = EdgeFanModel()
@@ -113,7 +114,7 @@ final class EdgeTranslationRenderTests: XCTestCase {
 
     private func detail(_ mode: Mode, _ text: TextTranslationModel, _ subtitles: LiveSubtitleModel,
                         _ name: String, _ directory: URL, size: CGSize? = nil) throws {
-        let extent = size ?? (mode == .text ? paletteSize : SubtitleOverlayFrame.defaultSize)
+        let extent = size ?? (mode == .text ? paletteSize : EdgeTranslationLayout.captionSize(setup: false))
         let card = panel(mode, text, subtitles, edge: EdgeAnchor(side: .right, fraction: 0.5), size: extent)
             .padding(24)
             .background(wallpaper)

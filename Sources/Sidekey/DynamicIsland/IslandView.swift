@@ -647,8 +647,12 @@ struct IslandView: View {
     /// Screenshot capture and Quit must not add another visible surface.
     private func showEdgeLaunch(_ tool: HoverTool?) {
         edgeLaunchGeneration += 1
-        edgeLaunch = tool == .translate || tool == .subtitles ? nil : tool
-        guard let tool else { return }
+        // The two translation panels drive their glyph for their entire lifetime.
+        guard let tool, tool != .translate, tool != .subtitles else {
+            edgeLaunch = nil
+            return
+        }
+        edgeLaunch = tool
         let generation = edgeLaunchGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + (tool == .outputLang ? 2.4 : 0.42)) {
             if generation == edgeLaunchGeneration { edgeLaunch = nil }

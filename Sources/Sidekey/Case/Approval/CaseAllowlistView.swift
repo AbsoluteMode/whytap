@@ -50,10 +50,11 @@ struct CaseAllowlistAgents: View {
 
     private func mark(_ app: CaseAppRegistration, selected: Bool) -> some View {
         let accent = IslandCaseConnectedApps.highlight(for: app.identity).color
+        let iconColor: Color = selected && CaseKnownClient(identity: app.identity) != .codex ? accent : .white
         let builtIn = app.identity == .builtInOpenCode
             && app.displayName.caseInsensitiveCompare(CaseKnownClient.builtInOpenCode.displayName) == .orderedSame
         return VStack(spacing: 2) {
-            CaseAppBrandIcon(identity: app.identity, size: 23, color: selected ? accent : .white)
+            CaseAppBrandIcon(identity: app.identity, size: 23, color: iconColor)
                 .frame(width: 30, height: 26)
                 .shadow(color: selected ? accent.opacity(0.6) : .clear, radius: 5)
                 .overlay(alignment: .bottomTrailing) {

@@ -35,7 +35,10 @@ final class IslandAgentFlowStore: ObservableObject {
     @Published private var editHint: Wing?
     @Published private var editHintSuppressed = false
     private(set) var wing: Wing {
-        get { flowWing == .hidden && !editHintSuppressed ? editHint ?? .hidden : flowWing }
+        get {
+            guard flowWing == .hidden, dropPhase == .idle, !editHintSuppressed else { return flowWing }
+            return editHint ?? .hidden
+        }
         set { flowWing = newValue }
     }
 
@@ -65,7 +68,7 @@ final class IslandAgentFlowStore: ObservableObject {
     @Published private var recordingTextWidth: CGFloat = 0
     @Published private(set) var answerPanelVisible = false
     /// True only while the `.acting` wing belongs to an AGENT execution
-    /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`/`.inserting`
+    /// (`phase != .idle`), never a Drop's `.finishing`/`.verifying`
     /// `.acting` (those run with the agent `phase == .idle`). Drop and agent
     /// share one wing, so consumers that care about ownership must not key off
     /// `wing == .acting` alone.
@@ -101,9 +104,9 @@ final class IslandAgentFlowStore: ObservableObject {
         recompute()
     }
 
-    /// True while any agent surface is on screen — drives hover gating
-    /// and right-band priority.
-    var isActive: Bool { wing != .hidden || answerPanelVisible }
+    /// Paste has no visible wing, but keeps priority until delivery finishes
+    /// so hover and idle hints cannot interrupt the take.
+    var isActive: Bool { wing != .hidden || answerPanelVisible || dropPhase == .inserting }
 
     /// Keep the original drawer editor mounted through recording, cleanup
     /// and insertion. An answer, agent turn or parked failure still owns the island.
@@ -112,7 +115,7 @@ final class IslandAgentFlowStore: ObservableObject {
         if dropTargetsDrawer, phase == .idle, !answerPanelVisible {
             switch (dropPhase, wing) {
             case (.recording, .recording), (.transcribing, .recording),
-                 (.verifying, .acting), (.finishing, .acting), (.inserting, .acting):
+                 (.verifying, .acting), (.finishing, .acting), (.inserting, .hidden):
                 return false
             default: break
             }
@@ -204,13 +207,11 @@ final class IslandAgentFlowStore: ObservableObject {
         case .verifying:
             return DropFace(wing: .acting, label: AgentActivityCategorizer.label(toolLabel: nil, status: .thinking),
                             provider: dropCleanupBrand())
-        case .inserting:
-            return DropFace(wing: .acting, label: "pasting…")
         case .finishing:
             return DropFace(wing: .acting, label: Self.finishingLabel)
         case .deliveryFailed:
             return DropFace(wing: .deliveryFailed(message: dropDeliveryFailureMessage ?? Self.deliveryFailedMessage))
-        case .idle:
+        case .inserting, .idle:
             return DropFace(wing: .hidden)
         }
     }
@@ -339,9 +340,8 @@ final class IslandAgentFlowStore: ObservableObject {
     /// Live drop (hold-Space) phase changed. Drives the wing through the same
     /// recording→thinking arc as the agent: the listening frame while
     /// `.recording`/`.transcribing` (the latter brackets recording — session
-    /// setup + the brief stop moment), then a "thinking…" slot through the
-    /// LLM post-process (BYOK) + paste (`.verifying`/
-    /// `.inserting`). Cleared on `.idle`. Wired in production from
+    /// setup + the brief stop moment), then "thinking…" during Smart cleanup.
+    /// The wing closes when insertion starts. Wired in production from
     /// `AppState.$phase`; exposed for direct driving in tests.
     func dropPhaseChanged(_ newPhase: AppPhase, failureMessage: String? = nil) {
         dropPhase = newPhase
@@ -503,7 +503,7 @@ final class IslandAgentFlowStore: ObservableObject {
             switch dropPhase {
             case .recording, .transcribing, .finishing, .verifying, .inserting, .deliveryFailed:
                 recordingProviderBrand = dropFace.provider
-                if dropFace.wing == .acting { activityLabel = dropFace.label }
+                if dropFace.wing == .acting || dropPhase == .inserting { activityLabel = dropFace.label }
                 wing = dropFace.wing
             case .idle:
                 recordingProviderBrand = nil

@@ -40,6 +40,7 @@ final class TranslationPaletteTests: XCTestCase {
         })
         controller = TranslationWindowController(textModel: model, defaults: defaults, pasteboard: board,
                                                   openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         model.restore(languages: ["en", "ru"], chosen: "en")
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
         controller.displays = { [.init(id: "test", frame: screen)] }
@@ -331,17 +332,14 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertTrue(requests.isEmpty)
     }
 
-    func testSwitchingToSubtitlesWhileTextLayoutIsPending() async throws {
+    func testLayingOutSubtitlesWhileTextLayoutIsPendingPreservesBothFramesAndFocus() async throws {
         editor.insertText(itinerary, replacementRange: NSRange(location: NSNotFound, length: 0))
-        controller.presentation.mode = .subtitles
         let expected = controller.subtitleFrame()
+        controller.resize(for: .subtitles)
         await settle()
-        XCTAssertEqual(window.frame, expected)
+        XCTAssertEqual(controller.subtitleWindow.frame, expected)
         XCTAssertTrue(controller.frameTracker.isEnabled)
-        controller.presentation.mode = .text
-        controller.presentation.isTextPresented = true
-        controller.presentation.requestInputFocus()
-        await settle()
+        XCTAssertTrue(controller.presentation.isTextPresented)
         XCTAssertEqual(window.frame.width, 560)
         XCTAssertGreaterThan(window.frame.height, 300)
         XCTAssertEqual(editor.string, itinerary)

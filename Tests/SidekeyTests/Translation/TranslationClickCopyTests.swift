@@ -45,22 +45,23 @@ final class TranslationClickCopyTests: XCTestCase {
 
     private func controller(text: TextTranslationModel? = nil,
                             subtitles: LiveSubtitleModel? = nil) throws -> TranslationWindowController {
-        TranslationWindowController(
+        let controller = TranslationWindowController(
             textModel: text ?? TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: subtitles,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "translation-click-copy-\(UUID())")),
             pasteboard: pasteboard, openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
+        return controller
     }
 
     private func showOffScreen(_ controller: TranslationWindowController, _ mode: TranslationWindowController.Mode,
                                size: NSSize) {
-        controller.presentation.mode = mode
         controller.resize(for: mode)
-        controller.window.setFrame(NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
-                                   display: false)
-        controller.window.orderFrontRegardless()
+        let panel = mode == .text ? controller.window : controller.subtitleWindow
+        panel.setFrame(NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height), display: false)
+        panel.orderFrontRegardless()
         settle(0.4)
-        controller.window.contentView?.layoutSubtreeIfNeeded()
-        controller.window.displayIfNeeded()
+        panel.contentView?.layoutSubtreeIfNeeded()
+        panel.displayIfNeeded()
         settle()
     }
 
@@ -84,7 +85,7 @@ final class TranslationClickCopyTests: XCTestCase {
     func testClickingTheTranslationCopiesAllOfItForAMoment() async throws {
         let text = TextTranslationModel(makeService: { FixtureTranslator() })
         let controller = try controller(text: text)
-        defer { controller.dismiss() }
+        defer { controller.dismiss(.text) }
         showOffScreen(controller, .text, size: NSSize(width: 560, height: 140))
         let panel = controller.window
         XCTAssertNil(controller.hitTargets.frame(of: .copy, in: panel), "the placeholder copies nothing")
@@ -119,7 +120,7 @@ final class TranslationClickCopyTests: XCTestCase {
     func testTheWholeResultBlockIsTheCopyTarget() async throws {
         let text = TextTranslationModel(makeService: { FixtureTranslator() })
         let controller = try controller(text: text)
-        defer { controller.dismiss() }
+        defer { controller.dismiss(.text) }
         showOffScreen(controller, .text, size: NSSize(width: 560, height: 240))
         let panel = controller.window
         text.input = "Привет"
@@ -149,7 +150,7 @@ final class TranslationClickCopyTests: XCTestCase {
     func testTheScrollerOfALongTranslationDoesNotCopy() async throws {
         let text = TextTranslationModel(makeService: { FixtureTranslator() })
         let controller = try controller(text: text)
-        defer { controller.dismiss() }
+        defer { controller.dismiss(.text) }
         showOffScreen(controller, .text, size: NSSize(width: 560, height: 200))
         let panel = controller.window
         text.input = Array(repeating: "Слайды пришлю вечером, а завтра обсудим детали.", count: 12)
@@ -193,7 +194,7 @@ final class TranslationClickCopyTests: XCTestCase {
     func testDraggingOverTheTranslationSelectsInsteadOfCopying() async throws {
         let text = TextTranslationModel(makeService: { FixtureTranslator() })
         let controller = try controller(text: text)
-        defer { controller.dismiss() }
+        defer { controller.dismiss(.text) }
         showOffScreen(controller, .text, size: NSSize(width: 560, height: 140))
         let panel = controller.window
         text.input = "Слайды пришлю вечером."
@@ -234,7 +235,7 @@ final class TranslationClickCopyTests: XCTestCase {
         }
         let text = TextTranslationModel(makeService: { SlowTranslator() })
         let controller = try controller(text: text)
-        defer { controller.dismiss(); text.cancel() }
+        defer { controller.dismiss(.text); text.cancel() }
         showOffScreen(controller, .text, size: NSSize(width: 560, height: 140))
         text.input = "Привет"
         text.translate()
@@ -252,7 +253,7 @@ final class TranslationClickCopyTests: XCTestCase {
         model.sourceCode = "en"
         model.targetCode = "ru"
         let controller = try controller(subtitles: model)
-        defer { controller.dismiss() }
+        defer { controller.dismiss(.subtitles) }
         model.start()
         for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
         speech.yieldRecorded(until: 20_000)
@@ -260,9 +261,9 @@ final class TranslationClickCopyTests: XCTestCase {
         model.stop()
         for _ in 0..<400 where model.phase != .idle { try await Task.sleep(for: .milliseconds(10)) }
         showOffScreen(controller, .subtitles, size: NSSize(width: 760, height: 190))
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         XCTAssertTrue(model.lines.contains { $0.translation != nil })
-        XCTAssertNil(controller.hitTargets.frame(of: .copy, in: panel))
+        XCTAssertNil(controller.subtitleHitTargets.frame(of: .copy, in: panel))
         let content = try XCTUnwrap(panel.contentView).bounds
         try click(panel, at: NSPoint(x: content.width * 0.7, y: 50))
         XCTAssertNil(copied)

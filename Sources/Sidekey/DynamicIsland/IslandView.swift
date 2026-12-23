@@ -289,6 +289,7 @@ struct IslandView: View {
     @State private var hoverPanelMode: IslandHoverPanelMode = .controls
     @State private var measuredEdgeContent: EdgeContentHeight?
     @State private var edgeDrawerSession = 0
+    @ObservedObject private var translationRing = EdgeTranslationRing.shared
     @State private var edgeLaunch: HoverTool?
     @State private var edgeLaunchGeneration = 0
     /// The drawer was opened by an explicit request (Settings -> Features
@@ -630,7 +631,7 @@ struct IslandView: View {
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
                                          voice: inputMode, closesAnswer: standaloneAnswer, hasRequest: request,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
-                                            : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch),
+                                            : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch ?? translationRing.command),
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
@@ -656,7 +657,7 @@ struct IslandView: View {
     /// Screenshot capture and Quit must not add another visible surface.
     private func showEdgeLaunch(_ tool: HoverTool?) {
         edgeLaunchGeneration += 1
-        edgeLaunch = tool
+        edgeLaunch = tool == .translate || tool == .subtitles ? nil : tool
         guard let tool else { return }
         let generation = edgeLaunchGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + (tool == .outputLang ? 2.4 : 0.42)) {
@@ -688,6 +689,8 @@ struct IslandView: View {
 
     private func openEdgeTarget(_ target: EdgeFanTarget) {
         guard let fan = edgePresentation?.fan, fan.voice == nil else { return }
+        if target == .orb, !fan.hasRequest, !fan.drawerOpen, !fan.closesAnswer,
+           translationRing.close(fan.command) { return }
         if fan.drawerOpen {
             if target == .orb { dismissHoverMenu() }
             return

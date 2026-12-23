@@ -23,6 +23,7 @@ final class TranslationRenderTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let controller = TranslationWindowController(textModel: text, subtitleModel: subtitles, defaults: defaults,
                                                       openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         defer { controller.window.close() }
         // Include the real panel's frame view, so an empty native title bar cannot
         // hide outside the SwiftUI-only fixture as it did in the previous review.

@@ -358,8 +358,8 @@ navigation run directly. With "Hide Hover" (the island's eye) on, an
 inline panel's hotkey still opens its panel: the eye hides only the drawer
 appearing under the mouse. WHY:
 `.project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md`. Output Language retains its Smart Mode requirement.
-Translate and Subtitles hotkeys toggle: a second press closes the window if that
-mode is visible; the other mode's hotkey switches it instead.
+Translate and Subtitles have independent shortcuts. Pressing one again closes
+only its own window. Opening Subtitles leaves capture off until you press Start.
 The existing Meeting record row remains the primary record toggle; Record in
 the Tools section provides an optional additional shortcut for the same action.
 

@@ -15,7 +15,10 @@ struct EdgeFanStatus: Equatable {
     var editHint: EdgeEditHint?
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
 
+    var closesTranslation: Bool { command == .translate || command == .subtitles }
+
     func symbol(highlighted: Bool) -> String? {
+        if highlighted && closesTranslation && voice == nil { return "xmark" }
         guard voice == nil else { return nil }
         if (drawerOpen || closesAnswer) && highlighted { return "xmark" }
         if closesAnswer { return "text.bubble" }
@@ -493,7 +496,9 @@ struct EdgeFanView: View {
         let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
         let stopping = tool == .meetingRecord && model.status.recording
         let title = stopping ? "Stop " + IslandMeetingRecordingSlot.formattedElapsed(duration)
-                             : tool?.edgeTitle(mode: model.status.dropMode)
+                             : center && model.status.closesTranslation
+                                ? "Close " + (model.status.command?.edgeTitle(mode: model.status.dropMode) ?? "")
+                                : tool?.edgeTitle(mode: model.status.dropMode)
         let disabled = tool?.isComingSoon == true || (model.status.hasRequest && !closing && !passive)
         let active = model.status.command
         let shortcut = tool.flatMap { model.layout.labels[$0]?.shortcut }

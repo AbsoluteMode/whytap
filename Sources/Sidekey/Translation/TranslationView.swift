@@ -37,6 +37,10 @@ struct TranslationView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isText: Bool { presentation.mode == .text }
+    private var edge: Bool { !embedded && presentation.edge != nil }
+    @FocusState private var closeFocused: Bool
+    @State private var sessionHovered = false
+    @FocusState private var sessionFocused: Bool
 
     var body: some View {
         Group {
@@ -54,7 +58,11 @@ struct TranslationView: View {
         // Subtitles fit the panel's own minimum (360 pt); no wider floor here.
         .frame(minWidth: embedded || !isText ? 0 : 320, maxWidth: .infinity,
                minHeight: embedded ? 0 : (isText ? 80 : 120), maxHeight: .infinity)
-        .background { if !embedded && isText { Rectangle().fill(.regularMaterial) } }
+        .background {
+            if isText && edge { edgeGlass }
+            else if !embedded && isText { Rectangle().fill(.regularMaterial) }
+        }
+        .environment(\.islandEdgeStyle, edge)
         .onAppear { if isText && embedded { inputFocused = true } }
         .onChange(of: presentation.mode) { _, mode in if mode == .text && embedded { inputFocused = true } }
         // The Toolbox pane's window is Settings: its clicks on the text
@@ -73,6 +81,14 @@ struct TranslationView: View {
         }
     }
 
+    /// The same backdrop as the ring’s other commands, including the opaque
+    /// accessibility fallback. The editor and captions stay native above it.
+    private var edgeGlass: some View {
+        Color.clear
+            .modifier(IslandHoverGlassSurfaceModifier(cornerRadius: 16))
+            .allowsHitTesting(false)
+    }
+
     private func focusInput() {
         if embedded {
             inputFocused = true
@@ -83,13 +99,13 @@ struct TranslationView: View {
 
     private var sourcePicker: some View {
         MacPopup(items: [.init(value: "auto", label: "Auto-detect")] + languageItems,
-                 selection: $subtitles.sourceCode, maxWidth: embedded ? 130 : 150, appearance: .adaptive)
+                 selection: $subtitles.sourceCode, maxWidth: embedded ? 130 : 150, appearance: .adaptive, showsFeedback: edge)
             .accessibilityLabel("Speech")
             .disabled(subtitles.phase.isRunning)
     }
 
     private var targetPicker: some View {
-        MacPopup(items: languageItems, selection: $subtitles.targetCode, maxWidth: embedded ? 130 : 150, appearance: .adaptive)
+        MacPopup(items: languageItems, selection: $subtitles.targetCode, maxWidth: embedded ? 130 : 150, appearance: .adaptive, showsFeedback: edge)
             .accessibilityLabel("Translate to")
             .disabled(subtitles.phase.isRunning)
     }
@@ -126,7 +142,7 @@ struct TranslationView: View {
                         .frame(height: palette.editorHeight(in: height))
                         .overlay(alignment: .leading) {
                             if text.input.isEmpty {
-                                Text(Self.inputPrompt).font(.system(size: 22)).foregroundStyle(.secondary)
+                                Text(Self.inputPrompt).font(.system(size: 22)).foregroundStyle(edge ? Color.white.opacity(0.74) : Color.secondary)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
@@ -175,7 +191,7 @@ struct TranslationView: View {
                 }
                 .font(.system(size: text.issue != nil || inputTooLong ? (embedded ? 12 : 13) : (embedded ? 18 : 24),
                               weight: .medium))
-                .foregroundStyle(text.result.isEmpty ? .secondary : .primary)
+                .foregroundStyle(text.result.isEmpty ? (edge ? Color.white.opacity(0.78) : Color.secondary) : Color.primary)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, embedded ? 12 : 26)
                 .padding(.vertical, embedded ? 12 : 0)
@@ -217,7 +233,8 @@ struct TranslationView: View {
                 // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
                 if Self.showsResultFocusRing(focused: resultFocused, byKeyboard: resultFocusedByKeyboard,
                                              canCopy: canCopyTranslation) {
-                    Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false)
+                    if edge { Color.white.opacity(0.13).allowsHitTesting(false) }
+                    else { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
                 }
             }
             .help(canCopyTranslation ? "Click the translation or focus it and press Return to copy" : "")
@@ -239,7 +256,7 @@ struct TranslationView: View {
                 }
             }
             if !embedded {
-                Button(subtitles.phase.isActive ? "Show active subtitles" : "Subtitles") { presentation.mode = .subtitles }
+                Button(subtitles.phase.isActive ? "Show active subtitles" : "Subtitles") { presentation.open(.subtitles) }
             }
         }
     }
@@ -408,11 +425,15 @@ struct TranslationView: View {
             // The video under the box is blurred, then darkened enough for
             // white text on any picture.
             .background {
-                ZStack {
-                    IslandVisualEffectBackground(material: .hudWindow)
-                    Color.black.opacity(Self.overlayTint)
+                if edge {
+                    edgeGlass
+                } else {
+                    ZStack {
+                        IslandVisualEffectBackground(material: .hudWindow)
+                        Color.black.opacity(Self.overlayTint)
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 14))
                 }
-                .clipShape(RoundedRectangle(cornerRadius: 14))
             }
             // While running, the controls cover the top of the caption on
             // hover instead of pushing it: Stop and × stay in one place.
@@ -420,12 +441,13 @@ struct TranslationView: View {
                 if subtitles.phase.isRunning && controlsShown {
                     subtitleControls
                         .padding(.horizontal, 16).padding(.vertical, 8)
-                        .background(Color.black.opacity(0.88),
-                                    in: UnevenRoundedRectangle(topLeadingRadius: 14, topTrailingRadius: 14))
+                        .background(edge ? Color(white: 0.105).opacity(0.98) : Color.black.opacity(0.88),
+                                    in: UnevenRoundedRectangle(topLeadingRadius: edge ? 16 : 14,
+                                                               topTrailingRadius: edge ? 16 : 14))
                         .transition(.opacity)
                 }
             }
-            .shadow(radius: 5)
+            .shadow(color: .black.opacity(edge ? 0 : 0.33), radius: 5)
             .contentShape(RoundedRectangle(cornerRadius: 14))
             .onHover(perform: overlayHover)
             .contextMenu { subtitleMenu }
@@ -607,7 +629,7 @@ struct TranslationView: View {
     private func sourceText(_ row: SubtitleCaption.Row) -> some View {
         Text(row.source)
             .font(.system(size: embedded ? 12 : 15, weight: .regular, design: .rounded))
-            .foregroundStyle(.white.opacity(row.isLive ? 0.42 : 0.6))
+            .foregroundStyle(.white.opacity(edge ? (row.isLive ? 0.65 : 0.75) : (row.isLive ? 0.42 : 0.6)))
             .lineSpacing(2)
     }
 
@@ -638,18 +660,18 @@ struct TranslationView: View {
             // Still being spoken by the speech translator.
             Text(value)
                 .font(.system(size: embedded ? 14 : 18, weight: .medium, design: .rounded))
-                .foregroundStyle(.white.opacity(0.55))
+                .foregroundStyle(.white.opacity(edge ? 0.8 : 0.55))
                 .lineSpacing(2)
         case .pending:
             Image(systemName: "ellipsis")
                 .font(.system(size: embedded ? 12 : 15, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(.white.opacity(edge ? 0.68 : 0.35))
                 .symbolEffect(.pulse, options: .repeating, isActive: !reduceMotion && !row.isLive)
                 .accessibilityLabel(row.isLive ? "Listening" : "Translating")
         case .failed:
             Text("Not translated")
                 .font(.system(size: embedded ? 11 : 13, weight: .regular, design: .rounded))
-                .foregroundStyle(.white.opacity(0.35))
+                .foregroundStyle(.white.opacity(edge ? 0.68 : 0.35))
         }
     }
 
@@ -723,6 +745,41 @@ struct TranslationView: View {
     }
 
     @ViewBuilder private func sessionButtonBody(_ action: SubtitleSessionAction) -> some View {
+        if edge {
+            edgeSessionButton(action)
+        } else {
+            standardSessionButton(action)
+        }
+    }
+
+    private func edgeSessionButton(_ action: SubtitleSessionAction) -> some View {
+        let label: (title: String, symbol: String)
+        switch action {
+        case .start: label = ("Start", "play.fill")
+        case .stop: label = ("Stop", "stop.fill")
+        case .cancel: label = ("Cancel", "xmark")
+        }
+        let pressed = hitTargets.pressed == .session
+        return Button { subtitles.perform(action) } label: {
+            HStack(spacing: 6) {
+                Image(systemName: label.symbol).font(.system(size: 10, weight: .bold))
+                Text(label.title).font(.system(size: 13, weight: .semibold))
+            }
+            .foregroundStyle(.black)
+            .padding(.horizontal, 14)
+            .frame(height: 30)
+            .background(.white.opacity(pressed ? 0.65 : sessionHovered ? 1 : 0.88), in: Capsule())
+            .overlay { if sessionFocused { Capsule().strokeBorder(.black.opacity(0.55), lineWidth: 2) } }
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .onHover { sessionHovered = $0 }
+        .focused($sessionFocused)
+        .focusEffectDisabled()
+        .accessibilityLabel(label.title + " subtitles")
+    }
+
+    @ViewBuilder private func standardSessionButton(_ action: SubtitleSessionAction) -> some View {
         switch action {
         case .cancel:
             Button("Cancel") { subtitles.perform(action) }
@@ -746,12 +803,13 @@ struct TranslationView: View {
             Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
                 .frame(width: 28, height: 28)
                 // Hover and press show the whole 28 pt target.
-                .background(Circle().fill(.white.opacity(hitTargets.pressed == .close ? 0.22 : closeHovered ? 0.12 : 0)))
+                .background(Circle().fill(.white.opacity(hitTargets.pressed == .close ? 0.22 : closeFocused ? 0.18 : closeHovered ? 0.12 : 0)))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(closeHovered ? .primary : .secondary)
         .onHover { closeHovered = $0 }
+        .focused($closeFocused)
         .background(SubtitleOverlayHitReporter(control: .close, targets: hitTargets, action: "close", activate: close))
         .accessibilityLabel("Close subtitles")
     }
@@ -789,7 +847,7 @@ struct TranslationView: View {
         Button("Clear") { subtitles.clear() }
             .disabled(subtitles.phase.isActive || subtitles.lines.isEmpty)
         if !embedded {
-            Button("Translate text") { presentation.mode = .text }
+            Button("Translate text") { presentation.open(.text) }
         }
     }
 
@@ -816,6 +874,9 @@ struct TranslationTargetChip: View {
     var remove: (() -> Void)?
     @State private var hovered = false
     @State private var removeHovered = false
+    @Environment(\.islandEdgeStyle) private var edge
+    @FocusState private var selectFocused: Bool
+    @FocusState private var removeFocused: Bool
     @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
@@ -830,12 +891,13 @@ struct TranslationTargetChip: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .focused($selectFocused)
             .accessibilityAddTraits(selected ? .isSelected : [])
             if let remove {
                 Button(action: remove) {
                     Image(systemName: "xmark")
                         .font(.system(size: compact ? 7.5 : 8.5, weight: .bold))
-                        .opacity(removeHovered ? 1 : 0.5)
+                        .opacity(removeHovered || removeFocused ? 1 : 0.57)
                         .frame(width: compact ? 16 : 18)
                         .frame(maxHeight: .infinity)
                         .padding(.trailing, compact ? 4 : 5)
@@ -843,6 +905,7 @@ struct TranslationTargetChip: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { removeHovered = $0 }
+                .focused($removeFocused)
                 .help("Remove \(title)")
                 .accessibilityLabel("Remove \(title)")
             }
@@ -851,7 +914,8 @@ struct TranslationTargetChip: View {
         // The floating palette is always dark; the Toolbox pane follows the
         // system, so the tints come from the text color, not from white.
         .foregroundStyle(selected ? (colorScheme == .dark ? Color.black : Color.white) : Color.primary)
-        .background(selected ? Color.primary : Color.primary.opacity(hovered ? 0.18 : 0.10), in: Capsule())
+        .background(selected ? Color.primary.opacity(edge && (hovered || selectFocused) ? 0.8 : 1)
+                             : Color.primary.opacity(selectFocused ? 0.24 : hovered ? 0.18 : 0.10), in: Capsule())
         .onHover { hovered = $0 }
     }
 }

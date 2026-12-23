@@ -1,5 +1,9 @@
 import SwiftUI
 
+extension EnvironmentValues {
+    @Entry var brightnessOpenedByKey = false
+}
+
 /// The Brightness hover tool: one row with the backlight slider and the Extra
 /// switch, with a status line only when brightness needs attention.
 // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md
@@ -9,6 +13,7 @@ struct IslandBrightnessStrip: View {
     static let contentHeight: CGFloat = 68
     static let unavailableText = "Brightness isn't adjustable on this display."
 
+    @Environment(\.brightnessOpenedByKey) private var openedByKey
     @ObservedObject private var controller: ScreenBrightnessController
     private let onBack: () -> Void
 
@@ -22,7 +27,9 @@ struct IslandBrightnessStrip: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 8) {
-                IslandHoverBackButton(destination: "brightness", action: onBack)
+                if !openedByKey {
+                    IslandHoverBackButton(destination: "brightness", action: onBack)
+                }
 
                 BrightnessCapsuleSlider(level: controller.level, isEnabled: controller.isAvailable,
                                         onChange: controller.setLevel,
@@ -66,8 +73,8 @@ struct IslandBrightnessStrip: View {
                 }
                 .foregroundStyle(line.isNotice ? AnyShapeStyle(.orange) : AnyShapeStyle(.white.opacity(0.55)))
                 .frame(height: 16)
-                // Under the slider, not the back button.
-                .padding(.leading, 40)
+                // Align the notice with the slider in both layouts.
+                .padding(.leading, openedByKey ? 0 : 40)
                 .accessibilityElement(children: .combine)
             }
         }

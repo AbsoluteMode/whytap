@@ -1486,7 +1486,10 @@ Brightness inside hover:
   search; its capsule title is Display, which fits one line of the narrowest
   capsule. HoverLayoutStore.defaultSlots and saved layouts are unchanged.
   HoverSlotRouter resolves .openPanel(.brightness) to IslandBrightnessStrip:
-  Back, a white capsule backlight slider, a Hold lock and an Extra switch. A status line
+  Back, a white capsule backlight slider, a Hold lock and an Extra switch.
+  When a brightness key opens the strip, the slider takes the space of Back.
+  Moving the pointer onto the strip or pressing more brightness keys preserves
+  the layout chosen at opening. A status line
   appears only for a notice or unavailable brightness. The switch is the Settings MacSwitch
   at its 30x18 compact size, blue while on: the island is never the active
   app's key window, where the native switch draws its on state gray. The strip

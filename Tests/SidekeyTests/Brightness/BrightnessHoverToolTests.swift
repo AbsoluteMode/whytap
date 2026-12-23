@@ -145,6 +145,18 @@ final class BrightnessHoverToolTests: XCTestCase {
         }
     }
 
+    func testKeyOpenedStripUsesTheBackButtonSpaceForTheSlider() throws {
+        for state in [StripState.extraOn, .notice] {
+            let fixture = StripFixture(state: state, width: 310, openedByKey: true)
+            defer { fixture.close() }
+            fixture.settle()
+            // The white slider fill extends through the former gap after Back.
+            let gap = CGRect(x: 42, y: 17, width: 8, height: 8)
+            XCTAssertGreaterThan(try fixture.pixelCount(in: gap, near: .white), 30)
+            try saveProofImage(of: fixture.host, named: "brightness-key-\(state)-310")
+        }
+    }
+
     /// The island never becomes the active app's key window, and there the native switch drew
     /// Extra's on state gray (user screenshot, 2026-10-19). The unordered fixture window is not key.
     func testExtraSwitchShowsTheAccentColorOnlyWhenOnInAnInactiveWindow() throws {
@@ -331,7 +343,7 @@ private final class StripFixture {
     let window: NSWindow
     let host: NSHostingView<AnyView>
 
-    init(state: StripState, width: CGFloat) {
+    init(state: StripState, width: CGFloat, openedByKey: Bool = false) {
         let controller = state.makeController()
         self.controller = controller
         state.prepare(controller)
@@ -343,6 +355,7 @@ private final class StripFixture {
         window.appearance = NSAppearance(named: .darkAqua)
         host = NSHostingView(rootView: AnyView(
             IslandBrightnessStrip(controller: controller, onBack: {})
+                .environment(\.brightnessOpenedByKey, openedByKey)
                 .frame(width: width)
                 .background(Color(white: 0.11))
                 .environment(\.colorScheme, .dark)))

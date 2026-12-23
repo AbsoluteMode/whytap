@@ -1718,8 +1718,12 @@ Edge placement (Settings → General → Island position)
   The Notch catalog is never mounted in Edge. There, .controls is a closed
   state with zero height. A shortcut checks the expansion policy before
   presenting its command, so no intermediate grid can appear. An outgoing
-  command retains its own contents while fading out. A completed answer
-  retains its Close action.
+  command retains its own contents while fading out. EdgeFanStatus exposes
+  the answer's Close action before hover. Its Esc hint uses the same
+  AppState.canCloseAnswerWithEscape decision as the Notch wing and the
+  keyboard handler. Voice activity owns the ring during dictation.
+  UsefulActionRow keeps typed actions and legacy links aligned while
+  UsefulLinksRollingHintView cycles the selected item's shortcuts.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
   EdgeFanLayout measures the selected commands and their hotkeys once per
   layout change. Pointer routing uses the same frames, including hovered

@@ -8,6 +8,7 @@ struct EdgeFanStatus: Equatable {
     let dimmed: Bool
     var voice: VoiceOrbMode? = nil
     var closesAnswer = false
+    var showsAnswerEscape = false
     var hasRequest = false
     var drawerOpen = false
     var command: HoverTool?
@@ -17,8 +18,7 @@ struct EdgeFanStatus: Equatable {
 
     func symbol(highlighted: Bool) -> String? {
         guard voice == nil else { return nil }
-        if (drawerOpen || closesAnswer) && highlighted { return "xmark" }
-        if closesAnswer { return "text.bubble" }
+        if closesAnswer || (drawerOpen && highlighted) { return "xmark" }
         return command?.edgeSymbol(mode: dropMode)
     }
 }
@@ -482,7 +482,17 @@ struct EdgeFanView: View {
                 if center {
                     EdgeRing(mode: model.status.voice ?? .idle, diameter: size.width, state: meeting)
                         .allowsHitTesting(false)
-                    if let glyph = model.status.symbol(highlighted: highlighted) {
+                    if closing && model.status.showsAnswerEscape && !passive {
+                        VStack(spacing: 0) {
+                            Image(systemName: "xmark")
+                                .font(.system(size: 11, weight: .bold))
+                            Text("Esc")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(.white.opacity(highlighted ? 1 : 0.82))
+                        }
+                        .fixedSize()
+                        .accessibilityHidden(true)
+                    } else if let glyph = model.status.symbol(highlighted: highlighted) {
                         Image(systemName: glyph)
                             .font(.system(size: 14, weight: .semibold))
                             .contentTransition(.opacity)
@@ -546,7 +556,8 @@ struct EdgeFanView: View {
         .accessibilityLabel(target == .add ? "Edit Edge shortcuts"
             : model.status.drawerOpen && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
             : closing ? "Close answer" : title ?? (model.status.recording ? "Open Settings, meeting recording" : "Open Settings"))
-        .accessibilityHint(shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
+        .accessibilityHint(closing && model.status.showsAnswerEscape ? "Escape"
+            : shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .accessibilityActions {
             if let tool {
                 Button("Set Hotkey") { model.customize(.hotkey(tool)) }

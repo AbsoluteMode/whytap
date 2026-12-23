@@ -1610,7 +1610,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             modifiers: CarbonHotkeyMonitor.optionModifier,
             hotKeyIDValue: CarbonHotkeyMonitor.helpHotKeyID
         ) { [weak self] in
-            self?.openHelpWindow()
+            self?.openHelpWindow(toggles: true)
         }
         do {
             try monitor.start()
@@ -1799,7 +1799,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             hoverPanelRequestToken += 1
             AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
                 panel: panel,
-                token: hoverPanelRequestToken
+                token: hoverPanelRequestToken,
+                togglesIfOpen: true
             )
         case .toggleDropMode:
             // The keyboard path bypasses the hover tile, so the toggled mode must
@@ -1811,7 +1812,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .comingSoon:
             // A tool listed with a "Soon" badge has no effect.
             break
-        case .openSettings, .openHotkeys, .openNotes, .toggleMeetingRecord, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit:
+        case .openSettings, .openHotkeys, .openNotes:
+            let controller = settingsWindowController
+            if Self.consumeWindowHotkey(
+                controller?.window,
+                atDestination: controller.map { effect.isShowingSettingsDestination(in: $0.selection) } ?? false,
+                editingTarget: effect == .openNotes && controller?.selectedTab == .notes && controller?.isEditingNote == true,
+                appIsActive: NSApp.isActive, hasModalWindow: NSApp.modalWindow != nil
+            ) { return }
+            effect.invoke(on: IslandPanel.shared.actions)
+        case .toggleMeetingRecord, .openMonitor, .openCalendar, .openTranslate, .openSubtitles, .openScreenshot, .openHelpCenter, .quit:
             // Action/navigate tools open their own surfaces (window / toggle)
             // instantly — forcing the drawer open here would flash an empty
             // Hover for ~4s (Stage 3 review fix). Run the effect directly
@@ -1952,8 +1962,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screenshotCoordinator?.start()
     }
 
-    private func openHelpWindow() {
+    /// Only hotkeys use this path. A background window still needs the normal
+    /// show action, and a sheet must keep its parent and its current selection.
+    static func consumeWindowHotkey(
+        _ window: NSWindow?,
+        atDestination: Bool = true,
+        editingTarget: Bool = false,
+        appIsActive: Bool,
+        hasModalWindow: Bool
+    ) -> Bool {
+        if hasModalWindow || window?.attachedSheet != nil { return true }
+        guard let window, appIsActive, window.isKeyWindow,
+              window.isVisible, !window.isMiniaturized else { return false }
+        // Re-selecting Notes would reset the active editor to the overview.
+        if editingTarget { return true }
+        guard atDestination else { return false }
+        window.performClose(nil)
+        return true
+    }
+
+    private func openHelpWindow(toggles: Bool = false) {
         registerIslandHotkeyActivity()
+        if toggles, Self.consumeWindowHotkey(
+            helpWindowController?.window, appIsActive: NSApp.isActive, hasModalWindow: NSApp.modalWindow != nil
+        ) { return }
         if helpWindowController == nil {
             helpWindowController = HelpWindowController()
         }

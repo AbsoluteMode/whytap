@@ -292,15 +292,11 @@ public final class AppControlMCPServer {
         return (try? encoder.encode(value)).flatMap { String(data: $0, encoding: .utf8) }
     }
 
-    /// Whytap Agent consumes approved connectors. Only external coding
-    /// clients can submit a setup proposal or inspect the registry.
-    // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+    /// One source for the installed plugin and the in-app agent. The short
+    /// index is cheap enough for a flash question; defer schemas until routing.
     // Only the unified transport listens for cancellation and EOF while the
     // person reviews the list. The legacy sequential server cannot offer deletion.
-    private static let pluginCaseTools = caseTools + [CaseMCPServer.deletionTool]
-    public static let nativeTools = sharedTools + pluginCaseTools
-    public static let tools = sharedTools + connectorTools
-    public static let pluginTools = tools + pluginCaseTools
+    public static let pluginTools = tools + caseTools + [CaseMCPServer.deletionTool]
     public static let caseInstructions = CaseMCPServer.keyFormInstructions + "\n" + CaseMCPServer.deletionInstructions
     public static let agentGuide: String = {
         let names = nativeTools.compactMap { $0.object?["name"]?.string }.joined(separator: ", ")
@@ -353,6 +349,12 @@ public final class AppControlMCPServer {
          "meetings_search", "meeting_get", "meeting_transcript", "meeting_open"].map {
             ("whytap_" + $0, $0)
         })
+
+    /// Whytap Agent consumes approved connectors. Only external coding
+    /// clients can submit a setup proposal or inspect the registry.
+    // WHY: .project-docs/decisions/2026-12-23-agent-connectors.md
+    public static let tools = sharedTools + connectorTools
+    public static let nativeTools = pluginTools.filter { !connectorTools.contains($0) }
 
     private static let connectorTools: [AppControlValue] = {
         func text(_ description: String) -> AppControlValue {

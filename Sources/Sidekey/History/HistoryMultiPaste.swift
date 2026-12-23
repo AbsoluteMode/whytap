@@ -245,6 +245,10 @@ enum HistoryPasteboardWriter {
 
 /// What a key press does while History is on screen.
 enum HistoryKeyAction: Equatable {
+    case move(Int)
+    case switchSource(Int)
+    /// A plain arrow at a boundary must not reach AppKit and beep.
+    case handled
     case paste([HistoryStripCard])
     case clearSelection
     /// Not History's key: hand it on.
@@ -256,19 +260,28 @@ enum HistoryKeyDecision {
     static let keypadEnterKeyCode: UInt16 = 76
     static let escapeKeyCode: UInt16 = 53
 
-    /// Enter pastes the marked rows when there are any, otherwise the
-    /// hovered row. Without a paste target (`canPaste` false) Enter leaves
-    /// marked rows alone, so they stay for a click to copy. Escape first
-    /// drops the marks; with nothing marked it keeps its usual meaning.
+    /// Header arrows always choose sources, even with marks. On a row,
+    /// Left and Enter paste the same set. Escape clears marks first.
     static func action(
         keyCode: UInt16,
         hovered: HistoryStripCard?,
         selection: [HistoryStripCard],
-        canPaste: Bool = true
+        canPaste: Bool = true,
+        modifiers: NSEvent.ModifierFlags = []
     ) -> HistoryKeyAction {
+        // Arrow events also carry .function and .numericPad on macOS.
+        if (123...126).contains(keyCode),
+           !modifiers.isDisjoint(with: [.command, .option, .control, .shift]) { return .pass }
         switch keyCode {
-        case returnKeyCode, keypadEnterKeyCode:
-            if !selection.isEmpty { return canPaste ? .paste(selection) : .pass }
+        case 125: return .move(1)
+        case 126: return .move(-1)
+        case 123 where hovered == nil: return .switchSource(-1)
+        case 124 where hovered == nil: return .switchSource(1)
+        case 124: return .handled
+        case 123 where !canPaste: return .handled
+        case 123, returnKeyCode, keypadEnterKeyCode:
+            guard canPaste else { return .pass }
+            if !selection.isEmpty { return .paste(selection) }
             if let hovered { return .paste([hovered]) }
             return .pass
         case escapeKeyCode:

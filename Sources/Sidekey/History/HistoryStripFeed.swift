@@ -16,6 +16,14 @@ enum HistoryStripCard: Identifiable, Equatable, Sendable {
         }
     }
 
+    var source: HistoryStripMode {
+        switch self {
+        case .agent: .agent
+        case .drop: .drop
+        case .clipboard: .clipboard
+        }
+    }
+
     var createdAt: Date {
         switch self {
         case .agent(let c): return c.createdAt

@@ -412,10 +412,11 @@ a quick press. Only tool hotkeys can be cleared. WHY:
 
 ## History
 
-While History is open in the island, ↓ moves from the source tabs to the
-first entry. ↑ and ↓ move the highlight and preview through the list. ↑
-from the first entry returns to the tabs. Point at the tabs or move there
-with ↑, then use ← and → to switch between Agent, Drop and Clipboard.
+Open History in the island and use ← or → immediately to cycle through
+Agent, Drop and Clipboard. The source tabs handle both arrows whenever no
+entry is highlighted. ↓ moves to the first entry. ↑ and ↓ move the highlight
+and preview through the list. Point at the tabs or press ↑ from the first
+entry to return to the tabs. The hint under the tabs follows the selection.
 
 On an entry, ← and Return (including keypad Enter) paste into the previous
 app. With ⌘-click marks, both paste the marked entries in order. In the

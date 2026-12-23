@@ -66,7 +66,6 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     /// a stationary pointer without the user choosing a different card.
     @Published private(set) var keyboardFocus: Focus?
     private var pointerAtKeyPress: NSPoint?
-    var pointerInHeader = false
     @Published var hoveredCard: HistoryStripCard?
     private(set) var cards: [HistoryStripCard] = []
     private(set) var mode: HistoryStripMode = .clipboard
@@ -98,11 +97,11 @@ final class HistoryHoverKeyMonitor: ObservableObject {
         if case .row(let card) = keyboardFocus, !self.cards.contains(card) { keyboardFocus = .header }
     }
 
-    func start() {
+    func start(acceptsWindow: @escaping (NSWindow?) -> Bool = { $0 is IslandPanel }) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // The local monitor also sees other Whytap windows and modal alerts.
-            guard let self, NSApp.modalWindow == nil, (event.window ?? NSApp.keyWindow) is IslandPanel
+            guard let self, NSApp.modalWindow == nil, acceptsWindow(event.window ?? NSApp.keyWindow)
             else { return event }
             return self.handle(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                isRepeat: event.isARepeat) ? nil : event
@@ -113,7 +112,6 @@ final class HistoryHoverKeyMonitor: ObservableObject {
         let active = activeCard
         switch HistoryKeyDecision.action(keyCode: keyCode, hovered: active,
                                          selection: selectedCards(), canPaste: canPaste,
-                                         inHeader: keyboardFocus == .header || (keyboardFocus == nil && pointerInHeader),
                                          modifiers: modifiers) {
         case .move(let step):
             pointerAtKeyPress = NSEvent.mouseLocation
@@ -124,9 +122,10 @@ final class HistoryHoverKeyMonitor: ObservableObject {
             pointerAtKeyPress = NSEvent.mouseLocation
             keyboardFocus = .header
             let sources = HistoryHoverView.modeOrder
-            guard let index = sources.firstIndex(of: mode), sources.indices.contains(index + step)
-            else { return true }
-            mode = sources[index + step]
+            guard let index = sources.firstIndex(of: mode) else { return true }
+            // History remembers the last source, so either arrow should work
+            // even when it opens on Agent or Clipboard.
+            mode = sources[(index + step + sources.count) % sources.count]
             cards = []
             hoveredCard = nil
             onSelectMode(mode)
@@ -136,6 +135,8 @@ final class HistoryHoverKeyMonitor: ObservableObject {
             DispatchQueue.main.async { paste(cards) }
         case .clearSelection:
             onClearSelection()
+        case .handled:
+            break
         case .pass:
             return false
         }
@@ -145,7 +146,6 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     func stop() {
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
-        pointerInHeader = false
         hoveredCard = nil
         keyboardFocus = nil
         cards = []
@@ -292,19 +292,44 @@ struct HistoryHoverView: View {
         }
     }
 
+    /// The header owns horizontal arrows whenever no row is active, including
+    /// the first key after opening History with its shortcut.
+    private var headerActive: Bool { allowsKeyboardPaste && keyMonitor.activeCard == nil }
+
     private var modeRow: some View {
-        sourceTabs
-            .contentShape(Rectangle())
-            .onContinuousHover { phase in
-                switch phase {
-                case .active:
-                    keyMonitor.pointerInHeader = true
-                    hoveredCard = nil
-                    keyMonitor.followPointer(at: NSEvent.mouseLocation)
-                case .ended:
-                    keyMonitor.pointerInHeader = false
+        VStack(spacing: 1) {
+            if allowsKeyboardPaste {
+                sourceTabs
+                    .frame(height: 24)
+                    .mask {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .padding(.horizontal, 3)
+                    }
+                HStack(spacing: 10) {
+                    if headerActive {
+                        Text("← → Sources")
+                        if !cards.isEmpty { Text("↓ Preview") }
+                    } else {
+                        Text("↑ ↓ Preview")
+                        if keyMonitor.canPaste { Text("← or Enter to paste") }
+                    }
                 }
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(IslandInk.color.opacity(0.75))
+                .lineLimit(1)
+                .frame(height: 12)
+            } else {
+                sourceTabs
             }
+        }
+        .frame(height: Self.rowHeight)
+        .contentShape(Rectangle())
+        .onContinuousHover { phase in
+            if case .active = phase {
+                hoveredCard = nil
+                keyMonitor.followPointer(at: NSEvent.mouseLocation)
+            }
+        }
     }
 
     private var sourceTabs: some View {
@@ -333,7 +358,7 @@ struct HistoryHoverView: View {
                                     .fill(IslandInk.color.opacity(0.10))
                                     .allowsHitTesting(false)
                             }
-                            if candidate == mode && keyMonitor.keyboardFocus == .header {
+                            if candidate == mode && headerActive {
                                 RoundedRectangle(cornerRadius: 8)
                                     .strokeBorder(IslandInk.color.opacity(0.7), lineWidth: 1.5)
                                     .allowsHitTesting(false)
@@ -392,7 +417,6 @@ struct HistoryHoverView: View {
                             },
                             onHover: { hovering in
                                 if hovering, card.source == mode {
-                                    keyMonitor.pointerInHeader = false
                                     keyMonitor.followPointer(at: NSEvent.mouseLocation)
                                     hoveredCard = card
                                 } else if hoveredCard == card {

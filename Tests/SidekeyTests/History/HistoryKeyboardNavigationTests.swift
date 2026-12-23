@@ -10,6 +10,30 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
                          payload: .text("Entry \(id)\nSecond line")))
     }
 
+    func testFreshPanelConsumesBothHorizontalArrowsBeforeAnyHover() throws {
+        let app = NSApplication.shared
+        let panel = NSPanel(contentRect: NSRect(x: -20_000, y: -20_000, width: 312, height: 280),
+                            styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.close() }
+        var modes: [HistoryStripMode] = []
+        for (code, character): (UInt16, String) in [(123, "\u{f702}"), (124, "\u{f703}")] {
+            let keys = HistoryHoverKeyMonitor()
+            keys.onSelectMode = { modes.append($0) }
+            keys.onPaste = { _ in XCTFail("No entry is active") }
+            keys.start { $0 === panel }
+            defer { keys.stop() }
+            keys.update(mode: .drop, cards: [])
+            let event = try XCTUnwrap(NSEvent.keyEvent(
+                with: .keyDown, location: .zero, modifierFlags: [.function, .numericPad], timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, characters: character,
+                charactersIgnoringModifiers: character, isARepeat: false, keyCode: code))
+            app.sendEvent(event)
+            app.sendEvent(event) // Wrap from either end.
+        }
+        XCTAssertEqual(modes, [.agent, .clipboard, .clipboard, .agent])
+    }
+
     func testArrowsFollowPointerThenKeepKeyboardChoiceWhileRowsScroll() {
         let keys = HistoryHoverKeyMonitor()
         let rows = (1...3).map(card)
@@ -42,8 +66,6 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         keys.onSelectMode = { modes.append($0) }
         keys.onPaste = { _ in XCTFail("Changing source must not paste") }
         keys.update(mode: .clipboard, cards: [marked])
-        XCTAssertFalse(keys.handle(keyCode: 123))
-        keys.pointerInHeader = true
         XCTAssertTrue(keys.handle(keyCode: 123))
         keys.update(mode: .drop, cards: [marked]) // Previous rows while loading.
         XCTAssertEqual(keys.keyboardFocus, .header)
@@ -52,14 +74,14 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         XCTAssertTrue(keys.handle(keyCode: 123))
         XCTAssertTrue(keys.handle(keyCode: 123))
         XCTAssertTrue(keys.handle(keyCode: 124))
-        XCTAssertEqual(modes, [.drop, .agent, .drop])
+        XCTAssertTrue(keys.handle(keyCode: 124))
+        XCTAssertEqual(modes, [.drop, .agent, .clipboard, .agent, .drop])
         XCTAssertEqual(keys.selectedCards(), [marked])
         let drop = HistoryStripCard.drop(.init(id: 1, createdAt: Date(), formattedText: "New", targetApp: nil))
         keys.update(mode: .drop, cards: [drop])
         XCTAssertTrue(keys.handle(keyCode: 125))
         XCTAssertEqual(keys.activeCard, drop)
         XCTAssertTrue(keys.handle(keyCode: 126))
-        keys.pointerInHeader = false
         XCTAssertTrue(keys.handle(keyCode: 124))
         XCTAssertEqual(modes.last, .clipboard)
     }
@@ -70,7 +92,8 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
         for code: UInt16 in [123, 36, 76] {
             XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: []), .paste([row]))
             XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: marks), .paste(marks))
-            XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: [], canPaste: false), .pass)
+            XCTAssertEqual(HistoryKeyDecision.action(keyCode: code, hovered: row, selection: [], canPaste: false),
+                           code == 123 ? .handled : .pass)
         }
         for code: UInt16 in 123...126 {
             for modifier: NSEvent.ModifierFlags in [.command, .control, .option, .shift] {
@@ -78,7 +101,7 @@ final class HistoryKeyboardNavigationTests: XCTestCase {
                                                          modifiers: modifier), .pass)
             }
         }
-        XCTAssertEqual(HistoryKeyDecision.action(keyCode: 124, hovered: row, selection: []), .pass)
+        XCTAssertEqual(HistoryKeyDecision.action(keyCode: 124, hovered: row, selection: []), .handled)
     }
 
     func testPanelScrollsPreviewClearsItAtHeaderAndPastesTheVisibleCard() throws {

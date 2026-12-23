@@ -182,12 +182,12 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "History — left",
-                detail: "On an entry, paste it like Return. In the header, switch to the previous source.",
+                detail: "After opening History or in the header, go to the previous source. On an entry, paste it like Return.",
                 iconName: "arrow.left", prefix: nil, contents: [.text("←")]
             ),
             HelpHotkeyRowSpec(
                 title: "History — right",
-                detail: "In the header, switch to the next source.",
+                detail: "After opening History or in the header, go to the next source.",
                 iconName: "arrow.right", prefix: nil, contents: [.text("→")]
             ),
             HelpHotkeyRowSpec(

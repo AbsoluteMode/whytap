@@ -247,6 +247,8 @@ enum HistoryPasteboardWriter {
 enum HistoryKeyAction: Equatable {
     case move(Int)
     case switchSource(Int)
+    /// A plain arrow at a boundary must not reach AppKit and beep.
+    case handled
     case paste([HistoryStripCard])
     case clearSelection
     /// Not History's key: hand it on.
@@ -265,7 +267,6 @@ enum HistoryKeyDecision {
         hovered: HistoryStripCard?,
         selection: [HistoryStripCard],
         canPaste: Bool = true,
-        inHeader: Bool = false,
         modifiers: NSEvent.ModifierFlags = []
     ) -> HistoryKeyAction {
         // Arrow events also carry .function and .numericPad on macOS.
@@ -274,9 +275,10 @@ enum HistoryKeyDecision {
         switch keyCode {
         case 125: return .move(1)
         case 126: return .move(-1)
-        case 123 where inHeader: return .switchSource(-1)
-        case 124 where inHeader: return .switchSource(1)
-        case 123 where hovered == nil: return .pass
+        case 123 where hovered == nil: return .switchSource(-1)
+        case 124 where hovered == nil: return .switchSource(1)
+        case 124: return .handled
+        case 123 where !canPaste: return .handled
         case 123, returnKeyCode, keypadEnterKeyCode:
             guard canPaste else { return .pass }
             if !selection.isEmpty { return .paste(selection) }

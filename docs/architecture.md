@@ -3047,12 +3047,14 @@ without deleting other retained rows. Clipboard rows have no context menu.
 The user removed per-entry Delete on 2026-11-21, so only the 50-entry cap
 removes rows. History key monitors ignore keys while a modal alert is open. WHY:
 .project-docs/decisions/2026-11-21-clipboard-no-entry-delete.md
-HistoryHoverKeyMonitor handles plain arrows in the island panel. Up and Down
-move between the source header and entries. The active row scrolls into view
+HistoryHoverKeyMonitor handles plain arrows in the island panel. With no
+active row, including immediately after opening by shortcut, the source header
+owns Left and Right and cycles through the sources. A hint below the tabs
+shows the current actions. Up and Down move between the header and entries. The active row scrolls into view
 and drives the same preview as pointer hover. Scrolling under a stationary
-pointer preserves keyboard focus until the pointer moves. In the header,
-Left and Right change the source, including when there are marks. On an entry,
-Left shares Return's paste action. Both require a target.
+pointer preserves keyboard focus until the pointer moves. Marks do not override
+source navigation. On an entry, Left shares Return's paste action. Both require
+a target. History consumes plain horizontal arrows even when no paste is available.
 
 Island History pastes several rows in one opening: with a paste target,
 ⌘-click marks rows in click order (a blue numbered badge; ⌘-click again

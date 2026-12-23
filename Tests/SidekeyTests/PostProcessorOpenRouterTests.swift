@@ -111,6 +111,64 @@ final class PostProcessorOpenRouterTests: XCTestCase {
         XCTAssertTrue(client.lastMessages[0].content.hasPrefix(PostProcessor.systemPrompt))
     }
 
+    func testSmartQwen4PromptFollowsTheResolvedServerAndModel() async throws {
+        let env = makeEnv()
+        let server = env.routing.addServer(name: "Local", baseURL: "http://localhost:8000/v1")
+        let client = FakeOpenRouterClient(completion: "Готово.")
+        let processor = env.processor(client)
+        let model = "Qwen4-35B-A3B"
+        let speech = "сравни квен четыре с предыдущей версией"
+        let ordinary = PostProcessor.openRouterMessages(
+            transcript: PostProcessor.wrapTranscript(speech), language: "ru", outputLanguage: nil,
+            transcriptionMode: "smart", formatting: .commonMark
+        )
+
+        for id in [model, model.lowercased()] {
+            env.routing.setRoute(.init(account: .server(server.id), model: id), for: .dropSmartCleanup)
+            _ = try await processor.process(speech, language: "ru", transcriptionMode: "smart", formatting: .commonMark)
+            XCTAssertEqual(client.lastModel, id)
+            XCTAssertEqual(client.lastMessages.map(\.role), ["system", "user"])
+            XCTAssertEqual(client.lastMessages.last?.content, ordinary.last?.content)
+            let prompt = try XCTUnwrap(client.lastMessages.first?.content)
+            XCTAssertTrue(prompt.contains("Qwen4 («квен четыре»)"))
+            XCTAssertTrue(prompt.contains("Пример сохранения цитаты и самопоправки"))
+            XCTAssertTrue(prompt.contains(PostProcessor.passMarker))
+            XCTAssertTrue(prompt.hasSuffix(try XCTUnwrap(SmartFormattingProfile.commonMark.instructions)))
+        }
+
+        _ = try await processor.process(speech, outputLanguage: "en", transcriptionMode: "smart")
+        XCTAssertEqual(client.lastMessages.first?.content, PostProcessor.systemPrompt)
+        _ = try await processor.process(speech, transcriptionMode: "fast")
+        XCTAssertEqual(client.lastMessages.first?.content, PostProcessor.systemPrompt)
+
+        try env.keys.save("or-key", account: OpenRouterLLMKeyStore.account)
+        for route in [FeatureRoute(account: .openRouter, model: model),
+                      FeatureRoute(account: .server(server.id), model: "Qwen3-35B-A3B"),
+                      FeatureRoute(account: .server(server.id), model: model + "-custom")] {
+            env.routing.setRoute(route, for: .dropSmartCleanup)
+            _ = try await processor.process(speech, language: "ru", transcriptionMode: "smart", formatting: .commonMark)
+            XCTAssertEqual(client.lastMessages.map(\.content), ordinary.map(\.content))
+        }
+    }
+
+    func testSmartQwen4RepeatKeepsEditInstructions() async throws {
+        let env = makeEnv()
+        let server = env.routing.addServer(name: "Local", baseURL: "http://localhost:8000/v1")
+        env.routing.setRoute(.init(account: .server(server.id), model: "Qwen4-35B-A3B"), for: .dropSmartCleanup)
+        let client = FakeOpenRouterClient(completion: #"["append",[],"Проверю утром."]"#)
+        let processor = env.processor(client)
+        let route = await processor.repeatRoute()
+        let request = DropEditRequest(previous: "Готово.", speech: "Проверю утром.", mode: .smart,
+                                      outputLanguage: nil, formatting: .plain)
+        let expected = try request.messages(targetApp: nil, language: nil)
+        let result = try await processor.processRepeat(
+            request.speech, previous: request.previous, mode: .smart, fillerTerms: [], expectedRoute: XCTUnwrap(route)
+        )
+        XCTAssertEqual(result.action, .append)
+        XCTAssertEqual(client.lastMessages.first?.content, expected.first?.content)
+        XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains("Qwen4 («квен четыре»)"))
+    }
+
     func testServerRouteProcessesDirectlyWithoutRequiredKey() async throws {
         let env = makeEnv()
         let server = env.routing.addServer(name: "Local", baseURL: "http://localhost:8000/v1")

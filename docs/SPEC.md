@@ -850,12 +850,16 @@ Drop: Smart не отправляет модели ни скриншотов, н
 
 ## Meeting Notes
 
-The Meetings entry opens an overview with the five newest meetings and History.
-History retains the complete date-grouped list. Opening a note preserves its
+The Meetings entry opens Recent meetings. It shows the five newest recordings
+grouped by local day, with start time, title and duration when available.
+An untouched recording with no speech has a quieter label and a crossed-out
+microphone. It can still be opened. History retains the complete date-grouped
+list. Opening a note preserves its
 origin for Back. Choosing Meetings again or following a direct note link uses
 the overview. In Settings only the overview links back to Meeting Notes.
-History links back to Meetings. A note has one Back button beside Note and
-Transcribe from the start of loading. Both lists retain processing states and
+History links back to Meetings. As on nested Settings screens, the Back button
+names its destination. In a note it sits beside Note and Transcribe and reads
+Meetings or History from the start of loading. Both lists retain processing states and
 confirmed deletion.
 Load failures offer Retry without discarding the last loaded list.
 

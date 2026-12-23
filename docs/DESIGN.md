@@ -847,7 +847,16 @@ Click to hold it open, read either format or save. This keeps the reader in
 place, even on a narrow pane. Both formats follow the same reading order.
 HTML uses the same typography and muted palette with narrower margins on phones.
 
-## Meetings overview — 2026-10-20
+## Back navigation in Settings and notes — 2026-12-24
+
+Use a neutral 30 pt capsule with a leading chevron and the destination name.
+The owner chose the labelled variant so the next screen is clear before
+hovering. In Settings the button starts 24 pt from the content edge, with
+14 pt above and 12 pt before the title. In an open note it shares the bar
+with Note and Transcribe. Show hover and press across the entire capsule,
+a visible keyboard focus ring and a muted disabled state.
+
+## Meetings overview — updated 2026-12-24
 
 The user approved the Overview composition: recent meetings first, History
 beside the screen title.
@@ -857,8 +866,13 @@ meetings, then they can open a note or browse the complete history.
 - Keep one source, selection and refresh path for overview and history.
   Why: continuing a call, deleting a meeting and opening a notification must
   describe the same meeting in every surface.
-- Show five meetings in descending start time, with a date/time on every row.
-  Why: the overview should be quick to scan without losing temporal context.
+- Show one Recent meetings heading. Take the five newest recordings first,
+  then group by local date. Put the month and day in a left column and include
+  the year for older years. Within each day align start times beside titles,
+  then show duration when known and a disclosure chevron. One date per group
+  makes several calls on the same day easy to distinguish.
+- Use secondary text and a crossed-out microphone for an unchanged silent
+  recording. Keep the row actionable. A title alone cannot identify silence.
 - History keeps every date-grouped meeting. The header stays visible while
   scrolling. Back from a note returns to the page that opened it; the Settings
   Meetings entry and direct note links use the overview as their parent.
@@ -872,10 +886,11 @@ meetings, then they can open a note or browse the complete history.
   A saved task gets a green checkmark and Added in the same space. A failed
   save keeps the button available with a retry message on that task alone.
   This lets readers choose individual commitments and see which ones they kept.
-- Use the current adaptive Settings tokens and the system font. Screen title is
-  23 pt semibold, section headings 13 pt semibold, titles 13 pt medium, dates
-  and statuses 12 pt. Titles wrap to two lines; full text is available through
-  the native help tooltip. Rows have 14 pt horizontal and 13 pt vertical insets.
+- Use the adaptive Settings palette and system font. Screen titles are 23 pt
+  semibold. Day groups are 16 pt apart with a 14 pt corner radius. Recent
+  rows are at least 60 pt high with 18 pt side insets, 14 pt titles, 13 pt
+  times and 12 pt durations. History keeps its 13 pt titles and 12 pt dates.
+  Titles wrap to two lines with the full text in the native help tooltip.
   Why: long Russian meeting titles need room while date/status remain readable.
 - Each row is a native Button with stable hover/selection geometry. Preserve
   deletion's context menu, status restrictions and confirmation. Return to the

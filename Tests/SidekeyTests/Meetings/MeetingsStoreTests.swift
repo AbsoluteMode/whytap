@@ -187,6 +187,66 @@ final class MeetingsStoreTests: XCTestCase {
         XCTAssertEqual(listed.map { $0.id }, [latest.id, middle.id, earliest.id])
     }
 
+    func test_list_identifies_silence_only_in_the_requested_newest_rows() async throws {
+        let store = try MeetingsStore(rootDirectory: tempRoot)
+        let start = Date()
+        let ids = (0..<6).map { _ in UUID() }.sorted { $0.uuidString < $1.uuidString }
+        for id in ids.reversed() {
+            _ = try await store.storeProcessedRecording(
+                recordingId: id, startedAt: start, endedAt: start.addingTimeInterval(5), duration: 5,
+                title: MeetingBYOKProcessor.noSpeechTitle, markdown: MeetingBYOKProcessor.noSpeechMarkdown,
+                transcript: [], continuation: nil)
+        }
+
+        let ordinary = try await store.list()
+        XCTAssertFalse(ordinary.contains(where: \.isNoSpeech))
+        let rows = try await store.list(identifyingNoSpeechInNewest: 5)
+        XCTAssertEqual(rows.map(\.id), ids)
+        XCTAssertEqual(rows.map(\.isNoSpeech), [true, true, true, true, true, false])
+    }
+
+    func test_list_requires_ready_title_exact_placeholder_and_empty_transcript() async throws {
+        let store = try MeetingsStore(rootDirectory: tempRoot)
+        let placeholder = MeetingBYOKProcessor.noSpeechMarkdown
+        let now = Date()
+        func insert(title: String = MeetingBYOKProcessor.noSpeechTitle,
+                    status: MeetingProgressStatus = .ready,
+                    markdown: String = MeetingBYOKProcessor.noSpeechMarkdown,
+                    transcript: [TranscriptSegment]? = []) async throws {
+            let meta = MeetingMetaWithLocalState(id: UUID(), startedAt: now, endedAt: now,
+                durationSeconds: 0, title: title, syncStatus: .read, serverVersion: 1,
+                createdAt: now, progressStatus: status)
+            try await store.insert(meta: meta, markdown: markdown, transcript: transcript)
+        }
+        try await insert(title: "Renamed")
+        try await insert(status: .updating)
+        try await insert(markdown: placeholder + "\nMy own notes")
+        try await insert(markdown: String(placeholder.dropLast()) + "!")
+        try await insert(transcript: nil)
+        try await insert(transcript: [TranscriptSegment(speaker: nil, start: 0, end: 1, text: "Hello")])
+
+        let rows = try await store.list(identifyingNoSpeechInNewest: 6)
+        XCTAssertEqual(rows.count, 6)
+        XCTAssertFalse(rows.contains(where: \.isNoSpeech))
+    }
+
+    func test_list_checks_committed_silence_when_the_markdown_write_failed() async throws {
+        let store = try MeetingsStore(rootDirectory: tempRoot)
+        let id = UUID()
+        let blocked = tempRoot.appendingPathComponent(id.uuidString + ".md")
+        try FileManager.default.createDirectory(at: blocked, withIntermediateDirectories: false)
+        try Data([1]).write(to: blocked.appendingPathComponent("block"))
+        do {
+            _ = try await store.storeProcessedRecording(
+                recordingId: id, startedAt: Date(), endedAt: Date(), duration: 0,
+                title: MeetingBYOKProcessor.noSpeechTitle, markdown: MeetingBYOKProcessor.noSpeechMarkdown,
+                transcript: [], continuation: nil)
+            XCTFail("Expected the Markdown write to fail")
+        } catch MeetingsStoreError.filesystem(_) {}
+        let rows = try await store.list(identifyingNoSpeechInNewest: 5)
+        XCTAssertEqual(rows.first?.isNoSpeech, true)
+    }
+
     // MARK: - 5. markRead
 
     func test_mark_read_updates_sync_status() async throws {

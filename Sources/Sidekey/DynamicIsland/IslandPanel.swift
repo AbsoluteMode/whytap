@@ -401,9 +401,9 @@ final class IslandPanel: NSPanel {
     private var edgeFan: EdgeFanPanel?
     private var edgePresentation: EdgePresentation?
 
-    func openEdgeFromShortcut() {
+    func toggleEdgeFromShortcut() {
         guard isShown, EdgeFanPreferences.shared.edge != nil, edgePresentation?.fan != nil else { return }
-        edgeFan?.openFromShortcut()
+        edgeFan?.toggleFromShortcut()
     }
 
     private func syncEdgeFan() {

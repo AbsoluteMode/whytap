@@ -3621,7 +3621,8 @@ PR with `[docs: na]` or `[docs: <path>]`.
 
 Open Edge is an optional tap shortcut. AppDelegate observes the saved
 binding and island position together, releasing the monitor in Notch.
-IslandPanel sends the action to the existing EdgeFanPanel. An explicit
+IslandPanel sends the action to the existing EdgeFanPanel. A second press
+collapses the fan and releases search focus without running a tool. An explicit
 shortcut works independently of the hover preference while voice input,
 pending requests and open drawers keep their existing controls.
 

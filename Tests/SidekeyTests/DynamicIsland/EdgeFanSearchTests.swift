@@ -220,7 +220,7 @@ final class EdgeFanSearchTests: XCTestCase {
         func open(shortcut: Bool = false) async throws -> IslandHoverSearchNativeField {
             panel.present(anchor: anchor, visible: area, status: shortcut ? hoverOff : status)
             if shortcut {
-                panel.openFromShortcut()
+                panel.toggleFromShortcut()
                 panel.present(anchor: anchor, visible: area, status: hoverOff)
             } else {
                 panel.openFan(at: anchor.orbCenter(in: area))
@@ -259,7 +259,7 @@ final class EdgeFanSearchTests: XCTestCase {
         panel.present(anchor: anchor, visible: area, status: status)
         state.hotkeyRecordingActive = true
         panel.openFan(at: anchor.orbCenter(in: area))
-        panel.openFromShortcut()
+        panel.toggleFromShortcut()
         XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
         state.hotkeyRecordingActive = false
         _ = try await open()
@@ -270,7 +270,31 @@ final class EdgeFanSearchTests: XCTestCase {
         _ = panel.route(outside)
         XCTAssertFalse(panel.canBecomeKey || panel.isExpanded || state.edgeSearchActive)
 
+        _ = try await open()
+        panel.toggleFromShortcut()
+        _ = panel.route(outside)
+        XCTAssertTrue(panel.isExpanded, "The first press keeps a passing hover open away from the edge")
+        panel.toggleFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+
+        panel.toggleFromShortcut()
+        panel.toggleFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive,
+                       "A second press can arrive before the search field mounts")
+
+        let searchField = try await open(shortcut: true)
+        let searchID = try XCTUnwrap(panel.currentSearch?.id)
+        try type("перевод", searchField)
+        XCTAssertNotNil(panel.currentSearch?.selected)
+        panel.toggleFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+        XCTAssertNil(panel.currentSearch)
+        XCTAssertNil(searchField.currentEditor())
+        XCTAssertTrue(actions.isEmpty)
+
         _ = try await open(shortcut: true)
+        XCTAssertNotEqual(panel.currentSearch?.id, searchID)
+        XCTAssertEqual(panel.currentSearch?.query, "")
         _ = panel.route(outside)
         XCTAssertTrue(panel.isExpanded)
         try key(36, "\r")
@@ -369,7 +393,7 @@ final class EdgeFanSearchTests: XCTestCase {
                      EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, hasRequest: true),
                      EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)] {
             panel.present(anchor: anchor, visible: area, status: busy)
-            panel.openFromShortcut()
+            panel.toggleFromShortcut()
             XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
         }
     }

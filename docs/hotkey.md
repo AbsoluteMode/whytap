@@ -29,7 +29,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
-| Open Edge and focus search | Unassigned |
+| Open Edge and focus search. Press again to close | Unassigned |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
 | Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
@@ -334,6 +334,7 @@ The shortcut works in Edge even with **Show tools on hover** off.
 Whytap releases the shortcut in Notch and keeps the assignment for Edge.
 
 Hover over the edge light or press the shortcut to start typing immediately.
+Press the shortcut again to close Edge, even with text in the field.
 Up and Down select saved commands when the field is empty. A query searches
 all tools and selects the first available result. Return runs the selection.
 Escape clears a query and restores the previous page. With an empty field,

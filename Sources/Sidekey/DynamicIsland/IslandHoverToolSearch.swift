@@ -230,7 +230,7 @@ enum IslandHoverSearchCommand {
     case previous, next, activate, cancel
 }
 
-/// An explicit click acquires keyboard focus; merely opening Hover leaves the user's app focused.
+/// The drawer waits for a click. Edge requests focus once per opening.
 @MainActor
 struct IslandHoverSearchField: NSViewRepresentable {
     @Binding var text: String
@@ -238,9 +238,14 @@ struct IslandHoverSearchField: NSViewRepresentable {
     let onCommand: (IslandHoverSearchCommand) -> Void
     var takeFocusRequest: (() -> Bool)? = nil
     var placeholder = "Search all tools"
+    var lineScheme: ColorScheme?
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
         let field = IslandHoverSearchNativeField(frame: .zero)
+        // Edge needs the transparent interior on pre-Liquid Glass systems too.
+        if lineScheme != nil, !(field.cell is IslandHoverSearchGlassCell) {
+            field.cell = IslandHoverSearchGlassCell(textCell: "")
+        }
         field.delegate = context.coordinator
         field.stringValue = text
         field.placeholderString = placeholder
@@ -248,16 +253,23 @@ struct IslandHoverSearchField: NSViewRepresentable {
         field.sendsSearchStringImmediately = true
         field.sendsWholeSearchString = false
         field.focusRingType = .none
-        // Preserve native bezel geometry (text/search/cancel insets). The 26+
-        // cell omits only the opaque paint, leaving the SwiftUI glass visible.
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
+        if field.cell is IslandHoverSearchGlassCell {
             field.drawsBackground = false
             field.backgroundColor = .clear
         }
-        #endif
-        field.font = NSFont.systemFont(ofSize: 12)
-        field.textColor = NSColor.white.withAlphaComponent(0.92)
+        if let lineScheme {
+            let ink: NSColor = lineScheme == .dark ? .white : .black
+            field.appearance = NSAppearance(named: lineScheme == .dark ? .darkAqua : .aqua)
+            field.font = .systemFont(ofSize: 13, weight: .medium)
+            field.textColor = ink
+            field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+                .foregroundColor: ink.withAlphaComponent(0.88)
+            ])
+            field.lineInk = ink
+        } else {
+            field.font = .systemFont(ofSize: 12)
+            field.textColor = NSColor.white.withAlphaComponent(0.92)
+        }
         field.onFocusChange = onFocusChange
         field.takeFocusRequest = takeFocusRequest
         return field
@@ -281,11 +293,9 @@ struct IslandHoverSearchField: NSViewRepresentable {
         // the NSView, where a remounted transition layer can clip the icon.
         // Give the NSView the full field height on every layout pass;
         // AppKit still owns the text/search/cancel layout inside that frame.
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *), let width = proposal.width, width.isFinite {
+        if nsView.cell is IslandHoverSearchGlassCell, let width = proposal.width, width.isFinite {
             return CGSize(width: max(0, width), height: IslandHoverToolSearch.fieldHeight)
         }
-        #endif
         return nil
     }
 
@@ -343,6 +353,9 @@ final class IslandHoverSearchNativeField: NSSearchField {
     var onFocusChange: (Bool) -> Void = { _ in }
     var takeFocusRequest: (() -> Bool)?
     private var resignKeyObserver: NSObjectProtocol?
+    fileprivate var lineInk: NSColor? {
+        didSet { updateSearchGlyph() }
+    }
     private var searchGlyph: IslandHoverSearchGlyphView?
 
     override init(frame frameRect: NSRect) {
@@ -374,11 +387,11 @@ final class IslandHoverSearchNativeField: NSSearchField {
             glyph.image = NSImage(systemSymbolName: "magnifyingglass", accessibilityDescription: nil)?
                 .withSymbolConfiguration(.init(pointSize: 13, weight: .regular))
             glyph.imageScaling = .scaleProportionallyUpOrDown
-            glyph.contentTintColor = NSColor.white.withAlphaComponent(0.62)
             glyph.setAccessibilityElement(false)
             addSubview(glyph)
             searchGlyph = glyph
         }
+        glyph.contentTintColor = lineInk?.withAlphaComponent(0.94) ?? NSColor.white.withAlphaComponent(0.62)
         let nativeButtonRect = cell.searchButtonRect(forBounds: bounds)
         let side = max(0, min(14, nativeButtonRect.width, nativeButtonRect.height))
         glyph.frame = NSRect(
@@ -444,6 +457,9 @@ final class IslandHoverSearchGlassCell: NSSearchFieldCell {
         let editor = super.setUpFieldEditorAttributes(textObj)
         editor.drawsBackground = false
         editor.backgroundColor = .clear
+        if let ink = (controlView as? IslandHoverSearchNativeField)?.lineInk {
+            (editor as? NSTextView)?.insertionPointColor = ink
+        }
         return editor
     }
 }

@@ -75,8 +75,8 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_vocab_remove` | — | Remove named Vocab entries (requires approval) |
 | `whytap_filler_remove` | — | Remove named Filler entries so Drop keeps them (requires approval) |
 | `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Toolbox |
-| `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
-| `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear a tool's hotkey; as Settings → Hotkeys |
+| `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, Open Edge, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
+| `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear Open Edge or a tool shortcut, as in Settings → Hotkeys |
 | `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
 | `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
 | `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`), with `details` where recorded |
@@ -183,6 +183,7 @@ tool and the fixed global keys, and `keysAccepted`, the keys
 | `agentText` / `agentVoice` | Agent text / voice | `right_command`, tap / hold |
 | `googleText` / `googleVoice` | Google text / voice | `right_option`, tap / hold |
 | `meetingRecord` | Meeting record | `option+m` |
+| `openEdge` | Open Edge (active in Edge mode) | none |
 | `linkInsert`, `linkOpen`, `linkNext`, `linkPrevious` | Links insert / open / next / previous | `left`, `right`, `down`, `up` |
 | `agentClose` | Agent close | `option+q` |
 | `tool.<tool id>` | Tools | none |
@@ -194,7 +195,7 @@ the row accepts now: on Space only `hold`. Keys a Whytap window takes only
 while it is open (screenshot editor, Case prompt, History) are not listed.
 
 `whytap_hotkey_set` with `hotkey` takes `keys` (optional), `mode` (optional),
-`keys: null` (tools only) or `reset: true` (default keys and mode), and
+`keys: null` (tools and Open Edge) or `reset: true` (default keys and mode), and
 `expected`, the current `keys`. "Put dictation back on hold Space" is
 `{"hotkey":"dropVoice","keys":"space","mode":"hold","expected":"`"}`;
 "set Drop to `" is `{"hotkey":"dropVoice","keys":"`","expected":"space"}`
@@ -221,7 +222,7 @@ hints follow. There is no rule for the agent that Settings does not have.
   Meeting record, ← is Links insert, Toggle on Right ⌘ is Agent text's tap)
   answer `hotkey_conflict`, naming that action and the nearest free keys.
   Nothing is taken over.
-- Only tool hotkeys clear; other rows answer `not_clearable`. `help` and
+- Open Edge and tool hotkeys can be cleared. Other rows answer `not_clearable`. `help` and
   `answerEscape` answer `hotkey_not_allowed`; unknown ids answer
   `unknown_hotkey`; stale `expected` answers `conflict`. A repeated request
   answers `changed: false`.

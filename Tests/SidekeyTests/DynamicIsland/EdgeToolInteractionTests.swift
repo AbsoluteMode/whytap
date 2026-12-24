@@ -299,8 +299,10 @@ final class EdgeToolInteractionTests: XCTestCase {
         open(.right)
         try wheel(-1, over: center(.monitor))
         try wheel(-1, over: center(.monitor))
-        try send(.leftMouseDown, center(.help), flags: .control)
-        try send(.leftMouseUp, center(.help))
+        // The menu action dismisses the fan and resets its page on mouse-down.
+        let help = center(.help)
+        try send(.leftMouseDown, help, flags: .control)
+        try send(.leftMouseUp, help)
         XCTAssertEqual(actions, [.hotkey(.help)])
         XCTAssertEqual(store.slots, original)
     }

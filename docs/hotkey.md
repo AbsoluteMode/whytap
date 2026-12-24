@@ -29,6 +29,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
+| Open Edge and focus search | Unassigned |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
 | Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
@@ -328,10 +329,16 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
-Click the magnifying glass above Edge commands to search all tools.
-Up and Down move the selection in the fan. Return runs the selected
-result. Escape first clears the query. With the field empty, Escape
-closes search. Hovering alone leaves typing in the current app.
+Assign **Open Edge** in **Settings → Hotkeys** and click **Save**.
+The shortcut works in Edge even with **Show tools on hover** off.
+Whytap releases the shortcut in Notch and keeps the assignment for Edge.
+
+Hover over the edge light or press the shortcut to start typing immediately.
+Up and Down select saved commands when the field is empty. A query searches
+all tools and selects the first available result. Return runs the selection.
+Escape clears a query and restores the previous page. With an empty field,
+Escape releases focus. The shortcut opens the fan independently of the
+pointer, so Escape also closes the fan in that case.
 
 In Edge, secondary-click or Control-click a command and choose **Set Hotkey**.
 You can also open **+** and click the keyboard icon or the shortcut on a row.
@@ -412,7 +419,7 @@ and change nothing. Guide: [application control](customization/app-control.md).
 WHY: [Island tools and hotkeys](../.project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md).
 
 Every hotkey is reachable the same way: `whytap_hotkeys_get` lists Drop
-(dictation), the Agent, Google search, meeting recording, the answer's link
+(dictation), the Agent, Google search, meeting recording, Open Edge, the answer's link
 keys, Agent close and each tool with keys, Hold/Toggle mode, allowed modes
 and default; `whytap_hotkey_set` with a `hotkey` id changes keys and/or mode
 or resets it. It accepts exactly what the recorder accepts for that row —
@@ -422,7 +429,7 @@ alone is Drop's and hold-only) and saves through `HotkeyPreferences.apply`,
 so the conflict model above and the live re-registration are the Settings
 ones. The reply carries `previous`, a one-call `undo` and, for keys taken from
 other apps, a `takenEverywhere` line; a hold Drop on a bare key still types on
-a quick press. Only tool hotkeys can be cleared. WHY:
+a quick press. Tool hotkeys and Open Edge can be cleared. WHY:
 [Every hotkey from the Agent](../.project-docs/decisions/2026-11-28-agent-all-hotkeys.md).
 
 ## Meeting-record hotkey

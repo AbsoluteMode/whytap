@@ -99,8 +99,8 @@ final class UsefulLinksHotkeyController {
     private let configurationProvider: ConfigurationProvider
     private let monitorFactory: MonitorFactory
     private var monitors: [UsefulLinksHotkeyControlling] = []
-    private var screenshotActivity: AnyCancellable?
-    private var screenshotActive = false
+    private var editorActivity: AnyCancellable?
+    private var editorActive = false
     private var requestedItemCount = 0
     private var requestedOpenAvailable = false
     private var registrationGeneration = UUID()
@@ -113,16 +113,20 @@ final class UsefulLinksHotkeyController {
     init(
         configurationProvider: ConfigurationProvider? = nil,
         monitorFactory: MonitorFactory? = nil,
-        screenshotActivity: AnyPublisher<Bool, Never>? = nil
+        screenshotActivity: AnyPublisher<Bool, Never>? = nil,
+        edgeSearchActivity: AnyPublisher<Bool, Never>? = nil
     ) {
         self.configurationProvider = configurationProvider ?? { HotkeyPreferences.shared.configuration }
         self.monitorFactory = monitorFactory ?? Self.defaultFactory
         // Release Carbon registrations, not just callbacks: a registered bare
         // arrow is swallowed before the screenshot/text responder can see it.
         // WHY: .project-docs/decisions/2026-10-20-screenshot-toolbar.md
-        self.screenshotActivity = (screenshotActivity ?? AppState.shared.$screenshotActive.eraseToAnyPublisher())
+        // WHY: docs/decisions/2026-12-24-edge-search.md
+        let shot = screenshotActivity ?? AppState.shared.$screenshotActive.eraseToAnyPublisher()
+        let edge = edgeSearchActivity ?? AppState.shared.$edgeSearchActive.eraseToAnyPublisher()
+        editorActivity = shot.combineLatest(edge).map { $0 || $1 }
             .removeDuplicates().sink { [weak self] active in
-                self?.screenshotActive = active
+                self?.editorActive = active
                 self?.rebuildMonitors()
             }
     }
@@ -140,7 +144,7 @@ final class UsefulLinksHotkeyController {
     private func rebuildMonitors() {
         stopMonitors()
         let itemCount = requestedItemCount, openAvailable = requestedOpenAvailable
-        guard !screenshotActive else { return }
+        guard !editorActive else { return }
         guard itemCount > 0 else { return }
 
         let configuration = configurationProvider()
@@ -209,7 +213,7 @@ final class UsefulLinksHotkeyController {
         let generation = registrationGeneration
         monitor.setOnHotkey { [weak self] in
             guard let self, self.registrationGeneration == generation,
-                  !self.screenshotActive, self.requestedItemCount > 0 else { return }
+                  !self.editorActive, self.requestedItemCount > 0 else { return }
             handler()
         }
         do {

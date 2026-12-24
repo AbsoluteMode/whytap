@@ -1,7 +1,7 @@
 ---
 id: edge-search-2026-12-24
 type: decision
-title: Search the tool catalog from a loupe above the Edge fan
+title: Focus tool search when Edge opens
 summary: A local search field temporarily replaces saved Edge commands with matching tools.
 status: confirmed
 tags: [edge, fan, search, keyboard]
@@ -9,7 +9,7 @@ canonical_for: [edge-fan-search]
 verified_at: 2026-12-24
 sources:
   - type: user-confirmed
-    reference: On 2026-12-24 the owner chose the top loupe with results in the fan.
+    reference: On 2026-12-24 the owner chose the top loupe with results in the fan, then asked for a shortcut and immediate keyboard focus for both opening methods.
     confirmed_at: 2026-12-24
   - type: repository
     reference: Sources/Sidekey/DynamicIsland/EdgeFanSearch.swift
@@ -29,17 +29,20 @@ without a permanent place on it. Clicking the idle ring opens Settings.
 
 ## Alternatives
 
-A permanent field would take up space on every hover. A shared search
+A compact loupe alone requires a click before typing. A shared search
 and add control with a separate results list would need a wider surface.
 
 ## Decision
 
-Click the loupe to expand the field above the commands. Render matches
+Focus search as soon as the fan opens on hover or through Open Edge.
+The shortcut starts unassigned and works only in Edge. Render matches
 in the existing fan. Leave the Notch drawer and the saved list alone.
 
 ## Rationale
 
-The loupe balances the plus without placing another icon inside the ring.
+The loupe and fading underline distinguish editable text from the command
+buttons. Use the system appearance and a contrasting shadow so the line
+can stay transparent without reading screen contents.
 Reusing the catalog and command router keeps aliases and actions consistent.
 Give each opening a fresh editor identity so rapid reopening can take
 focus again without resetting the editor on each keystroke.
@@ -50,13 +53,15 @@ See [Edge interaction](../DESIGN.md) and [keyboard behavior](../hotkey.md).
 
 ## Comments and objections
 
-The owner asked for the search control at the top and selected the
-compact option after comparing three designs.
+The owner confirmed that hovering should take focus even when another
+app has a text field. Moving away after a passing hover gives it back.
 
 ## Resolution
 
-Only a click requests focus. Escape clears the query before closing the
-field. A visible Agent answer keeps its contents while search owns Escape.
+The keyboard shortcut, typing, arrow navigation and a field click all
+keep search open away from the pointer. Escape clears the query before
+closing the field. A visible Agent answer keeps its contents while search
+owns Escape and the arrow keys.
 
 ## Consequences
 

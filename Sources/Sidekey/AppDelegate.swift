@@ -127,6 +127,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var helpHotkey: CarbonHotkeyMonitor?
     /// Independent monitors for the user's tool bindings, regardless of layout.
     private var toolHotkeys: [HotkeyShortcutMonitor] = []
+    private var openEdgeHotkey: AnyCancellable?
     /// Manual Meeting-record toggle (default ⌥M) — tap starts a recording
     /// bypassing the detector nudge, tap again stops it.
     private var meetingRecordHotkey: HotkeyShortcutMonitor?
@@ -1103,6 +1104,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotkey = nil
         dropMonitorGeneration = UUID()
         helpHotkey = nil
+        openEdgeHotkey?.cancel()
+        openEdgeHotkey = nil
         meetingRecordHotkey = nil
         toolHotkeys = []
         // The setting stays; registerHotkey installs the tap again.
@@ -1511,6 +1514,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         registerHelpHotkey()
         registerToolHotkeys()
         registerMeetingRecordHotkey()
+        if openEdgeHotkey == nil {
+            openEdgeHotkey = Self.observeOpenEdgeShortcut(.shared, placement: .shared, state: .shared) { [weak self] shortcut in
+                HotkeyShortcutMonitor(
+                    shortcut: shortcut,
+                    hotKeyIDValue: CarbonHotkeyMonitor.openEdgeHotKeyID,
+                    onHotkey: {
+                        guard let self, EdgeFanPreferences.shared.mode == .edge, !AppState.shared.hotkeyRecordingActive else { return }
+                        self.registerIslandHotkeyActivity()
+                        IslandPanel.shared.openEdgeFromShortcut()
+                    }
+                )
+            }
+        }
         // Points at the app holding Secure Input when a shortcut cannot arrive.
         SecureInputGuard.shared.start()
         // Points at an app whose own event tap swallows a modifier shortcut.
@@ -1650,6 +1666,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 self?.reregisterMeetingRecordHotkey(shortcut: shortcut)
             }
             .store(in: &hotkeyPreferenceCancellables)
+    }
+
+    /// Release the global binding in Notch and during shortcut recording:
+    /// the Settings recorder must receive the key before Carbon takes it.
+    /// Moving between edges needs no new monitor.
+    static func observeOpenEdgeShortcut(
+        _ preferences: HotkeyPreferences, placement: EdgeFanPreferences, state: AppState,
+        makeMonitor: @escaping (HotkeyShortcut) -> HotkeyShortcutMonitoring
+    ) -> AnyCancellable {
+        var monitor: HotkeyShortcutMonitoring?
+        let observation = preferences.$openEdgeShortcut
+            .combineLatest(placement.$position, state.$hotkeyRecordingActive)
+            .map { shortcut, position, recording in
+                recording || position == .notch || shortcut == .holdSpace ? nil : shortcut
+            }
+            .removeDuplicates()
+            .sink { [weak preferences] shortcut in
+                monitor?.stop()
+                monitor = nil
+                preferences?.openEdgeShortcutUnavailable = false
+                guard let shortcut else { return }
+                let candidate = makeMonitor(shortcut)
+                do {
+                    try candidate.start()
+                    monitor = candidate
+                } catch {
+                    candidate.stop()
+                    preferences?.openEdgeShortcutUnavailable = true
+                }
+            }
+        return AnyCancellable {
+            observation.cancel()
+            monitor?.stop()
+        }
     }
 
     /// Pass the published dictionary through: @Published emits before storage

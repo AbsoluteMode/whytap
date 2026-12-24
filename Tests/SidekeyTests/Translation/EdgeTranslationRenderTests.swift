@@ -20,6 +20,11 @@ final class EdgeTranslationRenderTests: XCTestCase {
         defer { if subtitles.phase.isActive { subtitles.cancel() } }
 
         try await desktop(.right, text, subtitles, "translate", directory, light: true, editorOnly: true)
+        let short = TextTranslationModel(makeService: { Reply(answer: "Hi, how are you?") })
+        short.input = "привет как у тебя дела?"
+        await short.translate()?.value
+        try await desktop(.right, short, subtitles, "answer-light", directory, light: true, editorOnly: true)
+        try await desktop(.right, short, subtitles, "answer-dark", directory, editorOnly: true)
         try await desktop(.right, text, subtitles, "right-idle", directory)
         try await desktop(.right, text, subtitles, "right-idle-light", directory, light: true)
         try await detail(.subtitles, text, subtitles, "subtitles-setup", directory)

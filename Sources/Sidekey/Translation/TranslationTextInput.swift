@@ -20,20 +20,21 @@ struct TranslationPaletteLayout {
     var edge = false
     var detachedTargets = false
 
+    var rowGap: CGFloat { edge ? EdgeTranslationLayout.rowGap : 0 }
     var inputInset: CGFloat { edge ? (EdgeInputLayout.diameter - Self.minimumInput) / 2 : Self.verticalPadding }
     var outputInset: CGFloat { edge ? 12 : Self.resultPadding }
     private var line: CGFloat { edge ? 24 : Self.resultLine }
 
     private var result: CGFloat {
-        if detachedTargets { return EdgeTranslationLayout.targetStrip }
+        if detachedTargets { return EdgeTranslationLayout.targetHeight }
         let compactResult = edge ? EdgeInputLayout.diameter : Self.compactHeight - Self.minimumInput - 2 * inputInset
         let limit = line * CGFloat(Self.maximumLines) + 2 * outputInset
         return min(max(compactResult, resultHeight), limit)
     }
-    var idealHeight: CGFloat { inputHeight + 2 * inputInset + result }
+    var idealHeight: CGFloat { inputHeight + 2 * inputInset + rowGap + result }
 
     func editorHeight(in height: CGFloat) -> CGFloat {
-        let available = height - 2 * inputInset
+        let available = height - 2 * inputInset - rowGap
         let reserved = min(result, max(edge ? EdgeInputLayout.diameter : 56, available / 2))
         if inputHeight + reserved <= available { return inputHeight }
         let lines = floor((available - reserved) / lineHeight)
@@ -44,13 +45,13 @@ struct TranslationPaletteLayout {
     /// Give the text a full line before spending space on padding.
     func visibleOutputInset(in height: CGFloat) -> CGFloat {
         guard edge else { return outputInset }
-        let band = height - editorHeight(in: height) - 2 * inputInset
+        let band = height - editorHeight(in: height) - 2 * inputInset - rowGap
         return min(outputInset, max(0, floor((band - line) / 2)))
     }
 
     /// Keep a partial next line out of the rounded bottom of the panel.
     func resultInset(in height: CGFloat) -> CGFloat {
-        let room = height - editorHeight(in: height) - 2 * (inputInset + visibleOutputInset(in: height))
+        let room = height - editorHeight(in: height) - rowGap - 2 * (inputInset + visibleOutputInset(in: height))
         guard room >= line, resultHeight > room + 2 * outputInset else { return 0 }
         return room.truncatingRemainder(dividingBy: line)
     }

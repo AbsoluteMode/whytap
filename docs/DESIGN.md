@@ -2073,9 +2073,11 @@ outermost button. Only captions use the 9 pt slide when motion is enabled.
 In Edge the first line gets the ring’s 48 pt height. Put the language chips
 on their own backgrounds 8 pt below the glass, aligned toward the ring.
 This keeps the document visible around the controls on light and dark pages.
-On submission, the glass expands to hold the translation. Both rows use
-20 pt text, with medium weight for the result. Long text still wraps and
-scrolls independently. Keep the existing Notch and Toolbox sizes.
+On submission, replace the chips with a separate rounded result 8 pt below
+the input. Keep the gap and corners clear of glass, shadows, loading and
+hover effects. Only the visible result copies on click. Both rows use 20 pt
+text, with medium weight for the result. Long text still wraps and scrolls
+independently. Keep the existing Notch and Toolbox sizes.
 
 The initial subtitle setup uses one compact row of languages, a white Start
 button and a short hint below. At Start, give the captions their reading

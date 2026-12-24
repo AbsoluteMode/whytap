@@ -247,7 +247,9 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         presentation.edge = anchor
         guard changedMode else { return }
         let compact = EdgeTranslationLayout.editorSize.height
-        // Edge clips the glass and each language button separately.
+        // A shared window shadow would fill the transparent space between Edge rows.
+        textPanel.hasShadow = anchor == nil
+        hitTargets.copyCornerRadius = anchor == nil ? 0 : EdgeTranslationLayout.rowRadius
         textPanel.contentView?.layer?.cornerRadius = anchor == nil ? 16 : 0
         textHeight = anchor == nil ? TranslationPaletteLayout.compactHeight : compact
         applyingLayout = true

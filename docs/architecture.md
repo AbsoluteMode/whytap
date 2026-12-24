@@ -856,8 +856,9 @@ Translation tools:
   the Notch palette width intact. The subtitle setup expands on Start once,
   then live phrases leave its frame unchanged.
   The two-row text palette submits on Return/Command-Return and shows loading
-  and errors. A full-width lighter input band meets the darker result with no
-  gap or inset field container. TranslationInputEditor measures its wrapped
+  and errors. In Edge each row clips its own glass. The transparent 8 pt gap
+  and rounded corners are outside the copy target. Notch and Toolbox keep
+  the two bands flush. TranslationInputEditor measures its wrapped
   TextKit lines. TranslationPaletteLayout shares the visible height between
   the two independent scrollers. The floating panel follows both measurements
   within the display's visible frame, leaving live resizing to AppKit.

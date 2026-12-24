@@ -6,11 +6,12 @@ import XCTest
 final class EdgeTranslationTests: XCTestCase {
     func testEdgeAnswerLeavesAFullLineWhenResizedToTheIdleHeight() {
         var layout = TranslationPaletteLayout(edge: true)
+        XCTAssertEqual(layout.idealHeight, 48 + 8 + 48)
         layout.resultHeight = 24 * 5 + 2 * layout.outputInset
         for height in stride(from: EdgeTranslationLayout.editorSize.height, through: 180, by: 1) {
             let input = layout.editorHeight(in: height) + 2 * layout.inputInset
             let padding = 2 * layout.visibleOutputInset(in: height) + layout.resultInset(in: height)
-            XCTAssertGreaterThanOrEqual(height - input - padding, 24)
+            XCTAssertGreaterThanOrEqual(height - input - layout.rowGap - padding, 24)
         }
     }
 

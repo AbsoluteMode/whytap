@@ -58,7 +58,6 @@ struct TranslationView: View {
                 GeometryReader { proxy in
                     textContent(height: proxy.size.height)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: edge && !showsTargetChips ? 16 : 0, style: .continuous))
                 .onChange(of: palette.idealHeight, initial: true) { _, height in fitPalette(height) }
             }
         }
@@ -66,9 +65,7 @@ struct TranslationView: View {
         .frame(minWidth: embedded || !isText ? 0 : 320, maxWidth: .infinity,
                minHeight: embedded || !isText ? 0 : 80, maxHeight: .infinity)
         .background {
-            if isText && edge {
-                if !showsTargetChips { edgeGlass }
-            } else if !embedded && isText { Rectangle().fill(.regularMaterial) }
+            if !embedded && isText && !edge { Rectangle().fill(.regularMaterial) }
         }
         .environment(\.islandEdgeStyle, edge)
         .onAppear { if isText && embedded { inputFocused = true } }
@@ -83,8 +80,12 @@ struct TranslationView: View {
     /// accessibility fallback. The editor and captions stay native above it.
     private var edgeGlass: some View {
         Color.clear
-            .modifier(IslandHoverGlassSurfaceModifier(cornerRadius: 16))
+            .modifier(IslandHoverGlassSurfaceModifier(cornerRadius: EdgeTranslationLayout.rowRadius))
             .allowsHitTesting(false)
+    }
+
+    private var textRowShape: RoundedRectangle {
+        RoundedRectangle(cornerRadius: edge ? EdgeTranslationLayout.rowRadius : 0, style: .continuous)
     }
 
     private func focusInput() {
@@ -119,7 +120,7 @@ struct TranslationView: View {
 
     private func textContent(height: CGFloat) -> some View {
         // WHY: docs/DESIGN.md — Quick Translate: two text rows.
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: palette.rowGap) {
             Group {
                 if embedded {
                     TextField("", text: $text.input, prompt: Text(Self.inputPrompt))
@@ -151,25 +152,24 @@ struct TranslationView: View {
             }
                 .padding(.horizontal, embedded ? 12 : (edge ? 16 : 26))
                 .padding(.vertical, embedded ? 12 : palette.inputInset)
-                .contentShape(Rectangle())
+                .contentShape(textRowShape)
                 .onTapGesture { focusInput() }
                 .background {
-                    if palette.detachedTargets {
-                        edgeGlass.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    }
-                    RoundedRectangle(cornerRadius: palette.detachedTargets ? 16 : 0, style: .continuous)
-                        .fill(.white.opacity(inputHovered ? 0.10 : 0.065))
+                    if edge { edgeGlass }
+                    Color.white.opacity(inputHovered ? 0.10 : 0.065)
                 }
+                .clipShape(textRowShape)
                 .onHover { inputHovered = $0 }
                 .accessibilityLabel("Text to translate")
                 .switchLayoutOnTyping()
                 .accessibilityHint("Press Return to translate. Choose the target language below. Click the translation to copy it.")
             if palette.detachedTargets {
-                targetChips
-                    .frame(height: 28)
-                    .padding(.top, EdgeTranslationLayout.targetStrip - 28)
+                targetChips.frame(height: EdgeTranslationLayout.targetHeight)
             } else {
                 resultBand(height: height)
+                    // Clip after the glass and interaction layers, including their shadows.
+                    .background { if edge { edgeGlass } }
+                    .clipShape(textRowShape)
             }
         }
         .contentShape(Rectangle())
@@ -235,11 +235,12 @@ struct TranslationView: View {
         }
         .padding(.vertical, embedded ? 0 : palette.visibleOutputInset(in: height))
         .padding(.bottom, !embedded && canCopyTranslation ? palette.resultInset(in: height) : 0)
-        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, minHeight: edge ? EdgeTranslationLayout.targetHeight : 32,
+               maxHeight: .infinity, alignment: .topLeading)
         // The whole result block is the copy target and lights up, not
         // just the text's lines (Maxim, 2026-11-25).
         // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
-        .contentShape(Rectangle())
+        .contentShape(textRowShape)
         .background {
             let opacity = !canCopyTranslation ? 0 : (hitTargets.pressed == .copy ? 0.14 : (resultHovered ? 0.08 : 0))
             Rectangle().fill(.primary.opacity(opacity))

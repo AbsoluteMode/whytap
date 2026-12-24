@@ -144,6 +144,41 @@ final class TranslationClickCopyTests: XCTestCase {
         XCTAssertTrue(controller.copier.copied)
     }
 
+    func testEdgeResultKeepsItsCornersAndGapTransparentAndOutsideCopy() async throws {
+        let controller = try controller()
+        defer { controller.dismiss(.text) }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        controller.text.input = "Привет"
+        await controller.text.translate()?.value
+        showOffScreen(controller, .text, size: NSSize(width: 460, height: 104))
+        let panel = controller.window
+        let block = try XCTUnwrap(controller.hitTargets.frame(of: .copy, in: panel))
+        XCTAssertEqual(block, CGRect(x: 0, y: 0, width: 460, height: 48))
+        let view = try XCTUnwrap(panel.contentView)
+        let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+        view.cacheDisplay(in: view.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / view.bounds.width
+        func alpha(_ x: CGFloat, _ y: CGFloat) throws -> CGFloat {
+            try XCTUnwrap(bitmap.colorAt(x: Int(x * scale), y: Int(y * scale))).alphaComponent
+        }
+        for y: CGFloat in [1, 47, 57, 103] {
+            XCTAssertEqual(try alpha(1, y), 0)
+            XCTAssertEqual(try alpha(459, y), 0)
+        }
+        XCTAssertEqual(try alpha(230, 52), 0)
+        XCTAssertGreaterThan(try alpha(230, 24), 0.5)
+        XCTAssertGreaterThan(try alpha(230, 80), 0.5)
+        for point in [CGPoint(x: 230, y: 52), CGPoint(x: 1, y: 47)] {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                _ = controller.hitTargets.handle(try mouse(type, at: point, in: panel), in: panel)
+                XCTAssertNil(controller.hitTargets.pressed)
+            }
+            XCTAssertNil(copied)
+        }
+        try click(panel, at: CGPoint(x: 230, y: 24))
+        XCTAssertEqual(copied, controller.text.result)
+    }
+
     /// A long answer scrolls, and its scroller sits inside the copy block: a
     /// click on the scroller scrolls and copies nothing, while the block
     /// beside it still copies (queue review 549).

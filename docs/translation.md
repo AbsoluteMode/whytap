@@ -19,7 +19,8 @@ Closing Subtitles with **×** leaves your text translation alone.
 
 In **Notch**, Translate opens in the centre and Subtitles near the bottom.
 In **Edge**, new windows open by the ring. Choose a language from the buttons
-just below the input. Press **Return** to see the translation in their place.
+just below the input. Press **Return** to see the translation in a separate
+rounded row below the original. Click that row to copy the translation.
 The compact Subtitles window expands when you press **Start**.
 Whytap remembers where you moved
 Subtitles and fits the second window alongside the first when space allows.

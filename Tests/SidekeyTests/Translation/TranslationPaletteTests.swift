@@ -110,6 +110,8 @@ final class TranslationPaletteTests: XCTestCase {
         await settle()
         let initial = window.frame
         XCTAssertEqual(initial.size, EdgeTranslationLayout.editorSize)
+        XCTAssertEqual(initial.height, 84)
+        XCTAssertFalse(window.hasShadow)
         XCTAssertLessThan(initial.width, notch.width)
         XCTAssertLessThan(initial.height, notch.height)
         let ring = anchor.inputLayout(in: controller.islandScreen()).ring
@@ -133,6 +135,7 @@ final class TranslationPaletteTests: XCTestCase {
         controller.resize(for: .text)
         await settle()
         XCTAssertEqual(window.frame.size, notch.size)
+        XCTAssertTrue(window.hasShadow)
         controller.edgePanels.anchorOverride = { anchor }
         controller.resize(for: .text)
         await settle()

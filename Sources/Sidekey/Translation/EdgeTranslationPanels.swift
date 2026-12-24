@@ -8,10 +8,12 @@ import Combine
 enum EdgeTranslationLayout {
     typealias Mode = TranslationWindowController.Mode
 
-    // The target buttons sit below the glass, within the same native window.
-    static let targetStrip: CGFloat = 36
+    // The result replaces the language buttons below the same editor.
+    static let rowGap: CGFloat = 8
+    static let rowRadius: CGFloat = 16
+    static let targetHeight: CGFloat = 28
     static let editorSize = CGSize(width: SubtitleOverlayFrame.minimumSize.width - 2 * SubtitleOverlayFrame.margin,
-                                   height: EdgeInputLayout.diameter + targetStrip)
+                                   height: EdgeInputLayout.diameter + rowGap + targetHeight)
 
     /// Incoming speech never changes the frame.
     static func captionSize(setup: Bool) -> CGSize {

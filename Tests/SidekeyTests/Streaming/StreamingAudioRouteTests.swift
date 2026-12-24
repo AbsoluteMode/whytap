@@ -31,6 +31,66 @@ final class StreamingAudioRouteTests: XCTestCase {
         }
     }
 
+    /// One packet smaller than the 120 ms chunk size. It can reach the
+    /// transcript only as part of the final drain.
+    private func shortPacket(_ device: Device) throws -> AVAudioPCMBuffer {
+        let buffer = try XCTUnwrap(AVAudioPCMBuffer(pcmFormat: device.node.hardware, frameCapacity: 640))
+        buffer.frameLength = buffer.frameCapacity
+        buffer.floatChannelData![0].update(repeating: 0.25, count: Int(buffer.frameLength))
+        return buffer
+    }
+
+    func testRepeatedStopCannotCloseChunksAheadOfTheResidual() async throws {
+        let device = Device()
+        device.node.hardware = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let queue = DispatchQueue(label: "test.streaming-tail")
+        let capture = StreamingAudioEngine(engine: device, chunkerQueue: queue)
+        defer { capture.stop() }
+        try capture.start()
+        let tap = try XCTUnwrap(device.node.tap)
+        let packet = try shortPacket(device)
+        // Force both stop calls to run before the queue can flush the packet.
+        queue.suspend()
+        tap(packet, AVAudioTime(sampleTime: 0, atRate: 16_000))
+        capture.stop()
+        capture.stop()
+        queue.resume()
+
+        var chunks: [Data] = []
+        for await chunk in capture.chunks { chunks.append(chunk) }
+        XCTAssertEqual(chunks.count, 1)
+        XCTAssertEqual(chunks.first?.count, 1_280)
+        XCTAssertEqual(chunks.first, capture.capturedPCM16())
+    }
+
+    func testDegradedReleaseKeepsPostReleaseAudioForRecovery() async throws {
+        let device = Device()
+        device.node.hardware = try XCTUnwrap(AVAudioFormat(standardFormatWithSampleRate: 16_000, channels: 1))
+        let capture = StreamingAudioEngine(engine: device)
+        defer { capture.stop() }
+        let upstream = DirectProviderStreamingSessionDegradedTests.DrivableUpstream()
+        let session = DirectProviderStreamingSession(
+            audioEngine: capture,
+            adapter: DirectProviderStreamingSessionDegradedTests.DrivableAdapter(session: upstream),
+            language: nil, terms: [], resilient: true
+        )
+        let run = Task { await session.run() }
+        defer { run.cancel() }
+        try await waitUntil { device.isRunning }
+        let packet = try shortPacket(device)
+        upstream.emit(.error("transport"))
+        try await waitUntil { upstream.closed }
+        await session.stop()
+        XCTAssertTrue(device.isRunning, "the release tail is still being recorded")
+        let tap = try XCTUnwrap(device.node.tap)
+        tap(packet, AVAudioTime(sampleTime: 0, atRate: 16_000))
+        capture.stop()
+        let result = await run.value
+        XCTAssertEqual(result, .degraded)
+        XCTAssertEqual(session.capturedAudioPCM16().count, 1_280)
+        XCTAssertFalse(upstream.ended, "no commit on a closed socket")
+    }
+
     func testRestartFollowsHardwareWhileOutputStillReportsPreviousRate() async throws {
         let device = Device()
         let capture = StreamingAudioEngine(engine: device)

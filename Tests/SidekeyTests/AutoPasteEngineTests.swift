@@ -420,6 +420,51 @@ final class AutoPasteEngineTests: XCTestCase {
 
     // MARK: - Focus restore
 
+    func testDropAlreadyFrontmostSkipsOnlyTheFocusDelay() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+
+        let result = await engine.paste("hello")
+
+        XCTAssertTrue(result)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.sleepCalls, Array(repeating: AutoPasteEngine.keyEventGapUs, count: 3))
+        XCTAssertEqual(env.asyncSleepCalls.first, UInt64(AutoPasteEngine.postWriteSettleMs))
+        XCTAssertEqual(env.vDownAtMs, UInt64(AutoPasteEngine.postWriteSettleMs + AutoPasteEngine.keyEventGapUs / 1000))
+    }
+
+    func testDropEditKeepsBothDelaysEvenWhenAlreadyFrontmost() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        let edit = AutoPasteEngine.EditSelection(prepare: { true }, isCurrent: { true })
+
+        let outcome = await engine.pasteWithOutcome("edit", to: Self.targetA, editSelection: edit)
+
+        XCTAssertTrue(outcome.pasted)
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
+        XCTAssertEqual(env.asyncSleepCalls.first, UInt64(AutoPasteEngine.postWriteSettleMs))
+        XCTAssertEqual(env.postedEvents.count, 4)
+        XCTAssertTrue(env.postedEvents.allSatisfy { $0.pid == Self.targetA.pid })
+    }
+
+    func testDropKeepsFocusDelayIfTheSecondForegroundSampleChanged() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        env.onLog = { [unowned env] message in
+            if message.hasPrefix("autopaste_focus_restored") { env.frontmost = Self.targetB }
+        }
+
+        let result = await engine.paste("hello")
+
+        XCTAssertFalse(result)
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        XCTAssertEqual(engine.lastPasteRefusal, .targetNotInFront)
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+    }
+
     func testPasteSkipsFocusRestoreWhenTargetTerminated() async {
         let env = TestEnv(
             frontmost: Self.targetB,
@@ -438,6 +483,7 @@ final class AutoPasteEngineTests: XCTestCase {
 
         XCTAssertTrue(result)
         XCTAssertTrue(env.activatedPids.isEmpty, "must not try to activate a terminated app")
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_focus_restored from=FloatingPanel to=(terminated)") }))
     }
 
@@ -454,6 +500,7 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertTrue(result)
         XCTAssertTrue(env.activatedPids.isEmpty)
         XCTAssertTrue(env.logs.contains(where: { $0.message.hasPrefix("autopaste_focus_restored from=FloatingPanel to=(no_target)") }))
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
     }
 
     func testPasteActivatesRememberedTargetWhenFocusHasDrifted() async {
@@ -475,6 +522,7 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertTrue(result)
         XCTAssertEqual(env.activatedPids, [Self.targetA.pid])
         XCTAssertTrue(env.logs.contains(where: { $0.message == "autopaste_focus_restored from=FloatingPanel to=TextEdit" }))
+        XCTAssertEqual(env.sleepCalls.first, AutoPasteEngine.postFocusSettleMs * 1000)
     }
 
     // MARK: - remember()

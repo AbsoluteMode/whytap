@@ -25,7 +25,8 @@ struct OnDeviceStreamingAdapter: BYOKTranscriptionAdapter {
     func open(language: String?, terms: [String]) async throws -> BYOKUpstreamSession {
         // The downloaded model is the credential: without it nothing opens.
         guard readiness.isReady() else { throw FeatureRouteError.missingKey(feature) }
-        return OnDeviceStreamingSession(decoder: decoder, language: language, livePartials: livePartials)
+        return OnDeviceStreamingSession(decoder: decoder, language: language, livePartials: livePartials,
+                                        pin: await decoder.pinModel())
     }
 }
 
@@ -172,7 +173,11 @@ actor OnDeviceStreamingSession: BYOKUpstreamSession {
     private var inputEnded = false
     private var finished = false
 
-    init(decoder: any OnDeviceSpeechDecoding, language: String?, livePartials: Bool) {
+    private var pin: OnDeviceSpeechPin?
+
+    init(decoder: any OnDeviceSpeechDecoding, language: String?, livePartials: Bool,
+         pin: OnDeviceSpeechPin? = nil) {
+        self.pin = pin
         (events, continuation) = AsyncStream.makeStream(of: BYOKStreamEvent.self)
         self.decoder = decoder
         self.language = language
@@ -283,6 +288,7 @@ actor OnDeviceStreamingSession: BYOKUpstreamSession {
     private func finish(with event: BYOKStreamEvent?) {
         guard !finished else { return }
         finished = true
+        pin = nil
         if let event { continuation.yield(event) }
         continuation.finish()
         resumeWaiters()

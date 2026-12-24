@@ -128,8 +128,10 @@ steps you have already completed. You can set up permissions and keys later
 in Settings.
 
 1. **Language and speech.** Choose the language you speak or use automatic
-   detection. On Apple Silicon, **On this Mac** downloads a speech model
-   (about 470 MB) that works offline after setup. It supports 25 European
+   detection. On Apple Silicon, choosing **On this Mac** starts the download
+   of Parakeet Ultra (about 630 MB) for offline speech recognition. You can
+   also skip this step and click **Download** in Settings later.
+   Ultra supports 25 European
    languages (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian,
    Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
    Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish,
@@ -152,6 +154,27 @@ this Mac model, a model per feature) and **Settings → Permissions**. A feature
 without a model opens Keys & models on its row when you use it; Whytap never
 picks another provider for you. If you used **Local** before October 2026,
 choose a speech model again: the old local models were removed.
+
+### Automatic update from Parakeet v3 to Ultra
+
+If Parakeet v3 is installed on your Apple Silicon Mac, Whytap downloads
+Ultra from Hugging Face in the background when it starts (about 630 MB).
+You can keep dictating with v3 until Ultra loads successfully on your Mac.
+If you're offline or the update fails, Whytap keeps v3 available and tries
+again the next time it starts. Existing dictations finish on v3. The next
+one uses Ultra once it is ready. Your provider choices stay the same.
+Whytap keeps the old v3 files for rollback, so the two versions together
+take about 1.1 GB.
+
+To remove both versions, click **Remove** under **Settings → Keys & models →
+API keys → On this Mac**. This clears the model choice for features that
+used local speech. To reinstall Ultra, click **Download** in the same card.
+
+Moondream trained [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
+from NVIDIA’s [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+FluidInference [converted Ultra to Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml)
+and quantized the encoder to 8 bits. The model weights are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Set up the optional Agent
 

@@ -5,6 +5,22 @@ import Foundation
 @MainActor
 final class OnDeviceSpeechModelController: ObservableObject {
     static let shared = OnDeviceSpeechModelController()
+    static let upgraded = Notification.Name("WhytapOnDeviceSpeechUpgraded")
+
+    @Published private(set) var upgradingLegacyModel = false
+
+    /// A background replacement never owns the foreground download UI,
+    /// clears a route or asks the user to assign additional features.
+    static func upgradeAfterLaunch() async {
+        guard OnDeviceSpeechModelStore.isSupportedHost, OnDeviceSpeechModel.current == .parakeetTdtV3 else { return }
+        let controller = shared
+        controller.upgradingLegacyModel = true
+        defer { controller.upgradingLegacyModel = false }
+        if await OnDeviceSpeechModelStore.shared.upgradeLegacyModelIfNeeded() {
+            await controller.refresh()
+            NotificationCenter.default.post(name: upgraded, object: nil)
+        }
+    }
 
     @Published private(set) var status: OnDeviceSpeechModelStatus = .notDownloaded {
         didSet { if status != oldValue { statusChanged() } }

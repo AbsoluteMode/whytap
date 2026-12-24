@@ -43,7 +43,7 @@ struct OnboardingDropSpeech {
     /// On this Mac after its model is in place.
     @discardableResult
     func useOnDevice() -> [AIFeature] {
-        use(.thisMac, model: OnDeviceSpeechModel.parakeetTdtV3.rawValue)
+        use(.thisMac, model: ModelRegistry.onDeviceSpeechModel)
     }
 
     /// The built-in provider's recommended live model, after its key was saved.
@@ -75,7 +75,7 @@ struct OnboardingDropSpeech {
 
     @discardableResult
     func chooseOnDevice() -> [AIFeature] {
-        choose(.thisMac, model: OnDeviceSpeechModel.parakeetTdtV3.rawValue)
+        choose(.thisMac, model: ModelRegistry.onDeviceSpeechModel)
     }
 
     /// The account the current Drop mode's speech row runs on now.

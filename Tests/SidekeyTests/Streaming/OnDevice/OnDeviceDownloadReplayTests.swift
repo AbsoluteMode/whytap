@@ -98,7 +98,7 @@ final class OnDeviceDownloadReplayTests: XCTestCase {
         }
         XCTAssertEqual(frames.last?.timeLeft, .almostDone)
         let text = OnDeviceSpeechCard.Presentation(.downloading(frames.last!.fraction), timeLeft: frames.last!.timeLeft)
-        XCTAssertEqual(text.detail, "100% of about 470 MB · Almost done")
+        XCTAssertEqual(text.detail, "100% of about 630 MB · Almost done")
     }
 
     func test_cached_files_count_from_the_start_and_are_not_taken_as_speed() {
@@ -124,7 +124,7 @@ final class OnDeviceDownloadReplayTests: XCTestCase {
             if case .seconds = $0.timeLeft { return $0.time > pause + 22 }; return false
         }, "back to a number once bytes arrive")
         XCTAssertEqual(OnDeviceSpeechCard.Presentation(.downloading(0.5), timeLeft: .stalled).detail,
-                       "50% of about 470 MB · Stalled. Check your connection.")
+                       "50% of about 630 MB · Stalled. Check your connection.")
     }
 
     func test_a_slow_tail_never_grows_into_nonsense() {
@@ -149,6 +149,6 @@ final class OnDeviceDownloadReplayTests: XCTestCase {
             XCTAssertEqual(frame.timeLeft, .estimating, "at \(frame.time) s")
         }
         XCTAssertEqual(OnDeviceSpeechCard.Presentation(.downloading(0), timeLeft: .estimating).detail,
-                       "Starting… about 470 MB. You can leave this tab.")
+                       "Starting… about 630 MB. You can leave this tab.")
     }
 }

@@ -642,7 +642,7 @@ final class OnboardingJourneyModel: ObservableObject {
 
     private func applyOnDevice(advance: Bool, action: Int) async {
         guard isLatest(action, .speech) else { return }
-        let applied = await models.selectShared(model: OnDeviceSpeechModel.parakeetTdtV3.rawValue, account: .thisMac,
+        let applied = await models.selectShared(model: ModelRegistry.onDeviceSpeechModel, account: .thisMac,
                                                 kind: .speech, replaceCustom: false,
                                                 stillWanted: { self.isLatest(action, .speech) })
         guard isLatest(action, .speech) else { return }

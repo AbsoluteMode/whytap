@@ -1,7 +1,7 @@
 import XCTest
 @testable import Sidekey
 
-/// The real model, opt-in: downloads Parakeet (about 470 MB) into the folder
+/// The real model, opt-in: downloads Parakeet (about 630 MB) into the folder
 /// named by `WHYTAP_ON_DEVICE_E2E` and transcribes every `.wav` found there
 /// (16 kHz mono PCM16). Skipped in an ordinary run, which loads no model and
 /// touches no network.
@@ -11,7 +11,13 @@ final class OnDeviceSpeechEndToEndTests: XCTestCase {
             throw XCTSkip("Set WHYTAP_ON_DEVICE_E2E to a folder with .wav files to run the real model")
         }
         let folder = URL(fileURLWithPath: path, isDirectory: true)
-        let store = OnDeviceSpeechModelStore(rootDirectory: folder.appendingPathComponent("models", isDirectory: true))
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { prefs.removePersistentDomain(forName: suite) }
+        let store = OnDeviceSpeechModelStore(
+            rootDirectory: folder.appendingPathComponent("models", isDirectory: true),
+            history: UserDefaultsPreparationHistory(defaults: prefs) { .parakeetUltra }
+        )
 
         let downloadStarted = Date()
         try await store.download(progress: nil)
@@ -31,7 +37,7 @@ final class OnDeviceSpeechEndToEndTests: XCTestCase {
             let language = file.deletingPathExtension().lastPathComponent.hasPrefix("en") ? "en" : "ru"
             let started = Date()
             let text = try await transcriber.transcribe(audio: Data(contentsOf: file), language: language)
-            print("E2E \(file.lastPathComponent) \(Int(Date().timeIntervalSince(started) * 1000)) ms: \(text)")
+            print("E2E \(file.lastPathComponent) \(Int(Date().timeIntervalSince(started) * 1000)) ms chars=\(text.count)")
             XCTAssertFalse(text.isEmpty, file.lastPathComponent)
         }
 

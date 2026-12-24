@@ -118,7 +118,7 @@ more moves the light and snaps it to the nearest edge on release. The
 display choice stays intact.
 
 Island panels use the insertion point to show where typing will go.
-Focusing a field leaves its background in place, so opening Case or To-do
+Focusing a field leaves its background in place, so opening Case or Tasks
 doesn't draw a bright outline above the list. Hover brightens the field.
 A rejected entry keeps its error feedback. Keyboard focus on buttons and
 rows changes the fill or the icon brightness. Selection marks still show
@@ -172,7 +172,7 @@ Duplicate terms keep the edit visible with the explanation by its field.
 Put the History back button and three tabs in one row. Keep up to five results between this row
 and the hints. Reserve a separate line for the paste target. Escape clears
 marks before dismissing the drawer. The calendar picker fits its connected accounts.
-In To-do the input replaces Add a step while a subtask is being entered.
+In Tasks the input replaces Add a step while a subtask is being entered.
 
 A card measures its own contents. A short brightness control and an empty
 task list take only the room they need. The recording timer, attached
@@ -1589,7 +1589,7 @@ Later query parts that start a key-name word add to a partial match; parts of th
 ## Floating To-do — 2026-12-16
 
 Drag the existing title and the space beside it, between Back and History.
-Inset both To-do and History by 8 pt inside the same full-width drag region.
+Inset both Tasks and History by 8 pt inside the same full-width drag region.
 The hover, press and keyboard highlights never move the text. A four-point
 drag closes Hover immediately and moves the list without animation. A new
 pill entry can open Hover again. × closes quietly until the next To-do call.

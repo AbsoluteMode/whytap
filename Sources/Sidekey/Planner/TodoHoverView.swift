@@ -639,7 +639,7 @@ private struct TodoHoverRow: View {
                 .disabled(eligibility != .allowed || (edge && model.editor != nil))
                 .opacity((hovering || (edge && addFocused)) && model.editor == nil && eligibility != .completed ? (eligibility == .allowed ? 1 : 0.35) : 0)
                 .allowsHitTesting(hovering && eligibility == .allowed && (!edge || model.editor == nil))
-                .help(eligibility == .tooDeep ? "To-do allows \(TodoTree.maxDepth) levels" : "Add subtask")
+                .help(eligibility == .tooDeep ? "Tasks supports \(TodoTree.maxDepth) levels" : "Add subtask")
                 .accessibilityHidden(eligibility == .completed)
                 .accessibilityLabel("Add subtask to \(task.title)")
             }

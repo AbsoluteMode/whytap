@@ -2209,9 +2209,12 @@ Close returns Drop to idle and discards only that failed take's in-memory retry
 payload and paste target; saved history is untouched. A stale Close is ignored
 once Retry or a fresh recording has started.
 
-The face measures its message and fixed Retry/Close footprints, with 12 pt edge
-insets and 8 pt gaps, up to the existing 290 pt cap. Long messages truncate before
-the controls. The black surface and the host hit zone use that same measured
+The full-height left slot keeps the ring centered on the controls even when
+Edge removes the passive hints. The face measures its message and fixed
+Retry/Close footprints with 12 pt insets and 8 pt gaps. At the 290 pt cap it
+uses the leading inset next to the orb, then tightens the text before truncating.
+The complete message remains available on hover.
+The black surface and the host hit zone use that same measured
 width; transparent host-window reservation does not add a black trailing tail.
 Both actions use measured window down/up dispatch, including with the hover drawer
 closed. Dragging away cancels activation. Native buttons retain accessibility and

@@ -40,6 +40,8 @@ struct IslandActions {
     var openHistory: () -> HistoryStripMode = { .clipboard }
     /// Reads history rows for the active hover History mode.
     var historyCards: (HistoryStripMode) async -> [HistoryStripCard] = { _ in [] }
+    /// Opens a saved Drop first without altering the usual History feed.
+    var savedDropCards: (Int64) async -> [HistoryStripCard] = { _ in [] }
     /// Persists the user's last selected hover History mode.
     var selectHistoryMode: (HistoryStripMode) -> Void = { _ in }
     /// User clicked a hover History row body.

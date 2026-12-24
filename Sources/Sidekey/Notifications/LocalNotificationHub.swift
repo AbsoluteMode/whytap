@@ -60,6 +60,7 @@ final class LocalNotificationHub: ObservableObject {
     var isHistoryEmpty: Bool { history.isEmpty && caseEntries.isEmpty }
     var unreadCount: Int { history.filter { !$0.read }.count + caseEntries.filter { !$0.read }.count }
     var openMeeting: ((UUID) -> Void)?
+    var openDropHistory: ((Int64) -> Void)?
     var setInputLanguage: ((String) -> Void)?
     private let archive: NotifyArchive
     private let onArrival: (LocalNotificationEvent) -> Void
@@ -131,6 +132,7 @@ final class LocalNotificationHub: ObservableObject {
     func activate(_ event: LocalNotificationEvent,
                   openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }) {
         if let id = event.meetingID { openMeeting?(id) }
+        else if let id = event.dropHistoryID { openDropHistory?(id) }
         else if let code = event.inputLanguageCode { setInputLanguage?(code) }
         else if let link = event.link { openLink(link) }
     }

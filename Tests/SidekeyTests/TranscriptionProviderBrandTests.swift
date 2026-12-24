@@ -65,6 +65,25 @@ final class TranscriptionProviderBrandTests: XCTestCase {
     }
 
     @MainActor
+    func testLocalSpeechShowsWhytapWithoutChangingTheProviderLabel() {
+        let routing = makeRouting()
+        let take = DropTake()
+        let server = routing.addServer(name: "Speech", baseURL: "http://localhost/v1")
+        let routes: [(FeatureRoute, String)] = [
+            (.init(account: .thisMac, model: "parakeet-tdt-v3"), "On this Mac"),
+            (.init(account: .server(server.id), model: "qwen3-asr"), "Speech")
+        ]
+        for (route, label) in routes {
+            take.begin(mode: .fast, route: route, routing: routing)
+            let brand = TranscriptionProviderBrand.currentDrop(take: take, routing: routing)
+            XCTAssertEqual(brand?.label, label)
+            XCTAssertEqual(brand?.assetName, "whytap")
+            XCTAssertNil(brand?.modelBrand)
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropFast)?.assetName, brand?.assetName)
+        }
+    }
+
+    @MainActor
     func test_brand_for_built_in_accounts_keeps_the_old_assets() {
         let routing = makeRouting()
         XCTAssertEqual(TranscriptionProviderBrand.brand(for: .soniox, in: routing),
@@ -101,25 +120,6 @@ final class TranscriptionProviderBrandTests: XCTestCase {
 
         take.begin(mode: .smart, route: nil)
         XCTAssertNil(TranscriptionProviderBrand.currentDrop(take: take, routing: routing))
-    }
-
-    @MainActor
-    func testLocalSpeechShowsWhytapWithoutChangingTheProviderLabel() {
-        let routing = makeRouting()
-        let take = DropTake()
-        let server = routing.addServer(name: "Speech", baseURL: "http://localhost/v1")
-        let routes: [(FeatureRoute, String)] = [
-            (.init(account: .thisMac, model: "parakeet-tdt-v3"), "On this Mac"),
-            (.init(account: .server(server.id), model: "qwen3-asr"), "Speech")
-        ]
-        for (route, label) in routes {
-            take.begin(mode: .fast, route: route, routing: routing)
-            let brand = TranscriptionProviderBrand.currentDrop(take: take, routing: routing)
-            XCTAssertEqual(brand?.label, label)
-            XCTAssertEqual(brand?.assetName, "whytap")
-            XCTAssertNil(brand?.modelBrand)
-            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropFast)?.assetName, brand?.assetName)
-        }
     }
 
     @MainActor

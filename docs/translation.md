@@ -111,9 +111,14 @@ is: the sentence still being heard is the last row, its original appearing
 as far as its translation has reached and the translation so far dimmed, and turns white in place when it is finished, keeping every word
 it showed; older lines move up and leave at the top one line at a time. A very
 long original without a pause shows its newest lines beside the translation.
-Hover the box to
-reach the languages, **Stop** and **×**; they cover the top of the caption
-without moving it and stay a second after the pointer leaves.
+
+Drag the caption to move the window. To resize it, point at any edge or
+corner and drag the short white line that appears there. The line brightens
+as you drag. Both columns reflow to fit. Whytap remembers the size and position
+when you release the pointer, and new subtitles keep that size.
+
+Hover over the box to reach the languages, **Stop** and **×**. They cover
+the top of the caption without moving it and stay a second after the pointer leaves.
 In the Toolbox pane the original sits above its translation. **Copy
 translation** in the box's context menu copies the completed translations.
 

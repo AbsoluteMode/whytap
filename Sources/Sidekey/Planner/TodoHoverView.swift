@@ -531,8 +531,8 @@ struct TodoHoverView: View {
                 Button {
                     if model.picker != nil { model.showProjects(nil) }
                     model.showingHistory.toggle()
-                    inputFocused = !model.showingHistory && model.editor == nil
-                    editorFocused = !model.showingHistory && model.editor != nil
+                    inputFocused = floating == nil && !model.showingHistory && model.editor == nil
+                    editorFocused = floating == nil && !model.showingHistory && model.editor != nil
                 } label: {
                     Label(model.showingHistory ? HoverToolRegistry.info(for: .tasks).title : "History",
                           systemImage: model.showingHistory ? "checklist" : "clock.arrow.circlepath")
@@ -562,7 +562,17 @@ struct TodoHoverView: View {
                     .overlay(RoundedRectangle(cornerRadius: 10)
                         .strokeBorder(.white.opacity(inputFocused ? 0.7 : 0.18), lineWidth: 1))
                     .focused($inputFocused)
-                    .onSubmit { if model.submit() { inputFocused = true } }
+                    .onSubmit {
+                        guard model.submit() else { return }
+                        inputFocused = floating == nil
+                        floating?.panel?.endTextEntry()
+                    }
+                    .onKeyPress(.escape) {
+                        guard let floating else { return .ignored }
+                        inputFocused = false
+                        floating.panel?.endTextEntry()
+                        return .handled
+                    }
                     .disabled(!store.canWrite)
                     .accessibilityLabel("New task. Press Return to add")
                     .onAppear { showsTaskInput = true }
@@ -660,12 +670,20 @@ struct TodoHoverView: View {
             if model.editor != nil { editorFocused = true } else { inputFocused = true }
         }
         .onChange(of: model.picker) { _, picker in
-            if picker == nil && !model.showingHistory {
+            if let floating {
+                if picker == .filter { floating.panel?.beginTextEntry() }
+                else if picker == nil { floating.panel?.endTextEntry() }
+            } else if picker == nil && !model.showingHistory {
                 if model.editor != nil { editorFocused = true } else { inputFocused = true }
             }
         }
         .onChange(of: model.editor?.kind) { _, kind in
-            if kind != nil { editorFocused = true }
+            if kind != nil {
+                floating?.panel?.beginTextEntry()
+                editorFocused = true
+            } else {
+                floating?.panel?.endTextEntry()
+            }
         }
         .onChange(of: reduceMotion) { _, reduced in
             if reduced { model.resetCompletion() }

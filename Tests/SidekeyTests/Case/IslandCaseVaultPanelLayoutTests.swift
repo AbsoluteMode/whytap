@@ -60,8 +60,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
                 previous = height
                 XCTAssertEqual(fixture.band.height, height + IslandDropModeControl.detachedPanelGap)
                 let compact = CGRect(x: 0, y: 500, width: width, height: 32)
-                let zone = IslandHoverPanelHitZone(compactFrame: compact, bandHeight: fixture.band.height,
-                                                  musicStripActive: false)
+                let zone = IslandHoverPanelHitZone(compactFrame: compact, bandHeight: fixture.band.height)
                 let edge = compact.minY - height - IslandDropModeControl.detachedPanelGap
                 XCTAssertTrue(zone.drawerFrame.contains(CGPoint(x: compact.midX, y: edge + 1)))
                 XCTAssertFalse(zone.activeFrames.contains { $0.contains(CGPoint(x: compact.midX, y: edge - 1)) })
@@ -756,7 +755,7 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
 
     func test_actual_case_height_exposes_several_keys_without_overflow() async throws {
         let height = IslandCaseVaultStyle.panelHeight
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .caseVault, musicActive: false),
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .caseVault),
                        IslandDropModeControl.detachedPanelGap + height)
         for width in [CGFloat(310), CGFloat(390)] {
             let fixture = try await PanelFixture(payload: samplePayload(), width: width, height: height)

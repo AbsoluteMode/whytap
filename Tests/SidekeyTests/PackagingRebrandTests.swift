@@ -2,6 +2,17 @@ import CryptoKit
 import XCTest
 
 final class PackagingRebrandTests: XCTestCase {
+    func testAppDoesNotObservePlaybackOrShipTheMediaAdapter() throws {
+        let root = try projectRoot()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("Resources/MediaRemoteAdapter").path))
+        for file in ["scripts/build-dmg.sh", "scripts/dev-run.sh", "scripts/bundle-licenses.py"] {
+            XCTAssertFalse(try readProjectFile(file).contains("MediaRemoteAdapter"), file)
+        }
+        let app = try readProjectFile("Sources/Sidekey/AppDelegate.swift")
+        XCTAssertFalse(app.contains("NowPlaying"))
+        XCTAssertTrue(app.contains("        installVolumeDuck()"))
+    }
+
     func test_bundledAndPluginLicenses() throws {
         let suite = try projectRoot().appendingPathComponent("scripts/tests/test_bundle_licenses.py")
         let result = try runTool(URL(fileURLWithPath: "/usr/bin/python3"),
@@ -1039,7 +1050,6 @@ final class PackagingRebrandTests: XCTestCase {
                          "Resources/blocknote/index.html", "scripts/bundle-licenses.py",
                          "LICENSE", "NOTICE", "THIRD_PARTY_LICENSES.md", "docs/licenses",
                          "Resources/Fonts/OFL.txt", "Resources/Fonts/PlayfairDisplay-OFL.txt",
-                         "Resources/MediaRemoteAdapter/THIRD_PARTY_NOTICE.md",
                          "Resources/OnboardingGlobe/LICENSE.md", "Resources/ThirdPartyLicenses"] {
             let destination = temporary.appendingPathComponent(relative)
             try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),

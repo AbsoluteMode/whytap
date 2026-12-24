@@ -598,7 +598,7 @@ final class MeetingAudioFileImportTests: XCTestCase {
         XCTAssertEqual(manifestChoice, .some(.some(true)))
     }
 
-    /// The island's eye is closed ("Hide Hover and Music"): the destination
+    /// The island's eye is closed ("Hide Hover"): the destination
     /// takes nothing, even if a drop reaches it, and no meeting is made. The
     /// eye opened again, the same drop is taken.
     func testWithTheEyeClosedADropIsNotTakenAndNothingIsMade() async throws {

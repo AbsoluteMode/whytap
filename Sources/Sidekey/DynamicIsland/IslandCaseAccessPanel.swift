@@ -434,7 +434,6 @@ struct CaseAccessProjectPicker: View {
     @Binding var query: String
     @Binding var selection: Set<UUID>
     @FocusState private var searchFocused: Bool
-    @State private var searchHovered = false
     @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
@@ -484,12 +483,9 @@ struct CaseAccessProjectPicker: View {
         .padding(.leading, 8)
         .padding(.trailing, 3)
         .frame(height: 28)
-        .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(isEnabled && searchHovered ? 0.14 : 0.08)))
-        .overlay(RoundedRectangle(cornerRadius: 7)
-            .strokeBorder(.white.opacity(isEnabled && searchFocused ? 0.8 : 0.4), lineWidth: 1))
+        .modifier(IslandFieldSurface(radius: 7, opacity: 0.08))
         .contentShape(Rectangle())
         .onTapGesture { if isEnabled { searchFocused = true } }
-        .onHover { searchHovered = $0 }
         .opacity(isEnabled ? 1 : 0.4)
     }
 
@@ -576,8 +572,6 @@ struct IslandCaseClientPicker: View {
 private struct CaseClientChoice: View {
     let client: CaseKnownClient
     let onChoose: () -> Void
-    @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: onChoose) {
@@ -592,11 +586,9 @@ private struct CaseClientChoice: View {
             .padding(.horizontal, 11)
             .frame(height: 44)
             .background(RoundedRectangle(cornerRadius: 10).fill(.white.opacity(0.07)))
-            .overlay(RoundedRectangle(cornerRadius: 10).strokeBorder(focused && isEnabled ? .white.opacity(0.8) : .clear, lineWidth: 1))
             .contentShape(Rectangle())
         }
-        .buttonStyle(CaseAccessButtonStyle())
-        .focused($focused)
+        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 10))
         .help("Choose projects and access mode for \(client.displayName)")
         .accessibilityLabel("\(client.displayName), set up key access")
         .accessibilityIdentifier("case.connect.\(client.rawValue)")
@@ -676,10 +668,15 @@ struct CaseAccessInteractionOverlay: View {
     let enabled: Bool
     var cornerRadius: CGFloat = 7
 
+    private var fillOpacity: Double {
+        guard enabled else { return 0 }
+        if pressed { return 0.16 }
+        if hovering { return 0.09 }
+        return focused ? 0.13 : 0
+    }
+
     var body: some View {
         RoundedRectangle(cornerRadius: cornerRadius)
-            .fill(.white.opacity(enabled ? (pressed ? 0.16 : (hovering ? 0.09 : 0)) : 0))
-            .overlay(RoundedRectangle(cornerRadius: cornerRadius)
-                .strokeBorder(enabled && focused ? .white.opacity(0.9) : .clear, lineWidth: 1))
+            .fill(.white.opacity(fillOpacity))
     }
 }

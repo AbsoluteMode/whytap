@@ -193,6 +193,7 @@ final class CalendarHoverModel: ObservableObject {
 
 struct CalendarHoverView: View {
     static let contentHeight: CGFloat = 350
+    @Environment(\.islandEdgeStyle) private var edge
     @ObservedObject var model: CalendarHoverModel
     @ObservedObject private var store: PlannerStore
     @ObservedObject private var connections: CalendarConnections
@@ -216,7 +217,7 @@ struct CalendarHoverView: View {
             header
             content
         }
-        .padding(12).frame(height: Self.contentHeight)
+        .padding(12).frame(height: edge ? nil : Self.contentHeight)
         .foregroundStyle(.white.opacity(0.96))
         .environment(\.colorScheme, .dark)
         .task(id: "\(model.selectedDay.timeIntervalSince1970):\(model.refreshToken)") {
@@ -249,9 +250,9 @@ struct CalendarHoverView: View {
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: edge ? 8 : 6) {
             IslandHoverBackButton(destination: "calendar:\(model.page)",
-                accessibilityLabel: model.page == .agenda ? "Back to tools" : "Back to calendar") {
+                accessibilityLabel: model.page == .agenda ? nil : "Back to calendar") {
                 if model.page == .agenda { onBack() }
                 else { connectionFlow.cancel(); model.page = .agenda }
             }
@@ -312,21 +313,36 @@ struct CalendarHoverView: View {
             let events = model.events
             let allDay = events.filter(\.event.allDay)
             if !allDay.isEmpty { allDayRow(allDay) }
-            dayGrid(events)
-                .overlay {
-                    if events.isEmpty {
-                        VStack(spacing: 4) {
-                            Text(connections.refreshing ? "Updating calendars…" : "No events for this day")
-                                .font(.system(size: 12, weight: .medium))
-                            Text(connections.accounts.isEmpty && !connections.appleEnabled
-                                 ? "Connect a calendar to see your schedule." : "Events from your connected calendars appear here.")
-                                .font(.system(size: 11)).multilineTextAlignment(.center)
-                        }
-                        .foregroundStyle(.white.opacity(0.86)).padding(.horizontal, 12).padding(.vertical, 10)
-                        .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
-                        .allowsHitTesting(false)
+            if edge && events.isEmpty {
+                VStack(spacing: 6) {
+                    Image(systemName: "calendar").font(.system(size: 20)).foregroundStyle(.secondary)
+                    Text(connections.refreshing ? "Updating calendars…" : "No events for this day")
+                        .font(.system(size: 12, weight: .medium))
+                    if connections.accounts.isEmpty && !connections.appleEnabled && !connections.refreshing {
+                        Text("Connect a calendar to see your schedule.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .preference(key: EdgeContentHeight.self,
+                            value: .init(mode: .calendar, height: needsAttention ? 236 : 196))
+            } else {
+                dayGrid(events)
+                    .overlay {
+                        if events.isEmpty {
+                            VStack(spacing: 4) {
+                                Text(connections.refreshing ? "Updating calendars…" : "No events for this day")
+                                    .font(.system(size: 12, weight: .medium))
+                                Text(connections.accounts.isEmpty && !connections.appleEnabled
+                                     ? "Connect a calendar to see your schedule." : "Events from your connected calendars appear here.")
+                                    .font(.system(size: 11)).multilineTextAlignment(.center)
+                            }
+                            .foregroundStyle(.white.opacity(0.86)).padding(.horizontal, 12).padding(.vertical, 10)
+                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 10))
+                            .allowsHitTesting(false)
+                        }
+                    }
+            }
             Text(TimeZone.current.identifier).font(.system(size: 10)).foregroundStyle(.white.opacity(0.76))
         }
     }
@@ -447,7 +463,9 @@ struct CalendarHoverView: View {
                     Text("Accounts connected directly: Settings → Features → Calendar.")
                         .font(.system(size: 11)).foregroundStyle(.white.opacity(0.76)).padding(.horizontal, 2)
                 }
-            }.padding(3)
+            }
+            .padding(3)
+            .edgeContentHeight(.calendar, adding: 12 * 2 + 26 + 8)
         }.scrollIndicators(.visible)
     }
 
@@ -547,12 +565,12 @@ struct CalendarFeedToggle: View {
 }
 
 struct CalendarHoverFieldFeedback: ViewModifier {
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
     func body(content: Content) -> some View {
-        content.overlay(RoundedRectangle(cornerRadius: 5)
-            .strokeBorder(.white.opacity(enabled && hovering ? 0.55 : 0), lineWidth: 1).allowsHitTesting(false))
-            .onHover { hovering = enabled && $0 }
+        content
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 22)
+            .modifier(IslandFieldSurface(radius: 5))
     }
 }
 
@@ -561,7 +579,10 @@ struct CalendarHoverButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
     @FocusState private var focused: Bool
     var body: some View {
-        Button(action: action, label: label).buttonStyle(CalendarHoverButtonStyle(focused: focused)).focused($focused)
+        Button(action: action, label: label)
+            .buttonStyle(CalendarHoverButtonStyle(focused: focused))
+            .focused($focused)
+            .focusEffectDisabled()
     }
 }
 
@@ -571,11 +592,11 @@ struct CalendarHoverButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let fill = configuration.isPressed ? 0.23 : hovering ? 0.15 : 0.06
+        let opacity = enabled ? fill + (focused ? 0.13 : 0) : 0.06
+        return configuration.label
             .foregroundStyle(.white.opacity(0.96))
-            .background(.white.opacity(enabled && configuration.isPressed ? 0.23 : enabled && hovering ? 0.15 : 0.06),
-                        in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(focused && enabled ? 0.85 : 0), lineWidth: 1.5))
+            .background(.white.opacity(opacity), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))
             .opacity(enabled ? 1 : 0.42)
             .onHover { hovering = enabled && $0 }
@@ -619,6 +640,7 @@ struct CalendarEventButton<Label: View>: View {
                 Button { model.perform(item) } label: { label(hovering).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
                     .buttonStyle(CalendarEventBlockStyle(color: color, hovering: hovering, focused: focused))
                     .focused($focused)
+                    .focusEffectDisabled()
             } else {
                 label(false).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(CalendarEventBlockStyle.surface(color: color, fill: 0.3))
@@ -679,12 +701,14 @@ struct CalendarEventBlockStyle: ButtonStyle {
     let color: Color
     let hovering: Bool
     let focused: Bool
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Self.surface(color: color, fill: configuration.isPressed ? 0.55 : hovering ? 0.45 : 0.3))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(focused ? 0.85 : 0), lineWidth: 1.5))
+        let fill = configuration.isPressed ? 0.55 : hovering ? 0.45 : 0.3
+        return configuration.label
+            .background(Self.surface(color: color, fill: enabled ? fill + (focused ? 0.20 : 0) : 0.3))
+            .opacity(enabled ? 1 : 0.42)
             .contentShape(RoundedRectangle(cornerRadius: 5))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovering)
     }

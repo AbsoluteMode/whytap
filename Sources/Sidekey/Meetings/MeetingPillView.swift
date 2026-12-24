@@ -189,7 +189,13 @@ final class MeetingPillPanel: NSPanel {
     }
 
     static func suggestionFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        suggestionFrame(
+        if screen.edge != nil {
+            let island = IslandFrameLayout.islandFrame(on: screen)
+            let size = suggestionPanelSize(forIslandFrame: island)
+            return NSRect(x: island.minX, y: island.minY - suggestionGapBelowIsland - size.height,
+                          width: size.width, height: size.height)
+        }
+        return suggestionFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,
@@ -315,13 +321,14 @@ final class MeetingPillPanel: NSPanel {
         case .suggesting, .suggestingReconnect:
             targetFrame = IslandCasePin.anchor(below: Self.suggestionFrame(on: screen),
                                                pinned: AppState.shared.casePin != nil)
+            EdgePopupCoordinator.shared.position(self, for: .meeting, fallback: targetFrame)
         case .hidden, .recording, .paused:
             targetFrame = Self.topCenterFrame(
                 on: screen,
                 pillSize: Self.recordingPanelSize
             )
+            setFrame(targetFrame, display: true, animate: false)
         }
-        setFrame(targetFrame, display: true, animate: false)
         contentView?.frame = NSRect(origin: .zero, size: targetFrame.size)
     }
 
@@ -329,6 +336,7 @@ final class MeetingPillPanel: NSPanel {
         switch newState {
         case .hidden, .recording, .paused:
             hasShadow = Self.hasWindowShadow(for: newState)
+            EdgePopupCoordinator.shared.remove(self, for: .meeting)
             orderOut(nil)
         case .suggesting, .suggestingReconnect:
             hasShadow = Self.hasWindowShadow(for: newState)

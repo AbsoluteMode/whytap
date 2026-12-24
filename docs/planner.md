@@ -21,10 +21,16 @@ feature does not change existing saved tool layouts or positional shortcuts.
 
 ## Tasks and Whytap events
 
-Use the folder in the Tasks header to select a project or type a new
-project name and press Return. New tasks go into that project. **History**
-follows the same selection in the island and in the detached panel.
-**All tasks** shows everything. **No project** includes earlier tasks and
+Use the filter button next to **History** in either Tasks panel. Choose
+**All projects**, a project, or **No project**. You can combine that choice
+with **Needs your action**, **Ready for review** or **In progress**.
+A filled filter means a selection is active. Open it to see the checkmarks
+or choose **Reset filters** to see everything again. **History** follows
+the project selection.
+
+To create a project, choose **New project…**, type a name and press Return.
+**Cancel** takes you back. New tasks go into the selected project.
+**No project** includes earlier tasks and
 new tasks captured without a project, including tasks added from Meeting Notes.
 
 To move an existing task, click its title and use the folder in its details,
@@ -91,9 +97,10 @@ You can add a colon and a short explanation. The counters cover active
 top-level tasks with a recognized status. A checkmark here means review
 is pending. Completing a task removes it from the counters.
 
-Click a count to see those tasks first and the rest below them. Click the
-arrow to restore the usual order, including tasks without a recognized
-status. Both actions keep your draft and saved window size.
+The counters cover your selected project across all statuses. Click a count
+to clear the status filter and put that group first. Click the arrow to
+restore the previous filters in the usual order. Both actions keep your
+draft and saved window size.
 
 ## Adding tasks from agents and scripts
 

@@ -443,11 +443,15 @@ struct TodoHoverView: View {
 
     @ViewBuilder private var projectsButton: some View {
         if model.picker != nil {
-            Button("Cancel") { model.showProjects(nil) }
-                .font(.system(size: 11, weight: .medium))
-                .buttonStyle(TodoHeaderButtonStyle(focused: projectsFocused))
-                .focused($projectsFocused)
-                .accessibilityLabel("Cancel project selection")
+            Button { model.showProjects(nil) } label: {
+                Text("Cancel")
+                    .font(.system(size: 11, weight: .medium))
+                    .padding(.horizontal, 6).frame(height: 26)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(TodoHeaderButtonStyle(focused: projectsFocused))
+            .focused($projectsFocused)
+            .accessibilityLabel("Cancel project selection")
         } else {
             TodoFilterButton(model: model)
         }

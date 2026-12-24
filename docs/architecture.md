@@ -2674,8 +2674,13 @@ TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
 Tasks project names live in optional `projects` in the same v1 archive.
-An optional task `project` scopes both lists in TodoHoverModel. TodoTree
-keeps one project per branch, including completed steps. Title matching is
+An optional task `project` scopes both lists in TodoHoverModel. TodoFilterButton
+uses a native NSMenu for project and active status. The status predicate
+uses TodoCompactStatus on roots only, leaving their steps attached.
+The compact snapshot covers every active status in the selected project.
+A counter clears the status filter and prioritizes its group, while the
+chevron restores the filter. Filtering does not write to the archive.
+TodoTree keeps one project per branch, including completed steps. Title matching is
 local to a project and parent. Source references still match across projects
 so a connector refresh finds a task after a move. Empty projects survive
 moves. The helper and MCP accept a project name when adding or updating.

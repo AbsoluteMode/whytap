@@ -394,6 +394,7 @@ final class DropRemoteClipboardTests: XCTestCase {
         let store = try SQLiteHistoryStore(path: ":memory:")
         let recorder = DropHistoryRecorder(store: store)
         XCTAssertTrue(retry.recordHistoryIfNeeded(using: recorder, targetApp: target.name))
+        let originalID = try XCTUnwrap(retry.historyID)
         rejectFirst = false
         let interrupted = await engine.pasteWithOutcome(retry.text, to: retry.target)
         XCTAssertTrue(interrupted.partialUnicode)
@@ -404,6 +405,8 @@ final class DropRemoteClipboardTests: XCTestCase {
         let rows = try store.latestDropEntries(limit: 10)
         XCTAssertEqual(rows.map(\.formattedText), [text])
         XCTAssertEqual(rows.map(\.rawTranscript), ["raw words"])
+        XCTAssertEqual(retry.historyID, originalID)
+        XCTAssertEqual(rows.first?.id, originalID)
         XCTAssertEqual(provider.count, 0)
 
         // The serialized next take starts clean and can offer Retry again.

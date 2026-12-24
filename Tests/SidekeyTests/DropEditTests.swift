@@ -2335,6 +2335,9 @@ extension DropEditTests {
             XCTAssertNil(notice("  "))
             let interruption = try XCTUnwrap(notice(raw))
             XCTAssertEqual(interruption.body.contains("History"), saving)
+            XCTAssertEqual(interruption.canActivate, saving)
+            XCTAssertEqual(interruption.dropHistoryID, try store.latestDropEntries(limit: 1).first?.id)
+            XCTAssertEqual(notice(raw)?.dropHistoryID, interruption.dropHistoryID)
             XCTAssertFalse(interruption.body.contains(raw))
             XCTAssertFalse(interruption.title.contains(raw))
             context.liveSpeech = "Оставь как есть"

@@ -341,6 +341,49 @@ final class SharedModelRowsTests: XCTestCase {
     /// The top of Models in three states: nothing set, both rows filled, and
     /// an Advanced override ("· 1 custom"). Written to
     /// `WHYTAP_MODEL_METADATA_RENDER_DIR` when set; always compared by bytes.
+    func test_openrouter_speed_discovery_does_not_require_opening_advanced() async throws {
+        struct PriorityEndpoints: OpenRouterEndpointsFetching {
+            func endpoints(model: String, apiKey: String) async throws -> [OpenRouterEndpoint] {
+                [.init(tag: "test/fast", providerName: "Test", quantization: nil, latencyMs: nil,
+                       tokensPerSecond: nil, isUp: true, serviceTier: "priority")]
+            }
+        }
+        let route = FeatureRoute(account: .openRouter, model: "test/model")
+        let env = try makeEnv(snapshots: [.openRouter: fresh([llm(route.model)])], keyed: [.openRouter])
+        for feature in SharedModelKind.llm.features { env.routing.setRoute(route, for: feature) }
+        let vm = APIAndModelsViewModel(routing: env.routing, keys: env.keys, catalogs: env.catalogs, checks: env.checks,
+                                       keyStatuses: env.keyStatuses, keyChecker: AlwaysValid(), probe: env.probe,
+                                       endpoints: PriorityEndpoints(), inputLanguage: { nil })
+        XCTAssertFalse(vm.llmPriority.isAvailable(for: route))
+        _ = try await render(vm, name: "shared-speed-router")
+        XCTAssertTrue(vm.llmPriority.isAvailable(for: route))
+        XCTAssertTrue(env.probe.calls.isEmpty)
+    }
+
+    func test_llm_speed_menu_tracks_the_shared_model_and_custom_routes() async throws {
+        let env = try makeEnv(snapshots: [.openAI: fresh([llm("gpt-6.2-sol"), llm("gpt-5.5")])],
+                              keyed: [.openAI, .elevenLabs])
+        let vm = env.makeViewModel()
+        await vm.selectShared(model: ModelRegistry.elevenLabsRealtimeModel, account: .elevenLabs,
+                              kind: .speech, replaceCustom: false)
+        XCTAssertNil(vm.llmSpeedTarget())
+        await vm.selectShared(model: "gpt-6.2-sol", account: .openAI, kind: .llm, replaceCustom: false)
+        let shared = try XCTUnwrap(vm.llmSpeedTarget()?.route)
+        XCTAssertEqual(shared, FeatureRoute(account: .openAI, model: "gpt-6.2-sol"))
+        XCTAssertNil(vm.llmSpeedTarget(for: .translation))
+        XCTAssertFalse(vm.llmPriority.isEnabled(for: shared))
+        let auto = try await render(vm, name: "shared-speed-auto")
+        vm.llmPriority.setEnabled(true, for: shared)
+        let priority = try await render(vm, name: "shared-speed-priority")
+        XCTAssertNotEqual(auto, priority)
+        XCTAssertEqual(env.probe.calls.count, 1)
+        await vm.select(model: "gpt-5.5", account: .openAI, for: .translation)
+        let custom = try XCTUnwrap(vm.llmSpeedTarget(for: .translation)?.route)
+        XCTAssertFalse(vm.llmPriority.isEnabled(for: custom))
+        XCTAssertTrue(vm.llmPriority.isEnabled(for: shared))
+        XCTAssertEqual(vm.llmSpeedTarget()?.route, shared)
+    }
+
     func test_render_shared_rows_empty_filled_and_with_an_override() async throws {
         let env = try makeEnv(snapshots: [.anthropic: fresh([llm("claude-opus-5"), llm("claude-haiku-5-5")])],
                               keyed: [.elevenLabs, .anthropic])

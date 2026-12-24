@@ -153,7 +153,7 @@ final class NativeAgentProvider: CLIProvider {
         catch FeatureRouteError.missingKey {
             throw NativeAgentError.message("Check the selected model provider’s API key in Settings → Keys & models.")
         } catch { throw NativeAgentError.message("Choose a model in Settings → Features → Agent.") }
-        guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable Agent model in Keys & models.") }
+        guard options.openCodeModelSpec?.toolCall != false else { throw NativeAgentError.message("This model does not support tools. Choose a tool-capable model in Settings → Features → Agent.") }
         let directory = try options.workingDirectory ?? workspace()
         let route = options.conversationRoute(model: modelID)
         var conversation = NativeAgentConversation.load(directory: directory, resumeID: resumeSessionID, route: route)

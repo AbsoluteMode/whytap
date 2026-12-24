@@ -527,7 +527,8 @@ Agent flow (native Whytap runtime):
   Whytap key window skips it; text/voice submission continues without selection.
   No CLI installation, binary/version probe, MCP bootstrap, provider discovery,
   model catalog fetch or paid connection probe is needed to start a request.
-  Settings -> Keys & models chooses the exact Agent route/key. OpenRouter uses
+  Settings -> Features -> Agent selects the model and provider. Keys & models
+  supplies its saved key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
   Anthropic uses Messages. Custom servers use OpenAI-compatible Chat
@@ -600,7 +601,7 @@ Agent flow (native Whytap runtime):
   choice stays inactive until the user confirms a saved model with Use
   model or selects another model. There is no provider fallback or automatic
   model substitution.
-  Features -> Agent and Keys & models -> Models -> Agent share
+  Features -> Agent hosts
   AgentModelControls for the dedicated .agent route, OpenRouter provider
   pin, Reasoning and Speed.
   The route uses supportsModelRoute validation and stays separate from
@@ -1763,9 +1764,15 @@ processing routes: never switch where existing users send audio or text. A
 retired Local choice shows "not set up" banners until the user saves a
 provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
-Models opens with shared Speech and LLM rows, then Agent and Subtitles.
-The shared LLM serves Drop Smart cleanup, meeting notes and Translation.
-The Agent model has its own row. "Advanced · a model per feature" shows
+Models opens with the shared Speech and LLM rows followed by Subtitles.
+The shared LLM serves Drop Smart cleanup, Edit, meeting notes and Translation.
+LLMPriorityStore remembers a local opt-in per provider and model, separate
+from AgentSettingsStore. DirectLLMRouteResolver snapshots this choice on
+each text request. Supported OpenAI models and automatic OpenRouter routes
+with a working Priority endpoint can send service_tier=priority. A pinned
+provider keeps its normal routing. Auto omits the field.
+WHY: docs/decisions/2026-12-24-llm-priority.md
+"Advanced · a model per feature" shows
 the per-feature list (FeatureGroup.layout). Drop Smart and Meetings each
 have one card with speech first.
 Agent voice controls speech recognition for spoken questions.

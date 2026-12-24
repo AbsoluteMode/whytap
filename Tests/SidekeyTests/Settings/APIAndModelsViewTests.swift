@@ -40,13 +40,23 @@ final class APIAndModelsViewTests: XCTestCase {
         XCTAssertEqual(view.components(separatedBy: "ModelMenu(").count - 1, 3)
         XCTAssertTrue(view.contains("ScrollViewReader"))
         XCTAssertTrue(view.contains("focusedFeature"))
+        XCTAssertFalse(view.contains("AgentModelsCard("), "The Agent model belongs in Features → Agent")
+        XCTAssertFalse(view.contains("AgentModelControls("))
     }
 
     func test_provider_icons_come_from_one_helper() throws {
-        let s = try allSource()
-        XCTAssertEqual(s.components(separatedBy: "ProviderBrandIcon(").count - 1, 2,
-                       "one asset call and one system-image fallback, both inside the helper")
-        XCTAssertTrue(s.contains("ProviderKindIcon"))
+        let sources = try allSource()
+        let view = try source("APIAndModelsView.swift")
+        let start = try XCTUnwrap(view.range(of: "struct ProviderKindIcon: View"))
+        let end = try XCTUnwrap(view.range(of: "\n}", range: start.upperBound..<view.endIndex))
+        let helper = view[start.upperBound..<end.lowerBound]
+        // A model can supply its own brand in the picker or assignment
+        // sheet. Only provider asset and symbol lookups belong here.
+        for argument in ["assetName:", "systemName:"] {
+            let call = "ProviderBrandIcon(\(argument)"
+            XCTAssertEqual(sources.components(separatedBy: call).count - 1, 1, call)
+            XCTAssertTrue(helper.contains(call), call)
+        }
     }
 
     /// A failed check or a runtime refusal can be checked again from the row

@@ -966,6 +966,30 @@ final class APIAndModelsProviderTests: XCTestCase {
         XCTAssertEqual(vm.rows.first { $0.feature == .meetingNotes }?.provider?.label, "Slow")
     }
 
+    func test_text_speed_follows_advertised_openrouter_availability_and_pins() async throws {
+        let (vm, routing, fake, keys) = try make()
+        try keys.save("or-key", account: OpenRouterLLMKeyStore.account)
+        let route = FeatureRoute(account: .openRouter, model: "x/m")
+        for feature in SharedModelKind.llm.features { routing.setRoute(route, for: feature) }
+        var fast = endpoint("vendor/fast", "Vendor", tps: 200)
+        fast.serviceTier = "priority"
+        fake.result = .success([fast])
+        XCTAssertFalse(vm.llmPriority.isAvailable(for: route))
+        await vm.loadProviders(for: .meetingNotes)
+        XCTAssertEqual(vm.llmSpeedTarget()?.route, route)
+        XCTAssertTrue(vm.llmPriority.isAvailable(for: route))
+        XCTAssertFalse(vm.llmPriority.isEnabled(for: route))
+        vm.llmPriority.setEnabled(true, for: route)
+        for feature in SharedModelKind.llm.features { vm.selectProvider("vendor", for: feature) }
+        XCTAssertNil(vm.llmSpeedTarget())
+        vm.selectProvider(nil, for: .translation)
+        XCTAssertEqual(vm.llmSpeedTarget()?.feature, .translation)
+        XCTAssertTrue(vm.llmPriority.isEnabled(for: route))
+        fake.result = .success([])
+        await vm.loadProviders(for: .translation, force: true)
+        XCTAssertFalse(vm.llmPriority.isEnabled(for: route))
+    }
+
     func test_failed_load_is_retried_on_force() async throws {
         let (vm, routing, fake, keys) = try make()
         try keys.save("or-key", account: OpenRouterLLMKeyStore.account)

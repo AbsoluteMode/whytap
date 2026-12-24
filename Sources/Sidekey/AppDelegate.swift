@@ -2182,7 +2182,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentEnabled: { UserPreferencesCache.shared.currentAgentEnabled },
             onAgentSetupRequired: { [weak self] in
                 if AgentProviderStore.shared.activeProvider == nil {
-                    self?.openSettingsWindow(tab: .apiAndModels, feature: .agent)
+                    self?.openSettingsWindow(tab: .agentMode, feature: .agent)
                 } else {
                     self?.openSettingsWindow(tab: .agentMode)
                 }

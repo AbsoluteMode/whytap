@@ -34,10 +34,12 @@ struct OpenAICompatibleLLMEndpoint: Equatable {
     /// lets OpenRouter pick.
     var pinnedProvider: String? = nil
     var textAPI: TextAPI = .chatCompletions
+    /// Captured with the selected model so a retry keeps the original tier.
+    var requestsPriority = false
 
-    static func openAI(apiKey: String?) -> OpenAICompatibleLLMEndpoint {
+    static func openAI(apiKey: String?, priority: Bool = false) -> OpenAICompatibleLLMEndpoint {
         .init(baseURL: URL(string: "https://api.openai.com/v1")!, apiKey: apiKey,
-              requiresAPIKey: true, sendsOpenRouterHeaders: false, textAPI: .openAI)
+              requiresAPIKey: true, sendsOpenRouterHeaders: false, textAPI: .openAI, requestsPriority: priority)
     }
 
     static func anthropic(apiKey: String?) -> OpenAICompatibleLLMEndpoint {
@@ -45,13 +47,14 @@ struct OpenAICompatibleLLMEndpoint: Equatable {
               requiresAPIKey: true, sendsOpenRouterHeaders: false, textAPI: .anthropic)
     }
 
-    static func openRouter(apiKey: String?, provider: String? = nil) -> OpenAICompatibleLLMEndpoint {
+    static func openRouter(apiKey: String?, provider: String? = nil, priority: Bool = false) -> OpenAICompatibleLLMEndpoint {
         OpenAICompatibleLLMEndpoint(
             baseURL: URL(string: "https://openrouter.ai/api/v1")!,
             apiKey: apiKey,
             requiresAPIKey: true,
             sendsOpenRouterHeaders: true,
-            pinnedProvider: provider
+            pinnedProvider: provider,
+            requestsPriority: priority && provider == nil
         )
     }
 
@@ -251,13 +254,15 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
             let stream: Bool
             let reasoning: OpenRouterReasoningSetting?
             let reasoning_effort: String?
+            let service_tier: String?
             let provider: ProviderPreferences?
         }
         func body(effort: String?) throws -> Data {
             try JSONEncoder().encode(
                 ChatRequest(model: trimmedModel, messages: messages,
                             temperature: endpoint.textAPI == .openAI ? nil : 0.1,
-                            stream: false, reasoning: reasoning, reasoning_effort: effort, provider: provider)
+                            stream: false, reasoning: reasoning, reasoning_effort: effort,
+                            service_tier: endpoint.requestsPriority ? "priority" : nil, provider: provider)
             )
         }
         func send() async throws -> (Data, URLResponse) {

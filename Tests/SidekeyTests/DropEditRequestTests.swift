@@ -292,3 +292,68 @@ extension DropEditRequestTests {
         XCTAssertEqual(client.models.count, 1)
     }
 }
+
+extension DropEditRequestTests {
+    func testSmartRepeatAcceptsOneFencedDecisionWithoutAnotherRequest() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let route = await processor.repeatRoute()
+        let decision = #"["both",[["среду","пятницу"]],"Проверь \"отчёт\".\n```swift\nlet n = 3\n```"]"#
+        for (index, tag) in ["json", "", "JSON"].enumerated() {
+            client.reply = " \n```\(tag)\r\n\(decision)\r\n``` \n"
+            var events = [DropEditDiagnostics.Decision]()
+            let result = try await processor.processRepeat(
+                "Перенеси на пятницу и допиши про отчёт и код.", previous: "Встреча в среду.",
+                mode: .smart, fillerTerms: [], expectedRoute: XCTUnwrap(route), formatting: .commonMark,
+                diagnostics: { events.append($0) }
+            )
+            XCTAssertEqual(result.text, "Встреча в пятницу. Проверь \"отчёт\".\n```swift\nlet n = 3\n```")
+            XCTAssertEqual(events.map(\.status), [.accepted])
+            XCTAssertEqual(events.map(\.action), [.both])
+            XCTAssertEqual(client.models.count, index + 1)
+        }
+        let prompt = try XCTUnwrap(client.messages.first?.content)
+        XCTAssertTrue(prompt.contains(#"["edit",["rewrite","полный новый текст"],""]"#))
+        let markdown = try XCTUnwrap(prompt.range(of: "CommonMark"))
+        XCTAssertTrue(prompt[markdown.upperBound...].contains("Верни один JSON-массив"))
+    }
+
+    func testLiteralLineBreaksInsideReplyStringsPreserveEscapedTextAndPatchTargets() async throws {
+        let request = DropEditRequest(previous: "До. Раз\nДва. После.", speech: "Замени середину.",
+                                      mode: .smart, outputLanguage: nil, formatting: .plain)
+        let multiline = #"""
+        ["edit", [
+            ["Раз
+        Два", "A \"B\" C:\\tmp
+        D\nE"]
+        ], ""]
+        """#
+        let output = try await request.decode(multiline, fillerTerms: [])
+        XCTAssertEqual(output.text, "До. A \"B\" C:\\tmp\nD\nE. После.")
+        let append = try await request.decode("[\"append\",[],\"А\r\n\tБ\"]", fillerTerms: [])
+        XCTAssertEqual(append.chunk, "А\r\n\tБ")
+    }
+
+    func testMalformedAndAmbiguousDecisionsStayEditFailures() async throws {
+        let request = DropEditRequest(previous: "В среду.", speech: "Перенеси на пятницу",
+                                      mode: .smart, outputLanguage: nil, formatting: .plain)
+        let valid = #"["edit",[["среду","пятницу"]],""]"#
+        for bad in [
+            "В пятницу.", String(valid.dropLast()), "\(valid)\n\(valid)",
+            "Ответ:\n\(valid)", "\(valid)\nГотово", "```json\n\(valid)", "```text\n\(valid)\n```",
+            "```json\n\(valid)\n```\n```json\n\(valid)\n```",
+            "```json\n\(valid)\n```\nГотово", "```\n\(String(repeating: " ", count: 256_000))\(valid)\n```",
+            #"["edit",[["несуществующий фрагмент","пятницу"]],""]"#,
+            #"["append",[],"\q"]"#, "[\"append\",[],\"a\\\nb\"]"
+        ] {
+            do {
+                _ = try await request.decode(bad, fillerTerms: [])
+                XCTFail("Accepted an invalid Edit reply")
+            } catch DropEditRequest.Failure.invalid {
+                // AppDelegate shows Unclear Edit response and keeps the original take for Retry.
+            } catch {
+                XCTFail("Leaked a parser error into the provider failure path: \(type(of: error))")
+            }
+        }
+    }
+}

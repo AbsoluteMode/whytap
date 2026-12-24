@@ -388,6 +388,11 @@ Edit after Drop:
   drop-edit log joins model decisions and delivery outcomes by turn UUID.
   It records the action even if validation rejects it. A new draft or a
   cached result can go straight to delivery without another decision.
+  Edit asks for a single JSON array after the destination formatting rules.
+  It accepts one enclosing JSON or unlabelled Markdown fence and escapes
+  literal line breaks and tabs inside JSON strings locally. The complete
+  array still has to pass every action and patch check. A JSON parse error
+  counts as an unclear reply and leaves the draft unchanged.
   An incompatible answer takes the existing Retry path. Other repeats
   let the model distinguish a spoken reversal from a request to the
   recipient. WHY: docs/decisions/2026-12-19-drop-edit.md

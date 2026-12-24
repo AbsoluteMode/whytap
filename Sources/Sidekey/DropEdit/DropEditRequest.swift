@@ -51,10 +51,18 @@ struct DropEditRequest {
     func messages(targetApp: String?, language: String?) throws -> [OpenRouterChatMessage] {
         guard Self.valid(previous), Self.valid(speech) else { throw Failure.invalid }
         let payload = try JSONEncoder().encode(["previous": previous, "speech": speech])
+        // Destination formatting applies inside the text fields only. Keep the
+        // response contract last even for destinations that request Markdown.
+        let responseFormat = #"""
+        Верни один JSON-массив [действие, правки, дополнение] без обёртки Markdown и пояснений.
+        Оформление текста допустимо только внутри строк. В строках JSON экранируй
+        кавычки (\"), обратные слеши (\\) и переводы строк (\n).
+        """#
+        let prompt = [instructions, formatting.instructions, responseFormat].compactMap { $0 }.joined(separator: "\n\n")
         return PostProcessor.openRouterMessages(
             transcript: String(decoding: payload, as: UTF8.self),
             targetApp: targetApp, language: language, outputLanguage: outputLanguage,
-            transcriptionMode: mode.rawValue, formatting: formatting, instructions: instructions
+            transcriptionMode: mode.rawValue, instructions: prompt
         )
     }
 
@@ -132,7 +140,7 @@ struct DropEditRequest {
         Правки — список пар ["точный фрагмент previous","замена"]. Каждая цитата должна встречаться
         в previous ровно один раз. Включай соседние слова, если нужно отличить повторения.
         Цитаты не пересекаются. Для удаления ставь пустую замену. При append правки всегда [].
-        Только по явной просьбе переписать или перевести весь текст вместо списка верни ["rewrite","полный новый текст"].
+        Только по явной просьбе переписать или перевести весь текст верни ["edit",["rewrite","полный новый текст"],""].
         Если правка невозможна, верни ["edit",[],""].
         Сохрани всё, чего правка не касается, включая язык, пробелы, абзацы и разметку.
         Дополнение — строка с новой частью, без previous и без пробела для склейки. При edit это всегда "".
@@ -145,8 +153,6 @@ struct DropEditRequest {
         «Замени среду на пятницу и допиши Приходите пораньше.» → ["both",[["в среду","в пятницу"]],"Приходите пораньше."]
 
         \(chunkRules)
-
-        Ответ только в формате [действие, правки, дополнение].
         """
     }
 
@@ -157,7 +163,7 @@ struct DropEditRequest {
     func decode(_ reply: String, fillerTerms: [String],
                 onAction: (Action) -> Void = { _ in }) async throws -> Result {
         guard reply.utf8.count <= 256_000,
-              let tuple = try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [Any],
+              let tuple = try? JSONSerialization.jsonObject(with: Self.replyData(reply)) as? [Any],
               tuple.count == 3, let name = tuple[0] as? String, let action = Action(rawValue: name),
               let addition = tuple[2] as? String else { throw Failure.invalid }
 
@@ -220,6 +226,48 @@ struct DropEditRequest {
         guard Self.valid(text) else { throw Failure.invalid }
         return Result(action: action, text: text, chunk: chunk, formatting: profile,
                       revised: action == .both ? revised : nil)
+    }
+
+    /// Accept only a whole reply. Never search surrounding prose for a
+    /// command or guess missing delimiters, patch targets or actions.
+    /// WHY: docs/decisions/2026-12-24-drop-edit-reply.md
+    private static func replyData(_ reply: String) -> Data {
+        let trimmed = reply.trimmingCharacters(in: .whitespacesAndNewlines)
+        var body = trimmed[...]
+        if body.hasPrefix("```"), let first = body.firstIndex(where: \.isNewline),
+           let last = body.lastIndex(where: \.isNewline), first < last,
+           body[last...].trimmingCharacters(in: .whitespacesAndNewlines) == "```" {
+            let tag = body[..<first].trimmingCharacters(in: .whitespaces).lowercased()
+            if tag == "```" || tag == "```json" {
+                body = body[body.index(after: first)..<last]
+            }
+        }
+
+        guard body.utf8.contains(where: { $0 < 0x20 }) else { return Data(body.utf8) }
+
+        // Preserve literal line breaks and tabs in quoted text. Copy escape
+        // sequences as-is so escaped quotes never change the string boundary.
+        var data = Data()
+        data.reserveCapacity(body.utf8.count)
+        var quoted = false
+        var escaped = false
+        for byte in body.utf8 {
+            if escaped {
+                escaped = false
+            } else if byte == UInt8(ascii: "\"") {
+                quoted.toggle()
+            } else if quoted {
+                switch byte {
+                case UInt8(ascii: "\\"): escaped = true
+                case UInt8(ascii: "\n"): data.append(contentsOf: #"\n"#.utf8); continue
+                case UInt8(ascii: "\r"): data.append(contentsOf: #"\r"#.utf8); continue
+                case UInt8(ascii: "\t"): data.append(contentsOf: #"\t"#.utf8); continue
+                default: break
+                }
+            }
+            data.append(byte)
+        }
+        return data
     }
 
     /// Fast keeps the speaker's words. A model may capitalize the first

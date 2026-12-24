@@ -152,6 +152,28 @@ final class TodoFloatingPanel: NSPanel {
     var resizeEnded: (CGFloat) -> Void = { _ in }
     var setCursor: (NSCursor) -> Void = { $0.set() }
     private var resizeCursor: NSCursor?
+    private(set) var noticePanel: TodoCompactNoticePanel?
+
+    override var sharingType: NSWindow.SharingType {
+        didSet { noticePanel?.sharingType = sharingType }
+    }
+
+    func showNotice(_ notice: TodoCompactNotice?, choose: @escaping (TodoCompactStatus?) -> Void) {
+        if let old = noticePanel {
+            if old.parent === self { removeChildWindow(old) }
+            old.orderOut(nil)
+            noticePanel = nil
+        }
+        guard let notice else { return }
+        let card = TodoCompactNoticePanel(notice: notice, owner: self, choose: choose)
+        noticePanel = card
+        positionNotice()
+        if isVisible { card.present(under: self) }
+    }
+
+    func positionNotice() {
+        noticePanel?.position(around: frame, screen: TodoPanelGeometry.display(for: frame, screens: screens()))
+    }
 
     init(frame: CGRect, screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) }) {
         self.screens = screens
@@ -312,6 +334,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     private var fitting = false
     private var expanded: (host: NSView, frame: CGRect, minimum: CGSize, maximum: CGSize)?
     private var compactUpdates: AnyCancellable?
+    private var noticeUpdates: AnyCancellable?
 
     init(model: TodoHoverModel, defaults: UserDefaults, screenshotProtected: @escaping () -> Bool,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) },
@@ -411,13 +434,20 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         if NSApp.currentEvent?.type == .keyDown || NSApp.currentEvent?.type == .keyUp {
             panel.makeFirstResponder(bar.subviews.first)
         }
-        compactUpdates = model.store.$archive.dropFirst().sink { [weak self, weak bar] _ in
-            // @Published fires before the archive changes. Read the projected
-            // rows after that assignment, including writes from the MCP broker.
-            DispatchQueue.main.async {
+        noticeUpdates = bar.notices.$current.dropFirst().sink { [weak panel, weak self] notice in
+            panel?.showNotice(notice) { [weak self] in self?.expand(first: $0) }
+        }
+        compactUpdates = model.store.$archive.dropFirst().sink { [weak self, weak bar] archive in
+            guard let self, let bar else { return }
+            // @Published still exposes the old scoped rows here. Capture each
+            // transition before another MCP save can overwrite the same task.
+            let changes = TodoCompactNotice.changes(from: .init(rows: self.model.rows), to: archive.tasks)
+            DispatchQueue.main.async { [weak self, weak bar] in
                 guard let self, let bar, self.panel?.contentView === bar else { return }
-                bar.update(TodoCompactSnapshot(rows: self.model.rows))
+                let next = TodoCompactSnapshot(rows: self.model.rows)
+                bar.update(next)
                 self.fitCompact(bar)
+                bar.notices.receive(changes, visible: next)
             }
         }
     }
@@ -437,11 +467,14 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         panel.minSize = .zero
         panel.setFrame(target, display: true)
         panel.updateCorners()
+        panel.positionNotice()
     }
 
     func expand(first group: TodoCompactStatus?) {
         guard let panel, let saved = expanded else { return }
         compactUpdates = nil
+        (panel.contentView as? TodoCompactBar)?.notices.clear()
+        noticeUpdates = nil
         panel.makeFirstResponder(nil)
         panel.styleMask.insert(.resizable)
         panel.maxSize = saved.maximum
@@ -539,8 +572,10 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         panel.drag.finish()
         settle()
         panel.delegate = nil
-        panel.orderOut(nil)
         compactUpdates = nil
+        (panel.contentView as? TodoCompactBar)?.notices.clear()
+        noticeUpdates = nil
+        panel.orderOut(nil)
         expanded = nil
         panel.contentView = nil
         self.panel = nil

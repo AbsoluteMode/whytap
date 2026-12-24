@@ -6,12 +6,18 @@ import AppKit
 enum TodoCompactStatus: CaseIterable, Hashable {
     case action, review, work
 
-    static func classify(_ text: String?) -> Self? {
-        guard let text else { return nil }
-        let label = text.prefix { !"·•:;,.|/—–-\n".contains($0) }
+    static func label(_ text: String?) -> String {
+        displayLabel(text)
             .lowercased().replacingOccurrences(of: "ё", with: "е")
+    }
+
+    static func displayLabel(_ text: String?) -> String {
+        (text ?? "").prefix { !"·•:;,.|/—–-\n".contains($0) }
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        switch label {
+    }
+
+    static func classify(_ text: String?) -> Self? {
+        switch label(text) {
         case "нужен выбор", "нужно решение", "нужен ответ", "нужны вы", "нужно действие",
              "нужно действие пользователя", "ожидает действия пользователя", "ждет меня",
              "needs_you", "needs you", "action required": return .action
@@ -174,9 +180,9 @@ final class TodoCompactButton: NSButton {
         NSGraphicsContext.saveGraphicsState()
         emphasizeSymbol(at: CGPoint(x: iconRect.midX, y: mid))
         if group == .action {
-            drawRequest(at: CGPoint(x: iconRect.midX, y: mid))
+            Self.drawRequest(at: CGPoint(x: iconRect.midX, y: mid))
         } else if group == .work {
-            drawActivity(at: CGPoint(x: iconRect.midX, y: mid))
+            Self.drawActivity(at: CGPoint(x: iconRect.midX, y: mid))
         } else {
             let symbol = group == .review ? "checkmark" : "chevron.down"
             let tint = group?.color ?? .white.withAlphaComponent(0.82)
@@ -198,7 +204,7 @@ final class TodoCompactButton: NSButton {
         }
     }
 
-    private func drawRequest(at center: CGPoint) {
+    static func drawRequest(at center: CGPoint) {
         let x = center.x, y = center.y
         // A single-color symbol palette can fill the exclamation mark with
         // the bubble color. Draw the contrast glyph explicitly at this size.
@@ -216,7 +222,7 @@ final class TodoCompactButton: NSButton {
         NSBezierPath(ovalIn: CGRect(x: x - 1, y: y + 2, width: 2, height: 2)).fill()
     }
 
-    private func drawActivity(at center: CGPoint) {
+    static func drawActivity(at center: CGPoint) {
         for i in 0..<8 {
             let angle = CGFloat(i) * .pi / 4
             let ray = NSBezierPath()
@@ -233,6 +239,7 @@ final class TodoCompactButton: NSButton {
 @MainActor
 final class TodoCompactBar: NSView {
     static let height: CGFloat = 34
+    let notices = TodoCompactNotices()
     private(set) var snapshot: TodoCompactSnapshot
     private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void

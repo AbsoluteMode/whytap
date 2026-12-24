@@ -81,6 +81,11 @@ counts tasks ready for review, and the blue indicator counts work in
 progress. Drag anywhere on the strip to move it. The list opens there at its
 previous size and stays within the screen.
 
+When an active task changes status, a card shows its name and the previous
+and new status for three seconds. It sits below the counters or above them
+near the bottom of the screen. Changes appear in order while the counts
+update immediately. Click the card to open Tasks with the new group first.
+
 Use a status such as `Needs you`, `Ready for review` or `In progress`.
 You can add a colon and a short explanation. The counters cover active
 top-level tasks with a recognized status. A checkmark here means review

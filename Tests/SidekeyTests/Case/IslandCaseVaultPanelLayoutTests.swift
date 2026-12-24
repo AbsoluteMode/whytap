@@ -212,21 +212,23 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             try fixture.saveImage("case-project-list-\(Int(width))")
             XCTAssertEqual(model.projectSections[1].id, serversID)
             let baseline = try fixture.background(x: 160, y: 139)
+            let chevron = CGRect(x: 15, y: 131, width: 18, height: 16)
+            let restingMark = try fixture.brightestInk(in: chevron)
             try fixture.hover(true, x: 90, y: 139, regions: 1)
+            XCTAssertGreaterThan(try fixture.brightestInk(in: chevron), restingMark + 0.1)
             for y in [127, 139, 151] {
-                XCTAssertGreaterThan(try fixture.background(x: 160, y: y), baseline + 0.05)
+                XCTAssertEqual(try fixture.background(x: 160, y: y), baseline, accuracy: 0.01)
             }
             try fixture.saveImage("case-project-hover-\(Int(width))")
+            try fixture.hover(false, x: 90, y: 139, regions: 1)
             for offset in [105, 79, 53, 27] {
                 let x = width - CGFloat(offset)
                 let resting = try fixture.background(x: Int(x) + 6, y: 134)
-                try fixture.hover(true, x: x, y: 139, regions: 2)
+                try fixture.hover(true, x: x, y: 139, regions: 1)
                 XCTAssertGreaterThan(try fixture.background(x: Int(x) + 6, y: 134), resting + 0.05)
                 try fixture.saveImage("case-icon-\(offset)-\(Int(width))")
-                try fixture.hover(false, x: x, y: 139, regions: 2)
-                try fixture.hover(true, x: 90, y: 139, regions: 1)
+                try fixture.hover(false, x: x, y: 139, regions: 1)
             }
-            try fixture.hover(false, x: 90, y: 139, regions: 1)
             XCTAssertEqual(try fixture.background(x: 160, y: 139), baseline, accuracy: 0.01)
             try fixture.point(.leftMouseDown, x: width - 105, y: 139)
             try fixture.saveImage("case-star-pressed-\(Int(width))")
@@ -282,20 +284,25 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertEqual(fixture.fields.count, 3)
         try fixture.saveImage("case-first-mouse")
         let cancel = point(190, 204)
+        let cancelLabel = CGRect(x: 178, y: 197, width: 30, height: 14)
+        let restingLabel = try fixture.brightestInk(in: cancelLabel)
         let resting = try fixture.background(x: 170, y: 204)
         try fixture.hover(true, x: 190, y: 204, regions: 1)
-        XCTAssertGreaterThan(try fixture.background(x: 170, y: 204), resting + 0.04)
+        XCTAssertGreaterThan(try fixture.brightestInk(in: cancelLabel), restingLabel + 0.05)
+        XCTAssertEqual(try fixture.background(x: 170, y: 204), resting, accuracy: 0.01)
         try fixture.hover(false, x: 190, y: 204, regions: 1)
-        let disabled = try fixture.background(x: 237, y: 204)
+        let disabledLabel = CGRect(x: 244, y: 197, width: 30, height: 14)
+        let disabled = try fixture.brightestInk(in: disabledLabel)
         try fixture.hover(true, x: 260, y: 204, regions: 1)
-        XCTAssertEqual(try fixture.background(x: 237, y: 204), disabled, accuracy: 0.01)
+        XCTAssertEqual(try fixture.brightestInk(in: disabledLabel), disabled, accuracy: 0.01)
         try fixture.hover(false, x: 260, y: 204, regions: 1)
         XCTAssertFalse(bridge.mouseDown(at: point(260, 204), in: window, allowed: true), "Add needs a name and value")
         XCTAssertFalse(bridge.mouseDown(at: point(190, 130), in: window, allowed: true), "Keep text editing native")
         XCTAssertTrue(bridge.mouseDown(at: cancel, in: window, allowed: true))
         fixture.settle()
         XCTAssertTrue(state.caseEditorBusy)
-        XCTAssertGreaterThan(try fixture.background(x: 170, y: 204), resting + 0.08)
+        XCTAssertLessThan(try fixture.brightestInk(in: cancelLabel), restingLabel - 0.05)
+        XCTAssertEqual(try fixture.background(x: 170, y: 204), resting, accuracy: 0.01)
         try fixture.saveImage("case-first-mouse-pressed")
         bridge.mouseDragged(at: point(80, 204), in: window, allowed: true)
         bridge.mouseUp(at: cancel, in: window, allowed: true)
@@ -344,9 +351,12 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
             try fixture.saveImage("case-saved-\(count)")
             let y = 32 + fixture.band.height - 23
             let target = fixture.host.convert(CGPoint(x: 260, y: y), to: nil)
+            let label = CGRect(x: 242, y: y - 7, width: 36, height: 14)
+            let restingLabel = try fixture.brightestInk(in: label)
             let resting = try fixture.background(x: 236, y: Int(y - 8))
             try fixture.hover(true, x: 260, y: y, regions: 1)
-            XCTAssertGreaterThan(try fixture.background(x: 236, y: Int(y - 8)), resting + 0.04)
+            XCTAssertGreaterThan(try fixture.brightestInk(in: label), restingLabel + 0.05)
+            XCTAssertEqual(try fixture.background(x: 236, y: Int(y - 8)), resting, accuracy: 0.01)
             try fixture.hover(false, x: 260, y: y, regions: 1)
             XCTAssertTrue(fixture.bridge.mouseDown(at: target, in: fixture.window, allowed: true))
             fixture.bridge.mouseUp(at: target, in: fixture.window, allowed: true)
@@ -1305,6 +1315,20 @@ private final class PanelFixture {
         return try XCTUnwrap(bitmap.colorAt(x: x * scale, y: y * scale)?.usingColorSpace(.sRGB)).redComponent
     }
 
+    func brightestInk(in rect: CGRect) throws -> CGFloat {
+        let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+        host.cacheDisplay(in: host.bounds, to: bitmap)
+        let scale = CGFloat(bitmap.pixelsWide) / host.bounds.width
+        var peak: CGFloat = 0
+        for y in Int(rect.minY * scale)..<Int(rect.maxY * scale) {
+            for x in Int(rect.minX * scale)..<Int(rect.maxX * scale) {
+                let pixel = try XCTUnwrap(bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB))
+                peak = max(peak, pixel.redComponent)
+            }
+        }
+        return peak
+    }
+
     /// The window guard keeps physical pointer events out. Deliver a synthetic
     /// enter/exit to each installed tracking area covering the requested point.
     func hover(_ entering: Bool, x: CGFloat, y: CGFloat, regions: Int) throws {
@@ -1322,7 +1346,7 @@ private final class PanelFixture {
             return view.subviews.map(deliver).reduce(0, +)
         }
         XCTAssertEqual(deliver(host), regions)
-        settle(0.06)
+        settle(0.18)
     }
 
     var deletionTarget: CaseProjectDeleteKeys.Target? {

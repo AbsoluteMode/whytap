@@ -2565,9 +2565,8 @@ WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 The detached Tasks list places its collapse button beside the close button
 in the header, leaving the full row for entry. TodoCompactBar tracks clicks
 and drags across the strip without taking focus. It preserves the expanded
-dimensions and fits them to the destination display on reopening. Only the
-affected symbols glow for about two seconds. Hover animates the symbol in
-place. Reduce Motion keeps the symbol still and lowers the glow intensity.
+dimensions and fits them to the destination display on reopening. Hover
+animates the symbol in place. Reduce Motion keeps the symbol still.
 TodoFloatingController observes PlannerStore while collapsed. Each status
 button temporarily ranks matching roots first in TodoHoverModel. The
 chevron restores normal order. Both paths reuse the same editing session.

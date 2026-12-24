@@ -66,11 +66,8 @@ the list. The panel remembers its width, height limit and location on this Mac.
 In the floating window, click − beside × in the header. The
 yellow bubble counts tasks that need your action, the mint checkmark
 counts tasks ready for review, and the blue indicator counts work in
-progress. When a task changes, its symbol glows briefly. The arrow glows
-for a removed task or a status without a counter.
-
-Drag anywhere on the strip to move it. The list opens there at its previous
-size and stays within the screen.
+progress. Drag anywhere on the strip to move it. The list opens there at its
+previous size and stays within the screen.
 
 Use a status such as `Needs you`, `Ready for review` or `In progress`.
 You can add a colon and a short explanation. The counters cover active

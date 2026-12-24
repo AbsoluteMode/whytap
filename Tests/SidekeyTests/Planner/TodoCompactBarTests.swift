@@ -75,7 +75,7 @@ final class TodoCompactBarTests: XCTestCase {
         let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
         let id = try XCTUnwrap(model.tasks.first?.id)
         try model.store.editTasks { try TodoTree.update(id, status: .set("В работе · updated"), in: &$0, now: Date()) }
-        try await render(panel, "before-drag-lit")
+        try await render(panel, "before-drag-updated")
         XCTAssertEqual(bar.changes, [.work])
         let data = try Data(contentsOf: url)
         // Icons, numbers, gaps, both separators, the chevron and the top edge.
@@ -137,21 +137,13 @@ final class TodoCompactBarTests: XCTestCase {
         XCTAssertEqual(bar.changes, [.action])
     }
 
-    func testGlowAndReducedMotionAreSeparateFromPointerFeedback() async throws {
-        let light = TodoCompactGlow(start: 0, initial: 0)
-        XCTAssertEqual(light.intensity(at: 0), 0)
-        XCTAssertEqual(light.intensity(at: 0.4), 1)
-        XCTAssertGreaterThan(light.intensity(at: 1), light.intensity(at: 1.5))
-        XCTAssertEqual(light.intensity(at: 2.2), 0)
-        let restarted = TodoCompactGlow(start: 1, initial: light.intensity(at: 1))
-        XCTAssertEqual(light.intensity(at: 1), restarted.intensity(at: 1))
+    func testReducedMotionAndDisabledPointerFeedback() async throws {
         let rect = CGRect(x: 0, y: 0, width: 48, height: 34)
         let button = TodoCompactButton(group: .work, label: "3", frame: rect, reduceMotion: { true }) {}
         let event = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [],
             timestamp: 1, windowNumber: 0, context: nil, eventNumber: 1, trackingNumber: 1, userData: nil))
         button.mouseEntered(with: event)
         XCTAssertEqual(button.emphasis, 1)
-        XCTAssertEqual(button.glow, 0)
         button.isEnabled = false
         button.mouseEntered(with: event)
         XCTAssertEqual(button.emphasis, 0)

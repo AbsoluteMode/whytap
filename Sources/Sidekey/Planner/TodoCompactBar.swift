@@ -66,14 +66,6 @@ struct TodoCompactSnapshot {
 final class TodoCompactButton: NSButton {
     let group: TodoCompactStatus?
     private let label: String
-    var glow: CGFloat = 0 {
-        didSet {
-            if (oldValue == 0) != (glow == 0), let toolTip {
-                setAccessibilityLabel(glow > 0 ? "Updated. " + toolTip : toolTip)
-            }
-            needsDisplay = true
-        }
-    }
     private let showDivider: Bool
     private var motion: Task<Void, Never>?
     private(set) var emphasis: CGFloat = 0 { didSet { needsDisplay = true } }
@@ -81,7 +73,7 @@ final class TodoCompactButton: NSButton {
     private var tracking: NSTrackingArea?
     private let choose: () -> Void
 
-    init(group: TodoCompactStatus?, label: String, frame: CGRect, divider: Bool = false,
+    init(group: TodoCompactStatus?, label: String, frame: CGRect, marked: Bool = false, divider: Bool = false,
          reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
          choose: @escaping () -> Void) {
         self.group = group
@@ -97,7 +89,7 @@ final class TodoCompactButton: NSButton {
         self.action = #selector(activate)
         let description = group.map { "\($0.title): \(label). Show first in Tasks" } ?? "Show all Tasks in their usual order"
         toolTip = description
-        setAccessibilityLabel(description)
+        setAccessibilityLabel(marked ? "Updated. " + description : description)
         setAccessibilityIdentifier("tasks.compact." + (group.map { String(describing: $0) } ?? "all"))
     }
 
@@ -153,16 +145,9 @@ final class TodoCompactButton: NSButton {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
         if !isEnabled { context.setAlpha(0.42); return }
         if isHighlighted { context.setAlpha(0.62) }
-        let color = group?.color ?? .white
-        let light = reduceMotion() ? glow * 0.65 : glow
-        if light > 0, !isHighlighted, let gradient = NSGradient(
-            starting: color.withAlphaComponent(0.65 * light),
-            ending: color.withAlphaComponent(0)) {
-            gradient.draw(fromCenter: center, radius: 0, toCenter: center, radius: 14, options: [])
-        }
-        let shadow = max(0.85 * light, 0.50 * emphasis)
-        if shadow > 0 && !isHighlighted {
-            context.setShadow(offset: .zero, blur: 4, color: color.withAlphaComponent(shadow).cgColor)
+        if emphasis > 0 && !isHighlighted {
+            let color = group?.color ?? .white
+            context.setShadow(offset: .zero, blur: 4, color: color.withAlphaComponent(0.55 * emphasis).cgColor)
         }
         guard !reduceMotion() else { return }
         let scale = isHighlighted ? 0.88 : 1 + 0.14 * emphasis
@@ -245,26 +230,11 @@ final class TodoCompactButton: NSButton {
     }
 }
 
-struct TodoCompactGlow {
-    let start: CFTimeInterval
-    let initial: CGFloat
-
-    func intensity(at time: CFTimeInterval) -> CGFloat {
-        let age = max(0, time - start)
-        let rising = age < 0.30
-        let t = rising ? age / 0.30 : min(1, max(0, (age - 0.50) / 1.65))
-        let eased = t * t * (3 - 2 * t)
-        return rising ? initial + (1 - initial) * eased : 1 - eased
-    }
-}
-
 @MainActor
 final class TodoCompactBar: NSView {
     static let height: CGFloat = 34
     private(set) var snapshot: TodoCompactSnapshot
-    private var glows: [TodoCompactStatus?: TodoCompactGlow] = [:]
-    private var fading: Task<Void, Never>?
-    var changes: Set<TodoCompactStatus?> { Set(glows.keys) }
+    private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void
 
     var move: ((CGPoint, CGPoint, Bool) -> Void)?
@@ -312,34 +282,12 @@ final class TodoCompactBar: NSView {
 
     func update(_ next: TodoCompactSnapshot) {
         guard next.entries != snapshot.entries else { return }
-        // A task can change even if the group count stays the same. A removed
-        // or unclassified root has no status button, so light the chevron.
-        let now = CACurrentMediaTime()
-        var changed = Set<TodoCompactStatus?>()
-        for (id, value) in next.entries where value != snapshot.entries[id] { changed.insert(value.group) }
-        if snapshot.entries.keys.contains(where: { next.entries[$0] == nil }) { changed.insert(nil) }
-        glows = glows.filter { group, _ in group.map { next.counts[$0] != nil } ?? true }
-        for group in changed {
-            glows[group] = TodoCompactGlow(start: now, initial: glows[group]?.intensity(at: now) ?? 0)
-        }
+        // Preserve the Updated accessibility label until expansion. Removed
+        // rows have no segment, so the chevron announces their change.
+        for (id, value) in next.entries where value != snapshot.entries[id] { changes.insert(value.group) }
+        if snapshot.entries.keys.contains(where: { next.entries[$0] == nil }) { changes.insert(nil) }
         snapshot = next
         rebuild()
-        fading?.cancel()
-        fading = Task { @MainActor [weak self] in
-            while !Task.isCancelled, self?.refreshLight() == true {
-                try? await Task.sleep(for: .milliseconds(16))
-            }
-        }
-    }
-
-    private func refreshLight() -> Bool {
-        let now = CACurrentMediaTime()
-        glows = glows.filter { now - $0.value.start < 2.15 }
-        for case let button as TodoCompactButton in subviews {
-            let value = glows[button.group]?.intensity(at: now) ?? 0
-            if value != button.glow { button.glow = value }
-        }
-        return !glows.isEmpty && window != nil
     }
 
     private func rebuild() {
@@ -349,7 +297,7 @@ final class TodoCompactBar: NSView {
         func add(_ group: TodoCompactStatus?, _ label: String, _ width: CGFloat) {
             let button = TodoCompactButton(group: group, label: label,
                 frame: CGRect(x: x, y: 0, width: width, height: Self.height),
-                divider: x > 0) { [weak self] in self?.choose(group) }
+                marked: changes.contains(group), divider: x > 0) { [weak self] in self?.choose(group) }
             addSubview(button)
             x += width
         }

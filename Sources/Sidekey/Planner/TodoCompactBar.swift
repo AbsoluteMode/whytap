@@ -69,7 +69,7 @@ final class TodoCompactButton: NSButton {
     private let showDivider: Bool
     private var motion: Task<Void, Never>?
     private(set) var emphasis: CGFloat = 0 { didSet { needsDisplay = true } }
-    var ringAge: TimeInterval? { didSet { if oldValue != ringAge { needsDisplay = true } } }
+    var liquidAge: TimeInterval? { didSet { if oldValue != liquidAge { needsDisplay = true } } }
     private let reduceMotion: () -> Bool
     private var tracking: NSTrackingArea?
     private let choose: () -> Void
@@ -157,29 +157,90 @@ final class TodoCompactButton: NSButton {
         context.translateBy(x: -center.x, y: -center.y)
     }
 
-    // The thin stroke stays outside the hover transform, even during a press.
-    private func drawRing(at center: CGPoint) {
-        guard let age = ringAge, let context = NSGraphicsContext.current?.cgContext else { return }
-        func ramp(_ start: TimeInterval, _ length: TimeInterval) -> CGFloat {
-            let t = min(1, max(0, (age - start) / length))
+    // The top surface moves independently of the count and hover transforms.
+    static let liquidDuration: TimeInterval = 3.2
+
+    private func drawLiquid() {
+        guard let age = liquidAge, let group, let context = NSGraphicsContext.current?.cgContext else { return }
+        let still = reduceMotion()
+        let duration = Self.liquidDuration
+        func smooth(_ value: CGFloat) -> CGFloat {
+            let t = min(1, max(0, value))
             return t * t * (3 - 2 * t)
         }
-        let alpha = 0.92 * ramp(0, 0.28) * (1 - ramp(1.02, 1.08))
-        let still = reduceMotion()
-        let start = still ? 0 : ramp(0.93, 1.17)
-        let end = still ? 1 : ramp(0, 0.98)
+        let rise = smooth(age / 0.39)
+        let drain = max(0, (age - 0.42) / (duration - 0.42))
+        let volume = still ? 0.76 : 0.88 * rise * (1 - 0.48 * drain - 0.52 * smooth(drain))
+        let t = still ? 0 : age
+        let strength = still ? smooth(age / 0.26) * (1 - smooth((age - 0.42) / (duration - 0.42)))
+                             : smooth(volume / 0.16)
+        guard strength > 0 else { return }
+
         context.saveGState()
-        context.setStrokeColor(NSColor.white.withAlphaComponent(alpha).cgColor)
-        context.setLineWidth(0.85)
-        context.setLineCap(.round)
-        context.addArc(center: center, radius: 11.5, startAngle: -.pi / 2 + 2 * .pi * start,
-                       endAngle: -.pi / 2 + 2 * .pi * end, clockwise: false)
-        context.strokePath()
+        defer { context.restoreGState() }
+        let width = bounds.width, height = bounds.height
+        // Every segment ends in a straight edge. Only the leading one touches the capsule.
+        if showDivider {
+            context.clip(to: CGRect(x: 1, y: 1, width: width - 1, height: height - 2))
+        } else {
+            let interior = CGRect(x: 1, y: 1, width: width + 16, height: height - 2)
+            context.addPath(CGPath(roundedRect: interior, cornerWidth: 16, cornerHeight: 16, transform: nil))
+            context.clip()
+        }
+        context.clip(to: bounds)
+        if !isFlipped {
+            context.translateBy(x: 0, y: height)
+            context.scaleBy(x: 1, y: -1)
+        }
+        context.setAlpha(strength)
+        let tint: NSColor
+        switch group {
+        case .action: tint = NSColor(srgbRed: 1, green: 0.48, blue: 0.06, alpha: 1)
+        case .review: tint = NSColor(srgbRed: 0.03, green: 0.78, blue: 0.43, alpha: 1)
+        case .work: tint = NSColor(srgbRed: 0.10, green: 0.53, blue: 1, alpha: 1)
+        }
+        let line = height - 1 - (height - 2) * volume
+        let wave = (1.35 + 1.9 * exp(-1.6 * t)) * smooth(volume / 0.16)
+        func surface(_ phase: CGFloat) -> CGPath {
+            let path = CGMutablePath()
+            for i in 0...48 {
+                let x = width * CGFloat(i) / 48, u = CGFloat(i) / 48
+                let swell = sin(5.5 * u - 5.2 * t + phase) + 0.37 * cos(8.8 * u + 3.3 * t + phase)
+                let edge = 0.85 * exp(-min(x, width - x) / 2.4)
+                let y = line + wave * swell - edge
+                let point = CGPoint(x: x, y: y)
+                if i == 0 { path.move(to: point) } else { path.addLine(to: point) }
+            }
+            return path
+        }
+        func fill(_ surface: CGPath) {
+            context.addPath(surface)
+            context.addLine(to: CGPoint(x: width, y: height))
+            context.addLine(to: CGPoint(x: 0, y: height))
+            context.closePath()
+        }
+        fill(surface(1.7))
+        context.setFillColor(tint.withAlphaComponent(0.28).cgColor)
+        context.fillPath()
+        let front = surface(0)
+        context.saveGState()
+        fill(front)
+        context.clip()
+        let base = NSColor(srgbRed: 0.07, green: 0.09, blue: 0.13, alpha: 1)
+        let top = tint.blended(withFraction: 0.31, of: base) ?? tint
+        let bottom = tint.blended(withFraction: 0.60, of: base) ?? tint
+        NSGradient(starting: top, ending: bottom)?.draw(
+            from: CGPoint(x: 0, y: line - wave), to: CGPoint(x: 0, y: height + 1), options: [.drawsBeforeStartingLocation])
         context.restoreGState()
+        context.addPath(front)
+        context.setLineWidth(0.7)
+        context.setStrokeColor(tint.withAlphaComponent(0.88).cgColor)
+        context.strokePath()
     }
 
     override func draw(_ dirtyRect: NSRect) {
         let mid = bounds.midY
+        drawLiquid()
         if showDivider {
             NSColor.white.withAlphaComponent(0.20).setFill()
             NSRect(x: 0, y: mid - 7, width: 1, height: 14).fill()
@@ -204,7 +265,6 @@ final class TodoCompactButton: NSButton {
             else { Self.drawSymbol("chevron.down", at: center, width: iconWidth, tint: .white.withAlphaComponent(0.82)) }
         }
         NSGraphicsContext.restoreGraphicsState()
-        drawRing(at: CGPoint(x: iconRect.midX, y: mid))
         string.draw(at: CGPoint(x: group == nil ? left : iconRect.maxX + gap, y: mid - size.height / 2))
         if window?.firstResponder === self {
             NSColor.white.withAlphaComponent(0.94).setStroke()
@@ -257,8 +317,8 @@ final class TodoCompactBar: NSView {
     private(set) var snapshot: TodoCompactSnapshot
     private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void
-    private var ringStarts: [TodoCompactStatus: TimeInterval] = [:]
-    private var ringAnimation: Task<Void, Never>?
+    private var liquidStarts: [TodoCompactStatus: (id: UUID, start: TimeInterval)] = [:]
+    private var liquidAnimation: Task<Void, Never>?
 
     var move: ((CGPoint, CGPoint, Bool) -> Void)?
     private var press: (start: CGPoint, corner: CGPoint, button: TodoCompactButton?, moved: Bool)?
@@ -311,29 +371,41 @@ final class TodoCompactBar: NSView {
         for (id, value) in next.entries where value != snapshot.entries[id] {
             changes.insert(value.group)
             if let old = snapshot.entries[id], let group = value.group, old.group != group {
-                ringStarts[group] = now
+                let previous = liquidStarts[group]?.start
+                let start = previous.flatMap { now - $0 < 0.42 ? $0 : nil } ?? now
+                liquidStarts[group] = (id, start)
             }
         }
         if snapshot.entries.keys.contains(where: { next.entries[$0] == nil }) { changes.insert(nil) }
         snapshot = next
         rebuild()
-        ringAnimation?.cancel()
-        guard refreshRings() else { return }
-        ringAnimation = Task { @MainActor [weak self] in
+        liquidAnimation?.cancel()
+        guard refreshLiquid() else { return }
+        liquidAnimation = Task { @MainActor [weak self] in
+            // Schedule against one timeline. Waiting after each draw adds
+            // its cost to every frame, making the wave skip beats.
+            let interval = Duration.seconds(1.0 / 60)
+            var next = ContinuousClock.now
             while !Task.isCancelled, self?.window != nil {
-                try? await Task.sleep(for: .milliseconds(16))
-                guard !Task.isCancelled, self?.refreshRings() == true else { return }
+                next += interval
+                if next < .now { next = .now + interval }
+                try? await Task.sleep(until: next, clock: .continuous)
+                guard !Task.isCancelled, self?.refreshLiquid() == true else { return }
             }
         }
     }
 
-    private func refreshRings() -> Bool {
+    private func refreshLiquid() -> Bool {
         let now = CACurrentMediaTime()
-        ringStarts = ringStarts.filter { snapshot.counts[$0.key] != nil && now - $0.value < 2.1 }
-        for case let button as TodoCompactButton in subviews {
-            button.ringAge = button.group.flatMap { ringStarts[$0] }.map { now - $0 }
+        // A task can move again before the drain ends, while the old
+        // group still contains other tasks. Only its new group stays filled.
+        liquidStarts = liquidStarts.filter {
+            snapshot.entries[$0.value.id]?.group == $0.key && now - $0.value.start < TodoCompactButton.liquidDuration
         }
-        return !ringStarts.isEmpty
+        for case let button as TodoCompactButton in subviews {
+            button.liquidAge = button.group.flatMap { liquidStarts[$0] }.map { now - $0.start }
+        }
+        return !liquidStarts.isEmpty
     }
 
     private func rebuild() {

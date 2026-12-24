@@ -1,8 +1,9 @@
 # Whytap Planner
 
-**Settings → Features → To-do** shows its shortcut and opens it in the island.
+**Settings → Features → Tasks** shows its shortcut and opens it in the island.
 
-Open **Search all tools → To-do** for a compact list inside hover.
+Open **Search all tools → Tasks** for a compact list inside hover.
+Your projects, history and shortcuts stay in place. The command line still uses `whytap todo`, and the MCP tools keep their `whytap_todo_*` names.
 **Calendar** opens today inside Hover as an hour grid, with a visible **Connect** button (**Calendars** once connected).
 Calendar shows the calendars of this Mac: allow access once, and every account
 in **System Settings → Internet Accounts** (iCloud, Google, Outlook/Exchange and
@@ -20,7 +21,7 @@ feature does not change existing saved tool layouts or positional shortcuts.
 
 ## Tasks and Whytap events
 
-Use the folder in the To-do header to select a project or type a new
+Use the folder in the Tasks header to select a project or type a new
 project name and press Return. New tasks go into that project. **History**
 follows the same selection in the island and in the detached panel.
 **All tasks** shows everything. **No project** includes earlier tasks and
@@ -31,31 +32,31 @@ or right-click it and choose **Move to Project…**. Pick a destination or
 enter a new name. The task keeps its steps, completed history and source.
 Choose **No project** to remove the assignment.
 
-In Meeting Notes, choose **Add to-do** on a task to save it locally. The
+In Meeting Notes, choose **Add to Tasks** on a task to save it locally. The
 task becomes the title. Its assignee, deadline and comment appear in the
 summary when present, up to 1,000 characters in total. **✓ Added** stays
 visible when you reopen the meeting, even if you completed or renamed the
-To-do. Clicking **Add to-do** twice on the same card creates just one task,
+task. Clicking **Add to Tasks** twice on the same card creates just one task,
 even across two windows. Nothing else from the meeting is added automatically.
 
 In Hover, type a task and press Return. Click its circle to complete or
 reopen it. Click a task from a service to see its details and the original
 link. **Ask agent** is no longer in the task row or menu. **Check my
 services** is still available in [Connectors](#checking-your-services).
-Completed rows move below active tasks for this opening; reopening To-do hides
+Completed rows move below active tasks for this opening; reopening Tasks hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
 “Completion time unknown”. Hover a truncated row to read its full native tooltip.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
-Back returns to tools. Like other inline tools, To-do follows Hover visibility and
+Back returns to tools. Like other inline tools, Tasks follows Hover visibility and
 meeting/agent priority: temporarily unavailable Hover does not open a second window,
 and interrupted input is retained for the next opening. Existing local tasks and
 Whytap events retain their archive format. This change does not delete local
 content or existing calendar connections. The former Planner editor remains an
 internal compatibility surface; normal Calendar entry points no longer open it.
 
-## Keep To-do above windows
+## Keep Tasks above windows
 
 Drag the title between Back and History to pull the list out of the island.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
@@ -65,7 +66,7 @@ and ordinary full-screen apps. Opening To-do again brings the same panel forward
 
 Pulling out the list closes Hover. Hover over the island again to use another
 tool. Click × to close the panel without opening the island or dismissing a
-different tool. Next time you open To-do, it resumes inside the island.
+different tool. Next time you open Tasks, it resumes inside the island.
 The draft, expanded task, edits and History view stay with
 the list. The panel remembers its size and location on this Mac.
 
@@ -82,7 +83,7 @@ printf '%s\n' "First task" "Second task" | /Applications/Whytap.app/Contents/Hel
 ```
 
 Each call prints one JSON object. Exit code 0 means the tasks are saved:
-`delivery` is `app` when the running Whytap saved them (they appear in To-do at
+`delivery` is `app` when the running Whytap saved them (they appear in Tasks at
 once) or `file` when Whytap was closed and the helper wrote the planner file
 (they appear on the next launch). `tasks` lists each title with its ID and
 `added` or `existing`. An active sibling with the same title in the same project is reused,
@@ -114,7 +115,7 @@ $W todo set 1A2B3C4D --no-project
 
 ### Subtasks and statuses
 
-To-do is a tree, like folders: a task can hold subtasks up to five levels deep,
+You can nest subtasks up to five levels deep in Tasks,
 and each task can carry a one-line status (up to 300 characters) shown under its
 title. Completing a task completes all its open subtasks; reopening it restores
 the ones completed with it.
@@ -164,7 +165,7 @@ nothing. `todo list` returns these fields under `details`.
 
 ### Checking your services
 
-Settings → Features → To-do → **Connectors** lets To-do look into your services
+Settings → Features → Tasks → **Connectors** lets Tasks look into your services
 by itself. It is off until you switch on **Check my services**. The list shows
 the integrations of the harness you pick under Checking, Claude Code or Codex
 (the same ones Features → Agent → Integrations shows for it); you switch on the ones To-do should read and may write a
@@ -182,7 +183,7 @@ second one. **Check now** runs it at once; the line beside it says when the last
 check ran and what it did.
 
 A check can only read. It may call the tools a service marks as read-only and
-To-do's own four tools; sending, answering, changing, deleting, files, shell
+the four Tasks tools; sending, answering, changing, deleting, files, shell
 commands and the web are refused by the harness itself, and it never closes a
 task. A service with no read-only tools, one that needs sign-in or one that
 does not connect cannot be switched on (they sit behind "can’t be checked").
@@ -233,7 +234,7 @@ class, so it stays readable while the screen is locked; a file saved by Whytap 2
 moves to that class on its first read.
 Local tasks and events are not uploaded by calendar connections.
 Encrypted backups include the Planner archive, calendar account settings and saved
-OAuth credentials. The local content has its own To-do & calendar archive section;
+OAuth credentials. The local content has its own Tasks & Calendar archive section;
 connection metadata travels with settings and sign-in travels with credentials.
 Token rotation alone does not create settings versions or full archive uploads;
 the next ordinary or manual backup captures the current refresh token. A restored
@@ -468,7 +469,7 @@ list stays for backups and older builds, with up to 256 hidden calendars and
 the same bound in settings backup validation.
 An open editor keeps its draft when another tool hotkey brings Planner forward.
 An active calendar connection flow also defers Sparkle restart and backup restore,
-even if its Settings window closes. Planner or inline To-do being visible, or a retained new-task draft, defers Sparkle
+even if its Settings window closes. Planner or inline Tasks being visible, or a retained new-task draft, defers Sparkle
 restart and backup restore. Ordinary backups continue to capture saved content while Planner is open.
 Backup work, a staged restore and pending backup maintenance also block new
 calendar connection changes with an explanation until that work finishes.

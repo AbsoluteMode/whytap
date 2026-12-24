@@ -112,7 +112,7 @@ the other Mac's settings are kept; that is why step 1 waits for
 Sync uses the GitHub connection and the backup recovery code, which this Mac
 usually gets by making or restoring a backup.
 
-Each Mac keeps its own island display and calendar accounts. To-do, Case and
+Each Mac keeps its own island display and calendar accounts. Tasks, Case and
 meeting notes are not synced yet; they still travel with backups. Settings are
 encrypted with the recovery code before upload, into the same private
 repository (`whytap-sync/`). Turning sync off on one Mac stops it there and
@@ -120,7 +120,7 @@ leaves the other Macs and the synced copy unchanged.
 
 ## What is included
 
-Planner tasks and local Whytap events have their own To-do & calendar section.
+Planner tasks and local Whytap events have their own Tasks & Calendar section.
 Calendar connection settings and saved OAuth credentials travel in the settings
 and provider-key sections. Connected events are fetched again from their source
 after recovery; external event caches are not backed up. Older archives preserve

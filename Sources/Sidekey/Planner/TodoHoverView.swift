@@ -428,7 +428,7 @@ struct TodoHoverView: View {
     }
 
     @ViewBuilder private var dragTitle: some View {
-        let title = model.showingHistory ? "History" : "To-do"
+        let title = model.showingHistory ? "History" : HoverToolRegistry.info(for: .tasks).title
         let label = Text(title).font(.system(size: 13, weight: .semibold))
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, minHeight: 26, alignment: .leading)
@@ -452,10 +452,10 @@ struct TodoHoverView: View {
                 .onKeyPress(keys: [.return, .space]) { _ in detach(); return .handled }
                 .accessibilityLabel(title)
                 .accessibilityHint(floating == nil ? "Drag to keep above windows" : "Drag to move")
-                .accessibilityAction(named: Text(floating == nil ? "Detach To-do" : "Return To-do to the island")) {
+                .accessibilityAction(named: Text(floating == nil ? "Detach Tasks" : "Return Tasks to the island")) {
                     if floating == nil { detach() } else { onBack() }
                 }
-                .help(floating == nil ? "Drag to keep To-do above windows" : "Drag to move To-do")
+                .help(floating == nil ? "Drag to keep Tasks above windows" : "Drag to move Tasks")
         } else {
             label
         }
@@ -471,9 +471,9 @@ struct TodoHoverView: View {
                     }
                     .buttonStyle(TodoHeaderButtonStyle(focused: closeFocused))
                     .focused($closeFocused)
-                    .accessibilityLabel("Return To-do to the island")
+                    .accessibilityLabel("Return Tasks to the island")
                     .accessibilityIdentifier("todo.return")
-                    .help("Return To-do to the island")
+                    .help("Return Tasks to the island")
                 } else {
                     IslandHoverBackButton(destination: "todo", action: onBack)
                 }
@@ -485,7 +485,7 @@ struct TodoHoverView: View {
                     inputFocused = !model.showingHistory && model.editor == nil
                     editorFocused = !model.showingHistory && model.editor != nil
                 } label: {
-                    Label(model.showingHistory ? "To-do" : "History",
+                    Label(model.showingHistory ? HoverToolRegistry.info(for: .tasks).title : "History",
                           systemImage: model.showingHistory ? "checklist" : "clock.arrow.circlepath")
                         .font(.system(size: 11, weight: .medium))
                         .padding(.horizontal, 8).frame(height: 26)

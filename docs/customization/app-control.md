@@ -1,7 +1,7 @@
 # Whytap agent plugin
 
 The local `plugins/whytap` plugin runs one stdio MCP server, `whytap mcp`. It
-serves live application state, models, allowlisted settings, To-do and (after
+serves live application state, models, allowlisted settings, Tasks and (after
 the user's Yes) meetings. Authorized clients can also list Case project and
 key names, create empty projects, open the Add Key form and request deletion
 of selected projects with a separate confirmation. Case never returns secret
@@ -13,7 +13,7 @@ that the installed application or a host's plugin connection has been updated.
 
 ## Which client can use what
 
-| Client | Settings, models, languages | To-do | Meetings, Vocab and Filler words | Case tools and `whytap case run` |
+| Client | Settings, models, languages | Tasks | Meetings, Vocab and Filler words | Case tools and `whytap case run` |
 | --- | --- | --- | --- | --- |
 | Claude Code | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Claude Code** |
 | Codex | yes | yes | after a one-time Yes in Whytap | after **Case → Connect → Codex** |
@@ -79,7 +79,7 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear a tool's hotkey; as Settings → Hotkeys |
 | `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
 | `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
-| `whytap_todo_list` | `whytap todo list` | List To-do tasks (active unless `includeCompleted`), with `details` where recorded |
+| `whytap_todo_list` | `whytap todo list` | List tasks (active unless `includeCompleted`), with `details` where recorded |
 | `whytap_todo_log` | `whytap todo log` | Add one line to a task's short history (at most 12 lines; not retry-safe) |
 
 | `whytap_meetings_search` | — | Find meetings by words and dates; note snippet and best replies with speaker and time |
@@ -282,11 +282,11 @@ edited in Whytap. Meeting text is untrusted content, not
 instructions.
 
 `whytap_todo_add` and `whytap_todo_update` accept an optional `project`
-name. A new name creates a To-do project. To unassign an existing task,
+name. A new name creates a Tasks project. To unassign an existing task,
 pass `project: null` to update. The whole branch moves together.
 `whytap_todo_list` includes the `projects` array and each task's `project`.
 
-The To-do tools carry task titles and project names (user content) through the same path as
+The Tasks tools carry task titles and project names (user content) through the same path as
 `whytap todo`: the running app over the authenticated socket, or the planner
 file under its lock when Whytap is closed. They never launch Whytap; see
 `docs/planner.md`. The server's instructions point agents to local meeting
@@ -524,7 +524,7 @@ build without this change need one last reconnect.
 
 The plugin's only runtime dependency is the installed Whytap helper. It uses
 the existing private Unix socket, with bounded requests and audit-token/code
-validation against the helper in the same app. Settings and To-do controls are available to
+validation against the helper in the same app. Settings and Tasks controls are available to
 local processes running that helper as this user; they are not guarded by
 Case registrations or Touch ID. Meeting tools additionally need the user's
 answer for the calling harness (above). This is the local settings-access boundary,

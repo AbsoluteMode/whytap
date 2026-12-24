@@ -330,7 +330,7 @@ public enum TodoTree {
         let start = max(now, (working.map(\.createdAt).max() ?? now).addingTimeInterval(0.000_01))
         func insert(_ items: [TodoItem], _ parent: UUID?, _ depth: Int, _ scope: String?) throws {
             guard items.isEmpty || depth <= maxDepth else {
-                throw PlannerTodoFile.Failure("too_deep", "To-do allows \(maxDepth) levels. Nothing was added.")
+                throw PlannerTodoFile.Failure("too_deep", "Tasks supports \(maxDepth) levels. Nothing was added.")
             }
             for item in items {
                 let id: UUID
@@ -371,7 +371,7 @@ public enum TodoTree {
         }
         try insert(items, parent, depth, destination)
         guard working.count <= PlannerTodoFile.maxTasks else {
-            throw PlannerTodoFile.Failure("too_many_tasks", "The to-do list is limited to \(PlannerTodoFile.maxTasks) tasks. Nothing was added.")
+            throw PlannerTodoFile.Failure("too_many_tasks", "The task list is limited to \(PlannerTodoFile.maxTasks) tasks. Nothing was added.")
         }
         nodes = working
         return planned
@@ -404,7 +404,7 @@ public enum TodoTree {
                     throw PlannerTodoFile.Failure("parent_completed", "“\(target.title)” is completed; reopen it first.")
                 }
                 guard depth(of: newParent, in: working) + height(of: id, in: working) <= maxDepth else {
-                    throw PlannerTodoFile.Failure("too_deep", "To-do allows \(maxDepth) levels; this move would exceed it.")
+                    throw PlannerTodoFile.Failure("too_deep", "Tasks supports \(maxDepth) levels. This move would exceed the limit.")
                 }
             }
             working[index].parentID = newParent
@@ -551,7 +551,7 @@ public enum TodoRequest: Equatable, Sendable {
             return text
         }
         func projectName() throws -> String {
-            guard let name = arguments["project"]?.string else { throw invalid("project must be a To-do project name.") }
+            guard let name = arguments["project"]?.string else { throw invalid("project must be a project name.") }
             return try TodoTree.projectName(name, in: [])
         }
         switch operation {
@@ -571,7 +571,7 @@ public enum TodoRequest: Equatable, Sendable {
                     throw invalid("Each task is {title, status?, children?, source?, from?, link?, ref?, summary?, note?}.")
                 }
                 guard depth <= TodoTree.maxDepth else {
-                    throw PlannerTodoFile.Failure("too_deep", "To-do allows \(TodoTree.maxDepth) levels. Nothing was added.")
+                    throw PlannerTodoFile.Failure("too_deep", "Tasks supports \(TodoTree.maxDepth) levels. Nothing was added.")
                 }
                 count += 1
                 let details = TodoDetails(source: object["source"]?.string, from: object["from"]?.string,
@@ -660,7 +660,7 @@ public enum TodoRequest: Equatable, Sendable {
                         source: try TodoTree.validatedLine(arguments["source"]?.string, "source", max: TodoDetails.maxSourceLength),
                         from: try TodoTree.validatedLine(arguments["from"]?.string, "from", max: TodoDetails.maxFromLength))
         default:
-            throw PlannerTodoFile.Failure("unknown_operation", "Unknown to-do operation.")
+            throw PlannerTodoFile.Failure("unknown_operation", "Unknown task operation.")
         }
     }
 

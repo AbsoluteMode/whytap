@@ -135,11 +135,11 @@ public enum PlannerTodoFile {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
         let fd = open(url.path + ".lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw Failure("unavailable", "Couldn’t open the to-do lock file.") }
+        guard fd >= 0 else { throw Failure("unavailable", "Couldn’t open the task lock file.") }
         defer { close(fd) }
         let deadline = Date().addingTimeInterval(timeout)
         while flock(fd, LOCK_EX | LOCK_NB) != 0 {
-            guard Date() < deadline else { throw Failure("busy", "The to-do list is being saved. Retry in a moment.") }
+            guard Date() < deadline else { throw Failure("busy", "The task list is being saved. Retry in a moment.") }
             usleep(10_000)
         }
         defer { flock(fd, LOCK_UN) }
@@ -189,14 +189,14 @@ public enum PlannerTodoFile {
             archive["projects"] = TodoTree.projects(projects, including: after)
             let data = try JSONSerialization.data(withJSONObject: archive)
             guard data.count <= maxFileSize else {
-                throw Failure("too_many_tasks", "The to-do file would exceed its size limit. Nothing was changed.")
+                throw Failure("too_many_tasks", "The task file would exceed its size limit. Nothing was changed.")
             }
             // The edited bytes must still load in the app before they replace the file.
             guard isValidArchive(data) else { throw unreadable }
             try data.write(to: url, options: writeOptions)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             guard nodes(try readRaw(url)["tasks"] as! [[String: Any]]) == after else {
-                throw Failure("unconfirmed", "The to-do file did not contain the change after saving.")
+                throw Failure("unconfirmed", "The task file did not contain the change after saving.")
             }
             return reply("file")
         }
@@ -339,6 +339,6 @@ public enum PlannerTodoFile {
     }
 
     private static var unreadable: Failure {
-        Failure("planner_unreadable", "The to-do file can’t be read safely, so it was left unchanged. Open To-do in Whytap and use Retry, or restore a backup.")
+        Failure("planner_unreadable", "The task file can’t be read safely, so it was left unchanged. Open Tasks in Whytap and use Retry, or restore a backup.")
     }
 }

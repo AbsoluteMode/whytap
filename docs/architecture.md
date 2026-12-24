@@ -2557,7 +2557,9 @@ screen bounds when displays change. TodoPanelMeasurement combines the intrinsic
 list height with the actual space above and below the scroll area. The saved
 frame keeps the top edge, width and preferred height. A shorter list contracts
 without lowering that preference. Native and inner edge drags use the same
-content bounds. Automatic fitting waits until the resize ends.
+content bounds. Automatic fitting waits until the resize ends. TodoResizeHint
+tracks the inner edge and draws a short grip that follows the pointer around
+corners even when another app has focus.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The

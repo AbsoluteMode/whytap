@@ -331,6 +331,59 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertEqual(restored.frame.maxY, compact.maxY)
     }
 
+    func testBackgroundResizeTrackingUsesTheGripWithoutInterceptingContent() async throws {
+        _ = NSApplication.shared
+        let store = PlannerStore(url: directory.appendingPathComponent("planner.json"))
+        let model = TodoHoverModel(store: store)
+        let screen = desktop
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+                                                screens: { [screen] }, present: { _ in })
+        model.begin()
+        _ = try store.addTasks(["Check the layout at the narrowest size", "Review today's changes",
+                                "Compare the two versions", "Send the draft for feedback"])
+        controller.detach(from: CGRect(x: -21800, y: -21400, width: 351, height: 365),
+                          moving: false, leaveIsland: { model.end() })
+        defer { controller.dock() }
+        let panel = try XCTUnwrap(controller.panel)
+        let hint = panel.resizeHint
+        let frame = panel.frame
+        var cursors: [NSCursor] = []
+        panel.setCursor = { cursors.append($0) }
+        try await render(panel, "floating-grip-idle")
+        XCTAssertTrue(hint.window === panel)
+        XCTAssertEqual(hint.bounds.size, frame.size)
+        XCTAssertNil(hint.hitTest(CGPoint(x: 4, y: 80)))
+        XCTAssertTrue(panel.contentView?.trackingAreas.contains {
+            $0.owner === hint && $0.options.contains([.activeAlways, .inVisibleRect, .mouseMoved, .mouseEnteredAndExited])
+        } == true)
+        func event(_ type: NSEvent.EventType, _ at: CGPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [],
+                timestamp: 1, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+        }
+        let side = CGPoint(x: frame.width - 7, y: frame.height / 2)
+        hint.mouseEntered(with: try event(.mouseMoved, side))
+        XCTAssertEqual(hint.handle, .right)
+        XCTAssertEqual(cursors.last, TodoResizeHandle.right.cursor)
+        try await render(panel, "floating-grip-side")
+        let corner = CGPoint(x: frame.width - 8, y: 9)
+        hint.mouseMoved(with: try event(.mouseMoved, corner))
+        XCTAssertEqual(hint.handle, [.bottom, .right])
+        try await render(panel, "floating-grip-corner")
+        panel.sendEvent(try event(.leftMouseDown, corner))
+        XCTAssertTrue(hint.pressed)
+        hint.mouseExited(with: try event(.mouseMoved, corner))
+        XCTAssertEqual(hint.handle, [.bottom, .right])
+        try await render(panel, "floating-grip-pressed")
+        panel.sendEvent(try event(.leftMouseUp, corner))
+        XCTAssertFalse(hint.pressed)
+        hint.mouseMoved(with: try event(.mouseMoved, CGPoint(x: frame.width - 12, y: 22)))
+        XCTAssertNil(hint.handle)
+        XCTAssertEqual(panel.frame, frame)
+        hint.mouseMoved(with: try event(.mouseMoved, side))
+        hint.mouseExited(with: try event(.mouseMoved, side))
+        XCTAssertNil(hint.handle)
+    }
+
     func testCloseClickLeavesOtherIslandToolsOpen() throws {
         _ = NSApplication.shared
         let frame = CGRect(x: -21800, y: -21400, width: 310, height: 290)

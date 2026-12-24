@@ -12,7 +12,7 @@ sources:
     reference: Task 142 REV 2, whole list on top across Spaces, no extra pin control, preserve editing and leave other apps focused.
     confirmed_at: 2026-12-16
   - type: user-confirmed
-    reference: Fit the detached list closely to its contents and keep manual edge and corner resizing.
+    reference: Fit the detached list to its contents and make the edge and corner grips visible on hover.
     confirmed_at: 2026-12-24
   - type: repository
     reference: Sources/Sidekey/Planner/TodoFloatingPanel.swift
@@ -36,6 +36,12 @@ The stored height is the user's preferred limit. A short list fits its rows
 and a long list scrolls. Replacing the limit with the fitted height would
 permanently shrink the panel after a visit to an empty History. Both the
 native perimeter and the inner grips respect the measured content bounds.
+
+The system can keep the foreground application's cursor inside a background
+panel, even when the grip receives mouse events. Show a short luminous stroke
+at the pointer, bending around the same rounded corner as the panel. Its
+tracking area stays active without taking focus. The drawing never intercepts
+clicks, adds a margin or replaces the system's outer resize perimeter.
 
 One opening of the existing model spans both hosts. Reopening the tool raises
 its existing panel. Lift dismisses the drawer without a trip through the tool

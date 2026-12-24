@@ -48,8 +48,9 @@ internal compatibility surface; normal Calendar entry points no longer open it.
 
 Drag the title between Back and History to pull the list out of the island.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
-Drag the title again to move the panel between displays. Drag an edge or
-corner to resize it. The panel fits the list as you add tasks, expand details
+Drag the title again to move the panel between displays. Move the pointer
+to an edge or corner. A short white handle lights up where you can drag to
+resize the panel. The panel fits the list as you add tasks, expand details
 or switch to History. Longer lists scroll at the height you chose.
 Click a field to type. The list stays on that display across desktops
 and ordinary full-screen apps. Opening To-do again brings the same panel forward.

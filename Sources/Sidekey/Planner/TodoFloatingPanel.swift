@@ -146,6 +146,7 @@ final class TodoFloatingPanel: NSPanel {
     var dock: () -> Void = {}
 
     private let screens: () -> [CGRect]
+    let resizeHint = TodoResizeHint(frame: .zero)
     private(set) var resize: TodoPanelResize?
     var resizeEnded: (CGFloat) -> Void = { _ in }
     var setCursor: (NSCursor) -> Void = { $0.set() }
@@ -209,25 +210,21 @@ final class TodoFloatingPanel: NSPanel {
         showCursor(nil)
     }
 
-    private func showCursor(_ handle: TodoResizeHandle?) {
+    private func showCursor(_ handle: TodoResizeHandle?, at point: CGPoint = .zero) {
+        resizeHint.show(handle, at: point, pressed: resize != nil)
         if let handle {
             let cursor = handle.cursor
             resizeCursor = cursor
-            if NSCursor.current !== cursor { setCursor(cursor) }
+            setCursor(cursor)
         } else if let previous = resizeCursor {
             resizeCursor = nil
             if NSCursor.current === previous { setCursor(.arrow) }
         }
     }
 
-    override func mouseEntered(with event: NSEvent) {
-        if resize == nil && !drag.active {
-            showCursor(.hit(event.locationInWindow, in: frame.size))
-        }
-    }
-
-    override func mouseExited(with event: NSEvent) {
-        if resize == nil { showCursor(nil) }
+    func hoverGrip(at point: CGPoint?) {
+        guard resize == nil, !drag.active else { return }
+        showCursor(point.flatMap { TodoResizeHandle.hit($0, in: frame.size) }, at: point ?? .zero)
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -244,11 +241,12 @@ final class TodoFloatingPanel: NSPanel {
                let screen = TodoPanelGeometry.display(for: frame, screens: screens()) {
                 resize = TodoPanelResize(handle: handle, start: frame,
                                          pointer: convertPoint(toScreen: point), screen: screen)
-                showCursor(handle)
+                showCursor(handle, at: point)
                 return
             }
             if TodoResizeHandle.hit(point, in: frame.size) == nil,
                CGRect(origin: .zero, size: frame.size).contains(point) {
+                showCursor(nil)
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
                    drag.begin(point, in: self) { return }
                 if !isKeyWindow { makeKey() }
@@ -261,7 +259,7 @@ final class TodoFloatingPanel: NSPanel {
                 if event.type == .leftMouseUp {
                     self.resize = nil
                     resizeEnded(resize.start.height)
-                    showCursor(.hit(convertPoint(fromScreen: pointer), in: frame.size))
+                    hoverGrip(at: convertPoint(fromScreen: pointer))
                 }
                 return
             }
@@ -272,12 +270,18 @@ final class TodoFloatingPanel: NSPanel {
             }
         case .mouseMoved, .cursorUpdate:
             super.sendEvent(event)
-            if !drag.active { showCursor(resize?.handle ?? .hit(point, in: frame.size)) }
+            hoverGrip(at: point)
             return
         default: break
         }
         super.sendEvent(event)
     }
+}
+
+private struct TodoPanelGripOverlay: NSViewRepresentable {
+    let hint: TodoResizeHint
+    func makeNSView(context: Context) -> TodoResizeHint { hint }
+    func updateNSView(_ view: TodoResizeHint, context: Context) {}
 }
 
 private final class TodoPanelHost<Content: View>: NSHostingView<Content> {
@@ -341,6 +345,11 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
             .coordinateSpace(name: HistoryHoverView.hoverZoneSpaceName)
             .islandHoverGlassSurface()
             .environment(\.colorScheme, .dark)
+            .overlay {
+                TodoPanelGripOverlay(hint: window.resizeHint)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .onPreferenceChange(TodoPanelMeasurement.self) { [weak self, weak window] size in
                 guard let self, let window, self.panel === window,
                       size.rows > 0, size.controls > 0 else { return }
@@ -360,7 +369,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         host.layoutSubtreeIfNeeded()
         fitContent(top: target.maxY)
         host.addTrackingArea(NSTrackingArea(rect: .zero,
-            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window))
+            options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window.resizeHint))
         window.updateCorners()
         window.delegate = self
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),

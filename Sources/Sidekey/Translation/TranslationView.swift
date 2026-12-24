@@ -77,16 +77,6 @@ struct TranslationView: View {
         // translation reach the copy target through a local monitor.
         .onAppear { if embedded { hitTargets.startLocalCopyDispatch() } }
         .onDisappear { if embedded { hitTargets.stopLocalCopyDispatch() } }
-        .task(id: presentation.inputFocusRequest) {
-            guard !embedded, isText, presentation.isTextPresented else { return }
-            let request = presentation.inputFocusRequest
-            // Reapply after the key window and native text editor have settled,
-            // including reopen after selecting the previous translation.
-            await Task.yield()
-            guard !Task.isCancelled, presentation.isTextPresented,
-                  presentation.inputFocusRequest == request, isText else { return }
-            focusInput()
-        }
     }
 
     /// The same backdrop as the ring’s other commands, including the opaque

@@ -861,8 +861,8 @@ Translation tools:
   TextKit lines. TranslationPaletteLayout shares the visible height between
   the two independent scrollers. The floating panel follows both measurements
   within the display's visible frame, leaving live resizing to AppKit.
-  Each floating Text show requests input focus,
-  guarded against late focus after dismissal. The empty input
+  Before ordering the text panel front, the controller lays out the native
+  editor and makes it first responder synchronously. The empty input
   shows the hint "Type your text here"; it has no border and text mode has no
   window title bar. The idle result row holds the target chips instead of a
   placeholder: the user's languages (the chosen one white, a cross removes

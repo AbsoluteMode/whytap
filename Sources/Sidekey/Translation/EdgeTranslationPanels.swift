@@ -145,12 +145,14 @@ final class EdgeTranslationPanels {
             occupied: popups.commandFrames)
     }
 
-    func shown(_ panel: NSPanel, mode: Mode, opening: Bool) {
+    func willShow(_ panel: NSPanel, mode: Mode, opening: Bool) {
         if mode == .text { text = panel } else { captions = panel }
         sync()
-        guard opening, let side = anchor?.side, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+        // The text field and its targets fill the window up to the edge.
+        // Translating the root layer would crop them and fade the caret.
+        guard mode == .subtitles, opening, let side = anchor?.side,
+              !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let layer = panel.contentView?.layer else { return }
-        // Presentation only. AppKit gets the final frame and caret immediately.
         let motion = EdgeCommandMotion.editor
         let delta = motion.offset(from: side)
         let move = CABasicAnimation(keyPath: "transform")

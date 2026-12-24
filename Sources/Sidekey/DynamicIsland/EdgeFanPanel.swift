@@ -232,7 +232,13 @@ final class EdgeFanPanel: NSPanel {
         }
         if target == .add && !model.expanded { return }
         if case .tool(let tool) = target, (!model.expanded || tool.isComingSoon) { return }
-        collapse()
+        if target == .tool(.translate) {
+            // The fan sits above the editor. Retire the search field and
+            // buttons now so they cannot fade out over the first keystroke.
+            withTransaction(\.disablesAnimations, true) { collapse() }
+        } else {
+            collapse()
+        }
         onAction(target)
     }
 
@@ -598,6 +604,12 @@ struct EdgeFanView: View {
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
         .clipped()
+        .transaction(value: model.status.command) { transaction in
+            // The full ring appears with the focused field, including on hotkey open.
+            guard model.status.command == .translate else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         // A result and the card it replaces share a slot. Retire the old
         // label in the same frame, even when its hover animation is running.
         .transaction(value: model.search?.query ?? "") { transaction in

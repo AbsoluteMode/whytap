@@ -65,7 +65,8 @@ provider after a failure.
 ## Text
 
 The quick palette has two rows: input and translation, like the standalone
-Realtime Translator. Type or paste text and press **Return** (or **Command
+Realtime Translator. When you open or reopen Translate, the cursor is already
+in the input. Type or paste text and press **Return** (or **Command
 Return**). There is no separate Translate button. The second row shows the
 result, translating status or an actionable error; configuration errors open
 **Keys & models** when clicked. Escape closes the palette and cancels its work.

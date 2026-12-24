@@ -2066,8 +2066,9 @@ Keep the call visible while the user translates a reply. New panels share
 the ring’s axis on a horizontal edge and its inner margin on a vertical
 edge. Allow 460 pt of visible width for both tools, excluding the subtitle
 resize border. Use the same dark glass, 16 pt corners and 12 pt gap as the
-other commands. The 9 pt entry motion leaves the native editor at full scale.
-Reduce Motion places the panels directly.
+other commands. Show the full ring, field, caret and language buttons together
+in their final positions. Sliding the editor inside its window clips the
+outermost button. Only captions use the 9 pt slide when motion is enabled.
 
 In Edge the first line gets the ring’s 48 pt height. Put the language chips
 on their own backgrounds 8 pt below the glass, aligned toward the ring.
@@ -2102,11 +2103,10 @@ horizontal text insets (12pt embedded). The input has 18pt vertical padding
 at 560×140pt and remains resizable down to 360×120pt; its new autosave key avoids
 restoring the old tall form. These dimensions are implementation choices.
 
-Return submits; Command-Return remains supported. Each opening of Translate requests
-input focus after the panel becomes key.
-Focus the native editor after a yield. A visibility and generation check
-rejects requests after dismissal. Embedded panes retain their own focus.
-This restores the caret even after selecting output and reopening the palette.
+Return and Command-Return submit. Give the native editor focus before showing
+the palette, including when reopening after selecting output. The first key
+goes to the editor and a subsequent Tab keeps its destination. Embedded
+panes retain their own focus.
 The user rejected the input hint and blue outline after seeing the installed
 window; on 2026-11-29 the user asked for the hint back ("Type your text here")
 and for target-language chips in place of the "Translation" placeholder: see

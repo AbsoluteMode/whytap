@@ -71,6 +71,54 @@ final class EdgeTranslationTests: XCTestCase {
         XCTAssertFalse(free.intersects(command))
     }
 
+    func testTranslateAcceptsTheFirstKeyOnOpenAndReopenWithoutWaitingForAnimation() async throws {
+        let suite = "edge-translate-focus-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let board = NSPasteboard(name: .init(suite))
+        defer { defaults.removePersistentDomain(forName: suite); board.releaseGlobally() }
+        let text = TextTranslationModel(makeService: { FixtureTranslator() })
+        let controller = TranslationWindowController(textModel: text, defaults: defaults, pasteboard: board,
+                                                      openSettings: { _ in }, activityChanged: { _ in })
+        let area = CGRect(x: -20000, y: -20000, width: 1152, height: 720)
+        controller.monitorGlobalMouse = { _, _ in nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
+        controller.displays = { [.init(id: "test", frame: area)] }
+        controller.islandScreen = { area }
+        let panel = controller.textPanel
+        defer { controller.dismiss(.text) }
+        for expected in ["a", "aa"] {
+            controller.toggle(.text)
+            let editor = try XCTUnwrap(controller.presentation.inputEditor)
+            XCTAssertTrue(panel.firstResponder === editor)
+            XCTAssertEqual(panel.animationBehavior, .none)
+            XCTAssertNil(panel.contentView?.layer?.animation(forKey: "edgeTranslationEntrance"))
+            XCTAssertEqual(EdgeTranslationRing.shared.command, .translate)
+            let frame = panel.frame
+            let firstKey = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                characters: "a", charactersIgnoringModifiers: "a", isARepeat: false, keyCode: 0))
+            panel.sendEvent(firstKey)
+            XCTAssertEqual(controller.text.input, expected)
+            // No pending SwiftUI task should take focus back after the user moves away.
+            XCTAssertTrue(panel.makeFirstResponder(nil))
+            try await Task.sleep(for: .milliseconds(80))
+            XCTAssertFalse(panel.firstResponder === editor)
+            XCTAssertEqual(panel.frame, frame)
+            controller.toggle(.text)
+        }
+
+        controller.show(.text)
+        await text.translate()?.value
+        panel.contentView?.layoutSubtreeIfNeeded()
+        XCTAssertFalse(text.result.isEmpty)
+        XCTAssertTrue(panel.makeFirstResponder(nil))
+        controller.dismiss(.text)
+        controller.show(.text)
+        let editor = try XCTUnwrap(controller.presentation.inputEditor)
+        XCTAssertTrue(panel.firstResponder === editor)
+        XCTAssertEqual(editor.string, "aa")
+    }
+
     func testEdgeStartAndRingCloseKeepSpeechAndEditorIndependent() async throws {
         let suite = "edge-translation-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

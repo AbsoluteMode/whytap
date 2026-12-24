@@ -16,14 +16,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         @Published var mode: Mode
         @Published var edge: EdgeAnchor?
         @Published var isTextPresented = false
-        @Published var inputFocusRequest: UInt64 = 0
 
         var open: (Mode) -> Void = { _ in }
         weak var inputEditor: TranslationInputEditor?
 
         init(mode: Mode = .text) { self.mode = mode }
-
-        func requestInputFocus() { inputFocusRequest &+= 1 }
     }
     let text: TextTranslationModel
     let subtitles: LiveSubtitleModel
@@ -170,18 +167,29 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         let panel = panel(for: mode)
         let opening = !panel.isVisible
         resize(for: mode)
+        if mode == .text { prepareTextInput() }
+        edgePanels.willShow(panel, mode: mode, opening: opening)
         switch mode {
         case .text:
             textPanel.makeKeyAndOrderFront(nil)
-            presentation.isTextPresented = true
-            presentation.requestInputFocus()
+            presentation.inputEditor?.updateInsertionPointStateAndRestartTimer(true)
             installOutsideClickMonitors()
         case .subtitles:
             // Leave focus on the call, the video or the Translate editor.
             subtitlePanel.orderFrontRegardless()
         }
-        edgePanels.shown(panel, mode: mode, opening: opening)
         text.onActivityChange?()
+    }
+
+    /// Mount the native editor before AppKit can dispatch the first keystroke.
+    /// Reopening after Tab to the result also needs an explicit responder.
+    func prepareTextInput() {
+        presentation.isTextPresented = true
+        textPanel.animationBehavior = presentation.edge == nil ? .default : .none
+        textPanel.contentView?.layoutSubtreeIfNeeded()
+        guard let editor = presentation.inputEditor, editor.window === textPanel else { return }
+        textPanel.initialFirstResponder = editor
+        textPanel.makeFirstResponder(editor)
     }
 
     /// The subtitle overlay's frame for this launch and these displays.

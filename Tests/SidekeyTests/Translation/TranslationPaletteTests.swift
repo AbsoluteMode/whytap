@@ -46,8 +46,7 @@ final class TranslationPaletteTests: XCTestCase {
         controller.displays = { [.init(id: "test", frame: screen)] }
         controller.islandScreen = { screen }
         controller.resize(for: .text)
-        controller.presentation.isTextPresented = true
-        controller.presentation.requestInputFocus()
+        controller.prepareTextInput()
         await settle()
         XCTAssertTrue(window.firstResponder === editor)
     }

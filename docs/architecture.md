@@ -1740,8 +1740,12 @@ Edge placement (Settings → General → Island position)
   system appearance at opening even though the panel uses dark Aqua.
   A passing hover releases focus on exit. Shortcut, typing, arrow selection
   or a field click keeps the fan open away from the pointer. Arrow keys
-  traverse saved commands before typing. IslandHoverToolSearch supplies
-  catalog matches through the existing fan targets and command router.
+  traverse saved commands before typing. EdgeToolSearch indexes the same
+  catalog, aliases and OCR keywords as IslandHoverToolSearch. It reads each
+  word in English QWERTY and Russian keyboard layouts before tokenization.
+  Titles and aliases of four or more typed characters also allow one edit
+  or adjacent swap if no tool matches the whole query. Only Shot's label
+  uses the matched wording. The editor keeps the original query.
   Only the search activity flag reaches AppState so a visible Agent answer
   yields Escape and UsefulLinksHotkeyController releases its arrow keys.
   Closing search releases keyboard focus. WHY: docs/decisions/2026-12-24-edge-search.md

@@ -42,8 +42,16 @@ final class SwitchFeatureScreensTests: XCTestCase {
         let context = FeatureScreenContext(snapshot: snapshot, selection: selection, models: fixture.models,
                                            permissions: fixture.permissions, environment: fixture.environment)
         context.perform(try XCTUnwrap(check.action))
-        XCTAssertEqual(selection.selectedTab, .apiAndModels)
+        XCTAssertEqual(selection.selectedTab, .features)
+        XCTAssertEqual(selection.shownFeature, .agent)
         XCTAssertEqual(selection.focusedFeature, .agent)
+        selection.showAPIKeys()
+        XCTAssertEqual(selection.selectedTab, .apiAndModels)
+        XCTAssertEqual(selection.requestedAPISection, .keys)
+        XCTAssertNil(selection.focusedFeature)
+        selection.focus(.agentVoice)
+        XCTAssertEqual(selection.selectedTab, .apiAndModels)
+        XCTAssertEqual(selection.focusedFeature, .agentVoice)
     }
 
     func testMeetingsAndGoogleSwitchesWriteTheirFlagAtOnce() async throws {
@@ -69,7 +77,7 @@ final class SwitchFeatureScreensTests: XCTestCase {
         await agent.turn(true)?.value
         XCTAssertFalse(agent.isOn)
         XCTAssertFalse(agent.busy)
-        XCTAssertEqual(agent.problem, "Choose a model in Keys & models → Models → Agent.")
+        XCTAssertEqual(agent.problem, "Choose a model in Features → Agent.")
 
         environment.setAgent = { _ in nil }
         let connected = FeatureSwitchModel(feature: .agent, isOn: false, environment: environment)

@@ -38,32 +38,20 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
     }
 
-    private struct NativeAgentCard: View {
-        let models: APIAndModelsViewModel
-        let agent: AgentModelSettings
-        @FocusState private var focused: String?
-
-        var body: some View {
-            AgentModelsCard(model: agent, expanded: .constant(true), focused: $focused,
-                              models: models, onAddKey: {}, agentEnabled: { true })
-                .padding(12)
-        }
-    }
-
-    /// The Agent card before and after model setup.
+    /// The Agent model stays in Features, even after connecting it.
     func test_render_agent_row() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose-closed", "choose-open", "native", "server"] {
+        for state in ["choose", "native", "server"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
             try Data("{}".utf8).write(to: file)
             defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: file) }
-            if state.hasPrefix("choose") { defaults.set("opencode", forKey: AgentProviderStore.legacyKey) }
+            if state == "choose" { defaults.set("opencode", forKey: AgentProviderStore.legacyKey) }
             let routing = AIRoutingStore(defaults: defaults)
             let box = InMemoryTokenStore.Box()
             let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
@@ -94,10 +82,10 @@ final class APIAndModelsRenderTests: XCTestCase {
                 agentSettings: settings, agentModel: agent,
                 subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
             XCTAssertNil(vm.groups.first { $0.title == "Search" }, "Search left Models")
-            let expanded = state == "choose-closed" ? nil : AgentModelsCard.groupID
+            XCTAssertFalse(vm.groups.contains { $0.covers(.agent) })
             for dark in [false, true] {
                 try await render(
-                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded),
+                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil)),
                     size: NSSize(width: 720, height: 980), dark: dark,
                     to: directory.appendingPathComponent("agent-\(state)-\(dark ? "dark" : "light").png"))
                 if state == "server" {
@@ -110,13 +98,9 @@ final class APIAndModelsRenderTests: XCTestCase {
                         size: NSSize(width: 440, height: 400), dark: dark,
                         to: directory.appendingPathComponent("agent-server-picker-\(dark ? "dark" : "light").png"))
                 }
-                if state == "native" {
-                    let size = NSSize(width: 590, height: 300)
-                    let card = NativeAgentCard(models: vm, agent: agent)
-                        .frame(width: size.width, height: size.height)
-                    try await render(card, size: size, dark: dark,
-                                     to: directory.appendingPathComponent("agent-ring-\(dark ? "dark" : "light").png"))
-                }
+                try await render(AgentModelSection(model: agent, models: vm, onAddKey: {}).padding(12),
+                    size: NSSize(width: 590, height: 300), dark: dark,
+                    to: directory.appendingPathComponent("agent-feature-\(state)-\(dark ? "dark" : "light").png"))
             }
         }
     }

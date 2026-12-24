@@ -1096,7 +1096,7 @@ final class AgentController: ObservableObject {
         responseStore.markErrorBlock(StateErrorBlock(
             title: "Set up Whytap Agent",
             subtitle: "Choose an Agent model",
-            message: "Choose a model in Settings → Keys & models → Models → Agent.",
+            message: "Choose a model in Settings → Features → Agent.",
             code: "not_connected",
             retryable: false
         ))

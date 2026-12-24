@@ -40,6 +40,8 @@ final class APIAndModelsViewTests: XCTestCase {
         XCTAssertEqual(view.components(separatedBy: "ModelMenu(").count - 1, 3)
         XCTAssertTrue(view.contains("ScrollViewReader"))
         XCTAssertTrue(view.contains("focusedFeature"))
+        XCTAssertFalse(view.contains("AgentModelsCard("), "The Agent model belongs in Features → Agent")
+        XCTAssertFalse(view.contains("AgentModelControls("))
     }
 
     func test_provider_icons_come_from_one_helper() throws {

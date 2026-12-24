@@ -65,6 +65,46 @@ final class DirectLLMRouteResolverTests: XCTestCase {
         } catch { XCTAssertEqual(error as? OpenRouterLLMError, .missingKey) }
     }
 
+    func test_priority_follows_the_opted_in_text_model_and_stays_separate_from_agent() async throws {
+        let routing = makeRouting()
+        let keys = makeKeys()
+        try keys.save("openai-key", account: ProviderAccount.openAIKeychainAccount)
+        let selected = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        for feature in SharedModelKind.llm.features + [.agent] {
+            routing.setRoute(selected, for: feature)
+            let resolver = DirectLLMRouteResolver(feature: feature, routing: routing, keys: keys)
+            let automatic = try await resolver.routeIfEnabled()
+            XCTAssertEqual(automatic?.endpoint.requestsPriority, false)
+            routing.llmPriority.setEnabled(true, for: selected)
+            let optedIn = try await resolver.routeIfEnabled()
+            XCTAssertEqual(optedIn?.endpoint.requestsPriority, feature != .agent, feature.rawValue)
+            routing.setRoute(.init(account: .openAI, model: "gpt-5.5"), for: feature)
+            let changed = try await resolver.routeIfEnabled()
+            XCTAssertEqual(changed?.endpoint.requestsPriority, false)
+            routing.llmPriority.setEnabled(false, for: selected)
+        }
+    }
+
+    func test_priority_on_openrouter_respects_the_feature_provider_pin() async throws {
+        let routing = makeRouting()
+        let keys = makeKeys()
+        try keys.save("or-key", account: OpenRouterLLMKeyStore.account)
+        let selected = FeatureRoute(account: .openRouter, model: "vendor/model")
+        routing.setRoute(selected, for: .meetingNotes)
+        routing.llmPriority.updateEndpoints([
+            .init(tag: "vendor/fast", providerName: "Vendor", quantization: nil, latencyMs: nil,
+                  tokensPerSecond: nil, isUp: true, serviceTier: "priority")
+        ], for: selected.model)
+        routing.llmPriority.setEnabled(true, for: selected)
+        let resolver = DirectLLMRouteResolver(feature: .meetingNotes, routing: routing, keys: keys)
+        let automatic = try await resolver.routeIfEnabled()
+        XCTAssertEqual(automatic?.endpoint.requestsPriority, true)
+        routing.setProvider("vendor/pinned", for: .meetingNotes)
+        let pinned = try await resolver.routeIfEnabled()
+        XCTAssertEqual(pinned?.endpoint.pinnedProvider, "vendor/pinned")
+        XCTAssertEqual(pinned?.endpoint.requestsPriority, false)
+    }
+
     func test_live_resolver_reads_the_shared_store() async throws {
         let feature = AIFeature.meetingNotes
         let shared = AIRoutingStore.shared

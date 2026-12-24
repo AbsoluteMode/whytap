@@ -159,12 +159,21 @@ choose a speech model again: the old local models were removed.
    OpenRouter key or an **LLM** under **Custom server**. Skip this step if
    you already set up your model.
 2. In **Settings → Features → Agent**, choose a model that supports tools and
-   turn on **Agent**. You can also pick the model in **Keys & models → Models → Agent**.
+   turn on **Agent**.
 3. Tap **Right Command** to type a question. To ask by voice, set up speech
    and hold **Right Command**.
 
 Your provider may charge for model requests. See the [Agent guide](agent.md#connect)
 for setup after an update, action approvals and voice settings.
+
+### Choose a speed for text features
+
+In **Settings → Keys & models → Models → LLM**, **Speed** starts on **Auto**.
+For supported models, **Priority** requests faster processing and can cost more.
+This choice applies to dictation cleanup, Edit, translation and meeting notes
+when they use that model. A different model in **Advanced** has its own speed
+setting. OpenRouter requires **Provider → Auto** and a working Priority endpoint.
+The Agent has its own speed setting in **Features → Agent**.
 
 ## What it costs
 

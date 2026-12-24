@@ -46,7 +46,9 @@ struct DirectLLMRouteResolver {
             } else {
                 server = nil
             }
-            return Snapshot(route: route, server: server, keyAccount: route.account.keychainAccount(in: routing))
+            let priority = SharedModelKind.llm.features.contains(feature) && routing.llmPriority.isEnabled(for: route)
+            return Snapshot(route: route, server: server, keyAccount: route.account.keychainAccount(in: routing),
+                            priority: priority)
         }
         guard let snapshot else { return nil }
         let model = snapshot.route.model.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -58,14 +60,16 @@ struct DirectLLMRouteResolver {
                 throw OpenRouterLLMError.missingKey
             }
             let endpoint: OpenAICompatibleLLMEndpoint = snapshot.route.account == .openAI
-                ? .openAI(apiKey: key) : .anthropic(apiKey: key)
+                ? .openAI(apiKey: key, priority: snapshot.priority) : .anthropic(apiKey: key)
             return DirectLLMRoute(endpoint: endpoint, model: model,
                                   usageContext: .init(feature: feature, account: snapshot.route.account, model: model))
         case .openRouter:
             guard let account = snapshot.keyAccount, case .key(let key) = keys.lookup(account: account) else {
                 throw OpenRouterLLMError.missingKey
             }
-            return DirectLLMRoute(endpoint: .openRouter(apiKey: key, provider: snapshot.route.provider), model: model,
+            let endpoint = OpenAICompatibleLLMEndpoint.openRouter(apiKey: key, provider: snapshot.route.provider,
+                                                                  priority: snapshot.priority)
+            return DirectLLMRoute(endpoint: endpoint, model: model,
                                   usageContext: .init(feature: feature, account: snapshot.route.account, model: model))
         case .server:
             guard let server = snapshot.server else { return nil }
@@ -97,5 +101,6 @@ struct DirectLLMRouteResolver {
         let route: FeatureRoute
         let server: ServerEndpoint?
         let keyAccount: String?
+        let priority: Bool
     }
 }

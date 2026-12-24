@@ -3,10 +3,6 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// The Agent row's disclosure (the whole 54 pt row) and Check again answer
-/// hover, press and keyboard focus, and show none of it when disabled. Draws
-/// the interaction surface those controls use, at their own geometry, in
-/// light and dark, offscreen.
 @MainActor
 final class AgentCardInteractionTests: XCTestCase {
     private enum State: CaseIterable { case rest, hover, pressed, focus, disabledHover }
@@ -14,7 +10,7 @@ final class AgentCardInteractionTests: XCTestCase {
     private func pixels(width: CGFloat, height: CGFloat, highlight: Color, radius: CGFloat,
                         state: State, dark: Bool) throws -> Data {
         let surface = MacButtonInteractionSurface(
-            background: .clear, highlight: highlight,
+            background: MacSettingsTheme.controlBg, highlight: highlight,
             hovered: state == .hover || state == .disabledHover, pressed: state == .pressed,
             focused: state == .focus, enabled: state != .disabledHover, cornerRadius: radius)
             .frame(width: width, height: height)
@@ -35,10 +31,10 @@ final class AgentCardInteractionTests: XCTestCase {
         return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
     }
 
-    func testDisclosureAndCheckAgainShowHoverPressAndFocusButNothingWhenDisabled() throws {
+    func testAgentModelActionsShowHoverPressAndFocusButNothingWhenDisabled() throws {
         let controls: [(CGFloat, CGFloat, Color, CGFloat)] = [
-            (420, AgentModelsCard.headerHeight, MacSettingsTheme.text, AgentModelsCard.headerCornerRadius),
-            (80, 18, MacSettingsTheme.accent, 5),
+            (95, 26, MacSettingsTheme.text, 6),  // Use model
+            (110, 26, MacSettingsTheme.text, 6), // Check again
         ]
         for dark in [false, true] {
             for (width, height, highlight, radius) in controls {

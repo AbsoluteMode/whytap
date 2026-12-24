@@ -621,6 +621,15 @@ opens its inline form with only Save and Remove. Validation stays automatic;
 the only result message is a brief Key accepted / Key not accepted notice. Failed or unreachable checks preserve the
 previous key and keep the form open. OpenAI and Anthropic are available to all
 LLM routes with their own provider keys.
+
+В Keys & models → Models → LLM настройка Speed по умолчанию стоит на Auto.
+Для поддерживаемых моделей OpenAI и OpenRouter можно выбрать Priority.
+Провайдер может взять за ускорение больше. Выбор сохраняется на этом Mac
+для конкретной модели и провайдера и действует в Smart, Edit, переводе
+и заметках встреч. Для другой модели в Advanced скорость выбирают отдельно.
+В OpenRouter потребуется Provider → Auto и доступный сервер с Priority.
+Скорость агента настраивается независимо в Features → Agent.
+
 Anthropic checks distinguish authentication, billing and model access.
 A denied catalog request can leave a saved model usable. A temporary
 failure keeps the previous key status. See the [Anthropic key status
@@ -635,7 +644,7 @@ unknown dates last, preserving provider groups and stable ties. Empty search
 keeps catalog order.
 Подписей real-time, recorded и LLM with tools в списке нет. Функции: Drop Fast,
 Drop Smart (распознавание + очистка текста), Meetings (расшифровка + заметки),
-Agent (модель для ответов), Agent voice (распознавание речи для агента),
+Agent voice (распознавание речи для агента),
 Voice search, Translation и Subtitles (в 2.2.26 — Speech + отдельная LLM,
 в следующей версии — Soniox · stt-rt-v6 с ключом Soniox, без него OpenAI · gpt-realtime-translate). Ошибки и
 действия для их исправления видны и в свёрнутом состоянии. Над карточкой — тихая пометка «N features have no model ·
@@ -1204,8 +1213,8 @@ Quit. Незнакомый id (ссылка на функцию из более 
 ### Настройка Whytap Agent (2026-12-23)
 
 Right Command вызывает только Whytap Agent. Модель с поддержкой инструментов
-выбирают в Settings → Features → Agent или Settings → Keys & models → Models →
-Agent. Агент обращается напрямую к OpenAI, Anthropic или OpenRouter с API-ключом
+выбирают в Settings → Features → Agent.
+Агент обращается напрямую к OpenAI, Anthropic или OpenRouter с API-ключом
 пользователя либо к серверу, который пользователь добавил в Custom server.
 Во втором случае Whytap использует сохранённый адрес, точное имя LLM и ключ
 этого сервера, если он задан. Whytap не запрашивает у такого сервера

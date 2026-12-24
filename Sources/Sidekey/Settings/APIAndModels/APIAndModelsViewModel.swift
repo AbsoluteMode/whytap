@@ -945,6 +945,24 @@ final class APIAndModelsViewModel: ObservableObject {
         )
     }
 
+    var llmPriority: LLMPriorityStore { routing.llmPriority }
+
+    /// The shared label omits provider pins. Resolve an actual matching
+    /// route before showing Speed. A custom model has its own menu in
+    /// Advanced, including when there is no majority model.
+    func llmSpeedTarget(for feature: AIFeature? = nil) -> (feature: AIFeature, route: FeatureRoute)? {
+        guard let row = sharedRow(.llm) else { return nil }
+        if let feature {
+            guard row.custom.contains(feature), let route = routing.route(for: feature),
+                  route.provider == nil else { return nil }
+            return (feature, route)
+        }
+        guard let choice = row.choice,
+              let follower = SharedModelKind.llm.features.first(where: { routing.route(for: $0) == choice })
+        else { return nil }
+        return (follower, choice)
+    }
+
     // MARK: - OpenRouter provider
 
     /// How long a loaded provider list (with its speed figures) is reused.
@@ -966,6 +984,7 @@ final class APIAndModelsViewModel: ObservableObject {
         do {
             let list = try await endpoints.endpoints(model: model, apiKey: key)
             agentSettings.updateNativeEndpoints(list, for: model)
+            llmPriority.updateEndpoints(list, for: model)
             providerLists[model] = .loaded(OpenRouterEndpointsClient.sorted(list), at: now())
         } catch {
             providerLists[model] = .failed

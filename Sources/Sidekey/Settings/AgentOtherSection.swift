@@ -3,7 +3,7 @@ import SwiftUI
 /// The Agent's switch and its words, shared by the Agent's screen in
 /// Features and onboarding. It was a group in Settings -> Other until every
 /// feature got its own screen; the name is kept for the callers.
-/// Choose the Agent model in Keys & models → Models → Agent.
+/// Choose the Agent model in Features → Agent.
 // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
 // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 @MainActor
@@ -13,7 +13,7 @@ enum AgentOtherSection {
 
         var message: String {
             switch self {
-            case .noAgentModel: return "Choose a model in Keys & models → Models → Agent."
+            case .noAgentModel: return "Choose a model in Features → Agent."
             }
         }
     }

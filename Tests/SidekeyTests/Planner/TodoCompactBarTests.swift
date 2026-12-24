@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 import WhytapCaseKit
 @testable import Sidekey
@@ -19,7 +20,7 @@ final class TodoCompactBarTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(90))
         let view = try XCTUnwrap(window.contentView?.superview)
         view.layoutSubtreeIfNeeded()
-        XCTAssertFalse(window.isKeyWindow || window.isVisible)
+        XCTAssertFalse(window.isKeyWindow || (window.isVisible && window.alphaValue != 0))
         XCTAssertEqual(window.frame.size, view.bounds.size)
         guard let directory = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else { return }
         let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
@@ -56,6 +57,105 @@ final class TodoCompactBarTests: XCTestCase {
             screens: { [CGRect(x: -22000, y: -22000, width: 1400, height: 1000)] }, present: { _ in })
         controller.detach(from: frame, moving: false, leaveIsland: { model.end() })
         return (model, controller, try XCTUnwrap(controller.panel))
+    }
+
+    private func mouse(_ panel: TodoFloatingPanel, _ type: NSEvent.EventType, _ at: CGPoint) throws {
+        panel.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+            eventNumber: 1, clickCount: 1, pressure: 1)))
+    }
+
+    func testCompactDragFromEverySegmentPreservesChangesAndSizeUntilClick() async throws {
+        let (model, controller, panel) = try setup(["В работе", "На приёмке", "Нужны вы", "В работе"])
+        defer { controller.dock() }
+        model.draft = "Unsaved"
+        try await render(panel, "before-drag")
+        let start = panel.frame
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("В работе · updated"), in: &$0, now: Date()) }
+        try await render(panel, "before-drag-lit")
+        XCTAssertEqual(bar.changes, [.work])
+        let data = try Data(contentsOf: url)
+        // Icons, numbers, gaps, both separators, the chevron and the top edge.
+        let points = [3, 13, 24, 35, 48, 62, 82, 96, 111, 130, 144, 158, 170].map {
+            CGPoint(x: $0, y: 17)
+        } + [CGPoint(x: 120, y: 31)]
+        for point in points {
+            let frame = panel.frame
+            try mouse(panel, .leftMouseDown, point)
+            try mouse(panel, .leftMouseDragged, CGPoint(x: point.x + 3, y: point.y))
+            XCTAssertEqual(panel.frame, frame)
+            try mouse(panel, .leftMouseDragged, CGPoint(x: point.x + 5, y: point.y - 4))
+            try mouse(panel, .leftMouseUp, point)
+            XCTAssertTrue(panel.contentView === bar)
+            XCTAssertEqual(panel.frame, frame.offsetBy(dx: 5, dy: -4))
+            XCTAssertEqual(bar.changes, [.work])
+            XCTAssertFalse(panel.isKeyWindow)
+        }
+        let moved = start.offsetBy(dx: 5 * CGFloat(points.count), dy: -4 * CGFloat(points.count))
+        let point = CGPoint(x: 83, y: 17)
+        try mouse(panel, .leftMouseDown, point)
+        try mouse(panel, .leftMouseUp, CGPoint(x: 84, y: 17))
+        try await render(panel, "after-drag")
+        XCTAssertEqual(model.preferredGroup, .review)
+        XCTAssertEqual(panel.frame, moved)
+        XCTAssertEqual(model.draft, "Unsaved")
+        XCTAssertEqual(try Data(contentsOf: url), data)
+        controller.collapse()
+        let next = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        XCTAssertTrue(next.changes.isEmpty)
+        let arrow = CGPoint(x: 157, y: 17)
+        try mouse(panel, .leftMouseDown, arrow)
+        try mouse(panel, .leftMouseDragged, CGPoint(x: 5000, y: -5000))
+        try mouse(panel, .leftMouseUp, arrow)
+        let desktop = CGRect(x: -22000, y: -22000, width: 1400, height: 1000)
+        XCTAssertTrue(desktop.contains(panel.frame))
+        XCTAssertTrue(panel.contentView === next)
+        try mouse(panel, .leftMouseDown, arrow)
+        try mouse(panel, .leftMouseUp, arrow)
+        XCTAssertNil(model.preferredGroup)
+        XCTAssertEqual(panel.frame.size, start.size)
+        XCTAssertEqual(panel.frame.maxX, desktop.maxX)
+        XCTAssertEqual(panel.frame.minY, desktop.minY)
+    }
+
+    func testRebuildDuringPressCannotOpenAnotherGroup() async throws {
+        let (model, controller, panel) = try setup(["В работе", "На приёмке"])
+        defer { controller.dock() }
+        try await render(panel, "before-change")
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        let point = CGPoint(x: 23, y: 17)
+        try mouse(panel, .leftMouseDown, point)
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("Нужны вы"), in: &$0, now: Date()) }
+        try await render(panel, "during-change")
+        try mouse(panel, .leftMouseUp, point)
+        XCTAssertTrue(panel.contentView === bar)
+        XCTAssertEqual(bar.changes, [.action])
+    }
+
+    func testGlowAndReducedMotionAreSeparateFromPointerFeedback() async throws {
+        let light = TodoCompactGlow(start: 0, initial: 0)
+        XCTAssertEqual(light.intensity(at: 0), 0)
+        XCTAssertEqual(light.intensity(at: 0.4), 1)
+        XCTAssertGreaterThan(light.intensity(at: 1), light.intensity(at: 1.5))
+        XCTAssertEqual(light.intensity(at: 2.2), 0)
+        let restarted = TodoCompactGlow(start: 1, initial: light.intensity(at: 1))
+        XCTAssertEqual(light.intensity(at: 1), restarted.intensity(at: 1))
+        let rect = CGRect(x: 0, y: 0, width: 48, height: 34)
+        let button = TodoCompactButton(group: .work, label: "3", frame: rect, reduceMotion: { true }) {}
+        let event = try XCTUnwrap(NSEvent.enterExitEvent(with: .mouseEntered, location: .zero, modifierFlags: [],
+            timestamp: 1, windowNumber: 0, context: nil, eventNumber: 1, trackingNumber: 1, userData: nil))
+        button.mouseEntered(with: event)
+        XCTAssertEqual(button.emphasis, 1)
+        XCTAssertEqual(button.glow, 0)
+        button.isEnabled = false
+        button.mouseEntered(with: event)
+        XCTAssertEqual(button.emphasis, 0)
+        XCTAssertEqual(button.frame, rect)
     }
 
     func testStatusUsesOnlyExplicitLeadingLabels() async {
@@ -183,15 +283,37 @@ extension TodoCompactBarTests {
         model.beginEditing(.title(task.id))
         model.editor?.text = "Retain this edit"
         try await render(panel, "editing")
-        let point = CGPoint(x: panel.frame.width - 28, y: panel.frame.height - 62)
-        let host = try XCTUnwrap(panel.contentView)
-        let target = try XCTUnwrap(host.superview?.hitTest(point) as? TodoCompactButton)
-        XCTAssertEqual(target.command, .collapse)
-        target.performClick(nil)
+        let host = NSHostingView(rootView: TodoHoverView(model: model, floating: controller, onBack: controller.dock)
+            .background(Color(white: 0.13)).environment(\.colorScheme, .dark))
+        let window = NSWindow(contentRect: panel.frame, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+        try await render(window, "header")
+        func send(_ type: NSEvent.EventType, x: CGFloat) throws {
+            let point = CGPoint(x: x, y: window.frame.height - 25)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                eventNumber: 1, clickCount: 1, pressure: 1))
+            window.sendEvent(event)
+        }
+        // The narrow gap between Close and Collapse does neither.
+        try send(.leftMouseDown, x: 38)
+        try send(.leftMouseUp, x: 38)
+        try await render(panel, "header-gap")
+        XCTAssertTrue(controller.panel === panel)
+        XCTAssertFalse(panel.contentView is TodoCompactBar)
+        try send(.leftMouseDown, x: 42)
+        try await render(window, "minus-press")
+        try send(.leftMouseUp, x: 42)
         try await render(panel, "editing-compact")
         XCTAssertTrue(panel.contentView is TodoCompactBar)
         let saved = try XCTUnwrap(defaults.string(forKey: TodoFloatingController.frameKey))
-        controller.dock()
+        try send(.leftMouseDown, x: 34)
+        try send(.leftMouseUp, x: 34)
+        try await Task.sleep(for: .milliseconds(90))
+        XCTAssertNil(controller.panel)
         XCTAssertEqual(model.editor?.text, "Retain this edit")
         XCTAssertEqual(defaults.string(forKey: TodoFloatingController.frameKey), saved)
         XCTAssertEqual(NSRectFromString(saved), frame)

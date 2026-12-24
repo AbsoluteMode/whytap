@@ -230,9 +230,8 @@ final class TodoFloatingPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if contentView is TodoCompactBar {
-            if event.type == .leftMouseDown, !isKeyWindow { makeKey() }
-            super.sendEvent(event)
+        if let bar = contentView as? TodoCompactBar {
+            if !bar.track(event) { super.sendEvent(event) }
             return
         }
         let point = event.locationInWindow
@@ -399,6 +398,13 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         let bar = TodoCompactBar(snapshot: TodoCompactSnapshot(rows: model.rows)) { [weak self] group in
             self?.expand(first: group)
         }
+        bar.move = { [weak self, weak bar] corner, pointer, finished in
+            guard let self, let bar, self.panel?.contentView === bar else { return }
+            self.fitCompact(bar, corner: corner, pointer: pointer)
+            if finished, let frame = self.expanded?.frame {
+                self.saveFrame(TodoPanelGeometry.fitted(frame, screens: self.screens(), pointer: pointer))
+            }
+        }
         panel.styleMask.remove(.resizable)
         panel.contentView = bar
         fitCompact(bar)
@@ -416,15 +422,18 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         }
     }
 
-    private func fitCompact(_ bar: TodoCompactBar) {
+    private func fitCompact(_ bar: TodoCompactBar, corner: CGPoint? = nil, pointer: CGPoint? = nil) {
         guard let panel, let expanded else { return }
         let size = CGSize(width: bar.subviews.last?.frame.maxX ?? 0, height: TodoCompactBar.height)
-        var target = CGRect(x: expanded.frame.minX, y: expanded.frame.maxY - size.height,
-                            width: size.width, height: size.height)
-        if let screen = TodoPanelGeometry.display(for: expanded.frame, screens: screens()) {
+        let anchor = corner ?? CGPoint(x: expanded.frame.minX, y: expanded.frame.maxY)
+        var target = CGRect(x: anchor.x, y: anchor.y - size.height, width: size.width, height: size.height)
+        if let screen = TodoPanelGeometry.display(for: target, screens: screens(), pointer: pointer) {
             target.origin.x = max(screen.minX, min(target.minX, screen.maxX - size.width))
             target.origin.y = max(screen.minY, min(target.minY, screen.maxY - size.height))
         }
+        // Preserve the expanded dimensions even at the bottom/right edges,
+        // where the strip fits but the full panel will need to shift inward.
+        self.expanded?.frame.origin = CGPoint(x: target.minX, y: target.maxY - expanded.frame.height)
         panel.minSize = .zero
         panel.setFrame(target, display: true)
         panel.updateCorners()
@@ -437,13 +446,15 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         panel.styleMask.insert(.resizable)
         panel.maxSize = saved.maximum
         panel.minSize = saved.minimum
-        panel.setFrame(saved.frame, display: false)
+        let anchor = CGPoint(x: panel.frame.midX, y: panel.frame.midY)
+        let frame = TodoPanelGeometry.fitted(saved.frame, screens: screens(), pointer: anchor)
+        panel.setFrame(frame, display: false)
         model.prioritize(group)
         panel.contentView = saved.host
-        saved.host.frame = CGRect(origin: .zero, size: saved.frame.size)
+        saved.host.frame = CGRect(origin: .zero, size: frame.size)
         saved.host.layoutSubtreeIfNeeded()
         expanded = nil
-        fitContent(top: saved.frame.maxY)
+        fitContent(pointer: anchor, top: frame.maxY)
         panel.updateCorners()
     }
 
@@ -508,9 +519,13 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
 
     private func remember() {
         guard expanded == nil, let panel, !moving, !fitting, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
+        saveFrame(panel.frame)
+    }
+
+    private func saveFrame(_ frame: CGRect) {
         // Preserve the chosen height and top edge even when a short list
         // temporarily fits in less space. Reuse the existing frame setting.
-        var preferred = panel.frame
+        var preferred = frame
         preferred.origin.y = preferred.maxY - heightLimit
         preferred.size.height = heightLimit
         defaults.set(NSStringFromRect(preferred), forKey: Self.frameKey)

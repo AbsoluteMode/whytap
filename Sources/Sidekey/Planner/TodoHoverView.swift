@@ -322,6 +322,8 @@ struct TodoHoverView: View {
     @State private var titlePressed = false
     @FocusState private var titleFocused: Bool
     @FocusState private var closeFocused: Bool
+    @FocusState private var collapseFocused: Bool
+    @State private var showsTaskInput = true
 
     init(model: TodoHoverModel, controller: TodoFloatingController? = nil, floating: TodoFloatingController? = nil, onBack: @escaping () -> Void) {
         self.model = model
@@ -376,19 +378,31 @@ struct TodoHoverView: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            HStack(spacing: 8) {
+            HStack(spacing: floating == nil ? 8 : 4) {
                 if floating != nil {
                     Button(action: onBack) {
                         Image(systemName: "xmark").font(.system(size: 11, weight: .semibold))
-                            .frame(width: 32, height: 24).contentShape(Rectangle())
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
                     }
-                    .buttonStyle(TodoHeaderButtonStyle(focused: closeFocused))
+                    .buttonStyle(TodoHeaderButtonStyle(focused: closeFocused, windowControl: true))
                     .focused($closeFocused)
                     .accessibilityLabel("Return To-do to the island")
                     .accessibilityIdentifier("todo.return")
                     .help("Return To-do to the island")
                 } else {
                     IslandHoverBackButton(destination: "todo", action: onBack)
+                }
+                if let floating, showsTaskInput, !model.showingHistory {
+                    Button(action: floating.collapse) {
+                        Image(systemName: "minus").font(.system(size: 11, weight: .semibold))
+                            .frame(width: 24, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(TodoHeaderButtonStyle(focused: collapseFocused, windowControl: true))
+                    .focused($collapseFocused)
+                    .onKeyPress(.return) { floating.collapse(); return .handled }
+                    .accessibilityLabel("Collapse Tasks")
+                    .accessibilityIdentifier("tasks.collapse")
+                    .help("Collapse Tasks")
                 }
                 dragTitle
                 Button {
@@ -399,7 +413,7 @@ struct TodoHoverView: View {
                     Label(model.showingHistory ? "To-do" : "History",
                           systemImage: model.showingHistory ? "checklist" : "clock.arrow.circlepath")
                         .font(.system(size: 11, weight: .medium))
-                        .padding(.horizontal, 8).frame(height: 26)
+                        .padding(.horizontal, floating == nil ? 8 : 4).frame(height: 26)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(TodoHeaderButtonStyle(focused: historyFocused))
@@ -423,12 +437,8 @@ struct TodoHoverView: View {
                     .onSubmit { if model.submit() { inputFocused = true } }
                     .disabled(!store.canWrite)
                     .accessibilityLabel("New task. Press Return to add")
-                    .padding(.trailing, floating == nil ? 0 : 38)
-                    .overlay(alignment: .trailing) {
-                        if let floating {
-                            TodoCollapseControl(controller: floating).frame(width: 32, height: 32)
-                        }
-                    }
+                    .onAppear { showsTaskInput = true }
+                    .onDisappear { showsTaskInput = false }
             }
 
             if let message = (model.showingHistory ? nil : model.validationMessage) ?? store.errorMessage {
@@ -525,15 +535,43 @@ struct TodoHoverView: View {
 
 private struct TodoHeaderButtonStyle: ButtonStyle {
     let focused: Bool
+    var windowControl = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && hovered
+        let pressed = enabled && configuration.isPressed
+        let opacity = pressed ? 0.54 : (active || focused ? 1.0 : 0.82)
         configuration.label
-            .background(IslandHoverBackSurface(hovered: hovered, pressed: configuration.isPressed,
+            .scaleEffect(!windowControl || reduceMotion ? 1 : pressed ? 0.86 : active ? 1.16 : 1)
+            .opacity(windowControl ? opacity : 1)
+            .shadow(color: .white.opacity(windowControl && active && !pressed ? 0.48 : 0), radius: 3)
+            .animation(reduceMotion || !windowControl ? nil : .easeOut(duration: 0.14), value: active)
+            .animation(reduceMotion || !windowControl ? nil : .easeOut(duration: 0.07), value: pressed)
+            .contentShape(Rectangle())
+            .background(TodoHeaderButtonChrome(windowControl: windowControl,
+                                              hovered: active, pressed: pressed,
                                               focused: focused, enabled: enabled))
             .opacity(enabled ? 1 : 0.42)
             .onHover { hovered = enabled && $0 }
+    }
+}
+
+private struct TodoHeaderButtonChrome: View {
+    let windowControl: Bool
+    let hovered: Bool
+    let pressed: Bool
+    let focused: Bool
+    let enabled: Bool
+
+    var body: some View {
+        if windowControl {
+            RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(focused ? 0.84 : 0))
+        } else {
+            IslandHoverBackSurface(hovered: hovered, pressed: pressed, focused: focused, enabled: enabled)
+        }
     }
 }
 

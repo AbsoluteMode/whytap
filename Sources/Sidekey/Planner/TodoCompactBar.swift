@@ -7,12 +7,14 @@ import SwiftUI
 enum TodoCompactStatus: CaseIterable, Hashable {
     case action, review, work
 
-    static func classify(_ text: String?) -> Self? {
-        guard let text else { return nil }
-        let label = text.prefix { !"·•:;,.|/—–-\n".contains($0) }
+    static func label(_ text: String?) -> String {
+        (text ?? "").prefix { !"·•:;,.|/—–-\n".contains($0) }
             .lowercased().replacingOccurrences(of: "ё", with: "е")
             .split(whereSeparator: \.isWhitespace).joined(separator: " ")
-        switch label {
+    }
+
+    static func classify(_ text: String?) -> Self? {
+        switch label(text) {
         case "нужен выбор", "нужно решение", "нужен ответ", "нужны вы", "нужно действие",
              "нужно действие пользователя", "ожидает действия пользователя", "ждет меня",
              "needs_you", "needs you", "action required": return .action
@@ -232,6 +234,7 @@ final class TodoCompactButton: NSButton {
 @MainActor
 final class TodoCompactBar: NSView {
     static let height: CGFloat = 34
+    let notices = TodoCompactNotices()
     private(set) var snapshot: TodoCompactSnapshot
     private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void

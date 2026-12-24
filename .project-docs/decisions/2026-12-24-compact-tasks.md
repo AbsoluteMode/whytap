@@ -11,6 +11,12 @@ sources:
   - type: user-confirmed
     reference: Three symbols with counts, separate buttons that show the matching tasks first, and a chevron for normal order.
     confirmed_at: 2026-12-24
+  - type: user-confirmed
+    reference: A status change should briefly identify the task while collapsed. Its indicator should remain afterwards.
+    confirmed_at: 2026-12-24
+  - type: repository
+    reference: Sources/Sidekey/Planner/TodoCompactNotices.swift
+    confirmed_at: 2026-12-24
   - type: repository
     reference: Sources/Sidekey/Planner/TodoCompactBar.swift
     confirmed_at: 2026-12-24
@@ -31,3 +37,9 @@ three counts are zero. Completion remains a separate property.
 Count active roots in the list's current scope. Rank roots only, leaving
 each subtree attached to its parent. Apply that rank in the view so an
 agent reading the archive sees the same task order before and after a click.
+
+Capture each change as the store publishes its next archive. Two writes can
+arrive before the panel redraws, so reading only the last snapshot would
+lose the first transition. An entry must be an active root in the selected
+list before the write and still visible at delivery. Cancel queued notices
+when the list opens so a new collapsed session starts quietly.

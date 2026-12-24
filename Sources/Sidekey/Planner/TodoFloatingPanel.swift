@@ -405,12 +405,16 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         if NSApp.currentEvent?.type == .keyDown || NSApp.currentEvent?.type == .keyUp {
             panel.makeFirstResponder(bar.subviews.first)
         }
-        compactUpdates = model.store.$archive.dropFirst().sink { [weak self, weak bar] _ in
-            // @Published fires before the archive changes. Read the projected
-            // rows after that assignment, including writes from the MCP broker.
-            DispatchQueue.main.async {
+        compactUpdates = model.store.$archive.dropFirst().sink { [weak self, weak bar] archive in
+            guard let self, let bar else { return }
+            // @Published still exposes the old scoped rows here. Capture each
+            // transition before another MCP save can overwrite the same task.
+            let changes = TodoCompactNotice.changes(from: .init(rows: self.model.rows), to: archive.tasks)
+            DispatchQueue.main.async { [weak self, weak bar] in
                 guard let self, let bar, self.panel?.contentView === bar else { return }
-                bar.update(TodoCompactSnapshot(rows: self.model.rows))
+                let next = TodoCompactSnapshot(rows: self.model.rows)
+                bar.update(next)
+                bar.notices.receive(changes, visible: next)
                 self.fitCompact(bar)
             }
         }
@@ -433,6 +437,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     func expand(first group: TodoCompactStatus?) {
         guard let panel, let saved = expanded else { return }
         compactUpdates = nil
+        (panel.contentView as? TodoCompactBar)?.notices.clear()
         panel.makeFirstResponder(nil)
         panel.styleMask.insert(.resizable)
         panel.maxSize = saved.maximum
@@ -526,6 +531,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         panel.delegate = nil
         panel.orderOut(nil)
         compactUpdates = nil
+        (panel.contentView as? TodoCompactBar)?.notices.clear()
         expanded = nil
         panel.contentView = nil
         self.panel = nil

@@ -2566,6 +2566,9 @@ The detached Tasks list can swap its expanded host for TodoCompactBar.
 TodoFloatingController observes PlannerStore while collapsed. Each status
 button temporarily ranks matching roots first in TodoHoverModel. The
 chevron restores normal order. Both paths reuse the same editing session.
+TodoCompactNotices holds the current task transition for three seconds
+and queues later changes. The counters use the latest scoped snapshot
+immediately. Expanding or closing clears this temporary state.
 WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The

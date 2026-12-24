@@ -34,6 +34,7 @@ struct DropEditTarget {
         let rect: CGRect
         let paragraph: CGRect
         var prefix: Prefix?
+        var beforeAppend: Prefix?
         var blankLineAdvance: CGFloat?
 
         struct Prefix {
@@ -72,6 +73,7 @@ struct DropEditTarget {
     private(set) var range: NSRange
     private let continuation: Continuation?
     private var prefix: TextBlock.Prefix?
+    private var beforeAppend: TextBlock.Prefix?
     private var blankLineAdvance: CGFloat?
     private var length: Int
     private var mayConsumeEmptyLine = false
@@ -304,6 +306,8 @@ struct DropEditTarget {
                           prefix.rect.minX - prefix.paragraph.minX ==
                               current.rect.minX - current.paragraph.minX else { return nil }
                     current.prefix = prefix
+                } else if let beforeAppend, beforeAppend.paragraph.width == current.paragraph.width {
+                    current.beforeAppend = beforeAppend
                 }
                 current.blankLineAdvance = blankLineAdvance
                 return current
@@ -444,6 +448,13 @@ struct DropEditTarget {
                                                     to: recipient, editSelection: selection)
         if outcome.pasted, var confirmed = await updated.confirmed() {
             confirmed.typingBoundary = nil
+            // An Edit append rebinds the whole draft. The pre-paste font
+            // can still disambiguate its wraps, but the old indent cannot.
+            if appendOnly, let prior = continuation?.measurement, prior.expires > .now,
+               prior.pid == recipient.pid, let element = field.element, CFEqual(prior.element, element),
+               prior.count == length, prior.prefix.length == range.length {
+                confirmed.beforeAppend = prior.prefix
+            }
             continuation?.measurement = nil
             return confirmed
         }

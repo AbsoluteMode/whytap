@@ -46,7 +46,8 @@ internal compatibility surface; normal Calendar entry points no longer open it.
 
 ## Keep To-do above windows
 
-Drag the title between Back and History to pull the list out of the island.
+Drag the title or any empty space to pull the list out of the island.
+The same areas move the detached panel.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
 Drag the title again to move the panel between displays. Drag an edge to
 resize. Click a field to type. The list stays on that display across desktops

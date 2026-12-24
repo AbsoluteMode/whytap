@@ -2599,8 +2599,9 @@ newly completed siblings move below active ones. Overlapping checks move togethe
 Reduce Motion skips both animations. Completed rows stay for the current
 opening, then appear only in History. Native tooltips expose
 full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
-The measured title region uses IslandHoverHitBridge to retain the drag after
-the inline view disappears. TodoFloatingController hosts TodoHoverView in one
+The title and free space around controls share one drag through IslandHoverHitBridge,
+so detaching retains the pointer sequence after the inline view disappears.
+TodoDragSurface measures controls and scroll content in both hosts. TodoFloatingController hosts TodoHoverView in one
 nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
 the drag to finish and the cursor to leave the pill. Closing the panel parks
 the existing model until an explicit To-do request. Unsaved input continues

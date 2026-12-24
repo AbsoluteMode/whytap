@@ -110,9 +110,12 @@ receive the click.
 
 During a meeting, the recorder's recent audio levels extend inward from
 the resting light. Silence leaves the light steady. Show a pause mark
-instead of the waveform when paused. Pin the waveform, elapsed time and
-Stop to the first command under search until recording ends. The other
-commands scroll as usual. Preserve the saved order and key assignments.
+instead of the waveform when paused. On the left and right edges, the
+waveform spans the full height of the light. Keep Stop and elapsed time
+together in a 90 × 32 pt panel, visible whether tools are open or closed.
+Reserve its position before placing notifications. Only the Stop button
+ends recording. Hide Record in the fan and search until recording ends,
+preserving the saved order and key assignments.
 
 Hover brightens a button and grows it by about 10% toward the desktop.
 Its neighbors stay still. The hit area includes the enlarged part.
@@ -159,9 +162,9 @@ hovering leaves a compact loupe to reopen the field.
 During dictation the ring follows the voice level. When voice editing is
 available after a verified paste, place the Drop key and Edit beside the
 light in one short, passive label. The resting light is red while recording
-a meeting and amber while paused. Keep elapsed time and Stop within the five
-visible commands regardless of scroll position. Opening tools next to a
-completed answer moves that answer toward the center of the display.
+a meeting and amber while paused. The timer also turns amber on pause.
+Opening tools next to a completed answer moves that answer toward the
+center of the display.
 
 On meeting detection a single blue-violet pulse leads into a short sweep
 across six bars. The mark then rests. The countdown shows seconds above
@@ -179,7 +182,7 @@ travel and expansion. Keep labels and the remaining time readable.
 
 | Concurrent activity | Presentation in Edge |
 | --- | --- |
-| Voice and meeting recording | Voice animates in place. The transcript grows inward. The elapsed time remains visible with a recording or pause symbol. |
+| Voice and meeting recording | Voice animates in place. The transcript grows inward. Stop and the timer stay together, clear of the transcript. |
 | Fast or Smart and a keyboard layout change | The panel and highlight move together on entry. Only the highlight changes position on repeat presses. Mode and keyboard layout feedback expire independently. |
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
 | Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When the ring can close the answer, show × at rest with Esc below it whenever Escape is available. |

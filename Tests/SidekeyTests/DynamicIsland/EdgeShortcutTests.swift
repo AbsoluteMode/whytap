@@ -72,7 +72,7 @@ final class EdgeShortcutTests: XCTestCase {
                         XCTAssertEqual(layout.targets.last, .add)
                         XCTAssertEqual(layout.window.selection, selected)
                         XCTAssertLessThanOrEqual(layout.tools.count, 5)
-                        if n % 2 == 1 { XCTAssertTrue(layout.tools.contains(.meetingRecord)) }
+                        if n % 2 == 1 { XCTAssertFalse(layout.window.allTools.contains(.meetingRecord)) }
                         let accessible = (0...layout.window.maxOffset).flatMap { layout.window.tools(at: $0) }
                         XCTAssertEqual(Set(accessible), Set(layout.window.allTools))
                         let sizes = layout.targets.map { layout.rect($0, open: true, magnified: true) }

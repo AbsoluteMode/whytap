@@ -85,35 +85,65 @@ final class EdgeMotionProbeTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(interrupted.last), 0.97)
     }
 
-    /// Test input only. Capture the production view's backing store offscreen,
+    private struct MeetingControls: View {
+        @ObservedObject var model: EdgeFanModel
+        let flow: IslandAgentFlowStore
+        let meeting: AppState
+        let control: EdgeMeetingControlState
+        let area: CGRect
+
+        var body: some View {
+            let anchor = model.layout.anchor
+            let frame = anchor.fanFrame(in: area, size: model.layout.size)
+            let bounds = model.layout.menuBounds.offsetBy(dx: frame.minX, dy: frame.minY)
+            let layout = EdgePopupLayout(anchor: anchor, expanded: model.expanded,
+                                         expandedBounds: model.expanded ? bounds : nil)
+            let placement = EdgeReadoutPlacement(EdgeFeedback(elapsed: model.status.recording ? control.elapsed : nil),
+                                                 layout: layout, area: area)
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [Color(red: 0.28, green: 0.34, blue: 0.47),
+                                        Color(red: 0.095, green: 0.14, blue: 0.22)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                EdgeFanView(model: model, flow: flow, meeting: meeting)
+                    .position(x: frame.midX, y: area.height - frame.midY)
+                if let rect = placement.meeting {
+                    EdgeRecordingReadout(state: control)
+                        .position(x: rect.midX, y: area.height - rect.midY)
+                }
+            }
+        }
+    }
+
+    /// Test input only. Capture the production views' backing store offscreen,
     /// without recording, microphone access, screenshots or a live cursor.
     func testRenderMeetingOnEdge() async throws {
         guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MEETING_RENDER_DIR"] else { return }
         let output = URL(fileURLWithPath: path, isDirectory: true)
         let frames = output.appendingPathComponent("frames")
         try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
-        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
-        let size = CGSize(width: 336, height: 314)
+        let size = CGSize(width: 440, height: 424)
+        let area = CGRect(origin: .zero, size: size)
         let model = EdgeFanModel()
         let meeting = AppState()
+        let control = EdgeMeetingControlState()
+        control.enabled = true
+        control.elapsed = "00:51"
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
                                         agentProviderBrand: { nil })
         let slots: [HoverTool] = [.dropMode, .clipboard, .notes, .calendar, .meetingRecord]
         var bindings = HotkeyConfiguration.defaults
         bindings.toolShortcuts = [.dropMode: .combo(.optionOne), .clipboard: .combo(.optionTwo)]
-        func show(recording: Bool, open: Bool) {
-            model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false)
+        func show(recording: Bool, open: Bool, side: IslandPosition = .right) {
+            let anchor = EdgeAnchor(side: side, fraction: 0.5)
+            model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false,
+                                         recordingPaused: control.paused)
             model.search = open ? EdgeFanSearch(savedOffset: 0) : nil
-            model.layout = EdgeFanLayout(anchor: anchor, slots: slots, recording: recording,
-                                         in: CGRect(x: 0, y: 0, width: size.width, height: 900),
+            model.layout = EdgeFanLayout(anchor: anchor, slots: slots, recording: recording, in: area,
                                          bindings: bindings.edgeBindings(), search: model.search)
             model.expanded = open
         }
         show(recording: false, open: false)
-        let view = EdgeFanView(model: model, flow: flow, meeting: meeting)
-            .background(LinearGradient(colors: [Color(red: 0.28, green: 0.34, blue: 0.47),
-                                                 Color(red: 0.095, green: 0.14, blue: 0.22)],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+        let view = MeetingControls(model: model, flow: flow, meeting: meeting, control: control, area: area)
         let window = try host(view, size: size)
         defer { window.orderOut(nil); window.contentView = nil; window.close() }
 
@@ -122,27 +152,30 @@ final class EdgeMotionProbeTests: XCTestCase {
         }
         func still(_ name: String) async throws {
             _ = try sample(window)
-            try await Task.sleep(for: .milliseconds(500))
+            try await Task.sleep(for: .milliseconds(450))
             try write(sample(window), to: output.appendingPathComponent(name + ".png"))
         }
         try await still("idle")
         show(recording: false, open: true)
         try await still("idle-open")
-        show(recording: false, open: false)
-        try await Task.sleep(for: .milliseconds(350))
-        let samples = [0.11, 0.42, 0.27, 0.79, 0.51, 0.16, 0.37, 0.12, 0.04, 0.19, 0.88, 0.66,
+        let samples = [0.59, 0.34, 0.14, 0.60, 0.39, 0.23, 0.59, 0.95, 0.41, 0.26, 0.88, 0.66,
                        0.22, 0.32, 0.12, 0.18, 0.35, 0.82, 0.39, 0.12, 0.09, 0.06, 0.2, 0.1]
-        for level in samples.prefix(8) {
-            meeting.updateMeetingRecordingState(audioLevel: level, duration: 754, paused: false)
+        for level in samples.prefix(10) {
+            meeting.updateMeetingRecordingState(audioLevel: level, duration: 51, paused: false)
         }
         show(recording: true, open: false)
         try await still("recording")
         show(recording: true, open: true)
         try await still("recording-open")
-        meeting.updateMeetingRecordingState(audioLevel: 0, duration: 754, paused: true)
-        try await still("paused-open")
+        show(recording: true, open: true, side: .left)
+        try await still("left-open")
+        show(recording: true, open: false, side: .left)
+        try await still("left")
+        meeting.updateMeetingRecordingState(audioLevel: 0, duration: 51, paused: true)
+        control.paused = true
         show(recording: true, open: false)
         try await still("paused")
+        control.paused = false
         meeting.clearMeetingRecordingState()
         show(recording: false, open: false)
         try await Task.sleep(for: .milliseconds(450))
@@ -152,14 +185,24 @@ final class EdgeMotionProbeTests: XCTestCase {
         for tick in 0..<180 {
             try await Task.sleep(until: start.advanced(by: .seconds(Double(tick) / 30)), clock: .continuous)
             if tick == 16 { show(recording: true, open: false) }
-            if tick == 66 { show(recording: true, open: true) }
-            if tick == 113 { model.hovered = .tool(.meetingRecord) }
-            if tick == 138 { model.hovered = nil }
-            if tick == 148 { show(recording: true, open: false) }
-            if tick >= 16 && tick % 2 == 0 {
-                meeting.updateMeetingRecordingState(audioLevel: samples[(tick / 2) % samples.count],
-                                                     duration: 754 + Double(tick - 16) / 30, paused: false)
+            if tick == 44 { control.hovered = true }
+            if tick == 61 { control.hovered = false }
+            if tick == 67 { show(recording: true, open: true) }
+            if tick == 116 { show(recording: true, open: false) }
+            if tick == 134 { control.hovered = true }
+            if tick == 151 { control.pressed = true }
+            if tick == 157 {
+                control.pressed = false
+                control.hovered = false
+                meeting.clearMeetingRecordingState()
+                show(recording: false, open: false)
             }
+            if tick >= 16 && tick < 157 {
+                let elapsed = 51 + Double(tick - 16) / 30
+                meeting.updateMeetingRecordingState(audioLevel: samples[tick % samples.count], duration: elapsed, paused: false)
+                control.elapsed = IslandMeetingRecordingSlot.formattedElapsed(elapsed)
+            }
+            await Task.yield()
             pictures.append(try sample(window))
         }
         for (index, image) in pictures.enumerated() {
@@ -232,6 +275,7 @@ final class EdgeMotionProbeTests: XCTestCase {
         let area = CGRect(x: 0, y: 0, width: 468, height: 384)
         let anchor = EdgeAnchor(side: .right, fraction: 0.48)
         let fan = EdgeFanModel()
+        let control = EdgeMeetingControlState()
         let state = AppState()
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
                                         agentProviderBrand: { nil })
@@ -249,6 +293,9 @@ final class EdgeMotionProbeTests: XCTestCase {
                                        recording: recording, in: area)
             fan.status = EdgeFanStatus(permitsHover: !asking, recording: recording, dimmed: false,
                                        hasRequest: asking, recordingPaused: paused)
+            control.enabled = recording
+            control.paused = paused
+            control.elapsed = paused ? "00:02" : "00:00"
             if recording {
                 state.updateMeetingRecordingState(audioLevel: 0.1, duration: paused ? 2 : 0, paused: paused)
             } else {
@@ -260,13 +307,9 @@ final class EdgeMotionProbeTests: XCTestCase {
     private struct MeetingSample: View {
         @ObservedObject var scene: MeetingScene
         var body: some View {
-            let frame = scene.anchor.fanFrame(in: scene.area)
             ZStack(alignment: .topLeading) {
-                LinearGradient(colors: [Color(red: 0.08, green: 0.11, blue: 0.19),
-                                         Color(red: 0.36, green: 0.48, blue: 0.60)],
-                               startPoint: .topLeading, endPoint: .bottomTrailing)
-                EdgeFanView(model: scene.fan, flow: scene.flow, meeting: scene.state)
-                    .position(x: frame.midX, y: scene.area.height - frame.midY)
+                MeetingControls(model: scene.fan, flow: scene.flow, meeting: scene.state,
+                                control: scene.control, area: scene.area)
                 if let deadline = scene.prompt {
                     EdgeMeetingPrompt(side: scene.anchor.side, deadline: deadline,
                                       gap: scene.reconnect ? 29 : nil, reduced: false) { action in
@@ -312,9 +355,11 @@ final class EdgeMotionProbeTests: XCTestCase {
                 case 157:
                     XCTAssertEqual(scene.choice, .takeNotes)
                     scene.fan.expanded = true
-                case 183: scene.state.updateMeetingRecordingState(audioLevel: 0.32, duration: 1, paused: false)
-                case 205: scene.fan.hovered = .tool(.meetingRecord)
-                case 235: scene.fan.hovered = nil
+                case 183:
+                    scene.control.elapsed = "00:01"
+                    scene.state.updateMeetingRecordingState(audioLevel: 0.32, duration: 1, paused: false)
+                case 205: scene.control.hovered = true
+                case 235: scene.control.hovered = false
                 case 243: scene.state.updateMeetingRecordingState(audioLevel: 0.23, duration: 2, paused: false)
                 case 249: scene.fan.expanded = false
                 case 270: scene.update(recording: true, paused: true)

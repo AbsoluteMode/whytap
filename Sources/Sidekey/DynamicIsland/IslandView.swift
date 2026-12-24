@@ -617,7 +617,7 @@ struct IslandView: View {
         let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer)
             && appState.meetingImportStatus == nil && appState.updateAvailable == nil && appState.caseDecision == nil
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
-        let timer = appState.meetingRecordingActive && (agentSurfaceActive || inputMode != nil || request || tools || isCasePinned)
+        let timer = appState.meetingRecordingActive
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
@@ -669,8 +669,9 @@ struct IslandView: View {
             switchDropMode(to: actions.toggleDropMode(.island))
         case .toggleMeetingRecord:
             showEdgeLaunch(nil)
-            if appState.meetingRecordingActive { actions.stopMeetingRecording() }
-            else { actions.toggleMeetingRecord() }
+            // A stale Record click must never stop the meeting that just started.
+            guard !appState.meetingRecordingActive else { return }
+            actions.toggleMeetingRecord()
         default:
             showEdgeLaunch(tool == .quit ? nil : tool)
             effect.invoke(on: actions)
@@ -816,7 +817,7 @@ struct IslandView: View {
     }
 
     private var meetingRecordingSnapshot: IslandMeetingRecordingSnapshot? {
-        guard appState.meetingRecordingActive, !appState.meetingSuggestionActive else {
+        guard edge == nil, appState.meetingRecordingActive, !appState.meetingSuggestionActive else {
             return nil
         }
         return IslandMeetingRecordingSnapshot(

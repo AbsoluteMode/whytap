@@ -64,8 +64,8 @@ struct NotifyPanelRoot: View {
     }
 }
 
-/// Only the notification is interactive. The status has its own click-through
-/// window so transparent space between surfaces never owns pointer events.
+/// Mode and keyboard changes never take clicks. The meeting control uses
+/// a separate, tightly sized nonactivating panel.
 struct EdgeFeedbackView: View {
     let feedback: EdgeFeedback
     var position: CGFloat? = nil
@@ -73,11 +73,6 @@ struct EdgeFeedbackView: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            if let elapsed = feedback.elapsed {
-                EdgeRecordingReadout(elapsed: elapsed, paused: feedback.paused)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel((feedback.paused ? "Meeting paused " : "Recording meeting ") + elapsed)
-            }
             if feedback.smartOnly {
                 Label("Output language needs Smart mode", systemImage: "globe")
                     .font(.system(size: 11, weight: .medium))
@@ -92,30 +87,6 @@ struct EdgeFeedbackView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { EdgePanelSurface(radius: 13) }
         .allowsHitTesting(false)
-    }
-}
-
-/// Only pausing and resuming change the mark. Seconds never bounce
-/// or replay the entrance.
-struct EdgeRecordingReadout: View {
-    let elapsed: String
-    let paused: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduced
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: paused ? "pause.fill" : "record.circle.fill")
-                .symbolRenderingMode(.hierarchical)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(paused ? Color.yellow : Color(red: 1, green: 0.36, blue: 0.35))
-                .frame(width: 14)
-                .contentTransition(.opacity)
-                .animation(reduced ? nil : .easeInOut(duration: 0.16), value: paused)
-            Text(elapsed)
-                .font(.system(size: 11.5, weight: .semibold, design: .rounded))
-                .monospacedDigit()
-                .fixedSize()
-        }
     }
 }
 
@@ -251,6 +222,12 @@ final class IslandNotificationPanel: NSPanel {
     private var companions: EdgePopupLayout?
     private var feedback = EdgeFeedback()
     private var feedbackPanel: EdgeFeedbackPanel?
+    private var meetingPanel: EdgeMeetingControlPanel?
+
+    var meetingFrame: CGRect? {
+        guard let meetingPanel, meetingPanel.isVisible else { return nil }
+        return meetingPanel.frame
+    }
     private var exitTask: Task<Void, Never>?
 
     var adjacentFrame: CGRect? { isVisible ? frame : nil }
@@ -259,7 +236,7 @@ final class IslandNotificationPanel: NSPanel {
         guard layout != companions || self.feedback != feedback else { return }
         companions = layout
         self.feedback = feedback
-        if isVisible || feedback.size != nil || feedbackPanel?.isVisible == true
+        if isVisible || feedback.size != nil || feedbackPanel?.isVisible == true || meetingPanel?.isVisible == true
             || (isEnabled && layout != nil && feedbackPanel == nil) {
             reposition()
         }
@@ -307,7 +284,13 @@ final class IslandNotificationPanel: NSPanel {
     override var canBecomeMain: Bool { false }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
     func show() { isEnabled = true; reposition(); if LocalNotificationHub.shared.current != nil { orderFrontRegardless() } }
-    func hide() { isEnabled = false; exitTask?.cancel(); feedbackPanel?.dismiss(animated: false); orderOut(nil) }
+    func hide() {
+        isEnabled = false
+        exitTask?.cancel()
+        feedbackPanel?.dismiss(animated: false)
+        meetingPanel?.dismiss()
+        orderOut(nil)
+    }
 
     private func dismissNotification() {
         host.interactiveRect = .zero
@@ -338,7 +321,8 @@ final class IslandNotificationPanel: NSPanel {
     @objc private func reposition() {
         let screen = IslandScreenResolver.currentDescriptor()
         if host.rootView.edgeSide != screen.edge?.side { host.rootView.edgeSide = screen.edge?.side }
-        let target = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: companions)
+        let placement = companions.map { EdgeReadoutPlacement(feedback, layout: $0, area: screen.visibleFrame) }
+        let target = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: pillWidth, companions: placement?.reserved)
         if target != frame {
             setFrame(target, display: true)
             host.frame = NSRect(origin: .zero, size: target.size)
@@ -348,12 +332,27 @@ final class IslandNotificationPanel: NSPanel {
             if feedback.mode == nil { panel.prepareModeReadout(from: edge.side) }
             feedbackPanel = panel
         }
-        guard isEnabled, screen.edge != nil, let companions, let panel = feedbackPanel, let size = feedback.size else {
-            feedbackPanel?.dismiss(animated: isEnabled && screen.edge != nil && companions != nil)
+        guard isEnabled, screen.edge != nil, let placement else {
+            feedbackPanel?.dismiss(animated: false)
+            meetingPanel?.dismiss()
             return
         }
-        let notification = LocalNotificationHub.shared.current == nil ? nil : target
-        panel.present(feedback, at: companions.place(size, in: screen.visibleFrame, avoiding: notification,
-                                                    kind: .status), from: companions.anchor.side)
+        let notification = LocalNotificationHub.shared.current != nil || isVisible ? target : nil
+        if let frame = placement.meeting, let elapsed = feedback.elapsed {
+            if meetingPanel == nil {
+                meetingPanel = EdgeMeetingControlPanel(protected: protected) {
+                    guard AppState.shared.meetingRecordingActive else { return }
+                    IslandPanel.shared.actions.stopMeetingRecording()
+                }
+            }
+            meetingPanel?.present(elapsed: elapsed, paused: feedback.paused, at: frame)
+        } else if meetingPanel?.isVisible == true {
+            meetingPanel?.dismiss()
+        }
+        if let frame = placement.status(in: screen.visibleFrame, avoiding: notification) {
+            feedbackPanel?.present(placement.transient, at: frame, from: placement.reserved.anchor.side)
+        } else {
+            feedbackPanel?.dismiss(animated: true)
+        }
     }
 }

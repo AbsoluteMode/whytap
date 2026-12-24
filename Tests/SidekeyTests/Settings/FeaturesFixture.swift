@@ -148,6 +148,7 @@ struct FeaturesFixture {
             hoverStore: hoverStore,
             notifySupervisor: notifySupervisor,
             meetingNotifications: MeetingReadyNotifications(defaults: defaults, hub: hub),
+            taskNotifications: TaskStatusNotifications(defaults: defaults, hub: hub),
             notificationSounds: NotificationSoundSettings(defaults: defaults),
             monitor: monitor,
             notifyRoot: notifyRoot,

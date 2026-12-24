@@ -51,6 +51,7 @@ struct FeaturesEnvironment {
     var hoverStore: HoverLayoutStore
     var notifySupervisor: NotifyScriptSupervisor
     var meetingNotifications: MeetingReadyNotifications
+    var taskNotifications: TaskStatusNotifications
     var notificationSounds: NotificationSoundSettings
     var monitor: MonitorStore
     var notifyRoot: URL
@@ -92,6 +93,7 @@ struct FeaturesEnvironment {
          hoverStore: HoverLayoutStore? = nil,
          notifySupervisor: NotifyScriptSupervisor? = nil,
          meetingNotifications: MeetingReadyNotifications? = nil,
+         taskNotifications: TaskStatusNotifications? = nil,
          notificationSounds: NotificationSoundSettings? = nil,
          monitor: MonitorStore? = nil,
          notifyRoot: URL = NotifyPaths.root,
@@ -125,6 +127,7 @@ struct FeaturesEnvironment {
         self.hoverStore = hoverStore ?? .shared
         self.notifySupervisor = notifySupervisor ?? .shared
         self.meetingNotifications = meetingNotifications ?? .shared
+        self.taskNotifications = taskNotifications ?? .shared
         self.openScreenshot = openScreenshot
         self.calendarConnections = calendarConnections ?? .shared
         self.notificationSounds = notificationSounds ?? .shared

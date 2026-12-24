@@ -11,6 +11,15 @@ struct TodoCompactNotice: Equatable {
     let from: String?
     let to: String
 
+    var previousLabel: String { Self.label(from) }
+    var currentLabel: String { Self.label(to) }
+
+    private static func label(_ status: String?) -> String {
+        let text = TodoCompactStatus.displayLabel(status)
+        if text.isEmpty { return "No status" }
+        return text.contains("_") ? TodoCompactStatus.classify(status)?.title ?? text : text
+    }
+
     static func changes(from before: TodoCompactSnapshot, to tasks: [PlannerTask]) -> [Self] {
         tasks.compactMap { task in
             guard task.parentID == nil, !task.completed, let old = before.entries[task.id],
@@ -40,8 +49,12 @@ final class TodoCompactNotices {
     init(duration: Duration = .seconds(3)) { self.duration = duration }
     deinit { dismissal?.cancel() }
 
-    func receive(_ changes: [TodoCompactNotice], visible: TodoCompactSnapshot) {
-        pending.append(contentsOf: changes)
+    func receive(_ changes: [TodoCompactNotice], visible: TodoCompactSnapshot,
+                 source: TaskStatusNotifications? = nil) {
+        guard source?.enabled != false else { return }
+        let accepted = changes.filter { visible.entries[$0.taskID] != nil }
+        source?.record(accepted, for: self)
+        pending.append(contentsOf: accepted)
         pending.removeAll { visible.entries[$0.taskID] == nil }
         if let current, visible.entries[current.taskID] != nil { return }
         guard current != nil || !pending.isEmpty else { return }

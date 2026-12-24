@@ -320,7 +320,8 @@ private final class TodoPanelHost<Content: View>: NSHostingView<Content> {
 @MainActor
 final class TodoFloatingController: NSObject, NSWindowDelegate {
     static let shared = TodoFloatingController(model: .shared, defaults: .standard,
-                                               screenshotProtected: { PrivacyPreferences.shared.screenshotProtectionEnabled })
+                                               screenshotProtected: { PrivacyPreferences.shared.screenshotProtectionEnabled },
+                                               taskNotifications: .shared)
     static let frameKey = "todo.detachedFrame"
     private(set) var panel: TodoFloatingPanel?
     private let model: TodoHoverModel
@@ -336,13 +337,16 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     private var expanded: (host: NSView, frame: CGRect, minimum: CGSize, maximum: CGSize)?
     private var compactUpdates: AnyCancellable?
     private var noticeUpdates: AnyCancellable?
+    private let taskNotifications: TaskStatusNotifications?
 
     init(model: TodoHoverModel, defaults: UserDefaults, screenshotProtected: @escaping () -> Bool,
+         taskNotifications: TaskStatusNotifications? = nil,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) },
          present: @escaping @MainActor (NSWindow) -> Void = { $0.orderFrontRegardless() }) {
         self.model = model
         self.defaults = defaults
         self.screenshotProtected = screenshotProtected
+        self.taskNotifications = taskNotifications
         self.screens = screens
         self.present = present
         super.init()
@@ -433,6 +437,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         }
         compactUpdates = model.store.$archive.dropFirst().sink { [weak self, weak bar] archive in
             guard let self, let bar else { return }
+            let notify = self.taskNotifications?.enabled != false
             // @Published still exposes the old scoped rows here. Capture each
             // transition before another MCP save can overwrite the same task.
             let changes = TodoCompactNotice.changes(from: .init(rows: self.model.rows), to: archive.tasks)
@@ -441,7 +446,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
                 let next = TodoCompactSnapshot(rows: self.model.rows)
                 bar.update(next)
                 self.fitCompact(bar)
-                bar.notices.receive(changes, visible: next)
+                if notify { bar.notices.receive(changes, visible: next, source: self.taskNotifications) }
             }
         }
     }

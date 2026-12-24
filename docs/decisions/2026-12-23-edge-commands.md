@@ -6,8 +6,14 @@ summary: Edge shows five commands with scrolling and a separate add control. His
 status: confirmed
 tags: [edge, history, shortcuts, playback]
 canonical_for: [edge-command-window, playback-removal]
-verified_at: 2026-12-23
+verified_at: 2026-12-24
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-24 the owner requested insertion with neighbours sliding up or down and reported a dragged card cut off below the add button.
+    confirmed_at: 2026-12-24
+  - type: repository
+    reference: Tests/SidekeyTests/DynamicIsland/EdgeToolInteractionTests.swift
+    confirmed_at: 2026-12-24
   - type: user-confirmed
     reference: On 2026-12-23 the owner chose the light, five commands with scrolling, drag to swap, a secondary menu and removal of the player throughout Whytap. The owner then requested vertical swapping as well.
     confirmed_at: 2026-12-23
@@ -40,15 +46,18 @@ Hiding the player in Edge alone would leave the shared playback observer running
 
 Use a sliding window over the saved list. Leave the plus outside that window
 so editing is always reachable. Reserve a place for Stop during recording.
-Allow swapping on all four edges. Hold or drag to lift a command. Preserve
-its grab point while scrolling and commit the swap only on release.
+On all four edges, hold or drag to lift a command. As of 2026-12-24,
+insertion replaces the original swap. Shift intervening commands one
+position toward the vacancy and save only on a valid release.
 Use the same hint, key recorder and command actions across placements.
 Remove the player and its metadata sources across the app.
 
 ## Rationale
 
 Stable panel bounds let a stationary pointer scroll from a long command to
-a shorter one. Only the actual buttons take clicks. Holding a command and
+a shorter one. Using the pointer for insertion and constraining only the
+card keeps it visible past the final row while preserving cancellation.
+Only the actual buttons take clicks. Holding a command and
 dragging the light remain distinct gestures. Measuring the History tabs,
 rows and hints as one surface keeps the visible controls and hit area aligned.
 

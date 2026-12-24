@@ -45,12 +45,8 @@ final class HoverLayoutStore: ObservableObject {
     }
 
     @discardableResult
-    func swapEdgeTools(_ first: HoverTool, _ second: HoverTool) -> Bool {
-        var tools = edgeTools
-        guard first != second, let a = tools.firstIndex(of: first), let b = tools.firstIndex(of: second) else {
-            return false
-        }
-        tools.swapAt(a, b)
+    func moveEdgeTool(_ source: HoverTool, to target: HoverTool, in window: EdgeFanWindow) -> Bool {
+        guard window.selection == edgeTools, let tools = window.moving(source, to: target) else { return false }
         saveEdgeTools(tools)
         return true
     }

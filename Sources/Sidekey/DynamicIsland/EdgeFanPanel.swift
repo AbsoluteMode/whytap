@@ -35,24 +35,27 @@ final class EdgeFanModel: ObservableObject {
     var searchCommand: (IslandHoverSearchCommand) -> Void = { _ in }
     var takeSearchFocus: (UUID) -> Bool = { _ in false }
     var scrollDirection: CGFloat = 0
-    var exchanged: HoverTool?
+    // The true layout stays fixed under a drag. Hit testing against the
+    // animated neighbours would send them back as they crossed the cursor.
+    var preview: EdgeFanLayout?
+    var displayed: EdgeFanLayout { preview ?? layout }
     @Published var lift: EdgeToolDrag?
     var activate: (EdgeFanTarget) -> Void = { _ in }
     var customize: (EdgeToolAction) -> Void = { _ in }
     var scroll: (Int) -> Void = { _ in }
-    var swap: (HoverTool, HoverTool) -> Void = { _, _ in }
+    var moveTool: (HoverTool, HoverTool) -> Void = { _, _ in }
     var dismiss: () -> Void = {}
 
     var hasQuery: Bool { search?.query.isEmpty == false }
 
     var visibleButtons: [EdgeFanTarget] {
-        guard let lift, !layout.tools.contains(lift.source) else { return layout.buttons }
-        return layout.buttons + [.tool(lift.source)]
+        guard let lift, !displayed.tools.contains(lift.source) else { return displayed.buttons }
+        return displayed.buttons + [.tool(lift.source)]
     }
 
     func displayLayout(for target: EdgeFanTarget) -> EdgeFanLayout {
         if let lift, target == .tool(lift.source) { return lift.pickup }
-        return layout
+        return displayed
     }
 
     var editLegend: (hint: EdgeEditHint, frame: CGRect)? {
@@ -124,7 +127,7 @@ final class EdgeFanPanel: NSPanel {
         model.dismiss = { [weak self] in self?.collapse() }
         model.customize = { [weak self] in self?.customize($0) }
         model.scroll = { [weak self] in self?.scroll(by: $0) }
-        model.swap = { [weak self] in self?.swap($0, $1) }
+        model.moveTool = { [weak self] in self?.moveTool($0, $1) }
         model.editQuery = { [weak self] in self?.editQuery($0) }
         model.searchCommand = { [weak self] in self?.handleSearchCommand($0) }
         model.takeSearchFocus = { [weak self] id in
@@ -151,21 +154,26 @@ final class EdgeFanPanel: NSPanel {
         if model.search != nil && !trackingMenu { collapse() }
     }
 
-    private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil,
-                              exchanged: HoverTool? = nil) {
+    private func makeLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int,
+                            selection: [HoverTool]) -> EdgeFanLayout {
         let keys = HotkeyPreferences.shared
-        let layout = EdgeFanLayout(anchor: anchor, slots: store.slots, recording: status.recording,
-                                   in: workArea, selected: store.edgeSelection, mode: status.dropMode,
-                                   bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
-                                   offset: offset ?? (model.expanded ? model.layout.window.offset : 0),
-                                   search: model.search)
+        return EdgeFanLayout(anchor: anchor, slots: selection, recording: status.recording,
+                             in: workArea, mode: status.dropMode,
+                             bindings: keys.configuration.edgeBindings(unavailable: keys.unavailableToolShortcuts),
+                             offset: offset, search: model.search)
+    }
+
+    private func updateLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int? = nil) {
+        let layout = makeLayout(for: anchor, status: status,
+                                offset: offset ?? (model.expanded ? model.layout.window.offset : 0),
+                                selection: store.edgeTools)
         guard model.layout != layout || frame != anchor.fanFrame(in: workArea, size: layout.size) else { return }
         if model.expanded, model.layout.window.selection != layout.window.selection {
             cancelToolPress()
             model.hovered = nil
         }
-        model.exchanged = exchanged
         model.layout = layout
+        if let lift = model.lift { updateLift(at: lift.cursor, layoutChanged: true) }
         let nextFrame = anchor.fanFrame(in: workArea, size: layout.size)
         if frame != nextFrame { setFrame(nextFrame, display: dragging) }
         if model.expanded { onLayoutChange() }
@@ -279,7 +287,8 @@ final class EdgeFanPanel: NSPanel {
         guard var search = model.search, model.expanded else { return }
         switch command {
         case .cancel:
-            if !search.query.isEmpty { editQuery("") }
+            if model.lift != nil { finishLift(at: nil) }
+            else if !search.query.isEmpty { editQuery("") }
             else { closeSearch() }
         case .activate:
             if let tool = search.selected, start == nil, model.layout.tools.contains(tool) {
@@ -390,10 +399,6 @@ final class EdgeFanPanel: NSPanel {
         model.scrollDirection = steps > 0 ? 1 : -1
         model.hovered = nil
         updateLayout(for: currentAnchor, status: model.status, offset: offset)
-        if var lift = model.lift {
-            lift.move(to: lift.cursor, in: model.layout)
-            model.lift = lift
-        }
     }
 
     private func customize(_ action: EdgeToolAction) {
@@ -452,19 +457,45 @@ final class EdgeFanPanel: NSPanel {
         model.pressed = nil
     }
 
+    private func updateLift(at point: CGPoint, layoutChanged: Bool = false) {
+        guard var lift = model.lift else { return }
+        let previous = lift.destination
+        let window = model.layout.window
+        lift.move(to: point, in: model.layout)
+        if layoutChanged || lift.destination != previous {
+            model.preview = lift.destination.flatMap { window.moving(lift.source, to: $0) }.map {
+                makeLayout(for: currentAnchor, status: model.status, offset: window.offset, selection: $0)
+            }
+        }
+        model.lift = lift
+    }
+
     private func cancelToolPress() {
         pendingLift?.cancel()
         pendingLift = nil
         start = nil
         model.pressed = nil
+        model.preview = nil
         model.lift = nil
     }
 
-    private func swap(_ a: HoverTool, _ b: HoverTool) {
-        let window = model.layout.window
-        guard model.expanded, window.canMove(a), window.canMove(b),
-              window.selection == store.edgeTools, store.swapEdgeTools(a, b) else { return }
-        updateLayout(for: currentAnchor, status: model.status, exchanged: b)
+    private func finishLift(at point: CGPoint?) {
+        guard var lift = model.lift else { return }
+        cancelToolPress()
+        if let point {
+            lift.move(to: point, in: model.layout)
+            if let destination = lift.destination {
+                moveTool(lift.source, destination)
+                return
+            }
+        }
+        // A cancelled drag can have scrolled its own source off the page.
+        scroll(by: lift.pickup.window.offset - model.layout.window.offset)
+    }
+
+    private func moveTool(_ source: HoverTool, _ destination: HoverTool) {
+        guard model.expanded, store.moveEdgeTool(source, to: destination, in: model.layout.window) else { return }
+        updateLayout(for: currentAnchor, status: model.status)
     }
 
     override func sendEvent(_ event: NSEvent) {
@@ -510,9 +541,8 @@ final class EdgeFanPanel: NSPanel {
         case .leftMouseDragged:
             guard let start, anchor != nil else { return }
             beginLiftIfDue(at: event.timestamp, cursor: cursor)
-            if var lift = model.lift {
-                lift.move(to: event.locationInWindow, in: model.layout)
-                model.lift = lift
+            if model.lift != nil {
+                updateLift(at: event.locationInWindow)
                 return
             }
             if pendingLift != nil { return }
@@ -529,13 +559,14 @@ final class EdgeFanPanel: NSPanel {
         case .leftMouseUp:
             guard start != nil else { return }
             beginLiftIfDue(at: event.timestamp, cursor: cursor)
+            if model.lift != nil {
+                finishLift(at: event.locationInWindow)
+                _ = route(cursor)
+                return
+            }
             let pressed = model.pressed
-            let lift = model.lift
             cancelToolPress()
-            if var drag = lift {
-                drag.move(to: event.locationInWindow, in: model.layout)
-                if let destination = drag.destination { swap(drag.source, destination) }
-            } else if dragging {
+            if dragging {
                 dragging = false
                 let placement = EdgeAnchor.nearest(to: cursor, in: workArea)
                 if placement != currentAnchor { move(to: placement) }
@@ -582,8 +613,8 @@ struct EdgeFanView: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             if model.expanded {
-                if let lift = model.lift, model.layout.tools.contains(lift.source) {
-                    let slot = model.layout.rect(.tool(lift.source), open: true)
+                if let lift = model.lift, model.displayed.tools.contains(lift.source) {
+                    let slot = model.displayed.rect(.tool(lift.source), open: true)
                     let shape = RoundedRectangle(cornerRadius: EdgeFanLayout.toolRadius, style: .continuous)
                     shape.fill(.white.opacity(0.055))
                         .overlay { shape.strokeBorder(.white.opacity(0.25), style: StrokeStyle(lineWidth: 1, dash: [3, 3])) }
@@ -666,20 +697,22 @@ struct EdgeFanView: View {
         let active = model.status.command
         let shortcut = tool.flatMap { model.layout.labels[$0]?.shortcut }
         let lifted = tool != nil && model.lift?.source == tool
-        let destination = tool != nil && model.lift?.destination == tool
-        let highlighted = !disabled && (model.lift == nil ? model.hovered == target : lifted || destination)
+        let highlighted = !disabled && (model.lift == nil ? model.hovered == target : lifted)
         let selected = tool != nil && model.search?.selected == tool
         let closesSearch = center && model.hasQuery
         let down = !disabled && model.pressed == target
-        let large = highlighted && !destination && !center && !reduceMotion
-        let rect = passive ? model.layout.input.ring
-            : model.displayLayout(for: target).rect(target, open: model.expanded || model.status.showsFullRing, magnified: large)
+        let large = highlighted && !center && !reduceMotion
+        let rect: CGRect
+        if lifted, let lift = model.lift {
+            rect = lift.frame(in: model.displayed, magnified: large)
+        } else {
+            rect = passive ? model.layout.input.ring
+                : model.displayed.rect(target, open: model.expanded || model.status.showsFullRing, magnified: large)
+        }
         let showLight = center && !model.expanded && !model.status.showsFullRing
         let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
         let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
-        let translation = lifted ? model.lift?.translation ?? .zero : .zero
-        let returning = tool != nil && model.exchanged == tool
         return Button {
             model.activate(target)
         } label: {
@@ -741,16 +774,9 @@ struct EdgeFanView: View {
                 EdgeControlSurface(radius: radius, highlighted: highlighted, pressed: down, focused: selected)
             }
             .clipShape(shape)
-            .opacity(destination ? 0 : 1)
-            .animation(destination || reduceMotion ? nil : .easeOut(duration: 0.11).delay(returning ? 0.12 : 0),
-                       value: destination)
             .overlay {
                 if lifted {
                     shape.strokeBorder(.white.opacity(0.58), lineWidth: 1)
-                }
-                if destination {
-                    EdgeControlSurface(radius: radius, highlighted: true, focused: true)
-                        .transition(.identity)
                 }
                 if target == .add && model.layout.window.maxOffset > 0 {
                     EdgeFanScrollMark(layout: model.layout)
@@ -781,10 +807,10 @@ struct EdgeFanView: View {
                     let movable = model.layout.tools.filter(model.layout.window.canMove)
                     if let index = movable.firstIndex(of: tool) {
                         if index > 0 {
-                            Button(model.layout.singleColumn ? "Move up" : "Move earlier") { model.swap(tool, movable[index - 1]) }
+                            Button(model.layout.singleColumn ? "Move up" : "Move earlier") { model.moveTool(tool, movable[index - 1]) }
                         }
                         if index + 1 < movable.count {
-                            Button(model.layout.singleColumn ? "Move down" : "Move later") { model.swap(tool, movable[index + 1]) }
+                            Button(model.layout.singleColumn ? "Move down" : "Move later") { model.moveTool(tool, movable[index + 1]) }
                         }
                     }
                 }
@@ -798,12 +824,11 @@ struct EdgeFanView: View {
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
         .shadow(color: .black.opacity(showLight ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
-        .position(x: rect.midX + translation.width, y: model.layout.size.height - rect.midY + translation.height)
+        .position(x: rect.midX, y: model.layout.size.height - rect.midY)
         .zIndex(lifted ? 2 : 0)
-        // Give every moving card the same curve, even if the pointer
-        // changes its hover state on the same wheel tick. The displaced
-        // card returns to the vacancy without crossing other controls.
-        .animation(reduceMotion || returning || model.layout.window.filtering ? nil : .easeInOut(duration: 0.19), value: model.layout.tools)
+        // Only neighbours slide into place. The lifted card follows the pointer.
+        .animation(reduceMotion || lifted || model.layout.window.filtering ? nil : .easeInOut(duration: 0.16),
+                   value: model.displayed.tools)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: lifted)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)

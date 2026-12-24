@@ -580,6 +580,11 @@ for commit in [composition["base"]] + [m["head"] for m in members]:
 print(json.dumps({"base": composition["base"], "members": members}, sort_keys=True))
 PYCOMPOSITION
 )" || exit 2
+    # Separate local opt-in for Switch. Never set on the release path.
+    if [ "${FLAVOR}" = "prod" ] && [ -n "${EXODIA_BUILD_COMPOSITION:-}" ] \
+        && [ -d "${HOME}/.whytap-owner-local/switch-decisions" ]; then
+        SWIFT_FLAGS="${SWIFT_FLAGS} -Xswiftc -DWHYTAP_OWNER_SWITCH_JOURNAL"
+    fi
 elif [ -n "${EXODIA_BUILD_COMPOSITION:-}" ]; then
     echo "ERROR: EXODIA_BUILD_COMPOSITION applies only to EXODIA_LOCAL_INSTALL=1" >&2
     exit 2

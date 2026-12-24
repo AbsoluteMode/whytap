@@ -166,6 +166,14 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     guard type == .keyDown else {
         // A click moves the cursor: what was typed is no longer before it.
         session.lock.lock()
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        if type == .leftMouseDown, let context = session.core.ownerContext,
+           session.core.destination == .external,
+           event.getIntegerValueField(.eventSourceUserData) != SpaceHoldMonitor.syntheticEventTag {
+            let point = event.location
+            DispatchQueue.main.async { OwnerSwitchJournal.shared.clicked(point, context: context) }
+        }
+        #endif
         let couldTakeBack = session.core.canTakeBack
         session.core.forget()
         session.lock.unlock()
@@ -202,6 +210,14 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     let outcome = session.core.keyDown(keyCode: UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode)),
                                        modifiers: modifiers, printed: printed, now: ProcessInfo.processInfo.systemUptime)
     let revision = session.core.focusRevision
+    #if WHYTAP_OWNER_SWITCH_JOURNAL
+    if let context = session.core.ownerContext, !outcome.swallow,
+       !modifiers.shift, !modifiers.option, !modifiers.control,
+       event.getIntegerValueField(.keyboardEventAutorepeat) == 0,
+       [Int64(kVK_Return), Int64(kVK_ANSI_KeypadEnter)].contains(event.getIntegerValueField(.keyboardEventKeycode)) {
+        DispatchQueue.main.async { OwnerSwitchJournal.shared.returned(context) }
+    }
+    #endif
     session.lock.unlock()
     if let edit = outcome.edit {
         @Sendable func stillFocused() -> Bool {
@@ -228,5 +244,10 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     } else if outcome.answer != nil || outcome.undoEnded {
         DispatchQueue.main.async { MainActor.assumeIsolated { session.applied(outcome) } }
     }
+    #if WHYTAP_OWNER_SWITCH_JOURNAL
+    if let decision = outcome.decision {
+        DispatchQueue.main.async { OwnerSwitchJournal.shared.external(decision) }
+    }
+    #endif
     return outcome.swallow ? nil : unchanged
 }

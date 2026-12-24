@@ -61,6 +61,9 @@ struct SwitchKeyOutcome: Equatable {
     /// showing that it does.
     var undoEnded = false
 
+    #if WHYTAP_OWNER_SWITCH_JOURNAL
+    var decision: OwnerSwitchDecision?
+    #endif
     static let pass = SwitchKeyOutcome()
 }
 
@@ -88,6 +91,10 @@ final class SwitchSession {
     static let noKey: UInt16 = 45
 
     private let switcher: LayoutSwitcher
+    #if WHYTAP_OWNER_SWITCH_JOURNAL
+    var ownerContext: OwnerSwitchContext?
+    private var ownerRule: String?
+    #endif
     /// Only one source can feed a word. When Whytap owns the keyboard the
     /// global tap must not inspect or retype its keys.
     enum Destination { case external, local, paused }
@@ -121,7 +128,12 @@ final class SwitchSession {
 
     init(switcher: LayoutSwitcher) {
         self.switcher = switcher
-        switcher.trace = { [weak self] in self?.note($0) }
+        switcher.trace = { [weak self] rule in
+            self?.note(rule)
+            #if WHYTAP_OWNER_SWITCH_JOURNAL
+            self?.ownerRule = rule
+            #endif
+        }
     }
 
     var activeLayout: Int { switcher.active }
@@ -202,7 +214,19 @@ final class SwitchSession {
                  local: Bool = false) -> SwitchKeyOutcome {
         guard destination == (local ? .local : .external) else { return .pass }
         let couldTakeBack = canTakeBack
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        let prior = switcher.active
+        let word = ownerContext != nil && keyCode == Self.spaceKey ? switcher.ownerCompletedWord : nil
+        ownerRule = nil
+        #endif
         var outcome = handle(keyCode: keyCode, modifiers: modifiers, printed: printed, now: now)
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        if let ownerContext, ownerRule != nil || outcome.edit != nil {
+            let undo = keyCode == Self.backspaceKey && !flipShortcut.matches(keyCode: keyCode, modifiers)
+            outcome.decision = OwnerSwitchDecision(context: ownerContext, local: local, prior: prior,
+                word: word, rule: ownerRule, edit: outcome.edit, undo: undo)
+        }
+        #endif
         if couldTakeBack, !canTakeBack, outcome.edit == nil { outcome.undoEnded = true }
         return outcome
     }

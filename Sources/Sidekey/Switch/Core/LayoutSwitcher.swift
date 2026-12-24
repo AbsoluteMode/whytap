@@ -112,6 +112,10 @@ public final class LayoutSwitcher {
     public var config: Config
     public private(set) var active: Int
     private var current: [LayoutKeyPress] = []
+    #if WHYTAP_OWNER_SWITCH_JOURNAL
+    /// Read at a word boundary only. The session never exports individual keys.
+    var ownerCompletedWord: String? { current.isEmpty ? nil : layouts[active].render(current) }
+    #endif
     private var run: [Token] = []
     /// Words accepted in the active layout since it became active.
     private var streak = 0

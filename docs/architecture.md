@@ -894,11 +894,14 @@ Translation tools:
   controls row above the caption when stopped, the caption alone while
   running (controls on hover), a hint before the first session. The audio
   permissions link sits inside the caption. The user drags the box anywhere
-  and resizes it by its edges and corners (margin plus 6 pt inside the edge,
-  18 pt corners; minimum 480 x 150 pt, SubtitleOverlayFrame); the panel's
-  sendEvent runs both (SubtitleOverlayFrameTracker) except on controls
-  (language menus, session button, ×, fix buttons), and a tracking area shows
-  the resize cursor. The frame is saved after each move or resize
+  and resizes it by any edge or corner. The overlay shares PanelResizeHandle,
+  PanelResize and PanelResizeHint with the detached task list. The grip covers
+  the shadow margin plus 11 pt inside the box and extends 26 pt along each
+  adjoining edge at corners. The panel dispatches moves and drags through
+  SubtitleOverlayFrameTracker, giving controls priority. Its active-always
+  tracking area selects the system cursor and draws a short stroke inside the
+  hovered edge even when a different application has focus. The stroke brightens
+  during a resize and ignores clicks. The frame is saved after each move or resize
   (sidekey.translation.subtitleFrame: the display's UUID and the frame
   relative to its visible frame) and restored at the same place on that
   display, clamped to it; when that display is gone, the saved size returns

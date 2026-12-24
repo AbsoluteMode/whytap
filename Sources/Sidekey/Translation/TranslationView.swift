@@ -431,6 +431,11 @@ struct TranslationView: View {
             .contextMenu { subtitleMenu }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: controlsShown)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: subtitles.phase)
+            .overlay {
+                SubtitleResizeOverlay(hint: hitTargets.resizeHint)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
             .padding(SubtitleOverlayFrame.margin)
             // The margin around the box is the edge a press resizes; fully
             // clear pixels would let that press through to the app below.

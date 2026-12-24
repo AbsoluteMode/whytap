@@ -15,9 +15,12 @@ final class DropEditSession {
         fileprivate(set) var mayHavePosted = false
         fileprivate(set) var liveOriginal: DropEditTarget?
         fileprivate var writing = false
-        var liveEnabled = false
+        fileprivate var liveRange: DropEditTarget?
+        fileprivate(set) var closed = false
+        fileprivate(set) var lastLiveAction: DropEditRequest.Action?
         var liveSpeech = ""
         var liveMode: TranscriptionMode?
+        var continuationOnly = true
         var liveUnconfirmed: DropEditRequest.Result?
         fileprivate(set) var diagnostics = DropEditDiagnostics()
         var isNewDraft: Bool { target.text.isEmpty }
@@ -73,6 +76,8 @@ final class DropEditSession {
     // A Retry can arrive before even the first transcript. Never use it to
     // rebind an old command to typing or a different draft.
     private var awaitingFirstCheck = false
+    private var stoppedAt: ContinuousClock.Instant?
+    private var insertionAtStop: DropEditTarget?
 
     init(enabled: @escaping @MainActor () -> Bool = { DropEditPreferences.shared.isEnabled },
          now: @escaping () -> ContinuousClock.Instant = { .now }) {
@@ -143,19 +148,22 @@ final class DropEditSession {
     func begin(recipient: AutoPasteEngine.RememberedTarget?, at start: ContinuousClock.Instant) {
         guard let candidate = offer, start <= candidate.expires, enabled(),
               candidate.recipient.pid == recipient?.pid else { reset(); return }
+        let visibleWhenPressed = offersEdit
         offer = nil
         reset()
         awaitingFirstCheck = true
         let token = revision
         waiting = Task { [weak self] in
-            guard let context = await candidate.confirmation.value, !Task.isCancelled,
-                  context.target.field.focused() else { return nil }
+            guard let context = await candidate.confirmation.value, !Task.isCancelled else { return nil }
+            if self?.stoppedAt != nil && visibleWhenPressed { return context }
+            guard context.target.field.focused() else { return nil }
             // Backspace for hold-Space has been posted, but some editors
             // publish their restored caret on the next run loop.
             for delay in [0, 20, 40, 60] {
                 if delay > 0 {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return nil }
                 }
+                if self?.stoppedAt != nil && visibleWhenPressed { return context }
                 if context.target.matches() {
                     // Start the full underline during speech. A very short
                     // take can finish before this asynchronous check does.
@@ -198,7 +206,7 @@ final class DropEditSession {
     /// observations of the same editor. Never follow focus to a new one.
     /// WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
     func prepare(_ context: Context) async -> DropEditTarget.Check {
-        guard active === context else { return .unreadable }
+        guard active === context, !context.closed else { return .unreadable }
         let token = revision
         let canRebind = awaitingFirstCheck && context.pending == nil && !context.isNewDraft
         awaitingFirstCheck = false
@@ -209,7 +217,7 @@ final class DropEditSession {
                 do { try await Task.sleep(for: .milliseconds(delay)) } catch { return .unreadable }
             }
             guard !Task.isCancelled, revision == token, active === context, enabled(),
-                  !context.mayHavePosted else { return .unreadable }
+                  !context.closed, !context.mayHavePosted else { return .unreadable }
             last = context.target.check()
             if last == .ready {
                 if !context.isNewDraft && !glow.isTracking { track(context) }
@@ -261,15 +269,57 @@ final class DropEditSession {
         }
     }
 
-    /// Keep a single verified range throughout a take, including its initial
-    /// local separator. A combined change across a typed separator can split
-    /// the next offer's range, so defer that case to the final delivery.
+    /// Snapshot any fresh insertion synchronously at the gesture. A send,
+    /// click or keystroke during final recognition cannot turn the command
+    /// into a new dictation in the now empty or extended editor.
+    func markStopped() {
+        guard hasRepeat, stoppedAt == nil else { return }
+        stoppedAt = .now
+        defer { awaitingFirstCheck = false }
+        guard let context = active, !context.isNewDraft else { return }
+        context.closed = true
+        guard awaitingFirstCheck, !context.writing, !context.mayHavePosted,
+              context.liveOriginal == nil else { return }
+        switch context.target.check() {
+        case .empty: insertionAtStop = context.target.blankInsertion()
+        case .length:
+            if let candidate = context.target.afterTyping(), candidate.text.isEmpty {
+                insertionAtStop = candidate
+            }
+        default: break
+        }
+    }
+
+    /// The ordinary path can only take over if the same fresh insertion was
+    /// already present at Stop and is still verifiable after settling.
+    func closeRecording(turnID: String? = nil) async -> Context? {
+        markStopped()
+        guard let context = await claim(turnID: turnID), !context.isNewDraft else { return nil }
+        context.closed = true
+        if let insertion = insertionAtStop, let stoppedAt {
+            insertionAtStop = nil
+            try? await Task.sleep(until: stoppedAt.advanced(by: .milliseconds(150)), clock: .continuous)
+            guard active === context, !Task.isCancelled else { return nil }
+            if insertion.matches() {
+                watcher?.cancel()
+                glow.hide()
+                context.target = insertion
+                context.closed = false
+                return nil
+            }
+        }
+        return context
+    }
+
+    /// The user sees an append immediately. Paste just its suffix so that
+    /// the editor keeps formatting in the preceding draft.
     /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
     func applyLive(_ result: DropEditRequest.Result, to context: Context, using engine: AutoPasteEngine,
                    isCurrent: @escaping @MainActor () -> Bool) async -> Bool {
-        let target = context.target
-        guard result.action == .edit || (result.action == .both && target.text == target.previousDictation),
-              let replacement = target.replacement(for: result) else { return false }
+        guard result.action != .noChange,
+              let replacement = context.target.replacement(for: result),
+              result.action != .append || replacement.utf16.starts(with: context.target.text.utf16)
+        else { return false }
         return await replaceLive(replacement, result: result, in: context, using: engine, isCurrent: isCurrent)
     }
 
@@ -286,18 +336,21 @@ final class DropEditSession {
         let token = revision
         let current = { [weak self] in
             guard let self else { return false }
-            return !Task.isCancelled && self.revision == token && self.active === context && self.enabled() && isCurrent()
+            return !Task.isCancelled && self.revision == token && self.active === context && !context.closed && self.enabled() && isCurrent()
         }
-        guard !context.writing, !context.mayHavePosted, context.pending == nil,
-              !context.isNewDraft, current(), context.target.matches() else { return false }
+        guard !context.closed, !context.writing, !context.mayHavePosted, context.pending == nil,
+              !context.isNewDraft, current(), context.target.matches(),
+              context.liveRange?.matches() != false else { return false }
         awaitingFirstCheck = false
-        let before = context.target
+        let before = result == nil ? (context.liveRange ?? context.target) : context.target
         if result != nil && replacement.utf16.elementsEqual(before.text.utf16) { return true }
         context.writing = true
         defer { context.writing = false }
         watcher?.cancel()
         glow.hide()
-        guard let updated = await before.replace(with: replacement, using: engine,
+        let append = result?.action == .append
+        guard let updated = await before.replace(with: replacement, using: engine, appendOnly: append,
+                formatting: append ? result?.formatting ?? .plain : .plain,
                 willPost: { context.mayHavePosted = true }, stillCurrent: current) else {
             if revision == token, active === context, enabled(), !context.mayHavePosted, before.matches() {
                 track(context)
@@ -309,10 +362,16 @@ final class DropEditSession {
         context.mayHavePosted = false
         if let result {
             if context.liveOriginal == nil { context.liveOriginal = before }
-            context.target = before.nextOffer(after: result, updated: updated)
+            context.lastLiveAction = result.action
+            let next = before.nextOffer(after: result, updated: updated)
+            let whole = updated.retainingPrefix(from: context.liveRange)
+            context.liveRange = next.range == whole.range ? nil : whole
+            context.target = next
         } else if let original = context.liveOriginal {
             context.target = original
             context.liveOriginal = nil
+            context.liveRange = nil
+            context.lastLiveAction = nil
         }
         guard revision == token, active === context else { return false }
         if result != nil, enabled() { track(context, replacing: before.text) }
@@ -334,10 +393,10 @@ final class DropEditSession {
         let token = revision
         let current = { [weak self] in
             guard let self else { return false }
-            return !Task.isCancelled && self.revision == token && self.active === context && self.enabled() && isCurrent()
+            return !Task.isCancelled && self.revision == token && self.active === context && !context.closed && self.enabled() && isCurrent()
         }
         guard !Task.isCancelled, active === context, isCurrent(), !context.mayHavePosted,
-              !context.writing else { return false }
+              !context.closed, !context.writing, result.action != .noChange else { return false }
         context.writing = true
         defer { context.writing = false }
         context.pending = result
@@ -349,10 +408,7 @@ final class DropEditSession {
         let displayed = context.target.displayedReplacement(replacement, appendOnly: append, formatting: profile)
         let changed = !displayed.utf16.elementsEqual(context.target.text.utf16)
         guard !context.isNewDraft || append else { return false }
-        let live = context.liveEnabled || context.liveOriginal != nil
-        if live {
-            glow.hide()
-        } else if changed && !context.isNewDraft {
+        if changed && !context.isNewDraft {
             await glow.prepareReplacement(context.target, replacement: displayed)
         }
         guard current(), let updated = await context.target.replace(
@@ -360,8 +416,7 @@ final class DropEditSession {
             willPost: { context.mayHavePosted = true }, stillCurrent: current
         ), current() else { return false }
         if changed && !context.isNewDraft {
-            if live { glow.showLiveChange(updated, replacing: context.target.text) }
-            else { glow.finishReplacement(updated) }
+            glow.finishReplacement(updated)
         } else { glow.hide() }
         return complete(context, result: result, updated: updated)
     }
@@ -392,6 +447,8 @@ final class DropEditSession {
 
     func reset() {
         pauseForRetry()
+        stoppedAt = nil
+        insertionAtStop = nil
         offer?.confirmation.cancel()
         offer = nil
         waiting?.cancel()

@@ -1,7 +1,7 @@
 import Foundation
 
-/// One repeat, from the first microphone frame to the final transcript. The
-/// recognizer can correct earlier words even after an edit reached the field.
+/// Only an active recording can post a change. Stop accepts the last
+/// visible draft, even if the recognizer later revises its transcript.
 /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
 @MainActor
 final class DropEditLive {
@@ -13,17 +13,24 @@ final class DropEditLive {
         let speech: String
         let precedingCommand: String?
         let rebased: Bool
+        var continuationOnly = false
 
         func validated(_ answer: Result) throws -> Result {
             // A re-decoded command already changed this field. Treating the
             // entire take as a fresh continuation would paste that command.
-            if rebased && answer.action == .append { throw DropEditRequest.Failure.invalid }
+            if rebased && answer.action == .append {
+                guard continuationOnly, answer.text.utf16.starts(with: previous.utf16) else {
+                    throw DropEditRequest.Failure.invalid
+                }
+                // The recognizer corrected an earlier continuation. Replace
+                // its already visible version instead of adding it twice.
+                return Result(action: .edit, text: answer.text, chunk: nil, formatting: .plain)
+            }
             return answer
         }
     }
 
     /// The cursor through speech advances only after reading back a write.
-    /// Keep it with the context so audio recovery and manual Retry share it.
     static func input(for text: String, in context: Context, mode: TranscriptionMode) -> Input? {
         let switched = context.liveMode.map { $0 != mode } ?? false
         switch switched ? .revised : DropEditSpeechProgress.delta(applied: context.liveSpeech, current: text) {
@@ -33,8 +40,11 @@ final class DropEditLive {
             return Input(previous: context.target.previousDictation, speech: suffix,
                          precedingCommand: context.liveSpeech.isEmpty ? nil : context.liveSpeech, rebased: false)
         case .revised:
-            guard let original = context.liveOriginal else { return nil }
-            return Input(previous: original.previousDictation, speech: text, precedingCommand: nil, rebased: true)
+            let original = context.liveOriginal ?? context.target
+            guard original.range.location == context.target.range.location else { return nil }
+            return Input(previous: original.previousDictation, speech: text, precedingCommand: nil,
+                         rebased: context.liveOriginal != nil || !context.liveSpeech.isEmpty,
+                         continuationOnly: context.continuationOnly)
         }
     }
 
@@ -47,6 +57,7 @@ final class DropEditLive {
     private var pause: DropAutoStopRule
     private var speech = ""
     private(set) var incompleteWindow = false
+    private var needsOverlap = false
     private var unconfirmedSpeech: String?
     private var revision = 0
     private var stopped = false
@@ -54,8 +65,7 @@ final class DropEditLive {
     private var monitor: Task<Void, Never>?
     private var operation: Task<Void, Never>?
     private var writing = false
-    private var attempted: (text: String, mode: TranscriptionMode)?
-    private var ready: Swift.Result<Result, Error>?
+    private var attempted: TranscriptionMode?
     private var bound: Context?
 
     /// With an empty final, account for any possible write so an
@@ -86,7 +96,7 @@ final class DropEditLive {
                   !context.isNewDraft, context.target.matches() || context.target.withVerifiedSeparator() != nil
             else { return }
             do { try onVerified() } catch {
-                // With no cancel gesture use the ordinary final-only path.
+                // Without a cancel gesture, leave the original draft alone.
                 self?.stop()
                 return
             }
@@ -107,16 +117,22 @@ final class DropEditLive {
         let trimmed: String
         if shifted {
             guard let joined = DropEditSpeechProgress.joined(speech, window: current) else {
-                // Invalidate any older request while awaiting the full decode.
+                // One clipped preview can be followed by a usable window.
+                // Keep listening, but do not replay part of an old command.
+                needsOverlap = true
                 supersede()
-                stop()
                 return
             }
             trimmed = joined
         } else {
             trimmed = current
         }
+        needsOverlap = false
         guard trimmed != speech else { return }
+        // A trailing period can arrive while the editor is selecting the
+        // text. The same words still authorize the pending replacement.
+        if attempted != nil, !trimmed.isEmpty,
+           DropEditSpeechProgress.delta(applied: speech, current: trimmed) == .unchanged { return }
         speech = trimmed
         pause.transcriptChanged(trimmed, now: now)
         supersede()
@@ -125,7 +141,6 @@ final class DropEditLive {
     private func supersede() {
         revision &+= 1
         attempted = nil
-        ready = nil
         // Never interrupt read-back of a key event that may have landed.
         if !writing {
             operation?.cancel()
@@ -138,44 +153,40 @@ final class DropEditLive {
         guard !stopped, isCurrent() else { return nil }
         pause.microphoneLevel(level, now: now)
         quiet = pause.hasSpeechPause(now: now)
-        guard quiet, !speech.isEmpty, !writing else { return nil }
+        guard quiet, !needsOverlap, !speech.isEmpty, !writing else { return nil }
         let selected = mode()
-        if let attempted, attempted.mode == selected { return nil }
+        if attempted == selected { return nil }
         supersede()
         let token = revision
         let snapshot = speech
-        attempted = (snapshot, selected)
+        attempted = selected
         operation = Task { [weak self] in
             guard let self, let context = await self.session.claim(turnID: self.turnID),
                   self.canApply(token, selected), !context.mayHavePosted else { return }
             self.bound = context
-            context.liveEnabled = true
             guard await self.session.prepare(context) == .ready, !context.isNewDraft,
                   self.canApply(token, selected), let input = Self.input(for: snapshot, in: context, mode: selected) else { return }
-            // Keep a failure for the same final speech too. Only a new
-            // instruction or an explicit Retry should repeat the request.
-            let answer: Result
-            do {
-                answer = try await input.validated(self.infer(input, context, selected))
-            } catch {
-                guard self.revision == token, self.isCurrent(), !Task.isCancelled else { return }
-                self.ready = .failure(error)
+            guard let answer = try? await input.validated(self.infer(input, context, selected)),
+                  self.canApply(token, selected), !context.closed else { return }
+            // An acknowledgement is complete. Consume it once, without
+            // writing, and never prepend it to the next dictated sentence.
+            if answer.action == .noChange ||
+                (answer.action == .edit && answer.text.utf16.elementsEqual(context.target.previousDictation.utf16)) {
+                context.liveMode = selected
+                context.liveSpeech = snapshot
+                context.continuationOnly = false
                 return
             }
-            guard self.revision == token, self.isCurrent(), !Task.isCancelled else { return }
-            self.ready = .success(answer)
-            guard self.canApply(token, selected), self.engine.canPostLiveEdit, answer.action != .append,
-                  context.liveOriginal != nil || !answer.text.utf16.elementsEqual(context.target.previousDictation.utf16)
-            else { return }
+            guard self.engine.canPostLiveEdit else { return }
             self.writing = true
             defer { self.writing = false }
             let applied = await self.session.applyLive(answer, to: context, using: self.engine) { [weak self] in
                 self?.canApply(token, selected) == true
             }
             if applied {
+                if !input.rebased && answer.action != .append { context.continuationOnly = false }
                 context.liveMode = selected
                 context.liveSpeech = snapshot
-                self.ready = nil
             } else if context.mayHavePosted {
                 self.unconfirmedSpeech = snapshot
                 context.liveUnconfirmed = answer
@@ -189,12 +200,15 @@ final class DropEditLive {
         quiet && !stopped && revision == token && isCurrent() && mode() == selected && !Task.isCancelled
     }
 
-    /// Release freezes live writes. Keep an in-flight answer for the exact
-    /// same final speech, never for a corrected transcript or another mode.
+    /// Revoke the write permission synchronously at the gesture, before
+    /// waiting for the recognizer. An already posted event still needs its
+    /// read-back. Stop never waits for a model or consumes a late answer.
     func stop() {
+        guard !stopped else { return }
         stopped = true
         monitor?.cancel()
         monitor = nil
+        supersede()
     }
 
     func finishWriting() async {
@@ -202,26 +216,9 @@ final class DropEditLive {
         if writing { await operation?.value }
     }
 
-    func matchingAnswer(for text: String, mode: TranscriptionMode) async throws -> Result? {
-        guard attempted?.text == text.trimmingCharacters(in: .whitespacesAndNewlines),
-              attempted?.mode == mode else {
-            supersede()
-            return nil
-        }
-        await operation?.value
-        defer { ready = nil }
-        return try ready?.get()
-    }
-
-    func discard() {
-        stop()
-        supersede()
-    }
-
     /// Esc can arrive between posting and confirmation. Wait for just that
     /// write, never for the model. The session verifies the entire latest range.
     func cancelAndRestore(ifCurrent: @escaping @MainActor () -> Bool) async -> Bool {
-        discard()
         await finishWriting()
         guard ifCurrent(), let context = bound else { return true }
         guard !context.mayHavePosted else { return false }

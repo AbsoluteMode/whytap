@@ -374,14 +374,15 @@ Edit after Drop:
   DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
   before paste. DropEditSession verifies the focused external field, UTF-16
   range, length and caret. A second Drop starting within ten seconds claims
-  that insertion for the duration of recording and any processing Retry.
+  that insertion for the duration of recording.
   DropEditLive listens to repeat transcripts until Stop. After 350 ms of
   stable speech and quiet audio it asks for one decision per new command.
-  A live wait leaves the draft alone. A confirmed edit advances the draft
-  and the speech cursor. A corrected prefix or mode change uses the initial
-  draft and the new full transcript. DropEditSpeechProgress checks overlaps
-  when the local recognizer advances its window. Stop reconciles the final
-  words and renews the offer. Escape can restore the verified original.
+  The model can edit, append, do both or leave the draft alone. A completed
+  acknowledgement advances the speech cursor. A wait retains the unfinished
+  phrase. DropEditSpeechProgress checks overlaps in rolling local previews.
+  Stop accepts the visible draft and cancels outstanding requests. A final
+  transcript may enter History. Only a separate new insertion can use the
+  ordinary delivery and Retry paths. Escape restores the verified original.
   WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
   The same Drop speech route handles both takes. PostProcessor.processRepeat
   sends the verified draft and new speech once to dropSmartCleanup, including
@@ -394,6 +395,8 @@ Edit after Drop:
   Russian request to correct the message limits the reply to edit patches.
   Politeness and comma placement do not change this policy. The local
   drop-edit log joins model decisions and delivery outcomes by turn UUID.
+  The following Retry behavior applies to the earlier final-only workflow.
+  Live recording supersedes it and never retries a closed edit.
   It records the action even if validation rejects it. A new draft or a
   cached result can go straight to delivery without another decision.
   An incompatible answer takes the existing Retry path. Other repeats

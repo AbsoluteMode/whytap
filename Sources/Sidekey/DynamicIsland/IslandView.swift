@@ -600,14 +600,21 @@ struct IslandView: View {
         agentFlow.showsAgentSurface(edge: edge != nil)
     }
 
+    private var visibleCaseDecision: ApprovalFeedback? {
+        // A meeting's live waveform is on the resting Edge, outside the compact row.
+        let decision = appState.caseDecision
+        if edge != nil && appState.meetingRecordingActive && decision?.allow == false { return nil }
+        return decision
+    }
+
     private var edgePresentation: EdgePresentation? {
         guard let edge else { return nil }
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
-        let active = isHoverExpanded || agentSurfaceActive || islandState != .idle
-            || appState.phase == .deliveryFailed || appState.caseDecision != nil
+        let busy = agentSurfaceActive || islandState != .idle || appState.phase == .deliveryFailed
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
             || appState.justUpdatedVersion != nil
+        let active = isHoverExpanded || busy || visibleCaseDecision != nil
         let standaloneAnswer = canShareAnswer && !isHoverExpanded
         let dictating = orbMode == .dropVoice || orbMode == .dropProcessing
         let agentVoice = !agentFlow.answerPanelVisible && (islandState == .listening
@@ -615,7 +622,7 @@ struct IslandView: View {
         let composing = visibleWing == .composing && !isCasePinned
         let inputMode = !isHoverExpanded && (dictating || agentVoice || composing) ? orbMode : nil
         let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer)
-            && appState.meetingImportStatus == nil && appState.updateAvailable == nil && appState.caseDecision == nil
+            && appState.meetingImportStatus == nil && appState.updateAvailable == nil && visibleCaseDecision == nil
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
         let timer = appState.meetingRecordingActive
         return EdgePresentation(
@@ -631,6 +638,7 @@ struct IslandView: View {
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
+            caseDenialOnly: !busy && !isCasePinned && visibleCaseDecision?.allow == false,
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -1152,13 +1160,13 @@ struct IslandView: View {
     /// The island proper (camera body + compact row + hover panel). Extracted
     /// from `body` so the left morph slot can sit beside it in an `HStack`.
     private var islandStackContent: some View {
-        let narrow = edgePresentation?.wide == false
-        let rowWidth = narrow ? compactWidth - notchWidth : compactWidth
+        let presentation = edgePresentation
+        let rowWidth = presentation?.rowWidth(in: compactWidth) ?? compactWidth
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 IslandCompactRow(
                     compactHeight: compactHeight,
-                    notchWidth: narrow ? 0 : notchWidth,
+                    notchWidth: presentation?.wide == false ? 0 : notchWidth,
                     orbMode: orbMode,
                     orbLevels: orbLevels,
                     agentPhase: appState.agentPhase,
@@ -1177,7 +1185,8 @@ struct IslandView: View {
                     dropModeStatus: edge == nil ? dropModeStatus : nil,
                     layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentSurfaceActive || isCasePinned,
-                    caseDecision: appState.caseDecision,
+                    caseDecision: visibleCaseDecision,
+                    caseDenialOnly: presentation?.caseDenialOnly == true,
                     showsHideButton: edge == nil && isHovering && !isCasePinned,
                     islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
                     onToggleIslandHoverWidgets: {
@@ -2451,12 +2460,7 @@ private struct IslandWrapRow: View {
                 }
 
                 if showsCaseDecision, let decision = caseDecision {
-                    TimelineView(.animation(minimumInterval: 1 / 60, paused: decision.holding)) { _ in
-                        ApprovalMark(frame: decision.frame(), plainDenial: true)
-                    }
-                    .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
-                    .allowsHitTesting(false)
-                    .transition(.identity)
+                    CaseDecisionMark(decision: decision, compactHeight: compactHeight)
                 }
             }
             .frame(width: IslandFrameLayout.rightSideWidth, alignment: .center)
@@ -2468,6 +2472,20 @@ private struct IslandWrapRow: View {
 }
 
 // MARK: - Compact row
+
+private struct CaseDecisionMark: View {
+    let decision: ApprovalFeedback
+    let compactHeight: CGFloat
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1 / 60, paused: decision.holding)) { _ in
+            ApprovalMark(frame: decision.frame())
+        }
+        .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
+        .allowsHitTesting(false)
+        .transition(.identity)
+    }
+}
 
 private struct IslandCompactRow: View {
     let compactHeight: CGFloat
@@ -2487,12 +2505,21 @@ private struct IslandCompactRow: View {
     let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
+    let caseDenialOnly: Bool
     let showsHideButton: Bool
     let islandHoverWidgetsHidden: Bool
     let onToggleIslandHoverWidgets: () -> Void
     let actions: IslandActions
 
     var body: some View {
+        if caseDenialOnly, let decision = caseDecision {
+            CaseDecisionMark(decision: decision, compactHeight: compactHeight)
+        } else {
+            fullRow
+        }
+    }
+
+    private var fullRow: some View {
         IslandWrapRow(
             compactHeight: compactHeight,
             notchWidth: notchWidth,

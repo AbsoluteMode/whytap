@@ -49,7 +49,7 @@ struct EdgeFanSearch: Equatable {
     }
 }
 
-/// Only the closed loupe has a surface. Keep the editor mounted while results change.
+/// Keep the same dark surface behind the loupe and the native editor as results change.
 struct EdgeFanSearchBar: View {
     @ObservedObject var model: EdgeFanModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -59,8 +59,6 @@ struct EdgeFanSearchBar: View {
         let open = model.search != nil
         let hover = model.hovered == .search && model.lift == nil
         let large = hover && !open && !reduceMotion
-        let ink: Color = model.searchScheme == .dark ? .white : .black
-        let contrast: Color = model.searchScheme == .dark ? .black : .white
         let rect = model.layout.rect(.search, open: true, magnified: large)
         let radius = EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
@@ -76,7 +74,7 @@ struct EdgeFanSearchBar: View {
                         if model.search?.id == search.id { model.searchCommand(command) }
                     },
                     takeFocusRequest: { model.takeSearchFocus(search.id) }, placeholder: "Search tools",
-                    lineScheme: model.searchScheme)
+                    edgeStyle: true)
                     .switchLayoutOnTyping()
                     .id(search.id)
                     .frame(height: IslandHoverToolSearch.fieldHeight)
@@ -84,7 +82,7 @@ struct EdgeFanSearchBar: View {
                     .padding(.trailing, showMeter ? 11 : 5)
                     .transition(.identity)
                 if showMeter {
-                    EdgeFanScrollMark(layout: model.layout, inSearch: true, ink: ink)
+                    EdgeFanScrollMark(layout: model.layout, inSearch: true)
                 }
             } else {
                 Button {
@@ -103,35 +101,21 @@ struct EdgeFanSearchBar: View {
             }
         }
         .frame(width: rect.width, height: rect.height)
-        .background(alignment: .bottom) {
-            if open {
-                LinearGradient(stops: [
-                    .init(color: ink, location: 0),
-                    .init(color: ink, location: 0.45),
-                    .init(color: ink.opacity(0), location: 1)
-                ], startPoint: .leading, endPoint: .trailing)
-                .frame(height: 1)
-                .padding(.horizontal, 13)
-                .padding(.bottom, 1)
-                .opacity(hover ? 1 : 0.72)
-                .allowsHitTesting(false)
-                .accessibilityHidden(true)
-            } else {
-                ZStack {
+        .background {
+            ZStack {
+                if !open {
                     IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
                         nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
                         reduceTransparency: reduceTransparency), cornerRadius: radius)
-                    shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency))
-                    EdgeControlSurface(radius: radius, highlighted: hover, pressed: model.pressed == .search)
                 }
-                .clipShape(shape)
-                .transition(.identity)
+                // An editor can sit directly over text from the underlying app.
+                shape.fill(EdgeControlSurface.tint(opaque: open || reduceTransparency))
+                EdgeControlSurface(radius: radius, highlighted: hover, pressed: model.pressed == .search)
             }
+            .clipShape(shape)
+            .allowsHitTesting(false)
         }
-        // A window under the line can have the opposite appearance.
-        .shadow(color: open ? contrast.opacity(0.9) : .clear, radius: 0.65)
-        .shadow(color: open ? contrast.opacity(0.65) : .black.opacity(hover ? 0.30 : 0.22),
-                radius: open ? 1.6 : hover ? 7 : 5, y: open ? 0.5 : 2)
+        .shadow(color: .black.opacity(hover ? 0.30 : 0.22), radius: hover ? 7 : 5, y: 2)
         .position(x: rect.midX, y: model.layout.size.height - rect.midY)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: hover)
         .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: open)

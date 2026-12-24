@@ -18,6 +18,77 @@ final class TodoHoverModel: ObservableObject {
             publishActivity()
         }
     }
+    enum ProjectFilter: Hashable {
+        case all, unassigned, named(String)
+
+        var name: String? { if case .named(let name) = self { name } else { nil } }
+        var label: String {
+            switch self {
+            case .all: "All tasks"
+            case .unassigned: "No project"
+            case .named(let name): name
+            }
+        }
+    }
+
+    enum ProjectPicker: Hashable { case filter, move(UUID) }
+    @Published private(set) var filter: ProjectFilter = .all
+    @Published private(set) var picker: ProjectPicker?
+    @Published var projectDraft = "" {
+        didSet {
+            guard projectDraft != oldValue else { return }
+            validationMessage = nil
+            publishActivity()
+        }
+    }
+
+    func showProjects(_ mode: ProjectPicker?) {
+        resetCompletion()
+        TodoHoverPreviewState.shared.anchor = nil
+        validationMessage = nil
+        projectDraft = ""
+        picker = mode
+    }
+
+    func chooseProject(_ selection: ProjectFilter) {
+        do {
+            if case .move(let taskID) = picker {
+                try store.editTasks { nodes in
+                    let name = try selection.name.map { try TodoTree.projectName($0, in: store.projects) }
+                    try TodoTree.update(taskID, project: .set(name), in: &nodes, now: Date())
+                }
+                if filter != .all && selection != filter { opened = nil }
+            } else {
+                if selection != filter {
+                    opened = nil
+                    scrollID = nil
+                }
+                filter = selection
+            }
+            showProjects(nil)
+        } catch let error as PlannerTodoFile.Failure {
+            validationMessage = error.message
+        } catch {
+            validationMessage = "Couldn’t move the task."
+        }
+    }
+
+    func createProject() {
+        if case .move = picker {
+            chooseProject(.named(projectDraft))
+            return
+        }
+        do {
+            let name = try store.createProject(projectDraft)
+            showingHistory = false
+            chooseProject(.named(name))
+        } catch let error as PlannerTodoFile.Failure {
+            validationMessage = error.message
+        } catch {
+            validationMessage = "Couldn’t create the project."
+        }
+    }
+
     @Published var showingHistory = false {
         didSet { if showingHistory { resetCompletion() } }
     }
@@ -72,6 +143,8 @@ final class TodoHoverModel: ObservableObject {
             publishActivity()
             return
         }
+        if let name = filter.name, !store.projects.contains(name) { filter = .all }
+        if projectDraft.isEmpty { picker = nil }
         scrollID = nil
         completedThisOpening = []
         showingHistory = false
@@ -101,7 +174,7 @@ final class TodoHoverModel: ObservableObject {
     }
 
     private func rows(holding: Set<UUID>) -> [TodoHoverRowModel] {
-        let tasks = store.archive.tasks
+        let tasks = filter == .all ? store.archive.tasks : store.archive.tasks.filter { $0.project == filter.name }
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if showingHistory {
             return tasks.filter(\.completed).sorted {
@@ -192,7 +265,7 @@ final class TodoHoverModel: ObservableObject {
     func submit() -> Bool {
         let title = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !title.isEmpty else { return false }
-        let task = PlannerTask(title: title)
+        let task = PlannerTask(title: title, project: filter.name)
         validationMessage = PlannerStore.validationMessage(for: task)
         guard validationMessage == nil, store.saveTask(task) else { return false }
         draft = ""
@@ -265,6 +338,7 @@ final class TodoHoverModel: ObservableObject {
 
     private func publishActivity() {
         let typing = !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            || !projectDraft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
             || !(editor?.text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ?? true)
         activityChanged(visible || typing)
     }
@@ -317,6 +391,34 @@ struct TodoHoverView: View {
     }
 
     @FocusState private var historyFocused: Bool
+    @FocusState private var projectsFocused: Bool
+
+    private var projectsButton: some View {
+        let moving = if case .move = model.picker { true } else { false }
+        let label = moving ? "Move to" : model.filter.label
+        let compact = model.picker == nil && model.filter == .all && store.projects.isEmpty
+        return Button {
+            model.showProjects(model.picker == nil ? .filter : nil)
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: model.picker == nil ? "folder" : "folder.fill")
+                if !compact { Text(label).lineLimit(1).truncationMode(.middle) }
+                Image(systemName: model.picker == nil ? "chevron.down" : "chevron.up")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .font(.system(size: 11, weight: .medium))
+            .padding(.horizontal, 5).frame(height: 26)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(TodoHeaderButtonStyle(focused: projectsFocused))
+        .focused($projectsFocused)
+        .frame(maxWidth: compact ? 40 : max(88, panelWidth - 214), alignment: .trailing)
+        .layoutPriority(1)
+        .accessibilityLabel(model.picker == nil ? "Choose project" : "Close project list")
+        .accessibilityValue(label)
+        .accessibilityIdentifier("todo.projects")
+        .help(model.picker == nil ? "Projects · \(label)" : "Close project list")
+    }
 
     private func lift(from frame: CGRect, moving: Bool) -> TodoFloatingController? {
         if let floating { return floating }
@@ -376,7 +478,9 @@ struct TodoHoverView: View {
                     IslandHoverBackButton(destination: "todo", action: onBack)
                 }
                 dragTitle
+                projectsButton
                 Button {
+                    if model.picker != nil { model.showProjects(nil) }
                     model.showingHistory.toggle()
                     inputFocused = !model.showingHistory && model.editor == nil
                     editorFocused = !model.showingHistory && model.editor != nil
@@ -387,6 +491,7 @@ struct TodoHoverView: View {
                         .padding(.horizontal, 8).frame(height: 26)
                         .contentShape(Rectangle())
                 }
+                .fixedSize(horizontal: true, vertical: false)
                 .buttonStyle(TodoHeaderButtonStyle(focused: historyFocused))
                 .focused($historyFocused)
                 .accessibilityLabel(model.showingHistory ? "Show active tasks" : "Show completed task history")
@@ -394,6 +499,9 @@ struct TodoHoverView: View {
             .buttonStyle(.plain)
             .foregroundStyle(.white.opacity(0.96))
 
+            if model.picker != nil && !model.showingHistory {
+                TodoNewProjectField(model: model).disabled(!store.canWrite)
+            } else
             if !model.showingHistory {
                 TextField("Add a task, press Enter", text: $model.draft)
                     .switchLayoutOnTyping()
@@ -410,7 +518,7 @@ struct TodoHoverView: View {
                     .accessibilityLabel("New task. Press Return to add")
             }
 
-            if let message = (model.showingHistory ? nil : model.validationMessage) ?? store.errorMessage {
+            if let message = (model.showingHistory && model.picker == nil ? nil : model.validationMessage) ?? store.errorMessage {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(message).font(.system(size: 11)).foregroundStyle(.white)
                     if !store.canWrite { Button("Retry") { store.reload() } }
@@ -424,7 +532,12 @@ struct TodoHoverView: View {
                 ScrollView {
                     LazyVStack(spacing: 0) {
                         let rows = model.rows
-                        if rows.isEmpty {
+                        if let picker = model.picker {
+                            if model.showingHistory {
+                                TodoNewProjectField(model: model).disabled(!store.canWrite).padding(.bottom, 8)
+                            }
+                            TodoProjectChoices(model: model, picker: picker, projects: store.projects)
+                        } else if rows.isEmpty {
                             Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))
                                 .frame(maxWidth: .infinity).padding(.vertical, 28)
@@ -458,6 +571,8 @@ struct TodoHoverView: View {
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(model.showingHistory)
+                .id(model.filter)
+                .id(model.picker)
                 .onChange(of: model.lastAddedID) { _, id in
                     if let id, !model.showingHistory { scroll.scrollTo(id, anchor: .bottom) }
                 }
@@ -469,8 +584,13 @@ struct TodoHoverView: View {
         .task {
             guard floating == nil else { return }
             await Task.yield()
-            guard !Task.isCancelled, !model.detached, !model.showingHistory else { return }
+            guard !Task.isCancelled, !model.detached, !model.showingHistory, model.picker == nil else { return }
             if model.editor != nil { editorFocused = true } else { inputFocused = true }
+        }
+        .onChange(of: model.picker) { _, picker in
+            if picker == nil && !model.showingHistory {
+                if model.editor != nil { editorFocused = true } else { inputFocused = true }
+            }
         }
         .onChange(of: model.editor?.kind) { _, kind in
             if kind != nil { editorFocused = true }
@@ -482,7 +602,7 @@ struct TodoHoverView: View {
     }
 }
 
-private struct TodoHeaderButtonStyle: ButtonStyle {
+struct TodoHeaderButtonStyle: ButtonStyle {
     let focused: Bool
     @Environment(\.isEnabled) private var enabled
     @State private var hovered = false
@@ -547,6 +667,12 @@ private struct TodoHoverRow: View {
             .accessibilityHint(row.childCount > 0 && !task.completed ? "Also completes its subtasks" : "")
 
             VStack(alignment: .leading, spacing: 3) {
+                if model.filter == .all, let name = task.project, row.depth == 0 {
+                    Label(name, systemImage: "folder")
+                        .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
+                        .foregroundStyle(.white.opacity(0.78))
+                        .help(name)
+                }
                 // Where it came from and who from, above the task itself.
                 if let source = task.details?.source {
                     HStack(spacing: 5) {
@@ -650,6 +776,9 @@ private struct TodoHoverRow: View {
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
             }
+            if task.parentID == nil {
+                Button("Move to Project…") { model.showProjects(.move(task.id)) }
+            }
             Button(task.completed ? "Reopen" : "Complete", action: toggle)
         }
         .accessibilityElement(children: .contain)
@@ -711,6 +840,7 @@ private struct TodoDetailsBlock: View {
                 .accessibilityLabel("History")
             }
             HStack(spacing: 6) {
+                TodoMoveProjectButton(model: model, id: task.id)
                 if let link = PlannerTodoFile.safeMeetingURL(task.details?.link) {
                     Button { NSWorkspace.shared.open(link) } label: {
                         Label(task.details?.source.map { "Open in \($0)" } ?? "Open", systemImage: "arrow.up.right")

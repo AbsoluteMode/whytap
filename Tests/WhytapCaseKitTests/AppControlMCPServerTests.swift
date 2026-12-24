@@ -351,6 +351,40 @@ final class AppControlMCPServerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func test_todo_project_creation_retries_and_moves_through_mcp() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("planner-v1.json")
+        let server = todoServer(TodoClient(running: false), file: file)
+        func call(_ operation: String, _ arguments: [String: AppControlValue]) throws -> [String: AppControlValue] {
+            let result = try toolCall(server, "whytap_todo_" + operation, .object(arguments))
+            XCTAssertEqual(result["isError"], .bool(false))
+            return try XCTUnwrap(result["structuredContent"]?.object?["data"]?.object)
+        }
+        let tools = AppControlMCPServer.tools.compactMap(\.object)
+        for name in ["whytap_todo_add", "whytap_todo_update"] {
+            let tool = try XCTUnwrap(tools.first { $0["name"] == .string(name) })
+            XCTAssertNotNil(tool["inputSchema"]?.object?["properties"]?.object?["project"])
+        }
+        let batch: [String: AppControlValue] = ["titles": .array([.string("Test export")]), "project": .string("Whytap")]
+        let first = try call("add", batch)
+        let id = try XCTUnwrap(first["tasks"]?.array?.first?.object?["id"])
+        XCTAssertEqual(first["added"], .int(1))
+        XCTAssertEqual(try call("add", batch)["existing"], .int(1))
+        let status = try call("update", ["id": id, "status": .string("Testing")])
+        XCTAssertEqual(status["task"]?.object?["project"], .string("Whytap"))
+        XCTAssertEqual(status["task"]?.object?["status"], .string("Testing"))
+        let move = try call("update", ["id": id, "project": .string("Design")])
+        XCTAssertEqual(move["task"]?.object?["project"], .string("Design"))
+        XCTAssertEqual(move["task"]?.object?["status"], .string("Testing"))
+        XCTAssertEqual(try call("list", [:])["projects"], .array([.string("Whytap"), .string("Design")]))
+        XCTAssertEqual(try call("update", ["id": id, "project": .null])["task"]?.object?["project"], .null)
+        XCTAssertEqual(try call("list", [:])["tasks"]?.array?.count, 1)
+        let running = TodoClient(running: true)
+        _ = try toolCall(todoServer(running, file: file), "whytap_todo_add", .object(batch))
+        XCTAssertEqual(running.requests, [.appControl(AppControlRequest("todo_add", arguments: batch))])
+    }
+
     func test_todo_add_with_closed_app_writes_file_and_retry_is_safe() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent("todo-mcp-" + UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

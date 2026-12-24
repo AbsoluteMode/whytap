@@ -20,6 +20,17 @@ feature does not change existing saved tool layouts or positional shortcuts.
 
 ## Tasks and Whytap events
 
+Use the folder in the To-do header to select a project or type a new
+project name and press Return. New tasks go into that project. **History**
+follows the same selection in the island and in the detached panel.
+**All tasks** shows everything. **No project** includes earlier tasks and
+new tasks captured without a project, including tasks added from Meeting Notes.
+
+To move an existing task, click its title and use the folder in its details,
+or right-click it and choose **Move to Project…**. Pick a destination or
+enter a new name. The task keeps its steps, completed history and source.
+Choose **No project** to remove the assignment.
+
 In Meeting Notes, choose **Add to-do** on a task to save it locally. The
 task becomes the title. Its assignee, deadline and comment appear in the
 summary when present, up to 1,000 characters in total. **✓ Added** stays
@@ -74,7 +85,7 @@ Each call prints one JSON object. Exit code 0 means the tasks are saved:
 `delivery` is `app` when the running Whytap saved them (they appear in To-do at
 once) or `file` when Whytap was closed and the helper wrote the planner file
 (they appear on the next launch). `tasks` lists each title with its ID and
-`added` or `existing`. An active task with the same title is not duplicated,
+`added` or `existing`. An active sibling with the same title in the same project is reused,
 so retrying is safe. One batch takes 1–100 tasks of 1–500 characters each;
 line breaks inside a task become spaces, and one invalid task rejects the whole
 batch (exit 2). Exit 1 reports `code`/`message`: `unconfirmed` (check with
@@ -83,6 +94,23 @@ batch (exit 2). Exit 1 reports `code`/`message`: `unconfirmed` (check with
 The helper never launches Whytap. `open whytap://tool/tasks` shows the list.
 It also works while the screen is locked, once the Mac has been unlocked
 since startup.
+
+### Projects in Codex and scripts
+
+Use the optional `project` name with `whytap_todo_add` or `whytap_todo_update`.
+The first write creates the named project. `whytap_todo_list` returns the
+`projects` array including empty projects, plus each task's `project`.
+An update without `project` preserves the assignment. Send `project: null`
+to remove it. Project names match without regard to case. Subtasks inherit
+their parent's project. Use `parentID: null` as well to move a subtask out
+of its tree. The helper accepts the same changes.
+
+```sh
+W=/Applications/Whytap.app/Contents/Helpers/whytap
+$W todo add --project Whytap "Check export"
+$W todo set 1A2B3C4D --project Whytap --status "Testing"
+$W todo set 1A2B3C4D --no-project
+```
 
 ### Subtasks and statuses
 

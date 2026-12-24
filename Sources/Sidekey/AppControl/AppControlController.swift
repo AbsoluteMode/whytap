@@ -113,11 +113,11 @@ final class AppControlController {
                     store.refreshFromDisk()
                     guard store.canWrite else { return .failure("planner_unreadable", store.errorMessage ?? "Couldn’t read the to-do list.") }
                     var nodes = store.archive.tasks.map(\.node)
-                    return .success(try todo.apply(to: &nodes, now: Date())("app"))
+                    return .success(try todo.apply(to: &nodes, now: Date(), projects: store.projects)("app"))
                 }
                 var expected: [TodoNode] = []
                 let reply = try store.editTasks { nodes in
-                    let reply = try todo.apply(to: &nodes, now: Date())
+                    let reply = try todo.apply(to: &nodes, now: Date(), projects: store.projects)
                     expected = nodes
                     return reply
                 }

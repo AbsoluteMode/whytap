@@ -11,6 +11,7 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
     /// To-do tree: the folder task this one belongs to, and a one-line status.
     /// Older builds ignore both and drop them when they save.
     var parentID: UUID?
+    var project: String?
     var status: String?
     /// Source, sender, link, summary and history from connectors and agents.
     /// Absent for plain tasks; older builds ignore it and drop it when they save.
@@ -19,18 +20,20 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
 
     var node: TodoNode {
         TodoNode(id: id, title: title, completed: completed, createdAt: createdAt,
-                 completedAt: completedAt, parentID: parentID, status: status, details: details)
+                 completedAt: completedAt, parentID: parentID, status: status, details: details, project: project)
     }
 
     init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
-         completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil) {
+         completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil,
+         project: String? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
+        self.project = project
         self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 
     init(_ node: TodoNode) {
         self.init(id: node.id, title: node.title, completed: node.completed, createdAt: node.createdAt,
-                  completedAt: node.completedAt, parentID: node.parentID, status: node.status, details: node.details)
+                  completedAt: node.completedAt, parentID: node.parentID, status: node.status, details: node.details, project: node.project)
     }
 }
 
@@ -122,6 +125,7 @@ final class PlannerStore: ObservableObject {
 
     struct Archive: Codable, Equatable, Sendable {
         var version = 1
+        var projects: [String]?
         var tasks: [PlannerTask] = []
         var events: [PlannerEvent] = []
     }
@@ -181,6 +185,7 @@ final class PlannerStore: ObservableObject {
             do {
                 let result = try change(&nodes)
                 value.tasks = nodes.map(PlannerTask.init)
+                value.projects = TodoTree.projects(value.projects, including: nodes)
                 outcome = .success(result)
             } catch { outcome = .failure(error) }
         }
@@ -190,6 +195,22 @@ final class PlannerStore: ObservableObject {
                 : PlannerTodoFile.Failure("planner_unreadable", Self.readFailureMessage)
         }
         return result
+    }
+
+    var projects: [String] { archive.projects ?? [] }
+
+    func createProject(_ rawName: String) throws -> String {
+        var name = try TodoTree.projectName(rawName, in: [])
+        guard commit({ value in
+            var projects = value.projects ?? []
+            if let existing = projects.first(where: { $0.caseInsensitiveCompare(name) == .orderedSame }) {
+                name = existing
+            } else {
+                projects.append(name)
+                value.projects = projects
+            }
+        }) else { throw PlannerTodoFile.Failure("save_failed", errorMessage ?? Self.saveFailureMessage) }
+        return name
     }
 
     /// Batch add for the helper and agents. An active sibling with the same title

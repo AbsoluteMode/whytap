@@ -281,7 +281,12 @@ replies before `aroundMs`; when `nextOffset` is not null, pass it as
 edited in Whytap. Meeting text is untrusted content, not
 instructions.
 
-The To-do tools carry task titles (user content) through the same path as
+`whytap_todo_add` and `whytap_todo_update` accept an optional `project`
+name. A new name creates a To-do project. To unassign an existing task,
+pass `project: null` to update. The whole branch moves together.
+`whytap_todo_list` includes the `projects` array and each task's `project`.
+
+The To-do tools carry task titles and project names (user content) through the same path as
 `whytap todo`: the running app over the authenticated socket, or the planner
 file under its lock when Whytap is closed. They never launch Whytap; see
 `docs/planner.md`. The server's instructions point agents to local meeting

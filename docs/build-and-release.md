@@ -122,6 +122,10 @@ a release archive
 EXODIA_LOCAL_INSTALL=1 FLAVOR=prod BUILD_VERSION=<n> ./scripts/build-dmg.sh
 ```
 
+The separate [Switch dataset](decisions/2026-12-24-owner-switch-decisions.md)
+requires a private `~/.whytap-owner-local/switch-decisions/` directory and a
+composed local production build. Distribution builds omit the collector.
+
 `<n>` follows feed ordering, as in `user-release.sh`: one more than the larger
 of the live appcast build and the installed `CFBundleVersion`. Before
 compiling, the script refuses a build number that is not higher, or a display

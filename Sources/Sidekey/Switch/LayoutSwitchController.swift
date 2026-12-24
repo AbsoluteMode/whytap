@@ -365,6 +365,10 @@ final class LayoutSwitchController: ObservableObject {
             })
         state = started ? .working : .needsKeyboardControl
         if started {
+            #if WHYTAP_OWNER_SWITCH_JOURNAL
+            let context = OwnerSwitchJournal.shared.begin(language: pair[1].language)
+            tap.withSession { $0.ownerContext = context }
+            #endif
             updatePause()
             localEditor = SwitchLocalEditor(
                 tap: tap,
@@ -430,6 +434,9 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     private func stopListening() {
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        OwnerSwitchJournal.shared.stop()
+        #endif
         localEditor = nil
         tap.stop()
         // Off means nothing runs: no tap and no timers.
@@ -520,8 +527,15 @@ final class LayoutSwitchController: ObservableObject {
         let destination = Self.destination(front: front, ownsKeyboard: NSApp.keyWindow != nil || DropLocalEditor.keyWindow != nil,
                                            otherSwitcher: other != nil)
         state = other.map { .pausedBy($0) } ?? .working
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        let ownerPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        OwnerSwitchJournal.shared.focusChanged(destination: destination, pid: ownerPID)
+        #endif
         var ended = false
         tap.withSession { session in
+            #if WHYTAP_OWNER_SWITCH_JOURNAL
+            session.ownerContext?.pid = ownerPID
+            #endif
             ended = session.canTakeBack
             session.destination = destination
         }

@@ -229,7 +229,7 @@ keys you press to notice a word typed in the wrong keyboard layout. While it
 is on, it keeps the keys of the last few words in memory, compares them with
 word lists inside the app, and forgets them when you click, use a shortcut or
 change app. A word you took back with Backspace is remembered, in memory only,
-until then too, so it is not changed again. Nothing you type is written to a
+until then too, so it is not changed again. In standard builds nothing you type is written to a
 file or a log or sent anywhere; only the words you add to "Always replace" and
 "Never replace" are saved, in Whytap's settings. The setting that turns Switch
 on stays on this Mac and is not part of settings sync.
@@ -239,6 +239,14 @@ Inside Whytap only specific ordinary editors such as Agent Text, Google,
 Translate and To-do participate. Switch checks the text immediately before
 the caret against the word it is about to replace. It skips Case, provider
 keys, shortcut recording and its own word lists.
+
+A separate [private Switch evaluation](decisions/2026-12-24-owner-switch-decisions.md)
+exists only in explicitly opted-in local maintainer builds. It writes decision
+metadata and, for matched words in submitted chat messages, the final spelling,
+app ID, time and outcome to a private plaintext file. It checks a single
+composer in memory. An external submit gesture and a cleared composer
+indicate likely submission. The data can reveal parts of messages and stays
+on this Mac until removed. Public builds exclude this code.
 
 The hold-Space detector reads keyboard events only to recognise the trigger
 key and Escape. The Brightness keys tap receives only system-defined events,

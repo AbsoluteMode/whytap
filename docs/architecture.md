@@ -2144,6 +2144,12 @@ The active layout comes from macOS only: its change notification plus a
 0.2 s main-thread poll (`SwitchSession.syncSystemLayout`). The character
 inside a key event is counted for diagnostics and never trusted: in the
 owner's trial it sometimes came from the layout before the switch.
+Private Switch evaluation is excluded from distribution. A separately
+opted-in owner build can correlate text-free decisions with only the final
+words in submitted chat messages. The private file stays outside Whytap
+sync, backup, History and system logs. External submission is inferred.
+WHY: docs/decisions/2026-12-24-owner-switch-decisions.md
+
 Two lists on the Switch screen override the models: Always replace
 (`LayoutSwitcher.forced`) and Never replace (`exceptions`), each word as
 typed, shown with what it becomes in the other layout. A question left
@@ -3605,7 +3611,9 @@ Details: `docs/hotkey.md` and
    logged or persisted. Switch (off by default) follows the keys of the last
    few words in memory only, to retype a word typed in the wrong layout; it
    writes them to no log, file or network, and forgets them on a click, a
-   shortcut or another app. Only the exceptions the person saves are stored. Agent source secrets live in Keychain under
+   shortcut or another app. In regular builds only the exceptions the person
+   saves are stored. The opt-in private evaluation above can save matched final
+   words from a submitted chat, never the underlying keys. Agent source secrets live in Keychain under
    integration.<source>.<NAME> and reach only that server's process
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.

@@ -88,6 +88,9 @@ final class IslandAgentComposerPanel: NSPanel {
         makeKeyAndOrderFront(nil)
         installOutsideClickMonitors()
         focusTextView()
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        OwnerSwitchJournal.shared.showComposer(textView, google: placeholder == IslandAgentWingView.googleComposerPlaceholder)
+        #endif
     }
 
     func reposition(to targetFrame: NSRect) {
@@ -97,6 +100,9 @@ final class IslandAgentComposerPanel: NSPanel {
     }
 
     func hide() {
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        OwnerSwitchJournal.shared.dismissComposer(textView)
+        #endif
         removeOutsideClickMonitors()
         if isKeyWindow {
             resignKey()
@@ -131,6 +137,9 @@ final class IslandAgentComposerPanel: NSPanel {
     private func configureTextView() {
         textView.onSubmit = { [weak self] text in
             guard let self else { return }
+            #if WHYTAP_OWNER_SWITCH_JOURNAL
+            OwnerSwitchJournal.shared.submitComposer(textView, text: text)
+            #endif
             let submit = submitHandler
             // M4: the user submitted the agent text composer (Return). Emit
             // the control click — never the typed `text` (no content/PII).

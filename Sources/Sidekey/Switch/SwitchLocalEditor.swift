@@ -123,6 +123,13 @@ final class SwitchLocalEditor {
                                       now: ProcessInfo.processInfo.systemUptime, local: true)
         }
 
+        #if WHYTAP_OWNER_SWITCH_JOURNAL
+        defer {
+            if let decision = outcome.decision {
+                OwnerSwitchJournal.shared.local(decision, view: view)
+            }
+        }
+        #endif
         guard let edit = outcome.edit else {
             if outcome.answer != nil || outcome.undoEnded { applied(outcome) }
             nextCaret = outcome.swallow ? caret : caret + (event.keyCode == SwitchSession.backspaceKey

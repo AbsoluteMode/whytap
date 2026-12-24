@@ -375,12 +375,13 @@ Edit after Drop:
   before paste. DropEditSession verifies the focused external field, UTF-16
   range, length and caret. A second Drop starting within ten seconds claims
   that insertion for the duration of recording.
-  DropEditLive listens to repeat transcripts until Stop. After 350 ms of
-  stable speech and quiet audio it asks for one decision per new command.
-  Recording continues during inference. The current phrase retains its
-  request while the recognizer appends words. Only the confirmed change
-  advances the draft for the next phrase. A brief noise can defer an
-  answer until speech settles without repeating the request. A failed
+  DropEditLive can use a partial after 350 ms of stable words and quiet
+  audio, or a sentence that has stayed complete for 350 ms while its
+  successor changes. With sustained noise, unchanged words qualify after
+  700 ms. Case, spacing and trailing punctuation do not restart the timer.
+  Recording continues during inference. A temporary retraction blocks the
+  write but retains the request if those words return. A stable correction
+  supersedes it. Only a confirmed change advances the draft. A failed
   first command with a nonempty transcript produces a local notice.
   The model can edit, append, do both or leave the draft alone. A completed
   acknowledgement advances the speech cursor. A wait retains the unfinished

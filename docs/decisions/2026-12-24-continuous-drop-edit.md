@@ -2,16 +2,26 @@
 
 The user wants to see each change in the field while recording and be
 able to refine it immediately. Keep the existing Edit offer and shortcut.
-After 350 ms of quiet audio and stable words, ask the selected text model
-about the latest instruction. A pause can fall inside a sentence, so the
-model can return `["wait",[],""]`. The recognizer stays live during inference.
-A stable phrase keeps its request when recognition adds a new phrase.
-After the editor confirms the change, the next request uses the new
-draft and the remaining words. A revised prefix or a comma joining two
-clauses supersedes the pending request. A brief noise or held modifier
-can postpone a ready answer until the next quiet sample or continuing
-words confirm the prefix. Recheck the field before posting it. This
-avoids paying for the same inference again after a transient interruption.
+On 2026-12-24 the user reported finishing a command while the live
+transcript kept changing and the field still showed the original text.
+The recognizer supplies cumulative previews. A case change, new spacing
+or trailing punctuation can arrive during silence. Counting every such
+update as new speech kept restarting the 350 ms pause.
+
+Ask for an edit after 350 ms of stable words and quiet audio. A completed
+sentence followed by new speech can also settle for 350 ms independently
+of its changing tail. If room noise keeps rising above the quietest
+microphone sample, two stability intervals with unchanged words let the
+model decide. The recording continues. An incomplete phrase can still
+receive `["wait",[],""]`.
+
+A shorter preview can briefly retract the end of a command. Block the
+write immediately and keep the pending request for a matching return.
+A stable new instruction or an authoritative final replaces that request.
+A comma joining two clauses can also change the meaning of the first.
+Check the words again at the paste boundary. After confirmation, send
+only the remaining speech with the updated draft. A brief noise or held
+modifier can delay a ready answer without another model call.
 For a completed phrase the model can edit, append a continuation, combine
 the two or return `["none",[],""]`. An acknowledgement belongs to the
 conversation with the editor. It advances the speech cursor without a

@@ -54,7 +54,10 @@ final class DropEditLive {
     private let mode: () -> TranscriptionMode
     private let isCurrent: () -> Bool
     private let infer: (Input, Context, TranscriptionMode) async throws -> Result
+    private static let pauseSeconds: TimeInterval = 0.35
     private var pause: DropAutoStopRule
+    private var wordsChangedAt: TimeInterval?
+    private var sentence: (words: String, since: TimeInterval)?
     private var speech = ""
     private(set) var incompleteWindow = false
     private var needsOverlap = false
@@ -78,6 +81,7 @@ final class DropEditLive {
         var answer: Result?
         var running = false
         var hasFollowingWords = false
+        var matchesSpeech = true
 
         init(_ words: String, _ mode: TranscriptionMode) {
             self.words = words
@@ -104,7 +108,7 @@ final class DropEditLive {
         self.mode = mode
         self.isCurrent = isCurrent
         self.infer = infer
-        pause = DropAutoStopRule(now: now, quietAfterSpeech: 0.35)
+        pause = DropAutoStopRule(now: now, quietAfterSpeech: Self.pauseSeconds)
     }
 
     func monitorMicrophone(onVerified: @escaping @MainActor () throws -> Void,
@@ -149,6 +153,13 @@ final class DropEditLive {
         needsOverlap = false
         guard updateSpeech(trimmed) else { return }
         pause.transcriptChanged(trimmed, now: now)
+        wordsChangedAt = now
+        // Track the end of a sentence independently of its still-changing
+        // successor. The prefix must survive the same stability interval.
+        let prefix = DropEditSpeechProgress.completedPrefix(in: trimmed)
+        if prefix != sentence?.words {
+            sentence = prefix.map { ($0, now) }
+        }
     }
 
     /// The last recognition result follows the same prefix rules as a
@@ -156,28 +167,34 @@ final class DropEditLive {
     @discardableResult
     private func updateSpeech(_ trimmed: String) -> Bool {
         guard trimmed != speech else { return false }
-        // A trailing period can arrive while the editor is selecting the
-        // text. The same words still authorize the pending replacement.
-        if phrase != nil, !trimmed.isEmpty,
-           DropEditSpeechProgress.delta(applied: speech, current: trimmed) == .unchanged { return false }
-        speech = trimmed
-        if let phrase, phrase.mode == selectedMode, !trimmed.isEmpty {
-            switch DropEditSpeechProgress.delta(applied: phrase.words, current: trimmed) {
-            case .unchanged:
-                phrase.hasFollowingWords = false
-                return true
-            case .continuation(let suffix):
-                // If ASR joins two clauses with a comma ("Friday, no, Thursday"),
-                // reassess the entire instruction before posting the first part.
-                let boundary = trimmed.dropLast(suffix.count).last(where: { !$0.isWhitespace })
-                if boundary != "," && boundary != "，" {
-                    phrase.hasFollowingWords = true
-                    return true
-                }
-            case .revised: break
-            }
+        // A provider can keep adjusting case or trailing punctuation
+        // during silence, even before there is a first request.
+        if !speech.isEmpty, !trimmed.isEmpty,
+           DropEditSpeechProgress.delta(applied: speech, current: trimmed) == .unchanged {
+            speech = trimmed
+            return false
         }
-        supersede()
+        speech = trimmed
+        guard let phrase else { return true }
+        phrase.matchesSpeech = false
+        phrase.hasFollowingWords = false
+        guard phrase.mode == selectedMode, !trimmed.isEmpty else { return true }
+        switch DropEditSpeechProgress.delta(applied: phrase.words, current: trimmed) {
+        case .unchanged:
+            phrase.matchesSpeech = true
+        case .continuation(let suffix):
+            // A comma can join a correction to its first clause. Reassess
+            // both together if that wording survives the next samples.
+            let boundary = trimmed.dropLast(suffix.count).last(where: { !$0.isWhitespace })
+            if boundary != "," && boundary != "，" {
+                phrase.matchesSpeech = true
+                phrase.hasFollowingWords = true
+            }
+        case .revised: break
+        }
+        // A partial can retract words and restore them on the next frame.
+        // Freeze this answer immediately, retire it only for a stable
+        // replacement or a superseding final transcript.
         return true
     }
 
@@ -194,23 +211,45 @@ final class DropEditLive {
     func sample(level: Float, now: TimeInterval) -> Task<Void, Never>? {
         guard phase == .recording, isCurrent() else { return nil }
         pause.microphoneLevel(level, now: now)
-        quiet = pause.hasSpeechPause(now: now)
+        // A rising noise floor can keep the microphone above the original
+        // quietest level for the rest of the take. Let the model decide
+        // whether unchanged words form a complete command after two windows.
+        let stable = wordsChangedAt.map { now - $0 >= 2 * Self.pauseSeconds } ?? false
+        quiet = pause.hasSpeechPause(now: now) || stable
         guard !needsOverlap, !speech.isEmpty, !writing else { return nil }
+
+        let candidate: String?
+        if quiet { candidate = speech }
+        else if let sentence, now - sentence.since >= Self.pauseSeconds { candidate = sentence.words }
+        else { candidate = nil }
+
         let selected = mode()
         if let phrase, phrase.mode != selected { supersede() }
         if let phrase {
-            guard !phrase.running else { return nil }
-            if phrase.answer == nil {
-                // wait, failure, acknowledgement or a confirmed write. Only
-                // the new speech can trigger another model request.
-                guard quiet, phrase.hasFollowingWords else { return nil }
-                supersede()
-            } else if !canWrite(phrase) {
-                return nil
+            if !phrase.matchesSpeech {
+                // A shortened prefix is not a new instruction. Keep the
+                // pending decision available, without posting its result.
+                guard quiet else { return nil }
+                if case .continuation = DropEditSpeechProgress.delta(applied: speech, current: phrase.words) {
+                    return nil
+                }
+            } else {
+                guard !phrase.running else { return nil }
+                if phrase.answer != nil {
+                    return canWrite(phrase) ? start(phrase) : nil
+                }
+                // A wait, failure, acknowledgement or confirmed write has
+                // already consumed this attempt. Only advance on new words.
+                guard phrase.hasFollowingWords, let candidate,
+                      case .continuation = DropEditSpeechProgress.delta(applied: phrase.words, current: candidate)
+                else { return nil }
             }
+            supersede()
         }
-        guard quiet || phrase?.answer != nil else { return nil }
-        return start(phrase ?? Phrase(speech, selected))
+        guard let candidate else { return nil }
+        let next = Phrase(candidate, selected)
+        next.hasFollowingWords = candidate != speech
+        return start(next)
     }
 
     private func start(_ command: Phrase) -> Task<Void, Never> {
@@ -229,9 +268,12 @@ final class DropEditLive {
                 return
             }
             if command.answer == nil {
+                // A correction can arrive during the field check. No
+                // request exists to preserve at this point.
+                guard command.matchesSpeech else { self.phrase = nil; return }
                 command.answer = try? await input.validated(self.infer(input, context, selected))
             }
-            guard let answer = command.answer, self.isActive(command), !context.closed else { return }
+            guard let answer = command.answer, self.isActive(command), command.matchesSpeech, !context.closed else { return }
             // An acknowledgement is complete. Consume it once, without
             // writing, and never prepend it to the next dictated sentence.
             if answer.action == .noChange ||
@@ -243,13 +285,13 @@ final class DropEditLive {
                 return
             }
             // Hold the answer across a brief noise or modifier. If the
-            // recognizer corrects this phrase, receive() retires it.
+            // recognizer revises this phrase, freeze the answer immediately.
             guard self.canWrite(command) else { return }
             command.answer = nil
             self.writing = true
             defer { self.writing = false }
             let applied = await self.session.applyLive(answer, to: context, using: self.engine) { [weak self] in
-                guard let self, self.isActive(command) else { return false }
+                guard let self, self.isActive(command), command.matchesSpeech else { return false }
                 return self.phase != .recording || self.quiet || command.hasFollowingWords
             }
             if applied {
@@ -277,7 +319,7 @@ final class DropEditLive {
         // another, the speaker need not fall silent a second time.
         // While final recognition drains, keep a ready answer but do not
         // select text until the final words confirm its prefix.
-        guard engine.canPostLiveEdit else { return false }
+        guard command.matchesSpeech, engine.canPostLiveEdit else { return false }
         return phase == .finishing || (phase == .recording && (quiet || command.hasFollowingWords))
     }
 
@@ -309,7 +351,7 @@ final class DropEditLive {
             }
             updateSpeech(final)
         }
-        if let phrase, phrase.mode != selectedMode { supersede() }
+        if let phrase, phrase.mode != selectedMode || !phrase.matchesSpeech { supersede() }
         phase = .finishing
         let task = Task { [weak self] in
             guard let self else { return }

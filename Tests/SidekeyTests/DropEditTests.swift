@@ -2565,3 +2565,155 @@ extension DropEditTests {
         }
     }
 }
+
+extension DropEditTests {
+    func testLivePunctuationChangesCannotDelayTheFirstRequestUntilStop() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        live.receive("В пятницу", now: 0)
+        live.receive("в пятницу.", now: 0.16)
+        live.receive("В   пятницу", now: 0.32)
+        await live.sample(level: 0.02, now: 0.4)?.value
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        live.receive("В пятницу!", now: 0.5)
+        await live.sample(level: 0.02, now: 0.9)?.value
+        await live.finish(transcript: "В пятницу.")
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testLiveRetractedWordsFreezeAReadyAnswerAndRestoreItWithoutAnotherCall() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var pending: CheckedContinuation<String, Never>?
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            if calls == 1 { return await withCheckedContinuation { pending = $0 } }
+            throw DropEditRequest.Failure.invalid
+        }
+        let words = "Перенеси встречу на пятницу"
+        live.receive(words, now: 0)
+        let first = live.sample(level: 0.02, now: 0.4)
+        for _ in 0..<100 where pending == nil { await Task.yield() }
+        live.receive("Перенеси встречу", now: 0.6)
+        try XCTUnwrap(pending).resume(returning: #"["edit",[["среду","пятницу"]],""]"#)
+        await first?.value
+        await live.sample(level: 0.02, now: 1.1)?.value
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(calls, 1)
+        live.receive(words, now: 1.2)
+        await live.sample(level: 0.02, now: 1.6)?.value
+        XCTAssertEqual(editor.pastes, 1)
+        await live.finish(transcript: words)
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testLiveStableSentencePostsWhileTheNextWordsAndAudioKeepChanging() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var requests = [DropEditLive.Input]()
+        let live = try liveTake(editor, session, engine) { input in
+            requests.append(input)
+            return requests.count == 1 ? #"["edit",[["среду","пятницу"]],""]"#
+                : #"["edit",[["15:00","18:00"]],""]"#
+        }
+        _ = live.sample(level: 0.02, now: 0)
+        let prefix = "Перенеси на пятницу."
+        for (index, word) in ["И", "И на", "И на ше", "И на шесть"].enumerated() {
+            let time = Double(index) * 0.15
+            live.receive(prefix + " " + word, now: time)
+            await live.sample(level: 0.8, now: time)?.value
+        }
+        XCTAssertEqual(requests.map(\.speech), [prefix])
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        live.receive(prefix + " И на шесть вечера", now: 0.6)
+        XCTAssertNil(live.sample(level: 0.8, now: 0.7))
+        await live.finish(transcript: prefix + " И на шесть вечера")
+        XCTAssertEqual(requests.map(\.speech), [prefix, "И на шесть вечера"])
+        XCTAssertEqual(requests.last?.previous, "Встреча в пятницу в 15:00")
+        XCTAssertEqual(editor.pastes, 2)
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 18:00.")
+        await engine.waitForPendingRestore()
+    }
+
+    func testLiveStableWordsCanSettleAboveAnEarlierNoiseFloor() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        _ = live.sample(level: 0.02, now: 0)
+        live.receive("На пятницу", now: 0)
+        for tick in 1...16 {
+            await live.sample(level: 0.20, now: Double(tick) * 0.05)?.value
+        }
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await live.finish(transcript: "На пятницу.")
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+}
+
+extension DropEditTests {
+    func testElevenLabsPartialUpdatesTheEditorBeforeCommitAndStop() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        let socket = StubWebSocketTransport()
+        let adapter = ElevenLabsBYOKAdapter(model: "scribe_v2_realtime") { _, _ in socket }
+        let audio = DirectProviderStreamingSessionTests.FakeAudio()
+        let stream = DirectProviderStreamingSession(audioEngine: audio, adapter: adapter, language: nil, terms: [],
+                                                    stopWatchdog: .seconds(2), resilient: false)
+        stream.onTranscriptUpdate = { text in
+            live.receive(text, now: ProcessInfo.processInfo.systemUptime)
+        }
+        live.monitorMicrophone(onVerified: {}, level: { 0.02 })
+        let running = Task { await stream.run() }
+        for index in 0..<8 where editor.pastes == 0 {
+            let words = index.isMultiple(of: 2) ? "На пятницу" : "На пятницу."
+            socket.deliverText(#"{"message_type":"partial_transcript","text":"\#(words)"}"#)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertFalse(audio.didFinish)
+        XCTAssertTrue(socket.sent.isEmpty)
+        live.stop()
+        await stream.stop()
+        for _ in 0..<100 where socket.sent.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        socket.deliverText(#"{"message_type":"committed_transcript","text":"На пятницу."}"#)
+        let result = await running.value
+        guard case .transcript(let final) = result else { return XCTFail("Missing final") }
+        await live.finish(transcript: final)
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+}

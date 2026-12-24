@@ -29,7 +29,7 @@ struct DropEditDiagnostics: Sendable {
         os_log("decision turn_id=%{public}@ mode=%{public}@ policy=%{public}@ action=%{public}@ status=%{public}@ previous_chars=%{public}d speech_chars=%{public}d output_chars=%{public}d",
                log: Self.log, type: .default, turnID.uuidString, event.mode.rawValue,
                event.correctionOnly ? "edit_only" : "automatic", event.action?.rawValue ?? "unknown",
-               event.status.rawValue, event.previousCount, event.speechCount, event.outputCount)
+               status.rawValue, event.previousCount, event.speechCount, event.outputCount)
     }
 
     enum Outcome: String {

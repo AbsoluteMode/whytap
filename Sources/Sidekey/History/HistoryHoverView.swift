@@ -159,6 +159,7 @@ struct HistoryHoverView: View {
     var onEdgeBack: (() -> Void)? = nil
     /// Keep the previous footprint while the new tab loads, never its clickable rows.
     var pendingRowCount: Int? = nil
+    var savedDropID: Int64? = nil
     var allowsKeyboardPaste = true
     /// Rows already marked when the panel appears (offscreen review renders).
     var initialSelection: [HistoryStripCard] = []
@@ -363,6 +364,14 @@ struct HistoryHoverView: View {
                             }
                         )
                         .id(card.id)
+                        .overlay(alignment: .leading) {
+                            if case .drop(let drop) = card, savedDropID == drop.id {
+                                Capsule().fill(HistoryHoverVisualStyle.selectionColor)
+                                    .frame(width: 3, height: 16).padding(.leading, 3)
+                                    .allowsHitTesting(false)
+                                    .accessibilityHidden(true)
+                            }
+                        }
                     }
                 }
             }
@@ -399,7 +408,7 @@ struct HistoryHoverView: View {
     private var emptyStateText: String {
         switch mode {
         case .agent: return "No agent answers yet"
-        case .drop: return "No drops yet"
+        case .drop: return savedDropID == nil ? "No drops yet" : "This dictation is unavailable"
         case .clipboard: return "Clipboard history is empty"
         }
     }

@@ -47,14 +47,21 @@ struct IslandDeliveryFailureView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1)
+                .allowsTightening(true)
+                .minimumScaleFactor(0.9)
                 .truncationMode(.tail)
+                .help(message)
                 .frame(maxWidth: .infinity, alignment: .leading)
             DeliveryFailureAction(label: "Retry delivery", symbol: "arrow.clockwise",
                 width: Self.retryWidth, hitBridge: hitBridge, hitAction: .retry, action: onRetry)
             DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
                 width: Self.closeWidth, hitBridge: hitBridge, hitAction: .dismiss, action: onDismiss)
         }
-        .padding(.horizontal, Self.horizontalPadding)
+        // The orb already reserves a full left slot. Use that space for
+        // capped messages before scaling the type, leaving both actions fixed.
+        .padding(.leading, Self.faceWidth(message: message) < IslandFrameLayout.agentWingDeliveryFailedWidth
+                  ? Self.horizontalPadding : 0)
+        .padding(.trailing, Self.horizontalPadding)
         .frame(width: Self.faceWidth(message: message), height: height)
         .accessibilityElement(children: .contain)
     }

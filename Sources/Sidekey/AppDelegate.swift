@@ -356,6 +356,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                   let language = AppLanguage.all.first(where: { $0.code == code }) else { return }
             PrivacyPreferences.shared.selectedLanguage = language
         }
+        LocalNotificationHub.shared.openDropHistory = { [weak self] id in
+            guard let self else { return }
+            self.registerIslandHotkeyActivity()
+            self.hoverPanelRequestToken += 1
+            AppState.shared.programmaticHoverExpansion = true
+            AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
+                panel: .history, token: self.hoverPanelRequestToken, dropHistoryID: id
+            )
+        }
         LocalNotificationHub.shared.openMeeting = { [weak self] id in
             guard let self else { return }
             self.openSettingsWindow(tab: .notes)
@@ -1159,6 +1168,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // thread on disk I/O.
                 guard let feed = self?.historyStripFeed else { return [] }
                 return await IslandHistoryCards.load(mode: mode) { feed.cards(for: $0) }
+            },
+            savedDropCards: { [weak self] id in
+                guard let feed = self?.historyStripFeed else { return [] }
+                return await IslandHistoryCards.load(mode: .drop) { _ in feed.dropCards(startingWith: id) }
             },
             selectHistoryMode: { [weak self] mode in
                 self?.historyInteraction?.rememberFilter(mode)

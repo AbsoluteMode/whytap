@@ -284,6 +284,7 @@ struct IslandView: View {
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     @State private var layoutSwitchStatus: LayoutSwitchIslandStatus?
     @State private var hoverPanelMode: IslandHoverPanelMode = .controls
+    @State private var savedDropRequest: HoverPanelRequest?
     @State private var measuredEdgeContent: EdgeContentHeight?
     @State private var edgeDrawerSession = 0
     @State private var edgeLaunch: HoverTool?
@@ -1412,6 +1413,8 @@ struct IslandView: View {
                             onOpenHotkeys: actions.openHotkeys,
                             onOpenHistory: actions.openHistory,
                             historyCards: actions.historyCards,
+                            savedDropRequest: $savedDropRequest,
+                            savedDropCards: actions.savedDropCards,
                             onSelectHistoryMode: actions.selectHistoryMode,
                             onCopyHistoryCards: actions.copyHistoryCards,
                             onHistoryPreviewAnchorChange: { card, frame in
@@ -1701,6 +1704,7 @@ struct IslandView: View {
             if oldValue == .calendar { CalendarHoverModel.shared.end() }
             if newValue == .calendar { CalendarHoverModel.shared.begin() }
             recomputeMouseExpanded()
+            if newValue != .history { savedDropRequest = nil }
             if newValue != .vocabularyEditor { hoverVocabularyFocused = false }
             hoverHitBridge.setEnabled(isHoverExpanded)
             let height = { (mode: IslandHoverPanelMode) in
@@ -1844,6 +1848,7 @@ struct IslandView: View {
             let mode = Self.panelMode(for: request.panel, mode: dropMode)
             if request.panel == .calendar { CalendarHoverModel.shared.openToday() }
             hoverPanelGlance = glance
+            savedDropRequest = mode == .history && request.dropHistoryID != nil ? request : nil
             hoverPanelMode = mode
             requestPanelKeyboardFocus(mode, glance: glance)
             // A repeat ⌥N while the drawer is already open leaves
@@ -2359,7 +2364,9 @@ private struct IslandWrapRow: View {
                     .transition(slotTransition)
                 }
             }
-            .frame(width: IslandFrameLayout.leftSideWidth)
+            // The wing overlays this top-aligned row. When Edge removes
+            // passive hints the smaller orb must not set the row's height.
+            .frame(width: IslandFrameLayout.leftSideWidth, height: compactHeight)
 
             Spacer()
                 .frame(width: notchWidth)
@@ -2993,6 +3000,8 @@ struct IslandDropModeHoverPanel: View {
     let onOpenHotkeys: () -> Void
     let onOpenHistory: () -> HistoryStripMode
     let historyCards: (HistoryStripMode) async -> [HistoryStripCard]
+    @Binding var savedDropRequest: HoverPanelRequest?
+    let savedDropCards: (Int64) async -> [HistoryStripCard]
     let onSelectHistoryMode: (HistoryStripMode) -> Void
     let onCopyHistoryCards: ([HistoryStripCard]) -> Void
     let onHistoryPreviewAnchorChange: (HistoryStripCard, CGRect?) -> Void
@@ -3041,7 +3050,26 @@ struct IslandDropModeHoverPanel: View {
     /// `body` never blocks on disk I/O during the island's per-frame
     /// re-render. WHY: docs/decisions/2026-06-24-island-history-off-main.md
     @State private var historyCardsCache: [HistoryStripCard] = []
-    @State private var loadedHistoryMode: HistoryStripMode?
+    private struct HistoryLoad: Equatable {
+        let mode: HistoryStripMode
+        let request: HoverPanelRequest?
+    }
+
+    private var historyLoad: HistoryLoad? {
+        guard panelMode == .history else { return nil }
+        return HistoryLoad(mode: savedDropRequest == nil ? historyMode : .drop, request: savedDropRequest)
+    }
+
+    @State private var loadedHistory: HistoryLoad?
+
+    // Explicit navigation overrides the remembered tab only for this opening.
+    // Selecting another tab immediately returns to normal History behavior.
+    private var selectedHistoryMode: Binding<HistoryStripMode> {
+        Binding(get: { historyLoad?.mode ?? historyMode }, set: {
+            historyMode = $0
+            savedDropRequest = nil
+        })
+    }
     /// The More section is in the view tree (hidden until opened).
     @State private var moreToolsMounted = false
     /// A tool just added from More: the grid scrolls to it when it overflows.
@@ -3160,22 +3188,23 @@ struct IslandDropModeHoverPanel: View {
             hoverHitBridge.setContext(hitTargetContext)
             selectedSearchIndex = 0
         }
-        // Load History cards off-main whenever the panel enters History or the
-        // user switches the History tab. Keyed on the mode (nil when not in
-        // History) so `.task` re-runs on every relevant change and cancels the
-        // stale load. The body only ever reads `historyCardsCache`, so the
-        // per-frame re-render never touches SQLite.
-        .task(id: panelMode == .history ? historyMode : nil) {
-            guard panelMode == .history else {
+        // A second notice can target another row while Drop is already
+        // open. Never show clickable stale rows during that asynchronous load.
+        .task(id: historyLoad) {
+            guard let requested = historyLoad else {
                 historyCardsCache = []
-                loadedHistoryMode = nil
+                loadedHistory = nil
                 return
             }
-            let requested = historyMode
-            let cards = await historyCards(requested)
-            guard !Task.isCancelled, panelMode == .history, requested == historyMode else { return }
+            let cards: [HistoryStripCard]
+            if let id = requested.request?.dropHistoryID {
+                cards = await savedDropCards(id)
+            } else {
+                cards = await historyCards(requested.mode)
+            }
+            guard !Task.isCancelled, requested == historyLoad else { return }
             historyCardsCache = cards
-            loadedHistoryMode = requested
+            loadedHistory = requested
         }
     }
 
@@ -3200,8 +3229,8 @@ struct IslandDropModeHoverPanel: View {
             .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
         } else if panelMode == .history {
             HistoryHoverView(
-                mode: $historyMode,
-                cards: loadedHistoryMode == historyMode ? historyCardsCache : [],
+                mode: selectedHistoryMode,
+                cards: loadedHistory == historyLoad ? historyCardsCache : [],
                 targetAppName: historyTargetAppName,
                 onSelectMode: onSelectHistoryMode,
                 onCopy: onCopyHistoryCards,
@@ -3211,11 +3240,13 @@ struct IslandDropModeHoverPanel: View {
                     panelMode = .controls  // release key before synth Cmd+V
                 },
                 onEdgeBack: { panelMode = .controls },
-                pendingRowCount: edgeStyle && loadedHistoryMode != historyMode ? historyCardsCache.count : nil,
+                pendingRowCount: (edgeStyle || savedDropRequest != nil) && loadedHistory != historyLoad ? historyCardsCache.count : nil,
+                savedDropID: savedDropRequest?.dropHistoryID,
                 onKeyMonitorReady: { keys in
                     if edgeStyle { hoverHitBridge.edgeHistoryKeys = keys }
                 }
             )
+            .id(savedDropRequest?.token)
             .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
         } else if panelMode == .notifications {
             NotifyHoverPanel(onBack: { panelMode = .controls })

@@ -1442,6 +1442,9 @@ Monitor inside hover:
   dashboard choices here; setup instructions and local paths belong in the guide.
   Its compactPresentation uses vertical CPU/RAM/load/GPU metrics and one flexible
   column of custom widgets; the legacy window keeps its existing presentation.
+  In both layouts, a custom snapshot with presentation "valueOnly" and one
+  metric shows just its value. MonitorCustomDashboardView leaves the parent
+  navigation in place. Settings still uses the snapshot's freshness.
   The view starts MonitorStore when shown and stops it on disappearance;
   Refresh calls requestRefresh and reuses existing collectors/snapshot rendering.
   Hover launch and the legacy openMonitor callback both request inline .monitor

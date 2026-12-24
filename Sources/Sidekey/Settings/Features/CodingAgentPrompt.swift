@@ -141,6 +141,7 @@ enum CodingAgentPrompt {
         - A dashboard is a passive JSON snapshot that a collector you write keeps replacing. Whytap rereads it and only displays it: a snapshot cannot run commands or grant access, and nothing has to be rebuilt.
         - Snapshots go to \(dashboards)/<id>.json. The id has letters, digits, dot, underscore or hyphen and starts with a letter or digit; "server-status" is reserved.
         - Root fields: id, title, and optional subtitle, systemImage (an SF Symbol), accentHex, updatedAt (ISO 8601 with seconds and time zone), staleAfterSeconds (5–86400, default 60) and widgets.
+        - Optional root field "presentation": "valueOnly" shows only the value of a single metric below the navigation bar. Include any unit in the value. Freshness stays in Settings.
         - A widget has id, kind (metric, progress, status, text or chart) and title, and optional value (a string), unit, detail, progress (0–1), trendPercent, status, accentHex and points ([{"label": "...", "value": 0}], up to 512 finite numbers).
         - Limits: 2 MB and 128 widgets per file, widget ids unique within it.
         - Server status (CPU, RAM, load and GPU of Linux servers) is built in and set up in \(root.appendingPathComponent("servers.json").path) with existing SSH aliases. Create that file only if I ask to watch servers, and never put passwords in it.

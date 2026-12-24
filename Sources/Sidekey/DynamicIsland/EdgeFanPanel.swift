@@ -10,10 +10,17 @@ struct EdgeFanStatus: Equatable {
     var closesAnswer = false
     var showsAnswerEscape = false
     var hasRequest = false
+    var recordingPaused = false
     var drawerOpen = false
     var command: HoverTool?
     var dropMode: TranscriptionMode = .fast
     var editHint: EdgeEditHint?
+
+    var light: EdgeLightState {
+        if recording { return recordingPaused ? .paused : .recording }
+        return hasRequest ? .waiting : .idle
+    }
+
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
 
     func symbol(highlighted: Bool) -> String? {
@@ -22,6 +29,8 @@ struct EdgeFanStatus: Equatable {
         return command?.edgeSymbol(mode: dropMode)
     }
 }
+
+enum EdgeLightState: Equatable { case idle, waiting, recording, paused }
 
 @MainActor
 final class EdgeFanModel: ObservableObject {
@@ -767,15 +776,17 @@ struct EdgeFanView: View {
                     EdgeFanScrollMark(layout: model.layout)
                 }
             }
-            .modifier(EdgeLightReveal(horizontal: side.horizontal, recording: model.status.recording,
-                                       highlighted: highlighted, pressed: down, opaque: reduceTransparency,
-                                       progress: showLight ? 0 : 1))
             .contentShape(shape)
         }
         .buttonStyle(.plain)
         .disabled(disabled)
-        .allowsHitTesting(!passive)
-        .accessibilityHidden(passive)
+        // The waiting light is a passive indicator. Keep it independent
+        // of the disabled button's automatic tint and interaction state.
+        .modifier(EdgeLightReveal(horizontal: side.horizontal, state: model.status.light,
+                                  highlighted: highlighted, pressed: down, opaque: reduceTransparency,
+                                  progress: showLight ? 0 : 1))
+        .allowsHitTesting(!passive && !disabled)
+        .accessibilityHidden(passive || (center && model.status.hasRequest && !closing))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(closesSearch ? "Close search" : target == .add ? "Edit Edge shortcuts"
             : model.status.drawerOpen && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
@@ -811,7 +822,7 @@ struct EdgeFanView: View {
                 if model.layout.window.offset < model.layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
             }
         }
-        .opacity(disabled ? 0.45 : (!passive && model.status.dimmed && !model.expanded && !highlighted ? 0.54 : 1))
+        .opacity(disabled && !showLight ? 0.45 : (!passive && model.status.dimmed && !model.expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
         .shadow(color: .black.opacity(showLight ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
@@ -858,7 +869,7 @@ struct EdgeFanScrollMark: View {
 /// interrupt the animation without moving the trigger or restarting audio.
 private struct EdgeLightReveal: ViewModifier, Animatable {
     let horizontal: Bool
-    let recording: Bool
+    let state: EdgeLightState
     let highlighted: Bool
     let pressed: Bool
     let opaque: Bool
@@ -893,10 +904,22 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
         let width = horizontal ? length : depth
         let height = horizontal ? depth : length
         let rim = 2 + 6 * t
-        let colors: [Color] = recording
-            ? [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
-            : [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
-        let glow = recording ? Color.red : Color(red: 0.52, green: 0.62, blue: 1)
+        let colors: [Color]
+        let glow: Color
+        switch state {
+        case .idle:
+            colors = [Color(red: 0.76, green: 0.88, blue: 1), .white, Color(red: 0.87, green: 0.84, blue: 1)]
+            glow = Color(red: 0.52, green: 0.62, blue: 1)
+        case .waiting:
+            colors = [Color(red: 0.45, green: 0.86, blue: 1), .white, Color(red: 0.69, green: 0.55, blue: 1)]
+            glow = Color(red: 0.43, green: 0.62, blue: 1)
+        case .recording:
+            colors = [Color(red: 1, green: 0.39, blue: 0.32), .red, Color(red: 1, green: 0.25, blue: 0.36)]
+            glow = .red
+        case .paused:
+            colors = [.orange, .yellow, .orange]
+            glow = .orange
+        }
         let intensity = opaque ? 0.0 : (1 - t) * (highlighted ? 1 : 0.76)
         return ZStack {
             Capsule(style: .circular)
@@ -913,6 +936,18 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
         .opacity(pressed ? 0.72 : 1)
         .brightness(highlighted && !pressed && opaque ? 0.15 * (1 - t) : 0)
         .scaleEffect(highlighted && !pressed && !reduceMotion ? 1 + 0.09 * (1 - t) : 1)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.18), value: state)
+        .keyframeAnimator(initialValue: CGFloat.zero, trigger: state) { light, pulse in
+            // A single breath along the edge announces the change without
+            // changing the trigger radius or looping through the meeting.
+            let amount = reduceMotion || state == .idle ? 0 : pulse * (1 - t)
+            light.scaleEffect(x: 1 + amount * (horizontal ? 0.36 : 0.16),
+                              y: 1 + amount * (horizontal ? 0.16 : 0.36))
+                .brightness(0.14 * amount)
+        } keyframes: { _ in
+            CubicKeyframe(1, duration: 0.14)
+            CubicKeyframe(0, duration: 0.36)
+        }
     }
 }
 
@@ -968,9 +1003,10 @@ private struct EdgeVoiceActivity: View {
                 .frame(width: strip.width - trailing, height: strip.height, alignment: .leading)
                 .clipped()
                 .padding(.trailing, trailing)
-                .background(.black.opacity(0.92), in: Capsule())
-                .overlay(Capsule().strokeBorder(.white.opacity(0.16), lineWidth: 0.75))
+                .environment(\.islandEdgeStyle, true)
+                .background { EdgePanelSurface(capsule: true) }
                 .clipShape(Capsule())
+                .modifier(EdgeSurfaceEntrance(side: layout.anchor.side))
                 .position(x: strip.midX, y: layout.size.height - strip.midY)
                 .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: recording)
                 .onChange(of: recording) { _, isRecording in

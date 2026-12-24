@@ -86,16 +86,7 @@ struct CaseApprovalView: View {
                 .padding(.top, 8 + Self.islandSeam)
                 .padding(.bottom, 12)
                 .frame(width: width, alignment: .leading)
-                .background(alignment: .top) {
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 0,
-                        bottomLeadingRadius: Self.bottomCornerRadius,
-                        bottomTrailingRadius: Self.bottomCornerRadius,
-                        topTrailingRadius: 0,
-                        style: .continuous
-                    )
-                    .fill(Color.black)
-                }
+                .background(alignment: .top) { IslandQuestionBackground() }
                 .environment(\.colorScheme, .dark)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(Self.harnessTitle(harness)) \(Self.harnessDetail(for: harness))")
@@ -477,16 +468,18 @@ private struct CaseApprovalButton: View {
 
 }
 
-private struct CaseApprovalButtonStyle: ButtonStyle {
+struct CaseApprovalButtonStyle: ButtonStyle {
     let prominent: Bool
     let focused: Bool
+    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .background {
-                Capsule().fill(fill(pressed: configuration.isPressed))
+                RoundedRectangle(cornerRadius: edge ? 9 : 14, style: edge ? .continuous : .circular)
+                    .fill(fill(pressed: configuration.isPressed))
                     .brightness(isEnabled && focused && prominent ? 0.12 : 0)
             }
             .onHover { hovering = $0 }
@@ -599,13 +592,7 @@ struct CaseApprovalConnectedView: View {
         .padding(.top, 8 + CaseApprovalView.islandSeam)
         .padding(.bottom, 14)
         .frame(width: width)
-        .background(alignment: .top) {
-            UnevenRoundedRectangle(
-                topLeadingRadius: 0, bottomLeadingRadius: CaseApprovalView.bottomCornerRadius,
-                bottomTrailingRadius: CaseApprovalView.bottomCornerRadius, topTrailingRadius: 0, style: .continuous
-            )
-            .fill(Color.black)
-        }
+        .background(alignment: .top) { IslandQuestionBackground() }
         .environment(\.colorScheme, .dark)
         .accessibilityElement(children: .combine)
         .task {
@@ -626,6 +613,7 @@ struct CaseApprovalHostView: View {
     @ObservedObject var controller: CaseApprovalController
     let width: CGFloat
     let reviewLimit: CGFloat
+    var edgeSide: IslandPosition?
     let onResize: (Int, CGFloat) -> Void
     @State private var heldFor: Int?
 
@@ -648,6 +636,7 @@ struct CaseApprovalHostView: View {
                 onMinutesEditingChange: { if controller.promptSerial == serial { controller.setEditingMinutes($0) } }
             )
             // A new prompt is a new card (resets hover and the countdown).
+            .modifier(EdgeSurfaceEntrance(side: edgeSide))
             .id(serial)
             .task(id: serial) {
                 guard request.harness == nil, controller.keysAvailable else { return }
@@ -662,6 +651,7 @@ struct CaseApprovalHostView: View {
             }
         } else if let connected = controller.connected {
             CaseApprovalConnectedView(client: connected, width: width)
+                .modifier(EdgeSurfaceEntrance(side: edgeSide))
         }
     }
 }
@@ -810,7 +800,7 @@ final class CaseApprovalPanel: NSPanel {
         let available = screen.edge == nil ? top - screen.visibleFrame.minY : screen.visibleFrame.height
         let limit = min(270, max(64, available - 160))
         host.rootView = AnyView(CaseApprovalHostView(controller: controller, width: islandFrame.width,
-                                                    reviewLimit: limit) {
+                                                    reviewLimit: limit, edgeSide: screen.edge?.side) {
             [weak self] serial, height in
             // Scroll content is measured by SwiftUI after the first layout.
             // Update only the window frame, preserving focus and scroll state.
@@ -821,7 +811,7 @@ final class CaseApprovalPanel: NSPanel {
                 else { return }
                 self.position(islandFrame: islandFrame, height: ceil(height))
             }
-        })
+        }.environment(\.islandEdgeStyle, screen.edge != nil))
         position(islandFrame: islandFrame, height: ceil(host.fittingSize.height))
     }
 

@@ -259,13 +259,7 @@ struct EdgeCommandMotion: Equatable {
     }
 
     func offset(from side: IslandPosition) -> CGSize {
-        switch side {
-        case .right: CGSize(width: travel, height: 0)
-        case .left: CGSize(width: -travel, height: 0)
-        case .top: CGSize(width: 0, height: -travel)
-        case .bottom: CGSize(width: 0, height: travel)
-        case .notch: .zero
-        }
+        side.surfaceOffset(travel)
     }
 
     func transition(from side: IslandPosition, reduced: Bool) -> AnyTransition {
@@ -317,8 +311,7 @@ struct EdgeCommandPhase: ViewModifier, Animatable {
     func body(content: Content) -> some View {
         let delta = motion.offset(from: side)
         let remaining = 1 - progress
-        let anchor = UnitPoint(x: side.horizontal ? 0.5 : (side == .right ? 1 : 0),
-                               y: side.horizontal ? (side == .bottom ? 1 : 0) : 0.5)
+        let anchor = side.surfaceAnchor
         return content
             .scaleEffect(x: 1 - (1 - motion.scaleX) * remaining,
                          y: 1 - (1 - motion.scaleY) * remaining, anchor: anchor)

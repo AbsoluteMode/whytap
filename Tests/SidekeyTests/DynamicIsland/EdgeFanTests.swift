@@ -108,12 +108,24 @@ final class EdgeFanTests: XCTestCase {
                 screen.edge = edge
                 let drawer = edge.compactFrame(in: area).union(edge.compactFrame(in: area).offsetBy(dx: 0, dy: -398))
                 for width: CGFloat in [80, 238, IslandNotificationPill.pillMaxWidth] {
-                    let idle = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: width)
+                    let window = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: width)
+                    let inset = IslandNotificationPill.panelInsets(side: side)
+                    let idle = CGRect(x: window.minX + inset.leading, y: window.minY + inset.bottom,
+                                      width: width, height: IslandNotificationPill.pillHeight)
+                    let layoutRect = CGRect(origin: CGPoint(x: inset.leading, y: inset.top), size: idle.size)
+                    let hovered = IslandNotificationPill.visualFrame(for: layoutRect, hovered: true,
+                                                                     reduceMotion: false, side: side)
+                    XCTAssertTrue(CGRect(origin: .zero, size: window.size).contains(hovered))
+                    XCTAssertTrue(hovered.contains(layoutRect))
+                    XCTAssertEqual(hovered.minX + hovered.width * side.surfaceAnchor.x,
+                                   layoutRect.minX + width * side.surfaceAnchor.x, accuracy: 0.001)
+                    XCTAssertEqual(hovered.minY + hovered.height * side.surfaceAnchor.y,
+                                   layoutRect.minY + layoutRect.height * side.surfaceAnchor.y, accuracy: 0.001)
                     if side.horizontal {
                         XCTAssertEqual(side == .top ? center.y - idle.maxY : idle.maxY - 32 - center.y, 29)
-                        if fraction == 0.5 { XCTAssertEqual(idle.maxX - 8 - width / 2, center.x) }
+                        if fraction == 0.5 { XCTAssertEqual(idle.midX, center.x) }
                     } else {
-                        XCTAssertEqual(side == .right ? center.x - idle.maxX + 8 : idle.maxX - 8 - width - center.x, 29)
+                        XCTAssertEqual(side == .right ? center.x - idle.maxX : idle.minX - center.x, 29)
                         XCTAssertEqual(idle.maxY - 16, center.y)
                     }
                     for layout in [EdgePopupLayout(anchor: edge), EdgePopupLayout(anchor: edge, voice: true),
@@ -523,7 +535,7 @@ final class EdgeFanTests: XCTestCase {
         let event = LocalNotificationEvent(id: "fixture", source: "whytap", sourceName: "Whytap",
             title: "Whytap", body: "Your meeting notes are ready", link: nil, timestamp: Date(),
             customDuration: 8, customTint: "#299FD6", customLogo: "bell.fill")
-        let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(6), duration: 8)
+        let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(6), duration: 8, side: .right)
             .content(progress: 0.75, hovered: false)
         let width = ceil(NSHostingView(rootView: pill).fittingSize.width)
         XCTAssertGreaterThan(width, 70)
@@ -549,10 +561,7 @@ final class EdgeFanTests: XCTestCase {
             let fan = edge.fanFrame(in: area)
             let message = cluster.place(CGSize(width: width, height: 32), in: area)
             let feedback = EdgeFeedback(mode: .fast, elapsed: voice ? "12:45" : nil)
-            let notification = CGRect(x: message.minX - IslandNotificationPill.panelLeadingOverflow,
-                                      y: message.minY - IslandNotificationPill.panelBottomOverflow,
-                                      width: message.width + IslandNotificationPill.panelLeadingOverflow + 8,
-                                      height: message.height + IslandNotificationPill.panelBottomOverflow)
+            let notification = IslandNotificationPill.panelFrame(around: message, side: edge.side)
             let status = cluster.place(try XCTUnwrap(feedback.size), in: area,
                                        avoiding: index == 0 ? nil : notification, kind: .status)
             let content = ZStack(alignment: .topLeading) {

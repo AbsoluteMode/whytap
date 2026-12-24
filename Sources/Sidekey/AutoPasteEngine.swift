@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 import os.log
@@ -152,6 +153,7 @@ final class AutoPasteEngine {
     /// held modifiers, a failed write).
     enum PasteRefusal: Equatable {
         case targetNotInFront
+        case noInputField
         case clipboardChanged
         case remoteClipboard
     }
@@ -266,6 +268,12 @@ final class AutoPasteEngine {
     private var pasteTurnWaiters: [CheckedContinuation<Void, Never>] = []
 
     private var remembered: RememberedTarget?
+    // History captures its own foreground app, even while a take awaits Retry.
+    // WHY: docs/decisions/2026-12-24-settings-return-focus.md
+    private(set) var dropRecipient: RememberedTarget?
+    private var beganWithoutField = false
+    private let canReceiveDropKeys: (pid_t) -> Bool
+    private let focusedEditorApp: FrontmostAppInfoFn
     /// The current Drop take's own-app editor, if it began in one. Only
     /// `rememberDropTarget()` changes it: opening History re-captures the
     /// frontmost app, and a Retry afterwards must still not paste elsewhere.
@@ -309,6 +317,16 @@ final class AutoPasteEngine {
                 let name = NSRunningApplication.current.localizedName ?? "Whytap"
                 return LocalEditorTarget(name: name, insert: { editor.insert($0) })
             },
+            canReceiveDropKeys: { pid in
+                // A nonactivating panel can own the keyboard even though
+                // NSWorkspace still reports the external app in front.
+                let keyWindow = DropLocalEditor.keyWindow
+                if pid != getpid() { return keyWindow == nil }
+                // Native editors are handled directly. Keep the responder
+                // chain for web editors such as Meeting Notes.
+                return keyWindow?.isVisible == true && NSApp.target(forAction: #selector(NSText.paste(_:))) != nil
+            },
+            focusedEditorApp: Self.systemFocusedEditorApp,
             readMonitor: reads,
             writeLedger: ledger
         )
@@ -338,6 +356,8 @@ final class AutoPasteEngine {
         suppressClipboardThrough: @escaping SuppressClipboardThroughFn = { _ in },
         currentChangeCount: @escaping CurrentChangeCountFn = { 0 },
         localEditor: @escaping LocalEditorFn = { nil },
+        canReceiveDropKeys: @escaping (pid_t) -> Bool = { _ in true },
+        focusedEditorApp: @escaping FrontmostAppInfoFn = { nil },
         readMonitor: PasteboardReadMonitor = PasteboardReadMonitor(),
         restoreTiming: RestoreTiming = .standard,
         writeLedger: PasteboardWriteLedger = PasteboardWriteLedger()
@@ -365,6 +385,8 @@ final class AutoPasteEngine {
         self.suppressClipboardThrough = suppressClipboardThrough
         self.currentChangeCount = currentChangeCount
         self.localEditor = localEditor
+        self.canReceiveDropKeys = canReceiveDropKeys
+        self.focusedEditorApp = focusedEditorApp
         self.readMonitor = readMonitor
         self.restoreTiming = restoreTiming
         self.writeLedger = writeLedger
@@ -390,12 +412,31 @@ final class AutoPasteEngine {
     /// input is key while another app stays frontmost). Such a take is
     /// delivered into that editor and nowhere else.
     /// WHY: .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-    func rememberDropTarget() {
+    func rememberDropTarget(returningTo target: @autoclosure () -> RememberedTarget? = nil) {
         dropEditor = localEditor()
         rememberTargetBeforeRecording()
+        dropRecipient = remembered
+        beganWithoutField = false
         if dropEditor != nil {
             logEmit(.info, "autopaste_target_local_editor")
+        } else if remembered?.pid == getpid(), !canReceiveDropKeys(getpid()) {
+            if let focused = focusedEditorApp(), focused.pid != getpid(), !isTerminated(focused.pid) {
+                dropRecipient = focused
+                logEmit(.info, "autopaste_target_focused_editor")
+            } else if let target = target(), target.pid != getpid(), !isTerminated(target.pid) {
+                dropRecipient = target
+                logEmit(.info, "autopaste_target_settings_return")
+            } else {
+                beganWithoutField = true
+            }
         }
+    }
+
+    /// An explicit retry after an empty Whytap window needs a fresh
+    /// recipient. Never consult History's last selection.
+    func retryRecipient() -> RememberedTarget? {
+        guard let app = frontmostAppInfo(), app.pid != getpid(), canReceiveDropKeys(app.pid) else { return nil }
+        return app
     }
 
     /// What the take's processing may know about its destination. An editor
@@ -403,7 +444,7 @@ final class AutoPasteEngine {
     /// so Smart reads no Accessibility context from it and keeps plain text.
     func currentDropTarget() -> (name: String?, pid: pid_t?) {
         if let dropEditor { return (dropEditor.name, nil) }
-        return (remembered?.name, remembered?.pid)
+        return (dropRecipient?.name, beganWithoutField ? nil : dropRecipient?.pid)
     }
 
     /// Returns the last value captured by `rememberTargetBeforeRecording()`.
@@ -432,7 +473,7 @@ final class AutoPasteEngine {
     /// returns `false`. Other failures before Cmd+V give the clipboard
     /// back at once.
     func paste(_ text: String, formatting: SmartFormattingProfile = .plain) async -> Bool {
-        await paste(text, formatting: formatting, to: remembered)
+        await paste(text, formatting: formatting, to: dropRecipient ?? remembered)
     }
 
     /// `paste(_:formatting:)` bound to an explicit target instead of the
@@ -466,6 +507,13 @@ final class AutoPasteEngine {
                 logEmit(.error, "autopaste_failed step=local_editor reason=target_gone")
             }
             return finish(PasteOutcome(pasted: inserted, refusal: nil, target: nil))
+        }
+
+        // An empty Whytap window cannot consume Paste. Do not steal focus
+        // back from the editor or count the resulting system alert as delivery.
+        if boundTarget?.pid == getpid(), beganWithoutField || !canReceiveDropKeys(getpid()) {
+            logEmit(.error, "autopaste_failed step=focus reason=no_input_field")
+            return finish(PasteOutcome(pasted: false, refusal: .noInputField, target: nil))
         }
 
         // The take's target is fixed for this paste: a newer take that
@@ -674,6 +722,12 @@ final class AutoPasteEngine {
             return false
         }
         let recipient = frontmostAtBoundary
+        if let recipient, !canReceiveDropKeys(recipient.pid) {
+            operationRefusal = recipient.pid == getpid() ? .noInputField : .targetNotInFront
+            logEmit(.error, "autopaste_failed step=focus reason=keyboard_unavailable")
+            giveBack(claim, after: "failure")
+            return false
+        }
         // Step 10: post Cmd+V. Explicit Command-down → V-down → V-up →
         // Command-up sequence with usleep gaps — `CGEvent.flags = .maskCommand`
         // alone is not enough on every app (friend's empirical note). The
@@ -742,7 +796,9 @@ final class AutoPasteEngine {
         let frontFirst = frontmostAppInfo()?.pid
         let owned = ownedFirst && self.claim === claim && currentChangeCount() == claim.ownedChangeCount
         let frontLast = frontmostAppInfo()?.pid
-        let recipientReady = recipient.map { frontFirst == $0.pid && frontLast == $0.pid } ?? true
+        let recipientReady = recipient.map {
+            frontFirst == $0.pid && frontLast == $0.pid && canReceiveDropKeys($0.pid)
+        } ?? true
         guard recipientReady, owned else {
             postEvent(Self.commandKeyCode, false, [])
             if self.claim !== claim {
@@ -1296,6 +1352,30 @@ final class AutoPasteEngine {
     }
 
     // MARK: - Production defaults
+
+    /// During an activation change Workspace can still name our passive
+    /// panel. Require the system keyboard owner and its editor to agree.
+    /// No text or selection contents are requested.
+    private static func systemFocusedEditorApp() -> RememberedTarget? {
+        guard DropLocalEditor.keyWindow == nil, !IsSecureEventInputEnabled() else { return nil }
+        let system = AXUIElementCreateSystemWide()
+        func focused(_ attribute: String) -> AXUIElement? {
+            var value: CFTypeRef?
+            guard AXUIElementCopyAttributeValue(system, attribute as CFString, &value) == .success,
+                  let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+            return (value as! AXUIElement)
+        }
+        var pid: pid_t = 0
+        guard let app = focused(kAXFocusedApplicationAttribute),
+              AXUIElementGetPid(app, &pid) == .success, pid > 0, pid != getpid(),
+              let running = NSRunningApplication(processIdentifier: pid), !running.isHidden,
+              let name = running.localizedName, let element = focused(kAXFocusedUIElementAttribute),
+              let field = DropEditTarget.Field.editor(element, pid: pid, focused: {
+                  guard let current = focused(kAXFocusedUIElementAttribute) else { return false }
+                  return CFEqual(current, element)
+              }), field.focused() else { return nil }
+        return RememberedTarget(pid: pid, name: name)
+    }
 
     private static func defaultFrontmostAppInfo() -> RememberedTarget? {
         guard

@@ -86,7 +86,8 @@ struct IslandHoverMenuDismissObserver: NSViewRepresentable {
         func shouldDismiss(_ event: NSEvent, at screenPoint: NSPoint? = nil) -> Bool {
             // The detached list owns its clicks (including ×) and editor
             // keys independently of an explicitly opened island tool.
-            guard !(event.window is TodoFloatingPanel), !ignores(event), trackingMenus == 0, NSApp.modalWindow == nil,
+            guard !(event.window is TodoFloatingPanel), !(event.window is TodoCompactNoticePanel),
+                  !ignores(event), trackingMenus == 0, NSApp.modalWindow == nil,
                   !NSApp.windows.contains(where: { $0.isVisible && ($0 is NSSavePanel || $0.attachedSheet != nil) }),
                   let view, let window = view.window else { return false }
             if event.type == .keyDown {

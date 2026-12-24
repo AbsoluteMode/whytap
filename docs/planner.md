@@ -21,10 +21,16 @@ feature does not change existing saved tool layouts or positional shortcuts.
 
 ## Tasks and Whytap events
 
-Use the folder in the Tasks header to select a project or type a new
-project name and press Return. New tasks go into that project. **History**
-follows the same selection in the island and in the detached panel.
-**All tasks** shows everything. **No project** includes earlier tasks and
+Use the filter button next to **History** in either Tasks panel. Choose
+**All projects**, a project, or **No project**. You can combine that choice
+with **Needs your action**, **Ready for review** or **In progress**.
+A filled filter means a selection is active. Open it to see the checkmarks
+or choose **Reset filters** to see everything again. **History** follows
+the project selection.
+
+To create a project, choose **New project…**, type a name and press Return.
+**Cancel** takes you back. New tasks go into the selected project.
+**No project** includes earlier tasks and
 new tasks captured without a project, including tasks added from Meeting Notes.
 
 To move an existing task, click its title and use the folder in its details,
@@ -60,15 +66,41 @@ internal compatibility surface; normal Calendar entry points no longer open it.
 
 Drag the title between Back and History to pull the list out of the island.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
-Drag the title again to move the panel between displays. Drag an edge to
-resize. Click a field to type. The list stays on that display across desktops
+Drag the title again to move the panel between displays. Move the pointer
+to an edge or corner. A short white handle lights up where you can drag to
+resize the panel. The panel fits the list as you add tasks, expand details
+or switch to History. Longer lists scroll at the height you chose.
+Click a field to type. The list stays on that display across desktops
 and ordinary full-screen apps. Opening To-do again brings the same panel forward.
 
 Pulling out the list closes Hover. Hover over the island again to use another
 tool. Click × to close the panel without opening the island or dismissing a
 different tool. Next time you open Tasks, it resumes inside the island.
 The draft, expanded task, edits and History view stay with
-the list. The panel remembers its size and location on this Mac.
+the list. The panel remembers its width, height limit and location on this Mac.
+
+### Collapse Tasks
+
+In the floating window, click − beside × in the header. The
+yellow bubble counts tasks that need your action, the mint checkmark
+counts tasks ready for review, and the blue indicator counts work in
+progress. Drag anywhere on the strip to move it. The list opens there at its
+previous size and stays within the screen.
+
+When an active task changes status, a card shows its name and the previous
+and new status for three seconds. It sits below the counters or above them
+near the bottom of the screen. Changes appear in order while the counts
+update immediately. Click the card to open Tasks with the new group first.
+
+Use a status such as `Needs you`, `Ready for review` or `In progress`.
+You can add a colon and a short explanation. The counters cover active
+top-level tasks with a recognized status. A checkmark here means review
+is pending. Completing a task removes it from the counters.
+
+The counters cover your selected project across all statuses. Click a count
+to clear the status filter and put that group first. Click the arrow to
+restore the previous filters in the usual order. Both actions keep your
+draft and saved window size.
 
 ## Adding tasks from agents and scripts
 

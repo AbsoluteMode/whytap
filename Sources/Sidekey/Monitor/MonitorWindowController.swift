@@ -276,6 +276,19 @@ struct MonitorCustomDashboardView: View {
     var compactPresentation = false
 
     var body: some View {
+        if let value = dashboard.standaloneValue {
+            Text(verbatim: value)
+                .font(.system(size: 32, weight: .semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            standardDashboard
+        }
+    }
+
+    private var standardDashboard: some View {
         TimelineView(.periodic(from: .now, by: 2)) { context in
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {

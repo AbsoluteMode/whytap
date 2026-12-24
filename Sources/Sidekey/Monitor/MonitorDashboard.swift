@@ -13,10 +13,17 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
     var updatedAt: Date?
     var staleAfterSeconds: Double = 60
     var widgets: [MonitorWidget]
+    private var presentation: String?
+
+    var standaloneValue: String? {
+        guard presentation == "valueOnly", widgets.count == 1,
+              let widget = widgets.first, widget.kind == .metric else { return nil }
+        return widget.value ?? "—"
+    }
 
     enum CodingKeys: String, CodingKey {
         case id, title, subtitle, systemImage, accentHex, preferredWidth,
-             preferredHeight, updatedAt, staleAfterSeconds, widgets
+             preferredHeight, updatedAt, staleAfterSeconds, widgets, presentation
     }
 
     init(id: String, title: String, subtitle: String = "", updatedAt: Date? = nil,
@@ -41,6 +48,8 @@ struct MonitorDashboard: Codable, Equatable, Identifiable, Sendable {
         updatedAt = try c.decodeIfPresent(Date.self, forKey: .updatedAt)
         staleAfterSeconds = try c.decodeIfPresent(Double.self, forKey: .staleAfterSeconds) ?? 60
         widgets = try c.decode([MonitorWidget].self, forKey: .widgets)
+        // Older snapshots could carry arbitrary metadata under this key.
+        presentation = try? c.decode(String.self, forKey: .presentation)
     }
 
     func validate() throws {

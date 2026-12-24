@@ -217,6 +217,9 @@ Case Protect, если оно было позже. Для строк Cursor бе
 
 ## Integrations
 
+В шапке Calendar кнопка Connect после подключения меняется на значок календаря.
+Он открывает выбор календарей. Кнопка «Назад» возвращает на выбранный день.
+
 Settings → Features → Calendar → Calendars (до 26.11.2026 — Settings → Integrations): карточка «Calendars on this Mac» с одной
 кнопкой Allow access (или Open Privacy Settings / Disconnect), календарями по
 аккаунтам с галочками и кнопкой Open Internet Accounts. Если есть аккаунты,

@@ -1,5 +1,6 @@
 import AppKit
 import EventKit
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -76,6 +77,50 @@ final class CalendarMacOnlyTests: XCTestCase {
     }
 
     // MARK: - The four states
+
+    func testCalendarHeaderOpensTheSamePickerAndBackKeepsTheDay() async throws {
+        let mac = FakeMac()
+        mac.feeds = [feed("work", account: "iCloud", name: "Work")]
+        let calendars = connections(mac)
+        let agenda = model(calendars)
+        agenda.begin()
+        defer { agenda.end() }
+        agenda.moveDay(1)
+        let day = agenda.selectedDay
+        let host = NSHostingView(rootView: CalendarHoverView(model: agenda, liveUpdates: false) {
+            XCTFail("Back from the picker should stay in Calendar")
+        }.background(Color(white: 0.12)))
+        host.frame = NSRect(x: 0, y: 0, width: 310, height: CalendarHoverView.contentHeight)
+        let window = NSWindow(contentRect: host.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.close() }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+
+        func click(_ x: CGFloat) async throws {
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                host.layoutSubtreeIfNeeded()
+                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type,
+                    location: NSPoint(x: x, y: host.bounds.height - 25), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+                try await Task.sleep(for: .milliseconds(50))
+            }
+        }
+
+        for connected in [false, true] {
+            if connected { try await calendars.enableApple() }
+            try await Task.sleep(for: .milliseconds(60))
+            try await click(282)
+            XCTAssertEqual(agenda.page, .providers)
+            try await click(28)
+            XCTAssertEqual(agenda.page, .agenda)
+            XCTAssertEqual(agenda.selectedDay, day)
+            XCTAssertEqual(mac.prompts, connected ? 1 : 0)
+        }
+        try await click(230)
+        XCTAssertEqual(agenda.page, .providers, "The former text button's leading edge stays clickable")
+    }
 
     func testStatesFromNotAskedToCalendars() async throws {
         let mac = FakeMac()

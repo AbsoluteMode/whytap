@@ -258,10 +258,20 @@ struct CalendarHoverView: View {
             Text(title).font(.system(size: 13, weight: .semibold)).lineLimit(1)
             Spacer(minLength: 0)
             if model.page == .agenda {
-                CalendarHoverButton { model.page = .providers } label: {
-                    Text(connections.appleEnabled ? "Calendars" : "Connect").font(.system(size: 11, weight: .semibold))
-                        .padding(.horizontal, 9).frame(height: 26)
-                }.accessibilityLabel(connections.appleEnabled ? "Choose calendars" : "Connect calendars")
+                if connections.appleEnabled {
+                    Button { model.page = .providers } label: {
+                        Image(systemName: "calendar").font(.system(size: 15, weight: .medium))
+                    }
+                    .buttonStyle(CalendarPickerIconStyle())
+                    .focusEffectDisabled()
+                    .accessibilityLabel("Choose calendars")
+                    .help("Choose calendars")
+                } else {
+                    CalendarHoverButton { model.page = .providers } label: {
+                        Text("Connect").font(.system(size: 11, weight: .semibold))
+                            .padding(.horizontal, 9).frame(height: 26)
+                    }.accessibilityLabel("Connect calendars")
+                }
             }
         }
         .frame(height: 26)
@@ -543,6 +553,29 @@ struct CalendarFeedToggle: View {
         .accessibilityLabel(feed.calendarTitle ?? feed.title)
         .accessibilityValue(shown ? "Shown" : "Hidden")
         .accessibilityAddTraits(.isToggle)
+    }
+}
+
+private struct CalendarPickerIconStyle: ButtonStyle {
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.isFocused) private var focused
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var hovered = false
+
+    func makeBody(configuration: Configuration) -> some View {
+        let pressed = enabled && configuration.isPressed
+        let active = enabled && (hovered || focused)
+        let motion: Animation? = reduceMotion ? nil : .easeOut(duration: 0.12)
+        configuration.label
+            .foregroundStyle(.white.opacity(!enabled ? 0.4 : pressed ? 0.6 : active ? 1 : 0.82))
+            .scaleEffect(reduceMotion ? 1 : pressed ? 0.9 : active ? 1.1 : 1)
+            .frame(width: 32, height: 26)
+            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.white.opacity(enabled && focused ? 0.8 : 0)))
+            // Keep the entire former Calendars target clickable, including its leading edge.
+            .frame(width: 74, alignment: .trailing).contentShape(Rectangle())
+            .onHover { hovered = $0 }
+            .animation(motion, value: active)
+            .animation(motion, value: pressed)
     }
 }
 

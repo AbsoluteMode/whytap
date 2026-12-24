@@ -387,8 +387,10 @@ Edit after Drop:
   acknowledgement advances the speech cursor. A wait retains the unfinished
   phrase. DropEditSpeechProgress checks overlaps in rolling local previews.
   Stop waits for the matching request. Unprocessed words in the final
-  transcript can start one last decision. Verify the same draft and caret
-  before writing. Only a separate new insertion can use the ordinary
+  transcript can start one last decision. When a local field check blocks
+  the request or its answer, keep the unsent words or the received answer
+  until the same field, draft and caret verify during recording or at Stop.
+  Only a separate new insertion can use the ordinary
   delivery and Retry paths. Escape cancels the pending answer and restores
   the verified original.
   WHY: docs/decisions/2026-12-24-continuous-drop-edit.md

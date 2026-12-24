@@ -47,6 +47,11 @@ struct DropEditDiagnostics: Sendable {
                newDraft ? 1 : 0, cached ? 1 : 0)
     }
 
+    func fieldBlocked(_ check: DropEditTarget.Check, cached: Bool) {
+        os_log("field_blocked turn_id=%{public}@ check=%{public}@ cached=%{public}d",
+               log: Self.log, type: .default, turnID.uuidString, check.rawValue, cached ? 1 : 0)
+    }
+
     func ordinaryDrop(hadOffer: Bool) {
         os_log("ordinary turn_id=%{public}@ reason=%{public}@", log: Self.log, type: .default,
                turnID.uuidString, hadOffer ? "unverified" : "no_offer")

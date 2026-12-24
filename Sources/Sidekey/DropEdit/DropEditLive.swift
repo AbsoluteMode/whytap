@@ -8,6 +8,12 @@ final class DropEditLive {
     typealias Context = DropEditSession.Context
     typealias Result = DropEditRequest.Result
 
+    /// Only a local check before sending a request or posting a change
+    /// may signal this. A provider failure never authorizes another call.
+    struct FieldUnavailable: Error {
+        let check: DropEditTarget.Check
+    }
+
     struct Input {
         let previous: String
         let speech: String
@@ -82,6 +88,9 @@ final class DropEditLive {
         var running = false
         var hasFollowingWords = false
         var matchesSpeech = true
+        // A failed field read consumes neither the request nor a cached
+        // answer. Limit subsequent probes to the normal pause cadence.
+        var nextFieldProbe: TimeInterval?
 
         init(_ words: String, _ mode: TranscriptionMode) {
             self.words = words
@@ -235,14 +244,21 @@ final class DropEditLive {
                 }
             } else {
                 guard !phrase.running else { return nil }
+                if let next = phrase.nextFieldProbe {
+                    guard now >= next, candidate != nil || phrase.answer != nil else { return nil }
+                    phrase.nextFieldProbe = now + Self.pauseSeconds
+                    guard bound?.target.matches() == true else { return nil }
+                }
                 if phrase.answer != nil {
                     return canWrite(phrase) ? start(phrase) : nil
                 }
                 // A wait, failure, acknowledgement or confirmed write has
                 // already consumed this attempt. Only advance on new words.
-                guard phrase.hasFollowingWords, let candidate,
-                      case .continuation = DropEditSpeechProgress.delta(applied: phrase.words, current: candidate)
-                else { return nil }
+                if phrase.nextFieldProbe == nil {
+                    guard phrase.hasFollowingWords, let candidate,
+                          case .continuation = DropEditSpeechProgress.delta(applied: phrase.words, current: candidate)
+                    else { return nil }
+                }
             }
             supersede()
         }
@@ -250,6 +266,13 @@ final class DropEditLive {
         let next = Phrase(candidate, selected)
         next.hasFollowingWords = candidate != speech
         return start(next)
+    }
+
+    private func verifyField(for command: Phrase, in context: Context) async throws {
+        let check = await session.prepare(context)
+        guard isActive(command), !context.isNewDraft else { throw CancellationError() }
+        guard check == .ready else { throw FieldUnavailable(check: check) }
+        command.nextFieldProbe = nil
     }
 
     private func start(_ command: Phrase) -> Task<Void, Never> {
@@ -262,16 +285,31 @@ final class DropEditLive {
             guard let self, let context = await self.session.claim(turnID: self.turnID),
                   self.isActive(command), !context.mayHavePosted else { return }
             self.bound = context
-            guard await self.session.prepare(context) == .ready, !context.isNewDraft,
-                  self.isActive(command), let input = Self.input(for: snapshot, in: context, mode: selected) else {
-                command.answer = nil
+            let input: Input
+            do {
+                try await self.verifyField(for: command, in: context)
+                guard let current = Self.input(for: snapshot, in: context, mode: selected) else { return }
+                input = current
+                if command.answer == nil {
+                    // A correction can arrive during the field check. No
+                    // request exists to preserve at this point.
+                    guard command.matchesSpeech else { self.phrase = nil; return }
+                    command.answer = try await input.validated(self.infer(input, context, selected))
+                    // The editor may have stopped publishing its selection
+                    // during inference. Keep the answer until a verified
+                    // write can start, without replaying a paste attempt.
+                    if command.answer?.action != .noChange, self.isActive(command), self.canWrite(command) {
+                        try await self.verifyField(for: command, in: context)
+                    }
+                }
+            } catch let failure as FieldUnavailable {
+                guard self.isActive(command) else { return }
+                command.nextFieldProbe = 0
+                context.diagnostics.fieldBlocked(failure.check, cached: command.answer != nil)
                 return
-            }
-            if command.answer == nil {
-                // A correction can arrive during the field check. No
-                // request exists to preserve at this point.
-                guard command.matchesSpeech else { self.phrase = nil; return }
-                command.answer = try? await input.validated(self.infer(input, context, selected))
+            } catch {
+                // A provider failure or wait is a completed attempt.
+                return
             }
             guard let answer = command.answer, self.isActive(command), command.matchesSpeech, !context.closed else { return }
             // An acknowledgement is complete. Consume it once, without
@@ -363,8 +401,11 @@ final class DropEditLive {
             }
             // A matching request, including an explicit wait, failure or
             // no-change, has had its one attempt. Only new words can follow.
-            guard self.phase == .finishing, self.isCurrent(), !final.isEmpty,
-                  self.phrase == nil || self.phrase?.hasFollowingWords == true else { return }
+            guard self.phase == .finishing, self.isCurrent(), !final.isEmpty else { return }
+            if let phrase = self.phrase {
+                // A cached answer still owns the draft until its write.
+                guard phrase.answer == nil, phrase.nextFieldProbe != nil || phrase.hasFollowingWords else { return }
+            }
             await self.start(Phrase(self.speech, self.selectedMode)).value
         }
         completion = task

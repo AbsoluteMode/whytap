@@ -47,6 +47,16 @@ resubmit the same words after a wait, a failure or an acknowledgement.
 An empty final can settle a pending answer but cannot promote a clipped
 preview to a complete command.
 
+A field can temporarily stop exposing its selection. Treating that
+failed check as a completed request lost the phrase even when the editor
+recovered before Stop. Keep the unsent words through a failed local check.
+During recording, probe the original field at the existing pause interval.
+Stop also checks it for a nonempty final transcript. Once a response is
+available, keep that response through another failed check before writing.
+Only the exact original field, draft and caret can resume the operation.
+Never replay a possible write. A blocked check logs the turn ID, check
+result and whether an answer was already available.
+
 Freeze the destination at Stop. Recheck the focused field, selection and
 exact draft at delivery. A possible write without confirmation requires
 inspection. Only a fresh insertion already observed at Stop and verified

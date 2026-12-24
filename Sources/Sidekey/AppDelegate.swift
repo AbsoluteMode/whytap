@@ -3471,7 +3471,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
             guard !Task.isCancelled, self.streamingSetupGeneration == generation,
-                  DropEditPreferences.shared.isEnabled, context.target.matches() else { throw CancellationError() }
+                  DropEditPreferences.shared.isEnabled else { throw CancellationError() }
+            let check = context.target.check()
+            guard check == .ready else { throw DropEditLive.FieldUnavailable(check: check) }
             return try await postProcessor.processRepeat(
                 input.speech, previous: input.previous, mode: mode, fillerTerms: FillerTermsStore().terms(),
                 expectedRoute: context.route, targetApp: target.name,

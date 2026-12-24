@@ -17,12 +17,14 @@ Your usual Drop history setting applies. A pending Retry keeps its original
 target and transcript in memory until retried or discarded.
 
 An Edit recording can send several requests while you speak, including
-in Fast. A pause can send a partial transcript, the verified draft and
-earlier phrases from the same recording, including acknowledgements. A correction to
+in Fast. When words stabilize, Whytap can send a partial transcript,
+the verified draft and earlier phrases from the same recording, including
+acknowledgements. This can happen as you start the next sentence. A correction to
 earlier recognized words can send the original draft with the revised
-transcript. Additional requests can increase provider charges. Stopping
-accepts the visible draft and cancels outstanding Edit requests. Escape
-can restore the draft locally. It cannot retract data already sent.
+transcript. Additional requests can increase provider charges. When you
+stop, Whytap waits for a pending answer and may send a final request for
+words it has yet to process. Escape cancels the edit and can restore the
+draft locally. It cannot retract data already sent.
 
 With Edit enabled, the local macOS log records whether a take used Edit,
 the action the model proposed, whether Whytap accepted it and whether the

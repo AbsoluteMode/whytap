@@ -29,7 +29,7 @@ struct DropEditDiagnostics: Sendable {
         os_log("decision turn_id=%{public}@ mode=%{public}@ policy=%{public}@ action=%{public}@ status=%{public}@ previous_chars=%{public}d speech_chars=%{public}d output_chars=%{public}d",
                log: Self.log, type: .default, turnID.uuidString, event.mode.rawValue,
                event.correctionOnly ? "edit_only" : "automatic", event.action?.rawValue ?? "unknown",
-               event.status.rawValue, event.previousCount, event.speechCount, event.outputCount)
+               status.rawValue, event.previousCount, event.speechCount, event.outputCount)
     }
 
     enum Outcome: String {
@@ -45,6 +45,11 @@ struct DropEditDiagnostics: Sendable {
         os_log("delivery turn_id=%{public}@ action=%{public}@ outcome=%{public}@ new_draft=%{public}d cached=%{public}d",
                log: Self.log, type: .default, turnID.uuidString, action.rawValue, outcome.rawValue,
                newDraft ? 1 : 0, cached ? 1 : 0)
+    }
+
+    func fieldBlocked(_ check: DropEditTarget.Check, cached: Bool) {
+        os_log("field_blocked turn_id=%{public}@ check=%{public}@ cached=%{public}d",
+               log: Self.log, type: .default, turnID.uuidString, check.rawValue, cached ? 1 : 0)
     }
 
     func ordinaryDrop(hadOffer: Bool) {

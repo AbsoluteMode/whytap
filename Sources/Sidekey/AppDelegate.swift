@@ -95,6 +95,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastDropPartial: String = ""
     private var liveEdit: DropEditLive?
     private let liveEditEscape = EscapeCloseEventMonitor()
+    private var editEscapeArmed = false
     /// The live take for allowed dictation clients (`drop_live`).
     // WHY: .project-docs/decisions/2026-11-24-drop-live-for-dictation-clients.md
     private let dropLiveFeed = DropLiveFeed()
@@ -2678,8 +2679,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             recorder.cancel()
         }
         if let liveEdit {
-            liveEditEscape.stop()
-            liveEdit.stop()
+            disarmEditEscape()
+            liveEdit.cancel()
             let generation = streamingSetupGeneration
             AppState.shared.phase = .inserting
             Task { [weak self] in
@@ -2773,7 +2774,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The user released / tapped-stop while the session was still
             // being built. Remember it; `startStreamingSession()` applies it
             // the instant the session reaches `.recording` (see Task 7c).
-            dropEdit.markStopped()
+            stopEditRecording()
             streamingPendingStop = true
             os_log(
                 "drop: stop arrived during streaming setup; deferring finalize",
@@ -2945,7 +2946,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopRecordingAndTranscribe() {
-        dropEdit.markStopped()
+        stopEditRecording()
         dropTurnTrace?.mark(.stopRequested)
         // `AutoPasteEngine.rememberDropTarget()` ran at hotkey-down
         // time (see `onHotkey`), so the engine's captured target is the
@@ -3262,9 +3263,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// will receive it and dispatch to `handleStreamingResult`.
     private func stopStreamingSession() {
         guard let session = streamingSession else { return }
-        liveEdit?.stop()
-        dropEdit.markStopped()
-        liveEditEscape.stop()
+        stopEditRecording()
         streamingStopRequested = true
         dropTurnTrace?.mark(.stopRequested)
         AppState.shared.phase = .transcribing
@@ -3294,9 +3293,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             os_log("streaming: dropping stale result (generation superseded)", log: Self.log, type: .info)
             return
         }
-        liveEditEscape.stop()
-        await liveEdit?.finishWriting()
-        guard generation == streamingSetupGeneration else { return }
+        // Preserve the last request across a normal release or provider
+        // endpoint. A cancelled or prematurely broken stream never starts
+        // an edit from a truncated recognition result.
+        let final: String?
+        switch result {
+        case .transcript(let text) where streamingStopRequested: final = text
+        case .endpointDetected(let text): final = text
+        case .failed, .degraded: final = streamingStopRequested ? "" : nil
+        default: final = nil
+        }
+        if let final, dropEdit.hasRepeat {
+            AppState.shared.phase = .transcribing
+            await finishLiveEdit(transcript: final, generation: generation)
+        } else {
+            disarmEditEscape()
+            await liveEdit?.cancelAndSettleWrite()
+        }
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         dropTurnTrace?.mark(.resolving)
         let stopRequested = streamingStopRequested
         // Snapshot the locally-retained PCM BEFORE clearing the session: the
@@ -3316,9 +3330,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ?? NSWorkspace.shared.frontmostApplication?.localizedName
         let targetPID = target.pid
 
-        // A final transcript can differ from what the speaker saw. Settle
-        // the confirmed draft before any text, batch or Retry delivery path.
-        if (stopRequested || liveEdit?.appliedSpeech != nil), dropEdit.hasRepeat {
+        // Settle the verified draft once before any text, batch or Retry path.
+        if (stopRequested || final != nil || liveEdit?.appliedSpeech != nil), dropEdit.hasRepeat {
             let closed = await dropEdit.closeRecording(turnID: dropTurnTrace?.turnId)
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
             if let closed {
@@ -3438,14 +3451,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
-    private func beginLiveEdit(generation: UInt64) {
+    private func makeLiveEdit(generation: UInt64) -> DropEditLive? {
         let target = autoPasteEngine.currentDropTarget()
-        guard let pid = target.pid, let postProcessor else { return }
-        let configuration = HotkeyPreferences.shared.configuration
-        let needsEscape = !HotkeyShortcutMonitor.isDropHoldTap(
-            shortcut: configuration.dropVoiceShortcut, gesture: configuration.normalizedDropGesture
-        )
-        let live = DropEditLive(
+        guard let pid = target.pid, let postProcessor else { return nil }
+        return DropEditLive(
             session: dropEdit, engine: autoPasteEngine, turnID: dropTurnTrace?.turnId ?? "unavailable",
             now: ProcessInfo.processInfo.systemUptime, mode: { UserPreferencesCache.shared.currentMode },
             isCurrent: { [weak self] in
@@ -3462,7 +3471,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             }
             guard !Task.isCancelled, self.streamingSetupGeneration == generation,
-                  DropEditPreferences.shared.isEnabled, context.target.matches() else { throw CancellationError() }
+                  DropEditPreferences.shared.isEnabled else { throw CancellationError() }
+            let check = context.target.check()
+            guard check == .ready else { throw DropEditLive.FieldUnavailable(check: check) }
             return try await postProcessor.processRepeat(
                 input.speech, previous: input.previous, mode: mode, fillerTerms: FillerTermsStore().terms(),
                 expectedRoute: context.route, targetApp: target.name,
@@ -3471,22 +3482,66 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 live: true, precedingCommand: input.precedingCommand, diagnostics: context.diagnostics.decision
             )
         }
+    }
+
+    private func beginLiveEdit(generation: UInt64) {
+        guard let live = makeLiveEdit(generation: generation) else { return }
+        let configuration = HotkeyPreferences.shared.configuration
+        let needsEscape = !HotkeyShortcutMonitor.isDropHoldTap(
+            shortcut: configuration.dropVoiceShortcut, gesture: configuration.normalizedDropGesture
+        )
         liveEdit = live
         live.monitorMicrophone(onVerified: { [weak self] in
             // Hold already owns Esc. Toggle needs a temporary handler while
             // the verified repeat can change the user's text.
             guard needsEscape, let self else { return }
-            self.liveEditEscape.setOnHotkey { [weak self] in
-                guard let self, self.streamingSetupGeneration == generation else { return }
-                self.onDropHotkeyCancelled()
-            }
-            try self.liveEditEscape.start()
+            try self.armEditEscape(generation: generation)
         }, level: { AppState.shared.audioLevels.suffix(3).max() ?? 0 })
     }
 
-    private func retireLiveEdit() {
+    private func armEditEscape(generation: UInt64) throws {
+        guard !editEscapeArmed else { return }
+        liveEditEscape.setOnHotkey { [weak self] in
+            guard let self, self.streamingSetupGeneration == generation, self.liveEdit != nil else { return }
+            self.cancelDropRecording(streaming: true)
+        }
+        try liveEditEscape.start()
+        editEscapeArmed = true
+    }
+
+    private func disarmEditEscape() {
         liveEditEscape.stop()
-        liveEdit?.stop()
+        editEscapeArmed = false
+    }
+
+    /// A very short take can stop during setup, before live monitoring
+    /// starts. It still uses the verified field and the same Edit route.
+    private func stopEditRecording() {
+        guard dropEdit.hasRepeat else { return }
+        dropEdit.markStopped()
+        if liveEdit == nil { liveEdit = makeLiveEdit(generation: streamingSetupGeneration) }
+        guard let liveEdit else { return }
+        liveEdit.stop()
+        // A held shortcut no longer owns Esc once the user releases it.
+        if dropEdit.hasVerifiedEdit {
+            do { try armEditEscape(generation: streamingSetupGeneration) }
+            catch { liveEdit.cancel() }
+        }
+    }
+
+    private func finishLiveEdit(transcript: String, generation: UInt64) async {
+        defer { if generation == streamingSetupGeneration { disarmEditEscape() } }
+        guard let context = await dropEdit.claim(turnID: dropTurnTrace?.turnId),
+              generation == streamingSetupGeneration, !Task.isCancelled, !context.closed,
+              !context.isNewDraft else { return }
+        // A provider endpoint also ends capture, without a hotkey gesture.
+        stopEditRecording()
+        await liveEdit?.finish(transcript: transcript)
+    }
+
+    private func retireLiveEdit() {
+        disarmEditEscape()
+        liveEdit?.cancel()
         liveEdit = nil
     }
 
@@ -3546,8 +3601,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
-    /// Stop accepts the visible draft. History can keep the final transcript
-    /// but it has no authority to make another change or offer a late Retry.
+    /// The final request has settled. Record the verified draft once,
+    /// without replaying the transcript or offering a late Retry.
     /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
     private func finishRecordedEdit(_ context: DropEditSession.Context, transcript: String, app: String?) {
         let raw = Self.streamingTranscriptIsEmpty(transcript) ? liveEdit?.appliedSpeech ?? context.liveSpeech : transcript
@@ -3614,6 +3669,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Also covers recorder fallback, an endpoint without a
                 // manual stop, and recovery of an interrupted recording.
                 if !context.isNewDraft {
+                    await finishLiveEdit(transcript: rawText, generation: generation)
+                    guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
                     let closed = await dropEdit.closeRecording(turnID: turnID)
                     guard generation == streamingSetupGeneration, !Task.isCancelled else { return false }
                     if let closed {

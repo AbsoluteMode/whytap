@@ -10,6 +10,7 @@ final class DropEditTests: XCTestCase {
         var value = "📌 old."
         var range = NSRange(location: 3, length: 3)
         var focused = true
+        var readable = true
         var clipboard = ""
         var richPaste: SmartRichTextPaste?
         var changeCount = 0
@@ -19,7 +20,7 @@ final class DropEditTests: XCTestCase {
         var onCommandDown: (() -> Void)?
         var geometry: (NSRange) -> CGRect? = { _ in nil }
         var field: DropEditTarget.Field {
-            DropEditTarget.Field(selection: { self.range }, count: { self.value.utf16.count },
+            DropEditTarget.Field(selection: { self.readable ? self.range : nil }, count: { self.value.utf16.count },
                                  text: { (self.value as NSString).substring(with: $0) },
                                  select: { range in
                                      if let onSelect = self.onSelect { return onSelect(range) }
@@ -1793,7 +1794,7 @@ extension DropEditTests {
         }
         live.receive(transcript + ".", now: 4)
         await live.sample(level: 0.02, now: 4.4)?.value
-        await live.finishWriting()
+        await live.finish(transcript: transcript + ".")
         let claimed = await session.claim()
         let context = try XCTUnwrap(claimed)
         XCTAssertEqual(live.appliedSpeech, transcript)
@@ -1836,7 +1837,7 @@ extension DropEditTests {
         await engine.waitForPendingRestore()
     }
 
-    func testLiveNewSpeechSupersedesLateModelAndStopDropsMatchingResponse() async throws {
+    func testLiveNewSpeechSupersedesLateModelAndStopAwaitsMatchingResponseOnce() async throws {
         let editor = Editor()
         let session = DropEditSession(enabled: { true })
         defer { session.reset() }
@@ -1856,14 +1857,22 @@ extension DropEditTests {
         let newest = live.sample(level: 0, now: 1.4)
         for _ in 0..<100 where pending == nil { await Task.yield() }
         let last = try XCTUnwrap(pending)
-        await live.finishWriting()
+        live.stop()
+        let final = "В пятницу, нет в четверг."
+        let finish = Task { await live.finish(transcript: final) }
+        let repeated = Task { await live.finish(transcript: final) }
+        await Task.yield()
+        XCTAssertEqual(editor.pastes, 0)
         last.resume(returning: #"["edit",[["среду","четверг"]],""]"#)
         await newest?.value
+        await finish.value
+        await repeated.value
+        await live.finish(transcript: final)
         let closed = await session.closeRecording()
         XCTAssertTrue(closed?.closed == true)
-        XCTAssertNil(closed?.lastLiveAction)
-        XCTAssertEqual(editor.value, "📌 Встреча в среду в 15:00.")
-        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(closed?.lastLiveAction, .edit)
+        XCTAssertEqual(editor.value, "📌 Встреча в четверг в 15:00.")
+        XCTAssertEqual(editor.pastes, 1)
     }
 
     func testLiveFailureOrIncompleteRequestDoesNotResubmitOnStop() async throws {
@@ -1879,7 +1888,7 @@ extension DropEditTests {
             live.receive("Замени среду на", now: 0)
             await live.sample(level: 0, now: 0.4)?.value
             XCTAssertNil(live.sample(level: 0, now: 2))
-            await live.finishWriting()
+            await live.finish(transcript: "Замени среду на")
             let closed = await session.closeRecording()
             XCTAssertTrue(closed?.closed == true)
             XCTAssertNil(closed?.pending)
@@ -1899,7 +1908,7 @@ extension DropEditTests {
         editor.onCommandDown = { editor.clipboard = "Different" }
         live.receive("В четверг", now: 0)
         await live.sample(level: 0, now: 0.4)?.value
-        await live.finishWriting()
+        await live.finish(transcript: "")
         live.receive("поздно", shifted: true, now: 15)
         XCTAssertTrue(live.incompleteWindow)
         XCTAssertEqual(live.appliedSpeech, "В четверг")
@@ -1944,7 +1953,7 @@ extension DropEditTests {
                 ? #"["edit",[["среду","пятницу"]],""]"#
                 : #"["edit",[["пятницу","четверг"]],""]"#
         }
-        defer { live.stop() }
+        defer { live.cancel() }
         live.monitorMicrophone(onVerified: { bound = true }, level: { 0.02 })
         for _ in 0..<50 where !bound { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertTrue(bound)
@@ -1965,7 +1974,7 @@ extension DropEditTests {
 }
 
 extension DropEditTests {
-    func testStopKeepsFirstChangeWhenSecondAnswerArrivesAfterStopAndFinalDiffers() async throws {
+    func testStopAppliesSecondAnswerOnceAndDoesNotReplayOnRetry() async throws {
         let editor = Editor()
         let engine = editor.engine()
         let session = DropEditSession(enabled: { true })
@@ -1986,18 +1995,21 @@ extension DropEditTests {
         live.stop()
         live.receive("Перенеси встречу на субботу.", now: 2)
         XCTAssertNil(live.sample(level: 0, now: 2.4))
-        await live.finishWriting()
+        let finish = Task { await live.finish(transcript: "В пятницу. Лучше в четверг.") }
+        await Task.yield()
+        XCTAssertEqual(editor.pastes, 1)
+        answer.resume(returning: #"["edit",[["пятницу","четверг"]],""]"#)
+        await finish.value
+        await late?.value
         let claimed = await session.closeRecording()
         let context = try XCTUnwrap(claimed)
-        answer.resume(returning: #"["edit",[["пятницу","четверг"]],""]"#)
-        await late?.value
-        XCTAssertEqual(context.target.previousDictation, "Встреча в пятницу в 15:00")
+        XCTAssertEqual(context.target.previousDictation, "Встреча в четверг в 15:00")
         let retry = DropEditRequest.Result(action: .edit, text: "В субботу", chunk: nil, formatting: .plain)
         let replayed = await session.apply(retry, to: context, using: engine) { true }
         XCTAssertFalse(replayed)
         XCTAssertTrue(session.finishLive(context))
-        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
-        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(editor.value, "📌 Встреча в четверг в 15:00.")
+        XCTAssertEqual(editor.pastes, 2)
         XCTAssertEqual(calls, 2)
         await engine.waitForPendingRestore()
     }
@@ -2070,7 +2082,7 @@ extension DropEditTests {
         }
     }
 
-    func testStopDuringSecondPasteSettleBlocksItAndPunctuationAloneDoesNotCancelFirst() async throws {
+    func testStopDuringSecondPasteSettleFinishesItAndPunctuationAloneDoesNotCancelFirst() async throws {
         let editor = Editor()
         let engine = editor.engine()
         let session = DropEditSession(enabled: { true })
@@ -2086,11 +2098,11 @@ extension DropEditTests {
         live.receive("В пятницу. В четверг", now: 1)
         await live.sample(level: 0, now: 1.4)?.value
         editor.onSettle = nil
-        await live.finishWriting()
+        await live.finish(transcript: "В пятницу. В четверг")
         let closed = await session.closeRecording()
         XCTAssertTrue(session.finishLive(try XCTUnwrap(closed)))
-        XCTAssertEqual(editor.pastes, 1)
-        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        XCTAssertEqual(editor.pastes, 2)
+        XCTAssertEqual(editor.value, "📌 Встреча в четверг в 15:00.")
         await engine.waitForPendingRestore()
     }
 
@@ -2220,7 +2232,9 @@ extension DropEditTests {
             await first?.value
             XCTAssertEqual(editor.pastes, 0)
             switch scenario {
-            case "stopped": live.stop()
+            case "stopped":
+                live.stop()
+                await live.finish(transcript: "В пятницу.")
             case "revised": live.receive("В четверг", now: 0.7)
             case "changedField": editor.focused = false
             default: break
@@ -2228,8 +2242,8 @@ extension DropEditTests {
             await live.sample(level: 0.02, now: 1.2)?.value
             await live.sample(level: 0.02, now: 1.8)?.value
             XCTAssertEqual(calls, scenario == "revised" ? 2 : 1, scenario)
-            XCTAssertEqual(editor.pastes, ["quiet", "revised"].contains(scenario) ? 1 : 0, scenario)
-            let day = scenario == "quiet" ? "пятницу" : scenario == "revised" ? "четверг" : "среду"
+            XCTAssertEqual(editor.pastes, ["quiet", "revised", "stopped"].contains(scenario) ? 1 : 0, scenario)
+            let day = ["quiet", "stopped"].contains(scenario) ? "пятницу" : scenario == "revised" ? "четверг" : "среду"
             XCTAssertEqual(editor.value, "📌 Встреча в " + day + " в 15:00.", scenario)
             await engine.waitForPendingRestore()
         }
@@ -2270,7 +2284,7 @@ extension DropEditTests {
             XCTAssertEqual(calls.last?.precedingCommand, "В пятницу")
             XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 18:00.")
             XCTAssertEqual(editor.pastes, 2)
-            await live.finishWriting()
+            await live.finish(transcript: prefix + "И время на шесть вечера")
             await engine.waitForPendingRestore()
         }
     }
@@ -2327,6 +2341,513 @@ extension DropEditTests {
             XCTAssertNil(notice(context.liveSpeech))
             XCTAssertEqual(try store.latestDropEntries(limit: 3).map(\.rawTranscript), saving ? [raw] : [])
             XCTAssertEqual(editor.pastes, 0)
+        }
+    }
+}
+
+extension DropEditTests {
+    func testStopBeforeFirstRequestUsesFinalWordsOnceEvenWithoutAPreview() async throws {
+        for preview in ["", "Замени среду на"] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            var requests = [DropEditLive.Input]()
+            let live = try liveTake(editor, session, engine) { input in
+                requests.append(input)
+                return #"["edit",[["среду","пятницу"]],""]"#
+            }
+            if !preview.isEmpty {
+                live.receive(preview, now: 0)
+                XCTAssertNil(live.sample(level: 0.02, now: 0.1))
+            }
+            live.stop()
+            live.stop()
+            XCTAssertTrue(requests.isEmpty)
+            let final = "Замени среду на пятницу"
+            await live.finish(transcript: final)
+            await live.finish(transcript: final)
+            XCTAssertEqual(requests.map(\.speech), [final])
+            XCTAssertEqual(editor.pastes, 1)
+            XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+            let closed = await session.closeRecording()
+            XCTAssertTrue(session.finishLive(try XCTUnwrap(closed)))
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testFinalSuffixWaitsForVerifiedFirstAnswerAndAppendsOnlyOnce() async throws {
+        let editor = Editor()
+        let engine = editor.engine()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        var pending: CheckedContinuation<String, Never>?
+        var calls = [DropEditLive.Input]()
+        let live = try liveTake(editor, session, engine) { input in
+            calls.append(input)
+            if calls.count == 1 { return await withCheckedContinuation { pending = $0 } }
+            XCTAssertEqual(editor.pastes, 1)
+            return #"["append",[],""]"#
+        }
+        live.receive("В пятницу", now: 0)
+        let first = live.sample(level: 0, now: 0.4)
+        for _ in 0..<100 where pending == nil { await Task.yield() }
+        let answer = try XCTUnwrap(pending)
+        live.stop()
+        let final = "В пятницу. Принесу макеты"
+        let finish = Task { await live.finish(transcript: final) }
+        await Task.yield()
+        XCTAssertEqual(calls.count, 1)
+        answer.resume(returning: #"["edit",[["среду","пятницу"]],""]"#)
+        await first?.value
+        await finish.value
+        await live.finish(transcript: final)
+        XCTAssertEqual(calls.map(\.speech), ["В пятницу", "Принесу макеты"])
+        XCTAssertEqual(calls.last?.previous, "Встреча в пятницу в 15:00")
+        XCTAssertEqual(calls.last?.precedingCommand, "В пятницу")
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00 Принесу макеты.")
+        XCTAssertEqual(editor.pastes, 2)
+        await engine.waitForPendingRestore()
+    }
+
+    func testDelayedFinalNeverPostsIntoAnotherFieldOrOverTypingOrMovedCaret() async throws {
+        for change in ["focus", "manual replacement", "caret", "sent"] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            var pending: CheckedContinuation<String, Never>?
+            var requests = 0
+            let live = try liveTake(editor, session, engine) { _ in
+                requests += 1
+                return await withCheckedContinuation { pending = $0 }
+            }
+            live.stop()
+            let finish = Task { await live.finish(transcript: "В пятницу") }
+            for _ in 0..<200 where pending == nil { await Task.yield() }
+            let answer = try XCTUnwrap(pending)
+            switch change {
+            case "focus": editor.focused = false
+            case "manual replacement": editor.value = editor.value.replacingOccurrences(of: "15:00", with: "16:00")
+            case "caret": editor.range.location -= 1
+            default:
+                editor.value = ""
+                editor.range = NSRange(location: 0, length: 0)
+            }
+            let kept = editor.value
+            answer.resume(returning: #"["edit",[["среду","пятницу"]],""]"#)
+            await finish.value
+            let context = await session.closeRecording()
+            XCTAssertTrue(context?.closed == true, change)
+            XCTAssertEqual(editor.pastes, 0, change)
+            XCTAssertEqual(editor.value, kept, change)
+            XCTAssertEqual(requests, 1, change)
+            XCTAssertNil(live.appliedSpeech, change)
+        }
+    }
+
+    func testEscapeDuringFinalInferenceRestoresOnlyTheVerifiedDraftAndRejectsLateAnswer() async throws {
+        for changed in [false, true] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            var pending: CheckedContinuation<String, Never>?
+            var calls = 0
+            let live = try liveTake(editor, session, engine) { _ in
+                calls += 1
+                if calls == 1 { return #"["edit",[["среду","пятницу"]],""]"# }
+                return await withCheckedContinuation { pending = $0 }
+            }
+            let original = editor.value
+            live.receive("В пятницу", now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            live.stop()
+            let finish = Task { await live.finish(transcript: "В пятницу. Лучше в четверг") }
+            for _ in 0..<100 where pending == nil { await Task.yield() }
+            let answer = try XCTUnwrap(pending)
+            if changed { editor.paste(" New") }
+            let expected = changed ? editor.value : original
+            let restored = await live.cancelAndRestore { true }
+            XCTAssertEqual(restored, !changed)
+            answer.resume(returning: #"["edit",[["пятницу","четверг"]],""]"#)
+            await finish.value
+            XCTAssertEqual(editor.value, expected)
+            XCTAssertEqual(editor.pastes, changed ? 1 : 2)
+            XCTAssertEqual(calls, 2)
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testEmptyFinalCanSettleAnExistingRequestButCannotStartOneFromAPartial() async throws {
+        for started in [false, true] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            var requests = 0
+            var pending: CheckedContinuation<String, Never>?
+            let live = try liveTake(editor, session, engine) { _ in
+                requests += 1
+                return await withCheckedContinuation { pending = $0 }
+            }
+            live.receive("В пятницу", now: 0)
+            if started {
+                _ = live.sample(level: 0, now: 0.4)
+                for _ in 0..<100 where pending == nil { await Task.yield() }
+            }
+            live.stop()
+            pending?.resume(returning: #"["edit",[["среду","пятницу"]],""]"#)
+            await live.finish(transcript: "")
+            XCTAssertEqual(requests, started ? 1 : 0)
+            XCTAssertEqual(editor.pastes, started ? 1 : 0)
+            await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    func testRevisedFinalRetiresOldRequestButCannotRewriteAFinishedEdit() async throws {
+        for alreadyApplied in [true, false] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            var pending: CheckedContinuation<String, Never>?
+            var requests = [String]()
+            let friday = #"["edit",[["среду","пятницу"]],""]"#
+            let live = try liveTake(editor, session, engine) { input in
+                requests.append(input.speech)
+                if requests.count == 1 {
+                    if alreadyApplied { return friday }
+                    return await withCheckedContinuation { pending = $0 }
+                }
+                return #"["edit",[["среду","субботу"]],""]"#
+            }
+            live.receive("В пятницу", now: 0)
+            let first = live.sample(level: 0, now: 0.4)
+            if alreadyApplied { await first?.value }
+            else { for _ in 0..<100 where pending == nil { await Task.yield() } }
+            live.stop()
+            await live.finish(transcript: "В субботу")
+            pending?.resume(returning: friday)
+            await first?.value
+            XCTAssertEqual(requests, alreadyApplied ? ["В пятницу"] : ["В пятницу", "В субботу"])
+            XCTAssertEqual(editor.pastes, 1)
+            XCTAssertEqual(editor.value, alreadyApplied ? "📌 Встреча в пятницу в 15:00." : "📌 Встреча в субботу в 15:00.")
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testStopFreezesTheLocalSeparatorBeforeAskingForTheFirstAnswer() async throws {
+        for typedLater in [false, true] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            _ = try await longDraft(in: editor, session: session)
+            editor.paste("\n")
+            var calls = 0
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { .fast }, isCurrent: { true }) { input, _, _ in
+                calls += 1
+                XCTAssertFalse(input.previous.hasSuffix("\n"))
+                return .init(action: .edit, text: "Новый", chunk: nil, formatting: .plain)
+            }
+            live.stop()
+            XCTAssertTrue(session.hasVerifiedEdit)
+            if typedLater { editor.paste("Manual") }
+            let kept = editor.value
+            await live.finish(transcript: "Замени текст")
+            XCTAssertEqual(editor.value, typedLater ? kept : "Новый\n")
+            XCTAssertEqual(editor.pastes, typedLater ? 0 : 1)
+            XCTAssertEqual(calls, typedLater ? 0 : 1)
+            await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    func testLivePunctuationChangesCannotDelayTheFirstRequestUntilStop() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        live.receive("В пятницу", now: 0)
+        live.receive("в пятницу.", now: 0.16)
+        live.receive("В   пятницу", now: 0.32)
+        await live.sample(level: 0.02, now: 0.4)?.value
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        live.receive("В пятницу!", now: 0.5)
+        await live.sample(level: 0.02, now: 0.9)?.value
+        await live.finish(transcript: "В пятницу.")
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testLiveRetractedWordsFreezeAReadyAnswerAndRestoreItWithoutAnotherCall() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var pending: CheckedContinuation<String, Never>?
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            if calls == 1 { return await withCheckedContinuation { pending = $0 } }
+            throw DropEditRequest.Failure.invalid
+        }
+        let words = "Перенеси встречу на пятницу"
+        live.receive(words, now: 0)
+        let first = live.sample(level: 0.02, now: 0.4)
+        for _ in 0..<100 where pending == nil { await Task.yield() }
+        live.receive("Перенеси встречу", now: 0.6)
+        try XCTUnwrap(pending).resume(returning: #"["edit",[["среду","пятницу"]],""]"#)
+        await first?.value
+        await live.sample(level: 0.02, now: 1.1)?.value
+        XCTAssertEqual(editor.pastes, 0)
+        XCTAssertEqual(calls, 1)
+        live.receive(words, now: 1.2)
+        await live.sample(level: 0.02, now: 1.6)?.value
+        XCTAssertEqual(editor.pastes, 1)
+        await live.finish(transcript: words)
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+
+    func testLiveStableSentencePostsWhileTheNextWordsAndAudioKeepChanging() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var requests = [DropEditLive.Input]()
+        let live = try liveTake(editor, session, engine) { input in
+            requests.append(input)
+            return requests.count == 1 ? #"["edit",[["среду","пятницу"]],""]"#
+                : #"["edit",[["15:00","18:00"]],""]"#
+        }
+        _ = live.sample(level: 0.02, now: 0)
+        let prefix = "Перенеси на пятницу."
+        for (index, word) in ["И", "И на", "И на ше", "И на шесть"].enumerated() {
+            let time = Double(index) * 0.15
+            live.receive(prefix + " " + word, now: time)
+            await live.sample(level: 0.8, now: time)?.value
+        }
+        XCTAssertEqual(requests.map(\.speech), [prefix])
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        live.receive(prefix + " И на шесть вечера", now: 0.6)
+        XCTAssertNil(live.sample(level: 0.8, now: 0.7))
+        await live.finish(transcript: prefix + " И на шесть вечера")
+        XCTAssertEqual(requests.map(\.speech), [prefix, "И на шесть вечера"])
+        XCTAssertEqual(requests.last?.previous, "Встреча в пятницу в 15:00")
+        XCTAssertEqual(editor.pastes, 2)
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 18:00.")
+        await engine.waitForPendingRestore()
+    }
+
+    func testLiveStableWordsCanSettleAboveAnEarlierNoiseFloor() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        _ = live.sample(level: 0.02, now: 0)
+        live.receive("На пятницу", now: 0)
+        for tick in 1...16 {
+            await live.sample(level: 0.20, now: Double(tick) * 0.05)?.value
+        }
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await live.finish(transcript: "На пятницу.")
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+}
+
+extension DropEditTests {
+    func testElevenLabsPartialUpdatesTheEditorBeforeCommitAndStop() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var calls = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            calls += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        let socket = StubWebSocketTransport()
+        let adapter = ElevenLabsBYOKAdapter(model: "scribe_v2_realtime") { _, _ in socket }
+        let audio = DirectProviderStreamingSessionTests.FakeAudio()
+        let stream = DirectProviderStreamingSession(audioEngine: audio, adapter: adapter, language: nil, terms: [],
+                                                    stopWatchdog: .seconds(2), resilient: false)
+        stream.onTranscriptUpdate = { text in
+            live.receive(text, now: ProcessInfo.processInfo.systemUptime)
+        }
+        live.monitorMicrophone(onVerified: {}, level: { 0.02 })
+        let running = Task { await stream.run() }
+        for index in 0..<8 where editor.pastes == 0 {
+            let words = index.isMultiple(of: 2) ? "На пятницу" : "На пятницу."
+            socket.deliverText(#"{"message_type":"partial_transcript","text":"\#(words)"}"#)
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertFalse(audio.didFinish)
+        XCTAssertTrue(socket.sent.isEmpty)
+        live.stop()
+        await stream.stop()
+        for _ in 0..<100 where socket.sent.isEmpty { try await Task.sleep(for: .milliseconds(5)) }
+        socket.deliverText(#"{"message_type":"committed_transcript","text":"На пятницу."}"#)
+        let result = await running.value
+        guard case .transcript(let final) = result else { return XCTFail("Missing final") }
+        await live.finish(transcript: final)
+        XCTAssertEqual(calls, 1)
+        XCTAssertEqual(editor.pastes, 1)
+        await engine.waitForPendingRestore()
+    }
+}
+
+extension DropEditTests {
+    func testUnsentRepeatSurvivesTemporaryFieldReadFailureUntilRecoveryOrStop() async throws {
+        for whileRecording in [true, false] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            editor.value = ""
+            editor.range = NSRange(location: 0, length: 0)
+            let previous = String(repeating: "A", count: 162)
+            let words = String(repeating: "B", count: 87)
+            let first = try editor.drop(previous)
+            session.offer(first) { self.repeatRoute }
+            session.begin(recipient: editor.app, at: .now.advanced(by: .milliseconds(798)))
+            let claimed = await session.claim()
+            let context = try XCTUnwrap(claimed)
+            let engine = editor.engine()
+            var requests = [String]()
+            let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                    mode: { .fast }, isCurrent: { true }) { input, _, mode in
+                requests.append(input.speech)
+                XCTAssertEqual(input.previous, previous)
+                let request = DropEditRequest(previous: input.previous, speech: input.speech, mode: mode,
+                                              outputLanguage: nil, formatting: .plain, live: true)
+                return try await request.decode(#"["append",[],""]"#, fillerTerms: [])
+            }
+            live.receive(words, now: 7)
+            editor.readable = false
+            await live.sample(level: 0, now: 7.5)?.value
+            XCTAssertTrue(requests.isEmpty)
+            XCTAssertEqual(editor.pastes, 0)
+            editor.readable = true
+            if whileRecording {
+                await live.sample(level: 0, now: 8.5)?.value
+                XCTAssertEqual(editor.pastes, 1)
+            }
+            live.stop()
+            await live.finish(transcript: words)
+            await live.finish(transcript: words)
+            let closed = await session.closeRecording()
+            XCTAssertTrue(closed === context)
+            XCTAssertEqual(context.lastLiveAction, .append)
+            XCTAssertEqual(requests, [words])
+            XCTAssertEqual(editor.pastes, 1)
+            XCTAssertEqual(editor.value, previous + " " + words)
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testUnsentRepeatCannotFollowAnotherFieldOrTypingAndHonorsCancellation() async throws {
+        for change in ["focus", "manual replacement", "caret", "sent", "cancel", "escape", "empty final"] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let live = try liveTake(editor, session, editor.engine()) { _ in
+                XCTFail("No authorized request for \(change)")
+                throw DropEditRequest.Failure.invalid
+            }
+            let claimed = await session.claim()
+            let context = try XCTUnwrap(claimed)
+            let words = "Перенеси встречу на пятницу"
+            live.receive(words, now: 0)
+            editor.readable = false
+            await live.sample(level: 0, now: 0.4)?.value
+            switch change {
+            case "focus": editor.focused = false
+            case "manual replacement": editor.value = editor.value.replacingOccurrences(of: "15:00", with: "16:00")
+            case "caret": editor.range.location -= 1
+            case "sent": editor.value = ""; editor.range = NSRange(location: 0, length: 0)
+            case "cancel": live.cancel()
+            case "escape":
+                live.stop()
+                let restored = await live.cancelAndRestore { true }
+                XCTAssertTrue(restored)
+            default: break
+            }
+            editor.readable = true
+            let kept = editor.value
+            live.stop()
+            await live.finish(transcript: change == "empty final" ? "" : words)
+            XCTAssertEqual(editor.value, kept, change)
+            XCTAssertFalse(context.isNewDraft, change)
+            XCTAssertNil(context.lastLiveAction, change)
+            XCTAssertEqual(editor.pastes, 0, change)
+        }
+    }
+
+    func testRecoveryAtStopDistinguishesUnsentWordsFromAnAlreadyReceivedAnswer() async throws {
+        for blockedAt in ["before request", "after response", "cached response"] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            var requests = 0
+            var firstCheck = true
+            var pending: CheckedContinuation<String, Never>?
+            let live = try liveTake(editor, session, engine) { _ in
+                if blockedAt == "before request", firstCheck {
+                    firstCheck = false
+                    throw DropEditLive.FieldUnavailable(check: .unreadable)
+                }
+                requests += 1
+                if requests == 1, blockedAt == "cached response" {
+                    return await withCheckedContinuation { pending = $0 }
+                }
+                if blockedAt == "after response" { editor.readable = false }
+                return #"["edit",[["среду","пятницу"]],""]"#
+            }
+            live.receive("В пятницу", now: 0)
+            let first = live.sample(level: 0.02, now: 0.4)
+            if blockedAt == "cached response" {
+                for _ in 0..<100 where pending == nil { await Task.yield() }
+                XCTAssertNil(live.sample(level: 0.8, now: 0.6))
+                try XCTUnwrap(pending).resume(returning: #"["edit",[["среду","пятницу"]],""]"#)
+            }
+            await first?.value
+            if blockedAt == "cached response" {
+                editor.readable = false
+                await live.sample(level: 0.02, now: 1.2)?.value
+            }
+            XCTAssertEqual(editor.pastes, 0)
+            XCTAssertEqual(requests, blockedAt == "before request" ? 0 : 1)
+            editor.readable = true
+            live.stop()
+            await live.finish(transcript: "В пятницу.")
+            await live.finish(transcript: "В пятницу.")
+            XCTAssertEqual(requests, 1, blockedAt)
+            XCTAssertEqual(editor.pastes, 1, blockedAt)
+            XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.", blockedAt)
+            await engine.waitForPendingRestore()
         }
     }
 }

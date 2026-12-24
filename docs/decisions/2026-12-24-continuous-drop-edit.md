@@ -2,16 +2,26 @@
 
 The user wants to see each change in the field while recording and be
 able to refine it immediately. Keep the existing Edit offer and shortcut.
-After 350 ms of quiet audio and stable words, ask the selected text model
-about the latest instruction. A pause can fall inside a sentence, so the
-model can return `["wait",[],""]`. The recognizer stays live during inference.
-A stable phrase keeps its request when recognition adds a new phrase.
-After the editor confirms the change, the next request uses the new
-draft and the remaining words. A revised prefix or a comma joining two
-clauses supersedes the pending request. A brief noise or held modifier
-can postpone a ready answer until the next quiet sample or continuing
-words confirm the prefix. Recheck the field before posting it. This
-avoids paying for the same inference again after a transient interruption.
+On 2026-12-24 the user reported finishing a command while the live
+transcript kept changing and the field still showed the original text.
+The recognizer supplies cumulative previews. A case change, new spacing
+or trailing punctuation can arrive during silence. Counting every such
+update as new speech kept restarting the 350 ms pause.
+
+Ask for an edit after 350 ms of stable words and quiet audio. A completed
+sentence followed by new speech can also settle for 350 ms independently
+of its changing tail. If room noise keeps rising above the quietest
+microphone sample, two stability intervals with unchanged words let the
+model decide. The recording continues. An incomplete phrase can still
+receive `["wait",[],""]`.
+
+A shorter preview can briefly retract the end of a command. Block the
+write immediately and keep the pending request for a matching return.
+A stable new instruction or an authoritative final replaces that request.
+A comma joining two clauses can also change the meaning of the first.
+Check the words again at the paste boundary. After confirmation, send
+only the remaining speech with the updated draft. A brief noise or held
+modifier can delay a ready answer without another model call.
 For a completed phrase the model can edit, append a continuation, combine
 the two or return `["none",[],""]`. An acknowledgement belongs to the
 conversation with the editor. It advances the speech cursor without a
@@ -27,25 +37,39 @@ a replay that would append a spoken editing instruction. A rolling local preview
 unambiguous overlap with the previous words. If alignment fails, wait for
 another usable preview. Never recover a clipped preview as a complete take.
 
-The user accepts the visible text by stopping Edit. An earlier build
-could apply an outstanding answer or reinterpret a final transcript after
-Stop. Revoke permission to write at the gesture, including during selection
-and paste preparation. Cancel pending inference and allow only read-back
-of events already sent. No final transcript, fallback or Retry may replace
-or extend that draft. This also covers a release before the first answer.
-A held modifier can prevent a paste. A possible write without confirmation
-requires inspection. A verified fresh insertion after sending a draft or
-typing new text still belongs to ordinary Drop. Capture that insertion at
-Stop and verify the same candidate again. Later typing cannot create one.
-When no result arrived, the existing History preference governs retention
-of the unprocessed transcript. A local notice points to History only when
-the save succeeds. A deliberate acknowledgement adds no entry or notice.
+The user changed the Stop decision on 2026-12-24 after seeing missed
+edits. Stop ends capture and waits for the last requested correction.
+Keep its answer while final recognition drains. If the speaker stopped
+before the first pause, use the final transcript once. If a confirmed
+phrase has more words after it, send only those words against the updated
+draft. A final revision alone cannot reopen a completed edit. Never
+resubmit the same words after a wait, a failure or an acknowledgement.
+An empty final can settle a pending answer but cannot promote a clipped
+preview to a complete command.
+
+A field can temporarily stop exposing its selection. Treating that
+failed check as a completed request lost the phrase even when the editor
+recovered before Stop. Keep the unsent words through a failed local check.
+During recording, probe the original field at the existing pause interval.
+Stop also checks it for a nonempty final transcript. Once a response is
+available, keep that response through another failed check before writing.
+Only the exact original field, draft and caret can resume the operation.
+Never replay a possible write. A blocked check logs the turn ID, check
+result and whether an answer was already available.
+
+Freeze the destination at Stop. Recheck the focused field, selection and
+exact draft at delivery. A possible write without confirmation requires
+inspection. Only a fresh insertion already observed at Stop and verified
+again may use ordinary Drop. Later typing cannot create one. If the first
+command could not be applied, mention History only if the existing
+preference allowed a successful save. An acknowledgement adds no entry.
 
 Renew the ten-second offer only at completion. Run the changed-word
 highlight after confirmation so the animation never delays a live edit.
 
-Escape cancels pending requests and restores the original only if the
-latest verified text, range, caret and target still match. The editor's
+Escape during recording or final processing cancels pending requests.
+Restore the original only if the latest verified text, range, caret
+and target still match. The editor's
 Undo history may include manual work. Replacing our own confirmed range
 keeps that recovery bounded. A cancelled request may already have reached
 the provider. One take can incur charges for several model calls.

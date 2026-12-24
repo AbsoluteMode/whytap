@@ -597,23 +597,15 @@ private struct TodoHoverRow: View {
                     .focusEffectDisabled()
                     .onHover { hoveringTitle = enabled && $0 }
                     .onDisappear { hoveringTitle = false }
-                    .help(task.title)
                     .accessibilityHint(row.depth == 0 && !showingHistory ? (isOpen ? "Hides details" : "Shows details") : "")
                 }
                 if editingStatus {
                     TodoInlineField(placeholder: edge ? "Status (leave blank to clear)" : "Status, press Enter (empty clears)", depth: 0, model: model, focused: editorFocused)
                 } else if let status = statusLine {
-                    HStack(alignment: .firstTextBaseline, spacing: 4) {
-                        if task.status != nil {
-                            Image(systemName: "arrow.turn.down.right").font(.system(size: 8, weight: .semibold))
-                        }
-                        Text(status).font(.system(size: 10.5)).lineLimit(isOpen ? nil : 2).truncationMode(.tail)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.68))
-                    .help(status)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(task.status == nil ? status : "Status: \(status)")
+                    Text(status).font(.system(size: 10.5)).lineLimit(isOpen ? nil : 2).truncationMode(.tail)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.68))
+                        .accessibilityLabel(task.status == nil ? status : "Status: \(status)")
                 }
                 if isOpen {
                     if !edge || model.editor?.kind != .subtask(parent: task.id) || task.details != nil {
@@ -657,8 +649,12 @@ private struct TodoHoverRow: View {
             TodoMovingRowBackground(progress: task.completed && !model.striking.contains(task.id) ? 1 : 0)
         }
         .contentShape(Rectangle())
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: { rowFrame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)) } action: {
+            rowFrame = $0
+            if hovering { reportPreview() }
+        }
         .onHover { hovering = (!edge || enabled) && $0; reportPreview() }
+        .onChange(of: isOpen) { TodoHoverPreviewState.shared.set(task.id, nil) }
         .onChange(of: model.editor) { reportPreview() }
         .onDisappear { TodoHoverPreviewState.shared.set(task.id, nil) }
         .contextMenu {

@@ -190,7 +190,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         let title = try XCTUnwrap(panel.drag.marker)
         let frame = title.convert(title.bounds, to: nil)
         let grab = CGPoint(x: frame.midX, y: frame.midY)
-        XCTAssertEqual(frame.minX, 52, accuracy: 1)
+        XCTAssertEqual(frame.minX, 68, accuracy: 1)
         try send(.leftMouseDown, grab)
         XCTAssertTrue(panel.drag.active)
         try await render(panel, "pressed-310")
@@ -425,6 +425,7 @@ final class TodoFloatingPanelTests: XCTestCase {
             (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
         let field = try XCTUnwrap(fields(try XCTUnwrap(panel.contentView)).first { $0.placeholderString == "Add a task, press Enter" })
+        XCTAssertGreaterThanOrEqual(field.bounds.width, panel.frame.width - 48)
         XCTAssertTrue(panel.makeFirstResponder(field))
         field.stringValue = "Capture notes"
         field.delegate?.controlTextDidChange?(Notification(name: NSControl.textDidChangeNotification, object: field))
@@ -440,7 +441,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         try await render(panel, "floating-history-310")
         let marker = try XCTUnwrap(panel.drag.marker)
         let rect = marker.convert(marker.bounds, to: nil)
-        XCTAssertEqual(rect.minX, 52, accuracy: 1)
+        XCTAssertEqual(rect.minX, 40, accuracy: 1)
         XCTAssertTrue(panel.drag.begin(CGPoint(x: rect.minX + 2, y: rect.midY), in: panel))
         try await render(panel, "history-pressed-310")
         XCTAssertEqual(marker.convert(marker.bounds, to: nil), rect)

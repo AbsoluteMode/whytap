@@ -1,5 +1,4 @@
 import AppKit
-import SwiftUI
 
 // WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 /// Status is free text. Read only a complete leading label, never guess from
@@ -61,46 +60,26 @@ struct TodoCompactSnapshot {
     }
 }
 
-struct TodoCollapseControl: NSViewRepresentable {
-    let controller: TodoFloatingController
-
-    func makeNSView(context: Context) -> TodoCompactButton {
-        TodoCompactButton(action: .collapse, label: "", frame: .zero) { [weak controller] in
-            controller?.collapse()
-        }
-    }
-
-    func updateNSView(_ view: TodoCompactButton, context: Context) {}
-}
-
 /// Each segment owns its entire hit area, including focus and highlight.
 /// The chevron is always present, including when no task has a known status.
 @MainActor
 final class TodoCompactButton: NSButton {
-    enum Action: Equatable {
-        case collapse
-        case expand(TodoCompactStatus?)
-    }
-
-    let command: Action
-    var group: TodoCompactStatus? {
-        if case .expand(let group) = command { return group }
-        return nil
-    }
-
+    let group: TodoCompactStatus?
     private let label: String
-    private let marked: Bool
     private let showDivider: Bool
-    private var hovered = false { didSet { needsDisplay = true } }
+    private var motion: Task<Void, Never>?
+    private(set) var emphasis: CGFloat = 0 { didSet { needsDisplay = true } }
+    private let reduceMotion: () -> Bool
     private var tracking: NSTrackingArea?
     private let choose: () -> Void
 
-    init(action: Action, label: String, frame: CGRect, marked: Bool = false, divider: Bool = false,
+    init(group: TodoCompactStatus?, label: String, frame: CGRect, marked: Bool = false, divider: Bool = false,
+         reduceMotion: @escaping () -> Bool = { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
          choose: @escaping () -> Void) {
-        command = action
+        self.group = group
         self.label = label
-        self.marked = marked
         self.showDivider = divider
+        self.reduceMotion = reduceMotion
         self.choose = choose
         super.init(frame: frame)
         isBordered = false
@@ -108,12 +87,6 @@ final class TodoCompactButton: NSButton {
         title = ""
         target = self
         self.action = #selector(activate)
-        if command == .collapse {
-            toolTip = "Collapse Tasks"
-            setAccessibilityLabel("Collapse Tasks")
-            setAccessibilityIdentifier("tasks.collapse")
-            return
-        }
         let description = group.map { "\($0.title): \(label). Show first in Tasks" } ?? "Show all Tasks in their usual order"
         toolTip = description
         setAccessibilityLabel(marked ? "Updated. " + description : description)
@@ -145,17 +118,46 @@ final class TodoCompactButton: NSButton {
         tracking = area
     }
 
-    override func mouseEntered(with event: NSEvent) { hovered = true }
-    override func mouseExited(with event: NSEvent) { hovered = false }
+    override func mouseEntered(with event: NSEvent) { setHover(isEnabled) }
+    override func mouseExited(with event: NSEvent) { setHover(false) }
+
+    override var isEnabled: Bool {
+        didSet { if !isEnabled { setHover(false) } }
+    }
+
+    private func setHover(_ active: Bool) {
+        motion?.cancel()
+        let from = emphasis, to: CGFloat = active ? 1 : 0
+        guard isEnabled, !reduceMotion(), from != to else { emphasis = to; return }
+        let start = CACurrentMediaTime()
+        motion = Task { @MainActor [weak self] in
+            while !Task.isCancelled {
+                let t = min(1, (CACurrentMediaTime() - start) / (active ? 0.18 : 0.12))
+                self?.emphasis = from + (to - from) * t * t * (3 - 2 * t)
+                guard t < 1, self?.window != nil else { return }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        }
+    }
+
+    // Only the glyph moves. Keep numbers, separators and hit regions fixed.
+    private func emphasizeSymbol(at center: CGPoint) {
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        if !isEnabled { context.setAlpha(0.42); return }
+        if isHighlighted { context.setAlpha(0.62) }
+        if emphasis > 0 && !isHighlighted {
+            let color = group?.color ?? .white
+            context.setShadow(offset: .zero, blur: 4, color: color.withAlphaComponent(0.55 * emphasis).cgColor)
+        }
+        guard !reduceMotion() else { return }
+        let scale = isHighlighted ? 0.88 : 1 + 0.14 * emphasis
+        context.translateBy(x: center.x, y: center.y + (group == nil ? 1.5 * emphasis : 0))
+        if group == .work { context.rotate(by: .pi / 2 * emphasis) }
+        context.scaleBy(x: scale, y: scale)
+        context.translateBy(x: -center.x, y: -center.y)
+    }
 
     override func draw(_ dirtyRect: NSRect) {
-        if command == .collapse {
-            NSColor.white.withAlphaComponent(isHighlighted ? 0.26 : hovered ? 0.16 : 0.07).setFill()
-            NSBezierPath(roundedRect: bounds, xRadius: 9, yRadius: 9).fill()
-        } else if isEnabled && (hovered || isHighlighted) {
-            NSColor.white.withAlphaComponent(isHighlighted ? 0.29 : 0.14).setFill()
-            bounds.fill()
-        }
         let mid = bounds.midY
         if showDivider {
             NSColor.white.withAlphaComponent(0.20).setFill()
@@ -169,12 +171,14 @@ final class TodoCompactButton: NSButton {
         let left = (bounds.width - size.width - iconWidth - gap) / 2
         let iconX = group == nil ? left + size.width + gap : left
         let iconRect = CGRect(x: iconX, y: mid - iconWidth / 2, width: iconWidth, height: iconWidth)
+        NSGraphicsContext.saveGraphicsState()
+        emphasizeSymbol(at: CGPoint(x: iconRect.midX, y: mid))
         if group == .action {
             drawRequest(at: CGPoint(x: iconRect.midX, y: mid))
         } else if group == .work {
             drawActivity(at: CGPoint(x: iconRect.midX, y: mid))
         } else {
-            let symbol = command == .collapse ? "minus" : group == .review ? "checkmark" : "chevron.down"
+            let symbol = group == .review ? "checkmark" : "chevron.down"
             let tint = group?.color ?? .white.withAlphaComponent(0.82)
             let config = NSImage.SymbolConfiguration(pointSize: iconWidth, weight: group == .review ? .bold : .semibold)
                 .applying(.init(paletteColors: [tint]))
@@ -184,11 +188,8 @@ final class TodoCompactButton: NSButton {
                 image.draw(in: CGRect(x: iconRect.midX - w / 2, y: mid - h / 2, width: w, height: h))
             }
         }
+        NSGraphicsContext.restoreGraphicsState()
         string.draw(at: CGPoint(x: group == nil ? left : iconRect.maxX + gap, y: mid - size.height / 2))
-        if marked {
-            NSColor.white.setFill()
-            NSBezierPath(ovalIn: CGRect(x: bounds.midX - 2, y: 1.5, width: 4, height: 4)).fill()
-        }
         if window?.firstResponder === self {
             NSColor.white.withAlphaComponent(0.94).setStroke()
             let ring = NSBezierPath(roundedRect: bounds.insetBy(dx: 2, dy: 2), xRadius: 10, yRadius: 10)
@@ -236,6 +237,40 @@ final class TodoCompactBar: NSView {
     private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void
 
+    var move: ((CGPoint, CGPoint, Bool) -> Void)?
+    private var press: (start: CGPoint, corner: CGPoint, button: TodoCompactButton?, moved: Bool)?
+
+    // Keep ownership through mouse-up. NSButton's tracking loop would swallow
+    // the drag, and rebuilding the strip during a press must never click a new item.
+    func track(_ event: NSEvent) -> Bool {
+        guard let window, [.leftMouseDown, .leftMouseDragged, .leftMouseUp].contains(event.type) else { return false }
+        let point = convert(event.locationInWindow, from: nil)
+        let cursor = window.convertPoint(toScreen: event.locationInWindow)
+        if event.type == .leftMouseDown {
+            press?.button?.highlight(false)
+            press = nil
+            guard NSBezierPath(roundedRect: bounds, xRadius: 17, yRadius: 17).contains(point) else { return true }
+            let button = subviews.first(where: { $0.frame.contains(point) }) as? TodoCompactButton
+            press = (cursor, CGPoint(x: window.frame.minX, y: window.frame.maxY), button, false)
+            if let button, button.isEnabled { button.highlight(true) }
+            return true
+        }
+        guard var current = press else { return true }
+        let dx = cursor.x - current.start.x, dy = cursor.y - current.start.y
+        current.moved = current.moved || hypot(dx, dy) >= IslandHoverHitBridge.dragThreshold
+        let up = event.type == .leftMouseUp
+        press = up ? nil : current
+        if current.moved {
+            current.button?.highlight(false)
+            move?(CGPoint(x: current.corner.x + dx, y: current.corner.y + dy), cursor, up)
+        } else if let button = current.button {
+            let inside = button.superview === self && button.isEnabled && button.frame.contains(point)
+            button.highlight(!up && inside)
+            if up && inside { choose(button.group) }
+        }
+        return true
+    }
+
     init(snapshot: TodoCompactSnapshot, choose: @escaping (TodoCompactStatus?) -> Void) {
         self.snapshot = snapshot
         self.choose = choose
@@ -247,8 +282,8 @@ final class TodoCompactBar: NSView {
 
     func update(_ next: TodoCompactSnapshot) {
         guard next.entries != snapshot.entries else { return }
-        // Keep the indicator until expansion, including a change with no net
-        // count difference. Removed rows have no segment, so mark the chevron.
+        // Preserve the Updated accessibility label until expansion. Removed
+        // rows have no segment, so the chevron announces their change.
         for (id, value) in next.entries where value != snapshot.entries[id] { changes.insert(value.group) }
         if snapshot.entries.keys.contains(where: { next.entries[$0] == nil }) { changes.insert(nil) }
         snapshot = next
@@ -260,7 +295,7 @@ final class TodoCompactBar: NSView {
         subviews.forEach { $0.removeFromSuperview() }
         var x: CGFloat = 0
         func add(_ group: TodoCompactStatus?, _ label: String, _ width: CGFloat) {
-            let button = TodoCompactButton(action: .expand(group), label: label,
+            let button = TodoCompactButton(group: group, label: label,
                 frame: CGRect(x: x, y: 0, width: width, height: Self.height),
                 marked: changes.contains(group), divider: x > 0) { [weak self] in self?.choose(group) }
             addSubview(button)

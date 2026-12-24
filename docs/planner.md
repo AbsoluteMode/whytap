@@ -34,7 +34,7 @@ services** is still available in [Connectors](#checking-your-services).
 Completed rows move below active tasks for this opening; reopening To-do hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
-“Completion time unknown”. Hover a truncated row to read its full native tooltip.
+“Completion time unknown”. Hover a task to preview its project, source, full text and recent update without moving the list. Click the title to keep the details and actions open.
 Hovering over a task name changes its text color. Keyboard focus underlines it.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;

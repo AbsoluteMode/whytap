@@ -6,7 +6,7 @@ import SwiftUI
 struct TodoFilterButton: View {
     @ObservedObject var model: TodoHoverModel
     @FocusState private var focused: Bool
-    @State private var anchor = NSView()
+    @State private var anchor = TodoFilterAnchor()
 
     var body: some View {
         Button(action: present) {
@@ -38,7 +38,7 @@ struct TodoFilterButton: View {
         TodoHoverPreviewState.shared.anchor = nil
         let menu = Self.menu(for: model)
         let origin = NSPoint(x: anchor.bounds.midX - menu.size.width / 2, y: anchor.bounds.minY - 5)
-        menu.popUp(positioning: nil, at: origin, in: anchor)
+        anchor.showMenu(menu, origin, anchor)
     }
 
     static func menu(for model: TodoHoverModel) -> NSMenu {
@@ -80,4 +80,10 @@ struct TodoFilterButton: View {
         })
         return menu
     }
+}
+
+/// Supplies an attachment point without intercepting the button's hit area.
+final class TodoFilterAnchor: NSView {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    var showMenu: (NSMenu, NSPoint, NSView) -> Void = { $0.popUp(positioning: nil, at: $1, in: $2) }
 }

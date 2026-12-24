@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import WhytapCaseKit
 import XCTest
 @testable import Sidekey
@@ -143,5 +144,49 @@ final class TodoFilterTests: XCTestCase {
             XCTAssertFalse(panel.isVisible)
         }
         XCTAssertEqual(try Data(contentsOf: url), bytes)
+    }
+
+    func testHeaderClickPresentsMenuAndKeepsTheListInBothHosts() async throws {
+        let model = try sample()
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+            screens: { [CGRect(x: -22000, y: -22000, width: 1400, height: 1000)] }, present: { _ in })
+        let frame = CGRect(x: -21800, y: -21400, width: 310, height: 290)
+        defer { controller.dock() }
+        func anchor(in view: NSView) -> TodoFilterAnchor? {
+            if let anchor = view as? TodoFilterAnchor { return anchor }
+            for child in view.subviews { if let found = anchor(in: child) { return found } }
+            return nil
+        }
+        for detached in [false, true] {
+            if detached {
+                controller.detach(from: frame, moving: false, leaveIsland: { model.end() })
+            }
+            let host = NSHostingView(rootView: TodoHoverView(model: model, controller: detached ? nil : controller,
+                                                             floating: detached ? controller : nil, onBack: {}))
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+            try await Task.sleep(for: .milliseconds(90))
+            host.layoutSubtreeIfNeeded()
+            let trigger = try XCTUnwrap(anchor(in: host))
+            let rect = trigger.convert(trigger.bounds, to: nil)
+            XCTAssertGreaterThanOrEqual(rect.width, 24)
+            var seen: NSMenu?
+            trigger.showMenu = { menu, _, _ in seen = menu }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: rect.midX, y: rect.midY),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+            }
+            try await Task.sleep(for: .milliseconds(80))
+            let menu = try XCTUnwrap(seen)
+            menu.performActionForItem(at: menu.indexOfItem(withTitle: detached ? "Ready for review" : "Whytap"))
+            XCTAssertNil(model.picker)
+            XCTAssertEqual(model.filter, .named("Whytap"))
+            XCTAssertEqual(model.rows.count, detached ? 1 : 4)
+        }
     }
 }

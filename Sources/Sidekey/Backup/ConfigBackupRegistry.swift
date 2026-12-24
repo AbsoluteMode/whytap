@@ -76,6 +76,7 @@ enum ConfigBackupRegistry {
         add(.other, .calendarAccounts, [CalendarAccountSettings.accountsKey])
         add(.other, .strings, [CalendarAccountSettings.hiddenFeedsKey])
         add(.other, .bool, [CalendarAccountSettings.appleEnabledKey])
+        add(.other, .bool, [TaskStatusNotifications.enabledKey])
         add(.other, .propertyList, ["notifications.sourceSounds"])
         add(.agents, .string, ["agent.native.webSearch", "agent.opencode.model", "agent.claude.model", "agent.claude.effort", "agent.codex.model", "agent.codex.effort", "agent.codex.serviceTier", AgentProviderStore.key])
         // WHY: .project-docs/decisions/2026-11-29-agent-harness-integrations.md

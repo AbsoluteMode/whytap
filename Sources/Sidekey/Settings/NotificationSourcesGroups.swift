@@ -1,13 +1,13 @@
 import SwiftUI
 
-/// The sources Notify shows, each with its switch and sound: the built-in
-/// Meeting notes and the ones a coding agent connected. Shown on the Notify
-/// screen in Features, the one place for notification settings.
+/// Built-in and connected sources share the switch and sound controls
+/// in Settings → Features → Notify.
 // WHY: .project-docs/decisions/2026-11-26-notifications-in-notify.md
 @MainActor
 struct NotificationSourcesGroups: View {
     @ObservedObject var supervisor: NotifyScriptSupervisor
     @ObservedObject var meetingNotifications: MeetingReadyNotifications
+    @ObservedObject var taskNotifications: TaskStatusNotifications
     @ObservedObject var soundSettings: NotificationSoundSettings
     let imageLoader: (String) -> NSImage?
     var emptyText = "Ask your agent to connect the notifications you want."
@@ -31,6 +31,19 @@ struct NotificationSourcesGroups: View {
                                                      sourceName: "meeting notes")
                             MacSwitch(isOn: $meetingNotifications.enabled, label: "Meeting-ready notifications")
                                 .accessibilityLabel("Enable meeting notes notifications")
+                        }
+                    }
+                    MacRowSeparator()
+                    MacRow(title: "Tasks", subtitle: "Show status changes beside the collapsed widget and save them in Notify history") {
+                        NotificationSourceIcon(glyph: .symbol(TaskStatusNotifications.logo),
+                                               tint: Color(hexCSS: TaskStatusNotifications.tint), size: 28)
+                            .accessibilityHidden(true)
+                    } trailing: {
+                        HStack(spacing: 10) {
+                            NotificationSoundControl(settings: soundSettings, sourceID: TaskStatusNotifications.sourceID,
+                                                     sourceName: "Tasks")
+                            MacSwitch(isOn: $taskNotifications.enabled, label: "Task status notifications")
+                                .accessibilityLabel("Enable task status notifications")
                         }
                     }
                 }

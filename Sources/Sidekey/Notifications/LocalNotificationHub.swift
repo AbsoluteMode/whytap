@@ -61,6 +61,8 @@ final class LocalNotificationHub: ObservableObject {
     var unreadCount: Int { history.filter { !$0.read }.count + caseEntries.filter { !$0.read }.count }
     var openMeeting: ((UUID) -> Void)?
     var setInputLanguage: ((String) -> Void)?
+    enum Presentation { case island, taskWidget }
+    let clearPresentations = PassthroughSubject<String?, Never>()
     private let archive: NotifyArchive
     private let onArrival: (LocalNotificationEvent) -> Void
     private var historyRevision = -1
@@ -82,15 +84,21 @@ final class LocalNotificationHub: ObservableObject {
         catch { self.error = "Couldn’t read notification history. Its file has been preserved." }
     }
     @discardableResult
-    func receive(_ event: LocalNotificationEvent) async -> Bool {
+    func receive(_ event: LocalNotificationEvent, presentation: Presentation = .island) async -> Bool {
         do {
             guard let snapshot = try await archive.insert(event) else { return false }
             updateHistory(snapshot)
             // A clear may have completed while this disk operation was in
             // flight. An older receipt must not replay an already-cleared item.
             guard history.contains(where: { $0.id == event.id }) else { return true }
+            guard !suspended else { return true }
+            if presentation == .taskWidget {
+                // Already queued next to Tasks. Do not disturb the island or Edge.
+                onArrival(event)
+                return true
+            }
             let presentedCount = current == nil ? 0 : 1
-            if !suspended && presentedCount + queue.count < 33 {
+            if presentedCount + queue.count < 33 {
                 queue.append(event)
                 if current == nil { advance() }
                 onArrival(event)
@@ -107,6 +115,7 @@ final class LocalNotificationHub: ObservableObject {
     func clearCaseNotifications() { caseCheck?.clearNotifications() }
 
     func clear(source: String? = nil) async {
+        clearPresentations.send(source)
         if source == nil { clearCaseNotifications() }
         do {
             updateHistory(try await archive.clear(source: source))
@@ -123,7 +132,7 @@ final class LocalNotificationHub: ObservableObject {
     }
     func setSuspended(_ value: Bool) {
         suspended = value
-        if value { queue.removeAll(); advance() }
+        if value { clearPresentations.send(nil); queue.removeAll(); advance() }
     }
     func isPresented(_ id: String) -> Bool {
         current?.id == id

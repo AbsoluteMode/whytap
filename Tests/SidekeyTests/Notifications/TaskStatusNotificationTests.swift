@@ -1,0 +1,213 @@
+import AppKit
+import SwiftUI
+import WhytapCaseKit
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class TaskStatusNotificationTests: XCTestCase {
+    private let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+    private var defaults: UserDefaults { UserDefaults(suiteName: folder.lastPathComponent)! }
+
+    override func tearDown() async throws {
+        defaults.removePersistentDomain(forName: folder.lastPathComponent)
+        try? FileManager.default.removeItem(at: folder)
+    }
+
+    private func setup(_ source: TaskStatusNotifications) throws -> (TodoHoverModel, TodoFloatingController, UUID) {
+        _ = NSApplication.shared
+        let store = PlannerStore(url: folder.appendingPathComponent("planner.json"))
+        let model = TodoHoverModel(store: store)
+        model.begin()
+        try store.editTasks {
+            _ = try TodoTree.add([TodoItem(title: "Подсветка Edit", status: "В работе · внутренние инструкции"),
+                                  TodoItem(title: "Перевод", status: "В работе")], under: nil, to: &$0, now: Date())
+        }
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { true },
+            taskNotifications: source, screens: { [CGRect(x: -22000, y: -22000, width: 1400, height: 1000)] },
+            present: { _ in })
+        controller.detach(from: CGRect(x: -21800, y: -21400, width: 350, height: 320),
+                          moving: false, leaveIsland: { model.end() })
+        return (model, controller, try XCTUnwrap(model.tasks.first { $0.title == "Подсветка Edit" }?.id))
+    }
+
+    private func change(_ model: TodoHoverModel, _ id: UUID, _ label: String) throws {
+        try model.store.editTasks { try TodoTree.update(id, status: .set(label), in: &$0, now: Date()) }
+    }
+
+    private func settle(_ hub: LocalNotificationHub, count: Int) async throws {
+        await withCheckedContinuation { resume in DispatchQueue.main.async { resume.resume() } }
+        for _ in 0..<100 where hub.history.count < count { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(hub.history.count, count)
+    }
+
+    func testOneHistoryEntryAndOneSoundPerChangeWithoutASecondBanner() async throws {
+        let sounds = NotificationSoundSettings(defaults: defaults)
+        var arrivals: [NotificationSound] = []
+        let hub = LocalNotificationHub(directory: folder) { arrivals.append(sounds.sound(for: $0.source)) }
+        let source = TaskStatusNotifications(defaults: defaults, hub: hub)
+        let (model, controller, id) = try setup(source)
+        defer { controller.dock(); hub.setSuspended(true) }
+        let panel = try XCTUnwrap(controller.panel)
+        let other = LocalNotificationEvent(id: "one", source: "other", sourceName: "Other",
+            title: "Test", body: "", link: nil, timestamp: Date(), customDuration: 30)
+        await hub.receive(other)
+        let deadline = hub.deadline
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        XCTAssertTrue(source.enabled)
+        XCTAssertNil(panel.noticePanel)
+        try change(model, id, "На приёмке · проверить левую границу")
+        try await settle(hub, count: 2)
+        let card = try XCTUnwrap(panel.noticePanel)
+        XCTAssertEqual(card.sharingType, .none)
+        XCTAssertEqual(bar.snapshot.counts, [.work: 1, .review: 1])
+        let first = try XCTUnwrap(hub.history.first)
+        XCTAssertEqual(first.title, "Подсветка Edit")
+        XCTAssertEqual(first.body, "В работе → На приёмке")
+        XCTAssertEqual(first.source, TaskStatusNotifications.sourceID)
+        XCTAssertEqual(first.sourceName, "Tasks")
+        XCTAssertEqual(arrivals, [.none, .none])
+        sounds.setSound(.glass, for: TaskStatusNotifications.sourceID)
+        try change(model, id, "ready_to_check · другие инструкции")
+        try change(model, id, "Нужны вы")
+        try change(model, id, "Нужны вы")
+        try await settle(hub, count: 3)
+        XCTAssertTrue(panel.noticePanel === card)
+        XCTAssertEqual(bar.snapshot.counts, [.work: 1, .action: 1])
+        XCTAssertEqual(hub.current, other)
+        XCTAssertEqual(hub.deadline, deadline)
+        XCTAssertEqual(hub.history.map(\.body), ["Ready for review → Нужны вы", "В работе → На приёмке", ""])
+        XCTAssertEqual(Set(hub.history.map(\.id)).count, 3)
+        XCTAssertEqual(NotifyHistoryGroup.grouped(hub.history).map(\.name), ["Tasks", "Other"])
+        let duplicate = await hub.receive(first, presentation: .taskWidget)
+        XCTAssertFalse(duplicate)
+        XCTAssertEqual(arrivals, [.none, .none, .glass])
+        hub.dismiss()
+        XCTAssertNil(hub.current)
+        XCTAssertNil(hub.deadline)
+        let restored = LocalNotificationHub(directory: folder)
+        await restored.load()
+        XCTAssertNil(restored.current)
+        XCTAssertEqual(restored.history.map(\.id), hub.history.map(\.id))
+        await hub.clear(source: "other")
+        XCTAssertTrue(panel.noticePanel === card)
+        await hub.clear(source: TaskStatusNotifications.sourceID)
+        XCTAssertNil(panel.noticePanel)
+        XCTAssertTrue(hub.history.isEmpty)
+        XCTAssertEqual(bar.snapshot.counts, [.work: 1, .action: 1])
+    }
+
+    func testOffCancelsPendingCardsAndLeavesCountersLiveWithoutReplayingOnEnable() async throws {
+        var arrivals = 0
+        let hub = LocalNotificationHub(directory: folder) { _ in arrivals += 1 }
+        let source = TaskStatusNotifications(defaults: defaults, hub: hub)
+        let (model, controller, id) = try setup(source)
+        defer { controller.dock() }
+        let panel = try XCTUnwrap(controller.panel)
+        try change(model, id, "На приёмке")
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        try await settle(hub, count: 0)
+        XCTAssertNil(panel.noticePanel)
+        try change(model, id, "Нужны вы")
+        try change(model, id, "В работе")
+        try await settle(hub, count: 2)
+        XCTAssertNotNil(panel.noticePanel)
+        source.enabled = false
+        XCTAssertNil(panel.noticePanel)
+        XCTAssertNil(bar.notices.current)
+        XCTAssertFalse(TaskStatusNotifications(defaults: defaults, hub: hub).enabled)
+        try change(model, id, "На приёмке")
+        try await settle(hub, count: 2)
+        XCTAssertEqual(bar.snapshot.counts, [.work: 1, .review: 1])
+        XCTAssertNil(panel.noticePanel)
+        try change(model, id, "Нужны вы")
+        source.enabled = true
+        try await settle(hub, count: 2)
+        XCTAssertEqual(bar.snapshot.counts, [.work: 1, .action: 1])
+        XCTAssertNil(panel.noticePanel)
+        try change(model, id, "В работе")
+        try await settle(hub, count: 3)
+        XCTAssertEqual(Set(hub.history.map(\.id)).count, 3)
+        XCTAssertEqual(arrivals, 3)
+        XCTAssertNotNil(panel.noticePanel)
+        controller.expand(first: nil)
+        try change(model, id, "На приёмке")
+        controller.dock()
+        try change(model, id, "Нужны вы")
+        try await settle(hub, count: 3)
+        XCTAssertEqual(arrivals, 3)
+        XCTAssertNil(hub.current)
+    }
+
+    func testClearingBeforeTheArchiveWriteDoesNotRestoreTheEventOrDismissTwice() async throws {
+        let hub = LocalNotificationHub(directory: folder) { _ in XCTFail("Cleared event played a sound") }
+        let source = TaskStatusNotifications(defaults: defaults, hub: hub)
+        let (model, controller, id) = try setup(source)
+        defer { controller.dock() }
+        let queue = TodoCompactNotices()
+        var shown: [UUID?] = []
+        let observer = queue.$current.dropFirst().sink { shown.append($0?.taskID) }
+        defer { observer.cancel() }
+        let event = TodoCompactNotice(taskID: id, title: "Test", from: "Working", to: "Ready for review")
+        queue.receive([event], visible: .init(rows: model.rows), source: source)
+        await hub.clear()
+        source.enabled = false
+        await hub.load()
+        XCTAssertTrue(hub.history.isEmpty)
+        XCTAssertNil(hub.current)
+        XCTAssertEqual(shown, [id, nil])
+    }
+
+    func testTasksSoundAndSwitchRestoreIndependentlyOfMeetingNotes() async throws {
+        let hub = LocalNotificationHub(directory: folder)
+        let source = TaskStatusNotifications(defaults: defaults, hub: hub)
+        let meetings = MeetingReadyNotifications(defaults: defaults, hub: hub)
+        let sounds = NotificationSoundSettings(defaults: defaults)
+        source.enabled = false
+        sounds.setSound(.pop, for: TaskStatusNotifications.sourceID)
+        let saved = try ConfigBackupRegistry.capture(defaults)
+        XCTAssertEqual(saved[TaskStatusNotifications.enabledKey], .bool(false))
+        source.enabled = true
+        sounds.setSound(.none, for: TaskStatusNotifications.sourceID)
+        try ConfigBackupRegistry.apply(saved, sections: [.other], to: defaults)
+        source.reloadFromDefaults()
+        sounds.reloadFromDefaults()
+        XCTAssertFalse(source.enabled)
+        XCTAssertTrue(meetings.enabled)
+        XCTAssertEqual(sounds.sound(for: TaskStatusNotifications.sourceID), .pop)
+        XCTAssertEqual(sounds.sound(for: MeetingReadyNotifications.sourceID), .none)
+    }
+
+    func testTaskSourcesAndHistoryOffscreen() async throws {
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_NOTIFY_RENDER_DIR"] else { return }
+        let hub = LocalNotificationHub(directory: folder)
+        let source = TaskStatusNotifications(defaults: defaults, hub: hub)
+        let (model, controller, id) = try setup(source)
+        defer { controller.dock() }
+        controller.collapse()
+        try change(model, id, "На приёмке")
+        try await settle(hub, count: 1)
+        let supervisor = NotifyScriptSupervisor(directory: folder, hub: hub)
+        let meetings = MeetingReadyNotifications(defaults: defaults, hub: hub)
+        for showSources in [true, false] {
+            let panel = NotifyHoverPanel(hub: hub, supervisor: supervisor, meetingNotifications: meetings,
+                taskNotifications: source, showsSources: showSources, onBack: {})
+            let view = NSHostingView(rootView: panel.background(Color(white: 0.13)).environment(\.colorScheme, .dark))
+            view.frame = CGRect(x: 0, y: 0, width: 310, height: 305)
+            let window = NSWindow(contentRect: view.frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = view
+            defer { window.close() }
+            try await Task.sleep(for: .milliseconds(80))
+            view.layoutSubtreeIfNeeded()
+            let bitmap = try XCTUnwrap(view.bitmapImageRepForCachingDisplay(in: view.bounds))
+            view.cacheDisplay(in: view.bounds, to: bitmap)
+            let image = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            let name = showSources ? "notify-tasks-sources.png" : "notify-tasks-history.png"
+            try image.write(to: URL(fileURLWithPath: output).appendingPathComponent(name))
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+        }
+    }
+}

@@ -19,9 +19,8 @@ struct NotifyFeatureView: View {
                                                                     preferences: environment.hotkeys))
     }
 
-    static let about = "Cards to the left of the island from sources you choose: a finished build, a new pull request, "
-        + "a message, a server check. Your coding agent connects a source as a small script on this Mac. "
-        + "Whytap shows its cards and keeps the 500 newest in Notify; there is no notification server."
+    static let about = "Receive cards from your chosen sources and keep the latest 500 events on this Mac. "
+        + "Task updates appear beside the collapsed Tasks widget. Other cards appear near the island."
 
     static let promptText = "Copy the prompt, paste it into your coding agent and say what you want to hear about. "
         + "It writes a small local script, and the source appears under Connected sources with its own switch and sound."
@@ -69,6 +68,7 @@ struct NotifyFeatureView: View {
     private var sources: some View {
         NotificationSourcesGroups(supervisor: supervisor,
                                   meetingNotifications: environment.meetingNotifications,
+                                  taskNotifications: environment.taskNotifications,
                                   soundSettings: environment.notificationSounds,
                                   imageLoader: { NotifyLogoStore.image(named: $0) },
                                   emptyText: "Copy the prompt into your coding agent to connect one.")

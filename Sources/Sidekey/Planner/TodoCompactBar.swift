@@ -204,34 +204,39 @@ final class TodoCompactButton: NSButton {
     }
 
     static func drawRequest(at center: CGPoint) {
-        let x = center.x, y = center.y
-        // A single-color symbol palette can fill the exclamation mark with
-        // the bubble color. Draw the contrast glyph explicitly at this size.
-        TodoCompactStatus.action.color.setFill()
-        NSBezierPath(ovalIn: CGRect(x: x - 8, y: y - 7, width: 16, height: 13.5)).fill()
-        let tail = NSBezierPath()
-        tail.move(to: CGPoint(x: x - 4.5, y: y + 4))
-        tail.line(to: CGPoint(x: x - 5.5, y: y + 8.5))
-        tail.line(to: CGPoint(x: x + 1, y: y + 5.5))
-        tail.close()
-        tail.fill()
-        NSColor(white: 0.13, alpha: 1).setFill()
-        NSBezierPath(roundedRect: CGRect(x: x - 1, y: y - 4.5, width: 2, height: 5.5),
-                     xRadius: 1, yRadius: 1).fill()
-        NSBezierPath(ovalIn: CGRect(x: x - 1, y: y + 2, width: 2, height: 2)).fill()
+        drawSymbol("exclamationmark.bubble", at: center, width: 18, extent: 19, tint: symbolColor)
+    }
+
+    static func drawReview(at center: CGPoint) {
+        drawSymbol("checkmark", at: center, width: 18, tint: symbolColor)
     }
 
     static func drawActivity(at center: CGPoint) {
-        for i in 0..<8 {
-            let angle = CGFloat(i) * .pi / 4
-            let ray = NSBezierPath()
-            ray.lineCapStyle = .round
-            ray.lineWidth = 2
-            ray.move(to: CGPoint(x: center.x + 4 * sin(angle), y: center.y - 4 * cos(angle)))
-            ray.line(to: CGPoint(x: center.x + 7 * sin(angle), y: center.y - 7 * cos(angle)))
-            TodoCompactStatus.work.color.withAlphaComponent(i == 0 ? 1 : 0.25 + 0.095 * CGFloat(i)).setStroke()
-            ray.stroke()
-        }
+        guard let context = NSGraphicsContext.current?.cgContext else { return }
+        let radius: CGFloat = 6.85
+        context.saveGState()
+        context.setLineCap(.round)
+        context.setLineWidth(2)
+        context.setStrokeColor(symbolColor.withAlphaComponent(0.24).cgColor)
+        context.strokeEllipse(in: CGRect(x: center.x - radius, y: center.y - radius,
+                                         width: 2 * radius, height: 2 * radius))
+        context.setStrokeColor(symbolColor.cgColor)
+        context.addArc(center: center, radius: radius, startAngle: -.pi / 2, endAngle: .pi * 0.88, clockwise: false)
+        context.strokePath()
+        context.restoreGState()
+    }
+
+    private static let symbolColor = NSColor(white: 0.93, alpha: 1)
+
+    private static func drawSymbol(_ name: String, at center: CGPoint, width: CGFloat,
+                                   extent: CGFloat? = nil, tint: NSColor) {
+        let config = NSImage.SymbolConfiguration(pointSize: width, weight: .semibold)
+            .applying(.init(paletteColors: [tint]))
+        guard let image = NSImage(systemSymbolName: name, accessibilityDescription: nil)?
+            .withSymbolConfiguration(config) else { return }
+        let ratio = (extent ?? width) / max(image.size.width, image.size.height)
+        let w = image.size.width * ratio, h = image.size.height * ratio
+        image.draw(in: CGRect(x: center.x - w / 2, y: center.y - h / 2, width: w, height: h))
     }
 }
 

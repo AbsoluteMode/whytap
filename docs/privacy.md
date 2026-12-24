@@ -160,7 +160,14 @@ Whytap quits, crashes included. Only the Brightness keys switch is saved. The
 tool requests no macOS permissions; Brightness keys use Accessibility (below).
 
 Notify stores notification history (up to 500 events), including text, links,
-colors and logo names, locally under Application Support. User-configured scripts
+colors and logo names, locally under Application Support.
+
+While Tasks is collapsed, its built-in Notify source saves the task title
+and both status labels in that same local history. Turn it off
+in Settings → Features → Notify to stop new entries and cards. To delete
+existing entries, open Notify → History and click Clear beside Tasks.
+
+User-configured scripts
 can access the external sources required by their integration with the user's
 authorized credentials. They run with ordinary user permissions while the app is
 open and stop on quit; Whytap does not send notification content to a model or an

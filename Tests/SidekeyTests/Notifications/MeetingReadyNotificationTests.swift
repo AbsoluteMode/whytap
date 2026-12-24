@@ -125,11 +125,14 @@ final class MeetingReadyNotificationTests: XCTestCase {
         XCTAssertEqual(IslandNotificationPill.resolvedGlyph(for: event, imageExists: { loadImage($0) != nil }),
                        .brandImage(name: "whytap"))
         let soundSettings = NotificationSoundSettings(defaults: defaults)
+        let tasks = TaskStatusNotifications(defaults: defaults, hub: hub)
         for enabled in [true, false] {
             source.enabled = enabled
+            tasks.enabled = !enabled
             soundSettings.setSound(enabled ? .glass : .none, for: MeetingReadyNotifications.sourceID)
             for width in [560, 760] {
                 let view = NotificationSourcesGroups(supervisor: supervisor, meetingNotifications: source,
+                                                     taskNotifications: tasks,
                                                      soundSettings: soundSettings, imageLoader: loadImage)
                     .padding(24).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(Color(white: 0.12)).environment(\.colorScheme, .dark)

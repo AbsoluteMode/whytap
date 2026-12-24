@@ -6,6 +6,7 @@ struct NotifyHoverPanel: View {
     @ObservedObject var hub: LocalNotificationHub
     @ObservedObject var supervisor: NotifyScriptSupervisor
     @ObservedObject var meetingNotifications: MeetingReadyNotifications
+    @ObservedObject var taskNotifications: TaskStatusNotifications
     let onBack: () -> Void
     let showsBackButton: Bool
     @State private var showsSources: Bool
@@ -14,11 +15,12 @@ struct NotifyHoverPanel: View {
     @Environment(\.colorScheme) private var colorScheme
 
     init(hub: LocalNotificationHub? = nil, supervisor: NotifyScriptSupervisor? = nil,
-         meetingNotifications: MeetingReadyNotifications? = nil,
+         meetingNotifications: MeetingReadyNotifications? = nil, taskNotifications: TaskStatusNotifications? = nil,
          showsBackButton: Bool = true, showsSources: Bool = false, onBack: @escaping () -> Void) {
         _showsSources = State(initialValue: showsSources)
         self.hub = hub ?? .shared; self.supervisor = supervisor ?? .shared; self.onBack = onBack; self.showsBackButton = showsBackButton
         self.meetingNotifications = meetingNotifications ?? .shared
+        self.taskNotifications = taskNotifications ?? .shared
     }
     var body: some View {
         VStack(spacing: 8) {
@@ -64,6 +66,18 @@ struct NotifyHoverPanel: View {
                                 Text("When your notes are ready").font(.system(size: 9)).foregroundStyle(secondaryInk)
                             }.frame(maxWidth: .infinity, alignment: .leading)
                             Toggle("Enable meeting notes notifications", isOn: $meetingNotifications.enabled)
+                                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                        }
+                        .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
+                        HStack(spacing: 7) {
+                            NotificationSourceIcon(glyph: .symbol(TaskStatusNotifications.logo),
+                                                   tint: Color(hexCSS: TaskStatusNotifications.tint))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Tasks").font(.system(size: 11, weight: .semibold))
+                                Text("Status changes while collapsed").font(.system(size: 9)).foregroundStyle(secondaryInk)
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                            Toggle("Enable task status notifications", isOn: $taskNotifications.enabled)
                                 .labelsHidden().toggleStyle(.switch).controlSize(.mini)
                         }
                         .padding(8).background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
@@ -171,6 +185,7 @@ struct NotifyHoverPanel: View {
         }
         .background(RoundedRectangle(cornerRadius: 10).fill(IslandInk.row))
         .accessibilityElement(children: .combine)
+        .privacySensitive(event.source == TaskStatusNotifications.sourceID)
         .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
         .contextMenu { Button("Copy text") { NSPasteboard.general.clearContents(); NSPasteboard.general.setString(event.title + "\n" + event.body, forType: .string) } }
     }

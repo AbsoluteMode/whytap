@@ -41,8 +41,10 @@ restored history and suspended delivery stay silent. Bursts play at most one
 sound every 0.75 seconds. Scripts cannot enable sound through JSON output.
 
 The built-in **Tasks** source is on by default and starts silent. While
-the detached widget is collapsed, each status change shows one card there
-for three seconds. Notify → History records the title and status transition.
+the detached widget is collapsed, a status change shows one three-second
+card at the island or Edge. It shows the new status above the task title
+in monochrome. Click it to open the corresponding group first.
+Notify → History records the title and status transition.
 Turn Tasks off in Settings → Features → Notify or Notify → Sources to stop
 these cards and new history entries. The counters keep updating.
 

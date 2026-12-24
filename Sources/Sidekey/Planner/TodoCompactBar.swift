@@ -243,7 +243,6 @@ final class TodoCompactButton: NSButton {
 @MainActor
 final class TodoCompactBar: NSView {
     static let height: CGFloat = 34
-    let notices = TodoCompactNotices()
     private(set) var snapshot: TodoCompactSnapshot
     private(set) var changes: Set<TodoCompactStatus?> = []
     private let choose: (TodoCompactStatus?) -> Void

@@ -61,12 +61,13 @@ final class LocalNotificationHub: ObservableObject {
     var unreadCount: Int { history.filter { !$0.read }.count + caseEntries.filter { !$0.read }.count }
     var openMeeting: ((UUID) -> Void)?
     var setInputLanguage: ((String) -> Void)?
-    enum Presentation { case island, taskWidget }
+    private var currentTaskBanner: TaskStatusNotifications.Banner?
+    var showingTask: Bool { currentTaskBanner != nil }
     let clearPresentations = PassthroughSubject<String?, Never>()
     private let archive: NotifyArchive
     private let onArrival: (LocalNotificationEvent) -> Void
     private var historyRevision = -1
-    private var queue: [LocalNotificationEvent] = []
+    private var queue: [(event: LocalNotificationEvent, task: TaskStatusNotifications.Banner?)] = []
     private var dismissTask: Task<Void, Never>?
     private var remaining: TimeInterval?
     private var suspended = false
@@ -84,22 +85,17 @@ final class LocalNotificationHub: ObservableObject {
         catch { self.error = "Couldn’t read notification history. Its file has been preserved." }
     }
     @discardableResult
-    func receive(_ event: LocalNotificationEvent, presentation: Presentation = .island) async -> Bool {
+    func receive(_ event: LocalNotificationEvent, taskBanner: TaskStatusNotifications.Banner? = nil) async -> Bool {
         do {
             guard let snapshot = try await archive.insert(event) else { return false }
             updateHistory(snapshot)
             // A clear may have completed while this disk operation was in
             // flight. An older receipt must not replay an already-cleared item.
             guard history.contains(where: { $0.id == event.id }) else { return true }
-            guard !suspended else { return true }
-            if presentation == .taskWidget {
-                // Already queued next to Tasks. Do not disturb the island or Edge.
-                onArrival(event)
-                return true
-            }
+            guard !suspended, taskBanner?.isCurrent() != false else { return true }
             let presentedCount = current == nil ? 0 : 1
             if presentedCount + queue.count < 33 {
-                queue.append(event)
+                queue.append((taskBanner?.event ?? event, taskBanner))
                 if current == nil { advance() }
                 onArrival(event)
             }
@@ -125,10 +121,16 @@ final class LocalNotificationHub: ObservableObject {
             let cleared: (LocalNotificationEvent) -> Bool = { event in
                 (source == nil || event.source == source) && !retainedIDs.contains(event.id)
             }
-            queue.removeAll(where: cleared)
+            queue.removeAll { cleared($0.event) }
             if current.map(cleared) ?? true { advance() }
         }
         catch { self.error = "Couldn’t clear notification history." }
+    }
+    /// Drop only live popups that left the collapsed scope. Preserve the
+    /// history and any unrelated source's deadline and hover state.
+    func removeStaleTaskBanners() {
+        queue.removeAll { $0.task?.isCurrent() == false }
+        if currentTaskBanner?.isCurrent() == false { advance() }
     }
     func setSuspended(_ value: Bool) {
         suspended = value
@@ -139,6 +141,10 @@ final class LocalNotificationHub: ObservableObject {
     }
     func activate(_ event: LocalNotificationEvent,
                   openLink: (URL) -> Void = { NSWorkspace.shared.open($0) }) {
+        if isPresented(event.id), let banner = currentTaskBanner {
+            if banner.isCurrent() { banner.open() }
+            return
+        }
         if let id = event.meetingID { openMeeting?(id) }
         else if let code = event.inputLanguageCode { setInputLanguage?(code) }
         else if let link = event.link { openLink(link) }
@@ -169,10 +175,16 @@ final class LocalNotificationHub: ObservableObject {
     private func advance() {
         dismissTask?.cancel(); remaining = nil; hovered = false
         timerGeneration = UUID()
-        if queue.isEmpty { current = nil; deadline = nil; return }
-        let event = queue.removeFirst()
-        current = event
-        schedule(after: event.resolvedDuration)
+        guard !queue.isEmpty else {
+            currentTaskBanner = nil
+            current = nil
+            deadline = nil
+            return
+        }
+        let next = queue.removeFirst()
+        currentTaskBanner = next.task
+        current = next.event
+        schedule(after: next.event.resolvedDuration)
     }
     private func schedule(after seconds: TimeInterval) {
         dismissTask?.cancel()

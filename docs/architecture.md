@@ -202,7 +202,8 @@ Voice flow (Drop / dictation):
             discarded.
             A new take discards the old retry. The island observes persisted
             mode changes from every control. The cleanup provider mark appears
-            only while processing; paste shows “pasting…” without a provider. WHY:
+            only during Smart processing. Insertion hides the Drop wing in the
+            notch and Edge. The take keeps hover priority until delivery ends. WHY:
             .project-docs/decisions/2026-10-19-strict-drop-modes.md
        Smart's editor returns a ready text: it removes fillers, stumbles and
        repeats, keeps the final version of a self-correction, rewrites heavy

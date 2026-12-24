@@ -11,7 +11,7 @@ struct ProviderMenu: View {
 
     var body: some View {
         MacMenu(title: choice.label, minWidth: width ?? 90, maxWidth: width ?? 160,
-                showsFeedback: feature == .agent) {
+                showsFeedback: feature == .agent || feature.mode == .llm) {
             Button {
                 viewModel.selectProvider(nil, for: feature)
             } label: {
@@ -39,7 +39,7 @@ struct ProviderMenu: View {
             }
         }
         .help("OpenRouter provider")
-        .accessibilityLabel("Provider, \(choice.label)")
+        .accessibilityLabel("OpenRouter provider for \(feature.title), \(choice.label)")
         .task(id: choice.model) { await viewModel.loadProviders(for: feature) }
     }
 

@@ -974,20 +974,21 @@ final class APIAndModelsProviderTests: XCTestCase {
         var fast = endpoint("vendor/fast", "Vendor", tps: 200)
         fast.serviceTier = "priority"
         fake.result = .success([fast])
-        XCTAssertFalse(vm.llmPriority.isAvailable(for: route))
+        XCTAssertFalse(vm.llmSettings.isAvailable(for: route))
         await vm.loadProviders(for: .meetingNotes)
-        XCTAssertEqual(vm.llmSpeedTarget()?.route, route)
-        XCTAssertTrue(vm.llmPriority.isAvailable(for: route))
-        XCTAssertFalse(vm.llmPriority.isEnabled(for: route))
-        vm.llmPriority.setEnabled(true, for: route)
+        XCTAssertEqual(vm.llmRows.map(\.feature), SharedModelKind.llm.features)
+        XCTAssertTrue(vm.llmSettings.isAvailable(for: route))
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: route))
+        vm.llmSettings.setEnabled(true, for: .translation, route: route)
         for feature in SharedModelKind.llm.features { vm.selectProvider("vendor", for: feature) }
-        XCTAssertNil(vm.llmSpeedTarget())
+        XCTAssertTrue(vm.llmRows.allSatisfy { $0.provider?.pinned == "vendor" })
+        XCTAssertFalse(vm.llmSettings.isAvailable(for: try XCTUnwrap(routing.route(for: .translation))))
         vm.selectProvider(nil, for: .translation)
-        XCTAssertEqual(vm.llmSpeedTarget()?.feature, .translation)
-        XCTAssertTrue(vm.llmPriority.isEnabled(for: route))
+        XCTAssertNil(vm.llmRows.first { $0.feature == .translation }?.provider?.pinned)
+        XCTAssertTrue(vm.llmSettings.isEnabled(for: .translation, route: route))
         fake.result = .success([])
         await vm.loadProviders(for: .translation, force: true)
-        XCTAssertFalse(vm.llmPriority.isEnabled(for: route))
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: route))
     }
 
     func test_failed_load_is_retried_on_force() async throws {

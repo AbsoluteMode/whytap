@@ -622,13 +622,17 @@ the only result message is a brief Key accepted / Key not accepted notice. Faile
 previous key and keep the form open. OpenAI and Anthropic are available to all
 LLM routes with their own provider keys.
 
-В Keys & models → Models → LLM настройка Speed по умолчанию стоит на Auto.
-Для поддерживаемых моделей OpenAI и OpenRouter можно выбрать Priority.
-Провайдер может взять за ускорение больше. Выбор сохраняется на этом Mac
-для конкретной модели и провайдера и действует в Smart, Edit, переводе
-и заметках встреч. Для другой модели в Advanced скорость выбирают отдельно.
-В OpenRouter потребуется Provider → Auto и доступный сервер с Priority.
-Скорость агента настраивается независимо в Features → Agent.
+В Keys & models → Models → LLM выбирают общие для текстовых функций
+провайдера и модель. Рядом доступны поддерживаемые уровни Reasoning и,
+если модель позволяет, переключатель Priority. Auto сохраняет привычный
+режим рассуждения. Priority может стоить дороже. В OpenRouter нужен
+Provider → Auto и доступный сервер с Priority.
+
+В Advanced можно выбрать другую модель или изменить отдельные параметры
+для Drop Smart, Edit, Meetings и Translation. Shared возвращает параметр к
+общему значению. Use shared model and settings возвращает и общую модель.
+Выбор сохраняется на этом Mac для каждого провайдера и модели. При обновлении
+каждая функция сохраняет прежние настройки. Агент настраивается в Features → Agent.
 
 Anthropic checks distinguish authentication, billing and model access.
 A denied catalog request can leave a saved model usable. A temporary

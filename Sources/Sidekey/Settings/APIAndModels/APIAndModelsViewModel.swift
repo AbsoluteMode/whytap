@@ -804,7 +804,7 @@ final class APIAndModelsViewModel: ObservableObject {
         switch resolver.verdict(model: model, account: account, for: feature, ignoringStoredFailure: true) {
         case .verified where !failedBefore:
             guard !Task.isCancelled else { return false }
-            assign(route, to: [feature])
+            assign(route, to: [feature], preserveDefault: feature.mode == .llm)
             return true
         case .notSupported(let reason):
             messages[feature] = reason
@@ -813,7 +813,7 @@ final class APIAndModelsViewModel: ObservableObject {
         case .verified, .new:
             guard await probePassed(route, for: [feature]), !Task.isCancelled,
                   routing.route(for: feature) == current else { return false }
-            assign(route, to: [feature])
+            assign(route, to: [feature], preserveDefault: feature.mode == .llm)
             return true
         }
     }
@@ -853,7 +853,7 @@ final class APIAndModelsViewModel: ObservableObject {
         let planner = makePlanner()
         let before = planner.row(kind: kind, title: title(of:))
         let choice = FeatureRoute(account: account, model: model)
-        let custom = Set(before.custom)
+        let custom = Set(customModels(in: before, replacingWith: choice))
         var notes: [String] = []
         var targets: [(feature: AIFeature, route: FeatureRoute, current: FeatureRoute?)] = []
         let plan = planner.plan(choice, kind: kind)
@@ -918,11 +918,10 @@ final class APIAndModelsViewModel: ObservableObject {
             assigned += 1
         }
         sharedNotes[kind] = notes.isEmpty ? nil : notes
+        let accepted = plan.contains { $0.route != nil } && refused.isEmpty && (assigned > 0 || targets.isEmpty)
+        if accepted && kind == .llm { llmSettings.rememberSharedModel(choice, in: routing) }
         recompute()
-        // A model no feature of the kind can take (an LLM typed into Speech)
-        // changed nothing: not a success, the notes say why.
-        guard plan.contains(where: { $0.route != nil }) else { return false }
-        return refused.isEmpty && (assigned > 0 || targets.isEmpty)
+        return accepted
     }
 
     /// Answers are memoized for one planner (one recompute or one pick); the
@@ -941,26 +940,38 @@ final class APIAndModelsViewModel: ObservableObject {
                 cache[key] = found
                 return found
             },
-            route: { routing.route(for: $0) }
+            route: { routing.route(for: $0) },
+            preferredLLM: llmSettings.sharedModel(in: routing)
         )
     }
 
-    var llmPriority: LLMPriorityStore { routing.llmPriority }
+    var llmSettings: LLMFeatureSettings { routing.llmSettings }
+    var llmRows: [FeatureRow] { rows.filter { SharedModelKind.llm.features.contains($0.feature) } }
+    var llmCatalogs: ModelCatalogStore { catalogs }
 
-    /// The shared label omits provider pins. Resolve an actual matching
-    /// route before showing Speed. A custom model has its own menu in
-    /// Advanced, including when there is no majority model.
-    func llmSpeedTarget(for feature: AIFeature? = nil) -> (feature: AIFeature, route: FeatureRoute)? {
-        guard let row = sharedRow(.llm) else { return nil }
-        if let feature {
-            guard row.custom.contains(feature), let route = routing.route(for: feature),
-                  route.provider == nil else { return nil }
-            return (feature, route)
+    /// Keep a feature's pinned endpoint unless the user also elects to
+    /// replace its model. A pin cannot follow the user to another model.
+    func customModels(in row: SharedModelRow, replacingWith choice: FeatureRoute) -> [AIFeature] {
+        guard row.kind == .llm else { return row.custom }
+        return row.kind.features.filter { feature in
+            if row.custom.contains(feature) { return true }
+            guard let route = currentRoute(for: feature), route.provider != nil else { return false }
+            return route.model != choice.model || route.account != choice.account
         }
-        guard let choice = row.choice,
-              let follower = SharedModelKind.llm.features.first(where: { routing.route(for: $0) == choice })
-        else { return nil }
-        return (follower, choice)
+    }
+
+    /// A failed verification must leave the feature and its overrides intact.
+    func useSharedLLM(for feature: AIFeature) async {
+        guard SharedModelKind.llm.features.contains(feature),
+              let shared = sharedRow(.llm)?.choice else { return }
+        let current = currentRoute(for: feature)
+        if current?.account != shared.account || current?.model != shared.model {
+            guard await select(model: shared.model, account: shared.account, for: feature) else { return }
+        }
+        routing.setProvider(nil, for: feature)
+        llmSettings.inherit(.tier, for: feature, route: shared)
+        llmSettings.inherit(.effort, for: feature, route: shared)
+        recompute()
     }
 
     // MARK: - OpenRouter provider
@@ -984,7 +995,7 @@ final class APIAndModelsViewModel: ObservableObject {
         do {
             let list = try await endpoints.endpoints(model: model, apiKey: key)
             agentSettings.updateNativeEndpoints(list, for: model)
-            llmPriority.updateEndpoints(list, for: model)
+            llmSettings.updateEndpoints(list, for: model)
             providerLists[model] = .loaded(OpenRouterEndpointsClient.sorted(list), at: now())
         } catch {
             providerLists[model] = .failed
@@ -1156,13 +1167,15 @@ final class APIAndModelsViewModel: ObservableObject {
         return false
     }
 
-    private func assign(_ route: FeatureRoute, to features: [AIFeature]) {
+    private func assign(_ route: FeatureRoute, to features: [AIFeature], preserveDefault: Bool = false) {
+        let shared = preserveDefault ? sharedRow(.llm)?.choice : nil
         for feature in features {
             routing.setRoute(route, for: feature)
             // Picking a model again is the user's call to try it again.
             checks.clearRefusal(feature: feature, model: route.model)
             messages[feature] = nil
         }
+        if let shared { llmSettings.rememberSharedModel(shared, in: routing) }
         recompute()
     }
 

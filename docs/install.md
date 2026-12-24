@@ -166,14 +166,23 @@ choose a speech model again: the old local models were removed.
 Your provider may charge for model requests. See the [Agent guide](agent.md#connect)
 for setup after an update, action approvals and voice settings.
 
-### Choose a speed for text features
+### Choose a text model and its settings
 
-In **Settings → Keys & models → Models → LLM**, **Speed** starts on **Auto**.
-For supported models, **Priority** requests faster processing and can cost more.
-This choice applies to dictation cleanup, Edit, translation and meeting notes
-when they use that model. A different model in **Advanced** has its own speed
-setting. OpenRouter requires **Provider → Auto** and a working Priority endpoint.
-The Agent has its own speed setting in **Features → Agent**.
+Open **Settings → Keys & models → Models → LLM**. Choose a provider and
+model in the same menu. Below it, set the options your model supports.
+
+- **Reasoning** sets how much the model reasons. **Auto** keeps each feature's usual behavior.
+- **Priority** requests faster processing and can cost more. OpenRouter requires
+  **Provider → Auto** and a working Priority endpoint.
+
+Open **Advanced** and expand a feature to override its provider, model or
+individual options. For example, set Priority to Off for Drop Smart while
+keeping the shared setting for meeting notes. Choose **Shared** in either
+menu to follow the common value again. For a different model, use
+**Use shared model and settings** to restore both together.
+
+This Mac remembers your choices for each provider and model. The Agent
+has separate settings in **Features → Agent**.
 
 ## What it costs
 

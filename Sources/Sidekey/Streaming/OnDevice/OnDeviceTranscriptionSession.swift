@@ -16,11 +16,13 @@ protocol OnDeviceSpeechDecoding: Sendable {
     func prepareModel() async
     /// Whether a decode can start without loading the model first.
     func modelIsLoaded() async -> Bool
+    func pinModel() async -> OnDeviceSpeechPin?
 }
 
 extension OnDeviceSpeechDecoding {
     func prepareModel() async {}
     func modelIsLoaded() async -> Bool { true }
+    func pinModel() async -> OnDeviceSpeechPin? { nil }
 }
 
 /// Production decoder: one stateless full-buffer pass per call. An `actor`, so
@@ -53,6 +55,8 @@ actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
         let store = self.store
         Task(priority: .userInitiated) { await store.prepare() }
     }
+
+    nonisolated func pinModel() async -> OnDeviceSpeechPin? { await store.pinModel() }
 
     nonisolated func modelIsLoaded() async -> Bool {
         await store.isLoaded()
@@ -202,6 +206,8 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         // Load the model while the user speaks: after a launch, an idle
         // unload or a fresh download it is not in memory yet.
         let decoder = self.decoder
+        let pin = await decoder.pinModel()
+        defer { withExtendedLifetime(pin) {} }
         modelLoadedAtStart = await decoder.modelIsLoaded()
         Task { await decoder.prepareModel() }
 

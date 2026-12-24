@@ -70,4 +70,79 @@ final class OnDeviceComparisonTests: XCTestCase {
             }
         }
     }
+
+    func test_local_migration() async throws {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_ASR_REPLAY"], !path.isEmpty else {
+            throw XCTSkip("Set WHYTAP_ASR_REPLAY to a synthetic speech fixture folder")
+        }
+        typealias Store = OnDeviceSpeechModelStore
+        let fixtures = URL(fileURLWithPath: path)
+        let models = fixtures.appendingPathComponent("models")
+        let wav = try Data(contentsOf: fixtures.appendingPathComponent("ru.wav"))
+        let fm = FileManager.default
+        let suite = UUID().uuidString
+        let prefs = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let root = fm.temporaryDirectory.appendingPathComponent(suite, isDirectory: true)
+        try fm.createDirectory(at: root, withIntermediateDirectories: false)
+        defer {
+            prefs.removePersistentDomain(forName: suite)
+            try? fm.removeItem(at: root)
+        }
+        try fm.copyItem(at: Store.modelDirectory(.parakeetTdtV3, root: models),
+                        to: Store.modelDirectory(.parakeetTdtV3, root: root))
+        let ultra = Store.modelDirectory(.parakeetUltra, root: root)
+        let history = UserDefaultsPreparationHistory(defaults: prefs) { .preferred(in: root) }
+        let upgradedText: String
+        do {
+            let store = Store(model: .preferred(in: root), rootDirectory: root, history: history,
+                              downloadFiles: { destination, version, progress in
+                XCTAssertEqual(version, .parakeetUltra)
+                try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
+                                                        withIntermediateDirectories: true)
+                try FileManager.default.copyItem(at: Store.modelDirectory(version, root: models), to: destination)
+                progress(1)
+            })
+            XCTAssertEqual(store.snapshot.model, .parakeetTdtV3)
+            let ready = await store.prepare()
+            guard ready else { return XCTFail("Could not load v3") }
+            let decoder = ParakeetSpeechDecoder(store: store)
+            let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: decoder)
+            let original = try await batch.transcribe(audio: wav, language: "ru")
+            XCTAssertFalse(original.isEmpty)
+
+            // Keep the take open across the on-disk rename, including a gap
+            // with no inference running. Even a relaunch must still pick v3.
+            var pin = await decoder.pinModel()
+            async let upgraded = store.upgradeLegacyModelIfNeeded()
+            do {
+                defer { pin = nil }
+                let deadline = ContinuousClock.now + .seconds(60)
+                while !fm.fileExists(atPath: ultra.path), ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(20))
+                }
+                XCTAssertTrue(fm.fileExists(atPath: ultra.path))
+                XCTAssertFalse(store.snapshot.isDownloading)
+                XCTAssertEqual(OnDeviceSpeechModel.preferred(in: root), .parakeetTdtV3)
+                let during = try await batch.transcribe(audio: wav, language: "ru")
+                XCTAssertTrue(during == original, "Pinned take must keep decoding with v3")
+                XCTAssertEqual(store.snapshot.model, .parakeetTdtV3)
+                XCTAssertNotNil(pin)
+            }
+            let switched = await upgraded
+            guard switched else { return XCTFail("Ultra upgrade failed") }
+            XCTAssertEqual(store.snapshot.model, .parakeetUltra)
+            let loaded = await store.isLoaded()
+            XCTAssertTrue(loaded)
+            upgradedText = try await batch.transcribe(audio: wav, language: "ru")
+            XCTAssertFalse(upgradedText.isEmpty)
+        }
+
+        let restarted = Store(model: .preferred(in: root), rootDirectory: root, history: history)
+        XCTAssertEqual(restarted.snapshot.model, .parakeetUltra)
+        let ready = await restarted.prepare()
+        guard ready else { return XCTFail("Could not reload Ultra from disk") }
+        let batch = OnDeviceBatchTranscriber(readiness: .ready, decoder: ParakeetSpeechDecoder(store: restarted))
+        let restored = try await batch.transcribe(audio: wav, language: "ru")
+        XCTAssertTrue(restored == upgradedText, "Reloaded Ultra must match the in-place upgrade")
+    }
 }

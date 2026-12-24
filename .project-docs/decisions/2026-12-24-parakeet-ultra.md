@@ -1,7 +1,7 @@
 ---
 id: parakeet-ultra-2026-12-24
 type: decision
-title: Parakeet Ultra for new downloads and bounded live previews
+title: Upgrade local speech to Parakeet Ultra and bound live previews
 summary: Keep existing local dictation available offline and let preview inference fall behind without delaying capture. Decode the complete recording after release.
 status: confirmed
 tags: [local, drop, models, reliability]
@@ -27,12 +27,31 @@ per language across 24 languages. The [Core ML package](https://huggingface.co/F
 takes about 630 MB. The speech and VAD paths use FluidAudio 0.18.8 without
 the optional speech synthesis, diarization or NeMo binaries.
 
-New downloads use Ultra. Both model IDs refer to the single local speech
-slot. A complete Ultra package wins at startup. A Mac with only v3 keeps
-using it offline. Reading a synced route resolves it locally and leaves the
-stored value and provider alone. Preparation times belong to each package
-separately. Only an explicit download can retrieve weights. The synchronous
-Core ML load runs on a dispatch queue through `loadLocal`, so a long first
+## Transition for existing installations
+
+The first install on Apple Silicon still requires a user action. With v3
+already installed, Whytap automatically downloads Ultra from Hugging Face
+after its launch preparations. It uses revision
+[95eaa59](https://huggingface.co/FluidInference/parakeet-ultra-coreml/tree/95eaa59a39d4394f047a4dc5cce480388a60d1b6)
+for both new and upgraded installations, with file sizes checked against
+that revision. Detection and download operate on local model files only.
+No audio or transcript goes to the download host.
+
+Both IDs refer to a single local speech slot. A synced route resolves to
+this Mac's installed package. The stored choice and all provider routes
+stay intact. The background download uses a private staging directory so
+readiness checks continue to see the working v3. A marker moves with the
+candidate into its final directory before Core ML opens it. An interruption
+there leaves v3 active. At the next launch Whytap retries the candidate
+locally or retries the download after a failed transfer.
+
+Whytap switches only after Ultra loads and existing local streams and
+decodes finish. A stream pins v3 between preview passes and between
+meeting phrases. Removing the marker commits the upgrade across restarts.
+The v3 files remain for rollback. Remove in Settings cancels any upgrade
+and deletes both packages so v3 cannot reappear after a restart. Preparation
+times belong to each package separately. The synchronous Core ML load
+runs on a dispatch queue through `loadLocal`, so a long first
 compilation leaves the store free to handle cancellation and deadlines.
 
 ## What the real-time path can skip

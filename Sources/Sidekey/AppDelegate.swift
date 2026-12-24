@@ -535,6 +535,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
         LaunchModelPreparation.start(speech: OnDeviceSpeechWarmup.shared.launchPreparation) {
             await ScreenshotTextDetector.warmUp().value
+            await OnDeviceSpeechModelController.upgradeAfterLaunch()
         }
     }
 

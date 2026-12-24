@@ -27,6 +27,18 @@ struct OnDeviceModelDownloader: Sendable {
 
     let model: OnDeviceSpeechModel
 
+    /// A resumed update must use the same validated Core ML export as the
+    /// first request, including the listing and the large encoder weights.
+    var revision: String {
+        model == .parakeetUltra ? "95eaa59a39d4394f047a4dc5cce480388a60d1b6" : "main"
+    }
+
+    private static func matchesSize(_ file: RemoteFile, at url: URL) -> Bool {
+        guard let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]),
+              values.isRegularFile == true, let size = values.fileSize else { return false }
+        return Int64(size) == file.size
+    }
+
     /// Downloads into `parent/<repo folder>`; `progress` gets the bytes in
     /// place (files already on disk count from the first call) and the total.
     func download(to parent: URL, progress: @escaping Progress) async throws {
@@ -37,7 +49,7 @@ struct OnDeviceModelDownloader: Sendable {
         var done: Int64 = 0
         var missing: [RemoteFile] = []
         for file in files {
-            if FileManager.default.fileExists(atPath: repoPath.appendingPathComponent(file.path).path) {
+            if Self.matchesSize(file, at: repoPath.appendingPathComponent(file.path)) {
                 done += max(0, file.size)
             } else {
                 missing.append(file)
@@ -58,10 +70,13 @@ struct OnDeviceModelDownloader: Sendable {
             }
             let base = done
             try await ByteProgressDownload.run(
-                request: try Self.request(Self.url("\(model.repo.remotePath)/resolve/main/\(Self.encoded(file.path))")),
+                request: try Self.request(Self.url("\(model.repo.remotePath)/resolve/\(revision)/\(Self.encoded(file.path))")),
                 destination: destination,
                 onBytes: { written in progress(min(total, base + min(written, file.size)), total) }
             )
+            guard Self.matchesSize(file, at: destination) else {
+                throw OnDeviceModelDownloadError.invalidSize
+            }
             done += file.size
             progress(done, total)
         }
@@ -74,7 +89,7 @@ struct OnDeviceModelDownloader: Sendable {
         let patterns = required.map { "\($0)/" }
         var files: [RemoteFile] = []
         func list(_ path: String) async throws {
-            let apiPath = path.isEmpty ? "tree/main" : "tree/main/\(path)"
+            let apiPath = path.isEmpty ? "tree/\(revision)" : "tree/\(revision)/\(path)"
             let url = try Self.url("api/models/\(model.repo.remotePath)/\(apiPath)")
             let (data, response) = try await ModelHub.fetchWithAuth(from: url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
@@ -85,6 +100,10 @@ struct OnDeviceModelDownloader: Sendable {
             }
             for item in items {
                 guard let itemPath = item["path"] as? String, let type = item["type"] as? String else { continue }
+                let prefix = path.isEmpty ? "" : path + "/"
+                let name = itemPath.dropFirst(prefix.count)
+                guard itemPath.hasPrefix(prefix), !name.isEmpty, !name.contains("/"),
+                      name != ".", name != ".." else { throw OnDeviceModelDownloadError.invalidListing }
                 if type == "directory" {
                     if patterns.contains(where: { itemPath.hasPrefix($0) || $0.hasPrefix(itemPath + "/") }) {
                         try await list(itemPath)
@@ -92,7 +111,12 @@ struct OnDeviceModelDownloader: Sendable {
                 } else if type == "file" {
                     let included = patterns.contains { itemPath.hasPrefix($0) }
                         || itemPath.hasSuffix(".json") || itemPath.hasSuffix(".txt")
-                    if included { files.append(RemoteFile(path: itemPath, size: Int64(item["size"] as? Int ?? -1))) }
+                    if included {
+                        guard let size = item["size"] as? Int, size >= 0 else {
+                            throw OnDeviceModelDownloadError.invalidListing
+                        }
+                        files.append(RemoteFile(path: itemPath, size: Int64(size)))
+                    }
                 }
             }
         }
@@ -129,6 +153,7 @@ struct OnDeviceModelDownloader: Sendable {
 enum OnDeviceModelDownloadError: Error, Equatable {
     case httpStatus(Int)
     case invalidListing
+    case invalidSize
 }
 
 /// One file over a delegate-based download task: `didWriteData` reports

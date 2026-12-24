@@ -18,7 +18,7 @@ sessions share one installed app is a separate team runbook,
 
 Native macOS client (Swift + SwiftUI + AppKit, SwiftPM). BYOK: the
 user's provider keys or their own OpenAI-compatible endpoints, plus optional
-dictation on this Mac (one downloaded speech model, no on-device LLM).
+dictation on this Mac (one active speech model, no on-device LLM).
 The open-source core is free under [Apache-2.0](../LICENSE) from 2.3.1.
 Earlier material retains its [original terms](licenses/Whytap-through-2.3.0.txt). See [NOTICE](../NOTICE).
 Two hotkeys: hold Space in an editable
@@ -116,16 +116,21 @@ Voice flow (Drop / dictation):
             in separate directories under
             Application Support/Sidekey/OnDeviceSpeechModels, outside
             backups and LegacyLocalModelCleanup.
-            At startup a complete Ultra package takes precedence. A Mac with
-            only v3 keeps using it offline until Remove, then Download gets
-            Ultra. AIRoutingStore resolves either saved thisMac model ID to
-            this Mac's package without rewriting the synced choice.
-            OnDeviceSpeechReadiness treats the downloaded model as the
-            account's credential. Without it the
-            route throws .missingKey, the row is Not set and nothing goes to a
-            provider. A finished download only offers the model for features
-            without a route; removing it un-sets its features. The factory
-            builds OnDeviceTranscriptionSession without an adapter or socket.
+            With v3 installed, Whytap starts the Ultra update in the
+            background at launch. All local speech paths can still use v3
+            during download and preparation. Ultra becomes active only after
+            a successful local Core ML load. If the Mac is offline or the
+            update fails, v3 stays available and Whytap retries at next launch.
+            AIRoutingStore resolves either saved thisMac model ID to the active
+            package without rewriting the synced choice or changing providers.
+            A first install requires the user to choose On this Mac during
+            setup or click Download in Settings.
+            OnDeviceSpeechReadiness treats the active package as the account's
+            credential. Without it the route throws .missingKey and the row
+            shows Not set. The Settings download offers local speech for
+            unconfigured features. Remove deletes both versions and clears
+            their feature assignments. Neither operation picks a provider.
+            The factory builds OnDeviceTranscriptionSession without a socket.
             It keeps every audio chunk while one preview at a time decodes
             the latest 14 s. The first preview needs 480 ms of audio, then
             each needs 800 ms of new audio, or 1.6 s after a pass over 400 ms.
@@ -155,7 +160,8 @@ Voice flow (Drop / dictation):
             begins. A caller's wait ends on its deadline or cancellation; the
             load goes on and its model is kept. Settings: Downloading →
             Preparing → Ready (loaded in this launch) or "didn't load" with
-            Try Again. Readiness = files in place and no download running.
+            Try Again. Readiness checks the active package's files and
+            download state. A background Ultra update keeps v3 ready.
             Partials skip an unloaded model; on release the island shows
             "preparing local model…" for at most 45 s
             (ParakeetSpeechDecoder.takePreparationWait), then the whole kept
@@ -1057,7 +1063,7 @@ Meeting Notes:
   A failure then expires in the same pass. WHY:
   .project-docs/decisions/2026-12-21-interrupted-meetings.md
   Always-on detector (mic activity + CoreAudio system audio + FluidAudio
-  Silero VAD, the only remaining Core ML model, downloaded from Hugging Face
+  Silero VAD, a separate Core ML model downloaded from Hugging Face
   on the first speech check; fires only when a recognised meeting app writes
   the mic)
        -> island nudge: Take notes / Skip (20s) -> MeetingRecorder (mic +
@@ -1838,11 +1844,11 @@ search); Local was removed. Models come from provider catalogs plus the
 built-in registry; a model outside the registry is checked with a synthetic
 probe when picked or on Check now. ElevenLabs speech is Scribe v3 Live
 (`scribe_v3_live`) and, for recorded audio, Scribe v3; saved ElevenLabs routes
-naming Scribe v2 Realtime move to v3 Live at launch, the one owner-approved
-model change. WHY: .project-docs/decisions/2026-11-20-elevenlabs-scribe-v3.md The first launch migrates the old choices
-into per-feature routes (AIRoutingMigration) and leaves the old UserDefaults
-keys untouched so a rollback sees them; nothing is switched to another
-provider or model automatically. WHY:
+naming Scribe v2 Realtime move to v3 Live at launch.
+WHY: .project-docs/decisions/2026-11-20-elevenlabs-scribe-v3.md
+The first launch migrates the old choices into per-feature routes
+(AIRoutingMigration) and leaves the old UserDefaults keys untouched for
+rollback. Provider assignments survive local speech model updates. WHY:
 .project-docs/decisions/2026-10-19-api-and-models.md Preserve saved
 processing routes: never switch where existing users send audio or text. A
 retired Local choice shows "not set up" banners until the user saves a
@@ -3602,8 +3608,9 @@ Details: `docs/hotkey.md` and
    asked whytap.ai, was removed. WHY:
    .project-docs/decisions/2026-11-26-lil-bro-removed.md
    Network traffic is limited to
-   the meeting detector's Silero VAD download from Hugging Face, the On this
-   Mac speech model's download from Hugging Face when the user asks for it, providers
+   downloads from Hugging Face (the meeting detector's Silero VAD, the
+   user-requested first Parakeet download and the automatic background
+   update from an installed v3 to Ultra), providers
    and monitoring sources the user configured (including their credential store),
    notification sources accessed by user-configured local scripts, MCP servers the
    user connected as Agent sources (and what their local processes reach), calendar providers
@@ -3632,11 +3639,12 @@ Details: `docs/hotkey.md` and
    environment or its own HTTPS headers, never argv or an address
    (`SourceCredentialPolicy`); the sources path logs nothing.
 3. **No on-device LLM and no silent route change.** Cleanup and meeting
-   processing run only on providers or endpoints the user chose; speech runs
-   there or, for the microphone features, on the On this Mac model the user
-   downloaded and picked (never chosen for them; WHY:
-   .project-docs/decisions/2026-11-19-on-device-dictation.md). A
-   stored retired `local` level, or no stored level on Apple Silicon (where
+   processing run only on providers or endpoints the user chose. Speech runs
+   there or locally when the user chooses On this Mac. Updating Parakeet
+   from v3 to Ultra preserves that choice. See the decisions on
+   [on-device dictation](../.project-docs/decisions/2026-11-19-on-device-dictation.md)
+   and [Parakeet Ultra](../.project-docs/decisions/2026-12-24-parakeet-ultra.md).
+   A stored retired `local` level, or no stored level on Apple Silicon (where
    Local was the default), reads as not configured even when a key is stored;
    Intel keeps its Your key default (`SelfKeyPreferences`,
    `RetiredLocalRouteTests`). Each feature's data, including its fallback and

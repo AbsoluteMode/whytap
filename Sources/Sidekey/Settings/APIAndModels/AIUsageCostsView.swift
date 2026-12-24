@@ -82,9 +82,14 @@ struct AIUsageCostRow: Identifiable, Equatable {
     let events: [AIUsageEvent]
     var id: String { title }
     var models: [AIUsageModelRow] {
-        Dictionary(grouping: events, by: { $0.context.account.storageID + "|" + $0.context.model })
+        Dictionary(grouping: events, by: {
+            [$0.context.account.storageID, $0.llmTier?.rawValue ?? "", $0.context.model].joined(separator: "|")
+        })
             .map { AIUsageModelRow(id: $0.key, events: $0.value) }
-            .sorted { $0.model.localizedStandardCompare($1.model) == .orderedAscending }
+            .sorted {
+                if $0.model == $1.model { return $0.provider < $1.provider }
+                return $0.model.localizedStandardCompare($1.model) == .orderedAscending
+            }
     }
     /// Models' rows, except that the Agent's row also keeps what earlier
     /// builds' in-app agent spent on answers (the inactive `.agent` route):
@@ -106,7 +111,10 @@ struct AIUsageModelRow: Identifiable {
     let id: String
     let events: [AIUsageEvent]
     var model: String { events[0].context.model }
-    var provider: String { events[0].context.account.kind.displayName }
+    var provider: String {
+        let name = events[0].context.account.kind.displayName
+        return events[0].llmTier.map { "\(name) · \($0.title)" } ?? name
+    }
     var currency: AIUsageCurrency { events[0].currency }
     var total: String { AIUsagePrice(events: events).text }
     var recordedMinutes: Double { events.reduce(0) { $0 + $1.audioSeconds } / 60 }

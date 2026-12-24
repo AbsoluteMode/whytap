@@ -311,12 +311,7 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         try validate(response: response, body: data)
         if let context = AIUsageTaskScope.context {
             let object = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-            let usage = object?["usage"] as? [String: Any]
-            let cost = AIUsageNumber.nonnegative(usage?["cost"])
-            let amount = endpoint.sendsOpenRouterHeaders ? cost.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil } : nil
-            let actual = (object?["model"] as? String).flatMap { !$0.isEmpty && $0.count <= 512 ? $0 : nil } ?? context.model
-            usageSink(AIUsageEvent(context: .init(feature: context.feature, account: context.account, model: actual),
-                                   currency: .usd, amount: amount, basis: amount == nil ? .unavailable : .reported))
+            usageSink(.textCompletion(context: context, endpoint: endpoint, response: object ?? [:]))
         }
 
         struct ChatResponse: Decodable {

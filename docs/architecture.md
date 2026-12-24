@@ -1859,7 +1859,12 @@ reveals its models. One Price column
 retains explicit USD and ElevenLabs credit units, both when mixed. Each visit
 starts at This month; matching neutral From/To controls open a dismissing native
 calendar. No permanent bottom explanation or sticky text-segment highlight.
-OpenRouter response costs are reported. Direct Anthropic text/Agent calls
+For LLM Chat Completions, group confirmed Standard and Priority responses
+separately under each feature. OpenRouter reports the inclusive cost. OpenAI
+text estimates use the returned tier, model, input and output usage and cache
+details. The same rate table supplies the supported Priority model IDs.
+WHY: docs/decisions/2026-12-24-llm-tier-costs.md
+Direct Anthropic text/Agent calls
 estimate USD from response usage tokens with published per-model rates
 (AnthropicUsagePrices, marked ≈); unknown models, fast mode or missing usage stay
 unavailable. WHY: .project-docs/decisions/2026-10-27-anthropic-token-costs.md

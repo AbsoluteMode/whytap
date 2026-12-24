@@ -2051,6 +2051,11 @@ FeaturesEnvironment.snapshotCountChanges (their counts, including a usable
 Server status after the Monitor reload completes), and
 NotifyScriptSupervisor publishes its 2 s registry reread only when it differs
 (.project-docs/decisions/2026-11-25-settings-features-refresh.md).
+When Settings closes with only passive panels left, SettingsWindowController
+returns focus to the last active external app if Whytap is still frontmost.
+This happens before the next Drop captures its target.
+See docs/decisions/2026-12-24-settings-return-focus.md.
+
 SettingsWindowController keeps that APIAndModelsViewModel for the app's life
 but presents it only while the window is open: closed, a UserDefaults write
 (the island's Drop Mode or language controls) or a Tavily key change does not

@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 import UserNotifications
 
@@ -8,6 +9,8 @@ import UserNotifications
 @MainActor
 final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let didStartVisit = Notification.Name("SettingsWindowController.didStartVisit")
+    private var activationObservation: AnyCancellable?
+    private var previousApp: NSRunningApplication?
     private let permissionsViewModel: PermissionsSettingsViewModel
     private let apiAndModelsViewModel: APIAndModelsViewModel
     let selection = SettingsWindowSelection()
@@ -96,6 +99,16 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// Bring the window forward and refresh the selected tab.
     func show(tab: SettingsWindowTab = .apiAndModels, feature: AIFeature? = nil) {
+        rememberPreviousApp(NSWorkspace.shared.frontmostApplication)
+        if activationObservation == nil {
+            // Settings can stay open while the user works in a different app.
+            activationObservation = NSWorkspace.shared.notificationCenter
+                .publisher(for: NSWorkspace.didActivateApplicationNotification)
+                .sink { [weak self] notification in
+                    let app = notification.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                    self?.rememberPreviousApp(app)
+                }
+        }
         if window?.isVisible != true {
             NotificationCenter.default.post(name: Self.didStartVisit, object: self)
         }
@@ -121,6 +134,35 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         toolboxDeps.endToolSessions()
         // WHY: .project-docs/decisions/2026-11-27-settings-models-recompute-while-hidden.md
         apiAndModelsViewModel.setPresented(false)
+        activationObservation = nil
+        let target = previousApp
+        previousApp = nil
+        guard NSApp.isActive, let target else { return }
+
+        // Let closing finish before checking whether another window took the keyboard.
+        // WHY: docs/decisions/2026-12-24-settings-return-focus.md
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.activationObservation == nil,
+                  Self.shouldReturnFocus(
+                    isFrontmost: NSApp.isActive && NSWorkspace.shared.frontmostApplication == .current,
+                    hasModalWindow: NSApp.modalWindow != nil,
+                    windows: NSApp.windows.filter { $0 !== self.window }
+                  ), !target.isTerminated, !target.isHidden else { return }
+            NSApp.yieldActivation(to: target)
+            target.activate(options: [])
+        }
+    }
+
+    private func rememberPreviousApp(_ app: NSRunningApplication?) {
+        guard let app, app != .current else { return }
+        previousApp = app
+    }
+
+    static func shouldReturnFocus(isFrontmost: Bool, hasModalWindow: Bool, windows: [NSWindow]) -> Bool {
+        isFrontmost && !hasModalWindow && !windows.contains { window in
+            guard window.isVisible, !window.isMiniaturized else { return false }
+            return window.isKeyWindow || (window.canBecomeKey && !window.styleMask.contains(.nonactivatingPanel))
+        }
     }
 
     func configure(toolboxDeps: ToolboxDeps) {

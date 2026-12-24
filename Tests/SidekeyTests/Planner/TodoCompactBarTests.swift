@@ -144,10 +144,63 @@ final class TodoCompactBarTests: XCTestCase {
             timestamp: 1, windowNumber: 0, context: nil, eventNumber: 1, trackingNumber: 1, userData: nil))
         button.mouseEntered(with: event)
         XCTAssertEqual(button.emphasis, 1)
+        XCTAssertNil(button.ringAge)
         button.isEnabled = false
         button.mouseEntered(with: event)
         XCTAssertEqual(button.emphasis, 0)
         XCTAssertEqual(button.frame, rect)
+    }
+
+    func testRingOnlyMarksNewGroupAndExpiresAcrossRefreshes() async throws {
+        let (model, controller, panel) = try setup(["В работе", "На приёмке", "Нужны вы", "В работе"])
+        defer { controller.dock() }
+        controller.collapse()
+        let bar = try XCTUnwrap(panel.contentView as? TodoCompactBar)
+        let frame = panel.frame
+        let id = try XCTUnwrap(model.tasks.first?.id)
+        func active() -> [TodoCompactButton] {
+            bar.subviews.compactMap { $0 as? TodoCompactButton }.filter { $0.ringAge != nil }
+        }
+        XCTAssertTrue(active().isEmpty)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("Working · note"), in: &$0, now: Date()) }
+        try await render(panel, "same-status")
+        XCTAssertTrue(active().isEmpty)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("На приёмке"), in: &$0, now: Date()) }
+        try await Task.sleep(for: .milliseconds(740))
+        try await render(panel, "review-ring")
+        XCTAssertEqual(active().map(\.group), [.review])
+        let age = try XCTUnwrap(active().first?.ringAge)
+        try model.store.editTasks { try TodoTree.update(id, status: .set("На приёмке · note"), in: &$0, now: Date()) }
+        try await render(panel, "review-detail")
+        XCTAssertGreaterThan(try XCTUnwrap(active().first?.ringAge), age)
+        XCTAssertEqual(panel.frame, frame)
+        XCTAssertFalse(panel.isKeyWindow)
+        try await Task.sleep(for: .milliseconds(1300))
+        try await render(panel, "review-faded")
+        XCTAssertTrue(active().isEmpty)
+        XCTAssertTrue(bar.changes.contains(.review))
+        XCTAssertEqual(panel.frame, frame)
+    }
+
+    func testReduceMotionFadesAStationaryRing() throws {
+        let frame = CGRect(x: 0, y: 0, width: 48, height: 34)
+        func pixels(_ reduced: Bool, age: TimeInterval?) throws -> Data {
+            let button = TodoCompactButton(group: .review, label: "2", frame: frame, reduceMotion: { reduced }) {}
+            button.ringAge = age
+            let bitmap = try XCTUnwrap(button.bitmapImageRepForCachingDisplay(in: frame))
+            NSGraphicsContext.saveGraphicsState()
+            defer { NSGraphicsContext.restoreGraphicsState() }
+            NSGraphicsContext.current = try XCTUnwrap(NSGraphicsContext(bitmapImageRep: bitmap))
+            NSColor.black.setFill()
+            frame.fill()
+            button.draw(frame)
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        let full = try pixels(true, age: 0.32)
+        XCTAssertNotEqual(full, try pixels(true, age: nil))
+        XCTAssertEqual(full, try pixels(true, age: 0.90))
+        XCTAssertNotEqual(full, try pixels(true, age: 1.80))
+        XCTAssertNotEqual(try pixels(false, age: 0.32), try pixels(false, age: 0.90))
     }
 
     func testStatusUsesOnlyExplicitLeadingLabels() async {
@@ -241,6 +294,7 @@ final class TodoCompactBarTests: XCTestCase {
         XCTAssertEqual(bar.snapshot.counts, [.review: 1])
         XCTAssertTrue(bar.changes.contains(.review))
         XCTAssertEqual(panel.frame.size, CGSize(width: 77, height: 34))
+        XCTAssertNotNil((bar.subviews.first as? TodoCompactButton)?.ringAge)
         let other = PlannerStore(url: url)
         XCTAssertTrue(other.setCompleted(first, true, now: Date()))
         for _ in 0..<40 where !bar.snapshot.counts.isEmpty {
@@ -252,6 +306,7 @@ final class TodoCompactBarTests: XCTestCase {
         XCTAssertEqual(bar.subviews.count, 1)
         let arrow = try XCTUnwrap(bar.subviews.first as? TodoCompactButton)
         XCTAssertNil(arrow.group)
+        XCTAssertNil(arrow.ringAge)
         arrow.performClick(nil)
         try await render(panel, "after-update")
         XCTAssertEqual(model.tasks.map(\.status), ["Ждёт установки"])

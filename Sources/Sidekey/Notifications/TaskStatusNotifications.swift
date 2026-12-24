@@ -23,14 +23,17 @@ final class TaskStatusNotifications: ObservableObject {
     private let hub: LocalNotificationHub
     private weak var queue: TodoCompactNotices?
     private var clearing: AnyCancellable?
-    private var recording: Task<Void, Never>?
+    private var pending: [LocalNotificationEvent] = []
+    private var recording = false
 
     init(defaults: UserDefaults, hub: LocalNotificationHub) {
         self.defaults = defaults
         self.hub = hub
         enabled = defaults.object(forKey: Self.enabledKey) as? Bool ?? true
         clearing = hub.clearPresentations.sink { [weak self] source in
-            if source == nil || source == Self.sourceID { self?.queue?.clear() }
+            guard source == nil || source == Self.sourceID else { return }
+            self?.queue?.clear()
+            self?.pending.removeAll()
         }
     }
 
@@ -42,17 +45,21 @@ final class TaskStatusNotifications: ObservableObject {
     func record(_ changes: [TodoCompactNotice], for queue: TodoCompactNotices) {
         guard enabled, !changes.isEmpty else { return }
         self.queue = queue
-        let events = changes.map { notice in
+        pending.append(contentsOf: changes.map { notice in
             LocalNotificationEvent(id: Self.sourceID + ":" + UUID().uuidString,
                 source: Self.sourceID, sourceName: "Tasks", title: notice.title,
                 body: "\(notice.previousLabel) → \(notice.currentLabel)", link: nil, timestamp: Date(),
                 customTint: Self.tint, customLogo: Self.logo)
-        }
-        // Record each accepted change in order, even while a previous card
-        // is still visible. Never replay history on expansion.
-        recording = Task { [previous = recording, hub] in
-            await previous?.value
-            for event in events { await hub.receive(event, presentation: .taskWidget) }
+        })
+        // One writer preserves order across rapid saves. Clear can also drop
+        // queued writes so a cleared event never reappears in history.
+        guard !recording else { return }
+        recording = true
+        Task {
+            while !pending.isEmpty {
+                await hub.receive(pending.removeFirst(), presentation: .taskWidget)
+            }
+            recording = false
         }
     }
 }

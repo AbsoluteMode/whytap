@@ -65,7 +65,7 @@ final class TodoCompactNotices {
         pending.removeAll()
         dismissal?.cancel()
         dismissal = nil
-        current = nil
+        if current != nil { current = nil }
     }
 
     private func advance() {

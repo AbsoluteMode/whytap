@@ -2475,6 +2475,14 @@ Other (default off). The former tour, resume state, preview target and
 voice demos were removed. WHY:
 .project-docs/decisions/2026-10-17-local-workspace.md
 
+TaskStatusNotifications connects the collapsed Tasks widget to Notify.
+Each visible status transition contributes one event to the local archive
+and uses the standard per-source sound. The widget owns its three-second
+queue. LocalNotificationHub skips the island and Edge queue for those
+events. Clearing Tasks history or disabling the source dismisses pending
+cards and leaves the counters live. WHY:
+.project-docs/decisions/2026-12-24-compact-tasks.md
+
 Notify includes a built-in Meeting notes source, enabled by default for new and
 existing users unless explicitly switched off. MeetingReadyNotifications sends
 successful newMeetingAvailable events to the local queue/history with the

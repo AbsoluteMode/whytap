@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The sources Notify shows, each with its switch and sound: the built-in
-/// Meeting notes and Tasks and the ones a coding agent connected. Shown on the Notify
-/// screen in Features, the one place for notification settings.
+/// Built-in and connected sources share the switch and sound controls
+/// in Settings → Features → Notify.
 // WHY: .project-docs/decisions/2026-11-26-notifications-in-notify.md
 @MainActor
 struct NotificationSourcesGroups: View {

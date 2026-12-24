@@ -48,15 +48,17 @@ internal compatibility surface; normal Calendar entry points no longer open it.
 
 Drag the title between Back and History to pull the list out of the island.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
-Drag the title again to move the panel between displays. Drag an edge to
-resize. Click a field to type. The list stays on that display across desktops
+Drag the title again to move the panel between displays. Drag an edge or
+corner to resize it. The panel fits the list as you add tasks, expand details
+or switch to History. Longer lists scroll at the height you chose.
+Click a field to type. The list stays on that display across desktops
 and ordinary full-screen apps. Opening To-do again brings the same panel forward.
 
 Pulling out the list closes Hover. Hover over the island again to use another
 tool. Click × to close the panel without opening the island or dismissing a
 different tool. Next time you open To-do, it resumes inside the island.
 The draft, expanded task, edits and History view stay with
-the list. The panel remembers its size and location on this Mac.
+the list. The panel remembers its width, height limit and location on this Mac.
 
 ## Adding tasks from agents and scripts
 

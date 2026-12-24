@@ -3,7 +3,9 @@ import SwiftUI
 
 // WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 enum TodoPanelGeometry {
-    static let minimum = CGSize(width: 310, height: 210)
+    // The smallest host can be History (58 pt above and around a row).
+    // Once laid out, keep the actual controls and one usable row visible.
+    static let minimum = CGSize(width: 310, height: 58 + 32)
 
     /// Use the screen containing the pointer on release, otherwise the screen
     /// containing most of the window. Screen origins can be negative.
@@ -24,6 +26,20 @@ enum TodoPanelGeometry {
         let h = min(screen.height, max(frame.height, minimum.height))
         return CGRect(x: min(max(frame.minX, screen.minX), screen.maxX - w),
                       y: min(max(frame.maxY, screen.minY + h), screen.maxY) - h, width: w, height: h)
+    }
+}
+
+/// Measure the unscrolled stack separately from the space for the header,
+/// editor and any error. The visible scroll viewport is the *result* of fitting.
+struct TodoPanelMeasurement: PreferenceKey, Equatable {
+    var rows: CGFloat = 0
+    var controls: CGFloat = 0
+    static let defaultValue = Self()
+
+    static func reduce(value: inout Self, nextValue: () -> Self) {
+        let next = nextValue()
+        value.rows = max(value.rows, next.rows)
+        value.controls = max(value.controls, next.controls)
     }
 }
 
@@ -131,7 +147,7 @@ final class TodoFloatingPanel: NSPanel {
 
     private let screens: () -> [CGRect]
     private(set) var resize: TodoPanelResize?
-    var resizeEnded: () -> Void = {}
+    var resizeEnded: (CGFloat) -> Void = { _ in }
     var setCursor: (NSCursor) -> Void = { $0.set() }
     private var resizeCursor: NSCursor?
 
@@ -240,11 +256,11 @@ final class TodoFloatingPanel: NSPanel {
         case .leftMouseDragged, .leftMouseUp:
             if let resize {
                 let pointer = convertPoint(toScreen: point)
-                let target = resize.frame(at: pointer)
+                let target = resize.frame(at: pointer, minimum: minSize, maximumHeight: maxSize.height)
                 if target != frame { setFrame(target, display: true) }
                 if event.type == .leftMouseUp {
                     self.resize = nil
-                    resizeEnded()
+                    resizeEnded(resize.start.height)
                     showCursor(.hit(convertPoint(fromScreen: pointer), in: frame.size))
                 }
                 return
@@ -280,6 +296,10 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     private let screens: () -> [CGRect]
     private let present: @MainActor (NSWindow) -> Void
     private var moving = false
+    private var measurement = TodoPanelMeasurement()
+    private var heightLimit: CGFloat = TodoHoverView.contentHeight
+    private var nativeResizeStart: CGFloat?
+    private var fitting = false
 
     init(model: TodoHoverModel, defaults: UserDefaults, screenshotProtected: @escaping () -> Bool,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) },
@@ -309,9 +329,11 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         let target = moving ? initial : (saved ?? initial)
         let window = TodoFloatingPanel(frame: TodoPanelGeometry.fitted(target, screens: screens()), screens: screens)
         panel = window
+        measurement = .init()
+        heightLimit = window.frame.height
         self.moving = moving
         window.sharingType = screenshotProtected() ? .none : .readOnly
-        window.resizeEnded = { [weak self] in self?.settle() }
+        window.resizeEnded = { [weak self] in self?.finishResize(from: $0) }
         window.dock = { [weak self] in self?.dock() }
         model.detach()
         leaveIsland()
@@ -319,10 +341,24 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
             .coordinateSpace(name: HistoryHoverView.hoverZoneSpaceName)
             .islandHoverGlassSurface()
             .environment(\.colorScheme, .dark)
+            .onPreferenceChange(TodoPanelMeasurement.self) { [weak self, weak window] size in
+                guard let self, let window, self.panel === window,
+                      size.rows > 0, size.controls > 0 else { return }
+                self.measurement = size
+                // Leave the SwiftUI layout pass before changing its AppKit host.
+                DispatchQueue.main.async { [weak self, weak window] in
+                    guard let self, self.panel === window, self.measurement == size else { return }
+                    self.fitContent()
+                }
+            }
         let host = TodoPanelHost(rootView: content)
         host.sizingOptions = []
         host.frame = CGRect(origin: .zero, size: window.frame.size)
         window.contentView = host
+        // Fit before presenting. A saved height may be much taller than the
+        // current list, especially after closing a panel near the screen edge.
+        host.layoutSubtreeIfNeeded()
+        fitContent(top: target.maxY)
         host.addTrackingArea(NSTrackingArea(rect: .zero,
             options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: window))
         window.updateCorners()
@@ -334,15 +370,44 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
 
     func move(to frame: CGRect) {
         moving = true
-        panel?.setFrame(frame, display: true)
+        guard let panel else { return }
+        // A first measurement can arrive while the user is still pulling
+        // the title out of Hover. Keep the grab point and fitted height.
+        panel.setFrame(CGRect(x: frame.minX, y: frame.maxY - panel.frame.height,
+                              width: panel.frame.width, height: panel.frame.height), display: true)
     }
 
     func settle(pointer: CGPoint? = nil) {
-        guard let panel else { return }
+        guard panel != nil else { return }
         moving = false
-        let frame = TodoPanelGeometry.fitted(panel.frame, screens: screens(), pointer: pointer)
-        if frame != panel.frame { panel.setFrame(frame, display: true) }
+        fitContent(pointer: pointer)
         remember()
+    }
+
+    private func fitContent(pointer: CGPoint? = nil, top: CGFloat? = nil) {
+        guard let panel, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
+        fitting = true
+        defer { fitting = false }
+        var target = panel.frame
+        if measurement.rows > 0 {
+            let maximum = ceil(measurement.controls + measurement.rows)
+            // Leave room for a two-line title or a History row with its date.
+            let minimum = min(maximum, ceil(measurement.controls + (model.showingHistory ? 48 : 44)))
+            let height = min(maximum, max(minimum, heightLimit))
+            target.origin.y = (top ?? target.maxY) - height
+            target.size.height = height
+            // Keep AppKit's outer perimeter and the inner grips in sync.
+            if maximum > panel.maxSize.height { panel.maxSize.height = maximum }
+            if minimum != panel.minSize.height { panel.minSize.height = minimum }
+            if maximum != panel.maxSize.height { panel.maxSize.height = maximum }
+        }
+        if !moving { target = TodoPanelGeometry.fitted(target, screens: screens(), pointer: pointer) }
+        if target != panel.frame { panel.setFrame(target, display: true) }
+    }
+
+    private func finishResize(from startHeight: CGFloat) {
+        if let panel, panel.frame.height != startHeight { heightLimit = panel.frame.height }
+        settle()
     }
 
     @objc private func screensChanged() {
@@ -354,17 +419,28 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         panel?.updateCorners()
         remember()
     }
-    func windowDidEndLiveResize(_ notification: Notification) { settle() }
+    func windowWillStartLiveResize(_ notification: Notification) { nativeResizeStart = panel?.frame.height }
+    func windowDidEndLiveResize(_ notification: Notification) {
+        let start = nativeResizeStart
+        nativeResizeStart = nil
+        if let start { finishResize(from: start) }
+    }
 
     private func remember() {
-        guard let panel, !moving, panel.resize == nil, !panel.inLiveResize else { return }
-        defaults.set(NSStringFromRect(panel.frame), forKey: Self.frameKey)
+        guard let panel, !moving, !fitting, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
+        // Preserve the chosen height and top edge even when a short list
+        // temporarily fits in less space. Reuse the existing frame setting.
+        var preferred = panel.frame
+        preferred.origin.y = preferred.maxY - heightLimit
+        preferred.size.height = heightLimit
+        defaults.set(NSStringFromRect(preferred), forKey: Self.frameKey)
     }
 
     func dock() {
         guard let panel else { return }
         NotificationCenter.default.removeObserver(self, name: NSApplication.didChangeScreenParametersNotification, object: nil)
         panel.cancelResize()
+        nativeResizeStart = nil
         panel.drag.finish()
         settle()
         panel.delegate = nil

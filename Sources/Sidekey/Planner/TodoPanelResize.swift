@@ -52,16 +52,16 @@ struct TodoPanelResize {
     let pointer: CGPoint
     let screen: CGRect
 
-    func frame(at point: CGPoint) -> CGRect {
+    func frame(at point: CGPoint, minimum: CGSize, maximumHeight: CGFloat) -> CGRect {
         let dx = point.x - pointer.x
         let dy = point.y - pointer.y
-        let w = min(start.width, TodoPanelGeometry.minimum.width)
-        let h = min(start.height, TodoPanelGeometry.minimum.height)
+        let w = min(start.width, minimum.width)
+        let h = min(start.height, minimum.height)
         var x = start.minX, right = start.maxX, y = start.minY, top = start.maxY
         if handle.contains(.left) { x = min(right - w, max(screen.minX, x + dx)) }
         if handle.contains(.right) { right = max(x + w, min(screen.maxX, right + dx)) }
-        if handle.contains(.bottom) { y = min(top - h, max(screen.minY, y + dy)) }
-        if handle.contains(.top) { top = max(y + h, min(screen.maxY, top + dy)) }
+        if handle.contains(.bottom) { y = min(top - h, max(screen.minY, top - maximumHeight, y + dy)) }
+        if handle.contains(.top) { top = max(y + h, min(screen.maxY, y + maximumHeight, top + dy)) }
         return CGRect(x: x, y: y, width: right - x, height: top - y)
     }
 }

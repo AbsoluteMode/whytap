@@ -200,8 +200,10 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertEqual(panel.frame.minX, start.minX + 41, accuracy: 1)
         XCTAssertEqual(panel.frame.minY, start.minY - 31, accuracy: 1)
         XCTAssertFalse(panel.isKeyWindow || panel.isVisible)
-        panel.setContentSize(CGSize(width: 380, height: 410))
-        controller.settle()
+        controller.windowWillStartLiveResize(Notification(name: NSWindow.willStartLiveResizeNotification, object: panel))
+        panel.setContentSize(CGSize(width: 380, height: 246))
+        controller.windowDidEndLiveResize(Notification(name: NSWindow.didEndLiveResizeNotification, object: panel))
+        XCTAssertEqual(panel.frame.height, 246)
         try await render(panel, "floating-380")
         model.beginEditing(.title(parent))
         model.editor?.text = "Keep this unfinished edit"
@@ -222,7 +224,12 @@ final class TodoFloatingPanelTests: XCTestCase {
         model.showingHistory = true
         controller.detach(from: source.frame, moving: false, leaveIsland: { model.end() })
         let again = try XCTUnwrap(controller.panel)
-        XCTAssertEqual(again.frame, saved)
+        XCTAssertEqual(again.frame.minX, saved.minX)
+        XCTAssertEqual(again.frame.maxY, saved.maxY)
+        XCTAssertEqual(again.frame.width, saved.width)
+        XCTAssertLessThan(again.frame.height, saved.height)
+        let preferred = try XCTUnwrap(defaults.string(forKey: TodoFloatingController.frameKey))
+        XCTAssertEqual(NSRectFromString(preferred), saved)
         XCTAssertTrue(model.showingHistory)
         displays = [desktop.offsetBy(dx: 1600, dy: -100)]
         controller.settle()
@@ -233,6 +240,95 @@ final class TodoFloatingPanelTests: XCTestCase {
         model.draft = ""
         model.end()
         XCTAssertEqual(activity.last, false)
+    }
+
+    func testDetachedListFitsWrappedRowsAndReflowsAfterWidthChanges() async throws {
+        _ = NSApplication.shared
+        let store = PlannerStore(url: directory.appendingPathComponent("planner.json"))
+        let model = TodoHoverModel(store: store)
+        let screen = desktop
+        let controller = TodoFloatingController(model: model, defaults: defaults, screenshotProtected: { false },
+                                                screens: { [screen] }, present: { _ in })
+        model.begin()
+        let rows = try store.addTasks((1...4).map { "Sample \($0). Compare the two versions and record the differences in the test report." })
+        let initial = CGRect(x: -21800, y: -21400, width: 351, height: 365)
+        defaults.set(NSStringFromRect(initial), forKey: TodoFloatingController.frameKey)
+        controller.detach(from: initial, moving: true, leaveIsland: { model.end() })
+        defer { controller.dock() }
+        let panel = try XCTUnwrap(controller.panel)
+        panel.setCursor = { _ in }
+        XCTAssertEqual(panel.frame.height, 283, accuracy: 1, "Fit before the first presentation")
+        try await render(panel, "floating-four-351")
+        XCTAssertEqual(panel.frame.height, 98 + 4 * 44 + 3 * 3, accuracy: 1)
+        XCTAssertEqual(panel.frame.maxY, initial.maxY)
+        controller.move(to: initial.offsetBy(dx: 30, dy: -7))
+        controller.settle()
+        let compact = panel.frame
+        XCTAssertEqual(compact.height, 283, accuracy: 1)
+        XCTAssertEqual(compact.maxY, initial.maxY - 7)
+
+        func send(_ type: NSEvent.EventType, _ at: CGPoint) throws {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: at, modifierFlags: [],
+                timestamp: 1, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            panel.sendEvent(event)
+        }
+        // The top and bottom grips both stop at the content, with no snap back.
+        for (start, end) in [(compact.height - 6, compact.height + 70), (6.0, -70.0)] {
+            try send(.leftMouseDown, CGPoint(x: 120, y: start))
+            try send(.leftMouseDragged, CGPoint(x: 120, y: end))
+            XCTAssertEqual(panel.frame, compact)
+            try send(.leftMouseUp, CGPoint(x: 120, y: end))
+            XCTAssertEqual(panel.frame, compact)
+        }
+        try send(.leftMouseDown, CGPoint(x: compact.width - 6, y: 120))
+        try send(.leftMouseDragged, CGPoint(x: 620, y: 120))
+        try await render(panel, "floating-resizing")
+        XCTAssertEqual(panel.frame.height, compact.height)
+        try send(.leftMouseUp, CGPoint(x: panel.frame.width - 6, y: 120))
+        try await render(panel, "floating-four-wide")
+        XCTAssertEqual(panel.frame.width, 626)
+        XCTAssertEqual(panel.frame.height, 98 + 4 * 32 + 3 * 3, accuracy: 1)
+        XCTAssertEqual(panel.frame.maxY, compact.maxY)
+        for row in rows.dropFirst() { XCTAssertTrue(store.deleteTask(row.id)) }
+        try await render(panel, "floating-one")
+        XCTAssertEqual(panel.frame.height, 130, accuracy: 1)
+        XCTAssertEqual(panel.frame.width, 626)
+        model.draft = String(repeating: "a", count: 501)
+        XCTAssertFalse(model.submit())
+        try await render(panel, "floating-one-validation")
+        XCTAssertGreaterThan(panel.frame.height, 160)
+        model.draft = ""
+        model.toggleOpened(rows[0].id)
+        try await render(panel, "floating-one-expanded")
+        XCTAssertGreaterThan(panel.frame.height, 130)
+        model.toggleOpened(rows[0].id)
+        model.showingHistory = true
+        try await render(panel, "floating-empty-history")
+        XCTAssertLessThan(panel.frame.height, 150)
+        XCTAssertEqual(panel.frame.maxY, compact.maxY)
+        model.showingHistory = false
+        _ = try store.addTasks((1...40).map { "Test item \($0)" })
+        try await render(panel, "floating-long")
+        XCTAssertEqual(panel.frame.height, initial.height)
+        XCTAssertEqual(panel.frame.maxY, compact.maxY)
+        XCTAssertLessThan(model.materialized.count, model.rows.count)
+        try send(.leftMouseDown, CGPoint(x: 150, y: 6))
+        try send(.leftMouseUp, CGPoint(x: 150, y: 156))
+        try await render(panel, "floating-short-viewport")
+        XCTAssertEqual(panel.frame.height, initial.height - 150)
+        XCTAssertEqual(panel.frame.maxY, compact.maxY)
+        model.showingHistory = true
+        try await render(panel, "floating-empty-history-again")
+        XCTAssertLessThan(panel.frame.height, 150)
+        controller.dock()
+        model.begin()
+        model.showingHistory = false
+        controller.detach(from: initial, moving: false, leaveIsland: { model.end() })
+        let restored = try XCTUnwrap(controller.panel)
+        try await render(restored, "floating-manual-restored")
+        XCTAssertEqual(restored.frame.width, 626)
+        XCTAssertEqual(restored.frame.height, initial.height - 150)
+        XCTAssertEqual(restored.frame.maxY, compact.maxY)
     }
 
     func testCloseClickLeavesOtherIslandToolsOpen() throws {
@@ -270,6 +366,8 @@ final class TodoFloatingPanelTests: XCTestCase {
         defer { controller.dock() }
         let panel = try XCTUnwrap(controller.panel)
         try await render(panel, "floating-empty-310")
+        XCTAssertLessThan(panel.frame.height, 180)
+        XCTAssertEqual(panel.frame.height, panel.maxSize.height)
         func fields(_ view: NSView) -> [NSTextField] {
             (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }

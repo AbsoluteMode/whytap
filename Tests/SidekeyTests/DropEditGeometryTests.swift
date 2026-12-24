@@ -38,6 +38,20 @@ final class DropEditGeometryTests: XCTestCase {
             selected = NSRange(location: selected.location + text.utf16.count, length: 0)
         }
 
+        func replace(_ target: DropEditTarget, with value: String, appendOnly: Bool = false) async throws -> DropEditTarget {
+            var clipboard = ""
+            let engine = AutoPasteEngine(flagsState: { [] }, frontmostAppInfo: { self.app },
+                activate: { _ in XCTFail(); return false }, isTerminated: { _ in false },
+                permissionGranted: { _ in true }, pasteboardWrite: { clipboard = $0; return (0, 1) },
+                postEvent: { _, _, _ in XCTFail() }, postEventToPid: { key, down, _, _ in
+                    if down && key == 9 { self.paste(clipboard) }
+                }, sleepUs: { _ in }, nowMs: { 0 }, logEmit: { _, _ in },
+                currentChangeCount: { 1 }, restoreTiming: .init(fallbackMs: 1))
+            let replacement = await target.replace(with: value, using: engine, appendOnly: appendOnly)
+            await engine.waitForPendingRestore()
+            return try XCTUnwrap(replacement)
+        }
+
         func drop(_ text: String) throws -> DropEditTarget {
             reads.removeAll()
             let target = try XCTUnwrap(DropEditTarget(recipient: app, field: field, text: text,
@@ -273,21 +287,65 @@ final class DropEditGeometryTests: XCTestCase {
         try editor.drop(phrase).rememberContinuation()
         let second = try editor.drop(" Жду.")
         second.rememberContinuation()
-        var clipboard = ""
-        let engine = AutoPasteEngine(flagsState: { [] }, frontmostAppInfo: { editor.app },
-            activate: { _ in XCTFail(); return false }, isTerminated: { _ in false },
-            permissionGranted: { _ in true }, pasteboardWrite: { clipboard = $0; return (0, 1) },
-            postEvent: { _, _, _ in XCTFail() }, postEventToPid: { key, down, _, _ in
-                if down && key == 9 { editor.paste(clipboard) }
-            }, sleepUs: { _ in }, nowMs: { 0 }, logEmit: { _, _ in },
-            currentChangeCount: { 1 }, restoreTiming: .init(fallbackMs: 1))
-        let replacement = await second.replace(with: " И я.", using: engine)
-        await engine.waitForPendingRestore()
-        try XCTUnwrap(replacement).rememberContinuation()
+        let replacement = try await editor.replace(second, with: " И я.")
+        replacement.rememberContinuation()
         let third = try editor.drop(" Да.")
         let lines = await third.forDisplay().lineRects()
         XCTAssertEqual(try XCTUnwrap(lines.first).rect.minX, 494.84, accuracy: 0.5)
         XCTAssertEqual(editor.value, phrase + " И я. Да.")
+    }
+
+    // Independent Range.getClientRects() values from Chromium 159, system-ui,
+    // white-space: pre-wrap. AX exposes only the whole paragraph and text frames.
+    func testEditAppendGlintFollowsWrappedWordsInTheReboundDraft() async throws {
+        let first = "Коллеги, проверим новый макет вместе? Давайте обсудим его до пятницы."
+        let full = first + " И пришлите мне два варианта макета до полудня."
+        let changes = DropEditSilkDiff(original: first, replacement: full).after
+        XCTAssertEqual(changes, [NSRange(location: 70, length: 46)])
+
+        func append(width: CGFloat, oldWidth: CGFloat, newWidth: CGFloat, rows: Int) async throws
+            -> [DropEditSilk.Stroke] {
+            let editor = Editor()
+            editor.blankAdvance = 24
+            editor.paragraph = CGRect(x: 0, y: 0, width: width, height: 48)
+            editor.frame = CGRect(x: 0, y: 3, width: oldWidth, height: 42)
+            let initial = try editor.drop(first)
+            initial.rememberContinuation()
+            let updated = try await editor.replace(initial, with: full, appendOnly: true)
+            editor.paragraph.size.height = CGFloat(rows * 24)
+            editor.frame.size = CGSize(width: newWidth, height: editor.paragraph.height - 6)
+            XCTAssertTrue(updated.matches())
+            XCTAssertEqual(updated.range, NSRange(location: 0, length: 116))
+            let display = updated.forDisplay()
+            return display.silkStrokes(in: await display.lineRects(), changes: changes)
+        }
+
+        // 16px/24px. The 18px ink height also fits a 15px font, but that
+        // puts eight extra letters on row one and shifts the suffix left.
+        let regular = try await append(width: 440, oldWidth: 386, newWidth: 432, rows: 3)
+        XCTAssertEqual(regular.map(\.rect.minY), [27, 51])
+        XCTAssertEqual(try XCTUnwrap(regular.first).rect.minX, 195.89, accuracy: 0.6)
+        XCTAssertEqual(try XCTUnwrap(regular.first).rect.maxX, 426.92, accuracy: 0.6)
+        XCTAssertEqual(try XCTUnwrap(regular.last).rect.maxX, 147.16, accuracy: 0.6)
+
+        // Same font with -0.015em tracking. Only "И" fits on the shared row.
+        let tight = try await append(width: 308, oldWidth: 309, newWidth: 309, rows: 4)
+        XCTAssertEqual(tight.map(\.rect.minY), [27, 51, 75])
+        XCTAssertEqual(try XCTUnwrap(tight.first).rect.minX, 255.55, accuracy: 0.6)
+        for (stroke, end) in zip(tight, [267.03, 286.95, 65.02]) {
+            XCTAssertEqual(stroke.rect.maxX, end, accuracy: 0.6)
+        }
+    }
+
+    func testHangingSpaceKeepsTheLastWordAtTheChromiumRoundingBoundary() {
+        let text = "Вечером откроется выставка в центральной библиотеке. Расскажем про программы для чтения. В субботу откроют второй зал."
+        // Chromium 159, system-ui 14px/20px. The last visible letter
+        // ends at 790 + 1/64 px, the following space hangs over the edge.
+        let block = DropEditTarget.TextBlock(rect: CGRect(x: 0, y: 1, width: 794, height: 37),
+                                             paragraph: CGRect(x: 0, y: 0, width: 790, height: 40))
+        let lines = block.lines(for: text)
+        XCTAssertEqual(lines.map(\.local.location), [0, 107])
+        XCTAssertEqual(lines.first?.resolvedFont?.pointSize, 14)
     }
 
     func testUnrelatedEditorOrResizedParagraphCannotUseSavedTail() async throws {

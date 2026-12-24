@@ -250,7 +250,15 @@ extension DropEditTarget.TextBlock {
                 fonts.append(NSFont.systemFont(ofSize: size))
             }
         } else if fonts.isEmpty {
-            fonts.append(NSFont.systemFont(ofSize: estimate))
+            // Chromium can round ascent and descent separately. Both 15
+            // and 16 pt can then occupy 18 pt of ink. Try the size closest
+            // to the measured line spacing first and still check the width.
+            let primary = NSFont.systemFont(ofSize: estimate)
+            let sizes = [estimate - 1, estimate, estimate + 1]
+            fonts = sizes.map { NSFont.systemFont(ofSize: $0) }.filter {
+                $0.ascender.rounded() - $0.descender.rounded() == height
+            }.sorted { abs($0.pointSize - advance * bodyRatio) < abs($1.pointSize - advance * bodyRatio) }
+            if !fonts.contains(primary) { fonts.append(primary) }
         }
         // A zoomed web page preserves the original optical size. Try common
         // scales only when they explain an even CSS line height and the
@@ -309,15 +317,19 @@ extension DropEditTarget.TextBlock {
             if let prefix, abs(prefix.advance - advance) > 1 { continue }
             let fonts = typefaces(advance: advance, height: height, clippedAtTop: clipped?.top,
                                   preferred: preferred)
-            var candidates = fonts.map { ($0, knownKern) }
+            var candidates: [(NSFont, CGFloat?)] = []
             if reportedKern == nil, ns.length >= 8 {
                 // A relative CSS letter-spacing of -0.01em differs from a
                 // rounded point adjustment enough to wrap a whole word.
-                for font in fonts { candidates.append((font, -font.pointSize / 100)) }
+                candidates = fonts.flatMap { font in
+                    [(font, knownKern), (font, -font.pointSize / 100), (font, -font.pointSize * 0.015)]
+                }
                 let tracking: [CGFloat] = [-0.1, 0.1, -0.2, 0.2, -0.05, 0.05, -0.15, 0.15, -0.25, 0.25]
                 for font in fonts where CTFontGetMatrix(font).isIdentity {
                     candidates.append(contentsOf: tracking.map { (font, Optional($0)) })
                 }
+            } else {
+                candidates = fonts.map { ($0, knownKern) }
             }
             if prefix?.font == nil {
                 let estimate = (height / 1.18).rounded()
@@ -326,13 +338,22 @@ extension DropEditTarget.TextBlock {
                     if !fonts.contains(font) { candidates.append((font, knownKern)) }
                 }
             }
+            // A different row may now be widest. Prefer the previous fit
+            // only if it can explain the new paragraph as well.
+            if let prior = beforeAppend, prior.advance == advance, prior.lineHeight == height,
+               let font = prior.font, fonts.contains(font), reportedKern == nil {
+                candidates.insert((font, prior.kern), at: 0)
+            }
             for (font, kern) in candidates {
                 if Task.isCancelled { return [] }
                 if ContinuousClock.now >= deadline { return best }
                 // AX encloses the zoomed paragraph in whole points. Restore
                 // the CSS pixel boundary before deciding where to wrap.
                 let zoom = CTFontGetMatrix(font).a
-                let lineWidth = zoom == 1 ? paragraph.width : floor(paragraph.width / zoom) * zoom
+                var lineWidth = zoom == 1 ? paragraph.width : floor(paragraph.width / zoom) * zoom
+                // With a hanging space Chromium can keep the final word
+                // even when Core Text measures it one layout unit wider.
+                if rect.maxX > paragraph.maxX { lineWidth += 1.0 / 64 }
                 var style: [NSAttributedString.Key: Any] = [.font: font]
                 if let kern { style[.kern] = kern }
                 let input = NSAttributedString(string: text, attributes: style)

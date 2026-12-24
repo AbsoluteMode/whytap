@@ -425,9 +425,13 @@ Edit after Drop:
   handles selection and replacement. Long or slow ranges use a bounded
   line layout. A short-lived measurement of the previous Drop's last
   row lets the next Drop start partway across a wrapped paragraph.
-  Account for hanging spaces at soft wraps, relative letter spacing and
-  browser zoom. Keep leading separators in layout and start the stroke at
-  the first visible character. An empty paragraph can supply the line
+  An Edit append remeasures the full draft. Prefer the earlier font
+  and spacing when they still fit the new frames. Chromium can round
+  ascent and descent separately, so check both possible font sizes
+  against the line advance and measured width. Account for hanging
+  spaces at soft wraps, relative letter spacing and browser zoom.
+  Keep leading separators in layout and start the stroke at the first
+  visible character. An empty paragraph can supply the line
   advance before the very first paste scrolls. A short typed gap between
   verified end positions can advance the measured tail locally without
   extending the edit. Text marker lengths can confirm the end of a new

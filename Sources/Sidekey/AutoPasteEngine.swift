@@ -67,6 +67,17 @@ final class AutoPasteEngine {
     struct RememberedTarget: Equatable {
         let pid: pid_t
         let name: String
+        var returnedField: ReturnedField?
+    }
+
+    /// Only a take that returned the keyboard from an idle Tasks panel
+    /// requires this exact external window and field through delivery and Retry.
+    /// Keep the check on the take, independent of later foreground captures.
+    final class ReturnedField: Equatable {
+        let focused: @MainActor () -> Bool
+
+        init(_ focused: @escaping @MainActor () -> Bool) { self.focused = focused }
+        static func == (lhs: ReturnedField, rhs: ReturnedField) -> Bool { lhs === rhs }
     }
 
     /// Selection can become visible to Accessibility after the setter returns.
@@ -153,6 +164,8 @@ final class AutoPasteEngine {
     /// held modifiers, a failed write).
     enum PasteRefusal: Equatable {
         case targetNotInFront
+        case whytapHasFocus
+        case fieldChanged
         case noInputField
         case clipboardChanged
         case remoteClipboard
@@ -274,6 +287,7 @@ final class AutoPasteEngine {
     private var beganWithoutField = false
     private let canReceiveDropKeys: (pid_t) -> Bool
     private let focusedEditorApp: FrontmostAppInfoFn
+    private let returnTasksFocus: (pid_t) -> ReturnedField?
     /// The current Drop take's own-app editor, if it began in one. Only
     /// `rememberDropTarget()` changes it: opening History re-captures the
     /// frontmost app, and a Retry afterwards must still not paste elsewhere.
@@ -327,6 +341,7 @@ final class AutoPasteEngine {
                 return keyWindow?.isVisible == true && NSApp.target(forAction: #selector(NSText.paste(_:))) != nil
             },
             focusedEditorApp: Self.systemFocusedEditorApp,
+            returnTasksFocus: Self.returnPassiveTasksFocus,
             readMonitor: reads,
             writeLedger: ledger
         )
@@ -358,6 +373,7 @@ final class AutoPasteEngine {
         localEditor: @escaping LocalEditorFn = { nil },
         canReceiveDropKeys: @escaping (pid_t) -> Bool = { _ in true },
         focusedEditorApp: @escaping FrontmostAppInfoFn = { nil },
+        returnTasksFocus: @escaping (pid_t) -> ReturnedField? = { _ in nil },
         readMonitor: PasteboardReadMonitor = PasteboardReadMonitor(),
         restoreTiming: RestoreTiming = .standard,
         writeLedger: PasteboardWriteLedger = PasteboardWriteLedger()
@@ -387,6 +403,7 @@ final class AutoPasteEngine {
         self.localEditor = localEditor
         self.canReceiveDropKeys = canReceiveDropKeys
         self.focusedEditorApp = focusedEditorApp
+        self.returnTasksFocus = returnTasksFocus
         self.readMonitor = readMonitor
         self.restoreTiming = restoreTiming
         self.writeLedger = writeLedger
@@ -419,6 +436,9 @@ final class AutoPasteEngine {
         beganWithoutField = false
         if dropEditor != nil {
             logEmit(.info, "autopaste_target_local_editor")
+        } else if let pid = remembered?.pid, pid != getpid(), let field = returnTasksFocus(pid) {
+            dropRecipient?.returnedField = field
+            logEmit(.info, "autopaste_target_tasks_return")
         } else if remembered?.pid == getpid(), !canReceiveDropKeys(getpid()) {
             if let focused = focusedEditorApp(), focused.pid != getpid(), !isTerminated(focused.pid) {
                 dropRecipient = focused
@@ -553,6 +573,9 @@ final class AutoPasteEngine {
             logEmit(.error, "autopaste_failed step=paste reason=retired_by_flush")
             return false
         }
+
+        let field = editSelection == nil ? target?.returnedField : nil
+        if let field, !checkReturnedField(field, target: target) { return false }
 
         // Step 1: the user's clipboard to restore after the paste. A take
         // that arrives while the previous paste still waits for its read
@@ -694,6 +717,10 @@ final class AutoPasteEngine {
             logEmit(.error, "autopaste_failed step=paste reason=clipboard_given_back")
             return false
         }
+        if let field, !checkReturnedField(field, target: target) {
+            giveBack(claim, after: "failure")
+            return false
+        }
         guard clipboardIsOwned(by: claim) else {
             self.claim = nil
             operationRefusal = .clipboardChanged
@@ -714,6 +741,11 @@ final class AutoPasteEngine {
         // WHY: .project-docs/decisions/2026-11-27-drop-paste-restore-on-read.md
         let frontmostAtBoundary = frontmostAppInfo()
         let liveTarget = target.flatMap { isTerminated($0.pid) ? nil : $0 }
+        if field != nil, liveTarget == nil {
+            operationRefusal = .targetNotInFront
+            giveBack(claim, after: "failure")
+            return false
+        }
         if let liveTarget, frontmostAtBoundary?.pid != liveTarget.pid {
             let lostInSettle = frontmostBeforeSettle?.pid == liveTarget.pid
             logEmit(.error, "autopaste_failed step=focus reason=\(lostInSettle ? "target_lost_focus" : "target_not_frontmost")")
@@ -723,7 +755,7 @@ final class AutoPasteEngine {
         }
         let recipient = frontmostAtBoundary
         if let recipient, !canReceiveDropKeys(recipient.pid) {
-            operationRefusal = recipient.pid == getpid() ? .noInputField : .targetNotInFront
+            operationRefusal = recipient.pid == getpid() ? .noInputField : .whytapHasFocus
             logEmit(.error, "autopaste_failed step=focus reason=keyboard_unavailable")
             giveBack(claim, after: "failure")
             return false
@@ -748,7 +780,7 @@ final class AutoPasteEngine {
                 giveBack(claim, after: "failure")
                 return false
             }
-        } else if !postDropCmdV(recipient: recipient, claim: claim) {
+        } else if !postDropCmdV(recipient: recipient, claim: claim, field: field) {
             return false
         }
         let readsAtPaste = readMonitor.readCount
@@ -781,9 +813,10 @@ final class AutoPasteEngine {
     /// pasted and the clipboard comes back if it is still Drop's. After
     /// V-down the paste is delivered and the sequence completes.
     /// WHY: .project-docs/decisions/2026-11-27-drop-paste-restore-on-read.md
-    private func postDropCmdV(recipient: RememberedTarget?, claim: ClipboardClaim) -> Bool {
+    private func postDropCmdV(recipient: RememberedTarget?, claim: ClipboardClaim, field: ReturnedField?) -> Bool {
         postEvent(Self.commandKeyCode, true, [])
         sleepUs(Self.keyEventGapUs)
+        let fieldReady = field.map { checkReturnedField($0, target: recipient) } ?? true
         // Fixed order: ownership (may read the pasteboard), foreground,
         // ownership again (change count), foreground last. Every check is
         // followed by one of the other kind except the last, which is the
@@ -796,10 +829,9 @@ final class AutoPasteEngine {
         let frontFirst = frontmostAppInfo()?.pid
         let owned = ownedFirst && self.claim === claim && currentChangeCount() == claim.ownedChangeCount
         let frontLast = frontmostAppInfo()?.pid
-        let recipientReady = recipient.map {
-            frontFirst == $0.pid && frontLast == $0.pid && canReceiveDropKeys($0.pid)
-        } ?? true
-        guard recipientReady, owned else {
+        let sameApp = recipient.map { frontFirst == $0.pid && frontLast == $0.pid } ?? true
+        let keyboardReady = sameApp && (recipient.map { canReceiveDropKeys($0.pid) } ?? true)
+        guard keyboardReady, fieldReady, owned else {
             postEvent(Self.commandKeyCode, false, [])
             if self.claim !== claim {
                 logEmit(.error, "autopaste_failed step=paste reason=clipboard_given_back")
@@ -808,8 +840,13 @@ final class AutoPasteEngine {
                 operationRefusal = .clipboardChanged
                 logEmit(.error, "autopaste_failed step=pasteboard reason=replaced_before_paste")
             } else {
-                operationRefusal = .targetNotInFront
-                logEmit(.error, "autopaste_failed step=focus reason=recipient_lost_focus")
+                if !sameApp {
+                    operationRefusal = .targetNotInFront
+                    logEmit(.error, "autopaste_failed step=focus reason=recipient_lost_focus")
+                } else if !keyboardReady {
+                    operationRefusal = recipient?.pid == getpid() ? .fieldChanged : .whytapHasFocus
+                    logEmit(.error, "autopaste_failed step=focus reason=keyboard_unavailable")
+                }
                 giveBack(claim, after: "failure")
             }
             return false
@@ -918,6 +955,27 @@ final class AutoPasteEngine {
         return true
     }
 
+    /// A returned field must remain in front. Never activate a replacement
+    /// window, use the dead-target fallback or redirect a Retry to another app.
+    private func checkReturnedField(_ field: ReturnedField, target: RememberedTarget?) -> Bool {
+        guard !Task.isCancelled else { return false }
+        guard let target, !isTerminated(target.pid), frontmostAppInfo()?.pid == target.pid else {
+            operationRefusal = .targetNotInFront
+            return false
+        }
+        guard canReceiveDropKeys(target.pid) else {
+            operationRefusal = .whytapHasFocus
+            logEmit(.error, "autopaste_failed step=focus reason=keyboard_unavailable")
+            return false
+        }
+        guard field.focused() else {
+            operationRefusal = .fieldChanged
+            logEmit(.error, "autopaste_failed step=focus reason=field_changed")
+            return false
+        }
+        return !Task.isCancelled
+    }
+
     /// Leave Universal Clipboard available for a manual paste. Choose one
     /// insertion method before writing to avoid double delivery.
     // WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
@@ -941,7 +999,8 @@ final class AutoPasteEngine {
             operationRefusal = .targetNotInFront
             return false
         }
-        await restoreTargetFocusIfNeeded(target)
+        let field = target.returnedField
+        if field == nil { await restoreTargetFocusIfNeeded(target) }
         await asyncSleepMs(UInt64(Self.postFocusSettleMs))
         guard flushGeneration == generation, !Task.isCancelled else { return false }
         let plain = formatting.usesRichPaste ? SmartRichTextPaste.make(text)?.plainText ?? text : text
@@ -957,6 +1016,7 @@ final class AutoPasteEngine {
             for (index, chunk) in chunks.enumerated() {
                 if index > 0 { await asyncSleepMs(5) }
                 guard flushGeneration == generation, !Task.isCancelled else { return false }
+                if let field, !checkReturnedField(field, target: target) { return false }
                 guard !isTerminated(target.pid), frontmostAppInfo()?.pid == target.pid,
                       sameField?() != false else {
                     operationRefusal = .targetNotInFront
@@ -972,6 +1032,7 @@ final class AutoPasteEngine {
             logEmit(.info, "autopaste_remote_unicode_posted")
             return true
         }
+        if let field, !checkReturnedField(field, target: target) { return false }
         guard directInsert(plain, target.pid) else {
             operationRefusal = .remoteClipboard
             return false
@@ -1321,18 +1382,13 @@ final class AutoPasteEngine {
             return
         }
 
-        _ = activate(target.pid)
-
-        let start = nowMs()
-        let deadline = start + Self.focusRestoreBudgetMs
-        while true {
-            if let now = frontmostAppInfo(), now.pid == target.pid {
-                break
+        // An external field confirmed under Tasks must stay in front on its own.
+        if target.returnedField == nil {
+            _ = activate(target.pid)
+            let deadline = nowMs() + Self.focusRestoreBudgetMs
+            while frontmostAppInfo()?.pid != target.pid && nowMs() < deadline {
+                sleepUs(UInt32(Self.focusRestorePollIntervalMs) * 1000)
             }
-            if nowMs() >= deadline {
-                break
-            }
-            sleepUs(UInt32(Self.focusRestorePollIntervalMs) * 1000)
         }
 
         let to = frontmostAppInfo()
@@ -1352,6 +1408,26 @@ final class AutoPasteEngine {
     }
 
     // MARK: - Production defaults
+
+    /// A click on a Tasks button can leave its nonactivating panel key
+    /// while Workspace still names the external app. Only yield an idle
+    /// panel at take start, never a new keyboard owner during delivery.
+    private static func returnPassiveTasksFocus(_ pid: pid_t) -> ReturnedField? {
+        guard let panel = DropLocalEditor.keyWindow as? TodoFloatingPanel,
+              !NSApp.isActive, NSEvent.pressedMouseButtons == 0, canYieldTasksPanel(panel),
+              NSApp.target(forAction: #selector(NSText.paste(_:))) == nil,
+              let field = DropEditTarget.Field.focusedField(pid: pid, requireWindow: true),
+              DropLocalEditor.keyWindow === panel, canYieldTasksPanel(panel)
+        else { return nil }
+        panel.resignKey()
+        return ReturnedField(field.focused)
+    }
+
+    static func canYieldTasksPanel(_ panel: TodoFloatingPanel) -> Bool {
+        panel.styleMask.contains(.nonactivatingPanel) && panel.attachedSheet == nil
+            && !panel.drag.active && panel.resize == nil
+            && !(panel.firstResponder is NSText) && !(panel.firstResponder is NSTextField)
+    }
 
     /// During an activation change Workspace can still name our passive
     /// panel. Require the system keyboard owner and its editor to agree.

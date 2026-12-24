@@ -2998,7 +2998,9 @@ requires evidence of a successful operation in this turn. An approval alone
 cannot complete it. For simple native shell commands that create an empty
 file, NativeAgentFileCreation checks the target before and after the command.
 Confirmation requires a clean exit and a new zero-byte regular file at that
-path. Agent errors never offer to replay the command.
+path. Agent errors never offer to replay the command. A standalone error
+has one rounded border inside the answer panel. The message wraps and
+scrolls under the fixed title only when it exceeds the available height.
 AskResponseStore waits for done, then AgentController saves
 ✓ in History. IslandAgentFlowStore clears the check after 1.6 seconds or when
 a new turn or Drop needs the wing.

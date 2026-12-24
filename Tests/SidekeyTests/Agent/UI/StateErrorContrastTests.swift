@@ -22,6 +22,90 @@ final class StateErrorContrastTests: XCTestCase {
         XCTAssertEqual(AgentActionButtonRow(actions: [copy, retry, open]).actions, [copy, open])
     }
 
+    func testAgentErrorsFitTheEdgeAndNotchPanels() async throws {
+        for edge in [true, false] {
+            let width = edge ? EdgeAnchor.answerWidth : IslandFrameLayout.agentAnswerPanelWidth
+            let store = AskResponseStore()
+            let detail = "Invalid structured answer. finish_answer.answer must be empty for status done. "
+                + "Earlier file edits, commands or Whytap changes may have completed. Check before retrying."
+            await store.consume(AsyncStream { stream in
+                stream.yield(.error(code: "native_agent", message: detail, retryable: false))
+                stream.finish()
+            })
+            let bridge = IslandHoverHitBridge()
+            var reportedHeight: CGFloat = 0
+            let panel = IslandAgentAnswerPanelView(responseStore: store, linksSelection: .init(), panelWidth: width)
+                .environment(\.islandEdgeStyle, edge)
+                .environment(\.islandAnswerHitBridge, bridge)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { reportedHeight = $0 }
+                .environment(\.colorScheme, .dark)
+                .transaction { $0.disablesAnimations = true }
+            let host = NSHostingView(rootView: panel)
+            let bounds = CGRect(x: -20_000, y: -20_000, width: width, height: IslandFrameLayout.agentAnswerZoneHeight)
+            let window = NSWindow(contentRect: bounds, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.appearance = NSAppearance(named: .darkAqua)
+            window.contentView = host
+            defer { window.close() }
+
+            for long in [false, true] {
+                if long {
+                    let message = String(repeating: "very_long_field", count: 30) + "\n" + String(repeating: detail + "\n", count: 24) + "End of error"
+                    store.markErrorBlock(.init(title: "Agent error", subtitle: "Transcription failed", message: message, retryable: false))
+                }
+                for _ in 0..<4 {
+                    host.layoutSubtreeIfNeeded()
+                    try await Task.sleep(for: .milliseconds(15))
+                }
+                let size = host.fittingSize
+                XCTAssertEqual(size.width, width, accuracy: 1)
+                XCTAssertGreaterThan(size.height, long ? 400 : 70)
+                XCTAssertLessThanOrEqual(size.height, long ? IslandFrameLayout.agentAnswerZoneHeight : 230)
+                if !long {
+                    XCTAssertEqual(reportedHeight, size.height, accuracy: 1)
+                    XCTAssertNil(findScrollView(in: host))
+                }
+                window.setContentSize(size)
+                host.layoutSubtreeIfNeeded()
+                if long {
+                    let scroll = try XCTUnwrap(findScrollView(in: host))
+                    let document = try XCTUnwrap(scroll.documentView)
+                    let clip = scroll.contentView
+                    XCTAssertGreaterThan(document.bounds.height, clip.bounds.height)
+                    XCTAssertLessThanOrEqual(document.bounds.width, clip.bounds.width + 1)
+                    XCTAssertEqual(document.visibleRect.minY, 0, accuracy: 1)
+                    clip.scroll(to: NSPoint(x: 0, y: document.bounds.height - clip.bounds.height))
+                    scroll.reflectScrolledClipView(clip)
+                    host.layoutSubtreeIfNeeded()
+                    XCTAssertEqual(document.visibleRect.maxY, document.bounds.maxY, accuracy: 1)
+                }
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+                host.cacheDisplay(in: host.bounds, to: bitmap)
+                if edge {
+                    // A second panel used to extend below the red rim on short errors.
+                    for y in [0, bitmap.pixelsHigh - 1] {
+                        let rim = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide / 2, y: y)?.usingColorSpace(.sRGB))
+                        XCTAssertGreaterThan(rim.redComponent, rim.greenComponent + 0.1)
+                    }
+                }
+                if let output = ProcessInfo.processInfo.environment["WHYTAP_ACCEPT_PREVIEWS"] {
+                    let name = "error-\(edge ? "edge" : "notch")-\(long ? "long" : "short").png"
+                    try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                        .write(to: URL(fileURLWithPath: output).appendingPathComponent(name))
+                }
+            }
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+        }
+    }
+
+    private func findScrollView(in view: NSView) -> NSScrollView? {
+        if let scroll = view as? NSScrollView { return scroll }
+        for subview in view.subviews {
+            if let scroll = findScrollView(in: subview) { return scroll }
+        }
+        return nil
+    }
+
     func testErrorTextIsReadableOverLightAndDarkDesktops() throws {
         for (name, desktop) in [("white", Color.white), ("blue", Color(red: 0.66, green: 0.75, blue: 0.88)), ("black", .black)] {
             XCTAssertGreaterThan(try contrast(over: desktop, name: name), 4.5, name)

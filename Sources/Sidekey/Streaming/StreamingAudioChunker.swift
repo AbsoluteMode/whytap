@@ -15,7 +15,36 @@ struct StreamingAudioChunker {
     /// Number of Int16 samples per emitted chunk. Default `1920` is
     /// 120 ms at 16 kHz, matching the Soniox realtime spec
     /// against.
-    let chunkSampleCount: Int
+    private(set) var chunkSampleCount: Int
+    private static let tailSamples = 640
+    var inRealtimeTail: Bool { chunkSampleCount == Self.tailSamples }
+
+    /// Once Stop is requested, keep sending the end of the word while
+    /// listening for silence. 40 ms divides the normal 120 ms packet, so
+    /// no existing boundary moves later. Both sizes contain even numbers
+    /// of samples for the 16 → 24 kHz adapter.
+    // WHY: docs/decisions/2026-12-24-drop-stop-paste-latency.md
+    mutating func beginRealtimeTail() -> Data? {
+        guard chunkSampleCount == 1920 else { return nil }
+        chunkSampleCount = Self.tailSamples
+        return feedTail(samples: [], finishing: false)
+    }
+
+    /// One packet per callback even when it supplies several 40 ms
+    /// blocks. Leave any later callback for the ordinary final drain.
+    mutating func feedTail(samples: [Float], finishing: Bool, reachedSampleLimit: Bool = false) -> Data? {
+        var chunks = feed(samples: samples)
+        if finishing || reachedSampleLimit {
+            // While capture continues, keep an odd last sample paired
+            // with the next input for the 3:2 resampler.
+            let carry = !finishing && !pending.count.isMultiple(of: 2) ? pending.removeLast() : nil
+            if let residual = drain() { chunks.append(residual) }
+            if let carry { pending.append(carry) }
+        }
+        guard var packet = chunks.first else { return nil }
+        for chunk in chunks.dropFirst() { packet.append(chunk) }
+        return packet
+    }
 
     /// Accumulated samples not yet flushed as a chunk.
     private var pending: [Int16] = []
@@ -29,7 +58,7 @@ struct StreamingAudioChunker {
     /// Int16) and return any whole chunks the new feed completes.
     /// Residual samples stay buffered until the next call or `drain()`.
     mutating func feed(samples: [Float]) -> [Data] {
-        guard !samples.isEmpty else { return [] }
+        guard !samples.isEmpty || pending.count >= chunkSampleCount else { return [] }
         pending.reserveCapacity(pending.count + samples.count)
         for sample in samples {
             let clamped = max(Float(-1.0), min(Float(1.0), sample))

@@ -2553,8 +2553,24 @@ nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
 the drag to finish and the cursor to leave the pill. Closing the panel parks
 the existing model until an explicit Tasks request. Unsaved input continues
 to defer updates. The panel follows screenshot protection and rechecks
-screen bounds when displays change. Only the frame is stored in preferences.
+screen bounds when displays change. TodoPanelMeasurement combines the intrinsic
+list height with the actual space above and below the scroll area. The saved
+frame keeps the top edge, width and preferred height. A shorter list contracts
+without lowering that preference. Native and inner edge drags use the same
+content bounds. Automatic fitting waits until the resize ends. TodoResizeHint
+tracks the inner edge and draws a short grip that follows the pointer around
+corners even when another app has focus.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
+
+The detached Tasks list places its collapse button beside the close button
+in the header, leaving the full row for entry. TodoCompactBar tracks clicks
+and drags across the strip without taking focus. It preserves the expanded
+dimensions and fits them to the destination display on reopening. Hover
+animates the symbol in place. Reduce Motion keeps the symbol still.
+TodoFloatingController observes PlannerStore while collapsed. Each status
+button temporarily ranks matching roots first in TodoHoverModel. The
+chevron restores normal order. Both paths reuse the same editing session.
+WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
 switch stays: false closes Calendar again as "Soon" (tile, search row, Toolbox

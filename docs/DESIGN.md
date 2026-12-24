@@ -839,7 +839,7 @@ Readers need the outcome first. Give the subject a 31 pt system serif heading
 and the short lead 16 pt. Use a single 630 pt reading column. Put decisions
 before numbered tasks and finish with open questions. Omit empty sections.
 Small tracked headings and a shared 28 pt gutter align the lists. Keep owner
-and deadline together under the task with room for Add to-do at the right.
+and deadline together under the task with room for Add to Tasks at the right.
 
 Instructions opens the writing brief. Edit changes this note. Download shows
 the actual HTML after 180 ms of hover. Leave 240 ms to cross to the preview.
@@ -867,7 +867,7 @@ meetings, then they can open a note or browse the complete history.
   Notes settings. History links to Meetings. A note keeps Back beside Note and
   Transcribe, including while loading. Removing the outer row on nested screens
   keeps the destination clear and the top of the pane available for navigation.
-- Each task has Add to-do at bottom right. The assignee and deadline can stack
+- Each task has Add to Tasks at bottom right. The assignee and deadline can stack
   and wrap beside it. The button has hover, press and keyboard focus feedback.
   A saved task gets a green checkmark and Added in the same space. A failed
   save keeps the button available with a retry message on that task alone.
@@ -1490,7 +1490,7 @@ Later query parts that start a key-name word add to a partial match; parts of th
   legible over light and dark windows behind the island.
   User feedback 2026-11-03: hover must show the whole text, as in History.
 
-## To-do projects — 2026-12-24
+## Tasks projects — 2026-12-24
 
 The folder sits between the draggable title and History. It shows the
 selection once projects exist. Reserve space for History and truncate only
@@ -1501,13 +1501,13 @@ Use the same 26 pt header, 32 pt field and hover, press and focus surfaces
 in both hosts. In All tasks the folder label identifies the project. Within
 one project the header already provides that context.
 
-## Floating To-do — 2026-12-16
+## Floating Tasks — 2026-12-16
 
 Drag the existing title and the space beside it, between Back and History.
 Inset both To-do and History by 8 pt inside the same full-width drag region.
 The highlight, press and keyboard ring never move the text. A four-point
 drag closes Hover immediately and moves the list without animation. A new
-pill entry can open Hover again. × closes quietly until the next To-do call.
+pill entry can open Hover again. × closes quietly until the next Tasks call.
 Clip the frame and host to the glass's 16 pt corners and omit the rectangular
 window shadow so activation cannot expose a second outline.
 Back becomes × in the same 32 × 24 pt slot. This keeps History and the input
@@ -1523,7 +1523,7 @@ active tasks and the input; History is secondary. This replaces only the To-do
 catalog entry's former large-window direction.
 
 - Use the existing island width (including 310pt) and a 290pt content band inside
-  the shared glass drawer. A 26pt header contains Back, To-do and History. Rows
+  the shared glass drawer. A 26pt header contains Back, Tasks and History. Rows
   scroll within the panel; titles use 12pt, history dates 10pt. Why: the list stays
   compact and its native pointer band matches visible content.
 - Input has a stable 32pt height and a visible focus outline. Return adds; empty

@@ -7,7 +7,7 @@
 - [Whytap Agent](agent.md): connect Claude Code or Codex, review actions and manage Case access
 - [Translation and subtitles](translation.md)
 - [Screenshots](screenshots.md): Shot editor, Blur and Copy text
-- [Planner](planner.md): To-do and Calendar
+- [Planner](planner.md): Tasks and Calendar
 - [Backup and recovery](backup.md): encrypted backups to your own GitHub repository
 - [Troubleshooting](troubleshooting.md): ask on whytap.ai, and the most common problems
 

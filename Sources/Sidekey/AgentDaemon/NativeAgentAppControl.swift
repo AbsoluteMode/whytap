@@ -66,7 +66,7 @@ enum NativeAgentAppControl {
     static let instructions = """
     The whytap tool reads and changes this app itself: settings, each feature's model route,
     OpenRouter endpoints, the island's hover tools (quick actions, Toolbox, menu) and their hotkeys,
-    dictation's Vocab and Filler lists, To-do, meetings and Case. Call it with
+    dictation's Vocab and Filler lists, Tasks, meetings and Case. Call it with
     operation (a listed name) and arguments (a JSON object as a string, "{}" when there are none).
     For Case requests use the case_* operations of this tool, including case_open_key_form.
     \(AppControlMCPServer.caseInstructions)
@@ -76,7 +76,7 @@ enum NativeAgentAppControl {
     Before changing settings read whytap_get_state, whytap_get_settings, whytap_list_models or
     whytap_toolbox_get and pass the exact current value as expected.
     Use only features, setting keys, accounts, model IDs and tool ids those operations return; never invent one.
-    Change settings, models, endpoints, tools, hotkeys or To-do only when the current request asks for that change.
+    Change settings, models, endpoints, tools, hotkeys or Tasks only when the current request asks for that change.
     "option f" means the keys option+f. A hotkey the rules refuse or another action uses changes nothing:
     give the reason and the nearest free keys the result names, and ask; never move or clear other keys yourself.
     A conflict or failure leaves the old value: read again and report it; do not retry silently.
@@ -263,11 +263,11 @@ enum NativeAgentAppControl {
             }
             switch (added.count, updated.count) {
             case (0, 0): return nil
-            case (1, 0): return "To-do + \(added[0])"
-            case (_, 0): return "To-do + \(added.count) tasks"
-            case (0, 1): return "To-do: \(updated[0].title) — " + (updated[0].status ?? "no status")
-            case (0, _): return "To-do: \(updated.count) tasks updated"
-            default: return "To-do + \(added.count) added, \(updated.count) updated"
+            case (1, 0): return "Tasks + \(added[0])"
+            case (_, 0): return "Tasks + \(added.count) added"
+            case (0, 1): return "Tasks: \(updated[0].title) — " + (updated[0].status ?? "no status")
+            case (0, _): return "Tasks: \(updated.count) updated"
+            default: return "Tasks + \(added.count) added, \(updated.count) updated"
             }
         case "toolbox_set":
             guard object["changed"] == .bool(true), let title = object["title"]?.string else { return nil }
@@ -290,7 +290,7 @@ enum NativeAgentAppControl {
             return list + (removing ? " − " : " + ") + (changed.count <= 3 ? changed.joined(separator: ", ") : "\(changed.count) terms")
         case "todo_update":
             guard let task = object["task"]?.object, let title = task["title"]?.string else { return nil }
-            return "To-do: \(title)" + (task["completed"] == .bool(true) ? " ✓" : "")
+            return "Tasks: \(title)" + (task["completed"] == .bool(true) ? " ✓" : "")
         default:
             return nil // meeting_open shows a note; it changes nothing.
         }
@@ -343,8 +343,8 @@ enum NativeAgentAppControl {
         case "hotkey_set": return "Changing a hotkey"
         case "vocab_add", "vocab_remove": return "Updating Vocab"
         case "filler_add", "filler_remove": return "Updating Filler"
-        case "todo_list": return "Reading To-do"
-        case "todo_add", "todo_update", "todo_log": return "Updating To-do"
+        case "todo_list": return "Reading Tasks"
+        case "todo_add", "todo_update", "todo_log": return "Updating Tasks"
         case "meetings_search": return "Searching meetings"
         case "meeting_open": return "Opening a meeting"
         default: return "Reading a meeting"

@@ -73,7 +73,7 @@
         },
         {
           "title": "Edit tasks in Meeting Notes",
-          "body": "Click the pencil to change a task, its assignee, deadline or comment. Existing To-do copies stay unchanged.",
+          "body": "Click the pencil to change a task, its assignee, deadline or comment. Copies in Tasks stay unchanged.",
           "symbol": "checklist"
         },
         {
@@ -120,12 +120,12 @@
       "date": "2026-12-17",
       "items": [
         {
-          "title": "Meeting tasks in To-do",
-          "body": "Click Add to-do beside a task in Meeting Notes. Once saved, it shows Added even after you reopen the note.",
+          "title": "Add meeting items to Tasks",
+          "body": "Click Add to Tasks beside a task in Meeting Notes. Once saved, it shows Added even after you reopen the note.",
           "symbol": "checklist"
         },
         {
-          "title": "Keep To-do on top",
+          "title": "Keep Tasks on top",
           "body": "Drag the title out of the island to keep your list above other windows. Click × to dock it again.",
           "symbol": "doc.text"
         },
@@ -156,7 +156,7 @@
           "symbol": "sparkles"
         },
         {
-          "title": "To-do from your services",
+          "title": "Connect services to Tasks",
           "body": "Tasks found in your services open in place and can go to the Agent. Turn on Check my services to try it.",
           "symbol": "checklist"
         },

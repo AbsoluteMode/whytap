@@ -50,7 +50,7 @@ All paths below start at `Sources/Sidekey/`.
 | Embedded History, Record and translation panels | `Settings/ToolboxMiniApps.swift` |
 | App services and hotkey dispatch | `AppDelegate.swift` (`onToolHotkeyActivated`) |
 | Feature hotkey labels and hints | `Hotkeys/HotkeysSettingsView.swift`, `HelpWindowController.swift` |
-| Inline To-do and daily Calendar | `Planner/TodoHoverView.swift`, `Planner/CalendarHoverView.swift`, `Planner/CalendarConnectView.swift` |
+| Inline Tasks and daily Calendar | `Planner/TodoHoverView.swift`, `Planner/CalendarHoverView.swift`, `Planner/CalendarConnectView.swift` |
 
 ## Tool contract
 

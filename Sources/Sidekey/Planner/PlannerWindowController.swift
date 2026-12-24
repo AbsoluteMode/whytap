@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import Combine
 
-enum PlannerSection: String, CaseIterable { case tasks = "To-do", calendar = "Calendar" }
+enum PlannerSection: String, CaseIterable { case tasks = "Tasks", calendar = "Calendar" }
 
 @MainActor
 final class PlannerNavigation: ObservableObject {

@@ -3,10 +3,22 @@ import SwiftUI
 import XCTest
 @testable import Sidekey
 
-/// Translate & Subtitles, Screenshots, To-do and Case: screens of island
+/// Translate & Subtitles, Screenshots, Tasks and Case: screens of island
 /// tools, built from the same template, with the buttons that open them.
 @MainActor
 final class IslandToolScreensTests: XCTestCase {
+    func testTasksKeepsTheSameShortcutsAndSearchAliases() {
+        XCTAssertEqual(AppFeature.todo.rawValue, "todo")
+        XCTAssertEqual(AppFeature.todo.islandTool?.rawValue, "tasks")
+        XCTAssertEqual(FeatureCatalog.info(for: .todo).name, "Tasks")
+        XCTAssertEqual(FeatureVideo.todo.featureTitle, "Tasks")
+        XCTAssertEqual(PlannerSection.tasks.rawValue, "Tasks")
+        for query in ["Tasks", "To-do", "todo", "задачи"] {
+            XCTAssertEqual(IslandHoverToolSearch.results(for: query).first, .tasks, query)
+            XCTAssertEqual(IslandHoverToolSearch.resultLabel(for: .tasks, query: query).title, "Tasks", query)
+        }
+    }
+
     func testIslandToolsSayHowToShowThemAndNeedNoSwitch() {
         for feature in [AppFeature.translateSubtitles, .screenshots, .todo, .caseVault] {
             let info = FeatureCatalog.info(for: feature)
@@ -18,7 +30,7 @@ final class IslandToolScreensTests: XCTestCase {
                        "Show or hide it in Toolbox; its shortcut works either way.")
         XCTAssertTrue(FeatureSwitchCard.subtitle(FeatureCatalog.info(for: .translateSubtitles), isOn: true)
             .hasPrefix("Show or hide them"))
-        XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open To-do")
+        XCTAssertEqual(FeatureHotkey.tool(.tasks).label, "Open Tasks")
         XCTAssertEqual(FeatureHotkey.tool(.caseVault).label, "Open Case")
     }
 

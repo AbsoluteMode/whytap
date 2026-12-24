@@ -202,7 +202,7 @@ It is built for people and teams who already have one of these:
 | Meeting Notes | no: a meeting waits until both rows are set | a language model for the notes, plus speech (On this Mac gives no speaker labels; Soniox, Deepgram or ElevenLabs label speakers) |
 | Translate | no | a language model |
 | Subtitles | no | an OpenAI key, about $3 per hour of audio (from the version after 2.2.26; 2.2.26 uses a speech model plus a language model) |
-| Shot (OCR, blur), History, To-do, Case, Notify, Display | yes | nothing |
+| Shot (OCR, blur), History, Tasks, Case, Notify, Display | yes | nothing |
 | Switch (beta, off until you turn it on) | yes | nothing: an English layout and one of the thirteen supported ones, and Keyboard control |
 
 The free tiers listed under Keys & models → API hints and in the README are

@@ -248,7 +248,7 @@ final class TodoFloatingPanel: NSPanel {
     }
 
     /// Keep Tab and keyboard-driven collapse/expand in the same session.
-    /// Pointer actions, including a click on the compact strip, end it.
+    /// Clicks on passive controls, including the compact strip, end it.
     var navigatingByKeyboard: () -> Bool = {
         NSApp.currentEvent?.type == .keyDown || NSApp.currentEvent?.type == .keyUp
     }
@@ -295,10 +295,8 @@ final class TodoFloatingPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
-        if event.type == .leftMouseDown || event.type == .rightMouseDown {
-            routePointerDown(at: event.locationInWindow)
-        }
         if let bar = contentView as? TodoCompactBar {
+            if event.type == .leftMouseDown || event.type == .rightMouseDown { endTextEntry() }
             if !bar.track(event) { super.sendEvent(event) }
             return
         }
@@ -313,11 +311,15 @@ final class TodoFloatingPanel: NSPanel {
             if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
                let handle = TodoResizeHandle.hit(point, in: frame.size),
                let screen = TodoPanelGeometry.display(for: frame, screens: screens()) {
+                // A grip owns the press even if a field lies underneath.
+                // Preserve an active edit without starting a new one.
+                if (firstResponder as? NSText)?.isEditable != true { endTextEntry() }
                 resize = TodoPanelResize(handle: handle, start: frame,
                                          pointer: convertPoint(toScreen: point), screen: screen)
                 showCursor(handle, at: point)
                 return
             }
+            routePointerDown(at: point)
             if TodoResizeHandle.hit(point, in: frame.size) == nil,
                CGRect(origin: .zero, size: frame.size).contains(point) {
                 showCursor(nil)

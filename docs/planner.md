@@ -68,7 +68,8 @@ Drag the title between Back and History to pull the list out of the island.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
 Drag the title again to move the panel between displays. Move the pointer
 to an edge or corner. A short white handle lights up where you can drag to
-resize the panel. The panel fits the list as you add tasks, expand details
+resize the panel. Resizing keeps the cursor and selection in your current
+editor. The panel fits the list as you add tasks, expand details
 or switch to History. Longer lists scroll at the height you chose.
 Checking a task, opening details, choosing a filter or collapsing the panel
 keeps keyboard input in your other app. Click a field to type in Tasks.

@@ -99,23 +99,32 @@ struct PostProcessor {
         _ rawText: String, previous: String, mode: TranscriptionMode, fillerTerms: [String],
         expectedRoute: DropEditRequest.Route, targetApp: String? = nil, language: String? = nil,
         outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain,
+        live: Bool = false, precedingCommand: String? = nil,
         diagnostics: (DropEditDiagnostics.Decision) -> Void = { _ in }
     ) async throws -> DropEditRequest.Result {
         let request = DropEditRequest(
             previous: previous, speech: rawText, mode: mode,
             outputLanguage: mode == .smart ? outputLanguage : nil,
-            formatting: mode == .smart ? formatting : .plain
+            formatting: mode == .smart ? formatting : .plain,
+            live: live, precedingCommand: precedingCommand
         )
         var event = DropEditDiagnostics.Decision(
             mode: mode, correctionOnly: request.correctionOnly,
             previousCount: previous.count, speechCount: request.speech.count
         )
-        defer { diagnostics(event) }
+        // An incomplete live instruction has no Edit decision to record.
+        var waiting = false
+        defer { if !waiting { diagnostics(event) } }
         let messages = try request.messages(targetApp: targetApp, language: language)
         event.status = .failed
         let result = try await complete(messages, expectedRoute: expectedRoute) { reply in
             event.status = .rejected
-            return try await request.decode(reply, fillerTerms: fillerTerms) { event.action = $0 }
+            do {
+                return try await request.decode(reply, fillerTerms: fillerTerms) { event.action = $0 }
+            } catch DropEditRequest.Failure.waiting {
+                waiting = true
+                throw DropEditRequest.Failure.waiting
+            }
         }
         event.status = .accepted
         event.outputCount = result.text.count

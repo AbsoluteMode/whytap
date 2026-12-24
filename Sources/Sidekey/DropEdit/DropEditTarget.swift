@@ -286,6 +286,18 @@ struct DropEditTarget {
         return next
     }
 
+    /// The model may only see the last dictated part after a typed newline.
+    /// Keep a local record of the full verified replacement for Escape.
+    func retainingPrefix(from whole: Self?) -> Self {
+        guard let whole, whole.range.location < range.location else { return self }
+        let count = range.location - whole.range.location
+        guard count <= whole.range.length else { return self }
+        var copy = self
+        copy.text = (whole.text as NSString).substring(to: count) + text
+        copy.range = NSRange(location: whole.range.location, length: copy.text.utf16.count)
+        return copy
+    }
+
     /// The focused editor owns all reads and writes. Only bounds queries
     /// on this temporary copy can be addressed to a descendant.
     func forDisplay() -> Self {

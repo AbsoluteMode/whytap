@@ -110,6 +110,13 @@ struct DropAutoStopRule: Equatable {
         if level >= quietest + Self.voiceMargin { lastVoiceAt = now }
     }
 
+    /// Edit may take a pause as a command boundary, but never uses
+    /// auto-stop's timeout for continuous noise to authorize a write.
+    func hasSpeechPause(now: TimeInterval) -> Bool {
+        guard !lastText.isEmpty, let lastChangeAt, now - lastChangeAt >= quietAfterSpeech else { return false }
+        return lastVoiceAt.map { now - $0 >= quietAfterSpeech } ?? true
+    }
+
     func decision(now: TimeInterval) -> Decision {
         guard !lastText.isEmpty, let lastChangeAt else {
             return now - startedAt >= Self.noSpeechTimeout ? .finish : .keepListening

@@ -183,6 +183,155 @@ final class DropEditRequestTests: XCTestCase {
 }
 
 extension DropEditRequestTests {
+    func testLiveApprovalAndDictatedReplyWithSameWordsUseDifferentModelDecisions() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let offer = await processor.repeatRoute()
+        let route = try XCTUnwrap(offer)
+        let draft = "📌 Встреча в четверг.  \n\nЗал 312."
+        let speech = "Да, так хорошо."
+        for mode in [TranscriptionMode.fast, .smart] {
+            var events = [DropEditDiagnostics.Decision]()
+            func run(after context: String) async throws -> DropEditRequest.Result {
+                try await processor.processRepeat(
+                    speech, previous: draft, mode: mode, fillerTerms: ["Встреча"],
+                    expectedRoute: route, formatting: .commonMark, live: true,
+                    precedingCommand: context, diagnostics: { events.append($0) }
+                )
+            }
+            client.reply = #"["none",[],""]"#
+            let approval = try await run(after: "Перенеси встречу на четверг.")
+            XCTAssertEqual(approval.action, .noChange)
+            XCTAssertTrue(approval.text.utf16.elementsEqual(draft.utf16))
+            XCTAssertNil(approval.chunk)
+            XCTAssertNil(approval.revised)
+            XCTAssertEqual(approval.formatting, .plain)
+            let prompt = try XCTUnwrap(client.messages.first?.content)
+            XCTAssertTrue(prompt.contains(#"["none",[],""]"#))
+            XCTAssertTrue(prompt.contains(#"["wait",[],""]"#))
+            XCTAssertTrue(prompt.contains("ответ собеседнику"))
+            XCTAssertTrue(prompt.contains("одобрение результата"))
+            XCTAssertFalse(prompt.contains("При сомнении сохрани previous и выбери append"))
+            client.reply = mode == .fast ? #"["append",[],""]"# : #"["append",[],"<WHYTAP_PASS>"]"#
+            let reply = try await run(after: "Да, оставь так. Дальше диктую ответ.")
+            XCTAssertEqual(reply.action, .append)
+            XCTAssertEqual(reply.chunk, speech)
+            XCTAssertEqual(reply.text, draft + " " + speech)
+            XCTAssertEqual(events.map(\.action), [.noChange, .append])
+            XCTAssertEqual(events.map(\.status), [.accepted, .accepted])
+        }
+    }
+
+    func testNoChangeRequiresAnEmptyLiveTupleEvenForStandaloneCorrection() async throws {
+        for live in [true, false] {
+            let request = DropEditRequest(
+                previous: "Уже готово.", speech: "Исправь сообщение.", mode: .smart,
+                outputLanguage: nil, formatting: .plain, live: live
+            )
+            let prompt = try XCTUnwrap(request.messages(targetApp: nil, language: nil).first?.content)
+            XCTAssertEqual(prompt.contains(#"["none",[],""]"#), live)
+            XCTAssertFalse(prompt.contains("append"))
+            var invalid = [
+                #"["none",[]]"#, #"["none",[],"",""]"#, #"["none",{},""]"#, #"["none",null,""]"#,
+                #"["none",[]," "]"#, #"["none",[["Уже","Почти"]],""]"#, #"["none",["rewrite","Другой текст"],""]"#
+            ]
+            let noChange = #"["none",[],""]"#
+            if live {
+                let accepted = try await request.decode(noChange, fillerTerms: [])
+                XCTAssertEqual(accepted.action, .noChange)
+            } else {
+                invalid.append(noChange)
+            }
+            for bad in invalid {
+                do {
+                    _ = try await request.decode(bad, fillerTerms: [])
+                    XCTFail("Accepted invalid no-change response")
+                } catch DropEditRequest.Failure.invalid {}
+            }
+        }
+    }
+
+    func testWaitingIsOnlyForLiveSpeechAndProducesNoEditDecision() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let offer = await processor.repeatRoute()
+        let route = try XCTUnwrap(offer)
+        var decisions = [DropEditDiagnostics.Decision]()
+        for mode in [TranscriptionMode.fast, .smart] {
+            func run(live: Bool) async throws {
+                _ = try await processor.processRepeat(
+                    "Замени среду на", previous: "Встреча в среду.", mode: mode,
+                    fillerTerms: [], expectedRoute: route, live: live, diagnostics: { decisions.append($0) }
+                )
+            }
+            decisions.removeAll()
+            client.reply = #" [ "wait", [ ], "" ] "#
+            do {
+                try await run(live: true)
+                XCTFail("An unfinished command cannot produce an edit")
+            } catch DropEditRequest.Failure.waiting {}
+            XCTAssertTrue(decisions.isEmpty)
+            XCTAssertTrue(client.messages[0].content.contains(#"["wait",[],""]"#))
+            do {
+                try await run(live: false)
+                XCTFail("Only a live request may wait")
+            } catch DropEditRequest.Failure.invalid {}
+            XCTAssertFalse(client.messages[0].content.contains(#""wait""#))
+            XCTAssertEqual(decisions.map(\.status), [.rejected])
+        }
+    }
+
+    func testLiveWaitingRejectsUnexpectedPayloadAndKeepsPatchValidation() async throws {
+        let request = DropEditRequest(
+            previous: "Встреча в среду.", speech: "Замени среду на пятницу",
+            mode: .fast, outputLanguage: nil, formatting: .plain, live: true
+        )
+        for bad in [
+            #"["wait",[]]"#, #"["wait",[],"",""]"#, #"["wait",{},""]"#, #"["wait",null,""]"#,
+            #"["wait",[]," "]"#, #"["wait",[["среду","пятницу"]],""]"#,
+            #"["edit",[["отсутствует","пятницу"]],""]"#
+        ] {
+            do {
+                _ = try await request.decode(bad, fillerTerms: [])
+                XCTFail("Accepted invalid live response")
+            } catch DropEditRequest.Failure.invalid {}
+        }
+        let edited = try await request.decode(#"["edit",[["среду","пятницу"]],""]"#, fillerTerms: [])
+        XCTAssertEqual(edited.text, "Встреча в пятницу.")
+    }
+
+    func testPrecedingCommandIsSeparateDataAndOnlyTheCurrentDraftIsPatched() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let offer = await processor.repeatRoute()
+        let command = "Поменяй \"среду\" на пятницу.\n\nДопиши зал 312."
+        let draft = "Встреча в пятницу. Зал 312."
+        let speech = "Нет, лучше в четверг."
+        for live in [true, false] {
+            client.reply = #"["edit",[["пятницу","четверг"]],""]"#
+            let result = try await processor.processRepeat(
+                speech, previous: draft, mode: .smart, fillerTerms: [], expectedRoute: XCTUnwrap(offer),
+                live: live, precedingCommand: command
+            )
+            XCTAssertEqual(result.text, "Встреча в четверг. Зал 312.")
+            XCTAssertEqual(client.messages.map(\.role), ["system", "user"])
+            let system = client.messages[0].content
+            XCTAssertTrue(system.contains("precedingCommand"))
+            XCTAssertFalse(system.contains("312"))
+            XCTAssertEqual(system.contains(#""wait""#), live)
+            let parts = client.messages[1].content.components(separatedBy: "\n\n").suffix(2)
+            let data = try parts.map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
+            XCTAssertEqual(data, [["precedingCommand": command], ["previous": draft, "speech": speech]])
+        }
+        for bad in [" ", "a\0b", String(repeating: "a", count: 32_001)] {
+            let request = DropEditRequest(
+                previous: draft, speech: speech, mode: .smart,
+                outputLanguage: nil, formatting: .plain, precedingCommand: bad
+            )
+            XCTAssertThrowsError(try request.messages(targetApp: nil, language: nil))
+        }
+    }
+
     func testStandaloneCorrectionRequestsPatchesOnceAndRejectsAnAppend() async throws {
         let client = Client()
         let (processor, _, _) = processor(client)

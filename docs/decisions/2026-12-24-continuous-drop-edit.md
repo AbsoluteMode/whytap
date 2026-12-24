@@ -27,25 +27,29 @@ a replay that would append a spoken editing instruction. A rolling local preview
 unambiguous overlap with the previous words. If alignment fails, wait for
 another usable preview. Never recover a clipped preview as a complete take.
 
-The user accepts the visible text by stopping Edit. An earlier build
-could apply an outstanding answer or reinterpret a final transcript after
-Stop. Revoke permission to write at the gesture, including during selection
-and paste preparation. Cancel pending inference and allow only read-back
-of events already sent. No final transcript, fallback or Retry may replace
-or extend that draft. This also covers a release before the first answer.
-A held modifier can prevent a paste. A possible write without confirmation
-requires inspection. A verified fresh insertion after sending a draft or
-typing new text still belongs to ordinary Drop. Capture that insertion at
-Stop and verify the same candidate again. Later typing cannot create one.
-When no result arrived, the existing History preference governs retention
-of the unprocessed transcript. A local notice points to History only when
-the save succeeds. A deliberate acknowledgement adds no entry or notice.
+The user changed the Stop decision on 2026-12-24 after seeing missed
+edits. Stop ends capture and waits for the last requested correction.
+Keep its answer while final recognition drains. If the speaker stopped
+before the first pause, use the final transcript once. If a confirmed
+phrase has more words after it, send only those words against the updated
+draft. A final revision alone cannot reopen a completed edit. Never
+resubmit the same words after a wait, a failure or an acknowledgement.
+An empty final can settle a pending answer but cannot promote a clipped
+preview to a complete command.
+
+Freeze the destination at Stop. Recheck the focused field, selection and
+exact draft at delivery. A possible write without confirmation requires
+inspection. Only a fresh insertion already observed at Stop and verified
+again may use ordinary Drop. Later typing cannot create one. If the first
+command could not be applied, mention History only if the existing
+preference allowed a successful save. An acknowledgement adds no entry.
 
 Renew the ten-second offer only at completion. Run the changed-word
 highlight after confirmation so the animation never delays a live edit.
 
-Escape cancels pending requests and restores the original only if the
-latest verified text, range, caret and target still match. The editor's
+Escape during recording or final processing cancels pending requests.
+Restore the original only if the latest verified text, range, caret
+and target still match. The editor's
 Undo history may include manual work. Replacing our own confirmed range
 keeps that recovery bounded. A cancelled request may already have reached
 the provider. One take can incur charges for several model calls.

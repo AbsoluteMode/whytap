@@ -380,14 +380,16 @@ Edit after Drop:
   Recording continues during inference. The current phrase retains its
   request while the recognizer appends words. Only the confirmed change
   advances the draft for the next phrase. A brief noise can defer an
-  answer until speech settles without repeating the request. Stop before
-  any decision with a nonempty transcript produces a local notice.
+  answer until speech settles without repeating the request. A failed
+  first command with a nonempty transcript produces a local notice.
   The model can edit, append, do both or leave the draft alone. A completed
   acknowledgement advances the speech cursor. A wait retains the unfinished
   phrase. DropEditSpeechProgress checks overlaps in rolling local previews.
-  Stop accepts the visible draft and cancels outstanding requests. A final
-  transcript may enter History. Only a separate new insertion can use the
-  ordinary delivery and Retry paths. Escape restores the verified original.
+  Stop waits for the matching request. Unprocessed words in the final
+  transcript can start one last decision. Verify the same draft and caret
+  before writing. Only a separate new insertion can use the ordinary
+  delivery and Retry paths. Escape cancels the pending answer and restores
+  the verified original.
   WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
   The same Drop speech route handles both takes. PostProcessor.processRepeat
   sends the verified draft and new speech once to dropSmartCleanup, including

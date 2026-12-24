@@ -44,8 +44,8 @@ final class DropEditSession {
             return saved
         }
 
-        /// Stopping before the first result is different from approving
-        /// the draft. Preserve the words once, without replaying them.
+        /// Preserve a failed or incomplete first command once, without
+        /// treating those words as an approval or a fresh insertion.
         func interruptedNotice(for take: DropProcessingRetry, recorder: DropHistoryRecorder?) -> LocalNotificationEvent? {
             guard lastLiveAction == nil, liveSpeech.isEmpty, !mayHavePosted, !isNewDraft,
                   !take.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
@@ -53,8 +53,8 @@ final class DropEditSession {
                                             targetApp: take.targetApp) == true
             return LocalNotificationEvent(
                 id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
-                title: "Edit stopped before the first change",
-                body: retained ? "Find your dictation in History → Drop." : "Wait for the change to appear before stopping.",
+                title: "Couldn’t apply the edit",
+                body: retained ? "Find your dictation in History → Drop." : "The draft was left unchanged.",
                 link: nil, timestamp: Date()
             )
         }
@@ -101,6 +101,11 @@ final class DropEditSession {
     }
 
     var hasRepeat: Bool { waiting != nil || active != nil }
+
+    var hasVerifiedEdit: Bool {
+        guard let active, !active.isNewDraft, !active.closed else { return false }
+        return active.writing || active.target.matches()
+    }
 
     enum Verification: String { case noRoute, unconfirmed, confirmed }
 
@@ -238,7 +243,7 @@ final class DropEditSession {
                 if !context.isNewDraft && !glow.isTracking { track(context) }
                 return .ready
             }
-            guard canRebind, last == .empty || last == .length else {
+            guard canRebind, stoppedAt == nil, last == .empty || last == .length else {
                 observed = nil
                 continue
             }
@@ -292,14 +297,16 @@ final class DropEditSession {
         stoppedAt = .now
         defer { awaitingFirstCheck = false }
         guard let context = active, !context.isNewDraft else { return }
-        context.closed = true
+        // Leave the verified range available to the final answer. Only
+        // closeRecording seals it after the pending change has settled.
         guard awaitingFirstCheck, !context.writing, !context.mayHavePosted,
               context.liveOriginal == nil else { return }
         switch context.target.check() {
         case .empty: insertionAtStop = context.target.blankInsertion()
         case .length:
-            if let candidate = context.target.afterTyping(), candidate.text.isEmpty {
-                insertionAtStop = candidate
+            if let candidate = context.target.afterTyping() {
+                if candidate.text.isEmpty { insertionAtStop = candidate }
+                else if candidate.matches() { context.target = candidate }
             }
         default: break
         }

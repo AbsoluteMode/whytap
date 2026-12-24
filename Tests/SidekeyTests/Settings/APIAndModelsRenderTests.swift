@@ -7,6 +7,24 @@ import XCTest
 /// `EXODIA_APIMODELS_RENDER_DIR` is set. Every network path is a stub.
 @MainActor
 final class APIAndModelsRenderTests: XCTestCase {
+    func test_render_llm_costs_by_speed() async throws {
+        guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
+            throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
+        }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let context = AIUsageContext(feature: .dropSmartCleanup, account: .openAI, model: "gpt-6.2-sol")
+        let events = ["default", "priority"].map { tier in
+            AIUsageEvent.textCompletion(context: context, endpoint: .openAI(apiKey: nil),
+                response: ["service_tier": tier, "usage": ["prompt_tokens": 1_000, "completion_tokens": 100]])
+        }
+        for dark in [false, true] {
+            try await render(AIUsageModelsPopover(row: .init(title: "Drop Smart", events: events)),
+                             size: NSSize(width: 390, height: 236), dark: dark,
+                             to: directory.appendingPathComponent("cost-speed-\(dark ? "dark" : "light").png"))
+        }
+    }
+
     func test_render_cost_price_clarity() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")

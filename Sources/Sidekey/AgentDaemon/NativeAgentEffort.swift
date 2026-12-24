@@ -15,18 +15,11 @@ enum NativeAgentEffort {
     /// OpenAI's Models API lists IDs only. Match documented models and their
     /// dated snapshots exactly, so a different variant never inherits a paid tier.
     private static func base(_ id: String) -> String {
-        id.lowercased().replacingOccurrences(of: #"-[0-9]{4}-[0-9]{2}-[0-9]{2}$"#, with: "", options: .regularExpression)
+        OpenAITextPrices.baseModel(id)
     }
 
     static func openAIPriority(_ model: String) -> Bool {
-        // https://developers.openai.com/api/docs/pricing.md (Fast)
-        let supported: Set<String> = [
-            "gpt-6.3-astra", "gpt-6.2-astra", "gpt-6-astra", "gpt-6.2-sol", "gpt-6.1-sol",
-            "gpt-6-sol", "gpt-6.1-terra", "gpt-6-luna", "gpt-5.6-sol", "gpt-5.6-terra",
-            "gpt-5.6-luna", "gpt-5.5", "gpt-5.4", "gpt-5.4-mini", "gpt-5.2", "gpt-5.1",
-            "gpt-4.1", "gpt-4.1-mini", "gpt-4o", "gpt-4o-mini"
-        ]
-        return supported.contains(base(model))
+        OpenAITextPrices.supportsPriority(model)
     }
 
     static func choices(provider: OpenCodeModelProvider, model: String, entry: CatalogModel?) -> [String] {

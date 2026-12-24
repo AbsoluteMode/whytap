@@ -2568,7 +2568,9 @@ button temporarily ranks matching roots first in TodoHoverModel. The
 chevron restores normal order. Both paths reuse the same editing session.
 TodoCompactNotices holds the current task transition for three seconds
 and queues later changes. The counters use the latest scoped snapshot
-immediately. Expanding or closing clears this temporary state.
+immediately. TodoCompactNoticePanel attaches to the floating panel without
+taking focus and follows its screenshot protection. Expanding or closing
+clears the queue and removes the child window.
 WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The

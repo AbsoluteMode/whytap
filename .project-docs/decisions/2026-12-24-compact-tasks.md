@@ -14,6 +14,12 @@ sources:
   - type: user-confirmed
     reference: A status change should briefly identify the task while collapsed. Its indicator should remain afterwards.
     confirmed_at: 2026-12-24
+  - type: user-confirmed
+    reference: Show the title and status transition in a card below the counters.
+    confirmed_at: 2026-12-24
+  - type: repository
+    reference: Sources/Sidekey/Planner/TodoCompactNoticePanel.swift
+    confirmed_at: 2026-12-24
   - type: repository
     reference: Sources/Sidekey/Planner/TodoCompactNotices.swift
     confirmed_at: 2026-12-24
@@ -26,8 +32,10 @@ sources:
 related: [2026-12-16-floating-todo.md]
 ---
 
-Use a single floating window. Keep its expanded host, preferred height,
-position and edit state while a short strip replaces its content.
+Keep the list in one floating window. Preserve its expanded host, preferred
+height, position and edit state while a short strip replaces its content.
+Attach the temporary status card as a child window so the strip stays in
+place and the space between them remains available to other apps.
 
 The status field is free text. Read explicit leading labels for action,
 review and work. An unknown label says nothing about whether someone is

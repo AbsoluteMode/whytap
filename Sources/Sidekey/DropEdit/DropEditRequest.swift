@@ -1,6 +1,6 @@
 import Foundation
 
-/// A repeat sees only the last verified Drop and this take's speech.
+/// A repeat sees only the last verified Drop and speech from this take.
 /// No Agent session, tools, selection or other window content.
 /// WHY: docs/decisions/2026-12-19-drop-edit.md
 struct DropEditRequest {
@@ -35,9 +35,12 @@ struct DropEditRequest {
     let mode: TranscriptionMode
     let outputLanguage: String?
     let formatting: SmartFormattingProfile
+    let live: Bool
+    let precedingCommand: String?
 
     init(previous: String, speech: String, mode: TranscriptionMode,
-         outputLanguage: String?, formatting: SmartFormattingProfile) {
+         outputLanguage: String?, formatting: SmartFormattingProfile,
+         live: Bool = false, precedingCommand: String? = nil) {
         self.previous = previous
         // Bound the original before normalization. The model and the Fast
         // append/both checks must use exactly the same spoken words.
@@ -46,16 +49,28 @@ struct DropEditRequest {
         self.mode = mode
         self.outputLanguage = outputLanguage
         self.formatting = formatting
+        self.live = live
+        self.precedingCommand = precedingCommand
     }
 
     func messages(targetApp: String?, language: String?) throws -> [OpenRouterChatMessage] {
         guard Self.valid(previous), Self.valid(speech) else { throw Failure.invalid }
         let payload = try JSONEncoder().encode(["previous": previous, "speech": speech])
         return PostProcessor.openRouterMessages(
-            transcript: String(decoding: payload, as: UTF8.self),
+            transcript: try userInput(payload),
             targetApp: targetApp, language: language, outputLanguage: outputLanguage,
             transcriptionMode: mode.rawValue, formatting: formatting, instructions: instructions
         )
+    }
+
+    /// Keep the already applied command in a separate JSON context block
+    /// before the current request, never in the prompt or the new speech.
+    private func userInput(_ payload: Data) throws -> String {
+        let input = String(decoding: payload, as: UTF8.self)
+        guard let precedingCommand else { return input }
+        guard Self.valid(precedingCommand) else { throw Failure.invalid }
+        let context = try JSONEncoder().encode(["precedingCommand": precedingCommand])
+        return String(decoding: context, as: UTF8.self) + "\n\n" + input
     }
 
     /// Only a standalone request about this message narrows the allowed
@@ -77,6 +92,26 @@ struct DropEditRequest {
     }
 
     private var instructions: String {
+        var sections = [baseInstructions]
+        if precedingCommand != nil {
+            sections.append("""
+            precedingCommand — данные о предыдущей просьбе в этой же диктовке. Она уже выполнена в previous.
+            Не повторяй её и не вставляй её слова. Используй её только для понимания уточнения в speech.
+            Например, если встречу уже перенесли на пятницу, «нет, лучше в четверг» меняет пятницу на четверг.
+            """)
+        }
+        if live {
+            sections.append("""
+            Запись продолжается. Применяй правку, только когда просьба в speech полностью высказана и однозначна.
+            Если фраза оборвана, автор начал уточнение или неясно, что менять, верни ["wait",[],""].
+            Например, «Замени среду на…» или «Замени среду на пятницу и допиши…» требуют ожидания.
+            Не додумывай продолжение и не выполняй часть просьбы.
+            """)
+        }
+        return sections.joined(separator: "\n\n")
+    }
+
+    private var baseInstructions: String {
         if correctionOnly {
             return """
             Ты редактор. Пользователь попросил исправить уже набранное сообщение previous.
@@ -150,12 +185,23 @@ struct DropEditRequest {
         """
     }
 
-    enum Failure: Error { case invalid }
+    enum Failure: Error { case invalid, waiting }
+
+    /// Waiting is a live verdict with no payload, never a deliverable action.
+    private static func isWaiting(_ reply: String) -> Bool {
+        guard reply.utf8.count <= 256_000, reply.contains(#""wait""#),
+              let tuple = try? JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [Any],
+              tuple.count == 3, tuple[0] as? String == "wait",
+              let changes = tuple[1] as? [Any], changes.isEmpty,
+              tuple[2] as? String == "" else { return false }
+        return true
+    }
 
     /// The fixed tuple rejects conflicting or duplicate action fields. In
     /// particular the model cannot replace the old text by choosing append.
     func decode(_ reply: String, fillerTerms: [String],
                 onAction: (Action) -> Void = { _ in }) async throws -> Result {
+        if live, Self.isWaiting(reply) { throw Failure.waiting }
         guard reply.utf8.count <= 256_000,
               let tuple = try JSONSerialization.jsonObject(with: Data(reply.utf8)) as? [Any],
               tuple.count == 3, let name = tuple[0] as? String, let action = Action(rawValue: name),

@@ -201,6 +201,12 @@ final class AutoPasteEngine {
     // MARK: - Injected collaborators
 
     private let flagsState: FlagsStateFn
+
+    /// A hold shortcut can keep a modifier down for the entire recording.
+    /// Do not start a clipboard transaction or poll for it on the main actor.
+    var canPostLiveEdit: Bool {
+        flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
+    }
     private let frontmostAppInfo: FrontmostAppInfoFn
     private let activate: ActivateFn
     private let isTerminated: IsTerminatedFn
@@ -1357,6 +1363,8 @@ final class AutoPasteEngine {
         if !flags.isEmpty {
             event.flags = flags
         }
+        // The Drop monitor is still armed for an in-place voice edit.
+        event.setIntegerValueField(.eventSourceUserData, value: SpaceHoldMonitor.syntheticEventTag)
         event.postToPid(pid)
     }
 

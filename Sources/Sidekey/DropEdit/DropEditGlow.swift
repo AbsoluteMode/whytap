@@ -75,6 +75,19 @@ final class DropEditGlow {
         start(target, finishing: finishing, opening: nil)
     }
 
+    /// During capture, show the changed words as soon as the editor
+    /// confirms them. Never wait for the old underline to contract.
+    func showLiveChange(_ target: DropEditTarget, replacing previous: String) {
+        let changes = DropEditSilkDiff(original: previous, replacement: target.text).after
+        guard !changes.isEmpty else { hide(); return }
+        start(target, finishing: true, opening: changes)
+    }
+
+    /// A glint already in flight can finish under the next offer's watcher.
+    func endLiveTracking() {
+        if !finishing { hide() }
+    }
+
     private func start(_ target: DropEditTarget, finishing: Bool, opening: [NSRange]?) {
         hide()
         self.finishing = finishing

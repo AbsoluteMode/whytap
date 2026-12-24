@@ -37,6 +37,13 @@ enum HelpWindowContent {
                 contents: configuration.dropVoiceShortcut.contents
             ),
             HelpHotkeyRowSpec(
+                title: "Edit — cancel",
+                detail: "During a repeat Drop, pause between edits to see each change. Escape restores the original if the draft still matches.",
+                iconName: "escape",
+                prefix: nil,
+                contents: [.text("Esc")]
+            ),
+            HelpHotkeyRowSpec(
                 title: "Agent — text",
                 detail: "\(configuration.agentTextShortcut.title) — tap to open the input panel and type.",
                 iconName: "sparkles",

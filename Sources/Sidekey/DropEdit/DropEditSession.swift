@@ -13,6 +13,12 @@ final class DropEditSession {
         let route: Route
         fileprivate(set) var pending: DropEditRequest.Result?
         fileprivate(set) var mayHavePosted = false
+        fileprivate(set) var liveOriginal: DropEditTarget?
+        fileprivate var writing = false
+        var liveEnabled = false
+        var liveSpeech = ""
+        var liveMode: TranscriptionMode?
+        var liveUnconfirmed: DropEditRequest.Result?
         fileprivate(set) var diagnostics = DropEditDiagnostics()
         var isNewDraft: Bool { target.text.isEmpty }
 
@@ -30,7 +36,7 @@ final class DropEditSession {
                 return false
             }
             abandoned = nil
-            let output = result.action == .append ? result.chunk ?? result.text : result.text
+            let output = result.action == .append && liveOriginal == nil ? result.chunk ?? result.text : result.text
             saved = recorder.record(rawTranscript: take.rawText, formattedText: output, targetApp: take.targetApp)
             return saved
         }
@@ -228,10 +234,11 @@ final class DropEditSession {
         return last
     }
 
-    private func track(_ context: Context, showing target: DropEditTarget? = nil) {
+    private func track(_ context: Context, showing target: DropEditTarget? = nil, replacing previous: String? = nil) {
         watcher?.cancel()
         let initial = target ?? context.target
-        glow.show(initial)
+        if let previous { glow.showLiveChange(initial, replacing: previous) }
+        else { glow.show(initial) }
         watcher = Task { [weak self] in
             var displayed = initial
             while !Task.isCancelled {
@@ -240,6 +247,9 @@ final class DropEditSession {
                 guard self.enabled() else { self.glow.hide(); return }
                 if displayed.matches() {
                     self.glow.refreshIfMoved(displayed)
+                    // After a live change's glint fades, the user can still
+                    // dictate another change to this entire verified range.
+                    if !self.glow.isTracking { self.glow.show(displayed) }
                 } else if self.awaitingFirstCheck, let expanded = context.target.withVerifiedSeparator() {
                     displayed = expanded
                     self.glow.show(displayed)
@@ -251,6 +261,74 @@ final class DropEditSession {
         }
     }
 
+    /// Keep a single verified range throughout a take, including its initial
+    /// local separator. A combined change across a typed separator can split
+    /// the next offer's range, so defer that case to the final delivery.
+    /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
+    func applyLive(_ result: DropEditRequest.Result, to context: Context, using engine: AutoPasteEngine,
+                   isCurrent: @escaping @MainActor () -> Bool) async -> Bool {
+        let target = context.target
+        guard result.action == .edit || (result.action == .both && target.text == target.previousDictation),
+              let replacement = target.replacement(for: result) else { return false }
+        return await replaceLive(replacement, result: result, in: context, using: engine, isCurrent: isCurrent)
+    }
+
+    /// Restore only our own last verified text. Native Undo may include
+    /// unrelated user edits, even when the editor still has focus.
+    func rollbackLive(_ context: Context, using engine: AutoPasteEngine,
+                      isCurrent: @escaping @MainActor () -> Bool) async -> Bool {
+        guard let original = context.liveOriginal else { return false }
+        return await replaceLive(original.text, result: nil, in: context, using: engine, isCurrent: isCurrent)
+    }
+
+    private func replaceLive(_ replacement: String, result: DropEditRequest.Result?, in context: Context,
+                             using engine: AutoPasteEngine, isCurrent: @escaping @MainActor () -> Bool) async -> Bool {
+        let token = revision
+        let current = { [weak self] in
+            guard let self else { return false }
+            return !Task.isCancelled && self.revision == token && self.active === context && self.enabled() && isCurrent()
+        }
+        guard !context.writing, !context.mayHavePosted, context.pending == nil,
+              !context.isNewDraft, current(), context.target.matches() else { return false }
+        awaitingFirstCheck = false
+        let before = context.target
+        if result != nil && replacement.utf16.elementsEqual(before.text.utf16) { return true }
+        context.writing = true
+        defer { context.writing = false }
+        watcher?.cancel()
+        glow.hide()
+        guard let updated = await before.replace(with: replacement, using: engine,
+                willPost: { context.mayHavePosted = true }, stillCurrent: current) else {
+            if revision == token, active === context, enabled(), !context.mayHavePosted, before.matches() {
+                track(context)
+            }
+            return false
+        }
+        // Speech may already have advanced past this request. After posting,
+        // the confirmed editor value is still the base for the next change.
+        context.mayHavePosted = false
+        if let result {
+            if context.liveOriginal == nil { context.liveOriginal = before }
+            context.target = before.nextOffer(after: result, updated: updated)
+        } else if let original = context.liveOriginal {
+            context.target = original
+            context.liveOriginal = nil
+        }
+        guard revision == token, active === context else { return false }
+        if result != nil, enabled() { track(context, replacing: before.text) }
+        return true
+    }
+
+    func finishLive(_ context: Context) -> Bool {
+        guard active === context, context.liveOriginal != nil, enabled(), !context.writing,
+              !context.mayHavePosted, context.pending == nil, context.target.matches() else { return false }
+        watcher?.cancel()
+        glow.endLiveTracking()
+        let accepted = DropEditRequest.Result(action: .edit, text: context.target.previousDictation,
+                                              chunk: nil, formatting: .plain)
+        return complete(context, result: accepted, updated: context.target)
+    }
+
     func apply(_ result: DropEditRequest.Result, to context: Context, using engine: AutoPasteEngine,
                isCurrent: @escaping @MainActor () -> Bool) async -> Bool {
         let token = revision
@@ -258,7 +336,10 @@ final class DropEditSession {
             guard let self else { return false }
             return !Task.isCancelled && self.revision == token && self.active === context && self.enabled() && isCurrent()
         }
-        guard !Task.isCancelled, active === context, isCurrent(), !context.mayHavePosted else { return false }
+        guard !Task.isCancelled, active === context, isCurrent(), !context.mayHavePosted,
+              !context.writing else { return false }
+        context.writing = true
+        defer { context.writing = false }
         context.pending = result
         guard current(), await prepare(context) == .ready, current() else { return false }
         watcher?.cancel()
@@ -268,14 +349,24 @@ final class DropEditSession {
         let displayed = context.target.displayedReplacement(replacement, appendOnly: append, formatting: profile)
         let changed = !displayed.utf16.elementsEqual(context.target.text.utf16)
         guard !context.isNewDraft || append else { return false }
-        if changed && !context.isNewDraft {
+        let live = context.liveEnabled || context.liveOriginal != nil
+        if live {
+            glow.hide()
+        } else if changed && !context.isNewDraft {
             await glow.prepareReplacement(context.target, replacement: displayed)
         }
         guard current(), let updated = await context.target.replace(
             with: replacement, using: engine, appendOnly: append, formatting: profile,
             willPost: { context.mayHavePosted = true }, stillCurrent: current
         ), current() else { return false }
-        if changed && !context.isNewDraft { glow.finishReplacement(updated) } else { glow.hide() }
+        if changed && !context.isNewDraft {
+            if live { glow.showLiveChange(updated, replacing: context.target.text) }
+            else { glow.finishReplacement(updated) }
+        } else { glow.hide() }
+        return complete(context, result: result, updated: updated)
+    }
+
+    private func complete(_ context: Context, result: DropEditRequest.Result, updated: DropEditTarget) -> Bool {
         context.pending = nil
         active = nil
         let next = context.target.nextOffer(after: result, updated: updated)

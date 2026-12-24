@@ -21,6 +21,15 @@ final class StreamingAudioChunkerTests: XCTestCase {
         XCTAssertNil(chunker.drain())
     }
 
+    func testExtendedTailPublishesAtPreviousLimitAndCarriesUnpairedSample() {
+        var chunker = StreamingAudioChunker()
+        XCTAssertNil(chunker.beginRealtimeTail())
+        let early = chunker.feedTail(samples: [1, -1, 0.5], finishing: false, reachedSampleLimit: true)
+        XCTAssertEqual(early, Data([255, 127, 1, 128]))
+        XCTAssertEqual(chunker.feedTail(samples: [-0.5], finishing: true), Data([255, 63, 1, 192]))
+        XCTAssertNil(chunker.drain())
+    }
+
     func testRealtimeTailKeepsEverySampleThroughTheGateAndLateCallbacks() {
         for size in [341, 1360, 1488] {
             for offset in [0, 1, 639, 640, 641, 1279, 1280, 1919] {

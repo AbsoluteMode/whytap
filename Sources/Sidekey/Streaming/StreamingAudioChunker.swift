@@ -32,9 +32,15 @@ struct StreamingAudioChunker {
 
     /// One packet per callback even when it supplies several 40 ms
     /// blocks. Leave any later callback for the ordinary final drain.
-    mutating func feedTail(samples: [Float], finishing: Bool) -> Data? {
+    mutating func feedTail(samples: [Float], finishing: Bool, reachedSampleLimit: Bool = false) -> Data? {
         var chunks = feed(samples: samples)
-        if finishing, let residual = drain() { chunks.append(residual) }
+        if finishing || reachedSampleLimit {
+            // While capture continues, keep an odd last sample paired
+            // with the next input for the 3:2 resampler.
+            let carry = !finishing && !pending.count.isMultiple(of: 2) ? pending.removeLast() : nil
+            if let residual = drain() { chunks.append(residual) }
+            if let carry { pending.append(carry) }
+        }
         guard var packet = chunks.first else { return nil }
         for chunk in chunks.dropFirst() { packet.append(chunk) }
         return packet

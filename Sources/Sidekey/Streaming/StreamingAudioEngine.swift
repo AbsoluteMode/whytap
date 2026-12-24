@@ -132,6 +132,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
     private var chunker = StreamingAudioChunker()
     private var finishGate = StreamingFinishGate()
     private var realtimeDrop = false
+    private var releasedAtMs: Double? // chunkerQueue only
     /// Failsafe bound for the finishing tail: gate maxTail (450 ms) +
     /// scheduling margin. If tap callbacks die right at release (BT
     /// route glitch) the gate never observes another buffer — this
@@ -318,8 +319,8 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
             throw StreamingAudioEngineError.invalidInputFormat
         }
         do {
-            let installed = WhytapInstallInputTap(inputNode, inputFormat) { [weak self] buffer, _ in
-                self?.process(inputBuffer: buffer, converter: converter)
+            let installed = WhytapInstallInputTap(inputNode, inputFormat) { [weak self] buffer, when in
+                self?.process(inputBuffer: buffer, when: when, converter: converter)
             }
             guard installed else { throw StreamingAudioEngineError.invalidInputFormat }
             try engine.start()
@@ -404,11 +405,13 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
             return
         }
         os_log("streaming engine: finish requested", log: Self.log, type: .info)
+        let release = AVAudioTime.seconds(forHostTime: mach_absolute_time()) * 1_000
         chunkerQueue.async { [weak self] in
-            guard let self else { return }
+            guard let self, self.releasedAtMs == nil else { return }
             self.finishGate.beginFinish()
-            if self.realtimeDrop, let ready = self.chunker.beginRealtimeTail() {
-                self.publish(ready)
+            if self.realtimeDrop {
+                self.releasedAtMs = release
+                if let ready = self.chunker.beginRealtimeTail() { self.publish(ready) }
             }
         }
         // Failsafe: if the tap stops delivering buffers the gate can
@@ -522,7 +525,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
 
     // MARK: - Tap callback
 
-    private func process(inputBuffer: AVAudioPCMBuffer, converter: AVAudioConverter) {
+    private func process(inputBuffer: AVAudioPCMBuffer, when: AVAudioTime, converter: AVAudioConverter) {
         guard inputBuffer.format == converter.inputFormat, let targetFormat else { return }
 
         let capacity = AVAudioFrameCount(max(1024, Int(inputBuffer.frameLength)))
@@ -568,16 +571,22 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         let level = Self.computeAudioLevel(samples: samples)
         cacheAudioLevel(level)
 
-        // 16 kHz mono post-converter: samples-per-ms = 16. Sample-derived
-        // duration keeps the gate deterministic (no wall clock).
+        // The tap timestamp marks the beginning of the captured buffer.
+        // Use the callback time as an upper bound and fallback.
         let durationMs = Double(samples.count) / 16.0
+        let callbackMs = AVAudioTime.seconds(forHostTime: mach_absolute_time()) * 1_000
+        let endMs = when.isHostTimeValid && when.hostTime > 0
+            ? min(callbackMs, AVAudioTime.seconds(forHostTime: when.hostTime) * 1_000 + durationMs)
+            : callbackMs
         chunkerQueue.async { [weak self] in
             guard let self else { return }
-            let reason = self.finishGate.observe(level: level, durationMs: durationMs)
+            let reason = self.finishGate.observe(level: level, durationMs: durationMs,
+                                                 elapsedSinceReleaseMs: self.releasedAtMs.map { endMs - $0 })
             if self.chunker.inRealtimeTail {
                 // Queue the last bytes before hardware teardown. The normal
                 // stop still drains late callbacks and alone closes the stream.
-                if let packet = self.chunker.feedTail(samples: samples, finishing: reason != nil) {
+                if let packet = self.chunker.feedTail(samples: samples, finishing: reason != nil,
+                                                      reachedSampleLimit: self.finishGate.reachedSampleLimit) {
                     self.publish(packet)
                 }
             } else {

@@ -63,10 +63,13 @@ the list. The panel remembers its width, height limit and location on this Mac.
 
 ### Collapse Tasks
 
-In the floating window, click − beside × in the header. The
-yellow bubble counts tasks that need your action, the mint checkmark
-counts tasks ready for review, and the blue indicator counts work in
-progress. Drag anywhere on the strip to move it. The list opens there at its
+In the floating window, click − beside × in the header. The outlined
+bubble counts tasks that need your action, the checkmark counts tasks
+ready for review, and the progress arc counts tasks in progress. When
+a task moves into one of these groups, a thin white ring briefly
+appears around that group's symbol.
+
+Drag anywhere on the strip to move it. The list opens there at its
 previous size and stays within the screen.
 
 Use a status such as `Needs you`, `Ready for review` or `In progress`.

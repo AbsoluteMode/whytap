@@ -68,6 +68,77 @@ final class LLMFeatureSettingsTests: XCTestCase {
         XCTAssertEqual(defaults.stringArray(forKey: "sidekey.llm.priorityModels"), legacy)
     }
 
+    func test_unanimous_v1_choices_become_shared_and_explicit_off_and_auto_survive_restart() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let before = AIRoutingStore(defaults: defaults)
+        let route = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        var previous: [String: String] = [:]
+        for feature in SharedModelKind.llm.features {
+            before.setRoute(route, for: feature)
+            let suffix = "\(feature.rawValue):\(route.account.storageID):\(route.model)"
+            previous["tier:\(suffix)"] = "priority"
+            previous["effort:\(suffix)"] = "low"
+        }
+        defaults.set(previous, forKey: "sidekey.llm.featureOptions.v1")
+        let updated = AIRoutingStore(defaults: defaults)
+        XCTAssertEqual(before.state, updated.state)
+        let settings = updated.llmSettings
+        XCTAssertTrue(settings.isEnabled(for: nil, route: route))
+        XCTAssertEqual(settings.effort(for: nil, route: route), "low")
+        for feature in SharedModelKind.llm.features {
+            XCTAssertFalse(settings.overrides(.effort, for: feature, route: route))
+            XCTAssertFalse(settings.overrides(.tier, for: feature, route: route))
+        }
+        settings.setEffort(nil, for: .meetingNotes, route: route)
+        settings.setEnabled(false, for: .translation, route: route)
+        settings.setEffort("high", for: nil, route: route)
+        settings.setEnabled(false, for: nil, route: route)
+        settings.setEnabled(true, for: nil, route: route)
+        let restored = AIRoutingStore(defaults: defaults).llmSettings
+        for feature in SharedModelKind.llm.features {
+            XCTAssertEqual(restored.isEnabled(for: feature, route: route), feature != .translation)
+            XCTAssertEqual(restored.effort(for: feature, route: route), feature == .meetingNotes ? nil : "high")
+        }
+        XCTAssertFalse(restored.isEnabled(for: .agent, route: route))
+        XCTAssertNil(restored.effort(for: .agent, route: route))
+        restored.inherit(.tier, for: .translation, route: route)
+        restored.inherit(.effort, for: .meetingNotes, route: route)
+        let reset = AIRoutingStore(defaults: defaults).llmSettings
+        XCTAssertTrue(reset.isEnabled(for: .translation, route: route))
+        XCTAssertEqual(reset.effort(for: .meetingNotes, route: route), "high")
+        XCTAssertEqual(defaults.dictionary(forKey: "sidekey.llm.featureOptions.v1") as? [String: String], previous)
+    }
+
+    func test_mixed_v1_choices_preserve_opt_ins_and_do_not_replay_the_older_per_model_key() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let before = AIRoutingStore(defaults: defaults)
+        let route = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        for feature in SharedModelKind.llm.features { before.setRoute(route, for: feature) }
+        let model = "\(route.account.storageID):\(route.model)"
+        defaults.set([model], forKey: "sidekey.llm.priorityModels")
+        defaults.set(["tier:\(AIFeature.translation.rawValue):\(model)": "priority",
+                      "effort:\(AIFeature.meetingNotes.rawValue):\(model)": "low"],
+                     forKey: "sidekey.llm.featureOptions.v1")
+        let updated = AIRoutingStore(defaults: defaults)
+        XCTAssertEqual(before.state, updated.state)
+        let settings = updated.llmSettings
+        XCTAssertFalse(settings.isEnabled(for: nil, route: route))
+        for feature in SharedModelKind.llm.features {
+            XCTAssertEqual(settings.isEnabled(for: feature, route: route), feature == .translation)
+            XCTAssertEqual(settings.effort(for: feature, route: route), feature == .meetingNotes ? "low" : nil)
+        }
+        settings.setEffort("high", for: nil, route: route)
+        settings.setEnabled(false, for: nil, route: route)
+        let restored = AIRoutingStore(defaults: defaults).llmSettings
+        XCTAssertTrue(restored.isEnabled(for: .translation, route: route))
+        XCTAssertEqual(restored.effort(for: .meetingNotes, route: route), "low")
+        XCTAssertEqual(restored.effort(for: .translation, route: route), "high")
+    }
+
     func test_effort_is_validated_per_feature_and_model_and_can_return_to_auto() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

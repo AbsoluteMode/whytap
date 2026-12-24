@@ -34,6 +34,7 @@ final class SharedModelRowsTests: XCTestCase {
     }
 
     @MainActor private struct Env {
+        let defaults: UserDefaults
         let routing: AIRoutingStore
         let keys: ProviderKeyStore
         let catalogs: ModelCatalogStore
@@ -41,8 +42,8 @@ final class SharedModelRowsTests: XCTestCase {
         let keyStatuses: KeyStatusStore
         let probe = RecordingProbe()
 
-        func makeViewModel() -> APIAndModelsViewModel {
-            APIAndModelsViewModel(routing: routing, keys: keys, catalogs: catalogs, checks: checks,
+        func makeViewModel(reloading: Bool = false) -> APIAndModelsViewModel {
+            APIAndModelsViewModel(routing: reloading ? AIRoutingStore(defaults: defaults) : routing, keys: keys, catalogs: catalogs, checks: checks,
                                   keyStatuses: keyStatuses, keyChecker: AlwaysValid(), probe: probe,
                                   now: { Date(timeIntervalSince1970: 1_800_000_000) }, inputLanguage: { nil },
                                   onDevice: OnDeviceSpeechReadiness(isReady: { false }))
@@ -69,7 +70,7 @@ final class SharedModelRowsTests: XCTestCase {
         for account in keyed {
             if let name = account.keychainAccount(in: routing) { try keys.save("key", account: name) }
         }
-        return Env(routing: routing, keys: keys, catalogs: ModelCatalogStore(fileURL: file, fetcher: Offline()),
+        return Env(defaults: defaults, routing: routing, keys: keys, catalogs: ModelCatalogStore(fileURL: file, fetcher: Offline()),
                    checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults))
     }
 
@@ -249,7 +250,7 @@ final class SharedModelRowsTests: XCTestCase {
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         try JSONEncoder().encode([account.storageID: fresh([CatalogModel(id: "whisper-large-v3"), CatalogModel(id: "qwen3:8b")])])
             .write(to: file)
-        let env2 = Env(routing: env.routing, keys: env.keys, catalogs: ModelCatalogStore(fileURL: file, fetcher: Offline()),
+        let env2 = Env(defaults: env.defaults, routing: env.routing, keys: env.keys, catalogs: ModelCatalogStore(fileURL: file, fetcher: Offline()),
                        checks: env.checks, keyStatuses: env.keyStatuses)
         let vm = env2.makeViewModel()
 
@@ -293,7 +294,7 @@ final class SharedModelRowsTests: XCTestCase {
         let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(UUID().uuidString).json")
         addTeardownBlock { try? FileManager.default.removeItem(at: file) }
         try JSONEncoder().encode([account.storageID: fresh([CatalogModel(id: "qwen3:8b"), CatalogModel(id: "parakeet-rt")])]).write(to: file)
-        let env2 = Env(routing: env.routing, keys: env.keys, catalogs: ModelCatalogStore(fileURL: file, fetcher: Offline()),
+        let env2 = Env(defaults: env.defaults, routing: env.routing, keys: env.keys, catalogs: ModelCatalogStore(fileURL: file, fetcher: Offline()),
                        checks: env.checks, keyStatuses: env.keyStatuses)
         let vm = env2.makeViewModel()
         XCTAssertNil(vm.sharedSections(.speech).first { $0.account == account }, "no Transcription model: no speech section")
@@ -373,20 +374,25 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertEqual(vm.llmRows.map(\.feature), SharedModelKind.llm.features)
         XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: shared))
         let auto = try await render(vm, name: "shared-speed-auto")
-        vm.llmSettings.setEnabled(true, for: .dropSmartCleanup, route: shared)
-        vm.llmSettings.setEffort("xhigh", for: .meetingNotes, route: shared)
-        vm.llmSettings.setEffort("low", for: .translation, route: shared)
+        vm.llmSettings.setEnabled(true, for: nil, route: shared)
+        vm.llmSettings.setEffort("high", for: nil, route: shared)
         let priority = try await render(vm, name: "shared-speed-priority")
         XCTAssertNotEqual(auto, priority)
+        vm.llmSettings.setEnabled(false, for: .dropSmartCleanup, route: shared)
+        vm.llmSettings.setEffort("low", for: .dropSmartCleanup, route: shared)
+        let advanced = try await render(vm, name: "shared-advanced", expanded: "Drop Smart")
+        XCTAssertNotEqual(advanced, priority)
+        _ = try await render(vm, name: "shared-inherited", expanded: "Meetings")
         _ = try await render(vm, name: "shared-speed-dark", width: 580, dark: true)
         XCTAssertEqual(env.probe.calls.count, 1)
         await vm.select(model: "gpt-5.5", account: .openAI, for: .translation)
         let custom = try XCTUnwrap(vm.currentRoute(for: .translation))
         XCTAssertNil(vm.llmSettings.effort(for: .translation, route: custom))
         XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: custom))
-        XCTAssertTrue(vm.llmSettings.isEnabled(for: .dropSmartCleanup, route: shared))
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .dropSmartCleanup, route: shared))
+        XCTAssertTrue(vm.llmSettings.isEnabled(for: .meetingNotes, route: shared))
         XCTAssertEqual(vm.currentRoute(for: .dropSmartCleanup), shared)
-        _ = try await render(vm, name: "feature-model-custom")
+        _ = try await render(vm, name: "feature-model-custom", expanded: "Translation")
     }
 
     func test_one_feature_can_change_provider_without_inheriting_options_or_moving_other_routes() async throws {
@@ -408,11 +414,73 @@ final class SharedModelRowsTests: XCTestCase {
         settings.setEffort("high", for: .meetingNotes, route: custom, catalogs: vm.llmCatalogs)
         XCTAssertEqual(vm.currentRoute(for: .dropSmartCleanup), openAI)
         XCTAssertFalse(settings.isEnabled(for: .dropSmartCleanup, route: openAI))
-        _ = try await render(vm, name: "mixed-provider-options")
+        _ = try await render(vm, name: "mixed-provider-options", expanded: "Meetings")
         await vm.select(model: openAI.model, account: .openAI, for: .meetingNotes)
         XCTAssertEqual(vm.currentRoute(for: .meetingNotes), openAI)
         XCTAssertTrue(settings.isEnabled(for: .meetingNotes, route: openAI))
         XCTAssertEqual(settings.effort(for: .meetingNotes, route: openAI), "low")
+    }
+
+    func test_shared_change_can_keep_a_pinned_provider_and_reset_only_that_exception() async throws {
+        let previous = FeatureRoute(account: .openRouter, model: "test/old")
+        let proposed = FeatureRoute(account: .openRouter, model: "test/new")
+        let env = try makeEnv(snapshots: [.openRouter: fresh([llm(previous.model), llm(proposed.model)])], keyed: [.openRouter])
+        let vm = env.makeViewModel()
+        await vm.selectShared(model: previous.model, account: previous.account, kind: .llm, replaceCustom: false)
+        vm.selectProvider("pin", for: .meetingNotes)
+        XCTAssertEqual(vm.customModels(in: try row(.llm, vm), replacingWith: proposed), [.meetingNotes])
+        await vm.selectShared(model: proposed.model, account: proposed.account, kind: .llm, replaceCustom: false)
+        let restored = env.makeViewModel(reloading: true)
+        XCTAssertEqual(restored.currentRoute(for: .meetingNotes), FeatureRoute(account: .openRouter, model: previous.model, provider: "pin"))
+        XCTAssertEqual(restored.currentRoute(for: .translation), proposed)
+        await restored.useSharedLLM(for: .meetingNotes)
+        XCTAssertEqual(restored.currentRoute(for: .meetingNotes), proposed)
+        XCTAssertTrue(try row(.llm, restored).custom.isEmpty)
+    }
+
+    func test_failed_return_to_shared_keeps_the_custom_model_and_saved_options() async throws {
+        let shared = FeatureRoute(account: .anthropic, model: "claude-test")
+        let custom = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        let env = try makeEnv(snapshots: [.anthropic: fresh([llm(shared.model)]), .openAI: fresh([llm(custom.model)])],
+                              keyed: [.anthropic, .openAI])
+        for feature in SharedModelKind.llm.features { env.routing.setRoute(shared, for: feature) }
+        env.routing.setRoute(custom, for: .translation)
+        let vm = env.makeViewModel()
+        vm.llmSettings.setEnabled(true, for: .translation, route: custom)
+        env.probe.answer(.failed(reason: "No access"))
+        await vm.useSharedLLM(for: .translation)
+        XCTAssertEqual(vm.currentRoute(for: .translation), custom)
+        XCTAssertTrue(vm.llmSettings.isEnabled(for: .translation, route: custom))
+        XCTAssertEqual(try row(.llm, vm).choice, shared)
+    }
+
+    func test_advanced_overrides_do_not_replace_the_default_even_when_they_outnumber_followers() async throws {
+        let shared = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        let custom = FeatureRoute(account: .anthropic, model: "claude-test")
+        let env = try makeEnv(snapshots: [.openAI: fresh([llm(shared.model)]), .anthropic: fresh([llm(custom.model)])],
+                              keyed: [.openAI, .anthropic])
+        let vm = env.makeViewModel()
+        await vm.selectShared(model: shared.model, account: shared.account, kind: .llm, replaceCustom: false)
+        vm.llmSettings.setEnabled(true, for: nil, route: shared)
+        vm.llmSettings.setEffort("high", for: nil, route: shared)
+        vm.llmSettings.setEnabled(false, for: .meetingNotes, route: shared)
+        vm.llmSettings.setEffort(nil, for: .meetingNotes, route: shared)
+        for feature in SharedModelKind.llm.features where feature != .dropSmartCleanup {
+            await vm.select(model: custom.model, account: custom.account, for: feature)
+            XCTAssertEqual(try row(.llm, vm).choice, shared)
+        }
+        let restored = env.makeViewModel(reloading: true)
+        XCTAssertEqual(try row(.llm, restored).choice, shared)
+        for feature in SharedModelKind.llm.features {
+            XCTAssertEqual(restored.currentRoute(for: feature), feature == .dropSmartCleanup ? shared : custom)
+        }
+        await restored.useSharedLLM(for: .meetingNotes)
+        let reset = env.makeViewModel(reloading: true)
+        XCTAssertEqual(reset.currentRoute(for: .meetingNotes), shared)
+        XCTAssertTrue(reset.llmSettings.isEnabled(for: .meetingNotes, route: shared))
+        XCTAssertEqual(reset.llmSettings.effort(for: .meetingNotes, route: shared), "high")
+        XCTAssertEqual(reset.currentRoute(for: .translation), custom)
+        XCTAssertFalse(reset.llmSettings.isEnabled(for: .translation, route: custom))
     }
 
     func test_catalog_levels_are_shared_with_the_request_resolver() async throws {
@@ -455,13 +523,14 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertNotEqual(filled, custom)
     }
 
-    private func render(_ vm: APIAndModelsViewModel, name: String, width: CGFloat = 720, dark: Bool = false) async throws -> Data {
-        let view = APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil))
+    private func render(_ vm: APIAndModelsViewModel, name: String, width: CGFloat = 720, dark: Bool = false,
+                        expanded: String? = nil) async throws -> Data {
+        let view = APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: expanded)
             .background(MacSettingsTheme.bgContent)
             .environment(\.colorScheme, dark ? .dark : .light)
         let host = NSHostingView(rootView: view)
         host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
-        let size = NSSize(width: width, height: 640)
+        let size = NSSize(width: width, height: expanded == nil ? 480 : 1020)
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
                               styleMask: .borderless, backing: .buffered, defer: true)

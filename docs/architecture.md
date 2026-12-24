@@ -1766,11 +1766,12 @@ provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
 Models opens with the shared Speech and LLM rows followed by Subtitles.
 The shared LLM serves Drop Smart cleanup, Edit, meeting notes and Translation.
-LLMFeatureTable shows each text feature's provider and model, supported
-reasoning levels and optional Priority. The shared picker and Advanced use
-the same routes. LLMFeatureSettings remembers choices on this Mac for each
-feature, provider and model separately from AgentSettingsStore. On upgrade,
-only routes that previously requested Priority inherit the old opt-in.
+LLMControls shows shared reasoning levels and Priority when supported.
+Only Advanced exposes feature overrides. LLMFeatureSettings remembers
+shared choices per provider and model on this Mac, separately from
+AgentSettingsStore. Each option can inherit or explicitly override its
+default, including Auto and Priority off. Unanimous old choices become
+shared settings on upgrade. Different choices retain their effective values.
 DirectLLMRouteResolver snapshots the current choices for each request.
 Supported OpenAI models and automatic OpenRouter routes with a working
 Priority endpoint can send service_tier=priority. A pinned provider keeps its
@@ -1778,7 +1779,7 @@ normal routing. Auto preserves each feature's reasoning policy. An explicit
 level uses OpenAI reasoning_effort, OpenRouter reasoning or Anthropic
 output_config.effort and bypasses Auto's refusal cache and retry.
 WHY: docs/decisions/2026-12-24-llm-priority.md
-"Advanced · a model per feature" shows
+"Advanced · models and settings per feature" shows
 the per-feature list (FeatureGroup.layout). Drop Smart and Meetings each
 have one card with speech first.
 Agent voice controls speech recognition for spoken questions.
@@ -1796,8 +1797,11 @@ synthetic function. Its result is scoped to the server, address and exact model.
 The OpenAI tools probe uses the Responses API with one function
 tool, like the Agent; reasoning models such as gpt-6.2-sol refuse function
 tools on Chat Completions (adapter version 2; WHY:
-.project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The row is read
-from the saved routes, never stored: the model more than half of the routed
+.project-docs/decisions/2026-11-22-openai-agent-probe-responses.md). The LLM row remembers
+the selected default alongside a snapshot of provider accounts and models.
+An external change invalidates the snapshot. Without a saved default,
+the LLM row uses a majority or shows "Mixed" with Advanced collapsed.
+Speech keeps the existing behavior. It shows the model most speech
 features follow, "N custom", "N not set", or "Mixed" (Advanced opens);
 re-picking asks before replacing custom models. app-control get_state has a
 read-only `shared`; set_model stays per feature. WHY:

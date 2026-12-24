@@ -1,11 +1,14 @@
 import Foundation
 
-/// Local choices for text requests. Sharing a model never shares an opt-in
-/// with another feature or with the Agent.
+/// A shared value belongs to one provider and model. Advanced overrides
+/// each option independently, including explicit Auto and Priority off.
 // WHY: docs/decisions/2026-12-24-llm-priority.md
 @MainActor
 final class LLMFeatureSettings: ObservableObject {
-    private static let key = "sidekey.llm.featureOptions.v1"
+    enum Option: String { case tier, effort }
+
+    private static let key = "sidekey.llm.featureOptions.v2"
+    private static let modelKey = "sidekey.llm.sharedModel.v1"
     private let defaults: UserDefaults
     @Published private var options: [String: String]
     @Published private var routerAvailability: [String: Bool] = [:]
@@ -15,31 +18,89 @@ final class LLMFeatureSettings: ObservableObject {
         options = defaults.dictionary(forKey: Self.key) as? [String: String] ?? [:]
     }
 
-    /// Take a single snapshot of the old effective choices before any
-    /// model changes. Keep the legacy key intact for rollback. Even an empty
-    /// snapshot is final, so switching to an old model cannot turn Priority on.
-    func migrateLegacyPriority(routeFor: (AIFeature) -> FeatureRoute?) {
-        guard defaults.object(forKey: Self.key) == nil,
-              let legacy = defaults.stringArray(forKey: "sidekey.llm.priorityModels") else { return }
+    /// Keep a chosen default even when Advanced changes most of the routes.
+    /// A sync or external reassignment invalidates this local presentation
+    /// hint. Only AIRoutingStore determines where a request actually goes.
+    private struct SharedModel: Codable {
+        let choice: FeatureRoute
+        let routes: [String: FeatureRoute]
+    }
+
+    private func models(in routing: AIRoutingStore) -> [String: FeatureRoute] {
+        var result: [String: FeatureRoute] = [:]
         for feature in SharedModelKind.llm.features {
-            guard let route = routeFor(feature),
-                  legacy.contains("\(route.account.storageID):\(route.model)"),
-                  route.account == .openRouter ? route.provider == nil : isAvailable(for: route)
-            else { continue }
-            options[key("tier", feature, route)] = "priority"
+            if var route = routing.route(for: feature) {
+                route.provider = nil
+                result[feature.rawValue] = route
+            }
+        }
+        return result
+    }
+
+    func sharedModel(in routing: AIRoutingStore) -> FeatureRoute? {
+        guard let data = defaults.data(forKey: Self.modelKey),
+              let saved = try? JSONDecoder().decode(SharedModel.self, from: data),
+              saved.routes == models(in: routing) else { return nil }
+        return saved.choice
+    }
+
+    func rememberSharedModel(_ choice: FeatureRoute, in routing: AIRoutingStore) {
+        let saved = SharedModel(choice: choice, routes: models(in: routing))
+        if let data = try? JSONEncoder().encode(saved) { defaults.set(data, forKey: Self.modelKey) }
+    }
+
+    /// v1 stored only explicit levels and Priority opt-ins. Promote unanimous
+    /// settings shared by all routes. Keep differences as local exceptions.
+    /// Reading older data never changes a route or opts in another model.
+    func migrateLegacyPriority(routeFor: (AIFeature) -> FeatureRoute?) {
+        guard defaults.object(forKey: Self.key) == nil else { return }
+        let features = SharedModelKind.llm.features
+        if let previous = defaults.dictionary(forKey: "sidekey.llm.featureOptions.v1") as? [String: String] {
+            options = previous
+        } else if let legacy = defaults.stringArray(forKey: "sidekey.llm.priorityModels") {
+            for feature in features {
+                guard let route = routeFor(feature),
+                      legacy.contains("\(route.account.storageID):\(route.model)"),
+                      route.account == .openRouter ? route.provider == nil : isAvailable(for: route)
+                else { continue }
+                options[key(.tier, feature, route)] = "priority"
+            }
+        } else { return }
+        if let first = features.first, let route = routeFor(first),
+           features.allSatisfy({ routeFor($0) == route }) {
+            for option in [Option.tier, .effort] {
+                guard let value = options[key(option, first, route)],
+                      features.allSatisfy({ options[key(option, $0, route)] == value }) else { continue }
+                options[key(option, nil, route)] = value
+                for feature in features { options[key(option, feature, route)] = nil }
+            }
         }
         defaults.set(options, forKey: Self.key)
     }
 
-    private func key(_ option: String, _ feature: AIFeature, _ route: FeatureRoute) -> String {
-        "\(option):\(feature.rawValue):\(route.account.storageID):\(route.model)"
+    private func key(_ option: Option, _ feature: AIFeature?, _ route: FeatureRoute) -> String {
+        "\(option.rawValue):\(feature?.rawValue ?? "shared"):\(route.account.storageID):\(route.model)"
     }
 
-    private func save(_ value: String?, _ option: String, for feature: AIFeature, route: FeatureRoute) {
+    private func value(_ option: Option, for feature: AIFeature?, route: FeatureRoute) -> String? {
+        if let feature, !SharedModelKind.llm.features.contains(feature) { return nil }
+        return options[key(option, feature, route)] ?? options[key(option, nil, route)]
+    }
+
+    private func save(_ value: String?, _ option: Option, for feature: AIFeature?, route: FeatureRoute) {
+        if let feature, !SharedModelKind.llm.features.contains(feature) { return }
         let id = key(option, feature, route)
-        guard SharedModelKind.llm.features.contains(feature), options[id] != value else { return }
+        guard options[id] != value else { return }
         options[id] = value
         defaults.set(options, forKey: Self.key)
+    }
+
+    func overrides(_ option: Option, for feature: AIFeature, route: FeatureRoute) -> Bool {
+        options[key(option, feature, route)] != nil
+    }
+
+    func inherit(_ option: Option, for feature: AIFeature, route: FeatureRoute) {
+        save(nil, option, for: feature, route: route)
     }
 
     func updateEndpoints(_ endpoints: [OpenRouterEndpoint], for model: String) {
@@ -52,25 +113,26 @@ final class LLMFeatureSettings: ObservableObject {
         case .openAI:
             return NativeAgentEffort.openAIPriority(route.model)
         case .openRouter:
-            // As for the Agent, a confirmed choice survives a relaunch until
-            // the next successful refresh. A pin always takes precedence.
+            // A confirmed choice survives a relaunch until the next successful
+            // refresh. A pin always takes precedence.
             guard route.provider == nil else { return false }
-            return routerAvailability[route.model] ?? SharedModelKind.llm.features.contains {
-                options[key("tier", $0, route)] == "priority"
+            if let available = routerAvailability[route.model] { return available }
+            return options[key(.tier, nil, route)] == "priority" || SharedModelKind.llm.features.contains {
+                options[key(.tier, $0, route)] == "priority"
             }
         default:
             return false
         }
     }
 
-    func isEnabled(for feature: AIFeature, route: FeatureRoute) -> Bool {
-        SharedModelKind.llm.features.contains(feature)
-            && options[key("tier", feature, route)] == "priority" && isAvailable(for: route)
+    /// A nil feature addresses the common control in the LLM card.
+    func isEnabled(for feature: AIFeature?, route: FeatureRoute) -> Bool {
+        value(.tier, for: feature, route: route) == "priority" && isAvailable(for: route)
     }
 
-    func setEnabled(_ enabled: Bool, for feature: AIFeature, route: FeatureRoute) {
+    func setEnabled(_ enabled: Bool, for feature: AIFeature?, route: FeatureRoute) {
         guard !enabled || isAvailable(for: route) else { return }
-        save(enabled ? "priority" : nil, "tier", for: feature, route: route)
+        save(enabled ? "priority" : "off", .tier, for: feature, route: route)
     }
 
     /// Text requests have no Agent web search tool. Use the same capability
@@ -87,15 +149,14 @@ final class LLMFeatureSettings: ObservableObject {
         return NativeAgentEffort.choices(provider: provider, model: route.model, entry: entry, forText: true)
     }
 
-    func effort(for feature: AIFeature, route: FeatureRoute, catalogs: ModelCatalogStore? = nil) -> String? {
-        guard SharedModelKind.llm.features.contains(feature),
-              let level = options[key("effort", feature, route)],
+    func effort(for feature: AIFeature?, route: FeatureRoute, catalogs: ModelCatalogStore? = nil) -> String? {
+        guard let level = value(.effort, for: feature, route: route), level != "auto",
               efforts(for: route, catalogs: catalogs).contains(level) else { return nil }
         return level
     }
 
-    func setEffort(_ level: String?, for feature: AIFeature, route: FeatureRoute, catalogs: ModelCatalogStore? = nil) {
+    func setEffort(_ level: String?, for feature: AIFeature?, route: FeatureRoute, catalogs: ModelCatalogStore? = nil) {
         if let level, !efforts(for: route, catalogs: catalogs).contains(level) { return }
-        save(level, "effort", for: feature, route: route)
+        save(level ?? "auto", .effort, for: feature, route: route)
     }
 }

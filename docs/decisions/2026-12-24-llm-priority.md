@@ -5,17 +5,22 @@ summarize meetings. Users can choose a faster tier for time-sensitive work
 and more reasoning for other tasks. The Agent retains its independent
 settings in Features → Agent.
 
-Keys & models → Models → LLM keeps the shared model picker. Each feature
-also has its own provider and model picker, the available reasoning levels
-and a Priority switch where supported. Advanced edits the same choices.
-Save options locally per feature, provider account and model. A new combination
-starts at Auto reasoning with Priority off. Returning to a previous combination
-restores its choices. Changing an option makes no model request.
+Keys & models → Models → LLM shows one shared provider and model picker
+with supported reasoning levels and Priority. Advanced lets a feature
+choose another provider and model, or override either option. Shared follows
+future changes. Auto and Priority off are explicit choices. An override on
+one model never opts another model into Priority. The option controls make
+no model request.
 
-The original setting applied to every text feature using a provider and model.
-Copy it once for the current routes that would have requested Priority.
-Keep the old key for rollback and record even an empty migration so later
-route changes cannot inherit a paid tier from a different feature.
+Remember the selected default with a snapshot of routed accounts and
+models so changing most features in Advanced cannot move the default.
+If routes change outside this screen, derive the default from the new
+routes. Only the routing store directs requests.
+
+When all text features already use the same route, promote each unanimous
+option to the shared value. Keep individual choices otherwise. Older
+per-model Priority settings apply only to routes previously eligible.
+Keep old keys for rollback and record even an empty migration.
 
 Use the same reasoning capabilities as the Agent, including minimal effort
 when only web search would rule it out. Use cached provider metadata.

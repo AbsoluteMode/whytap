@@ -168,18 +168,21 @@ for setup after an update, action approvals and voice settings.
 
 ### Choose a text model and its settings
 
-Open **Settings → Keys & models → Models → LLM**. Use the top menu to pick
-a shared model. To choose a different provider or model for one feature, open
-**Provider & model** in its row. Select a provider in the picker, then a model.
+Open **Settings → Keys & models → Models → LLM**. Choose a provider and
+model in the same menu. Below it, set the options your model supports.
 
-- **Reasoning** lists supported levels. **Auto** keeps the feature's usual behavior.
+- **Reasoning** sets how much the model reasons. **Auto** keeps each feature's usual behavior.
 - **Priority** requests faster processing and can cost more. OpenRouter requires
   **Provider → Auto** and a working Priority endpoint.
 
-Each feature remembers its own choices for that provider and model on this Mac.
-For example, you can turn on Priority for Edit and leave Drop Smart on regular
-processing while using the same model. The Agent has separate settings in
-**Features → Agent**.
+Open **Advanced** and expand a feature to override its provider, model or
+individual options. For example, set Priority to Off for Drop Smart while
+keeping the shared setting for meeting notes. Choose **Shared** in either
+menu to follow the common value again. For a different model, use
+**Use shared model and settings** to restore both together.
+
+This Mac remembers your choices for each provider and model. The Agent
+has separate settings in **Features → Agent**.
 
 ## What it costs
 

@@ -31,6 +31,7 @@ struct APIAndModelsView: View {
     @State private var section: APIAndModelsSection
     @StateObject private var usage: AIUsageCostsViewModel
     @FocusState private var focusedGroup: String?
+    @FocusState private var focusedAdvanced: Bool
     @FocusState private var focusedSection: APIAndModelsSection?
     /// Bumped by "Show": the scroll reader then finds the features with no model.
     @State private var showUnsetTick = 0
@@ -45,10 +46,10 @@ struct APIAndModelsView: View {
         self._keyNotice = State(initialValue: initialKeyResult.map { KeyNotice(accepted: $0) })
         self._focusedFeature = focusedFeature
         self._expandedGroup = State(initialValue: initiallyExpandedGroup)
-        // A link to one feature's settings, or features that disagree
-        // (Mixed), open the per-feature list.
+        // LLM exceptions stay collapsed on ordinary visits. Keep the existing
+        // entry points for a deep link and for unresolved speech routes.
         self._showAdvanced = State(initialValue: initiallyExpandedGroup != nil
-                                   || viewModel.sharedRows.contains(where: \.isMixed))
+                                   || viewModel.sharedRow(.speech)?.isMixed == true)
         self._section = State(initialValue: initialSection)
         self._usage = StateObject(wrappedValue: usageModel ?? AIUsageCostsViewModel(store: usageStore ?? .shared))
     }
@@ -302,7 +303,10 @@ struct APIAndModelsView: View {
     /// live under Advanced; the row counts them and asks before replacing.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     private func sharedRow(_ row: SharedModelRow) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        let automaticRouter = row.kind == .llm && row.choice?.account == .openRouter
+            ? viewModel.llmRows.first(where: { viewModel.currentRoute(for: $0.feature) == row.choice })?.feature
+            : nil
+        return VStack(alignment: .leading, spacing: 0) {
             GeometryReader { geometry in
                 let menuWidth = max(120, geometry.size.width - 28 - 116 - 12)
                 HStack(spacing: 12) {
@@ -325,14 +329,16 @@ struct APIAndModelsView: View {
                 .frame(height: geometry.size.height)
             }
             .frame(height: 54)
-            if row.kind == .llm {
-                MacRowSeparator()
-                LLMFeatureTable(viewModel: viewModel, rows: viewModel.llmRows, onAddKey: showKeySetup)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 12)
+            if row.kind == .llm, let route = row.choice {
+                LLMControls(settings: viewModel.llmSettings, catalogs: viewModel.llmCatalogs, route: route,
+                            allowsPriority: route.account != .openRouter || automaticRouter != nil)
                     .disabled(row.isChecking)
             }
             sharedStatus(row)
+        }
+        // The options themselves may be empty until discovery completes.
+        .task(id: automaticRouter == nil ? nil : row.choice?.model) {
+            if let automaticRouter { await viewModel.loadProviders(for: automaticRouter) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.kind.title)
@@ -381,8 +387,9 @@ struct APIAndModelsView: View {
     }
 
     private func pickShared(_ row: SharedModelRow, account: ProviderAccount, model: String) {
-        let pending = PendingShared(kind: row.kind, account: account, model: model, custom: row.custom)
-        if row.custom.isEmpty {
+        let custom = viewModel.customModels(in: row, replacingWith: FeatureRoute(account: account, model: model))
+        let pending = PendingShared(kind: row.kind, account: account, model: model, custom: custom)
+        if custom.isEmpty {
             applyShared(pending, replaceCustom: false)
         } else {
             pendingShared = pending
@@ -406,19 +413,20 @@ struct APIAndModelsView: View {
                     .accessibilityHidden(true)
                 Text("Advanced")
                     .font(.system(size: 12, weight: .medium))
-                Text("· a model per feature")
+                Text("· models and settings per feature")
                     .font(.system(size: 12))
                     .foregroundStyle(MacSettingsTheme.text3)
                 Spacer(minLength: 0)
             }
             .foregroundStyle(MacSettingsTheme.text2)
             .padding(.horizontal, 6)
-            .padding(.top, 16)
-            .padding(.bottom, 8)
+            .padding(.vertical, 8)
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel("Advanced, a model per feature")
+        .buttonStyle(APIModelFeedbackStyle(focused: focusedAdvanced))
+        .focused($focusedAdvanced)
+        .padding(.top, 8)
+        .accessibilityLabel("Advanced, models and settings per feature")
         .accessibilityValue(showAdvanced ? "Expanded" : "Collapsed")
     }
 
@@ -491,7 +499,7 @@ struct APIAndModelsView: View {
                 .frame(height: 48)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(APIModelFeedbackStyle(focused: focusedGroup == group.id))
             .focused($focusedGroup, equals: group.id)
             .accessibilityLabel(group.title)
             .accessibilityValue(disclosureValue(group, expanded: expanded))
@@ -531,16 +539,31 @@ struct APIAndModelsView: View {
     }
 
     private func expandedSettings(_ group: FeatureGroup, paired: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let hasLLM = group.rows.contains { SharedModelKind.llm.features.contains($0.feature) }
+        return VStack(alignment: .leading, spacing: 8) {
             if let slot = group.audioTranslate {
                 fixedModelRow(slot)
             }
             ForEach(group.rows) { row in
-                if SharedModelKind.llm.features.contains(row.feature) {
-                    LLMFeatureTable(viewModel: viewModel, rows: [row], onAddKey: showKeySetup)
-                        .disabled(viewModel.sharedRow(.llm)?.isChecking == true)
-                } else {
-                    pickers(for: row, paired: paired)
+                let isLLM = SharedModelKind.llm.features.contains(row.feature)
+                let shared = viewModel.sharedRow(.llm)
+                let route = viewModel.currentRoute(for: row.feature)
+                let busy = row.isChecking || (isLLM && shared?.isChecking == true)
+                pickers(for: row, paired: paired, hasLLM: hasLLM)
+                    .disabled(busy)
+                if isLLM {
+                    if let route {
+                        LLMControls(settings: viewModel.llmSettings, catalogs: viewModel.llmCatalogs, route: route,
+                                    feature: row.feature, usesSharedModel: route.account == shared?.choice?.account
+                                        && route.model == shared?.choice?.model)
+                            .disabled(busy)
+                    }
+                    if let choice = shared?.choice, choice != route {
+                        APIModelAction(title: "Use shared model and settings", style: .ghost, isEnabled: !busy) {
+                            Task { await viewModel.useSharedLLM(for: row.feature) }
+                        }
+                        .help("Use \(choice.model) and its shared settings for \(row.feature.title).")
+                    }
                 }
             }
             if group.title == "Drop Smart" {
@@ -602,15 +625,18 @@ struct APIAndModelsView: View {
         .padding(.bottom, 9)
     }
 
-    private func pickers(for row: FeatureRow, paired: Bool) -> some View {
+    private func pickers(for row: FeatureRow, paired: Bool, hasLLM: Bool) -> some View {
         GeometryReader { geometry in
+            let labelWidth: CGFloat = hasLLM ? 116 : 52
+            let spacing: CGFloat = hasLLM ? 12 : 10
+            let reserveProvider = !hasLLM || row.provider != nil
             let providerWidth = Self.providerSlotWidth
-            let modelWidth = max(90, geometry.size.width - 52 - 20 - providerWidth)
-            HStack(spacing: 10) {
+            let modelWidth = max(90, geometry.size.width - labelWidth - spacing - (reserveProvider ? providerWidth + spacing : 0))
+            HStack(spacing: spacing) {
                 Text(paired ? row.fieldLabel : "Model")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .frame(width: 52, alignment: .leading)
+                    .font(.system(size: hasLLM ? 12 : 11.5))
+                    .foregroundStyle(hasLLM ? MacSettingsTheme.text : MacSettingsTheme.text2)
+                    .frame(width: labelWidth, alignment: .leading)
                 ModelMenu(
                     viewModel: viewModel,
                     feature: row.feature,
@@ -622,7 +648,7 @@ struct APIAndModelsView: View {
                     if let choice = row.provider {
                         ProviderMenu(viewModel: viewModel, feature: row.feature, choice: choice,
                                      width: providerWidth)
-                    } else {
+                    } else if reserveProvider {
                         Color.clear.frame(width: providerWidth, height: 1)
                             .accessibilityHidden(true)
                     }

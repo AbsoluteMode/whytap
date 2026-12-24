@@ -137,7 +137,24 @@ final class OpenRouterLLMClientTests: XCTestCase {
             }
             routing.llmSettings.setEnabled(false, for: optedIn, route: selected)
         }
-        XCTAssertEqual(StubURLProtocol.capturedBodies.count, features.count * features.count)
+        for feature in features {
+            routing.llmSettings.inherit(.tier, for: feature, route: selected)
+        }
+        routing.llmSettings.setEnabled(true, for: nil, route: selected)
+        routing.llmSettings.setEffort("high", for: nil, route: selected)
+        routing.llmSettings.setEnabled(false, for: .meetingNotes, route: selected)
+        routing.llmSettings.setEffort(nil, for: .meetingNotes, route: selected)
+        let restarted = AIRoutingStore(defaults: defaults)
+        for feature in features {
+            let resolver = DirectLLMRouteResolver(feature: feature, routing: restarted, keys: keys)
+            let route = try await resolver.routeIfEnabled()
+            _ = try await client.complete(route: XCTUnwrap(route), messages: [])
+            let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+            let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+            XCTAssertEqual(json["service_tier"] as? String, feature == .meetingNotes ? nil : "priority", feature.rawValue)
+            XCTAssertEqual(json["reasoning_effort"] as? String, feature == .meetingNotes ? nil : "high", feature.rawValue)
+        }
+        XCTAssertEqual(StubURLProtocol.capturedBodies.count, features.count * (features.count + 1))
         XCTAssertEqual(events.count, StubURLProtocol.capturedBodies.count)
     }
 

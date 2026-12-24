@@ -850,6 +850,11 @@ Translation tools:
   bottom centre for subtitles. Both layouts try to fit the second panel beside
   the first. EdgeTranslationRing shows Translate before Subtitles when both
   are visible. A click dismisses the tool shown. Other Edge commands take priority.
+  In Edge, the idle language chips sit under the input on transparent space
+  in the same window. EdgeTranslationLayout aligns the editor with the ring.
+  An explicit Edge resize uses sidekey.translation.edgePaletteWidth, leaving
+  the Notch palette width intact. The subtitle setup expands on Start once,
+  then live phrases leave its frame unchanged.
   The two-row text palette submits on Return/Command-Return and shows loading
   and errors. A full-width lighter input band meets the darker result with no
   gap or inset field container. TranslationInputEditor measures its wrapped

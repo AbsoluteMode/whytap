@@ -17,26 +17,42 @@ struct TranslationPaletteLayout {
     var lineHeight: CGFloat = 26
     var resultHeight: CGFloat = 0
 
+    var edge = false
+    var detachedTargets = false
+
+    var inputInset: CGFloat { edge ? (EdgeInputLayout.diameter - Self.minimumInput) / 2 : Self.verticalPadding }
+    var outputInset: CGFloat { edge ? 12 : Self.resultPadding }
+    private var line: CGFloat { edge ? 24 : Self.resultLine }
+
     private var result: CGFloat {
-        let compactResult = Self.compactHeight - Self.minimumInput - 2 * Self.verticalPadding
-        let limit = Self.resultLine * CGFloat(Self.maximumLines) + 2 * Self.resultPadding
+        if detachedTargets { return EdgeTranslationLayout.targetStrip }
+        let compactResult = edge ? EdgeInputLayout.diameter : Self.compactHeight - Self.minimumInput - 2 * inputInset
+        let limit = line * CGFloat(Self.maximumLines) + 2 * outputInset
         return min(max(compactResult, resultHeight), limit)
     }
-    var idealHeight: CGFloat { inputHeight + 2 * Self.verticalPadding + result }
+    var idealHeight: CGFloat { inputHeight + 2 * inputInset + result }
 
     func editorHeight(in height: CGFloat) -> CGFloat {
-        let available = height - 2 * Self.verticalPadding
-        let reserved = min(result, max(56, available / 2))
+        let available = height - 2 * inputInset
+        let reserved = min(result, max(edge ? EdgeInputLayout.diameter : 56, available / 2))
         if inputHeight + reserved <= available { return inputHeight }
         let lines = floor((available - reserved) / lineHeight)
         return min(inputHeight, max(Self.minimumInput, lines * lineHeight))
     }
 
+    /// A manual resize can leave only the chip strip's height for an answer.
+    /// Give the text a full line before spending space on padding.
+    func visibleOutputInset(in height: CGFloat) -> CGFloat {
+        guard edge else { return outputInset }
+        let band = height - editorHeight(in: height) - 2 * inputInset
+        return min(outputInset, max(0, floor((band - line) / 2)))
+    }
+
     /// Keep a partial next line out of the rounded bottom of the panel.
     func resultInset(in height: CGFloat) -> CGFloat {
-        let room = height - editorHeight(in: height) - 2 * (Self.verticalPadding + Self.resultPadding)
-        guard room >= Self.resultLine, resultHeight > room + 2 * Self.resultPadding else { return 0 }
-        return room.truncatingRemainder(dividingBy: Self.resultLine)
+        let room = height - editorHeight(in: height) - 2 * (inputInset + visibleOutputInset(in: height))
+        guard room >= line, resultHeight > room + 2 * outputInset else { return 0 }
+        return room.truncatingRemainder(dividingBy: line)
     }
 }
 
@@ -80,6 +96,11 @@ struct TranslationTextInput: NSViewRepresentable {
         editor.submit = submit
         editor.measure = measure
         editor.edited = { text = $0 }
+        let pointSize: CGFloat = presentation.edge == nil ? 22 : 20
+        if editor.font?.pointSize != pointSize {
+            editor.font = .systemFont(ofSize: pointSize)
+            editor.measureAfterLayout()
+        }
         if editor.string != text, !editor.hasMarkedText() {
             editor.string = text
             editor.measureAfterLayout()

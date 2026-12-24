@@ -2064,14 +2064,21 @@ supersedes the former window presentation. See
 
 Keep the call visible while the user translates a reply. New panels share
 the ring’s axis on a horizontal edge and its inner margin on a vertical
-edge. Align the glass, accounting for the subtitle resize border. Both
-default to 560 pt of visible width. Use the same dark glass, 16 pt corners
-and 12 pt gap as the other commands. The 9 pt entry motion leaves the native
-editor at full scale. Reduce Motion places the panels directly.
+edge. Allow 460 pt of visible width for both tools, excluding the subtitle
+resize border. Use the same dark glass, 16 pt corners and 12 pt gap as the
+other commands. The 9 pt entry motion leaves the native editor at full scale.
+Reduce Motion places the panels directly.
+
+In Edge the first line gets the ring’s 48 pt height. Put the language chips
+on their own backgrounds 8 pt below the glass, aligned toward the ring.
+This keeps the document visible around the controls on light and dark pages.
+On submission, the glass expands to hold the translation. Both rows use
+20 pt text, with medium weight for the result. Long text still wraps and
+scrolls independently. Keep the existing Notch and Toolbox sizes.
 
 The initial subtitle setup uses one compact row of languages, a white Start
 button and a short hint below. At Start, give the captions their reading
-height once. Keep original speech quieter than the translation and reveal
+height once. Retain the 15 pt original and 18 pt translation and reveal
 controls over the top of the live box so phrases stay still. Preserve the
 user’s saved size and position. The second panel uses free space, shrinking
 the viewport for long text before covering the first panel.

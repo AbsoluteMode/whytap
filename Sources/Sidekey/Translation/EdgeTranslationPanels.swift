@@ -8,10 +8,14 @@ import Combine
 enum EdgeTranslationLayout {
     typealias Mode = TranslationWindowController.Mode
 
-    /// Match the visible width of a fresh Translate palette. Only the initial
-    /// setup is short. Once started, live text never changes the frame.
+    // The target buttons sit below the glass, within the same native window.
+    static let targetStrip: CGFloat = 36
+    static let editorSize = CGSize(width: SubtitleOverlayFrame.minimumSize.width - 2 * SubtitleOverlayFrame.margin,
+                                   height: EdgeInputLayout.diameter + targetStrip)
+
+    /// Incoming speech never changes the frame.
     static func captionSize(setup: Bool) -> CGSize {
-        CGSize(width: 560 + 2 * SubtitleOverlayFrame.margin, height: setup ? 108 : 190)
+        CGSize(width: editorSize.width + 2 * SubtitleOverlayFrame.margin, height: setup ? 92 : 176)
     }
 
     static func frame(for mode: Mode, proposed: CGRect, in area: CGRect, anchor: EdgeAnchor,
@@ -32,7 +36,7 @@ enum EdgeTranslationLayout {
             case .notch: break
             }
         }
-        let minimum = mode == .text ? CGSize(width: 360, height: 120)
+        let minimum = mode == .text ? CGSize(width: 360, height: editorSize.height)
             : CGSize(width: SubtitleOverlayFrame.minimumSize.width,
                      height: min(SubtitleOverlayFrame.minimumSize.height, proposed.height))
         if bounds.width < minimum.width || bounds.height < minimum.height { bounds = area }
@@ -41,7 +45,11 @@ enum EdgeTranslationLayout {
                            width: size.width, height: size.height)
         if restored && other == nil && occupied.isEmpty { return proposed }
         if restored { ideal.origin = proposed.origin }
-        else if vertical { ideal.origin.x = anchor.side == .left ? bounds.minX : bounds.maxX - size.width }
+        else if vertical {
+            ideal.origin.x = anchor.side == .left ? bounds.minX : bounds.maxX - size.width
+            // Keep the first line next to the ring while the answer grows below it.
+            if mode == .text { ideal.origin.y = ring.maxY - size.height }
+        }
         else { ideal.origin.y = anchor.side == .bottom ? bounds.minY : bounds.maxY - size.height }
 
         let barriers = occupied.map { $0.insetBy(dx: margin - gap, dy: margin - gap) }

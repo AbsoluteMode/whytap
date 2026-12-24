@@ -19,7 +19,13 @@ struct TranslationView: View {
     /// panel can hand it scroll events.
     @ObservedObject var scroll = SubtitleCaptionScroll()
     var fitPalette: (CGFloat) -> Void = { _ in }
-    @State private var palette = TranslationPaletteLayout()
+    @State private var measurements = TranslationPaletteLayout()
+    private var palette: TranslationPaletteLayout {
+        var layout = measurements
+        layout.edge = edge
+        layout.detachedTargets = edge && showsTargetChips
+        return layout
+    }
     @State private var closeHovered = false
     @State private var latestHovered = false
     @FocusState private var inputFocused: Bool
@@ -52,7 +58,7 @@ struct TranslationView: View {
                 GeometryReader { proxy in
                     textContent(height: proxy.size.height)
                 }
-                .clipShape(RoundedRectangle(cornerRadius: edge ? 16 : 0, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: edge && !showsTargetChips ? 16 : 0, style: .continuous))
                 .onChange(of: palette.idealHeight, initial: true) { _, height in fitPalette(height) }
             }
         }
@@ -60,8 +66,9 @@ struct TranslationView: View {
         .frame(minWidth: embedded || !isText ? 0 : 320, maxWidth: .infinity,
                minHeight: embedded || !isText ? 0 : 80, maxHeight: .infinity)
         .background {
-            if isText && edge { edgeGlass }
-            else if !embedded && isText { Rectangle().fill(.regularMaterial) }
+            if isText && edge {
+                if !showsTargetChips { edgeGlass }
+            } else if !embedded && isText { Rectangle().fill(.regularMaterial) }
         }
         .environment(\.islandEdgeStyle, edge)
         .onAppear { if isText && embedded { inputFocused = true } }
@@ -98,15 +105,18 @@ struct TranslationView: View {
         }
     }
 
+    // Leave room for both language names and even the longer Cancel action.
+    private var pickerWidth: CGFloat { edge ? 136 : (embedded ? 130 : 150) }
+
     private var sourcePicker: some View {
         MacPopup(items: [.init(value: "auto", label: "Auto-detect")] + languageItems,
-                 selection: $subtitles.sourceCode, maxWidth: embedded ? 130 : 150, appearance: .adaptive, showsFeedback: edge)
+                 selection: $subtitles.sourceCode, maxWidth: pickerWidth, appearance: .adaptive, showsFeedback: edge)
             .accessibilityLabel("Speech")
             .disabled(subtitles.phase.isRunning)
     }
 
     private var targetPicker: some View {
-        MacPopup(items: languageItems, selection: $subtitles.targetCode, maxWidth: embedded ? 130 : 150, appearance: .adaptive, showsFeedback: edge)
+        MacPopup(items: languageItems, selection: $subtitles.targetCode, maxWidth: pickerWidth, appearance: .adaptive, showsFeedback: edge)
             .accessibilityLabel("Translate to")
             .disabled(subtitles.phase.isRunning)
     }
@@ -137,112 +147,40 @@ struct TranslationView: View {
                     TranslationTextInput(text: $text.input, presentation: presentation,
                                          submit: { text.translate() },
                                          measure: { height, line in
-                                             palette.inputHeight = height
-                                             palette.lineHeight = line
+                                             measurements.inputHeight = height
+                                             measurements.lineHeight = line
                                          })
                         .frame(height: palette.editorHeight(in: height))
                         .overlay(alignment: .leading) {
                             if text.input.isEmpty {
-                                Text(Self.inputPrompt).font(.system(size: 22)).foregroundStyle(edge ? Color.white.opacity(0.74) : Color.secondary)
+                                Text(Self.inputPrompt).font(.system(size: edge ? 20 : 22)).foregroundStyle(edge ? Color.white.opacity(0.74) : Color.secondary)
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
                 }
             }
-                .padding(.horizontal, embedded ? 12 : 26)
-                .padding(.vertical, embedded ? 12 : TranslationPaletteLayout.verticalPadding)
+                .padding(.horizontal, embedded ? 12 : (edge ? 16 : 26))
+                .padding(.vertical, embedded ? 12 : palette.inputInset)
                 .contentShape(Rectangle())
                 .onTapGesture { focusInput() }
-                .background(Color.white.opacity(inputHovered ? 0.10 : 0.065))
+                .background {
+                    if palette.detachedTargets {
+                        edgeGlass.clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    }
+                    RoundedRectangle(cornerRadius: palette.detachedTargets ? 16 : 0, style: .continuous)
+                        .fill(.white.opacity(inputHovered ? 0.10 : 0.065))
+                }
                 .onHover { inputHovered = $0 }
                 .accessibilityLabel("Text to translate")
                 .switchLayoutOnTyping()
                 .accessibilityHint("Press Return to translate. Choose the target language below. Click the translation to copy it.")
-            ScrollView {
-                Group {
-                    if let issue = text.issue, let feature = issue.feature {
-                        Button { openSettings(feature) } label: {
-                            Text(issue.message + (edge && issue.message.contains("Keys & models") ? " →" : " Open Keys & models →"))
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .buttonStyle(MacButtonInteractionStyle(highlight: .primary, focused: settingsFocused))
-                        .focused($settingsFocused)
-                    } else if showsTargetChips {
-                        targetChips
-                    } else if canCopyTranslation {
-                        // A click anywhere in the result block copies the whole
-                        // translation; a drag still selects part of it (the
-                        // click is only watched). Tint and target: the block below.
-                        // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
-                        Text(textOutput)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .focusable(interactions: .activate)
-                            .focused($resultFocused)
-                            .onKeyPress(.return) {
-                                copyTranslation()
-                                return .handled
-                            }
-                            .accessibilityAction(named: "Copy translation", copyTranslation)
-                    } else {
-                        Text(textOutput)
-                            .textSelection(.enabled)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                    }
-                }
-                .font(.system(size: text.issue != nil || inputTooLong ? (embedded ? 12 : 13) : (embedded ? 18 : 24),
-                              weight: .medium))
-                .foregroundStyle(text.result.isEmpty ? (edge ? Color.white.opacity(0.78) : Color.secondary) : Color.primary)
-                .fixedSize(horizontal: false, vertical: true)
-                .padding(.horizontal, embedded ? 12 : 26)
-                .padding(.vertical, embedded ? 12 : 0)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
-                    if !embedded { palette.resultHeight = ceil(height) + 2 * TranslationPaletteLayout.resultPadding }
-                }
+            if palette.detachedTargets {
+                targetChips
+                    .frame(height: 28)
+                    .padding(.top, EdgeTranslationLayout.targetStrip - 28)
+            } else {
+                resultBand(height: height)
             }
-            .padding(.vertical, embedded ? 0 : TranslationPaletteLayout.resultPadding)
-            .padding(.bottom, !embedded && canCopyTranslation ? palette.resultInset(in: height) : 0)
-            .frame(maxWidth: .infinity, minHeight: 32, maxHeight: .infinity, alignment: .topLeading)
-            // The whole result block is the copy target and lights up, not
-            // just the text's lines (Maxim, 2026-11-25).
-            // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
-            .contentShape(Rectangle())
-            .background {
-                let opacity = !canCopyTranslation ? 0 : (hitTargets.pressed == .copy ? 0.14 : (resultHovered ? 0.08 : 0))
-                Rectangle().fill(.primary.opacity(opacity))
-            }
-            // Loading is a fill moving across the result band and back: it
-            // promises no finish time, unlike a progress bar.
-            // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
-            .background { if text.isTranslating && !reduceMotion { TranslationLoadingFill() } }
-            .background(Color.black.opacity(0.08))
-            .background {
-                if canCopyTranslation {
-                    SubtitleOverlayHitReporter(control: .copy, targets: hitTargets, action: "copy",
-                                               activate: copyTranslation)
-                }
-            }
-            .onHover { resultHovered = $0 }
-            .onDisappear { resultHovered = false }
-            .onChange(of: resultFocused) { _, focused in
-                resultFocusedByKeyboard = focused && Self.isKeyboardEvent(NSApp.currentEvent?.type)
-            }
-            .overlay {
-                // The outline marks keyboard focus only: a click that copies the
-                // translation must not draw a blue frame around it (the owner
-                // asked to remove it, 2026-11-29).
-                // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
-                if Self.showsResultFocusRing(focused: resultFocused, byKeyboard: resultFocusedByKeyboard,
-                                             canCopy: canCopyTranslation) {
-                    if edge { Color.white.opacity(0.13).allowsHitTesting(false) }
-                    else { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
-                }
-            }
-            .help(canCopyTranslation ? "Click the translation or focus it and press Return to copy" : "")
-            .overlay(alignment: .bottomTrailing) { if copier.copied { copiedBadge.padding(8) } }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: copier.copied)
-            .accessibilityLabel("Translation")
-            .accessibilityValue(text.isTranslating ? "Translating" : "")
         }
         .contentShape(Rectangle())
         .contextMenu {
@@ -260,6 +198,94 @@ struct TranslationView: View {
                 Button(subtitles.phase.isActive ? "Show active subtitles" : "Subtitles") { presentation.open(.subtitles) }
             }
         }
+    }
+
+    private func resultBand(height: CGFloat) -> some View {
+        ScrollView {
+            Group {
+                if let issue = text.issue, let feature = issue.feature {
+                    Button { openSettings(feature) } label: {
+                        Text(issue.message + (edge && issue.message.contains("Keys & models") ? " →" : " Open Keys & models →"))
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .buttonStyle(MacButtonInteractionStyle(highlight: .primary, focused: settingsFocused))
+                    .focused($settingsFocused)
+                } else if showsTargetChips {
+                    targetChips
+                } else if canCopyTranslation {
+                    // A click anywhere in the result block copies the whole
+                    // translation; a drag still selects part of it (the
+                    // click is only watched). Tint and target: the block below.
+                    // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
+                    Text(textOutput)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .focusable(interactions: .activate)
+                        .focused($resultFocused)
+                        .onKeyPress(.return) {
+                            copyTranslation()
+                            return .handled
+                        }
+                        .accessibilityAction(named: "Copy translation", copyTranslation)
+                } else {
+                    Text(textOutput)
+                        .textSelection(.enabled)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+            .font(.system(size: text.issue != nil || inputTooLong ? (embedded ? 12 : 13) : (embedded ? 18 : (edge ? 20 : 24)),
+                          weight: .medium))
+            .foregroundStyle(text.result.isEmpty ? (edge ? Color.white.opacity(0.78) : Color.secondary) : Color.primary)
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.horizontal, embedded ? 12 : (edge ? 16 : 26))
+            .padding(.vertical, embedded ? 12 : 0)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
+                if !embedded { measurements.resultHeight = ceil(height) + 2 * palette.outputInset }
+            }
+        }
+        .padding(.vertical, embedded ? 0 : palette.visibleOutputInset(in: height))
+        .padding(.bottom, !embedded && canCopyTranslation ? palette.resultInset(in: height) : 0)
+        .frame(maxWidth: .infinity, minHeight: 32, maxHeight: .infinity, alignment: .topLeading)
+        // The whole result block is the copy target and lights up, not
+        // just the text's lines (Maxim, 2026-11-25).
+        // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
+        .contentShape(Rectangle())
+        .background {
+            let opacity = !canCopyTranslation ? 0 : (hitTargets.pressed == .copy ? 0.14 : (resultHovered ? 0.08 : 0))
+            Rectangle().fill(.primary.opacity(opacity))
+        }
+        // Loading is a fill moving across the result band and back: it
+        // promises no finish time, unlike a progress bar.
+        // WHY: .project-docs/decisions/2026-11-29-translate-target-chips.md
+        .background { if text.isTranslating && !reduceMotion { TranslationLoadingFill() } }
+        .background(Color.black.opacity(0.08))
+        .background {
+            if canCopyTranslation {
+                SubtitleOverlayHitReporter(control: .copy, targets: hitTargets, action: "copy",
+                                           activate: copyTranslation)
+            }
+        }
+        .onHover { resultHovered = $0 }
+        .onDisappear { resultHovered = false }
+        .onChange(of: resultFocused) { _, focused in
+            resultFocusedByKeyboard = focused && Self.isKeyboardEvent(NSApp.currentEvent?.type)
+        }
+        .overlay {
+            // The outline marks keyboard focus only: a click that copies the
+            // translation must not draw a blue frame around it (the owner
+            // asked to remove it, 2026-11-29).
+            // WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
+            if Self.showsResultFocusRing(focused: resultFocused, byKeyboard: resultFocusedByKeyboard,
+                                         canCopy: canCopyTranslation) {
+                if edge { Color.white.opacity(0.13).allowsHitTesting(false) }
+                else { Rectangle().strokeBorder(Color.accentColor, lineWidth: 2).allowsHitTesting(false) }
+            }
+        }
+        .help(canCopyTranslation ? "Click the translation or focus it and press Return to copy" : "")
+        .overlay(alignment: .bottomTrailing) { if copier.copied { copiedBadge.padding(8) } }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: copier.copied)
+        .accessibilityLabel("Translation")
+        .accessibilityValue(text.isTranslating ? "Translating" : "")
     }
 
     @FocusState private var settingsFocused: Bool
@@ -305,31 +331,59 @@ struct TranslationView: View {
         AppLanguage.all.filter { !chips.contains($0.code) }.sorted { $0.englishName < $1.englishName }
     }
 
+    @State private var clippedChips: Edge.Set = []
+
+    private var chipAnchor: UnitPoint {
+        switch presentation.edge?.side {
+        case .right: return .trailing
+        case .left: return .leading
+        default: return .center
+        }
+    }
+
     private var targetChips: some View {
         let active = text.activeTarget.code
         let addable = Self.addableLanguages(chips: text.languages)
         return ScrollViewReader { proxy in
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
-                ForEach(text.languages, id: \.self) { code in
-                    TranslationTargetChip(title: AppLanguage.find(code: code)?.englishName ?? code,
-                                          selected: active == code, compact: embedded,
-                                          select: { text.choose(code); focusInput() },
-                                          remove: text.languages.count > 1
-                                              ? { text.removeLanguage(code); focusInput() } : nil)
-                        .id(code)
-                }
-                if !addable.isEmpty {
-                    TranslationAddLanguageButton(compact: embedded, languages: addable) { code in
-                        text.choose(code)
-                        focusInput()
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(text.languages, id: \.self) { code in
+                        TranslationTargetChip(title: AppLanguage.find(code: code)?.englishName ?? code,
+                                              selected: active == code, compact: embedded,
+                                              select: { text.choose(code); focusInput() },
+                                              remove: text.languages.count > 1
+                                                  ? { text.removeLanguage(code); focusInput() } : nil)
+                            .id(code)
+                    }
+                    if !addable.isEmpty {
+                        TranslationAddLanguageButton(compact: embedded, languages: addable) { code in
+                            text.choose(code)
+                            focusInput()
+                        }
                     }
                 }
+                .onGeometryChange(for: Edge.Set.self) { proxy in
+                    guard edge, let visible = proxy.bounds(of: .scrollView) else { return [] }
+                    var clipped: Edge.Set = []
+                    if visible.minX > 1 { clipped.insert(.leading) }
+                    if visible.maxX < proxy.size.width - 1 { clipped.insert(.trailing) }
+                    return clipped
+                } action: { clippedChips = $0 }
             }
-        }
-        // The lit chip stays in view when the chips do not fit the row.
-        .onChange(of: active) { _, code in proxy.scrollTo(code, anchor: .center) }
-        .onAppear { proxy.scrollTo(active, anchor: .center) }
+            .defaultScrollAnchor(edge ? chipAnchor : nil)
+            .mask {
+                if edge && !clippedChips.isEmpty {
+                    LinearGradient(stops: [
+                        .init(color: clippedChips.contains(.leading) ? .clear : .black, location: 0),
+                        .init(color: .black, location: 0.06),
+                        .init(color: .black, location: 0.94),
+                        .init(color: clippedChips.contains(.trailing) ? .clear : .black, location: 1)
+                    ], startPoint: .leading, endPoint: .trailing)
+                } else { Color.black }
+            }
+            // The lit chip stays in view when the chips do not fit the row.
+            .onChange(of: active) { _, code in proxy.scrollTo(code, anchor: .center) }
+            .onAppear { proxy.scrollTo(active, anchor: .center) }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Translate to")
@@ -406,7 +460,7 @@ struct TranslationView: View {
             // never on what it shows: controls never move and no text reflows.
             // WHY: .project-docs/decisions/2026-11-25-subtitle-overlay-move-resize-scroll.md
             // WHY: .project-docs/decisions/2026-11-23-subtitle-steady-overlay.md
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: edge ? 6 : 10) {
                 if !subtitles.phase.isRunning { subtitleControls }
                 overlayCaption(rows)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -421,8 +475,8 @@ struct TranslationView: View {
                                                                activate: { openSettings(feature) }))
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, edge ? 12 : 16)
+            .padding(.vertical, edge ? 9 : 10)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             // The video under the box is blurred, then darkened enough for
             // white text on any picture.
@@ -442,7 +496,7 @@ struct TranslationView: View {
             .overlay(alignment: .top) {
                 if subtitles.phase.isRunning && controlsShown {
                     subtitleControls
-                        .padding(.horizontal, 16).padding(.vertical, 8)
+                        .padding(.horizontal, edge ? 12 : 16).padding(.vertical, 8)
                         .background(edge ? Color(white: 0.105).opacity(0.98) : Color.black.opacity(0.88),
                                     in: UnevenRoundedRectangle(topLeadingRadius: edge ? 16 : 14,
                                                                topTrailingRadius: edge ? 16 : 14))
@@ -590,7 +644,7 @@ struct TranslationView: View {
         } else {
             // Bottom-anchored, clipped at the top with a short fade: new text
             // pushes older lines up smoothly, a line at a time.
-            let layout = SteadyPairsLayout(rowSpacing: 8, columnSpacing: 18, sourceFraction: Self.sourceFraction,
+            let layout = SteadyPairsLayout(rowSpacing: edge ? 5 : 8, columnSpacing: edge ? 12 : 18, sourceFraction: Self.sourceFraction,
                                            size: CGSize(width: Self.overlayContentWidth, height: Self.captionHeight),
                                            inset: Self.bandInset, fills: true, anchor: scroll.anchor,
                                            geometry: scroll.geometry)
@@ -700,7 +754,7 @@ struct TranslationView: View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 languagePair
-                Spacer(minLength: 6)
+                Spacer(minLength: edge ? 0 : 6)
                 sessionButton
                 if !embedded { closeButton }
             }
@@ -769,7 +823,7 @@ struct TranslationView: View {
                 Text(label.title).font(.system(size: 13, weight: .semibold))
             }
             .foregroundStyle(.black)
-            .padding(.horizontal, 14)
+            .padding(.horizontal, 12)
             .frame(height: 30)
             .background(.white.opacity(pressed ? 0.65 : sessionHovered ? 1 : 0.88), in: Capsule())
             .overlay { if sessionFocused { Capsule().strokeBorder(.black.opacity(0.55), lineWidth: 2) } }
@@ -918,8 +972,25 @@ struct TranslationTargetChip: View {
         // system, so the tints come from the text color, not from white.
         .foregroundStyle(selected ? (colorScheme == .dark ? Color.black : Color.white) : Color.primary)
         .background(selected ? Color.primary.opacity(edge && (hovered || selectFocused) ? 0.8 : 1)
-                             : Color.primary.opacity(selectFocused ? 0.24 : hovered ? 0.18 : 0.10), in: Capsule())
+                             : Color.primary.opacity(selectFocused ? 0.24 : hovered ? 0.18 : 0.10), in: Capsule(style: edge ? .circular : .continuous))
+        .background { if edge { EdgeLanguageSurface() } }
+        .overlay {
+            if edge && selected {
+                Capsule(style: .circular).strokeBorder(.black.opacity(0.32), lineWidth: 1).allowsHitTesting(false)
+            }
+        }
         .onHover { hovered = $0 }
+    }
+}
+
+/// A detached chip needs its own contrast over a light page or a video.
+private struct EdgeLanguageSurface: View {
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+
+    var body: some View {
+        Capsule(style: .circular).fill(EdgeControlSurface.tint(opaque: opaque))
+            .overlay { Capsule(style: .circular).strokeBorder(.white.opacity(0.20), lineWidth: 0.75) }
+            .allowsHitTesting(false)
     }
 }
 
@@ -962,6 +1033,7 @@ struct TranslationAddLanguageButton: View {
     let languages: [AppLanguage]
     let choose: (String) -> Void
     @State private var hovered = false
+    @Environment(\.islandEdgeStyle) private var edge
     @State private var anchor = TranslationMenuAnchor()
     @FocusState private var focused: Bool
 
@@ -981,6 +1053,7 @@ struct TranslationAddLanguageButton: View {
         .buttonStyle(.plain)
         // The row's placeholder tint is dimmer; "+" reads like the chips.
         .foregroundStyle(Color.primary)
+        .background { if edge { EdgeLanguageSurface() } }
         .background(TranslationMenuAnchorView(anchor: anchor))
         .focused($focused)
         .onHover { hovered = $0 }

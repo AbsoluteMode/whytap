@@ -4,6 +4,16 @@ import XCTest
 
 @MainActor
 final class EdgeTranslationTests: XCTestCase {
+    func testEdgeAnswerLeavesAFullLineWhenResizedToTheIdleHeight() {
+        var layout = TranslationPaletteLayout(edge: true)
+        layout.resultHeight = 24 * 5 + 2 * layout.outputInset
+        for height in stride(from: EdgeTranslationLayout.editorSize.height, through: 180, by: 1) {
+            let input = layout.editorHeight(in: height) + 2 * layout.inputInset
+            let padding = 2 * layout.visibleOutputInset(in: height) + layout.resultInset(in: height)
+            XCTAssertGreaterThanOrEqual(height - input - padding, 24)
+        }
+    }
+
     func testBothOrdersAlongEveryEdgeAndNearCorners() {
         for size in [CGSize(width: 1440, height: 900), CGSize(width: 1024, height: 640),
                      CGSize(width: 800, height: 560)] {
@@ -15,7 +25,7 @@ final class EdgeTranslationTests: XCTestCase {
                     for first in TranslationWindowController.Mode.allCases {
                         var other: CGRect?
                         for mode in [first, first == .text ? .subtitles : .text] {
-                            let size = mode == .text ? CGSize(width: 560, height: 140)
+                            let size = mode == .text ? EdgeTranslationLayout.editorSize
                                 : EdgeTranslationLayout.captionSize(setup: false)
                             let frame = EdgeTranslationLayout.frame(for: mode,
                                 proposed: CGRect(origin: .zero, size: size), in: area,

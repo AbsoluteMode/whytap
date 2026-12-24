@@ -18,7 +18,10 @@ context menu. Opening or closing Translate leaves live subtitles on screen.
 Closing Subtitles with **×** leaves your text translation alone.
 
 In **Notch**, Translate opens in the centre and Subtitles near the bottom.
-In **Edge**, new windows open by the ring. Whytap remembers where you moved
+In **Edge**, new windows open by the ring. Choose a language from the buttons
+just below the input. Press **Return** to see the translation in their place.
+The compact Subtitles window expands when you press **Start**.
+Whytap remembers where you moved
 Subtitles and fits the second window alongside the first when space allows.
 Other active Edge tools take priority on the ring. When both translation
 windows are open, the ring shows Translate. Click it to close Translate.

@@ -102,6 +102,45 @@ final class TranslationPaletteTests: XCTestCase {
         if !window.performKeyEquivalent(with: key) { window.sendEvent(key) }
     }
 
+    func testEdgeFollowsRingWhileEditingAndKeepsNotchSize() async throws {
+        let notch = window.frame
+        let nativeEditor = editor
+        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
+        controller.edgePanels.anchorOverride = { anchor }
+        controller.resize(for: .text)
+        await settle()
+        let initial = window.frame
+        XCTAssertEqual(initial.size, EdgeTranslationLayout.editorSize)
+        XCTAssertLessThan(initial.width, notch.width)
+        XCTAssertLessThan(initial.height, notch.height)
+        let ring = anchor.inputLayout(in: controller.islandScreen()).ring
+        XCTAssertEqual(initial.maxY, ring.maxY, accuracy: 1)
+        XCTAssertEqual(initial.maxX + EdgeInputLayout.gap, ring.minX, accuracy: 1)
+        await replace(paragraph)
+        XCTAssertGreaterThan(window.frame.height, initial.height)
+        XCTAssertEqual(window.frame.maxY, initial.maxY, accuracy: 1)
+        let draftHeight = window.frame.height
+        try sendReturn()
+        await settle()
+        XCTAssertEqual(controller.text.result, translation)
+        XCTAssertGreaterThan(window.frame.height, draftHeight)
+        XCTAssertTrue(nativeEditor === editor)
+        XCTAssertTrue(controller.islandScreen().contains(window.frame))
+        await replace("")
+        XCTAssertEqual(window.frame, initial)
+        window.setContentSize(NSSize(width: 415, height: initial.height))
+        await settle()
+        controller.edgePanels.anchorOverride = { nil }
+        controller.resize(for: .text)
+        await settle()
+        XCTAssertEqual(window.frame.size, notch.size)
+        controller.edgePanels.anchorOverride = { anchor }
+        controller.resize(for: .text)
+        await settle()
+        XCTAssertEqual(window.frame.width, 415)
+        XCTAssertEqual(window.frame.height, initial.height)
+    }
+
     func testCompactWrappedAndPastedText() async throws {
         let initial = window.frame
         XCTAssertEqual(initial.size, NSSize(width: 560, height: 140))

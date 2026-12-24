@@ -58,6 +58,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     /// Older releases autosaved both tools under the same name.
     // WHY: .project-docs/decisions/2026-11-21-compact-subtitle-overlay.md
     static let textWidthKey = "sidekey.translation.textPaletteWidth"
+    static let edgeWidthKey = "sidekey.translation.edgePaletteWidth"
     static let defaultTextWidth: CGFloat = 560
     private let defaults: UserDefaults
     private var textWidth: CGFloat
@@ -154,9 +155,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
                 self?.fitTextPalette()
             }
         ))
-        // Caption geometry belongs to the panel, including the short Edge setup.
-        // A SwiftUI layout pass must not replace its minimum during speech.
-        if !isText { host.sizingOptions = [] }
+        // The controller owns both minimums, including compact Edge frames.
+        host.sizingOptions = []
         panel.contentView = host
         host.wantsLayer = true
         // Subtitles draw their own shadow inside the transparent panel.
@@ -209,7 +209,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
     func resize(for mode: Mode) {
         switch mode {
         case .text:
-            presentation.edge = edgePanels.anchor
+            setTextAnchor(edgePanels.anchor)
             applyTextFrame(textFrame(opening: !textPanel.isVisible))
         case .subtitles:
             subtitlePresentation.edge = edgePanels.anchor
@@ -222,7 +222,7 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         guard textPanel.isVisible || subtitlePanel.isVisible else { return }
         let anchor = edgePanels.anchor
         guard anchor != nil || presentation.edge != nil || subtitlePresentation.edge != nil else { return }
-        presentation.edge = anchor
+        setTextAnchor(anchor)
         subtitlePresentation.edge = anchor
         if subtitlePanel.isVisible, !frameTracker.isTracking, !subtitlePanel.inLiveResize {
             // The editor will be placed next. Do not treat its old frame as occupied.
@@ -232,6 +232,19 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         if textPanel.isVisible, !textPanel.inLiveResize {
             applyTextFrame(textFrame(opening: true))
         }
+    }
+
+    private func setTextAnchor(_ anchor: EdgeAnchor?) {
+        let changedMode = (presentation.edge == nil) != (anchor == nil)
+        presentation.edge = anchor
+        guard changedMode else { return }
+        let compact = EdgeTranslationLayout.editorSize.height
+        // Edge clips the glass and each language button separately.
+        textPanel.contentView?.layer?.cornerRadius = anchor == nil ? 16 : 0
+        textHeight = anchor == nil ? TranslationPaletteLayout.compactHeight : compact
+        applyingLayout = true
+        textPanel.minSize = NSSize(width: Self.minimumWidth, height: anchor == nil ? 120 : compact)
+        applyingLayout = false
     }
 
     private func placeSubtitles(avoidingText: Bool = true) {
@@ -273,7 +286,8 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         }
         let anchor = preferredTextCenter ?? NSPoint(x: screen.midX, y: screen.midY)
         let visible = screen.insetBy(dx: 16, dy: 24)
-        let width = max(textPanel.minSize.width, min(textWidth, visible.width))
+        let desiredWidth = presentation.edge == nil ? textWidth : edgeWidth
+        let width = max(textPanel.minSize.width, min(desiredWidth, visible.width))
         let height = max(textPanel.minSize.height, min(textHeight, visible.height))
         let x = min(max(anchor.x - width / 2, visible.minX), visible.maxX - width)
         let y = min(max(anchor.y - height / 2, visible.minY), visible.maxY - height)
@@ -426,7 +440,20 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         defaults.set(Double(textWidth), forKey: Self.textWidthKey)
     }
 
+    private var edgeWidth: CGFloat {
+        let stored = CGFloat(defaults.double(forKey: Self.edgeWidthKey))
+        if stored >= Self.minimumWidth { return stored }
+        // The old palette persisted its default even without a user resize.
+        return textWidth == Self.defaultTextWidth ? EdgeTranslationLayout.editorSize.width : textWidth
+    }
+
     private func rememberTextWidth(_ width: CGFloat) {
+        if presentation.edge != nil {
+            if width >= Self.minimumWidth, abs(width - edgeWidth) >= 0.5 {
+                defaults.set(Double(width), forKey: Self.edgeWidthKey)
+            }
+            return
+        }
         guard width >= 360, abs(width - textWidth) >= 0.5 else { return }
         textWidth = width
         defaults.set(Double(width), forKey: Self.textWidthKey)

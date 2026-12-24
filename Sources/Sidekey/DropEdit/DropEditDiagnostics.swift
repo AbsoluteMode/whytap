@@ -13,7 +13,7 @@ struct DropEditDiagnostics: Sendable {
     }
 
     struct Decision: Equatable, Sendable {
-        enum Status: String, Sendable { case invalidInput, failed, rejected, accepted }
+        enum Status: String, Sendable { case invalidInput, cancelled, failed, rejected, accepted }
         let mode: TranscriptionMode
         let correctionOnly: Bool
         let previousCount: Int
@@ -24,6 +24,8 @@ struct DropEditDiagnostics: Sendable {
     }
 
     func decision(_ event: Decision) {
+        // A superseded or stopped request is not a provider failure.
+        let status: Decision.Status = event.status == .failed && Task.isCancelled ? .cancelled : event.status
         os_log("decision turn_id=%{public}@ mode=%{public}@ policy=%{public}@ action=%{public}@ status=%{public}@ previous_chars=%{public}d speech_chars=%{public}d output_chars=%{public}d",
                log: Self.log, type: .default, turnID.uuidString, event.mode.rawValue,
                event.correctionOnly ? "edit_only" : "automatic", event.action?.rawValue ?? "unknown",

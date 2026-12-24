@@ -3561,18 +3561,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // here could overwrite the user's subsequent typing.
         if !dropEdit.finishLive(context) { dropEdit.reset() }
         guard let action = context.lastLiveAction else {
-            if context.liveSpeech.isEmpty {
-                // A short take or a failed model call is not a deliberate
-                // acknowledgement. Keep unprocessed speech under the usual
-                // History preference, without offering a delayed paste.
-                if !Self.streamingTranscriptIsEmpty(raw) {
-                    _ = dropHistoryRecorder?.record(rawTranscript: raw, formattedText: raw, targetApp: app)
-                }
-            } else {
-                context.diagnostics.delivery(.unchanged, action: .noChange, newDraft: false, cached: false)
-            }
             discardPendingRetry()
-            completeDropTurnTelemetry()
+            if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
+                failDropTurnTelemetry(reason: "edit_stopped_before_first_change")
+                Task { await LocalNotificationHub.shared.receive(notice) }
+            } else {
+                if !context.liveSpeech.isEmpty {
+                    context.diagnostics.delivery(.unchanged, action: .noChange, newDraft: false, cached: false)
+                }
+                completeDropTurnTelemetry()
+            }
             AppState.shared.phase = .idle
             return
         }

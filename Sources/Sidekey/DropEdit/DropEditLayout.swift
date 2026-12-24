@@ -324,6 +324,12 @@ extension DropEditTarget.TextBlock {
                 candidates = fonts.flatMap { font in
                     [(font, knownKern), (font, -font.pointSize / 100), (font, -font.pointSize * 0.015)]
                 }
+                // On reduced pages a small positive CSS spacing can fit
+                // the same frame as a wider native font with other wraps.
+                // Try it before the absolute steps start at 0.05 pt.
+                for font in fonts where CTFontGetMatrix(font).a < 1 {
+                    candidates.append((font, font.pointSize * 0.0025))
+                }
                 let tracking: [CGFloat] = [-0.1, 0.1, -0.2, 0.2, -0.05, 0.05, -0.15, 0.15, -0.25, 0.25]
                 for font in fonts where CTFontGetMatrix(font).isIdentity {
                     candidates.append(contentsOf: tracking.map { (font, Optional($0)) })

@@ -337,6 +337,37 @@ final class DropEditGeometryTests: XCTestCase {
         }
     }
 
+    // Chromium 159, system-ui 14px/20px at 80%, 0.0025em tracking.
+    // DOM ranges give the same five breaks at 11px/16px and -0.005em.
+    // Edit only receives the union of the rows and the paragraph frame.
+    func testFiveWrappedRowsKeepEachWordAndTheShortFinalLine() async throws {
+        let expected = [
+            "В субботу отправимся в короткий поход. Жду вас у отеля Little Hills. Оттуда пройдём по тропе до",
+            "первого моста. Сразу после него выйдем на тропу Hill Trail. Тропа ведёт к горному озеру. Нужно взять",
+            "непромокаемую куртку, сухие носки и воду. На всякий случай я сохранил карту из AllTrails. В горах",
+            "красивые виды, и я бы хотел успеть к закату. А на берегу нас ждут чай и пирог. К ночи снова придём в",
+            "наш общий кемпинг.",
+        ]
+        let text = expected.joined(separator: " ")
+        XCTAssertEqual(text.utf16.count, 414)
+        for width in [568, 569, 570] {
+            let editor = Editor()
+            editor.blankAdvance = 16
+            editor.paragraph = CGRect(x: 340, y: 290, width: width, height: 80)
+            editor.frame = CGRect(x: 340, y: 291, width: 565, height: 77)
+            let draft = try editor.drop(text)
+            let lines = await draft.forDisplay().lineRects()
+            XCTAssertEqual(lines.map(\.local.location), [0, 96, 197, 295, 396])
+            XCTAssertEqual(lines.map { (text as NSString).substring(with: $0.local) }, expected)
+            let ends = [531.50, 561.38, 543.42, 561.69, 111.71]
+            for (index, line) in lines.prefix(expected.count).enumerated() {
+                XCTAssertEqual(line.inkRect.minX, 340, accuracy: 0.5)
+                XCTAssertEqual(line.inkRect.maxX, 340 + ends[index], accuracy: 0.5)
+                XCTAssertEqual(line.inkRect.minY, 291 + CGFloat(index * 16), accuracy: 0.5)
+            }
+        }
+    }
+
     func testHangingSpaceKeepsTheLastWordAtTheChromiumRoundingBoundary() {
         let text = "Вечером откроется выставка в центральной библиотеке. Расскажем про программы для чтения. В субботу откроют второй зал."
         // Chromium 159, system-ui 14px/20px. The last visible letter

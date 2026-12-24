@@ -46,3 +46,17 @@ of ink after rounding ascent and descent separately. The line advance
 helps rank these sizes. Check relative tracking before switching sizes.
 If a hanging space extends past the paragraph edge, the visible word
 can fit within one browser layout unit (1/64 px) of the boundary.
+
+## 2026-12-24 · Five rows at reduced zoom
+
+In a Chromium 159 reference, system-ui at 14 px with a 20 px line
+advance and 80% zoom gives a 16 pt advance. A small positive letter
+spacing of 0.0025 em adds 0.028 pt per character. Over a long row the
+difference can move an entire word. A native font with a different
+spacing can then fit the same enclosing rectangle with different
+wraps, leaving too many words on the last line.
+
+Try this relative spacing for reduced fonts before the absolute steps.
+Keep the existing priority for reported spacing, direct character
+bounds and the previous paragraph fit. Compare the individual rows
+against DOM ranges. A matching overall width cannot verify a wrap.

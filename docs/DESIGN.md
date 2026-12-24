@@ -135,14 +135,17 @@ Show the destination as an empty outline and keep the held card opaque.
 A secondary click opens Set Hotkey and Remove from Edge. The plus opens
 Edge shortcuts. Keep tool selection and hotkey recording separate.
 
-Place a 40 × 32 pt loupe above the commands, opposite the plus on a
-vertical edge. At the top of the display it shares the ring's band. At
-the bottom it sits above the highest row. A click expands it into a
-184 pt field. Keep the insertion point visible and the field in place
-as matches change. A query replaces the saved cards with up to five
-results. Move the scroll indicator from the plus to the field. The
-selected card has a lighter fill. The ring shows × to close search.
-Clearing the query restores the saved viewport.
+Open the fan with a focused 184 × 32 pt field and a small native loupe.
+The insertion point invites immediate typing by mouse or keyboard users.
+At the top the field shares the ring's band. At the bottom it sits above
+the highest row. On either vertical edge it leads the column.
+Keep the field still as matches change. Arrow keys highlight a saved card
+even before typing. A query replaces the cards with up to five results
+and moves the scroll indicator from the plus to the field. Give the
+selected card a lighter fill. Only a nonempty query changes the ring
+to × so the idle ring still opens Settings and can be dragged.
+Clearing the query restores the saved viewport. Dismissing search while
+hovering leaves a compact loupe to reopen the field.
 
 During dictation the ring follows the voice level. When voice editing is
 available after a verified paste, place the Drop key and Edit beside the

@@ -1735,11 +1735,14 @@ Edge placement (Settings → General → Island position)
   exposes at most five commands and keeps Stop available during recording.
   The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
-  Clicking the loupe lets EdgeFanPanel become key for one native search
-  field. IslandHoverToolSearch supplies catalog matches. They use the
-  existing fan targets and command router. Only the search activity flag
-  reaches AppState so a visible Agent answer yields Escape. Closing search
-  releases keyboard focus. WHY: docs/decisions/2026-12-24-edge-search.md
+  Both pointer dwell and Open Edge mount a focused native search field.
+  A passing hover releases focus on exit. Shortcut, typing, arrow selection
+  or a field click keeps the fan open away from the pointer. Arrow keys
+  traverse saved commands before typing. IslandHoverToolSearch supplies
+  catalog matches through the existing fan targets and command router.
+  Only the search activity flag reaches AppState so a visible Agent answer
+  yields Escape and UsefulLinksHotkeyController releases its arrow keys.
+  Closing search releases keyboard focus. WHY: docs/decisions/2026-12-24-edge-search.md
   On any edge, a 5 pt drag or a 260 ms hold lifts a command. EdgeToolDrag
   preserves the pickup frame across scrolling and swaps saved tools only
   when released over another movable tool. In a single column, a straight
@@ -3069,11 +3072,12 @@ capture_screen for a screenshot; no operation opens or starts a tool. WHY:
 .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md
 Every hotkey (Agent and `whytap mcp`, AppControlHotkeys): whytap_hotkeys_get
 lists each Settings → Hotkeys row (dropVoice, agentText, agentVoice,
-googleText, googleVoice, meetingRecord, linkInsert/Open/Next/Previous,
+googleText, googleVoice, meetingRecord, openEdge, linkInsert/Open/Next/Previous,
 agentClose), every tool as tool.<id> and the fixed Help ⌥H / Escape close,
 with keys, display, mode (hold/toggle for voice, tap otherwise), allowed
 modes, canChange, clearable and default. whytap_hotkey_set with hotkey sets
-keys and/or mode, clears a tool or resets: it parses exactly what the
+keys and/or mode, clears a tool shortcut or Open Edge, or resets to defaults.
+It parses exactly what the
 recorder records (any modifiers or none + one key, right_command/right_option
 alone, space alone for Drop), applies FeatureHotkey.assign/setGesture (Space
 is Drop's alone and forces Hold) and saves through HotkeyPreferences.apply,
@@ -3612,6 +3616,12 @@ visible in the code -> a dated decision under `docs/decisions/` plus a
 PR with `[docs: na]` or `[docs: <path>]`.
 
 ## Hotkeys
+
+Open Edge is an optional tap shortcut. AppDelegate observes the saved
+binding and island position together, releasing the monitor in Notch.
+IslandPanel sends the action to the existing EdgeFanPanel. An explicit
+shortcut works independently of the hover preference while voice input,
+pending requests and open drawers keep their existing controls.
 
 New hotkeys follow `docs/hotkey.md`: `HotkeyHintView` is the only entry
 point (`KeycapView` is internal), labels are capitalised, keycaps stand side

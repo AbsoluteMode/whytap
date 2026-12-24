@@ -21,25 +21,35 @@ struct EdgeFanSearch: Equatable {
     }
 
     mutating func step(_ delta: Int, in window: EdgeFanWindow) -> Int {
-        guard let choices = matches?.filter({ !$0.isComingSoon }), !choices.isEmpty else { return window.offset }
-        let current = selected.flatMap { choices.firstIndex(of: $0) } ?? 0
-        guard let index = IslandHoverToolSearch.nextSelection(current: current, direction: delta, count: choices.count)
-        else { return window.offset }
-        selected = choices[index]
-        return window.offsetRevealing(choices[index])
+        let choices = (matches ?? window.allTools).filter { !$0.isComingSoon }
+        guard !choices.isEmpty else { return window.offset }
+        if let selected, let current = choices.firstIndex(of: selected),
+           let index = IslandHoverToolSearch.nextSelection(current: current, direction: delta, count: choices.count) {
+            self.selected = choices[index]
+        } else {
+            // With no query, the first arrow starts on the page already
+            // under the user's eyes, including after scrolling with a mouse.
+            let page = window.tools.filter(choices.contains)
+            selected = delta > 0 ? (page.first ?? choices.first) : (page.last ?? choices.last)
+        }
+        guard let selected else { return window.offset }
+        let offset = window.offsetRevealing(selected)
+        if matches == nil { savedOffset = offset }
+        return offset
     }
 
     mutating func scrolled(to offset: Int, in window: EdgeFanWindow) {
-        guard let matches else { savedOffset = offset; return }
+        if matches == nil { savedOffset = offset }
         let page = window.tools(at: offset)
         if let selected, page.contains(selected) { return }
+        guard let matches else { selected = nil; return }
         let visible = page.filter { matches.contains($0) && !$0.isComingSoon }
         selected = offset > window.offset ? visible.first : visible.last
     }
 }
 
 /// One background expands from the loupe. The native editor is mounted once
-/// per click and keeps its identity while result buttons change underneath.
+/// per opening and keeps its identity while result buttons change underneath.
 struct EdgeFanSearchBar: View {
     @ObservedObject var model: EdgeFanModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -69,9 +79,8 @@ struct EdgeFanSearchBar: View {
                     .frame(height: IslandHoverToolSearch.fieldHeight)
                     .padding(.leading, 5)
                     .padding(.trailing, showMeter ? 11 : 5)
-                    // AppKit lays out the full text before the capsule has room.
-                    // Fade in the paint after the leading inset clears the mask.
-                    // Mount the editor immediately so it takes the first key.
+                    // When reopening the compact loupe, let the mask widen
+                    // before revealing the text. Mount the editor immediately.
                     .transition(reduceMotion ? .identity : .asymmetric(
                         insertion: .opacity.animation(.easeInOut(duration: 0.10).delay(0.15)),
                         removal: .identity))

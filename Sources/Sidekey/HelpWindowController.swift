@@ -212,9 +212,15 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: configuration.usefulLinksPreviousShortcut.contents
             )
-        ] + toolHotkeyRows(for: configuration) + screenshotEditorRows(for: configuration)
+        ] + edgeHotkeyRows(for: configuration) + toolHotkeyRows(for: configuration) + screenshotEditorRows(for: configuration)
         guard !includeAgent else { return rows }
         return rows.filter { !$0.title.hasPrefix("Agent") }
+    }
+
+    private static func edgeHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {
+        guard let shortcut = configuration.openEdgeShortcut else { return [] }
+        return [HelpHotkeyRowSpec(title: "Open Edge", detail: "In Edge mode, search tools or use the arrow keys and press Return.",
+                                  iconName: "sidebar.right", prefix: nil, contents: shortcut.contents)]
     }
 
     private static func toolHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {

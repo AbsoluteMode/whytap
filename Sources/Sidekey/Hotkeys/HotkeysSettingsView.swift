@@ -144,6 +144,8 @@ struct HotkeysSettingsView: View {
                         onRecord: { startRecording(.meetingRecord) }
                     )
 
+                    openEdgeRow
+
                     HotkeySettingRow(
                         iconName: "link",
                         title: "Links insert",
@@ -273,6 +275,9 @@ struct HotkeysSettingsView: View {
         if draft == old { return new }
         var result = draft
         result.screenshotArrowBindings = new.screenshotArrowBindings
+        if draft.openEdgeShortcut == old.openEdgeShortcut {
+            result.openEdgeShortcut = new.openEdgeShortcut
+        }
         for tool in HoverTool.allCases where draft.toolShortcuts[tool] == old.toolShortcuts[tool] {
             result.toolShortcuts[tool] = new.toolShortcuts[tool]
         }
@@ -321,6 +326,29 @@ struct HotkeysSettingsView: View {
                     .strokeBorder(MacSettingsTheme.orange.opacity(0.22), lineWidth: 1)
             )
         }
+    }
+
+    private var openEdgeRow: some View {
+        let shortcut = draft.openEdgeShortcut
+        let detail = "Search tools when the island is set to Edge."
+        return HotkeySettingRow(
+            iconName: "sidebar.right",
+            title: "Open Edge",
+            detail: shortcut.map { Self.rowDetail(base: detail, for: $0) } ?? detail,
+            gesture: .tap,
+            allowsGestureSwitch: false,
+            shortcutContents: shortcutContents(for: .openEdge, fallback: shortcut?.contents ?? []),
+            isRecording: recordingTarget == .openEdge,
+            hasConflict: hasConflict(for: .openEdge),
+            onGestureChange: { _ in },
+            onRecord: { startRecording(.openEdge) },
+            registrationError: shortcut == preferences.openEdgeShortcut && preferences.openEdgeShortcutUnavailable
+                ? "Shortcut unavailable. Check Accessibility or record another shortcut." : nil,
+            onClear: shortcut == nil ? nil : {
+                stopRecording()
+                draft.openEdgeShortcut = nil
+            }
+        )
     }
 
     private var toolShortcutSection: some View {
@@ -403,6 +431,8 @@ struct HotkeysSettingsView: View {
             draft.setDropShortcut(shortcut)
         case .meetingRecord:
             draft.meetingRecordShortcut = shortcut
+        case .openEdge:
+            draft.openEdgeShortcut = shortcut
         case .usefulLinksInsert:
             draft.usefulLinksInsertShortcut = shortcut
         case .usefulLinksOpen:
@@ -432,6 +462,8 @@ struct HotkeysSettingsView: View {
             return draft.dropVoiceShortcut
         case .meetingRecord:
             return draft.meetingRecordShortcut
+        case .openEdge:
+            return draft.openEdgeShortcut
         case .usefulLinksInsert:
             return draft.usefulLinksInsertShortcut
         case .usefulLinksOpen:
@@ -471,6 +503,8 @@ struct HotkeysSettingsView: View {
             return HotkeyBinding(gesture: draft.dropVoiceGesture, key: draft.dropVoiceShortcut.bindingKey)
         case .meetingRecord:
             return HotkeyBinding(gesture: .tap, key: draft.meetingRecordShortcut.bindingKey)
+        case .openEdge:
+            return draft.openEdgeShortcut.map { HotkeyBinding(gesture: .tap, key: $0.bindingKey) }
         case .usefulLinksInsert:
             return HotkeyBinding(gesture: .tap, key: draft.usefulLinksInsertShortcut.bindingKey)
         case .usefulLinksOpen:
@@ -613,6 +647,7 @@ struct HotkeysSettingsView: View {
         case googleVoice
         case dropVoice
         case meetingRecord
+        case openEdge
         case usefulLinksInsert
         case usefulLinksOpen
         case usefulLinksNext
@@ -676,6 +711,8 @@ struct HotkeySettingRow: View {
     let onRecord: () -> Void
     var registrationError: String? = nil
     var onClear: (() -> Void)? = nil
+    @FocusState private var recordFocused: Bool
+    @FocusState private var clearFocused: Bool
 
     var body: some View {
         HStack(spacing: 12) {
@@ -716,7 +753,9 @@ struct HotkeySettingRow: View {
                 )
                 if shortcutContents.isEmpty && !isRecording {
                     Button("Record shortcut", action: onRecord)
-                        .buttonStyle(.borderless)
+                        .buttonStyle(MacButtonInteractionStyle(outline: MacSettingsTheme.accent, focused: recordFocused))
+                        .focused($recordFocused)
+                        .focusEffectDisabled()
                         .font(.system(size: 11))
                         .foregroundStyle(MacSettingsTheme.accent)
                         .help("Press a shortcut, then release all keys. Escape cancels.")
@@ -746,7 +785,9 @@ struct HotkeySettingRow: View {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(MacSettingsTheme.text2)
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(MacButtonInteractionStyle(focused: clearFocused))
+                    .focused($clearFocused)
+                    .focusEffectDisabled()
                     .help("Remove shortcut")
                     .accessibilityLabel("Remove shortcut for \(title)")
                 }
@@ -819,6 +860,7 @@ private struct ShortcutGestureSlot: View {
 
 @MainActor
 struct ShortcutKeySlot: View {
+    @FocusState private var focused: Bool
     let content: KeycapContent?
     let isRecording: Bool
     let hasConflict: Bool
@@ -836,7 +878,9 @@ struct ShortcutKeySlot: View {
             }
             .frame(width: 34, height: 30)
         }
-        .buttonStyle(.plain)
+        .buttonStyle(MacButtonInteractionStyle(focused: focused, cornerRadius: 7))
+        .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel("Shortcut key")
     }
 

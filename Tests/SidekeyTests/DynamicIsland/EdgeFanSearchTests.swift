@@ -154,7 +154,35 @@ final class EdgeFanSearchTests: XCTestCase {
         }
     }
 
-    func testNativeFieldOneClickSelectionCancelAndReturnToSavedPage() async throws {
+    func testArrowKeysReachSavedToolsBeforeTypingAndRestoreThePage() throws {
+        for recording in [false, true] {
+            var search = EdgeFanSearch(savedOffset: 2)
+            var offset = 2
+            let window = EdgeFanWindow(selection: saved, recording: recording, offset: offset)
+            XCTAssertNil(search.selected)
+            _ = search.step(-1, in: window)
+            XCTAssertEqual(search.selected, window.tools.last)
+            var seen = Set<HoverTool>()
+            for _ in window.allTools.indices {
+                let current = EdgeFanWindow(selection: saved, recording: recording, offset: offset)
+                offset = search.step(1, in: current)
+                let selected = try XCTUnwrap(search.selected)
+                XCTAssertTrue(current.tools(at: offset).contains(selected))
+                seen.insert(selected)
+            }
+            XCTAssertEqual(seen, Set(saved))
+            search.setQuery("перевод")
+            search.setQuery("")
+            XCTAssertEqual(search.savedOffset, offset)
+            XCTAssertNil(search.selected)
+        }
+        let empty = EdgeFanWindow(selection: [], recording: false, offset: 0)
+        var search = EdgeFanSearch(savedOffset: 0)
+        XCTAssertEqual(search.step(1, in: empty), 0)
+        XCTAssertNil(search.selected)
+    }
+
+    func testHoverAndShortcutFocusTheNativeFieldWithoutClicking() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -188,13 +216,16 @@ final class EdgeFanSearchTests: XCTestCase {
             for child in view.subviews { if let field = find(child) { return field } }
             return nil
         }
-        func open() async throws -> IslandHoverSearchNativeField {
-            panel.present(anchor: anchor, visible: area, status: status)
-            panel.openFan(at: anchor.orbCenter(in: area))
-            let loupe = panel.currentLayout.rect(.search, open: true)
-            _ = panel.route(panel.convertPoint(toScreen: CGPoint(x: loupe.midX, y: loupe.midY)))
-            XCTAssertFalse(panel.canBecomeKey)
-            try click(.search)
+        let hoverOff = EdgeFanStatus(permitsHover: false, recording: false, dimmed: true)
+        func open(shortcut: Bool = false) async throws -> IslandHoverSearchNativeField {
+            panel.present(anchor: anchor, visible: area, status: shortcut ? hoverOff : status)
+            if shortcut {
+                panel.openFromShortcut()
+                panel.present(anchor: anchor, visible: area, status: hoverOff)
+            } else {
+                panel.openFan(at: anchor.orbCenter(in: area))
+            }
+            XCTAssertEqual(panel.currentLayout.rect(.search, open: true).width, EdgeFanLayout.searchWidth)
             XCTAssertTrue(panel.canBecomeKey)
             XCTAssertTrue(state.edgeSearchActive)
             XCTAssertTrue(panel.isExpanded)
@@ -206,7 +237,7 @@ final class EdgeFanSearchTests: XCTestCase {
                 try await Task.sleep(for: .milliseconds(20))
             } while ContinuousClock.now < deadline
             let field = try XCTUnwrap(find(host))
-            XCTAssertNotNil(field.currentEditor(), "One click should start the field editor after \(actions.count) actions. Responder \(String(describing: panel.firstResponder))")
+            XCTAssertNotNil(field.currentEditor(), "Opening Edge should start the field editor after \(actions.count) actions. Responder \(String(describing: panel.firstResponder))")
             return field
         }
         func type(_ text: String, _ field: IslandHoverSearchNativeField) throws {
@@ -224,9 +255,37 @@ final class EdgeFanSearchTests: XCTestCase {
                 characters: characters, charactersIgnoringModifiers: characters, isARepeat: repeated, keyCode: keyCode))
             panel.sendEvent(event)
         }
+        let outside = CGPoint(x: area.maxX + 500, y: area.midY)
+        panel.present(anchor: anchor, visible: area, status: status)
+        state.hotkeyRecordingActive = true
+        panel.openFan(at: anchor.orbCenter(in: area))
+        panel.openFromShortcut()
+        XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+        state.hotkeyRecordingActive = false
+        _ = try await open()
+        try click(.orb)
+        XCTAssertEqual(actions, [.orb], "An empty search must keep the Settings action")
+        actions.removeAll()
+        _ = try await open()
+        _ = panel.route(outside)
+        XCTAssertFalse(panel.canBecomeKey || panel.isExpanded || state.edgeSearchActive)
+
+        _ = try await open(shortcut: true)
+        _ = panel.route(outside)
+        XCTAssertTrue(panel.isExpanded)
+        try key(36, "\r")
+        XCTAssertTrue(actions.isEmpty, "Do not run a command without a selection")
+        try key(125, "\u{f701}")
+        XCTAssertEqual(panel.currentSearch?.selected, original.first)
+        try key(36, "\r")
+        XCTAssertEqual(actions, [.tool(original[0])])
+        actions.removeAll()
+
+        _ = try await open(shortcut: true)
+        try key(53, "\u{1b}")
+        XCTAssertFalse(panel.canBecomeKey || panel.isExpanded || state.edgeSearchActive)
         let field = try await open()
-        try command(#selector(NSResponder.moveDown(_:)), field)
-        try command(#selector(NSResponder.moveDown(_:)), field)
+        for _ in 0..<7 { try command(#selector(NSResponder.moveDown(_:)), field) }
         XCTAssertEqual(panel.currentLayout.window.offset, 2)
         let before = panel.currentLayout.tools
         try type("перевод", field)
@@ -263,7 +322,7 @@ final class EdgeFanSearchTests: XCTestCase {
         XCTAssertTrue(panel.isExpanded)
         XCTAssertEqual(panel.currentLayout.tools, before)
         XCTAssertTrue(actions.isEmpty)
-        let next = try await open()
+        let next = try await open(shortcut: true)
         let editor = try XCTUnwrap(next.currentEditor() as? NSTextView)
         editor.insertText("перевод", replacementRange: NSRange(location: 0, length: 0))
         XCTAssertEqual(panel.currentSearch?.query, "перевод")
@@ -274,6 +333,11 @@ final class EdgeFanSearchTests: XCTestCase {
         XCTAssertFalse(panel.canBecomeKey || panel.isExpanded)
         XCTAssertEqual(store.edgeTools, original)
         XCTAssertNil(store.edgeSelection)
+
+        let direct = try await open()
+        try type("яркость", direct)
+        try key(36, "\r")
+        XCTAssertEqual(actions.popLast(), .tool(.brightness))
 
         let third = try await open()
         try type("язык", third)
@@ -294,6 +358,13 @@ final class EdgeFanSearchTests: XCTestCase {
         XCTAssertNil(panel.currentSearch)
         XCTAssertFalse(panel.canBecomeKey || panel.isExpanded)
         XCTAssertFalse(state.edgeSearchActive)
+        for busy in [EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, voice: .dropVoice),
+                     EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, hasRequest: true),
+                     EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)] {
+            panel.present(anchor: anchor, visible: area, status: busy)
+            panel.openFromShortcut()
+            XCTAssertFalse(panel.isExpanded || panel.canBecomeKey || state.edgeSearchActive)
+        }
     }
 
     func testRenderSearchInTheFan() throws {

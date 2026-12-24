@@ -366,6 +366,7 @@ extension HotkeyInterceptionGuard {
             configuration.usefulLinksPreviousShortcut,
             configuration.meetingRecordShortcut
         ] + Array(configuration.toolShortcuts.values)
+        if let edge = configuration.openEdgeShortcut { shortcuts.append(edge) }
         if agentEnabled { shortcuts += [configuration.agentTextShortcut, configuration.agentVoiceShortcut] }
         if googleEnabled {
             shortcuts += [configuration.googleSearchTextShortcut, configuration.googleSearchVoiceShortcut]
@@ -379,7 +380,7 @@ extension HotkeyInterceptionGuard.System {
         Self(
             watchedKeys: {
                 HotkeyInterceptionGuard.watchedKeys(
-                    in: HotkeyPreferences.shared.configuration,
+                    in: HotkeyPreferences.shared.monitoredConfiguration,
                     agentEnabled: UserPreferencesCache.shared.currentAgentEnabled,
                     googleEnabled: UserPreferencesCache.shared.currentGoogleEnabled)
             },

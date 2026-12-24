@@ -269,6 +269,33 @@ final class AppControlHotkeysTests: XCTestCase {
         XCTAssertNil(AppControlHotkeys.shortcut(from: "option+option+m"))
     }
 
+    func testOpenEdgeIsAnOptionalTapWithScopedCaptureAndReversibleChanges() throws {
+        let id = AppControlValue.string("openEdge")
+        let initial = try XCTUnwrap(rows()["openEdge"])
+        XCTAssertEqual(initial["title"], .string("Open Edge"))
+        XCTAssertEqual(initial["clearable"], .bool(true))
+        XCTAssertEqual(initial["default"]?.object?["keys"], .null)
+        XCTAssertEqual(initial["keys"], .null)
+        XCTAssertEqual(initial["modes"], .array([.string("tap")]))
+        XCTAssertEqual(set(["hotkey": id, "keys": .string("space"), "expected": .null]).error?.code,
+                       "hotkey_not_allowed")
+        XCTAssertEqual(set(["hotkey": id, "keys": .string("option+m"), "expected": .null]).error?.code,
+                       "hotkey_conflict")
+        XCTAssertEqual(set(["hotkey": id, "mode": .string("hold"), "expected": .null]).error?.code,
+                       "invalid_mode")
+
+        let assign: [String: AppControlValue] = ["hotkey": id, "keys": .string("k"), "expected": .null]
+        let reply = set(assign)
+        XCTAssertTrue(reply.ok)
+        XCTAssertEqual(preferences.openEdgeShortcut, keys("k"))
+        XCTAssertTrue(reply.data.object?["takenEverywhere"]?.string?.contains("while the island is set to Edge") == true)
+        XCTAssertTrue(set(try XCTUnwrap(reply.data.object?["undo"]?.object)).ok)
+        XCTAssertNil(preferences.openEdgeShortcut)
+        XCTAssertTrue(set(assign).ok)
+        XCTAssertTrue(set(["hotkey": id, "reset": .bool(true), "expected": .string("k")]).ok)
+        XCTAssertEqual(try rows()["openEdge"]?["keys"], .null)
+    }
+
     func test_read_lists_every_hotkey_with_modes_and_defaults() throws {
         let all = try rows()
         for id in AppControlHotkeys.Row.allCases.map(\.rawValue) + HoverTool.allCases.map({ "tool." + $0.rawValue }) + ["help", "answerEscape"] {

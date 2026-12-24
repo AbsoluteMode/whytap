@@ -66,8 +66,8 @@ the list. The panel remembers its width, height limit and location on this Mac.
 In the floating window, click − beside × in the header. The outlined
 bubble counts tasks that need your action, the checkmark counts tasks
 ready for review, and the progress arc counts tasks in progress. When
-a task moves into one of these groups, a thin white ring briefly
-appears around that group's symbol.
+a task moves into a group, that counter briefly fills and drains.
+Orange means action, green means review and blue means work.
 
 Drag anywhere on the strip to move it. The list opens there at its
 previous size and stays within the screen.

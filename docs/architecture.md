@@ -2567,8 +2567,8 @@ in the header, leaving the full row for entry. TodoCompactBar tracks clicks
 and drags across the strip without taking focus. It preserves the expanded
 dimensions and fits them to the destination display on reopening. Hover
 animates the symbol in place. When an active root moves into a different
-recognized group, a white ring traces its new symbol and fades within
-2.1 seconds. Reduce Motion keeps the symbol still and fades a fixed ring.
+recognized group, a wave of color rises and drains inside the destination
+counter over 3.2 seconds. Reduce Motion fades a stationary fill.
 TodoFloatingController observes PlannerStore while collapsed. Each status
 button temporarily ranks matching roots first in TodoHoverModel. The
 chevron restores normal order. Both paths reuse the same editing session.

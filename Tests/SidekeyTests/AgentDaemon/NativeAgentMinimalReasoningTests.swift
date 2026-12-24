@@ -97,6 +97,92 @@ final class NativeAgentMinimalReasoningTests: XCTestCase {
         (body["tools"] as? [[String: Any]] ?? []).compactMap { $0["type"] as? String }
     }
 
+    func testAdvancedAgentChoiceReachesNativeRequestsAcrossRestartWithoutChangingVoiceOrText() async throws {
+        struct Offline: ModelCatalogFetching, ModelProbing {
+            func fetch(account: ProviderAccount, apiKey: String?, server: ServerEndpoint?) async throws -> [CatalogModel] {
+                throw CatalogFetchError.offline
+            }
+            func probe(_ route: ResolvedRoute, use: ModelUse, catalog: CatalogModel?) async -> ProbeOutcome {
+                XCTAssertEqual(use, .chatWithTools)
+                return .passed
+            }
+        }
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("agent-catalog-\(suite).json")
+        defer {
+            defaults.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: file)
+        }
+        let voice = FeatureRoute(account: .soniox, model: "voice")
+        let direct = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        let claude = FeatureRoute(account: .anthropic, model: "claude-sonnet-5-5")
+        let box = InMemoryTokenStore.Box()
+        let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
+        let routing = AIRoutingStore(defaults: defaults)
+        var snapshots: [String: CatalogSnapshot] = [:]
+        for route in [direct, claude] {
+            try keys.save("fixture", account: XCTUnwrap(route.account.keychainAccount(in: routing)))
+            let item = CatalogModel(id: route.model, uses: [.chat, .chatWithTools], supportsTools: true)
+            snapshots[route.account.storageID] = CatalogSnapshot(models: [item], fetchedAt: Date())
+        }
+        try JSONEncoder().encode(snapshots).write(to: file)
+        let catalogs = ModelCatalogStore(fileURL: file, fetcher: Offline())
+        routing.setRoute(voice, for: .agentVoice)
+        routing.setRoute(claude, for: .agent)
+        for feature in SharedModelKind.llm.features { routing.setRoute(direct, for: feature) }
+        routing.llmSettings.setEffort("low", for: nil, route: direct)
+        let store = AgentProviderStore(defaults: defaults)
+        store.markConnected(.native)
+        let settings = AgentSettingsStore(defaults: defaults, routing: routing, catalogs: catalogs, whytapMCPCommand: { nil })
+        let model = AgentModelSettings(store: store, settings: settings, probe: { .connected(sessionID: nil) })
+        let vm = APIAndModelsViewModel(routing: routing, keys: keys, catalogs: catalogs,
+            checks: ModelCheckStore(defaults: defaults), keyStatuses: KeyStatusStore(defaults: defaults),
+            probe: Offline(), inputLanguage: { nil }, onDevice: OnDeviceSpeechReadiness(isReady: { false }),
+            agentSettings: settings, agentModel: model, subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
+        let group = try XCTUnwrap(vm.advancedGroups.first { $0.title == "Agent LLM" })
+        let row = try XCTUnwrap(group.rows.first)
+        XCTAssertEqual(row.feature, .agent)
+        XCTAssertEqual(row.modelSummary, claude.model)
+        XCTAssertEqual(Set(vm.sections(for: row.feature).map(\.account)), [.anthropic, .openAI])
+        let picked = await vm.select(model: direct.model, account: direct.account, for: row.feature)
+        XCTAssertTrue(picked)
+        await vm.agentModel.useModel()
+        XCTAssertTrue(model.connected)
+        XCTAssertFalse(model.settings.nativePriority)
+        XCTAssertNil(model.settings.nativeEffort)
+        model.settings.nativeEffort = "high"
+        model.settings.nativePriority = true
+        let reopened = AIRoutingStore(defaults: defaults)
+        let restored = AgentSettingsStore(defaults: defaults, routing: reopened, catalogs: catalogs, whytapMCPCommand: { nil })
+        let harness = try XCTUnwrap(AgentProviderStore(defaults: defaults).activeProvider)
+        XCTAssertEqual(harness, .native)
+        let result = try await run("hi", restored.options(for: harness), [json(openAIFinal("Hello."))])
+        let body = try XCTUnwrap(result.bodies.first)
+        XCTAssertEqual(body["model"] as? String, direct.model)
+        XCTAssertEqual(reasoning(body), "high")
+        XCTAssertEqual(body["service_tier"] as? String, "priority")
+        XCTAssertEqual(reopened.route(for: .agentVoice), voice)
+        for feature in SharedModelKind.llm.features {
+            XCTAssertEqual(reopened.route(for: feature), direct)
+            XCTAssertEqual(reopened.llmSettings.effort(for: feature, route: direct), "low")
+            XCTAssertFalse(reopened.llmSettings.isEnabled(for: feature, route: direct))
+        }
+
+        let changed = await vm.select(model: claude.model, account: claude.account, for: row.feature)
+        XCTAssertTrue(changed)
+        await vm.agentModel.useModel()
+        XCTAssertFalse(model.settings.nativePriorityAvailable)
+        model.settings.nativeEffort = "medium"
+        let next = try await run("hi", settings.options(for: harness), [json(anthropicFinal("Hello."))])
+        let message = try XCTUnwrap(next.bodies.first)
+        XCTAssertEqual(message["model"] as? String, claude.model)
+        XCTAssertEqual(effort(message), "medium")
+        XCTAssertNil(message["service_tier"])
+        XCTAssertEqual(routing.route(for: .agentVoice), voice)
+        XCTAssertEqual(vm.sharedRow(.llm)?.choice, direct)
+    }
+
     func testManualOptionsReachOnlyTheChosenProvider() async throws {
         var direct = openAI("gpt-6.2-sol")
         direct.effort = "high"

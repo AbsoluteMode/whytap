@@ -2,8 +2,9 @@
 
 The same model can clean up dictation, edit a message, translate text and
 summarize meetings. Users can choose a faster tier for time-sensitive work
-and more reasoning for other tasks. The Agent retains its independent
-settings in Features → Agent.
+and more reasoning for other tasks. The Agent requires a model that supports
+tools. Advanced → Agent LLM and Features → Agent share its independent
+settings. Opening Advanced leaves the saved connection untouched.
 
 Keys & models → Models → LLM shows one shared provider and model picker
 with supported reasoning levels and Priority. Advanced lets a feature

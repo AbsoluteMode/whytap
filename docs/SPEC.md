@@ -632,7 +632,9 @@ Provider → Auto и доступный сервер с Priority.
 для Drop Smart, Edit, Meetings и Translation. Shared возвращает параметр к
 общему значению. Use shared model and settings возвращает и общую модель.
 Выбор сохраняется на этом Mac для каждого провайдера и модели. При обновлении
-каждая функция сохраняет прежние настройки. Агент настраивается в Features → Agent.
+каждая функция сохраняет прежние настройки. В Advanced → Agent LLM и в
+Features → Agent настраивают одну и ту же отдельную модель Whytap Agent.
+Её выбор не меняет общую LLM и распознавание речи в Agent voice.
 
 Anthropic checks distinguish authentication, billing and model access.
 A denied catalog request can leave a saved model usable. A temporary
@@ -1217,7 +1219,8 @@ Quit. Незнакомый id (ссылка на функцию из более 
 ### Настройка Whytap Agent (2026-12-23)
 
 Right Command вызывает только Whytap Agent. Модель с поддержкой инструментов
-выбирают в Settings → Features → Agent.
+выбирают в Settings → Features → Agent или в Settings → Keys & models →
+Models → Advanced → Agent LLM.
 Агент обращается напрямую к OpenAI, Anthropic или OpenRouter с API-ключом
 пользователя либо к серверу, который пользователь добавил в Custom server.
 Во втором случае Whytap использует сохранённый адрес, точное имя LLM и ключ

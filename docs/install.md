@@ -181,8 +181,9 @@ keeping the shared setting for meeting notes. Choose **Shared** in either
 menu to follow the common value again. For a different model, use
 **Use shared model and settings** to restore both together.
 
-This Mac remembers your choices for each provider and model. The Agent
-has separate settings in **Features → Agent**.
+This Mac remembers your choices for each provider and model. **Advanced →
+Agent LLM** and **Features → Agent** edit the same dedicated model for
+Whytap Agent. **Agent voice** selects speech recognition for spoken questions.
 
 ## What it costs
 

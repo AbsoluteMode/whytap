@@ -178,14 +178,12 @@ final class ProviderBreathingMarkView: NSView {
         }
     }
 
-    /// Tint provider marks, including remote artwork. The Whytap app icon
-    /// has an opaque background, so a template tint would erase its ring.
+    /// Flatten source alpha to neutral white, including colorful remote marks.
     private static func markImage(for brand: TranscriptionProviderBrand, image: NSImage? = nil) -> NSImage? {
         let base: NSImage?
         if let image { base = image }
         else if let assetName = brand.assetName {
             base = ProviderBrandIconAsset.image(named: assetName, pointSize: markSide)
-            if assetName == TranscriptionProviderBrand.whytapAsset { return base }
         } else if let systemName = brand.systemName {
             base = NSImage(systemSymbolName: systemName, accessibilityDescription: nil)?
                 .withSymbolConfiguration(
@@ -222,7 +220,8 @@ final class ProviderBreathingMarkView: NSView {
 
     var markLayerForTesting: CALayer { markLayer }
 
-    /// The final mark bitmap for the given brand.
+    /// The composited (white-tinted) mark bitmap for the given brand, so tests
+    /// can assert every island mark is flattened to the monochrome tint.
     static func markImageForTesting(brand: TranscriptionProviderBrand) -> NSImage? {
         markImage(for: brand)
     }

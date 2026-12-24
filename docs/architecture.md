@@ -1898,8 +1898,8 @@ the maintainer; new offers are proposed, not added. WHY:
 Model selection uses ModelPicker: a searchable native popover sharing the 30 pt
 MacPopupLabel. Name/size terms match in any order (`qwen 27`, `qwen27`), ignoring
 case/separators. Search never changes routes; explicit picks retain verification.
-The model picker, its closed label and the island use the bundled Whytap
-icon for On this Mac and custom server models. Recognized server LLMs
+The model picker, its closed label and the island use the hollow Whytap
+ring for On this Mac and custom server models. Recognized server LLMs
 (e.g. Qwen4-35B-A3B) keep their author logos. The server tile keeps its
 server symbol. Matching runs locally without fetching artwork or changing routes.
 Known catalog dates appear under model IDs: Anthropic Released, OpenAI Created,

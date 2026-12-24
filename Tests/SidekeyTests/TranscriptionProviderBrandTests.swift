@@ -65,7 +65,7 @@ final class TranscriptionProviderBrandTests: XCTestCase {
     }
 
     @MainActor
-    func testLocalSpeechShowsWhytapWithoutChangingTheProviderLabel() {
+    func testLocalSpeechShowsWhytapRingWithoutChangingTheProviderLabel() {
         let routing = makeRouting()
         let take = DropTake()
         let server = routing.addServer(name: "Speech", baseURL: "http://localhost/v1")
@@ -77,9 +77,9 @@ final class TranscriptionProviderBrandTests: XCTestCase {
             take.begin(mode: .fast, route: route, routing: routing)
             let brand = TranscriptionProviderBrand.currentDrop(take: take, routing: routing)
             XCTAssertEqual(brand?.label, label)
-            XCTAssertEqual(brand?.assetName, "whytap")
+            XCTAssertEqual(brand?.systemName, "circle")
             XCTAssertNil(brand?.modelBrand)
-            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropFast)?.assetName, brand?.assetName)
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropFast)?.systemName, brand?.systemName)
         }
     }
 
@@ -141,11 +141,11 @@ final class TranscriptionProviderBrandTests: XCTestCase {
             XCTAssertNil(cleanup?.modelBrand, "custom servers never request remote artwork")
             XCTAssertEqual(cleanup, .localModel(route, for: .meetingNotes))
             XCTAssertEqual(cleanup, .agent(.native, route: route))
-            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmart)?.assetName, "whytap")
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmart)?.systemName, "circle")
         }
         routing.setRoute(FeatureRoute(account: account, model: "local-editor"), for: .dropSmartCleanup)
         let brand = TranscriptionProviderBrand.currentDropCleanup(routing: routing)
-        XCTAssertEqual(brand?.assetName, "whytap")
+        XCTAssertEqual(brand?.systemName, "circle")
         XCTAssertNil(brand?.modelBrand)
         XCTAssertEqual(brand?.label, "llm.local")
     }
@@ -162,8 +162,8 @@ final class TranscriptionProviderBrandTests: XCTestCase {
         }
         for id in ["my-qwen", "qwenish", "qwen/local-alias", "llm.local", "command-runner"] {
             let route = FeatureRoute(account: account, model: id)
-            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmartCleanup)?.assetName, "whytap", id)
-            XCTAssertEqual(TranscriptionProviderBrand.agent(.native, route: route).assetName, "whytap", id)
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmartCleanup)?.systemName, "circle", id)
+            XCTAssertEqual(TranscriptionProviderBrand.agent(.native, route: route).systemName, "circle", id)
         }
         XCTAssertNil(TranscriptionProviderBrand.localModel(nil, for: .dropSmartCleanup))
         XCTAssertNil(TranscriptionProviderBrand.localModel(.init(account: .openRouter, model: "qwen/qwen4"), for: .dropSmartCleanup))

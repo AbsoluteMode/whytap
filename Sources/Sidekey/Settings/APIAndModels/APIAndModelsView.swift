@@ -756,7 +756,8 @@ struct APIAndModelsView: View {
     }
 }
 
-/// The server itself keeps its symbol. Its models have their own marks.
+/// The one place a provider kind becomes a brand mark. A kind without a brand
+/// asset (a user's server, this Mac) shows an SF Symbol.
 @MainActor
 struct ProviderKindIcon: View {
     private let assetName: String?
@@ -786,7 +787,7 @@ struct ProviderKindIcon: View {
 
     static func systemName(for kind: AIProviderKind) -> String {
         switch kind {
-        case .onDevice: return "laptopcomputer"
+        case .onDevice: return TranscriptionProviderBrand.whytapRingSymbol
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .openAICompatible: return "server.rack"
         }
     }
@@ -799,8 +800,7 @@ struct ProviderKindIcon: View {
         case .openRouter: return "openrouter"
         case .openAI: return TranscriptionProviderBrand.openAI.assetName
         case .anthropic: return TranscriptionProviderBrand.anthropic.assetName
-        case .onDevice: return TranscriptionProviderBrand.whytapAsset
-        case .openAICompatible: return nil
+        case .openAICompatible, .onDevice: return nil
         }
     }
 }

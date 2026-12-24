@@ -55,7 +55,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
     func test_each_state_says_what_it_is_and_offers_one_action() {
         typealias Presentation = OnDeviceSpeechCard.Presentation
         let fresh = Presentation(.notDownloaded)
-        XCTAssertNil(fresh.symbol, "The default card shows the Whytap icon")
+        XCTAssertEqual(fresh.symbol, "circle")
         XCTAssertEqual(fresh.title, "Dictate without a key")
         XCTAssertEqual(fresh.action, "Download")
         XCTAssertTrue(fresh.detail.contains("audio never leaves it"))

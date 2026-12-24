@@ -151,16 +151,16 @@ final class ProviderBreathingMarkViewTests: XCTestCase {
 
     // MARK: - White tint
 
-    /// Provider marks other than the original Whytap app icon use the white tint,
+    /// Every brand the island ticker can show is flattened to the white tint,
     /// whatever colors its asset or symbol has: a skipped `.sourceAtop` wash
     /// leaves the dark source glyph, which vanishes on the black island. The
     /// legacy wash preserves its existing slight color; model-author marks use
     /// neutral 72% white through source alpha, including colorful remote artwork.
-    func testProviderMarksRenderWithWhiteTint() throws {
+    func testEveryIslandBrandRendersWhiteTintedMark() throws {
         let brands: [TranscriptionProviderBrand] =
             BYOKProvider.allCases.map(TranscriptionProviderBrand.byok)
             + CLIProviderID.allCases.map(TranscriptionProviderBrand.agent)
-            + [.google, .openRouter]
+            + [.google, .openRouter, .thisMac]
             + AgentModelBrand.allCases.map { TranscriptionProviderBrand(assetName: $0.assetName, label: $0.label) }
 
         for brand in brands {

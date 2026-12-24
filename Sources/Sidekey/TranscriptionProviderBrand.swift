@@ -38,9 +38,11 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
         }
     }
 
-    /// Settings and Case draw a hollow ring. The voice ticker uses the
-    /// system circle only when there is no model author to identify.
-    static let whytapAgent = TranscriptionProviderBrand(systemName: "circle", label: "Whytap Agent")
+    /// Settings and Case draw the ring at the slot size. The voice ticker
+    /// uses the matching SF Symbol and keeps the provider's accessible name.
+    static let whytapRingSymbol = "circle"
+    static let whytapAgent = TranscriptionProviderBrand(systemName: whytapRingSymbol, label: "Whytap Agent")
+    static let thisMac = TranscriptionProviderBrand(systemName: whytapRingSymbol, label: "On this Mac")
 
     /// Compatibility fallback when no model route is supplied.
     static func agent(_ provider: CLIProviderID) -> TranscriptionProviderBrand {
@@ -83,11 +85,8 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
     static let anthropic = TranscriptionProviderBrand(
         assetName: AgentModelBrand.anthropic.assetName, label: "Anthropic")
 
-    static let whytapAsset = "whytap"
-    static let thisMac = TranscriptionProviderBrand(assetName: whytapAsset, label: "On this Mac")
-
     /// Only LLM names identify an author. A server may offer speech under
-    /// the very same ID. All local marks come from the app bundle.
+    /// the very same ID. Unknown models use the Whytap ring.
     static func localModel(_ route: FeatureRoute?, for feature: AIFeature,
                            serverLabel: String = "Custom server") -> Self? {
         guard let route else { return nil }
@@ -99,7 +98,7 @@ struct TranscriptionProviderBrand: Equatable, Sendable {
                let author = AgentModelBrand.serverModel(route.model) {
                 return Self(assetName: author.assetName, label: author.label)
             }
-            return Self(assetName: whytapAsset, label: serverLabel)
+            return Self(systemName: whytapRingSymbol, label: serverLabel)
         default:
             return nil
         }

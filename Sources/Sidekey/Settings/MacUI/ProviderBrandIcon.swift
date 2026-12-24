@@ -1,14 +1,13 @@
 import AppKit
 import SwiftUI
 
-/// Compact provider marks for Settings and Case.
+/// Compact monochrome provider marks for Settings and Case.
 @MainActor
 struct ProviderBrandIcon: View {
     let assetName: String?
     let systemName: String?
     var size: CGFloat
     var color: Color
-    private var usesWhytapRing = false
 
     init(assetName: String, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
         self.assetName = assetName
@@ -25,7 +24,6 @@ struct ProviderBrandIcon: View {
     }
 
     init(brand: TranscriptionProviderBrand, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
-        self.usesWhytapRing = brand == .whytapAgent
         self.assetName = brand.assetName
         self.systemName = brand.systemName
         self.size = size
@@ -41,13 +39,13 @@ struct ProviderBrandIcon: View {
 
     @ViewBuilder
     private var icon: some View {
-        if usesWhytapRing {
+        if systemName == TranscriptionProviderBrand.whytapRingSymbol {
             // An 18 pt slot holds a 2 pt stroke, including its outer edge.
             Circle().strokeBorder(lineWidth: size / 9)
         } else if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {
             Image(nsImage: image)
                 .resizable()
-                .renderingMode(image.isTemplate ? .template : .original)
+                .renderingMode(.template)
                 .scaledToFit()
         } else {
             Image(systemName: systemName ?? "circle")
@@ -71,7 +69,6 @@ enum ProviderBrandIconAsset {
         "claude-code",
         "google",
         "openrouter",
-        TranscriptionProviderBrand.whytapAsset,
     ] + AgentModelBrand.allCases.map(\.assetName)
     static let prewarmedPointSizes: [CGFloat] = [15, 18]
 
@@ -102,7 +99,7 @@ enum ProviderBrandIconAsset {
         guard let source = sourceImage(named: assetName) else {
             return nil
         }
-        let rendered = renderImage(source, pointSize: key.pointSize)
+        let rendered = renderTemplateImage(source, pointSize: key.pointSize)
         renderedCache[key] = rendered
         return rendered
     }
@@ -113,14 +110,14 @@ enum ProviderBrandIconAsset {
             return nil
         }
         let image = NSImage(contentsOf: url)
-        image?.isTemplate = assetName != TranscriptionProviderBrand.whytapAsset
+        image?.isTemplate = true
         if let image {
             sourceCache[assetName] = image
         }
         return image
     }
 
-    private static func renderImage(_ source: NSImage, pointSize: CGFloat) -> NSImage {
+    private static func renderTemplateImage(_ source: NSImage, pointSize: CGFloat) -> NSImage {
         let side = max(pointSize, 1)
         let size = NSSize(width: side, height: side)
         let rendered = NSImage(size: size)
@@ -133,23 +130,22 @@ enum ProviderBrandIconAsset {
             fraction: 1
         )
         rendered.unlockFocus()
-        rendered.isTemplate = source.isTemplate
+        rendered.isTemplate = true
         return rendered
     }
 
     private static func url(named assetName: String) -> URL? {
-        let ext = assetName == TranscriptionProviderBrand.whytapAsset ? "png" : "pdf"
         if let resourceDirectoryForTesting {
-            let url = resourceDirectoryForTesting.appendingPathComponent("\(assetName).\(ext)")
+            let url = resourceDirectoryForTesting.appendingPathComponent("\(assetName).pdf")
             return FileManager.default.fileExists(atPath: url.path) ? url : nil
         }
         return Bundle.main.url(
             forResource: assetName,
-            withExtension: ext,
+            withExtension: "pdf",
             subdirectory: "UsefulLinkIcons"
         ) ?? Bundle.main.url(
             forResource: assetName,
-            withExtension: ext
+            withExtension: "pdf"
         )
     }
 

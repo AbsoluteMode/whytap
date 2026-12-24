@@ -85,6 +85,88 @@ final class EdgeMotionProbeTests: XCTestCase {
         XCTAssertGreaterThan(try XCTUnwrap(interrupted.last), 0.97)
     }
 
+    /// Test input only. Capture the production view's backing store offscreen,
+    /// without recording, microphone access, screenshots or a live cursor.
+    func testRenderMeetingOnEdge() async throws {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MEETING_RENDER_DIR"] else { return }
+        let output = URL(fileURLWithPath: path, isDirectory: true)
+        let frames = output.appendingPathComponent("frames")
+        try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
+        let size = CGSize(width: 336, height: 314)
+        let model = EdgeFanModel()
+        let meeting = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        let slots: [HoverTool] = [.dropMode, .clipboard, .notes, .calendar, .meetingRecord]
+        var bindings = HotkeyConfiguration.defaults
+        bindings.toolShortcuts = [.dropMode: .combo(.optionOne), .clipboard: .combo(.optionTwo)]
+        func show(recording: Bool, open: Bool) {
+            model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false)
+            model.search = open ? EdgeFanSearch(savedOffset: 0) : nil
+            model.layout = EdgeFanLayout(anchor: anchor, slots: slots, recording: recording,
+                                         in: CGRect(x: 0, y: 0, width: size.width, height: 900),
+                                         bindings: bindings.edgeBindings(), search: model.search)
+            model.expanded = open
+        }
+        show(recording: false, open: false)
+        let view = EdgeFanView(model: model, flow: flow, meeting: meeting)
+            .background(LinearGradient(colors: [Color(red: 0.28, green: 0.34, blue: 0.47),
+                                                 Color(red: 0.095, green: 0.14, blue: 0.22)],
+                                       startPoint: .topLeading, endPoint: .bottomTrailing))
+        let window = try host(view, size: size)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+
+        func write(_ image: NSBitmapImageRep, to url: URL) throws {
+            try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: url)
+        }
+        func still(_ name: String) async throws {
+            _ = try sample(window)
+            try await Task.sleep(for: .milliseconds(500))
+            try write(sample(window), to: output.appendingPathComponent(name + ".png"))
+        }
+        try await still("idle")
+        show(recording: false, open: true)
+        try await still("idle-open")
+        show(recording: false, open: false)
+        try await Task.sleep(for: .milliseconds(350))
+        let samples = [0.11, 0.42, 0.27, 0.79, 0.51, 0.16, 0.37, 0.12, 0.04, 0.19, 0.88, 0.66,
+                       0.22, 0.32, 0.12, 0.18, 0.35, 0.82, 0.39, 0.12, 0.09, 0.06, 0.2, 0.1]
+        for level in samples.prefix(8) {
+            meeting.updateMeetingRecordingState(audioLevel: level, duration: 754, paused: false)
+        }
+        show(recording: true, open: false)
+        try await still("recording")
+        show(recording: true, open: true)
+        try await still("recording-open")
+        meeting.updateMeetingRecordingState(audioLevel: 0, duration: 754, paused: true)
+        try await still("paused-open")
+        show(recording: true, open: false)
+        try await still("paused")
+        meeting.clearMeetingRecordingState()
+        show(recording: false, open: false)
+        try await Task.sleep(for: .milliseconds(450))
+
+        let start = ContinuousClock.now
+        var pictures: [NSBitmapImageRep] = []
+        for tick in 0..<180 {
+            try await Task.sleep(until: start.advanced(by: .seconds(Double(tick) / 30)), clock: .continuous)
+            if tick == 16 { show(recording: true, open: false) }
+            if tick == 66 { show(recording: true, open: true) }
+            if tick == 113 { model.hovered = .tool(.meetingRecord) }
+            if tick == 138 { model.hovered = nil }
+            if tick == 148 { show(recording: true, open: false) }
+            if tick >= 16 && tick % 2 == 0 {
+                meeting.updateMeetingRecordingState(audioLevel: samples[(tick / 2) % samples.count],
+                                                     duration: 754 + Double(tick - 16) / 30, paused: false)
+            }
+            pictures.append(try sample(window))
+        }
+        for (index, image) in pictures.enumerated() {
+            try write(image, to: frames.appendingPathComponent(String(format: "%03d.png", index)))
+        }
+    }
+
     func testRenderFanMotion() async throws {
         guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MOTION_DIR"] else { return }
         let folder = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("fan")

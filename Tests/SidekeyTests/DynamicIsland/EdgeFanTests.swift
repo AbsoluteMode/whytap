@@ -268,7 +268,7 @@ final class EdgeFanTests: XCTestCase {
             for count in 1...slots.count {
                 let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)), recording: count == 6)
                 let bounds = CGRect(origin: .zero, size: layout.size)
-                let expected = count > 5 ? Array(slots.prefix(4)) + [.meetingRecord] : Array(slots.prefix(count))
+                let expected = count > 5 ? [HoverTool.meetingRecord] + Array(slots.prefix(4)) : Array(slots.prefix(count))
                 XCTAssertEqual(layout.tools, expected)
                 for button in layout.targets {
                     let rect = layout.rect(button, open: true)
@@ -286,8 +286,8 @@ final class EdgeFanTests: XCTestCase {
     func testRecordingKeepsStopInReachWithoutModifyingSlots() {
         let edge = EdgeAnchor(side: .top, fraction: 0.6)
         let layout = EdgeFanLayout(anchor: edge, slots: slots, recording: true)
-        XCTAssertEqual(layout.tools, [.clipboard, .notes, .inputLang, .tasks, .meetingRecord])
-        XCTAssertEqual(layout.window.tools(at: 2), [.inputLang, .tasks, .monitor, .settings, .meetingRecord])
+        XCTAssertEqual(layout.tools, [.meetingRecord, .clipboard, .notes, .inputLang, .tasks])
+        XCTAssertEqual(layout.window.tools(at: 2), [.meetingRecord, .inputLang, .tasks, .monitor, .settings])
         XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: slots).tools, Array(slots.prefix(5)))
         let pinned = [HoverTool.meetingRecord] + slots
         XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: pinned, recording: true).tools, Array(pinned.prefix(5)))

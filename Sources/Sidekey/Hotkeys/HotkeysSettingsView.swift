@@ -330,7 +330,7 @@ struct HotkeysSettingsView: View {
 
     private var openEdgeRow: some View {
         let shortcut = draft.openEdgeShortcut
-        let detail = "Search tools when the island is set to Edge."
+        let detail = "Search tools in Edge mode. Press again to close."
         return HotkeySettingRow(
             iconName: "sidebar.right",
             title: "Open Edge",

@@ -219,7 +219,7 @@ enum HelpWindowContent {
 
     private static func edgeHotkeyRows(for configuration: HotkeyConfiguration) -> [HelpHotkeyRowSpec] {
         guard let shortcut = configuration.openEdgeShortcut else { return [] }
-        return [HelpHotkeyRowSpec(title: "Open Edge", detail: "In Edge mode, search tools or use the arrow keys and press Return.",
+        return [HelpHotkeyRowSpec(title: "Open Edge", detail: "Type to search, then press Return. Press the shortcut again to close Edge.",
                                   iconName: "sidebar.right", prefix: nil, contents: shortcut.contents)]
     }
 

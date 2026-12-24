@@ -1522,7 +1522,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     onHotkey: {
                         guard let self, EdgeFanPreferences.shared.mode == .edge, !AppState.shared.hotkeyRecordingActive else { return }
                         self.registerIslandHotkeyActivity()
-                        IslandPanel.shared.openEdgeFromShortcut()
+                        IslandPanel.shared.toggleEdgeFromShortcut()
                     }
                 )
             }

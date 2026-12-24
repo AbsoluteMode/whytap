@@ -360,7 +360,7 @@ final class EdgeFanPanel: NSPanel {
         return model.expanded || target != nil
     }
 
-    func openFromShortcut() {
+    func toggleFromShortcut() {
         openFan(at: NSEvent.mouseLocation, fromShortcut: true)
     }
 
@@ -371,6 +371,12 @@ final class EdgeFanPanel: NSPanel {
               model.status.voice == nil,
               !model.status.hasRequest, !model.status.drawerOpen,
               fromShortcut || (model.status.permitsHover && !model.expanded) else { return }
+        // The first press can take over a passing hover. The next one
+        // dismisses the whole fan, even when search has a query.
+        if fromShortcut && openedByShortcut {
+            collapse()
+            return
+        }
         pendingOpen?.cancel()
         pendingOpen = nil
         openedByShortcut = fromShortcut

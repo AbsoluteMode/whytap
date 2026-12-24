@@ -24,7 +24,7 @@ final class TodoHoverModel: ObservableObject {
         var name: String? { if case .named(let name) = self { name } else { nil } }
         var label: String {
             switch self {
-            case .all: "All tasks"
+            case .all: "All projects"
             case .unassigned: "No project"
             case .named(let name): name
             }
@@ -33,6 +33,25 @@ final class TodoHoverModel: ObservableObject {
 
     enum ProjectPicker: Hashable { case filter, move(UUID) }
     @Published private(set) var filter: ProjectFilter = .all
+    @Published private(set) var statusFilter: TodoCompactStatus?
+    var filtersActive: Bool { filter != .all || (!showingHistory && statusFilter != nil) }
+    var filterDescription: String {
+        if showingHistory { return filter.label }
+        return filter.label + " · " + (statusFilter?.title ?? "All statuses")
+    }
+
+    /// Menu actions never assign projects, even if a different picker took over.
+    func applyFilters(project: ProjectFilter, status: TodoCompactStatus?) {
+        guard picker == nil else { return }
+        resetCompletion()
+        TodoHoverPreviewState.shared.anchor = nil
+        preferredGroup = nil
+        scrollID = nil
+        if project != filter { opened = nil }
+        filter = project
+        statusFilter = status
+    }
+
     @Published private(set) var picker: ProjectPicker?
     @Published var projectDraft = "" {
         didSet {
@@ -58,14 +77,11 @@ final class TodoHoverModel: ObservableObject {
                     try TodoTree.update(taskID, project: .set(name), in: &nodes, now: Date())
                 }
                 if filter != .all && selection != filter { opened = nil }
+                showProjects(nil)
             } else {
-                if selection != filter {
-                    opened = nil
-                    scrollID = nil
-                }
-                filter = selection
+                showProjects(nil)
+                applyFilters(project: selection, status: statusFilter)
             }
-            showProjects(nil)
         } catch let error as PlannerTodoFile.Failure {
             validationMessage = error.message
         } catch {
@@ -115,6 +131,9 @@ final class TodoHoverModel: ObservableObject {
     /// Scope the ordering to this presentation. Persisted task order and
     /// status never change, and children travel with their original parent.
     func prioritize(_ group: TodoCompactStatus?) {
+        // A counter requests the whole project with one group first. The
+        // chevron simply restores the previous filtered list.
+        if group != nil { statusFilter = nil }
         preferredGroup = group
         scrollID = rows.first?.id
     }
@@ -182,7 +201,13 @@ final class TodoHoverModel: ObservableObject {
         rows(holding: striking.union(exiting))
     }
 
-    private func rows(holding: Set<UUID>) -> [TodoHoverRowModel] {
+    /// Status filtering belongs to the expanded list. Keep the widget and
+    /// its notifications scoped to the project, even as a task changes group.
+    var compactSnapshot: TodoCompactSnapshot {
+        TodoCompactSnapshot(rows: rows(holding: [], allStatuses: true))
+    }
+
+    private func rows(holding: Set<UUID>, allStatuses: Bool = false) -> [TodoHoverRowModel] {
         let tasks = filter == .all ? store.archive.tasks : store.archive.tasks.filter { $0.project == filter.name }
         let byID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         if showingHistory {
@@ -191,7 +216,13 @@ final class TodoHoverModel: ObservableObject {
                 ($0.completedAt ?? .distantPast) > ($1.completedAt ?? .distantPast)
             }.map { TodoHoverRowModel(task: $0, depth: 0, childCount: 0, parentTitle: $0.parentID.flatMap { byID[$0]?.title }) }
         }
-        let shown: (TodoNode) -> Bool = { !$0.completed || self.completedThisOpening.contains($0.id) }
+        let group = allStatuses ? nil : statusFilter
+        let shown: (TodoNode) -> Bool = { node in
+            guard !node.completed || self.completedThisOpening.contains(node.id) else { return false }
+            // Match the root, retaining its whole subtree in the original order.
+            guard let group, node.parentID == nil else { return true }
+            return TodoCompactStatus.classify(node.status) == group
+        }
         let nodes = tasks.map(\.node)
         let unfolded = opened.map { Set(TodoTree.descendants(of: $0, in: nodes) + [$0]) } ?? []
         var counts: [UUID: Int] = [:]
@@ -410,31 +441,16 @@ struct TodoHoverView: View {
     @FocusState private var historyFocused: Bool
     @FocusState private var projectsFocused: Bool
 
-    private var projectsButton: some View {
-        let moving = if case .move = model.picker { true } else { false }
-        let label = moving ? "Move to" : model.filter.label
-        let compact = model.picker == nil && model.filter == .all && store.projects.isEmpty
-        return Button {
-            model.showProjects(model.picker == nil ? .filter : nil)
-        } label: {
-            HStack(spacing: 4) {
-                Image(systemName: model.picker == nil ? "folder" : "folder.fill")
-                if !compact { Text(label).lineLimit(1).truncationMode(.middle) }
-                Image(systemName: model.picker == nil ? "chevron.down" : "chevron.up")
-                    .font(.system(size: 8, weight: .semibold))
-            }
-            .font(.system(size: 11, weight: .medium))
-            .padding(.horizontal, 5).frame(height: 26)
-            .contentShape(Rectangle())
+    @ViewBuilder private var projectsButton: some View {
+        if model.picker != nil {
+            Button("Cancel") { model.showProjects(nil) }
+                .font(.system(size: 11, weight: .medium))
+                .buttonStyle(TodoHeaderButtonStyle(focused: projectsFocused))
+                .focused($projectsFocused)
+                .accessibilityLabel("Cancel project selection")
+        } else {
+            TodoFilterButton(model: model)
         }
-        .buttonStyle(TodoHeaderButtonStyle(focused: projectsFocused))
-        .focused($projectsFocused)
-        .frame(maxWidth: compact ? 40 : max(88, panelWidth - 214), alignment: .trailing)
-        .layoutPriority(1)
-        .accessibilityLabel(model.picker == nil ? "Choose project" : "Close project list")
-        .accessibilityValue(label)
-        .accessibilityIdentifier("todo.projects")
-        .help(model.picker == nil ? "Projects · \(label)" : "Close project list")
     }
 
     private func lift(from frame: CGRect, moving: Bool) -> TodoFloatingController? {
@@ -570,7 +586,7 @@ struct TodoHoverView: View {
                             }
                             TodoProjectChoices(model: model, picker: picker, projects: store.projects)
                         } else if rows.isEmpty {
-                            Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
+                            Text(model.filtersActive ? "No matching tasks" : (model.showingHistory ? "No completed tasks" : "No tasks yet"))
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))
                                 .frame(maxWidth: .infinity).padding(.vertical, 28)
                         } else {
@@ -623,6 +639,7 @@ struct TodoHoverView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .id(model.showingHistory)
                 .id(model.filter)
+                .id(model.statusFilter)
                 .id(model.picker)
                 .onChange(of: model.lastAddedID) { _, id in
                     if let id, !model.showingHistory { scroll.scrollTo(id, anchor: .bottom) }

@@ -418,7 +418,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         remember()
         expanded = (host, panel.frame, panel.minSize, panel.maxSize)
         model.resetCompletion()
-        let bar = TodoCompactBar(snapshot: TodoCompactSnapshot(rows: model.rows)) { [weak self] group in
+        let bar = TodoCompactBar(snapshot: model.compactSnapshot) { [weak self] group in
             self?.expand(first: group)
         }
         bar.move = { [weak self, weak bar] corner, pointer, finished in
@@ -441,10 +441,10 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
             guard let self, let bar else { return }
             // @Published still exposes the old scoped rows here. Capture each
             // transition before another MCP save can overwrite the same task.
-            let changes = TodoCompactNotice.changes(from: .init(rows: self.model.rows), to: archive.tasks)
+            let changes = TodoCompactNotice.changes(from: self.model.compactSnapshot, to: archive.tasks)
             DispatchQueue.main.async { [weak self, weak bar] in
                 guard let self, let bar, self.panel?.contentView === bar else { return }
-                let next = TodoCompactSnapshot(rows: self.model.rows)
+                let next = self.model.compactSnapshot
                 bar.update(next)
                 self.fitCompact(bar)
                 bar.notices.receive(changes, visible: next)

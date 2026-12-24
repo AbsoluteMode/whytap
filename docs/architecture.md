@@ -2562,6 +2562,12 @@ tracks the inner edge and draws a short grip that follows the pointer around
 corners even when another app has focus.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 
+The detached Tasks list can swap its expanded host for TodoCompactBar.
+TodoFloatingController observes PlannerStore while collapsed. Each status
+button temporarily ranks matching roots first in TodoHoverModel. The
+chevron restores normal order. Both paths reuse the same editing session.
+WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
+
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
 switch stays: false closes Calendar again as "Soon" (tile, search row, Toolbox
 pane and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter

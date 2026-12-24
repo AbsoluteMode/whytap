@@ -35,6 +35,7 @@ Completed rows move below active tasks for this opening; reopening To-do hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
 “Completion time unknown”. Hover a truncated row to read its full native tooltip.
+Hovering over a task name changes its text color. Keyboard focus underlines it.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
 Back returns to tools. Like other inline tools, To-do follows Hover visibility and

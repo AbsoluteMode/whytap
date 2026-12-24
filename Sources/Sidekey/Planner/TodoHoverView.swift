@@ -513,6 +513,8 @@ private let todoIndent: CGFloat = 14
 private struct TodoHoverRow: View {
     @Environment(\.islandEdgeStyle) private var edge
     @FocusState private var addFocused: Bool
+    @FocusState private var titleFocused: Bool
+    @State private var hoveringTitle = false
     @Environment(\.isEnabled) private var enabled
     let row: TodoHoverRowModel
     let showingHistory: Bool
@@ -582,25 +584,19 @@ private struct TodoHoverRow: View {
                 if editingTitle {
                     TodoInlineField(placeholder: "Task title", depth: 0, model: model, focused: editorFocused)
                 } else {
-                    let title = TodoCompletionTitle(title: task.title, completed: task.completed)
-                        .font(.system(size: 12, weight: row.childCount > 0 ? .medium : .regular))
-                        .lineLimit(isOpen ? nil : 2).truncationMode(.tail)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(.white.opacity(task.completed ? 0.76 : 0.96))
-                    Group {
-                        if edge {
-                            Button(action: activateTitle) {
-                                title.frame(maxWidth: .infinity, minHeight: 18, alignment: .leading)
-                                    .contentShape(Rectangle())
-                            }
-                            .modifier(EdgeButton(radius: 5))
-                        } else {
-                            title.frame(minHeight: 18)
-                                .contentShape(Rectangle())
-                                .onTapGesture(perform: activateTitle)
-                                .accessibilityAddTraits(.isButton)
-                        }
+                    Button(action: activateTitle) {
+                        TodoCompletionTitle(title: task.title, completed: task.completed)
+                            .font(.system(size: 12, weight: row.childCount > 0 ? .medium : .regular))
+                            .lineLimit(isOpen ? nil : 2).truncationMode(.tail)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .frame(maxWidth: edge ? .infinity : nil, minHeight: 18, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
+                    .buttonStyle(TodoTaskTitleStyle(completed: task.completed, hovered: hoveringTitle, focused: titleFocused))
+                    .focused($titleFocused)
+                    .focusEffectDisabled()
+                    .onHover { hoveringTitle = enabled && $0 }
+                    .onDisappear { hoveringTitle = false }
                     .help(task.title)
                     .accessibilityHint(row.depth == 0 && !showingHistory ? (isOpen ? "Hides details" : "Shows details") : "")
                 }
@@ -656,7 +652,7 @@ private struct TodoHoverRow: View {
         .padding(.leading, CGFloat(row.depth) * todoIndent + 8)
         .padding(.trailing, 8).padding(.vertical, 7)
         .frame(minHeight: showingHistory ? 46 : 32)
-        .background(.white.opacity(isOpen ? 0.08 : (hovering ? 0.14 : 0.035)), in: RoundedRectangle(cornerRadius: 8))
+        .background(.white.opacity(isOpen ? 0.08 : 0.035), in: RoundedRectangle(cornerRadius: 8))
         .background {
             TodoMovingRowBackground(progress: task.completed && !model.striking.contains(task.id) ? 1 : 0)
         }
@@ -684,6 +680,24 @@ private struct TodoHoverRow: View {
         .accessibilityCustomContent("Completed at", task.completedAt.map {
             $0.formatted(date: .complete, time: .shortened)
         } ?? (task.completed ? "Unknown" : "Not completed"))
+    }
+}
+
+/// Keep feedback on the glyphs so the title never looks like a text selection.
+struct TodoTaskTitleStyle: ButtonStyle {
+    let completed: Bool
+    let hovered: Bool
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandHoverNativePressed) private var pressed
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && (hovered || focused)
+        let color = active ? Color(red: 0.66, green: 0.85, blue: 1) : .white.opacity(completed ? 0.76 : 0.96)
+        configuration.label
+            .foregroundStyle(color)
+            .underline(enabled && focused)
+            .opacity(!enabled ? 0.48 : (configuration.isPressed || pressed) ? 0.65 : 1)
     }
 }
 

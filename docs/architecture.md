@@ -1750,9 +1750,12 @@ Edge placement (Settings → General → Island position)
   yields Escape and UsefulLinksHotkeyController releases its arrow keys.
   Closing search releases keyboard focus. WHY: docs/decisions/2026-12-24-edge-search.md
   On any edge, a 5 pt drag or a 260 ms hold lifts a command. EdgeToolDrag
-  preserves the pickup frame across scrolling and swaps saved tools only
-  when released over another movable tool. In a single column, a straight
-  vertical drag can target the row of a shorter card along the curve.
+  constrains its frame to the command area. Hit testing uses the pointer
+  in the original layout, even as the preview slides other commands aside.
+  In a column a straight drag reaches shorter cards along the curve.
+  EdgeFanWindow.moving provides the same insertion order for preview and
+  release over a command or gap. Only movable entries in the saved list
+  participate. Escape or an outside release restores the original page.
   The native context menu removes from Edge or opens the same
   IslandHoverHotkeyEditor as EdgeShortcutPicker through IslandHoverHitBridge.
   Neither scrolling nor reordering changes hotkey assignments.

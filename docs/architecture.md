@@ -2652,6 +2652,13 @@ a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
+To-do project names live in optional `projects` in the same v1 archive.
+An optional task `project` scopes both lists in TodoHoverModel. TodoTree
+keeps one project per branch, including completed steps. Title matching is
+local to a project and parent. Source references still match across projects
+so a connector refresh finds a task after a move. Empty projects survive
+moves. The helper and MCP accept a project name when adding or updating.
+An older app can load these archives but drops projects on its next save.
 A task found in a service carries TodoDetails (`details` in the file, absent
 for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the

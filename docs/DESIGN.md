@@ -1490,6 +1490,17 @@ Later query parts that start a key-name word add to a partial match; parts of th
   legible over light and dark windows behind the island.
   User feedback 2026-11-03: hover must show the whole text, as in History.
 
+## To-do projects — 2026-12-24
+
+The folder sits between the draggable title and History. It shows the
+selection once projects exist. Reserve space for History and truncate only
+the project name in the middle. Both the project list and the move action
+use the task list's own space, so neither needs a second window. The
+selected row has a checkmark and the new project field has its own draft.
+Use the same 26 pt header, 32 pt field and hover, press and focus surfaces
+in both hosts. In All tasks the folder label identifies the project. Within
+one project the header already provides that context.
+
 ## Floating To-do — 2026-12-16
 
 Drag the existing title and the space beside it, between Back and History.

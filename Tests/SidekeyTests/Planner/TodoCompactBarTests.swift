@@ -220,11 +220,13 @@ extension TodoCompactBarTests {
         XCTAssertEqual(bar.snapshot.counts, [.action: 1, .review: 1])
         XCTAssertEqual(bar.notices.current, TodoCompactNotice(taskID: tasks[0].id,
             title: tasks[0].title, from: "В работе", to: "На приёмке"))
+        XCTAssertEqual(panel.noticePanel?.contentView?.accessibilityLabel(), "На приёмке. \(tasks[0].title)")
         XCTAssertTrue(model.store.setCompleted(tasks[0].id, true))
         await settleUpdates()
         XCTAssertEqual(bar.notices.current, TodoCompactNotice(taskID: tasks[1].id,
             title: tasks[1].title, from: "В работе", to: "Нужен ответ"))
         XCTAssertEqual(bar.snapshot.counts, [.action: 1])
+        XCTAssertEqual(panel.noticePanel?.contentView?.accessibilityLabel(), "Нужен ответ. \(tasks[1].title)")
         XCTAssertTrue(model.store.deleteTask(tasks[1].id))
         await settleUpdates()
         XCTAssertNil(bar.notices.current)
@@ -336,7 +338,7 @@ extension TodoCompactBarTests {
         let storedOrder = model.store.archive.tasks.map(\.id)
         let card = try XCTUnwrap(panel.noticePanel)
         let button = try XCTUnwrap(card.contentView as? TodoCompactNoticeButton)
-        XCTAssertEqual(button.accessibilityLabel(), "Подсветка Edit. В работе → На приёмке")
+        XCTAssertEqual(button.accessibilityLabel(), "На приёмке. Подсветка Edit")
         XCTAssertFalse(card.isVisible || card.canBecomeKey || card.canBecomeMain)
         XCTAssertEqual(card.sharingType, .none)
         panel.sharingType = .readOnly
@@ -377,7 +379,7 @@ extension TodoCompactBarTests {
         await settleUpdates()
         let card = try XCTUnwrap(panel.noticePanel)
         let button = try XCTUnwrap(card.contentView as? TodoCompactNoticeButton)
-        XCTAssertEqual(button.accessibilityLabel(), "\(title). В работе → Needs your action")
+        XCTAssertEqual(button.accessibilityLabel(), "Needs your action. \(title)")
         XCTAssertEqual(card.frame.height, 77)
         let screen = CGRect(x: -22000, y: -22000, width: 1400, height: 1000)
         for x in [screen.minX, screen.maxX - panel.frame.width] {

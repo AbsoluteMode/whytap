@@ -15,7 +15,7 @@ sources:
     reference: A status change should briefly identify the task while collapsed. Its indicator should remain afterwards.
     confirmed_at: 2026-12-24
   - type: user-confirmed
-    reference: Show the title and status transition in a card below the counters.
+    reference: Show only the new status in color above the task title in the card below the counters.
     confirmed_at: 2026-12-24
   - type: user-confirmed
     reference: Use Notify history, switch and opt-in sound with one card beside the collapsed widget.

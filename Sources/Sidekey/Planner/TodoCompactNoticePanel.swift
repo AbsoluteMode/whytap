@@ -55,22 +55,19 @@ final class TodoCompactNoticePanel: NSPanel {
 @MainActor
 final class TodoCompactNoticeButton: NSButton {
     private let group: TodoCompactStatus?
-    private let heading, before, after: NSAttributedString
+    private let status, heading: NSAttributedString
     private let choose: (TodoCompactStatus?) -> Void
     private var hovered = false { didSet { needsDisplay = true } }
     private var tracking: NSTrackingArea?
-    private static let textInset: CGFloat = 56
-    private static let trailing: CGFloat = 12
+    private static let textInset: CGFloat = 15
 
     init(notice: TodoCompactNotice, choose: @escaping (TodoCompactStatus?) -> Void) {
         self.choose = choose
         group = TodoCompactStatus.classify(notice.to)
+        status = NSAttributedString(string: notice.currentLabel, attributes: [
+            .font: NSFont.systemFont(ofSize: 13, weight: .semibold), .foregroundColor: group?.color ?? NSColor.white])
         heading = NSAttributedString(string: notice.title.split(whereSeparator: \.isWhitespace).joined(separator: " "),
-            attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .semibold), .foregroundColor: NSColor.white])
-        before = NSAttributedString(string: notice.previousLabel,
-            attributes: [.font: NSFont.systemFont(ofSize: 12), .foregroundColor: NSColor.white.withAlphaComponent(0.8)])
-        after = NSAttributedString(string: notice.currentLabel, attributes: [
-            .font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: group?.color ?? NSColor.white])
+            attributes: [.font: NSFont.systemFont(ofSize: 14, weight: .medium), .foregroundColor: NSColor(white: 0.98, alpha: 1)])
         super.init(frame: CGRect(x: 0, y: 0, width: 266, height: 60))
         isBordered = false
         focusRingType = .none
@@ -78,7 +75,7 @@ final class TodoCompactNoticeButton: NSButton {
         target = self
         action = #selector(openTasks)
         setAccessibilityIdentifier("tasks.compact.notice")
-        setAccessibilityLabel("\(heading.string). \(before.string) → \(after.string)")
+        setAccessibilityLabel("\(status.string). \(heading.string)")
         setAccessibilityHelp("Open Tasks")
     }
 
@@ -87,7 +84,7 @@ final class TodoCompactNoticeButton: NSButton {
     @objc private func openTasks() { choose(group) }
 
     func size(for width: CGFloat) -> CGSize {
-        let textWidth = width - Self.textInset - Self.trailing
+        let textWidth = width - 2 * Self.textInset
         return CGSize(width: width, height: heading.size().width > textWidth ? 77 : 60)
     }
 
@@ -106,44 +103,14 @@ final class TodoCompactNoticeButton: NSButton {
         let plate = NSBezierPath(roundedRect: bounds.insetBy(dx: 0.5, dy: 0.5), xRadius: 17, yRadius: 17)
         NSGradient(starting: NSColor(srgbRed: 0.15, green: 0.16, blue: 0.19, alpha: 1),
                    ending: NSColor(srgbRed: 0.10, green: 0.11, blue: 0.14, alpha: 1))?.draw(in: plate, angle: 90)
-        let tint = group?.color ?? .white
         let emphasized = isEnabled && (hovered || isHighlighted || window?.firstResponder === self)
-        (emphasized ? tint.withAlphaComponent(isHighlighted ? 1 : 0.72) : NSColor.white.withAlphaComponent(0.42))
-            .setStroke()
+        NSColor.white.withAlphaComponent(emphasized ? (isHighlighted ? 1 : 0.72) : 0.35).setStroke()
         plate.stroke()
-        drawIcon(at: CGPoint(x: 29, y: bounds.midY))
-        let x = Self.textInset
-        let width = bounds.width - x - Self.trailing
-        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
-        heading.draw(with: CGRect(x: x, y: 11, width: width, height: bounds.height - 42), options: options)
-        let y = bounds.height - 27
-        // Reserve space for both labels. A short label lends its unused width to the longer one.
-        let available = width - 24
-        let left = min(ceil(before.size().width), max(available / 2, available - ceil(after.size().width)))
-        before.draw(with: CGRect(x: x, y: y, width: left, height: 16), options: options)
-        ("→" as NSString).draw(at: CGPoint(x: x + left + 5, y: y - 1), withAttributes: [
-            .font: NSFont.systemFont(ofSize: 13), .foregroundColor: NSColor.white.withAlphaComponent(0.8)])
-        after.draw(with: CGRect(x: x + left + 24, y: y, width: available - left, height: 16), options: options)
-    }
 
-    private func drawIcon(at point: CGPoint) {
-        let tint = group?.color ?? .white
-        let radius: CGFloat = isEnabled && isHighlighted ? 14 : 16
-        let opacity: CGFloat = isEnabled && (hovered || isHighlighted) ? 0.27 : 0.13
-        tint.withAlphaComponent(opacity).setFill()
-        NSBezierPath(ovalIn: CGRect(x: point.x - radius, y: point.y - radius,
-                                    width: 2 * radius, height: 2 * radius)).fill()
-        switch group {
-        case .action: TodoCompactButton.drawRequest(at: point)
-        case .work: TodoCompactButton.drawActivity(at: point)
-        case .review: TodoCompactButton.drawReview(at: point)
-        case nil:
-            let config = NSImage.SymbolConfiguration(pointSize: 14, weight: .bold)
-                .applying(.init(paletteColors: [tint]))
-            if let image = NSImage(systemSymbolName: "arrow.right", accessibilityDescription: nil)?.withSymbolConfiguration(config) {
-                let origin = CGPoint(x: point.x - image.size.width / 2, y: point.y - image.size.height / 2)
-                image.draw(in: CGRect(origin: origin, size: image.size))
-            }
-        }
+        let x = Self.textInset
+        let width = bounds.width - 2 * x
+        let options: NSString.DrawingOptions = [.usesLineFragmentOrigin, .truncatesLastVisibleLine]
+        status.draw(with: CGRect(x: x, y: 11, width: width, height: 18), options: options)
+        heading.draw(with: CGRect(x: x, y: 30, width: width, height: bounds.height - 42), options: options)
     }
 }

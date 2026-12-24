@@ -28,6 +28,30 @@ private func allowlistRequest(long: Bool = false) -> CaseApprovalRequest {
     return request
 }
 
+/// AppKit dispatches SwiftUI mouse events only to ordered windows. Order
+/// the isolated non-key panel for the event alone, before its layout changes.
+@MainActor
+private func casePress(_ window: NSWindow, at point: NSPoint) throws {
+    let origin = window.frame.origin
+    guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+    defer {
+        window.orderOut(nil)
+        window.setFrameOrigin(origin)
+    }
+    try caseClick(window, at: point)
+}
+
+/// Mouse input stays in the test window. No system events are posted.
+@MainActor
+private func caseClick(_ window: NSWindow, at location: NSPoint) throws {
+    for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+        window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
+            with: type, location: location, modifierFlags: [],
+            timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+            context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+    }
+}
+
 @MainActor
 private final class FakeApprovalKeyTap: CaseApprovalKeyIntercepting {
     var failsToStart = false
@@ -686,6 +710,10 @@ final class CaseApprovalControllerTests: XCTestCase {
         func fields(_ view: NSView) -> [CaseApprovalMinutesTextField] {
             (view as? CaseApprovalMinutesTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
+        XCTAssertTrue(fields(try XCTUnwrap(panel.contentView)).isEmpty)
+        try casePress(panel, at: NSPoint(x: panel.frame.width - 36, y: 25))
+        try await Task.sleep(for: .milliseconds(120))
+        XCTAssertFalse(controller.isEditingMinutes, "Opening the duration does not start editing")
         let field = try XCTUnwrap(panel.contentView.flatMap { fields($0).first })
         XCTAssertTrue(panel.makeFirstResponder(field))
         XCTAssertTrue(controller.isEditingMinutes)
@@ -729,7 +757,10 @@ final class CaseApprovalControllerTests: XCTestCase {
         controller.choose(.deny)
         _ = await first.value
         try await settle()
-        XCTAssertGreaterThan(panel.frame.height, short.height + 160)
+        XCTAssertEqual(panel.frame.height, short.height, accuracy: 1, "The script starts collapsed")
+        try casePress(panel, at: NSPoint(x: panel.frame.width - 32, y: panel.frame.height - 30))
+        try await settle()
+        XCTAssertGreaterThan(panel.frame.height, short.height + 100)
         XCTAssertEqual(panel.frame.maxY, short.maxY, accuracy: 1)
         XCTAssertNil(controller.keyDecision)
         clock.advance(by: 0.3)
@@ -1245,17 +1276,20 @@ final class CaseApprovalViewRenderTests: XCTestCase {
     private struct EditableCard: View {
         @State private var minutes = 15
         let choose: (CaseApprovalOutcome) -> Void
+        let editing: (Bool) -> Void
         var body: some View {
             let request = CaseApprovalRequest(appName: "Demo", projectName: "Sample", keyNames: ["LOGGING"],
                                               command: "true", timedMinutes: 15)
             CaseApprovalView(request: request, width: 312, pendingCount: 0, isArmed: true,
-                             onChoose: choose, timedMinutes: minutes, onTimedMinutesChange: { minutes = $0 })
+                             onChoose: choose, timedMinutes: minutes, onTimedMinutesChange: { minutes = $0 },
+                             onMinutesEditingChange: editing)
         }
     }
 
     func test_case_clicks_in_isolated_card() throws {
         var outcomes: [CaseApprovalOutcome] = []
-        let host = NSHostingView(rootView: EditableCard { outcomes.append($0) })
+        var editing = false
+        let host = NSHostingView(rootView: EditableCard(choose: { outcomes.append($0) }, editing: { editing = $0 }))
         let window = NSWindow(contentRect: NSRect(x: -20000, y: -20000, width: 312, height: 300),
                               styleMask: .borderless, backing: .buffered, defer: true)
         window.isReleasedWhenClosed = false
@@ -1266,32 +1300,43 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.15))
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertEqual(window.alphaValue, 0)
-        // Route only to this synthetic window. No system events are posted.
-        let top = host.bounds.midY + host.fittingSize.height / 2
-        let bottom = top - host.fittingSize.height
+        var top: CGFloat { host.bounds.midY + host.fittingSize.height / 2 }
+        func click(_ x: CGFloat, _ y: CGFloat) throws {
+            try caseClick(window, at: NSPoint(x: x, y: y))
+            RunLoop.main.run(until: Date().addingTimeInterval(0.1))
+            host.layoutSubtreeIfNeeded()
+        }
+        let closed = host.fittingSize.height
+        try click(275, top - 26)
+        XCTAssertGreaterThan(host.fittingSize.height, closed)
+        try click(32, top - 26)
+        XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1)
+        XCTAssertFalse(window.canBecomeKey)
+        for x: CGFloat in [4, 120, 139, 308] {
+            try click(x, top - 109)
+            XCTAssertTrue(outcomes.isEmpty, "A gap approved at x = \(x)")
+        }
+        try click(278, top - 109)
+        XCTAssertGreaterThan(host.fittingSize.height, closed)
+        XCTAssertTrue(outcomes.isEmpty, "Opening either disclosure must never decide")
+        func findEditor(in view: NSView) -> CaseApprovalMinutesField.Editor? {
+            if let editor = view as? CaseApprovalMinutesField.Editor { return editor }
+            return view.subviews.compactMap(findEditor).first
+        }
+        let native = try XCTUnwrap(findEditor(in: host))
+        let rect = native.convert(native.bounds, to: nil)
+        let row = rect.midY
         for offset in [-14, -11, 0, 11, 14] {
-            let editPoint = NSPoint(x: 85, y: bottom + 30 + CGFloat(offset))
+            let editPoint = NSPoint(x: rect.midX, y: row + CGFloat(offset))
             let hit = host.hitTest(editPoint)
             XCTAssertTrue(hit is CaseApprovalMinutesTextField || hit is CaseApprovalMinutesField.Editor,
                           "Editor must own the number and border at \(offset), got \(String(describing: hit?.frame))")
         }
-        func click(_ x: CGFloat, _ y: CGFloat) throws {
-            let location = NSPoint(x: x, y: y)
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(
-                    with: type, location: location, modifierFlags: [],
-                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
-                RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-            }
-        }
-        XCTAssertFalse(window.canBecomeKey)
-        let row = bottom + 30
-        for x: CGFloat in [20, 54, 68, 117, 130, 143, 196, 274, 294] {
+        for x: CGFloat in [18, 54, 128, 180, 214, 265, 300] {
             try click(x, row)
             XCTAssertTrue(outcomes.isEmpty, "A label, gap or empty space approved at x = \(x)")
         }
-        for (x, y): (CGFloat, CGFloat) in [(73, -11), (111, 11), (92, 0)] {
+        for (x, y): (CGFloat, CGFloat) in [(rect.minX + 3, -11), (rect.maxX - 3, 11), (rect.midX, 0)] {
             let point = NSPoint(x: x, y: row + y)
             guard host.hitTest(point) is CaseApprovalMinutesField.Editor else {
                 return XCTFail("First click at \(point) must enter the whole-value editor")
@@ -1309,21 +1354,37 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         }
         // An invalid draft must disable the button, even if the click
         // changes focus and AppKit restores the last valid value.
-        try click(73, row - 11)
+        try click(rect.midX, row - 11)
         let draft = try XCTUnwrap(window.firstResponder as? NSTextView)
         draft.insertText("241", replacementRange: draft.selectedRange())
         XCTAssertEqual(draft.string, "241")
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        try click(168, row)
+        try click(50, top - 109)
         XCTAssertTrue(outcomes.isEmpty)
         if window.firstResponder === draft {
             draft.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        try click(168, row)
+        try click(128, top - host.fittingSize.height + 24)
+        XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1)
+        XCTAssertTrue(outcomes.isEmpty, "Set duration must not grant access")
+        // Changing the disclosure mid-edit cannot strand suspended hotkeys
+        // or leave a stale invalid draft blocking the timed choice.
+        try click(278, top - 109)
+        let reopened = try XCTUnwrap(findEditor(in: host))
+        let target = reopened.convert(reopened.bounds, to: nil)
+        try click(target.midX, target.midY)
+        let current = try XCTUnwrap(window.firstResponder as? NSTextView)
+        current.insertText("241", replacementRange: current.selectedRange())
+        XCTAssertTrue(editing)
+        try click(275, top - 26)
+        XCTAssertFalse(editing)
+        try click(275, top - 26)
+        XCTAssertTrue(outcomes.isEmpty)
+        try click(50, top - 109)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37)])
-        try click(226, top - 30)
-        try click(274, top - 30)
+        try click(70, top - 71)
+        try click(240, top - 71)
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37), .allow, .deny])
     }
@@ -1393,6 +1454,13 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(agent ? 700 : 250))
             host.layoutSubtreeIfNeeded()
+            if ["long", "limited", "focus"].contains(name) {
+                let top = size.height - h - gap
+                try casePress(window, at: NSPoint(x: size.width / 2 + w / 2 - 35,
+                                                  y: top - (name == "focus" ? 109 : 30)))
+                try await Task.sleep(for: .milliseconds(150))
+                host.layoutSubtreeIfNeeded()
+            }
             if name == "focus" {
                 func minutes(in view: NSView) -> CaseApprovalMinutesTextField? {
                     if let field = view as? CaseApprovalMinutesTextField { return field }
@@ -1408,11 +1476,11 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             XCTAssertFalse(window.isVisible || window.isKeyWindow)
             if !agent {
                 XCTAssertEqual(cardSize.width, w)
-                XCTAssertGreaterThan(cardSize.height, 100)
+                XCTAssertGreaterThan(cardSize.height, name == "untimed" ? 90 : 100)
                 XCTAssertLessThan(cardSize.height, size.height - h - gap)
                 if name == "long" { XCTAssertGreaterThan(cardSize.height, 350) }
                 if name == "case" { XCTAssertLessThan(cardSize.height, 164) }
-                if name == "limited" { XCTAssertLessThan(cardSize.height, 248) }
+                if name == "limited" { XCTAssertLessThan(cardSize.height, 251) }
             }
             if let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] {
                 let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))

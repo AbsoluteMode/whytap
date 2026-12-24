@@ -1347,8 +1347,11 @@ Case secrets manager:
   leaves the duration unselected. WHY: docs/decisions/2026-10-21-case-approval-minutes-input.md. It keeps
   300 ms of keyboard quiet before arming, a 60 s timeout and memory-only timed
   grants. The temporary action includes an independent native editor
-  for 1–240 minutes (default 15). The header holds Allow/Deny and the
-  full command wraps in a scrollable review. Editing minutes suspends approval
+  for 1–240 minutes (default 15). The Case key capsule keeps Allow once
+  and Deny above the temporary project Bypass. Its header opens an inert
+  TextKit review of the received command. UTF-16 ranges for matching key
+  names are indexed once per disclosure and shared with the line gutter.
+  Timer and modifier updates preserve scroll position. Editing minutes suspends approval
   shortcuts. Return commits the edit and Escape restores its starting value.
   Invalid drafts disable timed
   approval and revert to the last valid value on blur. Explicit field focus is

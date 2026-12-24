@@ -1673,8 +1673,9 @@ Agent actions and Case key-use requests share `ApprovalCard` and
 its rounded edge when the space is free. Only harness connection keeps
 the joined black card with its own confirmation.
 
-- Explicit key-use decisions reuse the Agent mark in the right wing for 3.25 s.
-  Allow and temporary access show a green check. Deny shows a red cross.
+- Explicit key-use decisions hold a mark in the right wing for 3.25 s.
+  Allow and temporary access show a circled green check. Deny fades in a
+  plain red cross with both strokes visible together.
   A new question replaces the mark immediately. Agent, meeting, update and
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.

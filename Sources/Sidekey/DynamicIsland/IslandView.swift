@@ -2340,7 +2340,7 @@ private struct IslandWrapRow: View {
 
                 if showsCaseDecision, let decision = caseDecision {
                     TimelineView(.animation(minimumInterval: 1 / 60, paused: decision.holding)) { _ in
-                        ApprovalMark(frame: decision.frame())
+                        ApprovalMark(frame: decision.frame(), plainDenial: true)
                     }
                     .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
                     .allowsHitTesting(false)

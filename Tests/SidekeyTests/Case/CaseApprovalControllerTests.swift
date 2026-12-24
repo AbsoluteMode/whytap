@@ -858,6 +858,25 @@ final class CaseApprovalControllerTests: XCTestCase {
 
     // MARK: - Island integration
 
+    func test_case_denial_fades_in_as_a_complete_cross_without_a_ring() throws {
+        for elapsed in [0.50, ApprovalFeedback.drawn] {
+            let mark = ApprovalMark(frame: .init(allow: false, elapsed: elapsed), plainDenial: true)
+            let renderer = ImageRenderer(content: mark.frame(width: 70, height: 38))
+            renderer.scale = 2
+            let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            func ink(_ dx: Int, _ dy: Int) -> CGFloat {
+                image.colorAt(x: image.pixelsWide / 2 + dx, y: image.pixelsHigh / 2 + dy)?.alphaComponent ?? 0
+            }
+            // Both diagonals already meet at the center when the fade finishes.
+            XCTAssertGreaterThan(ink(0, 0), 0.9)
+            for dx in [-6, 6] {
+                for dy in [-6, 6] { XCTAssertGreaterThan(ink(dx, dy), 0.9) }
+            }
+            XCTAssertEqual(ink(0, -20), 0)
+            XCTAssertEqual(ink(20, 0), 0)
+        }
+    }
+
     /// The actual compact island in an unshown host, with no Agent session.
     func test_case_decision_in_idle_wing() async throws {
         let suite = "CaseWing." + UUID().uuidString
@@ -931,7 +950,10 @@ final class CaseApprovalControllerTests: XCTestCase {
                     let bounds = try markBounds()
                     XCTAssertEqual(bounds.midX, size.width / 2 + width / 2 - IslandFrameLayout.rightSideWidth / 2, accuracy: 1)
                     XCTAssertEqual(bounds.midY, height / 2, accuracy: 1)
-                    XCTAssertEqual(bounds.width, height * (height < 30 ? 0.665 : 0.61) * 0.928, accuracy: 1)
+                    // The check keeps its circle. The cross occupies only the two strokes.
+                    let expectedSide = height * (height < 30 ? 0.665 : 0.61) * (allow ? 0.928 : 0.425)
+                    XCTAssertEqual(bounds.width, expectedSide, accuracy: 1)
+                    XCTAssertEqual(bounds.height, expectedSide, accuracy: 1)
                 }
                 if let output {
                     let name = (allow ? "allow" : "deny") + String(format: "-%03d.png", i)

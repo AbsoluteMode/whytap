@@ -2475,12 +2475,13 @@ Other (default off). The former tour, resume state, preview target and
 voice demos were removed. WHY:
 .project-docs/decisions/2026-10-17-local-workspace.md
 
-TaskStatusNotifications connects the collapsed Tasks widget to Notify.
-Each visible status transition contributes one event to the local archive
-and uses the standard per-source sound. The widget owns its three-second
-queue. LocalNotificationHub skips the island and Edge queue for those
-events. Clearing Tasks history or disabling the source dismisses pending
-cards and leaves the counters live. WHY:
+TaskStatusNotifications sends visible changes to LocalNotificationHub.
+Each transition has one ID, one local history entry and one standard
+three-second popup in the island or Edge queue. History retains both
+statuses. The popup and its accessibility label use only the new status
+and task title as message text. IslandNotificationPill omits the icon
+and tint for these private banners. Other sources keep their appearance.
+WHY:
 .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Notify includes a built-in Meeting notes source, enabled by default for new and
@@ -2574,11 +2575,10 @@ The detached Tasks list can swap its expanded host for TodoCompactBar.
 TodoFloatingController observes PlannerStore while collapsed. Each status
 button temporarily ranks matching roots first in TodoHoverModel. The
 chevron restores normal order. Both paths reuse the same editing session.
-TodoCompactNotices holds the current task transition for three seconds
-and queues later changes. The counters use the latest scoped snapshot
-immediately. TodoCompactNoticePanel attaches to the floating panel without
-taking focus and follows its screenshot protection. Expanding or closing
-clears the queue and removes the child window.
+TodoCompactNotice captures each status change before the next save.
+The counters update immediately. Clicking a live Tasks notification opens
+the list with that group first. Expanding, closing or disabling the source
+ends the session and drops its pending popups while preserving history.
 WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The

@@ -19,6 +19,7 @@ enum NotificationCountdown {
 struct IslandNotificationPill: View {
     let event: LocalNotificationEvent
     let deadline: Date
+    var isTask = false
     let duration: TimeInterval
     var onTap: () -> Void = {}
     var onHoverChanged: (Bool) -> Void = { _ in }
@@ -146,7 +147,9 @@ struct IslandNotificationPill: View {
         let shape = RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
 
         return HStack(spacing: Self.contentSpacing) {
-            NotificationSourceIcon(glyph: Self.resolvedGlyph(for: event), tint: Self.resolvedTint(for: event), size: Self.iconSize)
+            if !isTask {
+                NotificationSourceIcon(glyph: Self.resolvedGlyph(for: event), tint: Self.resolvedTint(for: event), size: Self.iconSize)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(event.title)
                     .font(.system(size: 10.5, weight: .semibold))
@@ -159,13 +162,17 @@ struct IslandNotificationPill: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
-            .frame(maxWidth: Self.textColumnMaxWidth, alignment: .leading)
+            .frame(maxWidth: !isTask ? Self.textColumnMaxWidth :
+                    Self.pillMaxWidth - Self.leadingPadding - Self.trailingPadding, alignment: .leading)
+            .privacySensitive(isTask)
         }
         .padding(.leading, Self.leadingPadding)
         .padding(.trailing, Self.trailingPadding)
         .frame(height: Self.pillHeight)
         .fixedSize(horizontal: true, vertical: false)
-        .background(wash(progress: progress).clipShape(shape))
+        .background {
+            if !isTask { wash(progress: progress).clipShape(shape) }
+        }
         // Dark frame: product is dark-only, but `.popover` material is
         // translucent enough that a light window/wallpaper behind bleeds
         // through and washes the pill out (visible over a light Linear UI).

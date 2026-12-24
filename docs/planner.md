@@ -68,10 +68,11 @@ yellow bubble counts tasks that need your action, the mint checkmark
 counts tasks ready for review, and the blue indicator counts work in
 progress. A white dot marks a change since you collapsed the list.
 
-When an active task changes status, a card shows its name and the previous
-and new status for three seconds. It sits below the counters or above them
-near the bottom of the screen. Changes appear in order while the counts
-update immediately. Click the card to open Tasks with the new group first.
+While Tasks is collapsed, a status change shows one Notify banner at
+the island or Edge for three seconds. The new status appears above the
+task title. Changes appear in order while the counts update immediately.
+Click the banner to open Tasks with the new group first. Notify → History
+keeps the original and new statuses.
 
 Use a status such as `Needs you`, `Ready for review` or `In progress`.
 You can add a colon and a short explanation. The counters cover active

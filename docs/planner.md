@@ -61,6 +61,22 @@ different tool. Next time you open To-do, it resumes inside the island.
 The draft, expanded task, edits and History view stay with
 the list. The panel remembers its width, height limit and location on this Mac.
 
+### Collapse Tasks
+
+Click the minus beside the new task field in the floating window. The
+yellow bubble counts tasks that need your action, the mint checkmark
+counts tasks ready for review, and the blue indicator counts work in
+progress. A white dot marks a change since you collapsed the list.
+
+Use a status such as `Needs you`, `Ready for review` or `In progress`.
+You can add a colon and a short explanation. The counters cover active
+top-level tasks with a recognized status. A checkmark here means review
+is pending. Completing a task removes it from the counters.
+
+Click a count to see those tasks first and the rest below them. Click the
+arrow to restore the usual order, including tasks without a recognized
+status. Both actions keep your draft and saved window size.
+
 ## Adding tasks from agents and scripts
 
 Coding agents and scripts add tasks with the helper inside the installed app,

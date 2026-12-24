@@ -19,7 +19,7 @@ final class TodoHoverModel: ObservableObject {
         }
     }
     @Published var showingHistory = false {
-        didSet { if showingHistory { resetCompletion() } }
+        didSet { if showingHistory { preferredGroup = nil; resetCompletion() } }
     }
     @Published private(set) var completedThisOpening: Set<UUID> = []
     @Published private(set) var striking: Set<UUID> = []
@@ -39,6 +39,14 @@ final class TodoHoverModel: ObservableObject {
     @Published private(set) var detached = false
     private var resumeOpening = false
     var scrollID: UUID?
+    @Published private(set) var preferredGroup: TodoCompactStatus?
+
+    /// Scope the ordering to this presentation. Persisted task order and
+    /// status never change, and children travel with their original parent.
+    func prioritize(_ group: TodoCompactStatus?) {
+        preferredGroup = group
+        scrollID = rows.first?.id
+    }
 
     func detach() {
         guard visible else { return }
@@ -49,6 +57,7 @@ final class TodoHoverModel: ObservableObject {
     func returnToIsland() {
         guard detached else { return }
         resetCompletion()
+        preferredGroup = nil
         detached = false
         resumeOpening = true
         visible = false
@@ -117,8 +126,14 @@ final class TodoHoverModel: ObservableObject {
             if let parent = node.parentID { counts[parent, default: 0] += 1 }
         }
         let sortedAsDone: (TodoNode) -> Bool = { $0.completed && !holding.contains($0.id) }
-        return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) },
-                                before: { sortedAsDone($0) != sortedAsDone($1) ? !sortedAsDone($0) : nil }).compactMap { entry in
+        let first = preferredGroup.map { group in
+            Set(nodes.lazy.filter { $0.parentID == nil && TodoCompactStatus.classify($0.status) == group }.map(\.id))
+        } ?? []
+        return TodoTree.ordered(nodes, include: shown, descend: { unfolded.contains($0.id) }, before: { lhs, rhs in
+            if sortedAsDone(lhs) != sortedAsDone(rhs) { return !sortedAsDone(lhs) }
+            if !sortedAsDone(lhs), first.contains(lhs.id) != first.contains(rhs.id) { return first.contains(lhs.id) }
+            return nil
+        }).compactMap { entry in
             byID[entry.node.id].map {
                 TodoHoverRowModel(task: $0, depth: entry.depth,
                                   childCount: counts[entry.node.id, default: 0], parentTitle: nil)
@@ -408,6 +423,12 @@ struct TodoHoverView: View {
                     .onSubmit { if model.submit() { inputFocused = true } }
                     .disabled(!store.canWrite)
                     .accessibilityLabel("New task. Press Return to add")
+                    .padding(.trailing, floating == nil ? 0 : 38)
+                    .overlay(alignment: .trailing) {
+                        if let floating {
+                            TodoCollapseControl(controller: floating).frame(width: 32, height: 32)
+                        }
+                    }
             }
 
             if let message = (model.showingHistory ? nil : model.validationMessage) ?? store.errorMessage {

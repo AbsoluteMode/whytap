@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 // WHY: .project-docs/decisions/2026-12-16-floating-todo.md
@@ -179,13 +180,14 @@ final class TodoFloatingPanel: NSPanel {
     // Clip both layers without changing the rectangular native resize zones.
     func updateCorners() {
         guard let host = contentView, let frameView = host.superview else { return }
-        let radius = IslandDropModeControl.detachedPanelCornerRadius
+        let compact = host is TodoCompactBar
+        let radius = compact ? TodoCompactBar.height / 2 : IslandDropModeControl.detachedPanelCornerRadius
         for view in [frameView, host] {
             view.wantsLayer = true
             guard let layer = view.layer else { continue }
             layer.isOpaque = false
             layer.backgroundColor = NSColor.clear.cgColor
-            layer.cornerCurve = .continuous
+            layer.cornerCurve = compact ? .circular : .continuous
             layer.cornerRadius = radius
             layer.masksToBounds = true
         }
@@ -223,11 +225,16 @@ final class TodoFloatingPanel: NSPanel {
     }
 
     func hoverGrip(at point: CGPoint?) {
-        guard resize == nil, !drag.active else { return }
+        guard !(contentView is TodoCompactBar), resize == nil, !drag.active else { return }
         showCursor(point.flatMap { TodoResizeHandle.hit($0, in: frame.size) }, at: point ?? .zero)
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if contentView is TodoCompactBar {
+            if event.type == .leftMouseDown, !isKeyWindow { makeKey() }
+            super.sendEvent(event)
+            return
+        }
         let point = event.locationInWindow
         switch event.type {
         case .leftMouseDown, .rightMouseDown:
@@ -304,6 +311,8 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     private var heightLimit: CGFloat = TodoHoverView.contentHeight
     private var nativeResizeStart: CGFloat?
     private var fitting = false
+    private var expanded: (host: NSView, frame: CGRect, minimum: CGSize, maximum: CGSize)?
+    private var compactUpdates: AnyCancellable?
 
     init(model: TodoHoverModel, defaults: UserDefaults, screenshotProtected: @escaping () -> Bool,
          screens: @escaping () -> [CGRect] = { NSScreen.screens.map(\.visibleFrame) },
@@ -319,6 +328,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     @discardableResult
     func reveal() -> Bool {
         guard let panel else { return false }
+        if expanded != nil { expand(first: nil) }
         present(panel)
         return true
     }
@@ -377,6 +387,66 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         present(window)
     }
 
+    // WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
+    func collapse() {
+        guard let panel, let host = panel.contentView, expanded == nil, !moving,
+              !model.showingHistory, !panel.inLiveResize, panel.resize == nil else { return }
+        panel.makeFirstResponder(nil)
+        panel.cancelResize()
+        remember()
+        expanded = (host, panel.frame, panel.minSize, panel.maxSize)
+        model.resetCompletion()
+        let bar = TodoCompactBar(snapshot: TodoCompactSnapshot(rows: model.rows)) { [weak self] group in
+            self?.expand(first: group)
+        }
+        panel.styleMask.remove(.resizable)
+        panel.contentView = bar
+        fitCompact(bar)
+        if NSApp.currentEvent?.type == .keyDown || NSApp.currentEvent?.type == .keyUp {
+            panel.makeFirstResponder(bar.subviews.first)
+        }
+        compactUpdates = model.store.$archive.dropFirst().sink { [weak self, weak bar] _ in
+            // @Published fires before the archive changes. Read the projected
+            // rows after that assignment, including writes from the MCP broker.
+            DispatchQueue.main.async {
+                guard let self, let bar, self.panel?.contentView === bar else { return }
+                bar.update(TodoCompactSnapshot(rows: self.model.rows))
+                self.fitCompact(bar)
+            }
+        }
+    }
+
+    private func fitCompact(_ bar: TodoCompactBar) {
+        guard let panel, let expanded else { return }
+        let size = CGSize(width: bar.subviews.last?.frame.maxX ?? 0, height: TodoCompactBar.height)
+        var target = CGRect(x: expanded.frame.minX, y: expanded.frame.maxY - size.height,
+                            width: size.width, height: size.height)
+        if let screen = TodoPanelGeometry.display(for: expanded.frame, screens: screens()) {
+            target.origin.x = max(screen.minX, min(target.minX, screen.maxX - size.width))
+            target.origin.y = max(screen.minY, min(target.minY, screen.maxY - size.height))
+        }
+        panel.minSize = .zero
+        panel.setFrame(target, display: true)
+        panel.updateCorners()
+    }
+
+    func expand(first group: TodoCompactStatus?) {
+        guard let panel, let saved = expanded else { return }
+        compactUpdates = nil
+        panel.makeFirstResponder(nil)
+        panel.styleMask.insert(.resizable)
+        panel.maxSize = saved.maximum
+        panel.minSize = saved.minimum
+        panel.setFrame(saved.frame, display: false)
+        model.prioritize(group)
+        panel.contentView = saved.host
+        saved.host.frame = CGRect(origin: .zero, size: saved.frame.size)
+        saved.host.layoutSubtreeIfNeeded()
+        expanded = nil
+        fitContent(top: saved.frame.maxY)
+        panel.updateCorners()
+    }
+
     func move(to frame: CGRect) {
         moving = true
         guard let panel else { return }
@@ -394,7 +464,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     }
 
     private func fitContent(pointer: CGPoint? = nil, top: CGFloat? = nil) {
-        guard let panel, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
+        guard expanded == nil, let panel, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
         fitting = true
         defer { fitting = false }
         var target = panel.frame
@@ -420,6 +490,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     }
 
     @objc private func screensChanged() {
+        if let bar = panel?.contentView as? TodoCompactBar { fitCompact(bar); return }
         panel?.cancelResize()
         settle()
     }
@@ -436,7 +507,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     }
 
     private func remember() {
-        guard let panel, !moving, !fitting, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
+        guard expanded == nil, let panel, !moving, !fitting, panel.resize == nil, !panel.inLiveResize, nativeResizeStart == nil else { return }
         // Preserve the chosen height and top edge even when a short list
         // temporarily fits in less space. Reuse the existing frame setting.
         var preferred = panel.frame
@@ -454,6 +525,8 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         settle()
         panel.delegate = nil
         panel.orderOut(nil)
+        compactUpdates = nil
+        expanded = nil
         panel.contentView = nil
         self.panel = nil
         model.returnToIsland()

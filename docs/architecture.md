@@ -1736,6 +1736,8 @@ Edge placement (Settings → General → Island position)
   The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
   Both pointer dwell and Open Edge mount a focused native search field.
+  Edge uses a transparent cell above a fading underline. The text follows
+  system appearance at opening even though the panel uses dark Aqua.
   A passing hover releases focus on exit. Shortcut, typing, arrow selection
   or a field click keeps the fan open away from the pointer. Arrow keys
   traverse saved commands before typing. IslandHoverToolSearch supplies

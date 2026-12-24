@@ -40,7 +40,9 @@ in the existing fan. Leave the Notch drawer and the saved list alone.
 
 ## Rationale
 
-The small loupe identifies the field without placing another icon inside the ring.
+The loupe and fading underline distinguish editable text from the command
+buttons. Use the system appearance and a contrasting shadow so the line
+can stay transparent without reading screen contents.
 Reusing the catalog and command router keeps aliases and actions consistent.
 Give each opening a fresh editor identity so rapid reopening can take
 focus again without resetting the editor on each keystroke.

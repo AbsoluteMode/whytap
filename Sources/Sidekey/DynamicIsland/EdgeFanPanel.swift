@@ -31,6 +31,7 @@ final class EdgeFanModel: ObservableObject {
     @Published var hovered: EdgeFanTarget?
     @Published var pressed: EdgeFanTarget?
     @Published var search: EdgeFanSearch?
+    var searchScheme: ColorScheme = .dark
     var editQuery: (String) -> Void = { _ in }
     var searchCommand: (IslandHoverSearchCommand) -> Void = { _ in }
     var takeSearchFocus: (UUID) -> Bool = { _ in false }
@@ -236,6 +237,8 @@ final class EdgeFanPanel: NSPanel {
         guard model.search == nil else { return }
         focusPending = true
         model.scrollDirection = 0
+        // The rest of the fan uses darkAqua. The line sits directly over the desktop.
+        model.searchScheme = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
         model.search = EdgeFanSearch(savedOffset: model.layout.window.offset)
         appState.edgeSearchActive = true
         updateLayout(for: currentAnchor, status: model.status)
@@ -814,6 +817,7 @@ struct EdgeFanView: View {
 struct EdgeFanScrollMark: View {
     let layout: EdgeFanLayout
     var inSearch = false
+    var ink: Color = .white
 
     var body: some View {
         let window = layout.window
@@ -822,10 +826,10 @@ struct EdgeFanScrollMark: View {
         let thumb = max(5, length * CGFloat(window.tools.count) / CGFloat(window.allTools.count))
         let progress = CGFloat(window.offset) / CGFloat(max(1, window.maxOffset))
         let shift = (progress - 0.5) * (length - thumb)
-        return Capsule().fill(.white.opacity(0.17))
+        return Capsule().fill(ink.opacity(0.17))
             .frame(width: horizontal ? length : 2, height: horizontal ? 2 : length)
             .overlay {
-                Capsule().fill(.white.opacity(0.78))
+                Capsule().fill(ink.opacity(0.78))
                     .frame(width: horizontal ? thumb : 2, height: horizontal ? 2 : thumb)
                     .offset(x: horizontal ? (layout.mirrored ? -shift : shift) : 0, y: horizontal ? 0 : shift)
             }

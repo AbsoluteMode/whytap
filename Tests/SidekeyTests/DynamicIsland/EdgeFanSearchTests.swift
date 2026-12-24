@@ -285,6 +285,13 @@ final class EdgeFanSearchTests: XCTestCase {
         try key(53, "\u{1b}")
         XCTAssertFalse(panel.canBecomeKey || panel.isExpanded || state.edgeSearchActive)
         let field = try await open()
+        XCTAssertTrue(field.cell is IslandHoverSearchGlassCell)
+        XCTAssertFalse(field.drawsBackground)
+        let focusedEditor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+        XCTAssertFalse(focusedEditor.drawsBackground)
+        XCTAssertEqual(focusedEditor.insertionPointColor, field.textColor)
+        XCTAssertEqual(field.focusRingType, .none)
+        XCTAssertEqual(field.font?.pointSize, 13)
         for _ in 0..<7 { try command(#selector(NSResponder.moveDown(_:)), field) }
         XCTAssertEqual(panel.currentLayout.window.offset, 2)
         let before = panel.currentLayout.tools
@@ -387,9 +394,15 @@ final class EdgeFanSearchTests: XCTestCase {
                 model.layout = EdgeFanLayout(anchor: edge, slots: saved, in: area, mode: .smart,
                     bindings: HotkeyConfiguration.defaults.edgeBindings(), search: model.search)
                 model.expanded = true
+                let dark = side == .right || side == .bottom
+                model.searchScheme = dark ? .dark : .light
+                if query == "e" { model.hovered = .search }
+                // Include an opposite-theme window under the transparent line.
+                let darkWindow = query == "ocr" ? !dark : dark
+                let colors = darkWindow ? [Color(red: 0.13, green: 0.21, blue: 0.36), Color(red: 0.36, green: 0.51, blue: 0.70)]
+                    : [.white, Color(red: 0.81, green: 0.88, blue: 0.96)]
                 let view = EdgeFanView(model: model, flow: flow, meeting: state)
-                    .background(LinearGradient(colors: [Color(red: 0.13, green: 0.21, blue: 0.36),
-                        Color(red: 0.36, green: 0.51, blue: 0.70)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
                 try FeaturesFixture.render(view, size: model.layout.size, dark: true,
                     to: directory.appendingPathComponent("\(side.rawValue)-\(index).png"), settle: 0.08)
             }

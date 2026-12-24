@@ -29,6 +29,14 @@ The underline uses local positions and font metrics without screenshots.
 For wrapped paragraphs, Whytap can reuse the last line's measurements in
 the same field for up to 90 seconds. These measurements contain no words.
 
+## Vocab in Smart and Edit
+
+Smart cleanup and Drop Edit (including Edit in Fast) send your Vocab list
+as spelling hints to the text model you chose for that feature. Its provider
+may differ from your speech provider and receives the list even if speech
+recognition runs on your Mac. Whytap omits the list when it is empty.
+Ordinary Fast dictation makes no request to a text model.
+
 ## What stays on the device
 
 The local macOS log records Drop mode changes with a timestamp, the previous

@@ -216,6 +216,11 @@ Voice flow (Drop / dictation):
        name, the language and mode hints and the transcript; no text of the
        target window is read or sent, with no setting to add it. WHY:
        .project-docs/decisions/2026-11-22-smart-no-window-context.md
+       PostProcessor includes the user's Vocab list as spelling hints in
+       Smart cleanup and both DropEditRequest prompts (general and
+       correction-only), including Edit in Fast. It omits empty lists.
+       The selected text model receives these hints independently of the
+       speech provider's vocabulary limits.
        SmartFormattingProfile selects destination syntax from app identity and
        the focused element's AX role and document URL, read on this Mac by
        SmartFormattingMetadataReader (1.5s deadline) and never sent.

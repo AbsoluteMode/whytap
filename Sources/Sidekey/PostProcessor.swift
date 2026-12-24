@@ -25,7 +25,7 @@ struct PostProcessor {
     init() {
         self.init(
             llmRoute: .live(.dropSmartCleanup),
-            openRouterClient: OpenRouterLLMClient(profile: .smart)
+            openRouterClient: DropVocabularyClient(client: OpenRouterLLMClient(profile: .smart), vocabulary: .shared)
         )
     }
 
@@ -43,7 +43,7 @@ struct PostProcessor {
     /// never transmitted anywhere.
     ///
     /// The request carries the transcript, the target app's name, the
-    /// language/mode hints and Whytap's own instructions. No text of the
+    /// language/mode hints, Vocab spellings and Whytap's instructions. No text of the
     /// target window is read or sent.
     /// WHY: .project-docs/decisions/2026-11-22-smart-no-window-context.md
     ///

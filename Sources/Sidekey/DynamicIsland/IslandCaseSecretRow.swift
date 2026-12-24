@@ -126,7 +126,8 @@ struct IslandCaseAddKeyRow: View {
         Button(action: action) {
             Text(Self.title(projectName: projectName))
                 .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .medium))
-                .foregroundStyle(.white.opacity(0.52))
+                .foregroundStyle(IslandInk.color)
+                .caseActionInk(rest: 0.62)
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .padding(.horizontal, 10)
@@ -135,7 +136,7 @@ struct IslandCaseAddKeyRow: View {
                     .stroke(Color.white.opacity(0.16), style: StrokeStyle(lineWidth: 0.8, dash: [3, 2])))
                 .contentShape(Rectangle())
         }
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius))
+        .buttonStyle(CaseAccessButtonStyle())
         .accessibilityIdentifier("case.project.addKey")
         .modifier(IslandCasePinAction(action: .addKey, perform: action))
     }

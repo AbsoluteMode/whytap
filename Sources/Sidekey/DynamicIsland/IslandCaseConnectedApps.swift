@@ -30,13 +30,14 @@ struct IslandCaseConnectedApps: View {
                 Button(action: onAllow) {
                     Label(justAllowed ? "Added" : "Allow", systemImage: justAllowed ? "checkmark" : "key.horizontal.fill")
                         .font(.system(size: 10.5, weight: .semibold))
+                        .caseActionInk()
                         .padding(.horizontal, 9)
                         .frame(height: 28)
                         .foregroundStyle(justAllowed ? Color.green : Color(red: 0.60, green: 0.81, blue: 1))
                         .background(Capsule().fill(justAllowed ? Color.green.opacity(0.13) : Color.blue.opacity(0.17)))
                         .contentShape(Capsule())
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+                .buttonStyle(CaseAccessButtonStyle())
                 .fixedSize()
                 .modifier(IslandCasePinAction(action: .allow, perform: onAllow))
                 .help("Allow agents to use selected keys without asking")
@@ -45,12 +46,13 @@ struct IslandCaseConnectedApps: View {
             Button(action: onConnect) {
                 Label("Connect", systemImage: "plus")
                     .font(.system(size: 10.5, weight: .semibold))
+                    .caseActionInk()
                     .padding(.horizontal, 9)
                     .frame(height: 28)
                     .background(Capsule().fill(.white.opacity(0.10)))
                     .contentShape(Capsule())
             }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+            .buttonStyle(CaseAccessButtonStyle())
             .foregroundStyle(.white.opacity(0.92))
             .fixedSize()
             .modifier(IslandCasePinAction(action: .connect, perform: onConnect))
@@ -109,7 +111,7 @@ private struct CaseConnectedAppButton: View {
         Button(action: action) {
             CaseConnectedAppIcon(app: app, isHighlighted: hovering && isEnabled, isFocused: focused && isEnabled)
         }
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
+        .buttonStyle(CaseAccessButtonStyle())
         .focused($focused)
         .modifier(IslandCasePinAction(action: .access(app.id), perform: action))
         .onHover { hovering = $0 }
@@ -133,9 +135,8 @@ struct CaseConnectedAppIcon: View {
     var body: some View {
             CaseAppBrandIcon(identity: app.identity, size: 18, color: active ? accent : .white.opacity(0.88))
                 .foregroundStyle(active ? accent : .white.opacity(0.88))
+                .caseActionInk()
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(active ? accent.opacity(0.15) : .clear))
-                .shadow(color: active ? accent.opacity(0.45) : .clear, radius: 4)
                 .contentShape(Rectangle())
     }
 

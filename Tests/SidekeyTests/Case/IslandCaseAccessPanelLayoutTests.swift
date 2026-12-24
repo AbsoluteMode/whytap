@@ -303,8 +303,8 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
                     let (hover, press, focus, enabled) = state
                     CaseConnectedAppIcon(app: agent, isHighlighted: enabled && (hover || focus),
                                          isFocused: enabled && focus)
-                        .overlay(CaseAccessInteractionOverlay(hovering: hover, pressed: press,
-                                                              focused: focus, enabled: enabled, cornerRadius: 14))
+                        .environment(\.caseButtonFeedback,
+                                     CaseButtonFeedback(hovering: hover, pressed: press, focused: focus, enabled: enabled))
                         .opacity(enabled ? 1 : 0.4)
                 }
             }
@@ -337,15 +337,46 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
                       ("disabled", true, true, true, false)]
         let panel = VStack(spacing: 8) {
             ForEach(Array(states.enumerated()), id: \.offset) { _, state in
-                Text(state.0).font(.system(size: 12)).foregroundStyle(.white)
-                    .frame(maxWidth: .infinity).frame(height: 35)
-                    .background(RoundedRectangle(cornerRadius: 7).fill(.white.opacity(0.08)))
-                    .overlay(CaseAccessInteractionOverlay(hovering: state.1, pressed: state.2,
-                                                          focused: state.3, enabled: state.4))
+                CaseAllowedKeyLabel(name: state.0, removed: false)
+                    .foregroundStyle(.white.opacity(0.92))
+                    .environment(\.caseButtonFeedback,
+                                 CaseButtonFeedback(hovering: state.1, pressed: state.2, focused: state.3, enabled: state.4))
                     .opacity(state.4 ? 1 : 0.4)
             }
         }.padding(12)
         try renderPanel(panel, width: 310, name: "case-interaction-states-310")
+    }
+
+    func test_allowed_key_changes_only_the_action_in_each_state() throws {
+        for removed in [false, true] {
+            var marks: [Double] = []
+            for state in [CaseButtonFeedback.idle, .hover, .pressed, .focus] {
+                let row = CaseAllowedKeyLabel(name: "REPORT_TOKEN", removed: removed)
+                    .frame(width: 266)
+                    .foregroundStyle(.white.opacity(0.92))
+                    .environment(\.caseButtonFeedback, state)
+                    .environment(\.colorScheme, .dark)
+                let renderer = ImageRenderer(content: row)
+                renderer.scale = 2
+                let pixels = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+                XCTAssertEqual([pixels.pixelsWide, pixels.pixelsHigh], [532, 52])
+                var mark = 0.0
+                for y in 0..<pixels.pixelsHigh {
+                    // Nothing should paint the gap between the name and action.
+                    XCTAssertEqual(try XCTUnwrap(pixels.colorAt(x: 350, y: y)).alphaComponent, 0)
+                    for x in 400..<pixels.pixelsWide {
+                        mark += Double(try XCTUnwrap(pixels.colorAt(x: x, y: y)).alphaComponent)
+                    }
+                }
+                marks.append(mark)
+            }
+            XCTAssertGreaterThan(marks[1], marks[0])
+            XCTAssertLessThan(marks[2], marks[0])
+            XCTAssertGreaterThan(marks[3], marks[1])
+        }
+        XCTAssertEqual(CaseButtonFeedback(hovering: true, pressed: true, focused: true, enabled: false), .disabled)
+        XCTAssertEqual(CaseButtonFeedback(hovering: true, pressed: true, focused: true, enabled: true), .pressed)
+        XCTAssertEqual(CaseButtonFeedback(hovering: false, pressed: false, focused: true, enabled: true), .focus)
     }
 
     func test_error_messages_are_user_facing() {

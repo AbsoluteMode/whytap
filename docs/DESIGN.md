@@ -1781,6 +1781,13 @@ key names by project in monospaced text. Cancel and Allow Bypass stay
 visible as the list scrolls. A successful save triggers the checkmark.
 Individual grants appear under Allowed keys in the agent editor.
 
+Case buttons track the entire clickable area. Hover raises the contrast of
+the action text or symbol only. In Allowed keys, the name stays still and
+Remove or Undo brightens. Keyboard focus underlines the action. White labels
+on primary blue buttons keep full contrast and use an underline on hover.
+Selected modes, selected keys and drop targets keep their persistent marks.
+Disabled controls ignore hover, and Reduce Motion skips the transition.
+
 ## Case approval controls — 2026-10-21
 
 Agent actions and Case key-use requests share `ApprovalCard` and

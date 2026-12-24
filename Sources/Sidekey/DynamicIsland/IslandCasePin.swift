@@ -61,12 +61,12 @@ struct IslandCaseCloseButton: View {
             HStack(spacing: 7) {
                 Text("Esc").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))
                 Image(systemName: "xmark").font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                    .caseActionInk(rest: 0.72)
             }
             .frame(width: IslandFrameLayout.rightSideWidth, height: height)
-            .background(.white.opacity(pressed ? 0.16 : 0), in: RoundedRectangle(cornerRadius: 9))
             .contentShape(Rectangle())
         }
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 9))
+        .buttonStyle(CaseAccessButtonStyle(externalPress: pressed))
         .accessibilityLabel("Close pinned project")
         .accessibilityIdentifier("case.pin.close")
         .accessibilityAction(.escape, close)

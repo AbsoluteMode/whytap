@@ -58,7 +58,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
         XCTAssertEqual(fresh.title, "Dictate without a key")
         XCTAssertEqual(fresh.action, "Download")
         XCTAssertTrue(fresh.detail.contains("audio never leaves it"))
-        XCTAssertTrue(fresh.detail.contains("about 470 MB"), "the size is known before the click")
+        XCTAssertTrue(fresh.detail.contains("about 630 MB"), "the size is known before the click")
 
         let loading = Presentation(.downloading(0.427))
         XCTAssertEqual(loading.action, "Cancel")
@@ -83,7 +83,7 @@ final class OnDeviceSpeechCardTests: XCTestCase {
             XCTAssertTrue(Presentation.isStarting(fraction))
             XCTAssertTrue(starting.detail.hasPrefix("Starting…"), starting.detail)
             XCTAssertFalse(starting.detail.contains("0%"), starting.detail)
-            XCTAssertTrue(starting.detail.contains("about 470 MB"))
+            XCTAssertTrue(starting.detail.contains("about 630 MB"))
             XCTAssertEqual(starting.action, "Cancel", "a download that has not started can still be cancelled")
         }
         XCTAssertFalse(Presentation.isStarting(0.01))

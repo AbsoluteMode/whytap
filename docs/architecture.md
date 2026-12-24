@@ -111,27 +111,42 @@ Voice flow (Drop / dictation):
             button is in the card, with an animated progress bar and symbol
             that respect Reduce Motion; before the first whole percent it
             says Starting… instead of 0%) that downloads or removes
-            Parakeet TDT v3 (about 470 MB from Hugging Face, kept in
-            Application Support/Sidekey/OnDeviceSpeechModels, outside backups
-            and LegacyLocalModelCleanup). The downloaded model is the
-            account's credential (OnDeviceSpeechReadiness): without it the
+            Moondream's Parakeet Ultra (about 630 MB from Hugging Face).
+            OnDeviceSpeechModelStore keeps Ultra and NVIDIA Parakeet TDT v3
+            in separate directories under
+            Application Support/Sidekey/OnDeviceSpeechModels, outside
+            backups and LegacyLocalModelCleanup.
+            At startup a complete Ultra package takes precedence. A Mac with
+            only v3 keeps using it offline until Remove, then Download gets
+            Ultra. AIRoutingStore resolves either saved thisMac model ID to
+            this Mac's package without rewriting the synced choice.
+            OnDeviceSpeechReadiness treats the downloaded model as the
+            account's credential. Without it the
             route throws .missingKey, the row is Not set and nothing goes to a
             provider. A finished download only offers the model for features
             without a route; removing it un-sets its features. The factory
-            builds OnDeviceTranscriptionSession (no adapter, no socket): live
-            text re-decodes the last 14 s about every 0.8 s, the pasted text
-            is one pass over the whole take (the session's own copy of the
-            stream, not the engine's capped turn buffer); a take under 0.3 s
-            is silence. Live text counts only a changed ending as new, so a
-            scrolled window does not hold Drop auto-stop. Decodes hold the
-            model (acquire/release), so idle eviction and Remove never unload
-            it mid-decode.
+            builds OnDeviceTranscriptionSession without an adapter or socket.
+            It keeps every audio chunk while one preview at a time decodes
+            the latest 14 s. The first preview needs 480 ms of audio, then
+            each needs 800 ms of new audio, or 1.6 s after a pass over 400 ms.
+            Digital silence alone triggers no preview. Slow inference skips
+            stale windows. Only a changed ending counts as new live text for
+            Drop auto-stop.
+            On release the session cancels previews and drains the tail while
+            any running Core ML call finishes. It discards late previews.
+            Escape can cancel the take during that wait. Once both finish, a
+            fresh decode covers the whole take, including the tail. It uses
+            the longer of the session's stream and the engine's capped PCM
+            buffer. The island previews never feed this decode. Parakeet
+            skips audio shorter than 0.3 s. Each decode holds the model
+            (acquire/release) through idle eviction or Remove.
             Batch recovery, Retry and agent batch voice use
             OnDeviceBatchTranscriber and stay on this Mac. FluidAudio's
             language is a script filter: kept for Latin-script languages,
             none for Cyrillic ones. The loaded model is released after five
             idle minutes. No Costs rows. WHY:
             .project-docs/decisions/2026-11-19-on-device-dictation.md
+            .project-docs/decisions/2026-12-24-parakeet-ultra.md
             Preparation (the Core ML load; the first after a download
             compiles for the Neural Engine, minutes on an older Mac) is one
             shared task in OnDeviceSpeechModelStore, started when the files
@@ -270,7 +285,10 @@ Voice flow (Drop / dictation):
             (promised data + org.nspasteboard.TransientType marker,
             PromisedPasteboardPayload) -> Post Event preflight -> wait for
             modifiers released -> restore target focus -> settle ->
-            CGEvent Cmd+V (4-event sequence) -> return. Drop owns only the
+            CGEvent Cmd+V (4-event sequence) -> return. For ordinary Drop,
+            two consecutive checks that the live target is already frontmost
+            let AutoPasteEngine skip the 80 ms activation delay. The separate
+            80 ms wait for the pasteboard remains. Drop owns only the
             generation its write produced (a clipboard claim): newer content
             before Cmd+V stops the paste (false) and is never restored over;
             a remembered target (fixed when the paste starts) that loses
@@ -308,6 +326,10 @@ Voice flow (Drop / dictation):
             .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
        If opening the provider connection fails after the microphone starts,
             Drop keeps capturing through release and the last audio chunk.
+            If the connection breaks during speech, DirectProviderStreamingSession
+            stops forwarding audio and waits for StreamingAudioEngine.captureEnd.
+            The engine flushes the release tail and final partial chunk once
+            before closing that stream, even if a WebSocket send is stuck.
             After a stream failure, Drop tries batch recovery over the retained
             PCM through `BatchTranscribing` (BatchRecoveryDeadline, 30s).
             The fallback recorder's WAV uses the same batch recovery path.

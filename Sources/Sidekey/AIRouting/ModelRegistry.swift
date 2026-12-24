@@ -125,7 +125,7 @@ enum ModelRegistry {
     }
 
     /// The speech model the On this Mac provider downloads and runs.
-    static let onDeviceSpeechModel = OnDeviceSpeechModel.parakeetTdtV3.rawValue
+    static var onDeviceSpeechModel: String { OnDeviceSpeechModel.current.rawValue }
     /// The agent's model on Anthropic's own API.
     static let anthropicAgentModel = "claude-sonnet-5-5"
 }
@@ -172,20 +172,32 @@ extension ModelRegistry {
         return formatter.date(from: day)
     }
 
-    static let models: [RegistryModel] = [
-        RegistryModel(kind: .soniox, id: sonioxRealtimeModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .soniox, id: sonioxRecordedModel, uses: [.asyncSTT], diarization: true),
-        RegistryModel(kind: .deepgram, id: "nova-3", uses: [.realtimeSTT, .asyncSTT], diarization: true),
-        RegistryModel(kind: .elevenLabs, id: elevenLabsRealtimeModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .elevenLabs, id: elevenLabsRecordedModel, uses: [.asyncSTT], diarization: true),
-        RegistryModel(kind: .onDevice, id: onDeviceSpeechModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .openAI, id: openAILiveModel, uses: [.realtimeSTT], diarization: false),
-        RegistryModel(kind: .openAI, id: openAIRecordedModel, uses: [.asyncSTT], diarization: false),
-        RegistryModel(kind: .openAI, id: OpenAIRealtimeTranslateAdapter.model, uses: [.speechTranslation], diarization: false),
-        RegistryModel(kind: .openRouter, id: "google/gemini-3.8-flash", uses: [.chat], diarization: false),
-        RegistryModel(kind: .openRouter, id: "anthropic/claude-sonnet-5.5", uses: [.chat, .chatWithTools], diarization: false),
-        RegistryModel(kind: .anthropic, id: anthropicAgentModel, uses: [.chatWithTools], diarization: false),
-    ]
+    static var models: [RegistryModel] {
+        switch OnDeviceSpeechModel.current {
+        case .parakeetTdtV3: return legacyModels
+        case .parakeetUltra: return ultraModels
+        }
+    }
+
+    private static let legacyModels = catalog(speech: .parakeetTdtV3)
+    private static let ultraModels = catalog(speech: .parakeetUltra)
+
+    private static func catalog(speech: OnDeviceSpeechModel) -> [RegistryModel] {
+        [
+            RegistryModel(kind: .soniox, id: sonioxRealtimeModel, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .soniox, id: sonioxRecordedModel, uses: [.asyncSTT], diarization: true),
+            RegistryModel(kind: .deepgram, id: "nova-3", uses: [.realtimeSTT, .asyncSTT], diarization: true),
+            RegistryModel(kind: .elevenLabs, id: elevenLabsRealtimeModel, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .elevenLabs, id: elevenLabsRecordedModel, uses: [.asyncSTT], diarization: true),
+            RegistryModel(kind: .onDevice, id: speech.rawValue, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .openAI, id: openAILiveModel, uses: [.realtimeSTT], diarization: false),
+            RegistryModel(kind: .openAI, id: openAIRecordedModel, uses: [.asyncSTT], diarization: false),
+            RegistryModel(kind: .openAI, id: OpenAIRealtimeTranslateAdapter.model, uses: [.speechTranslation], diarization: false),
+            RegistryModel(kind: .openRouter, id: "google/gemini-3.8-flash", uses: [.chat], diarization: false),
+            RegistryModel(kind: .openRouter, id: "anthropic/claude-sonnet-5.5", uses: [.chat, .chatWithTools], diarization: false),
+            RegistryModel(kind: .anthropic, id: anthropicAgentModel, uses: [.chatWithTools], diarization: false),
+        ]
+    }
 
     /// Smallest context window a model needs for Meeting notes (N) and for the
     /// Agent (M), in tokens. Smaller ones get a warning, not a ban.

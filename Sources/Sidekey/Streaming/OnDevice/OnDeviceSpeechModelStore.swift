@@ -2,22 +2,27 @@ import FluidAudio
 import Foundation
 import os.log
 
-/// The speech model the "On this Mac" provider runs. One model for now; the
-/// raw value is the model ID stored in a feature's route, so it must not change.
-// WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md
+/// One local speech route. Existing v3 downloads keep working offline until
+/// removed. New downloads use Ultra, with its own model ID and cache.
+/// WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
 enum OnDeviceSpeechModel: String, CaseIterable, Sendable {
     case parakeetTdtV3 = "parakeet-tdt-v3"
+    case parakeetUltra = "parakeet-ultra"
 
-    var displayName: String { "Parakeet v3" }
-
-    /// Shown before the download; the Core ML bundle measured on disk.
-    var approximateSize: String { "about 470 MB" }
-
-    var directoryName: String { "parakeet-tdt-0.6b-v3" }
-    var version: AsrModelVersion { .v3 }
+    var displayName: String { self == .parakeetUltra ? "Parakeet Ultra" : "Parakeet v3" }
+    var approximateSize: String { self == .parakeetUltra ? "about 630 MB" : "about 470 MB" }
+    var directoryName: String { repo.folderName }
+    var version: AsrModelVersion { self == .parakeetUltra ? .ultra : .v3 }
     var encoderPrecision: ParakeetEncoderPrecision { .int8 }
-    /// The Hugging Face repository FluidAudio downloads `version` from.
-    var repo: Repo { .parakeetV3 }
+    var repo: Repo { self == .parakeetUltra ? .parakeetUltra : .parakeetV3 }
+
+    static var current: Self { OnDeviceSpeechModelStore.shared.snapshot.model }
+
+    static func preferred(in root: URL) -> Self {
+        if OnDeviceSpeechModelStore.modelFilesExist(.parakeetUltra, root: root) { return .parakeetUltra }
+        if OnDeviceSpeechModelStore.modelFilesExist(.parakeetTdtV3, root: root) { return .parakeetTdtV3 }
+        return .parakeetUltra
+    }
 }
 
 enum OnDeviceSpeechModelStatus: Equatable, Sendable {
@@ -61,9 +66,9 @@ struct OnDeviceSpeechReadiness: Sendable {
     static let live = OnDeviceSpeechReadiness {
         !isTestRun && OnDeviceSpeechModelStore.isSupportedHost
             && !OnDeviceSpeechModelStore.shared.snapshot.isDownloading
-            && OnDeviceSpeechModelStore.modelFilesExist()
+            && OnDeviceSpeechModelStore.modelFilesExist(.current)
     }
-    private static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+    fileprivate static let isTestRun = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
         || NSClassFromString("XCTestCase") != nil
     static let ready = OnDeviceSpeechReadiness { true }
     static let unavailable = OnDeviceSpeechReadiness { false }
@@ -106,6 +111,13 @@ extension OnDeviceSpeechModelManaging {
 /// The store's state for synchronous readers (`OnDeviceSpeechReadiness`).
 final class OnDeviceSpeechStoreSnapshot: @unchecked Sendable {
     private let lock = NSLock()
+    private var selected: OnDeviceSpeechModel
+    init(model: OnDeviceSpeechModel) { selected = model }
+    var model: OnDeviceSpeechModel {
+        get { lock.withLock { selected } }
+        set { lock.withLock { selected = newValue } }
+    }
+
     private var downloading = false
     private var preparation: (startedAt: TimeInterval, kind: OnDeviceSpeechPreparationKind)?
 
@@ -147,7 +159,9 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     typealias LoadModel = @Sendable (URL, OnDeviceSpeechModel) async throws -> AsrManager
     typealias Sleep = @Sendable (Duration) async throws -> Void
 
-    static let shared = OnDeviceSpeechModelStore()
+    static let shared = OnDeviceSpeechModelStore(
+        model: OnDeviceSpeechReadiness.isTestRun ? .parakeetUltra : .preferred(in: defaultRootDirectory())
+    )
     static let folderName = "OnDeviceSpeechModels"
 
     /// Parakeet's Core ML build targets the Neural Engine; Intel is not offered.
@@ -155,9 +169,9 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
 
     private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "on-device-speech")
 
-    nonisolated let snapshot = OnDeviceSpeechStoreSnapshot()
+    nonisolated let snapshot: OnDeviceSpeechStoreSnapshot
 
-    private let model: OnDeviceSpeechModel
+    private var model: OnDeviceSpeechModel { snapshot.model }
     private let rootDirectory: URL
     private let downloadFiles: DownloadFiles
     private let loadModel: LoadModel
@@ -183,24 +197,27 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private var lastLoadFailed = false
 
     init(
-        model: OnDeviceSpeechModel = .parakeetTdtV3,
+        model: OnDeviceSpeechModel = .parakeetUltra,
         rootDirectory: URL = OnDeviceSpeechModelStore.defaultRootDirectory(),
         idleEviction: Duration = .seconds(300),
         filesPresent: (@Sendable () -> Bool)? = nil,
         sleep: @escaping Sleep = { try await Task.sleep(for: $0) },
         uptime: @escaping @Sendable () -> TimeInterval = { ProcessInfo.processInfo.systemUptime },
         machine: OnDeviceSpeechMachine = .current,
-        history: any OnDeviceSpeechPreparationHistory = UserDefaultsPreparationHistory(),
+        history: (any OnDeviceSpeechPreparationHistory)? = nil,
         downloadFiles: @escaping DownloadFiles = OnDeviceSpeechModelStore.defaultDownloadFiles,
         loadModel: @escaping LoadModel = OnDeviceSpeechModelStore.defaultLoad
     ) {
-        self.model = model
+        let snapshot = OnDeviceSpeechStoreSnapshot(model: model)
+        self.snapshot = snapshot
         self.rootDirectory = rootDirectory
         self.idleEviction = idleEviction
         self.filesPresent = filesPresent
         self.sleep = sleep
         self.uptime = uptime
-        self.estimator = OnDeviceSpeechPreparationEstimator(machine: machine, history: history)
+        self.estimator = OnDeviceSpeechPreparationEstimator(
+            machine: machine, history: history ?? UserDefaultsPreparationHistory { snapshot.model }
+        )
         self.downloadFiles = downloadFiles
         self.loadModel = loadModel
     }
@@ -215,13 +232,13 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     }
 
     nonisolated static func modelDirectory(
-        _ model: OnDeviceSpeechModel = .parakeetTdtV3, root: URL = defaultRootDirectory()
+        _ model: OnDeviceSpeechModel = .parakeetUltra, root: URL = defaultRootDirectory()
     ) -> URL {
         root.appendingPathComponent(model.directoryName, isDirectory: true)
     }
 
     nonisolated static func modelFilesExist(
-        _ model: OnDeviceSpeechModel = .parakeetTdtV3, root: URL = defaultRootDirectory()
+        _ model: OnDeviceSpeechModel = .parakeetUltra, root: URL = defaultRootDirectory()
     ) -> Bool {
         AsrModels.modelsExist(
             at: modelDirectory(model, root: root), version: model.version, encoderPrecision: model.encoderPrecision
@@ -334,6 +351,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         if FileManager.default.fileExists(atPath: directory.path) {
             try FileManager.default.removeItem(at: directory)
         }
+        snapshot.model = .parakeetUltra
     }
 
     func acquire() async throws -> AsrManager {
@@ -423,7 +441,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             estimator.history.setCompiled(true)
             preparedOnce = true
             lastLoadFailed = false
-            os_log("on-device model: ready ms=%{public}d", log: Self.log, type: .info, elapsed)
+            os_log("on-device model: ready ms=%{public}d model=%{public}@",
+                   log: Self.log, type: .info, elapsed, model.rawValue)
         case .failure(let error):
             preparedOnce = false
             lastLoadFailed = true
@@ -534,13 +553,19 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         }
     }
 
-    // FluidAudio answers a failed model load by deleting the files and
-    // downloading them again (`DownloadUtils.loadModels`). The readiness check
-    // keeps a take from loading while files are still arriving.
+    // A take must never repair its model over the network. Only an explicit
+    // download may touch Hugging Face. Keep the synchronous Core ML compile
+    // off the store actor so a cancelled caller or deadline can still return.
     private nonisolated static func defaultLoad(directory: URL, model: OnDeviceSpeechModel) async throws -> AsrManager {
-        let models = try await AsrModels.load(
-            from: directory, version: model.version, encoderPrecision: model.encoderPrecision
-        )
-        return AsrManager(config: .default, models: models)
+        try await withCheckedThrowingContinuation { continuation in
+            DispatchQueue.global(qos: .userInitiated).async {
+                continuation.resume(with: Result {
+                    let models = try AsrModels.loadLocal(
+                        from: directory, version: model.version, encoderPrecision: model.encoderPrecision
+                    )
+                    return AsrManager(config: .default, models: models)
+                })
+            }
+        }
     }
 }

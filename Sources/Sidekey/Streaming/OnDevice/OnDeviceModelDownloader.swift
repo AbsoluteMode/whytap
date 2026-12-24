@@ -4,7 +4,7 @@ import os.log
 
 /// Downloads the on-device model's files with real byte progress.
 ///
-/// FluidAudio's `DownloadUtils.downloadRepo` reports progress only when a
+/// FluidAudio's `ModelHub.download` reports progress only when a
 /// whole file lands: it passes its progress delegate to the async
 /// `URLSession.download(for:)`, which never calls `didWriteData`. Recorded on
 /// 2026-11-28: 23 files, one encoder weight file of about 445 MB of 483 MB,
@@ -76,7 +76,7 @@ struct OnDeviceModelDownloader: Sendable {
         func list(_ path: String) async throws {
             let apiPath = path.isEmpty ? "tree/main" : "tree/main/\(path)"
             let url = try Self.url("api/models/\(model.repo.remotePath)/\(apiPath)")
-            let (data, response) = try await DownloadUtils.fetchWithAuth(from: url)
+            let (data, response) = try await ModelHub.fetchWithAuth(from: url)
             if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
                 throw OnDeviceModelDownloadError.httpStatus(http.statusCode)
             }
@@ -148,7 +148,7 @@ private final class ByteProgressDownload: NSObject, URLSessionDownloadDelegate, 
 
     static func run(request: URLRequest, destination: URL, onBytes: @escaping @Sendable (Int64) -> Void) async throws {
         let download = ByteProgressDownload(destination: destination, onBytes: onBytes)
-        let session = URLSession(configuration: DownloadUtils.sharedSession.configuration,
+        let session = URLSession(configuration: ModelHub.session.configuration,
                                  delegate: download, delegateQueue: nil)
         defer { session.finishTasksAndInvalidate() }
         let task = session.downloadTask(with: request)

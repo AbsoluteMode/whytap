@@ -128,8 +128,8 @@ steps you have already completed. You can set up permissions and keys later
 in Settings.
 
 1. **Language and speech.** Choose the language you speak or use automatic
-   detection. On Apple Silicon, **On this Mac** downloads a speech model
-   (about 470 MB) that works offline after setup. It supports 25 European
+   detection. On Apple Silicon, **On this Mac** downloads Parakeet Ultra
+   (about 630 MB) for offline speech recognition. It supports 25 European
    languages (Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian,
    Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian,
    Maltese, Polish, Portuguese, Romanian, Slovak, Slovenian, Spanish, Swedish,
@@ -152,6 +152,22 @@ this Mac model, a model per feature) and **Settings → Permissions**. A feature
 without a model opens Keys & models on its row when you use it; Whytap never
 picks another provider for you. If you used **Local** before October 2026,
 choose a speech model again: the old local models were removed.
+
+### Change the speech model from Parakeet v3 to Ultra
+
+If you already have Parakeet v3, you can keep using it offline. Updating
+Whytap leaves it in place. If both models are installed, Whytap uses Ultra.
+
+To switch from v3, go to **Settings → Keys & models → API keys → On this Mac**.
+Click **Remove**, then **Download**. Removing v3 clears the model choice for
+each feature that used it. After the download, choose **On this Mac** for
+those features in **Models**.
+
+Moondream trained [Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
+from NVIDIA’s [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+FluidInference [converted Ultra to Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml)
+and quantized the encoder to 8 bits. The model weights are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
 
 ### Set up the optional Agent
 

@@ -23,7 +23,7 @@ struct OnDeviceSpeechCard: View {
         let accessibilityValue: String
 
         init(_ status: OnDeviceSpeechModelStatus, timeLeft: OnDeviceSpeechTimeLeft? = nil,
-             model: OnDeviceSpeechModel = .parakeetTdtV3) {
+             model: OnDeviceSpeechModel = .current) {
             let left = timeLeft ?? .estimating
             switch status {
             case .downloading(let fraction) where !Self.isStarting(fraction):

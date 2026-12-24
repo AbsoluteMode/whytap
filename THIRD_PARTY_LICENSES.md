@@ -12,7 +12,7 @@ In Finder, choose **Show Package Contents** on Whytap.app and open
 | Component and source | License files |
 | --- | --- |
 | [Sparkle 2.9.1](https://github.com/sparkle-project/Sparkle/tree/066e75a8b3e99962685d6a90cdd5293ebffd9261) for updates, including its helpers | [MIT and external notices for bsdiff/bspatch, sais-lite, Ed25519 and SUSignatureVerifier](Resources/ThirdPartyLicenses/Sparkle.txt) |
-| [FluidAudio 0.14.6](https://github.com/FluidInference/FluidAudio/tree/364d83931187ebc3c95f352d1ae4baf52c5491f3) for speech and voice activity detection | [Apache-2.0](Resources/ThirdPartyLicenses/FluidAudio.txt), [fastcluster BSD-2-Clause](Resources/ThirdPartyLicenses/fastcluster.txt) and [VBx Apache-2.0](Resources/ThirdPartyLicenses/VBx.txt) |
+| [FluidAudio 0.18.8](https://github.com/FluidInference/FluidAudio/tree/7e73ea3099706a21cf06e478c4440d1e9cdd0830) for speech and voice activity detection | [Apache-2.0](Resources/ThirdPartyLicenses/FluidAudio.txt), [fastcluster BSD-2-Clause](Resources/ThirdPartyLicenses/fastcluster.txt) and [VBx Apache-2.0](Resources/ThirdPartyLicenses/VBx.txt) |
 | [MediaRemoteAdapter v0.7.6](https://github.com/ungive/mediaremote-adapter/tree/3ac3d4bdf862c7b5399b4fba4df5689f5c38609a), including its Perl driver | [BSD-3-Clause](Resources/MediaRemoteAdapter/THIRD_PARTY_NOTICE.md) |
 
 FluidAudio also identifies algorithms ported from [NVIDIA NeMo](https://github.com/NVIDIA/NeMo),
@@ -85,8 +85,12 @@ assert that the same license applies to every input.
 - Monitor supports the passive dashboard format of
   [easy-monitoring](https://github.com/AbsoluteMode/easy-monitoring).
   [MIT notice](docs/licenses/ez-monitor-MIT.txt), copyright (c) 2026 AbsoluteMode.
-- The application ships without the speech model weights. See the model cards
-  for the [Parakeet v3 Core ML download](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml)
+- The application ships without the speech model weights.
+  [Moondream's Parakeet Ultra](https://huggingface.co/moondream/parakeet-ultra)
+  is a post-trained version of [NVIDIA Parakeet TDT v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3).
+  FluidInference converted it to [Core ML](https://huggingface.co/FluidInference/parakeet-ultra-coreml).
+  Whytap downloads those weights unchanged under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+  See also the [Parakeet v3 Core ML download](https://huggingface.co/FluidInference/parakeet-tdt-0.6b-v3-coreml)
   and [Silero VAD Core ML download](https://huggingface.co/FluidInference/silero-vad-coreml).
 - Claude Code, Codex and OpenCode are separate tools. Whytap can locate local
   installations and offers an optional installation of OpenCode from its

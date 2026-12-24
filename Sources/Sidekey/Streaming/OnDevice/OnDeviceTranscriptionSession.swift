@@ -1,3 +1,4 @@
+import Accelerate
 import FluidAudio
 import Foundation
 import os.log
@@ -23,12 +24,11 @@ extension OnDeviceSpeechDecoding {
 }
 
 /// Production decoder: one stateless full-buffer pass per call. An `actor`, so
-/// Core ML inference is serialised off the main actor.
+/// Core ML inference runs off the main actor. The session serialises calls.
 ///
-/// FluidAudio's public `transcribe` finalises the decoder state on every call
-/// and its state-carrying entry point is internal, so true per-slice streaming
-/// is not available without forking the package. A bounded-window fresh-state
-/// re-decode gives correct, growing live text at constant cost instead.
+/// Ultra decodes fixed-size windows. FluidAudio's batch reuse cache is for
+/// identical, completed windows, not the changing tail shown during speech.
+// WHY: .project-docs/decisions/2026-12-24-parakeet-ultra.md
 actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
     /// How long a take waits, after the key is released, for a model that is
     /// still loading. Past it the take ends with Retry and the load goes on.
@@ -62,6 +62,7 @@ actor ParakeetSpeechDecoder: OnDeviceSpeechDecoding {
         let manager = try await store.acquire(within: preparationWait)
         do {
             var state = TdtDecoderState.make(decoderLayers: await manager.decoderLayerCount)
+            try Task.checkCancellation()
             let result = try await manager.transcribe(
                 samples, decoderState: &state, language: Self.scriptFilter(for: language)
             )
@@ -99,7 +100,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
     var onPreparingModel: (() -> Void)?
 
-    private static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "on-device-speech")
+    private nonisolated static let log = OSLog(subsystem: "com.rootwise.sidekey", category: "on-device-speech")
 
     /// New audio (in PCM16 bytes) accumulated before a partial decode runs.
     /// 16 kHz mono PCM16 = 32_000 bytes/s, so 25_600 bytes ≈ 800 ms cadence.
@@ -107,8 +108,15 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     /// `partialWindowSamples`), so the per-tick cost is roughly constant but
     /// non-trivial (a padded-to-15 s encoder pass); ~800 ms gives that decode
     /// comfortable headroom to finish before the next tick on Apple Silicon.
-    /// Decodes are serialised (`await emitPartial`): one in flight at a time.
-    private static let partialByteStride = 25_600  // ~800 ms @ 16 kHz PCM16
+    /// A slow decoder skips intermediate ticks and reads the newest window.
+    /// Four 120 ms chunks give the first words a head start. Keep the
+    /// steady cadence for subsequent passes, even if a preview was empty.
+    private static let firstPreviewBytes = 15_360
+    private nonisolated static let partialByteStride = 25_600  // ~800 ms @ 16 kHz PCM16
+
+    nonisolated static func previewStride(after elapsed: Duration) -> Int {
+        elapsed > .milliseconds(400) ? 2 * partialByteStride : partialByteStride
+    }
 
     /// Trailing window (in samples) re-decoded for each live partial. Kept
     /// strictly below FluidAudio's single-chunk threshold (`maxModelSamples`
@@ -125,11 +133,6 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     /// fed window is capped at this value.
     static let partialWindowSamples = 224_000  // ~14 s @ 16 kHz, < 240k
 
-    /// Parakeet rejects audio shorter than 0.3 s (`ASRError.invalidAudioData`).
-    /// Hold the first partial decode until we have a comfortable margin over
-    /// that floor so an early tick never throws.
-    private static let minPartialSampleCount = 8_000  // 0.5 s @ 16 kHz
-
     /// Characters at the end of a partial that must differ for it to count as
     /// new live text.
     private static let stableTailLength = 32
@@ -145,6 +148,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     private let languageCode: String?
 
     private var drainTask: Task<Void, Never>?
+    private var partialTask: Task<Void, Never>?
     private var finalTask: Task<String, Error>?
     private var cancelRequested = false
     /// Whether the model was in memory when the take began. An empty result
@@ -166,6 +170,8 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     /// cover a longer take too.
     private var streamed = Data()
     private var bytesSinceLastDecode = 0
+    private var hasNewSignal = false
+    private var nextPreviewBytes = firstPreviewBytes
     /// Set by `stop()`: chunks still in the stream are kept, but no further
     /// partial is decoded, so the final pass starts at once.
     private var stopping = false
@@ -199,22 +205,12 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         modelLoadedAtStart = await decoder.modelIsLoaded()
         Task { await decoder.prepareModel() }
 
-        // Keep every chunk and, about every 0.8 s, re-decode a bounded trailing
-        // window (`partialWindowSamples`, under FluidAudio's 15 s single-chunk
-        // threshold, so each pass costs the same however long the take is)
-        // with a fresh decoder state. Partials are display-only; the final
-        // pass on stop covers the whole take.
-        //
-        // This task runs on the main actor, so the work it does itself is kept
-        // small: appending a chunk and converting at most 14 s of samples.
-        // Core ML inference runs on the decoder's actor. `await emitPartial`
-        // keeps one decode in flight; chunks that arrive meanwhile are kept
-        // and the next decode covers them.
+        // Drain even while a preview is decoding. Only the live window may
+        // skip intermediate audio, never the full take or the release tail.
         drainTask = Task(priority: .utility) { [weak self, audioEngine] in
             for await chunk in audioEngine.chunks {
-                guard let self else { return }
-                guard let window = self.ingest(chunk) else { continue }
-                await self.emitPartial(samples: window.samples, shifted: window.shifted)
+                guard let self, !Task.isCancelled else { return }
+                self.ingest(chunk)
             }
         }
 
@@ -237,6 +233,10 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
             return .failed(error)
         case .stop:
             await drainTask?.value
+            guard !cancelRequested else {
+                await teardown()
+                return .cancelled
+            }
             failureWatchTask?.cancel()
             let pcm = takeAudio()
             let final = Task { @MainActor [weak self] () async throws -> String in
@@ -250,13 +250,6 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
                 guard !cancelRequested else {
                     await teardown()
                     return .cancelled
-                }
-                // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
-                if text.isEmpty, !modelLoadedAtStart, Self.hasSpeechLevelAudio(pcm) {
-                    os_log("on-device take: no text from a model loaded during the take",
-                           log: Self.log, type: .error)
-                    await teardown()
-                    return .failed(.localModelNoText)
                 }
                 onTranscriptUpdate?(text)
                 await teardown()
@@ -276,13 +269,14 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         }
     }
 
-    /// A model that is still loading or did not load is named, so the take
-    /// ends with that reason and Retry instead of a generic failure.
     /// Any 100 ms of the take louder than about -34 dBFS: speech, not a
     /// silent room or digital silence.
     nonisolated static func hasSpeechLevelAudio(_ pcm: Data, threshold: Float = 0.02) -> Bool {
+        hasSpeechLevelAudio(floatSamples(fromPCM16LittleEndian: pcm), threshold: threshold)
+    }
+
+    private nonisolated static func hasSpeechLevelAudio(_ samples: [Float], threshold: Float = 0.02) -> Bool {
         let window = 1_600
-        let samples = floatSamples(fromPCM16LittleEndian: pcm)
         guard samples.count >= window else { return false }
         var start = 0
         while start + window <= samples.count {
@@ -305,12 +299,17 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
 
     func stop() async {
         stopping = true
+        partialTask?.cancel()
         audioEngine.finish()
-        signal(.stop)
+        // The release tail drains in parallel with any non-interruptible
+        // Core ML call. That call signals stop on return. Until then Escape
+        // can still resume run() directly, without waiting for the preview.
+        if partialTask == nil { signal(.stop) }
     }
 
     func cancel() async {
         cancelRequested = true
+        partialTask?.cancel()
         audioEngine.stop()
         finalTask?.cancel()
         signal(.cancel)
@@ -327,39 +326,56 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         return streamed.count >= captured.count ? streamed : captured
     }
 
-    /// Keeps `chunk` and, once about 0.8 s of new audio has arrived, returns
-    /// the trailing window to decode. `nil` between ticks, after `stop()` and
-    /// while the take is shorter than Parakeet accepts.
-    private func ingest(_ chunk: Data) -> (samples: [Float], shifted: Bool)? {
+    private func ingest(_ chunk: Data) {
         streamed.append(chunk)
+        guard !stopping, !cancelRequested else { return }
         bytesSinceLastDecode += chunk.count
-        guard bytesSinceLastDecode >= Self.partialByteStride else { return nil }
-        bytesSinceLastDecode = 0
-        guard !stopping else { return nil }
-        let audio = takeAudio()
-        guard audio.count / 2 >= Self.minPartialSampleCount else { return nil }
-        return (Self.floatSamples(fromPCM16LittleEndian: audio.suffix(Self.partialWindowSamples * 2)),
-                audio.count > Self.partialWindowSamples * 2)
+        // Voice isolation can deliver long runs of digital silence. Skip
+        // those preview passes only. Even the quietest nonzero sample counts,
+        // and the complete unmodified PCM still reaches the final pass.
+        if !hasNewSignal {
+            hasNewSignal = chunk.withUnsafeBytes { $0.contains { $0 != 0 } }
+        }
+        guard hasNewSignal, bytesSinceLastDecode >= nextPreviewBytes, partialTask == nil else { return }
+        partialTask = Task(priority: .utility) { [weak self] in
+            await self?.runPartials()
+        }
     }
 
+    /// The byte count, not a queue of windows, records pending work. When
+    /// inference falls behind, the next pass reads the latest audio once.
+    private func runPartials() async {
+        defer {
+            partialTask = nil
+            if stopping && !cancelRequested { signal(.stop) }
+        }
+        while !Task.isCancelled, hasNewSignal, bytesSinceLastDecode >= nextPreviewBytes {
+            let ready = await decoder.modelIsLoaded()
+            bytesSinceLastDecode = 0
+            nextPreviewBytes = Self.partialByteStride
+            guard ready, !Task.isCancelled else { return }
+            hasNewSignal = false
+            let window = partialWindow()
+            let start = ContinuousClock.now
+            await emitPartial(pcm: window.pcm, shifted: window.shifted)
+            // Back off one interval when the preview consumed over half of
+            // its budget. The next fast pass restores the normal cadence.
+            nextPreviewBytes = Self.previewStride(after: start.duration(to: .now))
+        }
+    }
 
-    /// Run one partial decode over a bounded trailing window of the captured
-    /// audio (fresh decoder state) and forward the transcript to the island.
-    /// Display-only: a decode failure here is swallowed (the authoritative final
-    /// decode on stop is what matters), and the text is forwarded on CHANGE
-    /// (`lastEmittedPartial` guard) — the window scrolls once speech exceeds it,
-    /// so the ticker must keep updating even when newer text is shorter. The
-    /// decode runs on the decoder's actor (off the main actor); only the cheap
-    /// guard + callback run here.
-    private func emitPartial(samples: [Float], shifted: Bool) async {
-        // A partial never waits for the model: the chunks are kept and the
-        // final pass covers them.
-        guard await decoder.modelIsLoaded() else { return }
+    private func partialWindow() -> (pcm: Data, shifted: Bool) {
+        let audio = streamed
+        let start = max(audio.startIndex, audio.endIndex - Self.partialWindowSamples * 2)
+        // A slice would retain the entire backing store across an await and
+        // make the next append copy the whole take. Copy only the bounded tail.
+        return (audio.subdata(in: start..<audio.endIndex), start > audio.startIndex)
+    }
+
+    private func emitPartial(pcm: Data, shifted: Bool) async {
         do {
-            let text = try await decoder.decode(
-                samples: samples,
-                language: languageCode
-            )
+            let text = try await Self.decodePCM(pcm, decoder: decoder, language: languageCode)
+            guard !Task.isCancelled, !stopping, !cancelRequested else { return }
             let trimmed = text.trimmingCharacters(in: CharacterSet.whitespacesAndNewlines)
             // Emit when the END of the text changes. Past 14 s the window
             // scrolls: older words fall off the front on every tick, also
@@ -381,19 +397,39 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     }
 
     private func transcribe(pcm: Data) async throws -> String {
-        let samples = Self.floatSamples(fromPCM16LittleEndian: pcm)
-        // Parakeet rejects takes under 0.3 s; that little audio holds no word,
-        // so it is silence (nothing pasted), not a failure.
-        guard samples.count >= 4_800 else { return "" }
-        if !(await decoder.modelIsLoaded()) {
+        try Task.checkCancellation()
+        if pcm.count >= 9_600, !(await decoder.modelIsLoaded()) {
+            try Task.checkCancellation()
             os_log("on-device take: waiting for the model samples=%{public}d",
-                   log: Self.log, type: .info, samples.count)
+                   log: Self.log, type: .info, pcm.count / 2)
             onPreparingModel?()
         }
-        return try await decoder.decode(
-            samples: samples,
-            language: languageCode
+        return try await Self.decodePCM(
+            pcm, decoder: decoder, language: languageCode, final: true, checkEmptyResult: !modelLoadedAtStart
         )
+    }
+
+    /// Convert off the main actor, including long final takes. A cold model
+    /// that returned nothing can reuse the same samples for the speech check.
+    private nonisolated static func decodePCM(
+        _ pcm: Data, decoder: any OnDeviceSpeechDecoding, language: String?,
+        final: Bool = false, checkEmptyResult: Bool = false
+    ) async throws -> String {
+        try Task.checkCancellation()
+        let samples = floatSamples(fromPCM16LittleEndian: pcm)
+        try Task.checkCancellation()
+        // Parakeet rejects audio shorter than 0.3 s.
+        let started = ContinuousClock.now
+        let text = samples.count >= 4_800 ? try await decoder.decode(samples: samples, language: language) : ""
+        os_log("on-device decode: final=%{public}d samples=%{public}d ms=%{public}d",
+               log: Self.log, type: .debug, final ? 1 : 0, samples.count,
+               OnDeviceSpeechModelStore.milliseconds(since: started))
+        try Task.checkCancellation()
+        // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
+        if checkEmptyResult, text.isEmpty, hasSpeechLevelAudio(samples) {
+            throw OnDeviceSpeechError.modelNoText
+        }
+        return text
     }
 
     private func nextSignal() async -> Signal {
@@ -418,6 +454,7 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     private func teardown() async {
         failureWatchTask?.cancel()
         drainTask?.cancel()
+        partialTask?.cancel()
         audioEngine.stop()
         signalContinuation = nil
         pendingSignal = nil
@@ -427,9 +464,21 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         let count = data.count / 2
         guard count > 0 else { return [] }
         return data.withUnsafeBytes { bytes in
-            (0..<count).map { index in
-                let sample = Int16(bitPattern: UInt16(bytes[2 * index]) | (UInt16(bytes[2 * index + 1]) << 8))
-                return Float(sample) / Float(Int16.max)
+            // PCM is little-endian on both macOS architectures. A Data
+            // slice may start on an odd byte, which vDSP cannot assume.
+            guard let base = bytes.baseAddress,
+                  Int(bitPattern: base).isMultiple(of: MemoryLayout<Int16>.alignment) else {
+                return (0..<count).map { index in
+                    Float(bytes.loadUnaligned(fromByteOffset: index * 2, as: Int16.self)) / Float(Int16.max)
+                }
+            }
+            return [Float](unsafeUninitializedCapacity: count) { output, initializedCount in
+                let samples = bytes.bindMemory(to: Int16.self)
+                let result = output.baseAddress!
+                vDSP_vflt16(samples.baseAddress!, 1, result, 1, vDSP_Length(count))
+                var scale = Float(Int16.max)
+                vDSP_vsdiv(result, 1, &scale, result, 1, vDSP_Length(count))
+                initializedCount = count
             }
         }
     }

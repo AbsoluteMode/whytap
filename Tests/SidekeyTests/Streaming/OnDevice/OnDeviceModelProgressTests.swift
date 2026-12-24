@@ -10,6 +10,19 @@ import XCTest
 // WHY: .project-docs/decisions/2026-11-28-on-device-model-preparation.md
 @MainActor
 final class OnDeviceModelProgressTests: XCTestCase {
+    func test_preparation_history_is_separate_for_each_local_model() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let v3 = UserDefaultsPreparationHistory(defaults: defaults) { .parakeetTdtV3 }
+        let ultra = UserDefaultsPreparationHistory(defaults: defaults) { .parakeetUltra }
+        v3.setCompiled(true)
+        v3.record(.firstCompile, seconds: 17)
+        XCTAssertFalse(ultra.hasCompiled)
+        XCTAssertNil(ultra.lastDuration(.firstCompile))
+        ultra.record(.firstCompile, seconds: 27)
+        XCTAssertEqual(v3.lastDuration(.firstCompile), 17)
+    }
 
     // MARK: - The field sequence: Listening, release, then never silence
 
@@ -291,7 +304,7 @@ final class OnDeviceModelProgressTests: XCTestCase {
         let downloading = OnDeviceSpeechModelStatus.downloading(0.42)
         let left = OnDeviceSpeechTimeLeft.seconds(170)
         XCTAssertEqual(OnDeviceSpeechCard.Presentation(downloading, timeLeft: left).detail,
-                       "42% of about 470 MB · About 3 min left")
+                       "42% of about 630 MB · About 3 min left")
         XCTAssertEqual(OnboardingModelProgressStrip.line(downloading, timeLeft: left),
                        "Speech model · 42% · About 3 min left")
         XCTAssertEqual(OnboardingSpeechPage.Presentation(downloading, timeLeft: left).detail,
@@ -310,7 +323,7 @@ final class OnDeviceModelProgressTests: XCTestCase {
         XCTAssertEqual(OnboardingJourneyModel.modelNotReadyMessage(.preparing, timeLeft: .seconds(170)),
                        "The speech model is preparing · About 3 min left. Drop works as soon as it's ready.")
         XCTAssertEqual(OnDeviceSpeechCard.Presentation(.downloading(0.42), timeLeft: .stalled).detail,
-                       "42% of about 470 MB · Stalled. Check your connection.")
+                       "42% of about 630 MB · Stalled. Check your connection.")
     }
 
     func test_island_retry_message_says_when_the_model_will_be_ready() {

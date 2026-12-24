@@ -32,7 +32,8 @@ struct PasteboardSnapshot: Equatable {
 ///   5. wait until Cmd/Opt/Ctrl/Shift modifiers are all released
 ///   6. restore frontmost focus to the remembered target (if it's still
 ///      alive)
-///   7. settle 80 ms, then 80 ms more without blocking the main thread
+///   7. allow 80 ms for focus changes, then always give the pasteboard
+///      80 ms without blocking the main thread
 ///   8. post Cmd+V via explicit Command-down / V-down / V-up / Command-up
 ///      sequence with 12 ms between events
 ///   9. return; restore the pasteboard snapshot asynchronously once the
@@ -134,10 +135,8 @@ final class AutoPasteEngine {
     static let focusRestoreBudgetMs: UInt64 = 500
     static let focusRestorePollIntervalMs: UInt64 = 25
 
-    /// Settle gap between focus restore and pasteboard write, and between
-    /// pasteboard write and posting Cmd+V. 80 ms is friend's empirical
-    /// number — long enough for the OS to settle, short enough to feel
-    /// instant next to the multi-second transcribe/process step.
+    /// Separate allowances for app activation and pasteboard publication.
+    /// Drop can skip the former when the target already has focus.
     static let postFocusSettleMs: UInt32 = 80
     static let postWriteSettleMs: UInt32 = 80
 
@@ -625,11 +624,19 @@ final class AutoPasteEngine {
         // Step 6: restore focus to the take's target. If that app died or
         // no target was remembered, skip; paste lands wherever focus
         // currently is (acceptable degradation).
-        if editSelection == nil { await restoreTargetFocusIfNeeded(target) }
+        let alreadyFrontmost = if editSelection == nil {
+            await restoreTargetFocusIfNeeded(target)
+        } else {
+            false
+        }
         let frontmostBeforeSettle = frontmostAppInfo()
 
-        // Step 7: settle.
-        sleepUs(Self.postFocusSettleMs * 1000)
+        // Step 7: only skip the focus delay when both samples agree on a
+        // live target and no activation was needed. Keep the original delay
+        // for cancelled tasks since Task.sleep can return immediately.
+        if !alreadyFrontmost || frontmostBeforeSettle?.pid != target?.pid || Task.isCancelled {
+            sleepUs(Self.postFocusSettleMs * 1000)
+        }
 
         // Step 8: settle again before posting (friend's recipe: 80 ms
         // between write and post lets the pasteboard daemon publish the
@@ -1245,24 +1252,26 @@ final class AutoPasteEngine {
         await restoreTargetFocusIfNeeded(remembered)
     }
 
-    private func restoreTargetFocusIfNeeded(_ target: RememberedTarget?) async {
+    /// Returns true only if the live target was already in front.
+    @discardableResult
+    private func restoreTargetFocusIfNeeded(_ target: RememberedTarget?) async -> Bool {
         let from = frontmostAppInfo()
         let fromName = from?.name ?? "(unknown)"
 
         guard let target else {
             logEmit(.info, "autopaste_focus_restored from=\(fromName) to=(no_target)")
-            return
+            return false
         }
 
         if isTerminated(target.pid) {
             logEmit(.info, "autopaste_focus_restored from=\(fromName) to=(terminated)")
-            return
+            return false
         }
 
         if from?.pid == target.pid {
             // Focus already on the target — nothing to do.
             logEmit(.info, "autopaste_focus_restored from=\(fromName) to=\(target.name)")
-            return
+            return true
         }
 
         _ = activate(target.pid)
@@ -1281,6 +1290,7 @@ final class AutoPasteEngine {
 
         let to = frontmostAppInfo()
         logEmit(.info, "autopaste_focus_restored from=\(fromName) to=\(to?.name ?? "(unknown)")")
+        return false
     }
 
     /// Friend's section 7: explicit Command-down / V-down / V-up / Command-up

@@ -354,9 +354,9 @@ final class SharedModelRowsTests: XCTestCase {
         let vm = APIAndModelsViewModel(routing: env.routing, keys: env.keys, catalogs: env.catalogs, checks: env.checks,
                                        keyStatuses: env.keyStatuses, keyChecker: AlwaysValid(), probe: env.probe,
                                        endpoints: PriorityEndpoints(), inputLanguage: { nil })
-        XCTAssertFalse(vm.llmPriority.isAvailable(for: route))
+        XCTAssertFalse(vm.llmSettings.isAvailable(for: route))
         _ = try await render(vm, name: "shared-speed-router")
-        XCTAssertTrue(vm.llmPriority.isAvailable(for: route))
+        XCTAssertTrue(vm.llmSettings.isAvailable(for: route))
         XCTAssertTrue(env.probe.calls.isEmpty)
     }
 
@@ -366,22 +366,78 @@ final class SharedModelRowsTests: XCTestCase {
         let vm = env.makeViewModel()
         await vm.selectShared(model: ModelRegistry.elevenLabsRealtimeModel, account: .elevenLabs,
                               kind: .speech, replaceCustom: false)
-        XCTAssertNil(vm.llmSpeedTarget())
+        XCTAssertTrue(vm.llmRows.allSatisfy { vm.currentRoute(for: $0.feature) == nil })
         await vm.selectShared(model: "gpt-6.2-sol", account: .openAI, kind: .llm, replaceCustom: false)
-        let shared = try XCTUnwrap(vm.llmSpeedTarget()?.route)
+        let shared = try XCTUnwrap(vm.currentRoute(for: .dropSmartCleanup))
         XCTAssertEqual(shared, FeatureRoute(account: .openAI, model: "gpt-6.2-sol"))
-        XCTAssertNil(vm.llmSpeedTarget(for: .translation))
-        XCTAssertFalse(vm.llmPriority.isEnabled(for: shared))
+        XCTAssertEqual(vm.llmRows.map(\.feature), SharedModelKind.llm.features)
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: shared))
         let auto = try await render(vm, name: "shared-speed-auto")
-        vm.llmPriority.setEnabled(true, for: shared)
+        vm.llmSettings.setEnabled(true, for: .dropSmartCleanup, route: shared)
+        vm.llmSettings.setEffort("xhigh", for: .meetingNotes, route: shared)
+        vm.llmSettings.setEffort("low", for: .translation, route: shared)
         let priority = try await render(vm, name: "shared-speed-priority")
         XCTAssertNotEqual(auto, priority)
+        _ = try await render(vm, name: "shared-speed-dark", width: 580, dark: true)
         XCTAssertEqual(env.probe.calls.count, 1)
         await vm.select(model: "gpt-5.5", account: .openAI, for: .translation)
-        let custom = try XCTUnwrap(vm.llmSpeedTarget(for: .translation)?.route)
-        XCTAssertFalse(vm.llmPriority.isEnabled(for: custom))
-        XCTAssertTrue(vm.llmPriority.isEnabled(for: shared))
-        XCTAssertEqual(vm.llmSpeedTarget()?.route, shared)
+        let custom = try XCTUnwrap(vm.currentRoute(for: .translation))
+        XCTAssertNil(vm.llmSettings.effort(for: .translation, route: custom))
+        XCTAssertFalse(vm.llmSettings.isEnabled(for: .translation, route: custom))
+        XCTAssertTrue(vm.llmSettings.isEnabled(for: .dropSmartCleanup, route: shared))
+        XCTAssertEqual(vm.currentRoute(for: .dropSmartCleanup), shared)
+        _ = try await render(vm, name: "feature-model-custom")
+    }
+
+    func test_one_feature_can_change_provider_without_inheriting_options_or_moving_other_routes() async throws {
+        let openAI = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        let claude = CatalogModel(id: "claude-test", uses: [.chat], effortLevels: ["medium", "high"])
+        let env = try makeEnv(snapshots: [.openAI: fresh([llm(openAI.model)]), .anthropic: fresh([claude])],
+                              keyed: [.openAI, .anthropic])
+        for feature in SharedModelKind.llm.features { env.routing.setRoute(openAI, for: feature) }
+        let vm = env.makeViewModel()
+        let settings = vm.llmSettings
+        settings.setEnabled(true, for: .meetingNotes, route: openAI)
+        settings.setEffort("low", for: .meetingNotes, route: openAI)
+        XCTAssertEqual(Set(vm.sections(for: .meetingNotes).map(\.account)), [.openAI, .anthropic])
+        await vm.select(model: claude.id, account: .anthropic, for: .meetingNotes)
+        let custom = try XCTUnwrap(vm.currentRoute(for: .meetingNotes))
+        XCTAssertEqual(custom.account, .anthropic)
+        XCTAssertFalse(settings.isAvailable(for: custom))
+        XCTAssertNil(settings.effort(for: .meetingNotes, route: custom, catalogs: vm.llmCatalogs))
+        settings.setEffort("high", for: .meetingNotes, route: custom, catalogs: vm.llmCatalogs)
+        XCTAssertEqual(vm.currentRoute(for: .dropSmartCleanup), openAI)
+        XCTAssertFalse(settings.isEnabled(for: .dropSmartCleanup, route: openAI))
+        _ = try await render(vm, name: "mixed-provider-options")
+        await vm.select(model: openAI.model, account: .openAI, for: .meetingNotes)
+        XCTAssertEqual(vm.currentRoute(for: .meetingNotes), openAI)
+        XCTAssertTrue(settings.isEnabled(for: .meetingNotes, route: openAI))
+        XCTAssertEqual(settings.effort(for: .meetingNotes, route: openAI), "low")
+    }
+
+    func test_catalog_levels_are_shared_with_the_request_resolver() async throws {
+        let router = CatalogModel(id: "test/model", uses: [.chat], reasoning:
+            .init(mandatory: true, supportedEfforts: ["minimal", "low", "high", "unknown"]))
+        let claude = CatalogModel(id: "claude-test", uses: [.chat], effortLevels: ["medium", "high"])
+        let env = try makeEnv(snapshots: [.openRouter: fresh([router]), .anthropic: fresh([claude])],
+                              keyed: [.openRouter, .anthropic])
+        let vm = env.makeViewModel()
+        for (account, model, levels) in [(ProviderAccount.openRouter, router, ["minimal", "low", "high"]),
+                                         (.anthropic, claude, ["medium", "high"])] {
+            let route = FeatureRoute(account: account, model: model.id)
+            env.routing.setRoute(route, for: .translation)
+            let settings = vm.llmSettings
+            XCTAssertEqual(settings.efforts(for: route, catalogs: vm.llmCatalogs), levels)
+            settings.setEffort("high", for: .translation, route: route, catalogs: vm.llmCatalogs)
+            let resolver = DirectLLMRouteResolver(feature: .translation, routing: env.routing,
+                                                   keys: env.keys)
+            let current = try await resolver.routeIfEnabled(catalogs: env.catalogs)
+            XCTAssertEqual(current?.endpoint.reasoningEffort, "high")
+            XCTAssertEqual(current?.endpoint.requestsPriority, false)
+            env.catalogs.forget(account)
+            let refreshed = try await resolver.routeIfEnabled(catalogs: env.catalogs)
+            XCTAssertNil(refreshed?.endpoint.reasoningEffort)
+        }
     }
 
     func test_render_shared_rows_empty_filled_and_with_an_override() async throws {
@@ -399,13 +455,13 @@ final class SharedModelRowsTests: XCTestCase {
         XCTAssertNotEqual(filled, custom)
     }
 
-    private func render(_ vm: APIAndModelsViewModel, name: String) async throws -> Data {
+    private func render(_ vm: APIAndModelsViewModel, name: String, width: CGFloat = 720, dark: Bool = false) async throws -> Data {
         let view = APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil))
             .background(MacSettingsTheme.bgContent)
-            .environment(\.colorScheme, .light)
+            .environment(\.colorScheme, dark ? .dark : .light)
         let host = NSHostingView(rootView: view)
-        host.appearance = NSAppearance(named: .aqua)
-        let size = NSSize(width: 720, height: 640)
+        host.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+        let size = NSSize(width: width, height: 640)
         host.frame = NSRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: NSRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
                               styleMask: .borderless, backing: .buffered, defer: true)

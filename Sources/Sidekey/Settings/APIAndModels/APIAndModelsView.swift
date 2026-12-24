@@ -302,8 +302,7 @@ struct APIAndModelsView: View {
     /// live under Advanced; the row counts them and asks before replacing.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     private func sharedRow(_ row: SharedModelRow) -> some View {
-        let speed = row.kind == .llm ? viewModel.llmSpeedTarget() : nil
-        return VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 0) {
             GeometryReader { geometry in
                 let menuWidth = max(120, geometry.size.width - 28 - 116 - 12)
                 HStack(spacing: 12) {
@@ -326,18 +325,14 @@ struct APIAndModelsView: View {
                 .frame(height: geometry.size.height)
             }
             .frame(height: 54)
-            if let target = speed {
-                LLMSpeedPicker(store: viewModel.llmPriority, route: target.route, shared: true)
+            if row.kind == .llm {
+                MacRowSeparator()
+                LLMFeatureTable(viewModel: viewModel, rows: viewModel.llmRows, onAddKey: showKeySetup)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
                     .disabled(row.isChecking)
             }
             sharedStatus(row)
-        }
-        // The speed picker is empty before the endpoint list arrives.
-        // Discover availability from the always-visible model row.
-        .task(id: speed?.route.account == .openRouter ? speed?.route.model : nil) {
-            if let speed, speed.route.account == .openRouter {
-                await viewModel.loadProviders(for: speed.feature)
-            }
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(row.kind.title)
@@ -541,10 +536,11 @@ struct APIAndModelsView: View {
                 fixedModelRow(slot)
             }
             ForEach(group.rows) { row in
-                pickers(for: row, paired: paired)
-                if let target = viewModel.llmSpeedTarget(for: row.feature) {
-                    LLMSpeedPicker(store: viewModel.llmPriority, route: target.route, shared: false)
-                        .disabled(row.isChecking)
+                if SharedModelKind.llm.features.contains(row.feature) {
+                    LLMFeatureTable(viewModel: viewModel, rows: [row], onAddKey: showKeySetup)
+                        .disabled(viewModel.sharedRow(.llm)?.isChecking == true)
+                } else {
+                    pickers(for: row, paired: paired)
                 }
             }
             if group.title == "Drop Smart" {
@@ -851,33 +847,5 @@ struct ChipFlowLayout: Layout {
             usedWidth = max(usedWidth, x - spacing)
         }
         return (origins, CGSize(width: usedWidth, height: y + lineHeight))
-    }
-}
-
-@MainActor
-private struct LLMSpeedPicker: View {
-    @ObservedObject var store: LLMPriorityStore
-    let route: FeatureRoute
-    let shared: Bool
-
-    var body: some View {
-        if store.isAvailable(for: route) {
-            HStack(spacing: shared ? 12 : 10) {
-                Text("Speed")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(MacSettingsTheme.text2)
-                    .frame(width: shared ? 116 : 52, alignment: .leading)
-                MacPopup(items: [.init(value: false, label: "Auto"),
-                                 .init(value: true, label: "Priority · Higher cost")],
-                         selection: Binding(get: { store.isEnabled(for: route) },
-                                            set: { store.setEnabled($0, for: route) }),
-                         minWidth: 200, maxWidth: 200, showsFeedback: true)
-                    .accessibilityLabel("Speed for \(route.model)")
-                    .accessibilityHint("Applies to text features using this model with automatic provider selection.")
-                Spacer(minLength: 0)
-            }
-            .padding(.horizontal, shared ? 14 : 0)
-            .padding(.bottom, shared ? 12 : 0)
-        }
     }
 }

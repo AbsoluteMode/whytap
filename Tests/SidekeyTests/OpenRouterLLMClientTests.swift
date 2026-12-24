@@ -96,6 +96,51 @@ final class OpenRouterLLMClientTests: XCTestCase {
         XCTAssertEqual(result, "direct text")
     }
 
+    @MainActor
+    func testPriorityAndReasoningStayIndependentAcrossFeaturesOnASharedModel() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let routing = AIRoutingStore(defaults: defaults)
+        let box = InMemoryTokenStore.Box()
+        let keys = ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
+        try keys.save("fixture", account: ProviderAccount.openAIKeychainAccount)
+        let selected = FeatureRoute(account: .openAI, model: "gpt-6.2-sol")
+        let features = SharedModelKind.llm.features
+        for feature in features { routing.setRoute(selected, for: feature) }
+        routing.llmSettings.setEffort("medium", for: .meetingNotes, route: selected)
+        var events: [AIUsageEvent] = []
+        let client = OpenRouterLLMClient(session: session, usageSink: { events.append($0) })
+        StubURLProtocol.handler = { request in
+            XCTAssertEqual(request.url?.host, "api.openai.com")
+            return (200, [:], Data(#"{"service_tier":"default","choices":[{"message":{"content":"ok"}}]}"#.utf8))
+        }
+
+        for optedIn in features {
+            routing.llmSettings.setEnabled(true, for: optedIn, route: selected)
+            let restored = AIRoutingStore(defaults: defaults)
+            for feature in features {
+                let resolver = DirectLLMRouteResolver(feature: feature, routing: restored, keys: keys)
+                let route = try await resolver.routeIfEnabled()
+                _ = try await client.complete(route: XCTUnwrap(route), messages: [])
+                let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+                let json = try XCTUnwrap(JSONSerialization.jsonObject(with: body) as? [String: Any])
+                XCTAssertEqual(json["model"] as? String, selected.model)
+                XCTAssertEqual(json["reasoning_effort"] as? String, feature == .meetingNotes ? "medium" : nil,
+                               feature.rawValue)
+                if feature == optedIn {
+                    XCTAssertEqual(json["service_tier"] as? String, "priority", feature.rawValue)
+                } else {
+                    XCTAssertNil(json["service_tier"], feature.rawValue)
+                }
+                XCTAssertEqual(events.last?.context.feature, feature)
+            }
+            routing.llmSettings.setEnabled(false, for: optedIn, route: selected)
+        }
+        XCTAssertEqual(StubURLProtocol.capturedBodies.count, features.count * features.count)
+        XCTAssertEqual(events.count, StubURLProtocol.capturedBodies.count)
+    }
+
     func testSmartKeepsPriorityWhenRetryingWithoutReasoningEffort() async throws {
         StubURLProtocol.handler = { _ in
             let body = try XCTUnwrap(StubURLProtocol.capturedBodies.last)

@@ -48,7 +48,7 @@ final class AIRoutingStore: ObservableObject {
     )
 
     @Published private(set) var state: AIRoutingState
-    let llmPriority: LLMPriorityStore
+    let llmSettings: LLMFeatureSettings
 
     private let defaults: UserDefaults
     /// The stored value as loaded, when part or all of it could not be read.
@@ -59,7 +59,8 @@ final class AIRoutingStore: ObservableObject {
     /// Production uses `UserDefaults.standard`. Tests pass an isolated suite.
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        llmPriority = LLMPriorityStore(defaults: defaults)
+        llmSettings = LLMFeatureSettings(defaults: defaults)
+        defer { llmSettings.migrateLegacyPriority(routeFor: route(for:)) }
         let loaded = Self.load(from: defaults)
         self.state = loaded.state
         self.pendingBackup = loaded.unreadValue

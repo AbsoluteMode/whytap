@@ -37,7 +37,7 @@ struct DirectLLMRouteResolver {
     /// the main actor at every call, so a change applies to the next one.
     /// Throws (`OpenRouterLLMError`) when the route lacks its key / base URL:
     /// a missing or unreadable key is never a reason to use another provider.
-    func routeIfEnabled() async throws -> DirectLLMRoute? {
+    func routeIfEnabled(catalogs: ModelCatalogStore? = nil) async throws -> DirectLLMRoute? {
         let snapshot = await MainActor.run { () -> Snapshot? in
             guard let route = routing.route(for: feature) else { return nil }
             let server: ServerEndpoint?
@@ -46,9 +46,9 @@ struct DirectLLMRouteResolver {
             } else {
                 server = nil
             }
-            let priority = SharedModelKind.llm.features.contains(feature) && routing.llmPriority.isEnabled(for: route)
             return Snapshot(route: route, server: server, keyAccount: route.account.keychainAccount(in: routing),
-                            priority: priority)
+                            priority: routing.llmSettings.isEnabled(for: feature, route: route),
+                            effort: routing.llmSettings.effort(for: feature, route: route, catalogs: catalogs))
         }
         guard let snapshot else { return nil }
         let model = snapshot.route.model.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -59,16 +59,18 @@ struct DirectLLMRouteResolver {
             guard let account = snapshot.keyAccount, case .key(let key) = keys.lookup(account: account) else {
                 throw OpenRouterLLMError.missingKey
             }
-            let endpoint: OpenAICompatibleLLMEndpoint = snapshot.route.account == .openAI
+            var endpoint: OpenAICompatibleLLMEndpoint = snapshot.route.account == .openAI
                 ? .openAI(apiKey: key, priority: snapshot.priority) : .anthropic(apiKey: key)
+            endpoint.reasoningEffort = snapshot.effort
             return DirectLLMRoute(endpoint: endpoint, model: model,
                                   usageContext: .init(feature: feature, account: snapshot.route.account, model: model))
         case .openRouter:
             guard let account = snapshot.keyAccount, case .key(let key) = keys.lookup(account: account) else {
                 throw OpenRouterLLMError.missingKey
             }
-            let endpoint = OpenAICompatibleLLMEndpoint.openRouter(apiKey: key, provider: snapshot.route.provider,
+            var endpoint = OpenAICompatibleLLMEndpoint.openRouter(apiKey: key, provider: snapshot.route.provider,
                                                                   priority: snapshot.priority)
+            endpoint.reasoningEffort = snapshot.effort
             return DirectLLMRoute(endpoint: endpoint, model: model,
                                   usageContext: .init(feature: feature, account: snapshot.route.account, model: model))
         case .server:
@@ -102,5 +104,6 @@ struct DirectLLMRouteResolver {
         let server: ServerEndpoint?
         let keyAccount: String?
         let priority: Bool
+        let effort: String?
     }
 }

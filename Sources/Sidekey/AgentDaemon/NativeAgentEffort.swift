@@ -29,7 +29,8 @@ enum NativeAgentEffort {
         return supported.contains(base(model))
     }
 
-    static func choices(provider: OpenCodeModelProvider, model: String, entry: CatalogModel?) -> [String] {
+    static func choices(provider: OpenCodeModelProvider, model: String, entry: CatalogModel?,
+                        forText: Bool = false) -> [String] {
         let common = ["low", "medium", "high"]
         let extra = common + ["xhigh"]
         let all = extra + ["max"]
@@ -44,7 +45,7 @@ enum NativeAgentEffort {
             case "gpt-5.1": return ["none"] + common
             case "gpt-5", "gpt-5-mini", "gpt-5-nano":
                 // Minimal cannot accompany the Agent's web search tool.
-                return entry?.supportsWebSearch == false ? ["minimal"] + common : common
+                return forText || entry?.supportsWebSearch == false ? ["minimal"] + common : common
             case "o1", "o3", "o3-mini", "o4-mini", "gpt-5-codex", "gpt-5.1-codex": return common
             case "gpt-5.1-codex-max", "gpt-5.2-codex", "gpt-5.3-codex": return extra
             default: return []
@@ -62,7 +63,7 @@ enum NativeAgentEffort {
             let supported = caps.supportedEfforts ?? []
             return order.filter { level in
                 if level == "none" { return caps.mandatory == false || (caps.mandatory == nil && supported.contains(level)) }
-                if level == "minimal", supported.contains("low"), entry?.supportsWebSearch != false { return false }
+                if !forText, level == "minimal", supported.contains("low"), entry?.supportsWebSearch != false { return false }
                 return supported.contains(level)
             }
         }

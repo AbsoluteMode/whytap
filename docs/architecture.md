@@ -1766,11 +1766,17 @@ provider. WHY: .project-docs/decisions/2026-09-10-byok-and-local-builds.md,
 .project-docs/decisions/2026-10-18-remove-local-models.md
 Models opens with the shared Speech and LLM rows followed by Subtitles.
 The shared LLM serves Drop Smart cleanup, Edit, meeting notes and Translation.
-LLMPriorityStore remembers a local opt-in per provider and model, separate
-from AgentSettingsStore. DirectLLMRouteResolver snapshots this choice on
-each text request. Supported OpenAI models and automatic OpenRouter routes
-with a working Priority endpoint can send service_tier=priority. A pinned
-provider keeps its normal routing. Auto omits the field.
+LLMFeatureTable shows each text feature's provider and model, supported
+reasoning levels and optional Priority. The shared picker and Advanced use
+the same routes. LLMFeatureSettings remembers choices on this Mac for each
+feature, provider and model separately from AgentSettingsStore. On upgrade,
+only routes that previously requested Priority inherit the old opt-in.
+DirectLLMRouteResolver snapshots the current choices for each request.
+Supported OpenAI models and automatic OpenRouter routes with a working
+Priority endpoint can send service_tier=priority. A pinned provider keeps its
+normal routing. Auto preserves each feature's reasoning policy. An explicit
+level uses OpenAI reasoning_effort, OpenRouter reasoning or Anthropic
+output_config.effort and bypasses Auto's refusal cache and retry.
 WHY: docs/decisions/2026-12-24-llm-priority.md
 "Advanced · a model per feature" shows
 the per-feature list (FeatureGroup.layout). Drop Smart and Meetings each

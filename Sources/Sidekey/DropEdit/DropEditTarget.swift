@@ -453,7 +453,7 @@ struct DropEditTarget {
 }
 
 extension DropEditTarget.Field {
-    static func focusedField(pid: pid_t) -> Self? {
+    static func focusedField(pid: pid_t, requireWindow: Bool = false) -> Self? {
         guard pid > 0, pid != getpid(), !IsSecureEventInputEnabled(),
               NSWorkspace.shared.frontmostApplication?.processIdentifier == pid else { return nil }
         let app = AXUIElementCreateApplication(pid)
@@ -462,12 +462,23 @@ extension DropEditTarget.Field {
               CFGetTypeID(object) == AXUIElementGetTypeID() else { return nil }
         let element = object as! AXUIElement
         let window = read(app, kAXFocusedWindowAttribute)
+        if requireWindow {
+            var owner: pid_t = 0
+            guard let window, CFGetTypeID(window) == AXUIElementGetTypeID(),
+                  AXUIElementGetPid(window as! AXUIElement, &owner) == .success, owner == pid
+            else { return nil }
+        }
         return editor(element, pid: pid) {
             guard !IsSecureEventInputEnabled(), NSWorkspace.shared.frontmostApplication?.processIdentifier == pid,
                   let current = read(app, kAXFocusedUIElementAttribute), CFEqual(current, element),
                   read(element, kAXSubroleAttribute) as? String != kAXSecureTextFieldSubrole else { return false }
             if let window {
                 guard let current = read(app, kAXFocusedWindowAttribute), CFEqual(current, window) else { return false }
+            }
+            if requireWindow {
+                // App-scoped AX focus alone can be stale under a nonactivating panel.
+                let system = AXUIElementCreateSystemWide()
+                guard let owner = read(system, kAXFocusedUIElementAttribute), CFEqual(owner, element) else { return false }
             }
             return true
         }

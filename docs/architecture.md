@@ -2060,6 +2060,14 @@ Settings. An unaddressed take waits for explicit Retry. Before posting a
 paste, Drop checks for keyboard focus in a Whytap panel.
 See docs/decisions/2026-12-24-settings-return-focus.md.
 
+A nonactivating Tasks panel can keep the keyboard after a button click.
+At take start, only a passive Tasks panel without an editor or paste
+responder can yield to a verified foreground editor. The take keeps the
+window and field identity across Retry. Drop checks both app and system
+focus before delivery and again before V-down. Losing that field or
+keyboard ownership stops the paste and gives the clipboard back.
+Opening another window in the same process does not redirect that take.
+
 SettingsWindowController keeps that APIAndModelsViewModel for the app's life
 but presents it only while the window is open: closed, a UserDefaults write
 (the island's Drop Mode or language controls) or a Tavily key change does not

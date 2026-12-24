@@ -130,6 +130,8 @@ struct DropPasteRetry {
         switch refusal {
         case .noInputField: return "Focus the text field, then retry"
         case .targetNotInFront: return "Couldn't paste — app not in front"
+        case .whytapHasFocus: return "Whytap has focus"
+        case .fieldChanged: return "Refocus the field"
         case .remoteClipboard: return "Clipboard from another device — retry later"
         case .clipboardChanged: return "Couldn't paste — clipboard changed"
         }

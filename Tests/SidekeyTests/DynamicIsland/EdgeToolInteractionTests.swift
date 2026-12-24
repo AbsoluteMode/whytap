@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import XCTest
 @testable import Sidekey
@@ -54,7 +55,7 @@ final class EdgeToolInteractionTests: XCTestCase {
         XCTAssertEqual(step(0, 14, time: 3), -1)
     }
 
-    func testRemovingAndSwappingAfterScrollPersistByIdentityAndLeaveToolboxAlone() throws {
+    func testRemovingAndMovingAfterScrollPersistByIdentityAndLeaveToolboxAlone() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -62,13 +63,13 @@ final class EdgeToolInteractionTests: XCTestCase {
         store.replaceEditableSlots(with: tools)
         let toolbox = store.slots
         let window = EdgeFanWindow(selection: store.edgeTools, recording: false, offset: 3)
-        XCTAssertTrue(store.swapEdgeTools(window.tools[0], window.tools[4]))
+        XCTAssertTrue(store.moveEdgeTool(window.tools[0], to: window.tools[4], in: window))
         XCTAssertTrue(store.removeEdgeTool(.monitor))
         XCTAssertFalse(store.removeEdgeTool(.monitor))
-        XCTAssertFalse(store.swapEdgeTools(.monitor, .clipboard))
-        XCTAssertFalse(store.swapEdgeTools(.clipboard, .clipboard))
+        XCTAssertFalse(store.moveEdgeTool(.monitor, to: .clipboard, in: window))
+        XCTAssertFalse(store.moveEdgeTool(.clipboard, to: .clipboard, in: window))
         var expected = toolbox
-        expected.swapAt(3, 7)
+        expected.insert(expected.remove(at: 3), at: 7)
         expected.removeAll { $0 == .monitor }
         let reopened = HoverLayoutStore(defaults: defaults)
         XCTAssertEqual(reopened.edgeTools, expected)
@@ -91,7 +92,7 @@ final class EdgeToolInteractionTests: XCTestCase {
                             let row = layout.rect(.tool(other), open: true)
                             drag.move(to: CGPoint(x: origin.x, y: row.midY), in: layout)
                             XCTAssertEqual(drag.destination, other, "\(side) \(fraction) \(tool) to \(other)")
-                            let moved = source.offsetBy(dx: drag.translation.width, dy: -drag.translation.height)
+                            let moved = drag.frame(in: layout, magnified: false)
                             XCTAssertEqual(moved.midY, row.midY, accuracy: 0.1)
                             XCTAssertTrue(moved.insetBy(dx: -0.5, dy: -0.5).contains(drag.cursor))
                             if side == .right { XCTAssertLessThanOrEqual(abs(moved.maxX - row.maxX), abs(source.maxX - row.maxX) + 1) }
@@ -247,13 +248,17 @@ final class EdgeToolInteractionTests: XCTestCase {
             try send(.leftMouseDragged, b, after: 0.04)
             XCTAssertEqual(store.edgeTools, before)
             try send(.leftMouseUp, b, after: 0.08)
-            var swapped = before
-            swapped.swapAt(2, 6)
-            XCTAssertEqual(store.edgeTools, swapped, "\(side) quick drag")
-            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, swapped)
+            var moved = before
+            moved.insert(moved.remove(at: 2), at: 6)
+            XCTAssertEqual(store.edgeTools, moved, "\(side) quick drag")
+            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, moved)
             XCTAssertEqual(panel.currentLayout.window.offset, 2)
             XCTAssertEqual(panel.currentAnchor.side, side)
             XCTAssertTrue(actions.isEmpty)
+            try send(.leftMouseDown, center(before[2]))
+            try send(.leftMouseDragged, center(before[3]))
+            try send(.leftMouseUp, center(before[3]))
+            XCTAssertEqual(store.edgeTools, before)
             panel.hideFan()
         }
 
@@ -273,11 +278,76 @@ final class EdgeToolInteractionTests: XCTestCase {
             let b = center(before[7])
             try send(.leftMouseDragged, b, after: 0.35)
             try send(.leftMouseUp, b, after: 0.4)
-            var swapped = before
-            swapped.swapAt(0, 7)
-            XCTAssertEqual(store.edgeTools, swapped, "\(side) scroll during drag")
-            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, swapped)
+            var moved = before
+            moved.insert(moved.remove(at: 0), at: 7)
+            XCTAssertEqual(store.edgeTools, moved, "\(side) scroll during drag")
+            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, moved)
             XCTAssertEqual(store.slots, original)
+            XCTAssertTrue(actions.isEmpty)
+            try send(.leftMouseDown, center(before[0]))
+            try send(.leftMouseDragged, center(before[7]))
+            for _ in 0..<3 { try wheel(1, over: near) }
+            try send(.leftMouseUp, center(before[1]))
+            XCTAssertEqual(store.edgeTools, before)
+            panel.hideFan()
+        }
+
+        // A release between two commands must leave the held card in
+        // that gap, with the same preview on both sides of the screen.
+        let model = try XCTUnwrap(panel.contentView as? NSHostingView<EdgeFanView>).rootView.model
+        for side in [IslandPosition.right, .left] {
+            open(side)
+            let first = center(.clipboard)
+            let last = center(.monitor)
+            let gap = CGPoint(x: last.x, y: (center(.notes).y + center(.inputLang).y) / 2)
+            let outside = CGPoint(x: last.x, y: -300)
+            let layout = panel.currentLayout
+            _ = panel.route(panel.convertPoint(toScreen: last))
+            XCTAssertEqual(model.hovered, .tool(.monitor))
+            try send(.leftMouseDown, last)
+            try send(.leftMouseDragged, gap)
+            let preview: [HoverTool] = [.clipboard, .notes, .monitor, .inputLang, .tasks]
+            XCTAssertEqual(model.displayed.tools, preview)
+            XCTAssertEqual(model.displayed.labels, layout.labels)
+            XCTAssertEqual(model.displayed.rect(.tool(.tasks), open: true).midY, last.y)
+            XCTAssertEqual(model.visibleButtons.filter { $0 == .tool(.monitor) }.count, 1)
+            XCTAssertEqual(store.edgeTools, original)
+            XCTAssertNil(HoverLayoutStore(defaults: defaults).edgeSelection)
+            try wheel(-1, over: gap)
+            XCTAssertEqual(panel.currentLayout.window.offset, 1)
+            let escape = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: gap, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                characters: "\u{1B}", charactersIgnoringModifiers: "\u{1B}", isARepeat: false, keyCode: 53))
+            panel.sendEvent(escape)
+            try send(.leftMouseUp, gap)
+            XCTAssertNil(model.lift)
+            XCTAssertNil(model.preview)
+            XCTAssertEqual(panel.currentLayout.window.offset, 0)
+            XCTAssertEqual(store.edgeTools, original)
+            try send(.leftMouseDown, last)
+            try send(.leftMouseDragged, gap)
+            try send(.leftMouseDragged, outside)
+            try send(.leftMouseUp, outside)
+            XCTAssertEqual(store.edgeTools, original)
+            XCTAssertNil(model.lift)
+            open(side)
+            try send(.leftMouseDown, last)
+            try send(.leftMouseDragged, outside)
+            try send(.leftMouseDragged, gap)
+            try send(.leftMouseUp, gap)
+            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, preview + original.dropFirst(5))
+            try send(.leftMouseDown, center(.monitor))
+            try send(.leftMouseUp, center(.tasks))
+            XCTAssertEqual(store.edgeTools, original)
+
+            let lower = CGPoint(x: first.x, y: (center(.inputLang).y + center(.tasks).y) / 2)
+            try send(.leftMouseDown, first)
+            try send(.leftMouseDragged, lower)
+            XCTAssertEqual(model.displayed.tools, [.notes, .inputLang, .clipboard, .tasks, .monitor])
+            try send(.leftMouseUp, lower)
+            try send(.leftMouseDown, center(.clipboard))
+            try send(.leftMouseUp, center(.notes))
+            XCTAssertEqual(store.edgeTools, original)
             XCTAssertTrue(actions.isEmpty)
             panel.hideFan()
         }
@@ -305,5 +375,47 @@ final class EdgeToolInteractionTests: XCTestCase {
         try send(.leftMouseUp, help)
         XCTAssertEqual(actions, [.hotkey(.help)])
         XCTAssertEqual(store.slots, original)
+    }
+
+    func testLiftStaysInsideCommandsWhenDraggedPastTheAddButtonAndOutsideTheWindow() {
+        let saved: [HoverTool] = [.dropMode, .clipboard, .notes, .calendar, .meetingRecord]
+        for side in [IslandPosition.right, .left, .top, .bottom] {
+            for fraction in [0.0, 0.6, 1.0] {
+                let layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: fraction), slots: saved,
+                                           in: screen, search: EdgeFanSearch(savedOffset: 0))
+                let bounds = CGRect(origin: .zero, size: layout.size)
+                let add = layout.rect(.add, open: true)
+                let search = layout.rect(.search, open: true)
+                let source = layout.rect(.tool(.meetingRecord), open: true)
+                let start = CGPoint(x: source.midX, y: source.midY)
+                var drag = EdgeToolDrag(source: .meetingRecord, start: start, cursor: start, pickup: layout)
+                for x in [-500, start.x, add.midX, bounds.width + 500] {
+                    for y in [-500, 1, add.midY, start.y, search.midY, bounds.height + 500] {
+                        drag.move(to: CGPoint(x: x, y: y), in: layout)
+                        if !bounds.contains(drag.cursor) || add.contains(drag.cursor) || search.contains(drag.cursor) {
+                            XCTAssertNil(drag.destination)
+                        }
+                        for magnified in [false, true] {
+                            let frame = drag.frame(in: layout, magnified: magnified)
+                            let actual = frame.insetBy(dx: -frame.width * 0.0175, dy: -frame.height * 0.0175)
+                            XCTAssertTrue(bounds.contains(actual), "\(side) \(actual)")
+                            XCTAssertFalse(add.intersects(actual), "\(side) \(actual)")
+                            XCTAssertFalse(search.intersects(actual), "\(side) \(actual)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testRecordKeepsItsSavedPlaceAndTemporaryStopNeverEntersTheSelection() {
+        for original in [[HoverTool.notes, .meetingRecord, .calendar, .tasks], [.notes, .calendar, .tasks]] {
+            let window = EdgeFanWindow(selection: original, recording: true, offset: 0)
+            let after = window.moving(.tasks, to: .notes)
+            XCTAssertEqual(after?.filter { $0 != .meetingRecord }, [.tasks, .notes, .calendar])
+            XCTAssertEqual(after?.firstIndex(of: .meetingRecord), original.firstIndex(of: .meetingRecord))
+            XCTAssertNil(window.moving(.meetingRecord, to: .notes))
+            XCTAssertNil(window.moving(.tasks, to: .meetingRecord))
+        }
     }
 }

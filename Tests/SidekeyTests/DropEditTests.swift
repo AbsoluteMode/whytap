@@ -1516,7 +1516,8 @@ extension DropEditTests {
             let request = DropEditRequest(previous: context.target.text, speech: take.rawText, mode: take.mode,
                                           outputLanguage: nil, formatting: .plain)
             do {
-                _ = try await request.decode(#"["invalid",[],""]"#, fillerTerms: [])
+                let reply = retry ? #"["edit",["rewrite","Коротко."]"# : #"["invalid",[],""]"#
+                _ = try await request.decode(reply, fillerTerms: [])
                 XCTFail("An invalid model reply must park this repeat")
             } catch DropEditRequest.Failure.invalid {
                 drop.pendingRetry = session.processingRetry(for: take, recorder: recorder)
@@ -1527,7 +1528,8 @@ extension DropEditTests {
             XCTAssertTrue(try store.latestDropEntries(limit: 10).isEmpty)
             if retry {
                 let engine = editor.engine()
-                let result = try await request.decode(#"["edit",["rewrite","Коротко."],""]"#, fillerTerms: [])
+                let valid = #"["edit",["rewrite","Коротко."],""]"#
+                let result = try await request.decode("```json\n\(valid)\n```", fillerTerms: [])
                 let delivered = await session.apply(result, to: context, using: engine) { true }
                 XCTAssertTrue(delivered)
                 context.recordOnce(pending, result: result, recorder: recorder)

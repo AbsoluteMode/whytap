@@ -45,12 +45,7 @@ Voice flow (Drop / dictation):
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
         Escape cancels capture, including during session setup. Start, release
         and cancel run on the main queue in detector order.)
-       -> AutoPasteEngine.rememberDropTarget binds the Drop recipient independently
-            of History. When Whytap is still frontmost without a paste responder,
-            use the system's focused external editor or a pending return from
-            Settings. An unaddressed take waits for explicit Retry. Before
-            posting a paste, check for keyboard focus in a Whytap panel.
-            WHY: docs/decisions/2026-12-24-settings-return-focus.md
+       -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the
             latch, never the current preference
@@ -2058,7 +2053,11 @@ NotifyScriptSupervisor publishes its 2 s registry reread only when it differs
 (.project-docs/decisions/2026-11-25-settings-features-refresh.md).
 When Settings closes with only passive panels left, SettingsWindowController
 returns focus to the last active external app if Whytap is still frontmost.
-This happens before the next Drop captures its target.
+AutoPasteEngine.rememberDropTarget binds the Drop recipient independently
+of History. When Whytap is still frontmost without a paste responder,
+Drop checks the system's focused external editor or a pending return from
+Settings. An unaddressed take waits for explicit Retry. Before posting a
+paste, Drop checks for keyboard focus in a Whytap panel.
 See docs/decisions/2026-12-24-settings-return-focus.md.
 
 SettingsWindowController keeps that APIAndModelsViewModel for the app's life

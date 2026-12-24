@@ -4,7 +4,7 @@
 
 Open **Search all tools → Tasks** for a compact list inside hover.
 Your projects, history and shortcuts stay in place. The command line still uses `whytap todo`, and the MCP tools keep their `whytap_todo_*` names.
-**Calendar** opens today inside Hover as an hour grid, with a visible **Connect** button (**Calendars** once connected).
+**Calendar** opens today inside Hover as an hour grid. After you connect, a calendar icon replaces **Connect**.
 Calendar shows the calendars of this Mac: allow access once, and every account
 in **System Settings → Internet Accounts** (iCloud, Google, Outlook/Exchange and
 others) appears, with a tick per calendar.
@@ -245,8 +245,8 @@ Planner support preserve connections already configured on the target Mac.
 
 ## Unified calendar
 
-Calendar opens on **today** inside Hover. The header’s **Connect** (or
-**Calendars** once connected) opens the Calendars page, the same choice as
+Calendar opens on **today** inside Hover. Use **Connect** or, once connected,
+the calendar icon at the top right to open the Calendars page. The same choice is in
 Settings → Features → Calendar → Calendars. It does not create a Whytap account. Previous/next day and Today stay in the panel;
 opening Calendar again always returns to today. Hover an event whose block cuts
 something for its full details; clicking it joins the meeting or opens the

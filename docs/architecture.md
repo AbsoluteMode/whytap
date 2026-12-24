@@ -2618,8 +2618,9 @@ joins the meeting link, else opens the event in its own calendar (Google/Outlook
 web, ical://ekevent on this Mac). There is no details page; details are in the
 hover bubble. WHY:
 .project-docs/decisions/2026-11-20-calendar-day-view.md
-A compact day switcher and Connect (Calendars once connected) stay in Hover; the
-Calendars page shows the access state, the Mac's calendars with ticks, and
+The day switcher stays in Hover. After connection, a calendar icon replaces
+Connect in the header. Its tooltip and VoiceOver label read “Choose calendars”.
+The Calendars page shows the access state, the Mac's calendars with ticks, and
 connection errors and Retry. Allow access starts the macOS permission prompt
 directly, using the same CalendarConnectionFlow as Settings → Features → Calendar. No
 intermediate form, account-name field, Advanced app setup or Whytap account is

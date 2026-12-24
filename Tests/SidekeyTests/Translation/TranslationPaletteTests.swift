@@ -40,13 +40,13 @@ final class TranslationPaletteTests: XCTestCase {
         })
         controller = TranslationWindowController(textModel: model, defaults: defaults, pasteboard: board,
                                                   openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         model.restore(languages: ["en", "ru"], chosen: "en")
         let screen = NSRect(x: 0, y: 0, width: 1440, height: 900)
         controller.displays = { [.init(id: "test", frame: screen)] }
         controller.islandScreen = { screen }
         controller.resize(for: .text)
-        controller.presentation.isTextPresented = true
-        controller.presentation.requestInputFocus()
+        controller.prepareTextInput()
         await settle()
         XCTAssertTrue(window.firstResponder === editor)
     }
@@ -99,6 +99,48 @@ final class TranslationPaletteTests: XCTestCase {
             timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: "\r",
             charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36))
         if !window.performKeyEquivalent(with: key) { window.sendEvent(key) }
+    }
+
+    func testEdgeFollowsRingWhileEditingAndKeepsNotchSize() async throws {
+        let notch = window.frame
+        let nativeEditor = editor
+        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
+        controller.edgePanels.anchorOverride = { anchor }
+        controller.resize(for: .text)
+        await settle()
+        let initial = window.frame
+        XCTAssertEqual(initial.size, EdgeTranslationLayout.editorSize)
+        XCTAssertEqual(initial.height, 84)
+        XCTAssertFalse(window.hasShadow)
+        XCTAssertLessThan(initial.width, notch.width)
+        XCTAssertLessThan(initial.height, notch.height)
+        let ring = anchor.inputLayout(in: controller.islandScreen()).ring
+        XCTAssertEqual(initial.maxY, ring.maxY, accuracy: 1)
+        XCTAssertEqual(initial.maxX + EdgeInputLayout.gap, ring.minX, accuracy: 1)
+        await replace(paragraph)
+        XCTAssertGreaterThan(window.frame.height, initial.height)
+        XCTAssertEqual(window.frame.maxY, initial.maxY, accuracy: 1)
+        let draftHeight = window.frame.height
+        try sendReturn()
+        await settle()
+        XCTAssertEqual(controller.text.result, translation)
+        XCTAssertGreaterThan(window.frame.height, draftHeight)
+        XCTAssertTrue(nativeEditor === editor)
+        XCTAssertTrue(controller.islandScreen().contains(window.frame))
+        await replace("")
+        XCTAssertEqual(window.frame, initial)
+        window.setContentSize(NSSize(width: 415, height: initial.height))
+        await settle()
+        controller.edgePanels.anchorOverride = { nil }
+        controller.resize(for: .text)
+        await settle()
+        XCTAssertEqual(window.frame.size, notch.size)
+        XCTAssertTrue(window.hasShadow)
+        controller.edgePanels.anchorOverride = { anchor }
+        controller.resize(for: .text)
+        await settle()
+        XCTAssertEqual(window.frame.width, 415)
+        XCTAssertEqual(window.frame.height, initial.height)
     }
 
     func testCompactWrappedAndPastedText() async throws {
@@ -331,17 +373,14 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertTrue(requests.isEmpty)
     }
 
-    func testSwitchingToSubtitlesWhileTextLayoutIsPending() async throws {
+    func testLayingOutSubtitlesWhileTextLayoutIsPendingPreservesBothFramesAndFocus() async throws {
         editor.insertText(itinerary, replacementRange: NSRange(location: NSNotFound, length: 0))
-        controller.presentation.mode = .subtitles
         let expected = controller.subtitleFrame()
+        controller.resize(for: .subtitles)
         await settle()
-        XCTAssertEqual(window.frame, expected)
+        XCTAssertEqual(controller.subtitleWindow.frame, expected)
         XCTAssertTrue(controller.frameTracker.isEnabled)
-        controller.presentation.mode = .text
-        controller.presentation.isTextPresented = true
-        controller.presentation.requestInputFocus()
-        await settle()
+        XCTAssertTrue(controller.presentation.isTextPresented)
         XCTAssertEqual(window.frame.width, 560)
         XCTAssertGreaterThan(window.frame.height, 300)
         XCTAssertEqual(editor.string, itinerary)

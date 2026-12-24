@@ -16,9 +16,11 @@ struct EdgeFanStatus: Equatable {
     var editHint: EdgeEditHint?
     var showsFullRing: Bool { drawerOpen || closesAnswer || command != nil || voice != nil }
 
+    var closesTranslation: Bool { command == .translate || command == .subtitles }
+
     func symbol(highlighted: Bool) -> String? {
         guard voice == nil else { return nil }
-        if closesAnswer || (drawerOpen && highlighted) { return "xmark" }
+        if closesAnswer || ((drawerOpen || closesTranslation) && highlighted) { return "xmark" }
         return command?.edgeSymbol(mode: dropMode)
     }
 }
@@ -175,6 +177,12 @@ final class EdgeFanPanel: NSPanel {
         } else if model.status.dropMode != status.dropMode {
             updateLayout(for: anchor, status: status)
         }
+        // A press on Translate must never become a click on Subtitles if
+        // the user closes the editor with Escape before releasing the mouse.
+        if model.pressed == .orb, !dragging, model.status.command != status.command,
+           model.status.closesTranslation || status.closesTranslation {
+            cancelToolPress()
+        }
         if status.voice != model.status.voice || status.closesAnswer != model.status.closesAnswer
             || status.drawerOpen != model.status.drawerOpen || status.hasRequest != model.status.hasRequest
             || (!status.permitsHover && model.expanded) {
@@ -224,7 +232,13 @@ final class EdgeFanPanel: NSPanel {
         }
         if target == .add && !model.expanded { return }
         if case .tool(let tool) = target, (!model.expanded || tool.isComingSoon) { return }
-        collapse()
+        if target == .tool(.translate) {
+            // The fan sits above the editor. Retire the search field and
+            // buttons now so they cannot fade out over the first keystroke.
+            withTransaction(\.disablesAnimations, true) { collapse() }
+        } else {
+            collapse()
+        }
         onAction(target)
     }
 
@@ -590,6 +604,12 @@ struct EdgeFanView: View {
         }
         .frame(width: model.layout.size.width, height: model.layout.size.height, alignment: .topLeading)
         .clipped()
+        .transaction(value: model.status.command) { transaction in
+            // The full ring appears with the focused field, including on hotkey open.
+            guard model.status.command == .translate else { return }
+            transaction.animation = nil
+            transaction.disablesAnimations = true
+        }
         // A result and the card it replaces share a slot. Retire the old
         // label in the same frame, even when its hover animation is running.
         .transaction(value: model.search?.query ?? "") { transaction in
@@ -727,7 +747,7 @@ struct EdgeFanView: View {
         .accessibilityHidden(passive)
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(closesSearch ? "Close search" : target == .add ? "Edit Edge shortcuts"
-            : model.status.drawerOpen && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
+            : (model.status.drawerOpen || model.status.closesTranslation) && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
             : closing ? "Close answer" : title ?? (model.status.recording ? "Open Settings, meeting recording" : "Open Settings"))
         .accessibilityHint(closesSearch || (closing && model.status.showsAnswerEscape) ? "Escape"
             : shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")

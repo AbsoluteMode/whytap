@@ -2060,6 +2060,37 @@ supersedes the former window presentation. See
 
 
 
+## Translate and Subtitles in Edge — 2026-12-24
+
+Keep the call visible while the user translates a reply. New panels share
+the ring’s axis on a horizontal edge and its inner margin on a vertical
+edge. Allow 460 pt of visible width for both tools, excluding the subtitle
+resize border. Use the same dark glass, 16 pt corners and 12 pt gap as the
+other commands. Show the full ring, field, caret and language buttons together
+in their final positions. Sliding the editor inside its window clips the
+outermost button. Only captions use the 9 pt slide when motion is enabled.
+
+In Edge the first line gets the ring’s 48 pt height. Put the language chips
+on their own backgrounds 8 pt below the glass, aligned toward the ring.
+This keeps the document visible around the controls on light and dark pages.
+On submission, replace the chips with a separate rounded result 8 pt below
+the input. Keep the gap and corners clear of glass, shadows, loading and
+hover effects. Only the visible result copies on click. Both rows use 20 pt
+text, with medium weight for the result. Long text still wraps and scrolls
+independently. Keep the existing Notch and Toolbox sizes.
+
+The initial subtitle setup uses one compact row of languages, a white Start
+button and a short hint below. At Start, give the captions their reading
+height once. Retain the 15 pt original and 18 pt translation and reveal
+controls over the top of the live box so phrases stay still. Preserve the
+user’s saved size and position. The second panel uses free space, shrinking
+the viewport for long text before covering the first panel.
+
+The ring carries the Translate glyph while editing, then returns to Subtitles.
+Hover reveals ×. The ring closes just the indicated tool. An active command,
+voice, a pending request and search keep their existing controls. The fan
+remains available to open the other tool. Notch keeps its usual appearance.
+
 ## Quick Translate: two text rows — 2026-10-26
 
 The user explicitly chose the standalone Realtime Translator layout: input and
@@ -2074,11 +2105,10 @@ horizontal text insets (12pt embedded). The input has 18pt vertical padding
 at 560×140pt and remains resizable down to 360×120pt; its new autosave key avoids
 restoring the old tall form. These dimensions are implementation choices.
 
-Return submits; Command-Return remains supported. Each floating Text show or
-return from Subtitles issues a fresh focus request after the panel becomes key.
-Focus the native editor after a yield. A visibility and generation check
-rejects requests after dismissal or a mode change. Embedded panes retain their own focus.
-This restores the caret even after selecting output and reopening the palette.
+Return and Command-Return submit. Give the native editor focus before showing
+the palette, including when reopening after selecting output. The first key
+goes to the editor and a subsequent Tab keeps its destination. Embedded
+panes retain their own focus.
 The user rejected the input hint and blue outline after seeing the installed
 window; on 2026-11-29 the user asked for the hint back ("Type your text here")
 and for target-language chips in place of the "Translation" placeholder: see
@@ -2109,14 +2139,15 @@ existing height. Escape uses the panel’s existing
 close/cancellation path. An outside mouse click dismisses only the floating text
 palette, cancels its request and still reaches its original target. Local and
 global pointer observers are installed only while it is visible and removed on
-close, settings repair or switching to Subtitles. Native menu tracking and modal
+close or settings repair. Clicks in Subtitles and the Edge fan leave the editor
+open. Native menu tracking and modal
 interaction suspend outside dismissal; subtitles retain their existing floating
 behavior. Embedded Toolbox controls never install dismissal observers. No request
 starts merely by opening or hovering.
 
 Keep native selection/copy and existing target preferences. Right-click offers
 secondary copy/clear/cancel/language actions; the floating palette also offers
-access to active subtitles (Toolbox uses its separate tool tile);
+access to Subtitles in a separate window (Toolbox uses its own tile);
 the input’s accessibility hint describes Return and these menu options. Do not
 change provider routes, read the clipboard automatically or trigger audio.
 Subtitles keep their separate Speech/LLM setup and explicit Start/Stop journey.

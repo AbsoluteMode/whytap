@@ -286,6 +286,7 @@ struct IslandView: View {
     @State private var hoverPanelMode: IslandHoverPanelMode = .controls
     @State private var measuredEdgeContent: EdgeContentHeight?
     @State private var edgeDrawerSession = 0
+    @ObservedObject private var translationRing = EdgeTranslationRing.shared
     @State private var edgeLaunch: HoverTool?
     @State private var edgeLaunchGeneration = 0
     /// The drawer was opened by an explicit request (Settings -> Features
@@ -625,7 +626,7 @@ struct IslandView: View {
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
-                                            : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch),
+                                            : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch ?? translationRing.command),
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
@@ -646,8 +647,12 @@ struct IslandView: View {
     /// Screenshot capture and Quit must not add another visible surface.
     private func showEdgeLaunch(_ tool: HoverTool?) {
         edgeLaunchGeneration += 1
+        // The two translation panels drive their glyph for their entire lifetime.
+        guard let tool, tool != .translate, tool != .subtitles else {
+            edgeLaunch = nil
+            return
+        }
         edgeLaunch = tool
-        guard let tool else { return }
         let generation = edgeLaunchGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + (tool == .outputLang ? 2.4 : 0.42)) {
             if generation == edgeLaunchGeneration { edgeLaunch = nil }
@@ -678,6 +683,8 @@ struct IslandView: View {
 
     private func openEdgeTarget(_ target: EdgeFanTarget) {
         guard let fan = edgePresentation?.fan, fan.voice == nil else { return }
+        if target == .orb, !fan.hasRequest, !fan.drawerOpen, !fan.closesAnswer,
+           translationRing.close(fan.command) { return }
         if fan.drawerOpen {
             if target == .orb { dismissHoverMenu() }
             return
@@ -1829,6 +1836,13 @@ struct IslandView: View {
             let glance = Self.brightnessKeyShowsGlance(isGlance: request.isGlance, hovering: isHovering,
                                                        drawerWasShown: wasExpanded)
             let mode = Self.panelMode(for: request.panel, mode: dropMode)
+            // Compare the visible tool, since the user can also open a panel
+            // with the pointer. A temporary brightness glance stays open for
+            // the first shortcut to give it keyboard focus.
+            if request.togglesIfOpen, wasExpanded, holdsHoverMenu, mode == hoverPanelMode {
+                dismissHoverMenu()
+                return
+            }
             if request.panel == .calendar { CalendarHoverModel.shared.openToday() }
             hoverPanelGlance = glance
             hoverPanelMode = mode

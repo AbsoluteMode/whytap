@@ -29,19 +29,19 @@ final class SubtitleOverlayCloseTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "subtitle-close-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         model.start()
         for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
         speech.yieldRecorded(until: 20_000)
         for _ in 0..<200 where model.lines.count < 3 { try await Task.sleep(for: .milliseconds(5)) }
         model.stop()
         for _ in 0..<400 where model.phase != .idle { try await Task.sleep(for: .milliseconds(10)) }
-        controller.presentation.mode = .subtitles
         controller.resize(for: .subtitles)
-        controller.window.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
-        controller.window.orderFrontRegardless()
+        controller.subtitleWindow.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
+        controller.subtitleWindow.orderFrontRegardless()
         RunLoop.current.run(until: Date().addingTimeInterval(0.4))
-        controller.window.contentView?.layoutSubtreeIfNeeded()
-        controller.window.displayIfNeeded()
+        controller.subtitleWindow.contentView?.layoutSubtreeIfNeeded()
+        controller.subtitleWindow.displayIfNeeded()
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         return (controller, model)
     }
@@ -51,10 +51,10 @@ final class SubtitleOverlayCloseTests: XCTestCase {
     /// a click on an inactive app's non-key panel.
     func testTheWindowDispatchesCloseAndStartFromTheMeasuredFrames() async throws {
         let (controller, model) = try await stoppedOverlay()
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         XCTAssertFalse(panel.isKeyWindow)
-        let close = try XCTUnwrap(controller.hitTargets.frame(of: .close, in: panel))
-        let start = try XCTUnwrap(controller.hitTargets.frame(of: .session, in: panel))
+        let close = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .close, in: panel))
+        let start = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .session, in: panel))
         XCTAssertGreaterThanOrEqual(close.width, 28, "× has a 28 pt target")
         XCTAssertFalse(close.intersects(start))
         // A press that leaves the button does nothing.
@@ -64,8 +64,8 @@ final class SubtitleOverlayCloseTests: XCTestCase {
         let away = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseUp, location: NSPoint(x: 100, y: 20),
                                                     modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber,
                                                     context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-        XCTAssertTrue(controller.hitTargets.handle(down, in: panel))
-        XCTAssertTrue(controller.hitTargets.handle(away, in: panel))
+        XCTAssertTrue(controller.subtitleHitTargets.handle(down, in: panel))
+        XCTAssertTrue(controller.subtitleHitTargets.handle(away, in: panel))
         XCTAssertTrue(panel.isVisible)
         // Start, then × closes.
         click(panel, at: NSPoint(x: start.midX, y: start.midY))
@@ -73,7 +73,7 @@ final class SubtitleOverlayCloseTests: XCTestCase {
         model.cancel()
         try await Task.sleep(for: .milliseconds(200))
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
-        let closeAgain = try XCTUnwrap(controller.hitTargets.frame(of: .close, in: panel))
+        let closeAgain = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .close, in: panel))
         click(panel, at: NSPoint(x: closeAgain.midX, y: closeAgain.midY))
         XCTAssertFalse(panel.isVisible, "× closed the overlay")
         panel.orderOut(nil)
@@ -154,15 +154,15 @@ final class SubtitleOverlayCloseTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "subtitle-press-phase-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.presentation.mode = .subtitles
+        controller.edgePanels.anchorOverride = { nil }
         controller.resize(for: .subtitles)
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
         panel.orderFrontRegardless()
-        defer { controller.dismiss() }
+        defer { controller.dismiss(.subtitles) }
         RunLoop.current.run(until: Date().addingTimeInterval(0.3))
         panel.contentView?.layoutSubtreeIfNeeded()
-        let start = try XCTUnwrap(controller.hitTargets.frame(of: .session, in: panel))
+        let start = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .session, in: panel))
         func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
             try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: start.midX, y: start.midY),
                                              modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -170,7 +170,7 @@ final class SubtitleOverlayCloseTests: XCTestCase {
                                              clickCount: 1, pressure: 1))
         }
         panel.sendEvent(try mouse(.leftMouseDown))
-        XCTAssertEqual(controller.hitTargets.pressed, .session)
+        XCTAssertEqual(controller.subtitleHitTargets.pressed, .session)
         XCTAssertNotNil(model.start())
         XCTAssertEqual(model.phase, .connecting)
         panel.sendEvent(try mouse(.leftMouseUp))
@@ -200,23 +200,23 @@ final class SubtitleOverlayCloseTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "subtitle-press-cancel-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.presentation.mode = .subtitles
+        controller.edgePanels.anchorOverride = { nil }
         controller.resize(for: .subtitles)
-        let panel = controller.window
+        let panel = controller.subtitleWindow
         panel.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
         let task = try XCTUnwrap(model.start())
         // The embedded layout shows the session button without hover; the
         // panel dispatches its click through the same measured reporter.
         panel.contentView = FirstClickHostingView(rootView: TranslationView(
-            text: controller.text, subtitles: model, presentation: controller.presentation,
-            openSettings: { _ in }, embedded: true, hitTargets: controller.hitTargets))
+            text: controller.text, subtitles: model, presentation: controller.subtitlePresentation,
+            openSettings: { _ in }, embedded: true, hitTargets: controller.subtitleHitTargets))
         panel.orderFrontRegardless()
-        defer { connection.continuation.finish(); controller.dismiss() }
+        defer { connection.continuation.finish(); controller.dismiss(.subtitles) }
         try await Task.sleep(for: .milliseconds(300))
         panel.contentView?.layoutSubtreeIfNeeded()
         XCTAssertEqual(model.phase, .connecting)
         let drawnCancel = model.sessionAction
-        let cancel = try XCTUnwrap(controller.hitTargets.frame(of: .session, in: panel))
+        let cancel = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .session, in: panel))
         func mouse(_ type: NSEvent.EventType) throws -> NSEvent {
             try XCTUnwrap(NSEvent.mouseEvent(with: type, location: NSPoint(x: cancel.midX, y: cancel.midY),
                                              modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
@@ -224,14 +224,14 @@ final class SubtitleOverlayCloseTests: XCTestCase {
                                              clickCount: 1, pressure: 1))
         }
         panel.sendEvent(try mouse(.leftMouseDown))
-        XCTAssertEqual(controller.hitTargets.pressed, .session)
+        XCTAssertEqual(controller.subtitleHitTargets.pressed, .session)
         let release = try mouse(.leftMouseUp)
         let released = expectation(description: "the mouse-up arrived as the session connected")
         var sent = false
         model.onActivityChange = {
             guard model.phase == .listening, !sent else { return }
             sent = true
-            XCTAssertEqual(controller.hitTargets.pressed, .session, "the press is still on the Cancel drawn")
+            XCTAssertEqual(controller.subtitleHitTargets.pressed, .session, "the press is still on the Cancel drawn")
             panel.sendEvent(release)
             XCTAssertEqual(model.phase, .listening, "a press begun on Cancel ran the graceful Stop")
             released.fulfill()

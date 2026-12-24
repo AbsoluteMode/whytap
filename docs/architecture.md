@@ -841,16 +841,29 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   turn. WHY: .project-docs/decisions/2026-11-27-agent-harness-cli.md
 
 Translation tools:
-  Translate and Subtitles are optional catalog action tools opening one native
-  floating window (TranslationWindowController). Text mode is a compact two-row
-  palette: plain input submits on Return/Command-Return; output includes loading
-  and errors. A full-width lighter input band meets the darker result with no
-  gap or inset field container. TranslationInputEditor measures its wrapped
+  TranslationWindowController owns two floating TranslationPanel instances.
+  Translate uses TextTranslationModel and Subtitles uses LiveSubtitleModel.
+  Each panel has its own presentation and hit targets. dismiss(_:) cancels
+  only the selected tool. Context menus can open the other panel alongside it.
+  EdgeTranslationPanels places new panels near the ring in Edge and respects
+  saved subtitle positions. In Notch the defaults are centre for text and
+  bottom centre for subtitles. Both layouts try to fit the second panel beside
+  the first. EdgeTranslationRing shows Translate before Subtitles when both
+  are visible. A click dismisses the tool shown. Other Edge commands take priority.
+  In Edge, the idle language chips sit under the input on transparent space
+  in the same window. EdgeTranslationLayout aligns the editor with the ring.
+  An explicit Edge resize uses sidekey.translation.edgePaletteWidth, leaving
+  the Notch palette width intact. The subtitle setup expands on Start once,
+  then live phrases leave its frame unchanged.
+  The two-row text palette submits on Return/Command-Return and shows loading
+  and errors. In Edge each row clips its own glass. The transparent 8 pt gap
+  and rounded corners are outside the copy target. Notch and Toolbox keep
+  the two bands flush. TranslationInputEditor measures its wrapped
   TextKit lines. TranslationPaletteLayout shares the visible height between
   the two independent scrollers. The floating panel follows both measurements
   within the display's visible frame, leaving live resizing to AppKit.
-  Each floating Text show requests input focus,
-  guarded against late focus after dismissal/mode changes. The empty input
+  Before ordering the text panel front, the controller lays out the native
+  editor and makes it first responder synchronously. The empty input
   shows the hint "Type your text here"; it has no border and text mode has no
   window title bar. The idle result row holds the target chips instead of a
   placeholder: the user's languages (the chosen one white, a cross removes
@@ -875,12 +888,12 @@ Translation tools:
   the clipboard (see Voice flow); a palette closed before the text arrives
   receives nothing. WHY:
   .project-docs/decisions/2026-11-18-drop-into-whytap-editors.md
-  Escape or a click outside the floating text palette closes/cancels it; pointer
-  observers are scoped to visible text mode, pass the click through and suspend
-  during native menu/modal interaction. Subtitles retain floating persistence.
-  Subtitles are the original translator's compact overlay: a borderless
-  transparent panel at the bottom of the screen with one dark caption box and,
-  when idle or hovered, one row of source/target language, Start/Stop and ×.
+  Escape in the input or an outside click dismisses Translate. While the
+  palette is visible, pointer observers pass clicks through, ignore the subtitle
+  panel and EdgeFanPanel, and pause during menus or modal interaction.
+  The borderless Subtitles overlay stays visible across app changes. It has
+  one dark caption box and, when idle or hovered, a row of source/target
+  language, Start/Stop and ×. Capture requires Start.
   It never takes keyboard focus when shown; Toolbox uses the same box. WHY:
   .project-docs/decisions/2026-11-21-compact-subtitle-overlay.md
   The box shows phrase pairs: original (left, a fixed 38 %) and its
@@ -980,8 +993,7 @@ Translation tools:
   dropped socket end the session with a named message; Costs estimates
   $3.06 per audio hour. WHY:
   .project-docs/decisions/2026-11-21-subtitle-speech-translation.md
-  Pressing the same Translate or Subtitles tool hotkey again closes its visible
-  mode through the ordinary dismissal path. The other hotkey switches modes.
+  Each tool hotkey toggles only its own panel through show(_:) and dismiss(_:).
   Saved targets and secondary actions stay in the context menu. Long output
   scrolls. The panel watches clicks on the visible result and hands mouse
   events to the selectable text. The Toolbox pane watches the same target
@@ -999,8 +1011,8 @@ Translation tools:
   Stop uses opt-in CoreAudio terminal EOF after capture
   quiescence and an IO queue barrier, then naturally drains the relay before
   provider endInput. Ordinary meeting/VAD stop keeps streams reusable; hardware
-  start/stop/route restart are serialized. Cancel, window close and sleep
-  tear down capture and requests. No audio/history is saved. Visible translation work
+  start/stop/route restart are serialized. Closing Subtitles or pressing Cancel
+  ends capture. Sleep cancels both tools. No audio/history is saved. Visible translation work
   (including unsent input) or an active session blocks app-initiated update restart. Guide: docs/translation.md. WHY:
   .project-docs/decisions/2026-10-20-translation-tools.md
 
@@ -1383,6 +1395,12 @@ Hover capsules and materials:
   Default six tools occupy two rows and a 243 pt host band. At most four rows
   are visible (312 pt grid viewport); 13 tools retain 388 pt of scroll content.
   Settings stays last; persistence remains. Feature hotkeys use stable tool IDs.
+  Only the assigned shortcut sets HoverPanelRequest.togglesIfOpen. IslandView
+  dismisses the matching interactive panel through dismissHoverMenu, keeping
+  its pin and system interaction guards. A brightness glance still opens the
+  full panel. Help and Settings navigation shortcuts use performClose only for
+  the matching foreground destination. Sheets and an active Notes editor keep
+  their current state on repeat.
   Settings Toolbox keeps a fixed header outside the catalog and tool pane.
   Saved tools scroll horizontally; Add and locked Settings remain visible.
   Add accepts drops and offers a click chooser. Catalog tiles remain selectable

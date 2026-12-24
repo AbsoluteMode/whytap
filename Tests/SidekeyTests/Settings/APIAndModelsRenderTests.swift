@@ -38,18 +38,24 @@ final class APIAndModelsRenderTests: XCTestCase {
         }
     }
 
-    /// The Agent model stays in Features, even after connecting it.
+    /// The same Agent choice is editable under Advanced and Features.
     func test_render_agent_row() async throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_APIMODELS_RENDER_DIR"] else {
             throw XCTSkip("set EXODIA_APIMODELS_RENDER_DIR to write the pictures")
         }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        for state in ["choose", "native", "server"] {
+        for state in ["choose", "native", "server", "pinned"] {
             let suite = UUID().uuidString
             let defaults = UserDefaults(suiteName: suite)!
             let file = FileManager.default.temporaryDirectory.appendingPathComponent("catalog-\(suite).json")
-            try Data("{}".utf8).write(to: file)
+            let textModel = CatalogModel(id: "claude-sonnet-5-5", uses: [.chat, .chatWithTools], supportsTools: true)
+            let routerModel = CatalogModel(id: "vendor/agent", uses: [.chat, .chatWithTools], supportsTools: true,
+                reasoning: .init(mandatory: true, supportedEfforts: ["low", "high"]))
+            try JSONEncoder().encode([
+                ProviderAccount.anthropic.storageID: CatalogSnapshot(models: [textModel], fetchedAt: Date()),
+                ProviderAccount.openRouter.storageID: CatalogSnapshot(models: [routerModel], fetchedAt: Date())
+            ]).write(to: file)
             defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: file) }
             if state == "choose" { defaults.set("opencode", forKey: AgentProviderStore.legacyKey) }
             let routing = AIRoutingStore(defaults: defaults)
@@ -58,7 +64,10 @@ final class APIAndModelsRenderTests: XCTestCase {
             for account in [ProviderAccount.elevenLabs, .anthropic, .soniox] {
                 try keys.save("synthetic-key", account: XCTUnwrap(account.keychainAccount(in: routing)))
             }
-            routing.setRoute(FeatureRoute(account: .elevenLabs, model: ModelRegistry.elevenLabsRealtimeModel), for: .dropFast)
+            for feature in SharedModelKind.speech.features {
+                let speech = feature == .meetings ? "scribe_v3" : ModelRegistry.elevenLabsRealtimeModel
+                routing.setRoute(.init(account: .elevenLabs, model: speech), for: feature)
+            }
             let stub = NoNetwork(list: [])
             let catalogs = ModelCatalogStore(fileURL: file, fetcher: stub)
             let settings = AgentSettingsStore(defaults: defaults, codexConfig: .init(), routing: routing,
@@ -68,7 +77,13 @@ final class APIAndModelsRenderTests: XCTestCase {
             if state == "native" {
                 try keys.save("synthetic-key", account: ProviderAccount.openAIKeychainAccount)
                 routing.setRoute(.init(account: .openAI, model: "gpt-6.2-sol"), for: .agent)
+                settings.nativeEffort = "high"
                 await agent.useModel()
+            } else if state == "pinned" {
+                try keys.save("synthetic-key", account: OpenRouterLLMKeyStore.account)
+                routing.setRoute(.init(account: .openRouter, model: routerModel.id, provider: "vendor"), for: .agent)
+                await agent.useModel()
+                XCTAssertFalse(settings.nativePriorityAvailable)
             } else if state == "server" {
                 let server = routing.addServer(name: "Local", baseURL: "http://localhost:1234/v1")
                 routing.addModel(.init(name: "my-chat-model", kind: .llm, checked: true), toServer: server.id)
@@ -82,12 +97,30 @@ final class APIAndModelsRenderTests: XCTestCase {
                 agentSettings: settings, agentModel: agent,
                 subtitleEngine: SubtitleAudioTranslate.Choice(defaults: defaults))
             XCTAssertNil(vm.groups.first { $0.title == "Search" }, "Search left Models")
-            XCTAssertFalse(vm.groups.contains { $0.covers(.agent) })
+            let previousAgent = routing.route(for: .agent)
+            let shared = await vm.selectShared(model: textModel.id, account: .anthropic, kind: .llm, replaceCustom: false)
+            XCTAssertTrue(shared)
+            XCTAssertEqual(routing.route(for: .agent), previousAgent)
+            let advanced = vm.advancedGroups
+            let voice = try XCTUnwrap(advanced.firstIndex { $0.covers(.agentVoice) })
+            let agentGroup = try XCTUnwrap(advanced.first { $0.covers(.agent) })
+            XCTAssertEqual(advanced[voice + 1].id, agentGroup.id)
+            XCTAssertEqual(agentGroup.title, "Agent LLM")
+            XCTAssertEqual(agentGroup.rows.map(\.feature), [.agent])
+            XCTAssertEqual(advanced[voice].rows.map(\.feature), [.agentVoice])
+            XCTAssertFalse(SharedModelKind.llm.features.contains(.agent))
+            let saved = routing.state
             for dark in [false, true] {
                 try await render(
                     APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil)),
-                    size: NSSize(width: 720, height: 980), dark: dark,
+                    size: NSSize(width: 720, height: 460), dark: dark,
                     to: directory.appendingPathComponent("agent-\(state)-\(dark ? "dark" : "light").png"))
+                try await render(
+                    APIAndModelsView(viewModel: vm, focusedFeature: .constant(nil), initiallyExpandedGroup: agentGroup.id),
+                    size: NSSize(width: dark ? 580 : 720, height: 1100), dark: dark,
+                    to: directory.appendingPathComponent("agent-advanced-\(state)-\(dark ? "dark" : "light").png"))
+                XCTAssertEqual(routing.state, saved)
+                XCTAssertEqual(agent.connected, state != "choose")
                 if state == "server" {
                     XCTAssertEqual(agent.menuLabel(for: try XCTUnwrap(vm.agentModelRow)), "my-chat-model")
                     XCTAssertTrue(agent.statusLine.text.contains("localhost:1234"))

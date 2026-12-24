@@ -527,8 +527,9 @@ Agent flow (native Whytap runtime):
   Whytap key window skips it; text/voice submission continues without selection.
   No CLI installation, binary/version probe, MCP bootstrap, provider discovery,
   model catalog fetch or paid connection probe is needed to start a request.
-  Settings -> Features -> Agent selects the model and provider. Keys & models
-  supplies its saved key. OpenRouter uses
+  Settings -> Features -> Agent and Keys & models -> Models -> Advanced ->
+  Agent LLM select the same model and provider. Keys & models supplies its
+  saved key. OpenRouter uses
   Chat Completions (including an explicit endpoint pin without fallback),
   OpenAI uses Responses with store:false and encrypted reasoning replay, and
   Anthropic uses Messages. Custom servers use OpenAI-compatible Chat
@@ -601,9 +602,9 @@ Agent flow (native Whytap runtime):
   choice stays inactive until the user confirms a saved model with Use
   model or selects another model. There is no provider fallback or automatic
   model substitution.
-  Features -> Agent hosts
-  AgentModelControls for the dedicated .agent route, OpenRouter provider
-  pin, Reasoning and Speed.
+  Both setup screens use AgentModelControls for the dedicated .agent route,
+  OpenRouter provider pin, Reasoning and optional Priority. The Advanced
+  switch and the Speed menu in Features edit the same nativePriority value.
   The route uses supportsModelRoute validation and stays separate from
   shared LLM and speech defaults. Local setup checks the model, tool
   support, required credentials and workspace. A model selection can also
@@ -1780,9 +1781,10 @@ level uses OpenAI reasoning_effort, OpenRouter reasoning or Anthropic
 output_config.effort and bypasses Auto's refusal cache and retry.
 WHY: docs/decisions/2026-12-24-llm-priority.md
 "Advanced · models and settings per feature" shows
-the per-feature list (FeatureGroup.layout). Drop Smart and Meetings each
-have one card with speech first.
-Agent voice controls speech recognition for spoken questions.
+the per-feature list. Drop Smart and Meetings each have one card with speech
+first. APIAndModelsViewModel.advancedGroups inserts Agent LLM after Agent
+voice. This keeps the speech route separate and leaves the Costs grouping
+and shared choices unchanged.
 WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
 A shared pick writes every feature route of its kind
 (SharedModelKind.features): the same model where that feature's picker offers

@@ -121,7 +121,7 @@ struct FeatureGroup: Equatable, Identifiable {
     /// route's model.
     var summaryParts: [String] {
         if let slot = audioTranslate { return [slot.summary] }
-        return rows.map(\.modelSummary)
+        return rows.map { $0.feature == .agent ? $0.selectionLabel : $0.modelSummary }
     }
     var summary: String { summaryParts.joined(separator: " · ") }
     /// A link or an error naming `feature` opens this card. Subtitles'
@@ -216,6 +216,17 @@ final class APIAndModelsViewModel: ObservableObject {
             )
         }
     }
+    /// The Agent needs a tool-capable model and explicit setup. Show it
+    /// beside voice input without including it in shared picks or usage groups.
+    // WHY: .project-docs/decisions/2026-12-23-native-only-agent.md
+    var advancedGroups: [FeatureGroup] {
+        var result = groups.filter { $0.audioTranslate == nil }
+        if let agentModelRow, let voice = result.firstIndex(where: { $0.covers(.agentVoice) }) {
+            result.insert(FeatureGroup(title: "Agent LLM", rows: [agentModelRow]), at: voice + 1)
+        }
+        return result
+    }
+
     /// Speech and LLM, read from the per-feature routes.
     // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
     @Published private(set) var sharedRows: [SharedModelRow] = []

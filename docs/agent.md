@@ -19,8 +19,9 @@ locally before sending a request or naming a history entry.
 1. In **Settings → Keys & models → API keys**, add your OpenAI, Anthropic or
    OpenRouter key, or add an **LLM** under **Custom server**. If your model
    is already there, go straight to step 2.
-2. Pick a model that supports tools in **Settings → Features → Agent**.
-   Selecting a model can send a test request to the provider.
+2. In **Settings → Keys & models → Models → Advanced → Agent LLM**, pick
+   a provider and a model that supports tools. You can also edit this choice
+   in **Features → Agent**. Selecting a model can send a test request to the provider.
 3. Turn on **Agent** in **Settings → Features → Agent**. It is off by default.
    For spoken requests, choose a **Speech** model. Use **Advanced → Agent voice**
    to choose a separate speech model for the Agent.
@@ -45,8 +46,9 @@ it keeps your model and settings.
 
 **Reasoning → Auto** asks for the least reasoning the model supports.
 Pick a level to use it throughout each request, including tool calls.
-Where available, **Speed → Priority** requests faster processing at a
-higher price. Speed starts on **Auto**. Whytap remembers these choices
+Where available, the **Priority** switch in Agent LLM controls the same
+setting as **Speed → Priority** in Features → Agent. It requests faster
+processing at a higher price and starts off. Whytap remembers these choices
 for each provider and model on this Mac. OpenRouter offers this menu
 with **Provider → Auto** when it lists a working Priority endpoint.
 You can also pin an OpenRouter provider. A pin takes precedence over

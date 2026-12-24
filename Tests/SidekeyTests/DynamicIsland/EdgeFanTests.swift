@@ -1,0 +1,626 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class EdgeFanTests: XCTestCase {
+    let area = CGRect(x: -1480, y: -430, width: 1440, height: 812)
+    let sides: [IslandPosition] = [.left, .right, .top, .bottom]
+    let slots: [HoverTool] = [.clipboard, .notes, .inputLang, .tasks, .monitor, .settings]
+
+    func testPreferenceIsOptInAndSurvivesReopening() throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenter()
+        let settings = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertNil(settings.edge)
+        let changed = expectation(forNotification: IslandScreenResolver.selectionDidChangeNotification,
+                                  object: nil, notificationCenter: center)
+        settings.set(.bottom, fraction: 0.25)
+        wait(for: [changed], timeout: 0.5)
+        let restored = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertEqual(restored.edge, EdgeAnchor(side: .bottom, fraction: 0.25))
+        restored.set(.notch)
+        XCTAssertNil(restored.edge)
+        restored.set(.left, fraction: -12)
+        XCTAssertEqual(restored.fraction, 0)
+    }
+
+    func testDragChoosesNearestWorkAreaBoundary() {
+        for side in sides {
+            let p = CGPoint(x: side.horizontal ? area.midX : side == .left ? area.minX : area.maxX,
+                            y: side.horizontal ? (side == .bottom ? area.minY : area.maxY) : area.midY)
+            XCTAssertEqual(EdgeAnchor.nearest(to: p, in: area), EdgeAnchor(side: side, fraction: 0.5))
+        }
+    }
+
+    func testModePickerRemembersLegacyAndDraggedEdgesAcrossNotch() throws {
+        XCTAssertEqual(IslandPlacement.allCases, [.notch, .edge])
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let center = NotificationCenter()
+        let fresh = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertEqual(fresh.mode, .notch)
+        fresh.mode = .edge
+        XCTAssertEqual(fresh.position, .right)
+        defaults.set("left", forKey: "sidekey.dynamicIsland.position")
+        defaults.set(0.13, forKey: "sidekey.dynamicIsland.edgeFraction")
+        let legacy = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertEqual(legacy.mode, .edge)
+        legacy.mode = .notch
+        legacy.mode = .edge
+        XCTAssertEqual(legacy.edge, EdgeAnchor(side: .left, fraction: 0.13))
+        legacy.set(.top, fraction: 0.84)
+        legacy.mode = .notch
+        let reopened = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertNil(reopened.edge)
+        reopened.mode = .edge
+        XCTAssertEqual(reopened.edge, EdgeAnchor(side: .top, fraction: 0.84))
+    }
+
+    func testPerimeterAndCornerButtonsFollowThePointer() {
+        for side in sides {
+            for step in 0...100 {
+                let edge = EdgeAnchor(side: side, fraction: CGFloat(step) / 100)
+                let expected = edge.orbCenter(in: area)
+                let requested = side.horizontal ? area.width : area.height
+                let actual = side.horizontal ? expected.x - area.minX : expected.y - area.minY
+                XCTAssertEqual(actual, (requested * edge.fraction).rounded(), accuracy: 24)
+                for count in 1...slots.count {
+                    let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)),
+                                               recording: count == 6, in: area)
+                    let frame = edge.fanFrame(in: area, size: layout.size)
+                    let origin = CGPoint(x: expected.x - frame.minX, y: expected.y - frame.minY)
+                    XCTAssertEqual(layout.target(at: origin, open: false), .orb)
+                    XCTAssertTrue(EdgeFanLayout.retainsFan(at: expected,
+                        frame: layout.menuBounds.offsetBy(dx: frame.minX, dy: frame.minY), notification: nil))
+                    let parked = layout.rect(.orb, open: false)
+                    let light = parked.offsetBy(dx: frame.minX, dy: frame.minY)
+                    XCTAssertEqual(abs(light.midX - expected.x), side.horizontal ? 0 : 4)
+                    XCTAssertEqual(abs(light.midY - expected.y), side.horizontal ? 4 : 0)
+                    XCTAssertTrue(frame.contains(light))
+                    for target in layout.targets {
+                        let r = layout.rect(target, open: true)
+                        XCTAssertTrue(CGRect(origin: .zero, size: layout.size).contains(r))
+                        XCTAssertEqual(layout.target(at: CGPoint(x: r.midX, y: r.midY), open: true), target)
+                        for other in layout.targets where target != other {
+                            XCTAssertFalse(r.intersects(layout.rect(other, open: true)))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testNotificationsUseVisiblePillWidthAndShareSpaceWithVoiceRecordingAndTools() throws {
+        let readout = EdgeFeedback(mode: .smart, keyboard: .init(label: "EN", undoable: true, token: 1),
+                                   elapsed: "02:37")
+        let size = try XCTUnwrap(readout.size)
+        for side in sides {
+            for fraction: CGFloat in [0, 0.04, 0.21, 0.5, 0.82, 0.96, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let center = edge.orbCenter(in: area)
+                var screen = IslandScreenDescriptor(uuid: nil, frame: area, visibleFrame: area, safeAreaTopInset: 0,
+                                                    auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+                screen.edge = edge
+                let drawer = edge.compactFrame(in: area).union(edge.compactFrame(in: area).offsetBy(dx: 0, dy: -398))
+                for width: CGFloat in [80, 238, IslandNotificationPill.pillMaxWidth] {
+                    let window = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: width)
+                    let inset = IslandNotificationPill.panelInsets(side: side)
+                    let idle = CGRect(x: window.minX + inset.leading, y: window.minY + inset.bottom,
+                                      width: width, height: IslandNotificationPill.pillHeight)
+                    let layoutRect = CGRect(origin: CGPoint(x: inset.leading, y: inset.top), size: idle.size)
+                    let hovered = IslandNotificationPill.visualFrame(for: layoutRect, hovered: true,
+                                                                     reduceMotion: false, side: side)
+                    XCTAssertTrue(CGRect(origin: .zero, size: window.size).contains(hovered))
+                    XCTAssertTrue(hovered.contains(layoutRect))
+                    XCTAssertEqual(hovered.minX + hovered.width * side.surfaceAnchor.x,
+                                   layoutRect.minX + width * side.surfaceAnchor.x, accuracy: 0.001)
+                    XCTAssertEqual(hovered.minY + hovered.height * side.surfaceAnchor.y,
+                                   layoutRect.minY + layoutRect.height * side.surfaceAnchor.y, accuracy: 0.001)
+                    if side.horizontal {
+                        XCTAssertEqual(side == .top ? center.y - idle.maxY : idle.maxY - 32 - center.y, 29)
+                        if fraction == 0.5 { XCTAssertEqual(idle.midX, center.x) }
+                    } else {
+                        XCTAssertEqual(side == .right ? center.x - idle.maxX : idle.minX - center.x, 29)
+                        XCTAssertEqual(idle.maxY - 16, center.y)
+                    }
+                    for layout in [EdgePopupLayout(anchor: edge), EdgePopupLayout(anchor: edge, voice: true),
+                                   EdgePopupLayout(anchor: edge, expanded: true),
+                                   EdgePopupLayout(anchor: edge, occupied: [drawer])] {
+                        let panel = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: width, companions: layout)
+                        let status = layout.place(size, in: area, avoiding: panel, kind: .status)
+                        XCTAssertTrue(area.contains(panel))
+                        XCTAssertTrue(area.contains(status))
+                        XCTAssertFalse(status.intersects(panel))
+                        if layout.expanded {
+                            XCTAssertFalse(panel.intersects(edge.fanFrame(in: area)))
+                            XCTAssertFalse(status.intersects(edge.fanFrame(in: area)))
+                        }
+                        for obstacle in layout.occupied {
+                            XCTAssertFalse(panel.intersects(obstacle))
+                            XCTAssertFalse(status.intersects(obstacle))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testCursorCanCrossTheGapToNotifyWithoutMovingTheCard() {
+        for side in sides {
+            let edge = EdgeAnchor(side: side, fraction: 0.5)
+            let frame = edge.fanFrame(in: area)
+            let cluster = EdgePopupLayout(anchor: edge, expanded: true)
+            let message = cluster.place(CGSize(width: 190, height: 32), in: area)
+            for step in 0...100 {
+                let t = CGFloat(step) / 100
+                let point = CGPoint(x: frame.midX + (message.midX - frame.midX) * t,
+                                    y: frame.midY + (message.midY - frame.midY) * t)
+                XCTAssertTrue(EdgeFanLayout.retainsFan(at: point, frame: frame, notification: message))
+            }
+            XCTAssertFalse(EdgeFanLayout.retainsFan(at: area.origin, frame: frame, notification: message))
+        }
+    }
+
+    func testQueuedPillsRemeasureFromShortToLongAndBack() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let hub = LocalNotificationHub(directory: directory)
+        for (index, text) in ["Hi", String(repeating: "Long ", count: 40), "Hi"].enumerated() {
+            _ = await hub.receive(LocalNotificationEvent(id: "test-\(index)", source: "fixture", sourceName: "Test",
+                title: text, body: "Test", link: nil, timestamp: Date(), customDuration: 30))
+        }
+        var width: CGFloat = 0
+        let host = NSHostingView(rootView: NotifyPanelRoot(hub: hub, onRect: { _, measured in width = measured }))
+        host.sizingOptions = []
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 310, height: 34),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { hub.setSuspended(true); window.contentView = nil; window.close() }
+        for index in 0..<3 {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(350))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertGreaterThan(width, 50)
+            if index == 1 { XCTAssertEqual(width, IslandNotificationPill.pillMaxWidth, accuracy: 1) }
+            else { XCTAssertLessThan(width, 120) }
+            window.setContentSize(CGSize(width: ceil(width) + 18, height: 34))
+            hub.dismiss()
+        }
+        XCTAssertFalse(window.isVisible)
+    }
+
+    func testRestingLightIsFullyVisibleAndPreservesTheEdgeTarget() {
+        for side in sides {
+            for fraction: CGFloat in [0, 0.28, 0.8, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let layout = EdgeFanLayout(anchor: edge, slots: slots, in: area)
+                let frame = edge.fanFrame(in: area, size: layout.size)
+                XCTAssertTrue(area.contains(frame))
+                let bounds = CGRect(origin: .zero, size: layout.size)
+                let visible = layout.rect(.orb, open: false)
+                XCTAssertTrue(bounds.contains(visible))
+                XCTAssertEqual(visible.width, side.horizontal ? 30 : 4)
+                XCTAssertEqual(visible.height, side.horizontal ? 4 : 30)
+                for x in [visible.minX, visible.maxX] {
+                    for y in [visible.minY, visible.maxY] {
+                        let corner = CGPoint(x: x, y: y)
+                        XCTAssertEqual(layout.target(at: corner, open: false), .orb)
+                        XCTAssertEqual(layout.target(at: corner, open: true), .orb)
+                    }
+                }
+                let point = CGPoint(x: visible.midX, y: visible.midY)
+                XCTAssertEqual(layout.target(at: point, open: false), .orb)
+                XCTAssertEqual(layout.target(at: point, open: true), .orb)
+                let edgePoint = CGPoint(x: side.horizontal ? point.x + 10 : (side == .right ? bounds.maxX - 0.1 : 0),
+                                        y: side.horizontal ? (side == .top ? bounds.maxY - 0.1 : 0) : point.y + 10)
+                XCTAssertEqual(layout.target(at: edgePoint, open: false), .orb)
+                XCTAssertEqual(layout.target(at: edgePoint, open: true), .orb)
+                let edgeAxis = edge.orbCenter(in: area)
+                let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
+                for distance: CGFloat in [0.1, 4, 8, 16.9, 17.1, 25] {
+                    let p = CGPoint(x: edgeAxis.x - frame.minX + (side.horizontal ? 0 : inward * distance),
+                                    y: edgeAxis.y - frame.minY + (side.horizontal ? inward * distance : 0))
+                    XCTAssertEqual(layout.target(at: p, open: false), distance < 17 ? .orb : nil)
+                    XCTAssertEqual(layout.target(at: p, open: true), .orb)
+                }
+                XCTAssertNil(layout.target(at: CGPoint(x: bounds.midX, y: bounds.midY), open: false))
+            }
+        }
+    }
+
+    func testRestingLightPaintsOnlyTheEdgeAndKeepsTheRecordingSignal() throws {
+        let work = CGRect(x: 0, y: 0, width: 220, height: 126)
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(),
+                                        dropProviderBrand: { nil }, agentProviderBrand: { nil })
+        for side in sides {
+            for recording in [false, true] {
+                let model = EdgeFanModel()
+                model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: 0.5),
+                                             slots: [], recording: recording, in: work)
+                model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false)
+                let desktop = Color(red: 0.16, green: 0.27, blue: 0.41)
+                let view = EdgeFanView(model: model, flow: flow, meeting: state).background(desktop)
+                let name = "light-\(side.rawValue)\(recording ? "-record" : "").png"
+                let image = try FeaturesFixture.render(view, size: work.size, dark: true,
+                    to: FeaturesFixture.renderDirectory?.appendingPathComponent(name), settle: 0.08)
+                let light = model.layout.rect(.orb, open: false)
+                let scale = CGFloat(image.pixelsWide) / work.width
+                func sample(_ x: CGFloat, _ y: CGFloat) throws -> NSColor {
+                    try XCTUnwrap(image.colorAt(x: Int(x * scale), y: Int((work.maxY - y) * scale))?
+                        .usingColorSpace(.sRGB), name)
+                }
+                let center = try sample(light.midX, light.midY)
+                XCTAssertGreaterThan(center.redComponent, 0.85, name)
+                if recording {
+                    XCTAssertLessThan(center.greenComponent, 0.55, name)
+                } else {
+                    XCTAssertGreaterThan(center.greenComponent, 0.85, name)
+                }
+                // A lingering disc or its material used to cover this point.
+                let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
+                let beside = try sample(light.midX + (side.horizontal ? 0 : inward * 10),
+                                        light.midY + (side.horizontal ? inward * 10 : 0))
+                let background = try sample(work.midX, work.midY)
+                XCTAssertEqual(beside.greenComponent, background.greenComponent, accuracy: 0.08, name)
+                XCTAssertEqual(beside.blueComponent, background.blueComponent, accuracy: 0.08, name)
+            }
+        }
+    }
+
+    func testAllButtonsStaySeparateAndGapsAreTransparent() {
+        for side in sides {
+            let edge = EdgeAnchor(side: side, fraction: 0.47)
+            for count in 1...slots.count {
+                let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)), recording: count == 6)
+                let bounds = CGRect(origin: .zero, size: layout.size)
+                let expected = Array(slots.prefix(min(count, 5)))
+                XCTAssertEqual(layout.tools, expected)
+                for button in layout.targets {
+                    let rect = layout.rect(button, open: true)
+                    XCTAssertTrue(bounds.contains(rect))
+                    XCTAssertEqual(layout.target(at: CGPoint(x: rect.midX, y: rect.midY), open: true), button)
+                    XCTAssertNil(layout.target(at: rect.origin, open: true))
+                    for other in layout.targets where button != other {
+                        XCTAssertFalse(rect.intersects(layout.rect(other, open: true)))
+                    }
+                }
+            }
+        }
+    }
+
+    func testRecordingLeavesAllFivePositionsForOtherToolsWithoutModifyingSlots() {
+        let edge = EdgeAnchor(side: .top, fraction: 0.6)
+        for saved in [slots, [.meetingRecord] + slots] {
+            let layout = EdgeFanLayout(anchor: edge, slots: saved, recording: true)
+            XCTAssertEqual(layout.tools, Array(slots.prefix(5)))
+            XCTAssertEqual(layout.window.tools(at: 2), Array(slots.suffix(5)))
+            XCTAssertEqual(layout.window.selection, saved)
+            XCTAssertFalse(layout.targets.contains(.tool(.meetingRecord)))
+            XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: saved).tools, Array(saved.prefix(5)))
+        }
+    }
+
+    func testAgentWingAndAdjacentAnswerFitAndMatchDrawerHitArea() {
+        for side in sides {
+            for fraction: CGFloat in [0, 0.48, 0.55, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                var screen = IslandScreenResolver.fallbackDescriptor
+                screen.edge = edge
+                let visible = screen.visibleFrame
+                let pill = IslandFrameLayout.islandFrame(on: screen)
+                let wing = IslandFrameLayout.agentWingExtension(faceWidth: IslandFrameLayout.agentWingComposingWidth)
+                let full = CGRect(x: pill.minX + edge.wingOffset(wing), y: pill.minY,
+                                  width: pill.width + wing, height: pill.height)
+                XCTAssertTrue(visible.contains(full))
+                let controls = IslandFrameLayout.agentWingExtension(faceWidth: IslandFrameLayout.agentWingAnswerControlsWidth)
+                let drawer = pill.offsetBy(dx: edge.wingOffset(controls), dy: -100)
+                let answer = CGRect(x: drawer.maxX - EdgeAnchor.answerWidth + edge.answerOffset(compactWidth: drawer.width),
+                                    y: pill.minY - IslandFrameLayout.agentWingGap - IslandFrameLayout.agentAnswerZoneHeight,
+                                    width: EdgeAnchor.answerWidth, height: IslandFrameLayout.agentAnswerZoneHeight)
+                XCTAssertTrue(visible.contains(answer))
+                XCTAssertFalse(answer.intersects(drawer))
+                XCTAssertEqual(min(abs(drawer.minX - answer.maxX), abs(answer.minX - drawer.maxX)), 8)
+                let row = EdgePresentation(fan: nil, showsIsland: true, wide: false, leading: edge.opensRight)
+                XCTAssertEqual(row.row(in: pill).width, IslandFrameLayout.leftSideWidth + IslandFrameLayout.rightSideWidth)
+                XCTAssertTrue(pill.contains(row.row(in: pill)))
+            }
+        }
+    }
+
+    func testHostedIslandOpensToolsAndKeepsAnswerAndRecording() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let state = AppState()
+        let response = AskResponseStore()
+        let flow = IslandAgentFlowStore(responseStore: response, dropProviderBrand: { nil })
+        let bridge = IslandHoverHitBridge()
+        let prefs = DisplayPreferences(defaults: defaults)
+        prefs.hideIslandHoverWidgets = false
+        let edge = EdgeAnchor(side: .right, fraction: 0.5)
+        var current: EdgePresentation?
+        var opens = 0, stops = 0, closes = 0
+        var actions = IslandActions.noOp
+        actions.openSettings = { opens += 1 }
+        actions.stopMeetingRecording = { stops += 1 }
+        let tools = HoverLayoutStore(defaults: defaults)
+        tools.replaceEditableSlots(with: [.dropMode, .clipboard, .notes, .calendar, .meetingRecord, .caseVault,
+                                          .notifs, .outputLang, .monitor, .tasks, .subtitles], persist: false)
+        let view = IslandView(compactHeight: 38, edge: edge, onEdgeChange: { current = $0 },
+                              appState: state, hoverHitBridge: bridge, actions: actions,
+                              agentFlow: flow, cancelAgentFlow: { closes += 1 }, displayPreferences: prefs,
+                              hoverLayout: tools)
+        let host = NSHostingView(rootView: view)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 910, height: 671),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.appearance = NSAppearance(named: .darkAqua)
+        window.contentView = host
+        defer { window.contentView = nil; window.close() }
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(260))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        XCTAssertNotNil(current?.fan)
+        XCTAssertEqual(current?.showsIsland, false)
+        bridge.edgeActions.send(.tool(.settings))
+        XCTAssertEqual(opens, 1)
+        state.agentPhase = .textInputActive
+        flow.agentPhaseChanged(.textInputActive)
+        try await settle()
+        XCTAssertEqual(current?.fan?.voice, .agentTextInputActive)
+        XCTAssertEqual(current?.showsRow, false)
+        state.agentPhase = .idle
+        flow.agentPhaseChanged(.idle)
+        state.phase = .recording
+        flow.dropPhaseChanged(.recording)
+        try await settle()
+        XCTAssertEqual(current?.fan?.voice, .dropVoice)
+        bridge.edgeActions.send(.orb)
+        XCTAssertEqual(opens, 1, "The voice indicator is passive")
+        state.phase = .idle
+        flow.dropPhaseChanged(.idle)
+        state.updateMeetingRecordingState(audioLevel: 0.2, duration: 123, paused: false)
+        try await settle()
+        XCTAssertEqual(current?.fan?.recording, true)
+        XCTAssertEqual(current?.feedback.elapsed, "02:03", "Time remains visible on the resting edge")
+        state.agentPhase = .voiceRecording
+        flow.agentPhaseChanged(.voiceRecording)
+        flow.transcriptUpdated("Take the train at five")
+        state.publishDropModeHotkeyToggle(.fast)
+        state.layoutSwitchStatus = .init(label: "EN", undoable: true, token: 2)
+        try await settle()
+        XCTAssertEqual(current?.fan?.voice, .agentVoice)
+        XCTAssertEqual(current?.feedback.elapsed, "02:03")
+        XCTAssertEqual(current?.feedback.mode, .fast)
+        XCTAssertEqual(current?.feedback.keyboard?.label, "EN")
+        XCTAssertEqual(current?.showsIsland, false)
+        state.publishDropModeHotkeyToggle(.smart)
+        state.updateMeetingRecordingState(audioLevel: 0, duration: 124, paused: true)
+        try await settle()
+        XCTAssertEqual(current?.feedback.mode, .smart)
+        XCTAssertEqual(current?.feedback.paused, true)
+        XCTAssertEqual(current?.feedback.elapsed, "02:04")
+        state.agentPhase = .idle
+        flow.agentPhaseChanged(.idle)
+        try await settle()
+        XCTAssertNil(current?.fan?.voice)
+        XCTAssertEqual(current?.showsIsland, false, "Mode feedback must not create another ring")
+        bridge.edgeActions.send(.tool(.meetingRecord))
+        XCTAssertEqual(stops, 0, "A stale Record action cannot end the current meeting")
+        bridge.edgeActions.send(.orb)
+        try await settle()
+        XCTAssertEqual(opens, 2)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertTrue(state.meetingRecordingActive)
+        bridge.edgeActions.send(.tool(.clipboard))
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertTrue(state.meetingRecordingActive)
+        XCTAssertEqual(current?.fan?.drawerOpen, true)
+        XCTAssertEqual(current?.showsRow, false)
+        if let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
+            let directory = URL(fileURLWithPath: output, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try await Task.sleep(for: .milliseconds(350))
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appendingPathComponent("fan-tools.png"))
+        }
+        bridge.dismissals.send(())
+        try await settle()
+        XCTAssertEqual(current?.fan?.recording, true)
+        state.clearMeetingRecordingState()
+        flow.agentPhaseChanged(.executing)
+        await response.consume(AsyncStream { stream in
+            stream.yield(.summaryDelta(text: "The train leaves at five."))
+            stream.finish()
+        })
+        flow.refreshFromResponseStore()
+        try await settle()
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertEqual(current?.fan?.closesAnswer, true)
+        XCTAssertEqual(current?.fan?.showsAnswerEscape, true)
+        XCTAssertEqual(current?.fan?.symbol(highlighted: false), "xmark")
+        XCTAssertEqual(current?.fan?.symbol(highlighted: true), "xmark")
+        state.hotkeyRecordingActive = true
+        try await settle()
+        XCTAssertEqual(current?.fan?.showsAnswerEscape, false)
+        XCTAssertEqual(current?.fan?.symbol(highlighted: false), "xmark")
+        state.hotkeyRecordingActive = false
+        try await settle()
+        XCTAssertEqual(current?.fan?.showsAnswerEscape, true)
+        XCTAssertEqual(current?.showsRow, false)
+        XCTAssertEqual(current?.showsIsland, true)
+        state.updateMeetingRecordingState(audioLevel: 0.1, duration: 123, paused: false)
+        state.phase = .recording
+        flow.dropPhaseChanged(.recording)
+        try await settle()
+        XCTAssertEqual(current?.fan?.voice, .dropVoice)
+        XCTAssertEqual(current?.fan?.showsAnswerEscape, false)
+        XCTAssertNil(current?.fan?.symbol(highlighted: false))
+        XCTAssertEqual(flow.dropFace.wing, .recording(transcript: ""))
+        flow.dropTranscriptUpdated("проверь раскладку")
+        state.layoutSwitchCardAttached = true
+        state.publishDropModeHotkeyToggle(.smart)
+        try await settle()
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertEqual(flow.wing, .answerControls)
+        XCTAssertEqual(flow.dropFace.wing, .recording(transcript: "проверь раскладку"))
+        XCTAssertEqual(current?.fan?.voice, .dropVoice)
+        XCTAssertEqual(current?.feedback.mode, .smart)
+        XCTAssertEqual(current?.feedback.elapsed, "02:03")
+        XCTAssertEqual(current?.showsRow, false)
+        XCTAssertEqual(current?.fan?.hasRequest, true)
+        bridge.edgeActions.send(.orb)
+        XCTAssertEqual(opens, 2)
+        bridge.edgeActions.send(.closeAnswer)
+        XCTAssertEqual(closes, 0)
+        state.layoutSwitchCardAttached = false
+        for phase in [AppPhase.transcribing, .verifying, .inserting] {
+            state.phase = phase
+            flow.dropPhaseChanged(phase)
+            try await settle()
+            XCTAssertEqual(current?.fan?.voice, .dropProcessing)
+            XCTAssertTrue(flow.answerPanelVisible)
+        }
+        state.phase = .deliveryFailed
+        flow.dropPhaseChanged(.deliveryFailed, failureMessage: "Offline")
+        try await settle()
+        XCTAssertEqual(flow.visibleWing(edge: true), .deliveryFailed(message: "Offline"))
+        XCTAssertEqual(flow.visibleWing(edge: false), .answerControls)
+        XCTAssertEqual(current?.showsRow, true)
+        state.phase = .idle
+        flow.dropPhaseChanged(.idle)
+        state.clearMeetingRecordingState()
+        try await settle()
+        XCTAssertEqual(current?.fan?.closesAnswer, true)
+        XCTAssertEqual(current?.fan?.showsAnswerEscape, true)
+        XCTAssertEqual(flow.dropFace.wing, .hidden)
+        bridge.edgeActions.send(.tool(.clipboard))
+        try await settle()
+        XCTAssertTrue(bridge.dispatchEnabled)
+        XCTAssertTrue(flow.answerPanelVisible)
+        XCTAssertEqual(current?.fan?.drawerOpen, true)
+        XCTAssertEqual(current?.fan?.showsAnswerEscape, false)
+        if let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] {
+            let directory = URL(fileURLWithPath: output, isDirectory: true)
+            try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+            try await Task.sleep(for: .milliseconds(400))
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appendingPathComponent("fan-pair.png"))
+        }
+        bridge.dismissals.send(())
+        try await settle()
+        XCTAssertNotNil(current?.fan)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        bridge.edgeActions.send(.closeAnswer)
+        XCTAssertEqual(closes, 1)
+        XCTAssertFalse(window.isVisible)
+    }
+
+    func testConcurrentSurfacesOffscreen() async throws {
+        guard let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let event = LocalNotificationEvent(id: "fixture", source: "whytap", sourceName: "Whytap",
+            title: "Whytap", body: "Your meeting notes are ready", link: nil, timestamp: Date(),
+            customDuration: 8, customTint: "#299FD6", customLogo: "bell.fill")
+        let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(6), duration: 8, side: .right)
+            .content(progress: 0.75, hovered: false)
+        let width = ceil(NSHostingView(rootView: pill).fittingSize.width)
+        XCTAssertGreaterThan(width, 70)
+        let area = CGRect(x: 0, y: 0, width: 480, height: 330)
+        for index in 0...3 {
+            let model = EdgeFanModel()
+            let edge = EdgeAnchor(side: .right, fraction: 0.5)
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                            agentProviderBrand: { nil })
+            let voice = index == 2
+            let meeting = AppState()
+            meeting.updateMeetingRecordingState(audioLevel: 0.2, duration: 765, paused: false)
+            model.status = EdgeFanStatus(permitsHover: true, recording: voice || index == 3, dimmed: false,
+                                         voice: voice ? .agentVoice : nil)
+            model.layout = EdgeFanLayout(anchor: edge, slots: slots, recording: model.status.recording, in: area)
+            model.expanded = index == 3
+            if voice {
+                try await Task.sleep(for: .milliseconds(50))
+                flow.agentPhaseChanged(.voiceRecording)
+                flow.transcriptUpdated("Book a table for two")
+            }
+            let cluster = EdgePopupLayout(anchor: edge, expanded: model.expanded, voice: voice)
+            let fan = edge.fanFrame(in: area)
+            let message = cluster.place(CGSize(width: width, height: 32), in: area)
+            let feedback = EdgeFeedback(mode: .fast, elapsed: voice ? "12:45" : nil)
+            let notification = IslandNotificationPill.panelFrame(around: message, side: edge.side)
+            let status = cluster.place(try XCTUnwrap(feedback.size), in: area,
+                                       avoiding: index == 0 ? nil : notification, kind: .status)
+            let content = ZStack(alignment: .topLeading) {
+                Color(white: 0.96)
+                EdgeFanView(model: model, flow: flow, meeting: meeting).position(x: fan.midX, y: area.height - fan.midY)
+                if index != 0 { pill.position(x: message.midX, y: area.height - message.midY) }
+                if index != 1 {
+                    EdgeFeedbackView(feedback: feedback)
+                        .frame(width: status.width, height: status.height)
+                        .position(x: status.midX, y: area.height - status.midY)
+                }
+            }
+            try FeaturesFixture.render(content, size: area.size, dark: true,
+                                       to: directory.appendingPathComponent("fan-cluster-\(index).png"), settle: 0.6)
+        }
+    }
+
+    func testRenderFanOffscreen() async throws {
+        guard let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        IslandHoverGlass.drawsLegacyPathForReview = true
+        defer { IslandHoverGlass.drawsLegacyPathForReview = false }
+        for (index, side) in (sides + [.right, .left, .right, .top]).enumerated() {
+            let model = EdgeFanModel()
+            let recording = index == 1 || index == 4 || index == 7
+            model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: side, fraction: index == 7 ? 0 : 0.5),
+                                         slots: slots, recording: recording, in: area)
+            model.status = EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false)
+            model.expanded = index < 4 || index == 7
+            if model.expanded { model.hovered = .tool(.notes) }
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+            if index == 5 {
+                try await Task.sleep(for: .milliseconds(50))
+                model.status.voice = .dropVoice
+                flow.dropPhaseChanged(.recording)
+                flow.dropTranscriptUpdated("Take the train at five")
+            }
+            let view = EdgeFanView(model: model, flow: flow)
+                .background(Color(nsColor: .systemGray))
+            let host = NSHostingView(rootView: view)
+            let size = model.layout.size
+            host.frame = CGRect(origin: .zero, size: size)
+            let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: size.width, height: size.height),
+                                  styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
+            host.cacheDisplay(in: host.bounds, to: bitmap)
+            let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+            try data.write(to: directory.appendingPathComponent("fan-\(index).png"))
+            XCTAssertFalse(window.isVisible)
+            window.contentView = nil
+            window.close()
+        }
+    }
+}

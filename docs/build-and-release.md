@@ -129,7 +129,7 @@ version that is lower by Semantic Versioning precedence (a prerelease is lower
 than its release), than the installed app's (`EXODIA_INSTALLED_APP`, default
 `/Applications/Whytap.app`; `scripts/local-install-floor.py`); a version it
 cannot compare is refused. It compiles the `arm64` slice only (the
-vendored Sparkle and MediaRemote frameworks keep their prebuilt slices), signs
+vendored Sparkle framework keeps its prebuilt slices), signs
 with the same identity, runs the same signature, designated-requirement and
 native `--installation-check` checks, adds `ExodiaLocalBuild` to `Info.plist`
 and writes `build/Whytap-<version>-build<n>-local-arm64.json` (source commit,

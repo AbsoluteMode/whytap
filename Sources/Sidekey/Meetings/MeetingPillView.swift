@@ -11,10 +11,11 @@ import SwiftUI
 /// shipped a Russian "Запиши встречу?" placeholder; the Stage 4 prototype at
 /// `docs/design/meeting-pill-prototype.swift` is the canonical visual target.
 ///
-/// **Decision-timer source of truth:** `MeetingNudgeView`. The view owns the
-/// drain so it can pause while the user hovers Take notes or Skip.
+/// Both presentations use the controller's original decision deadline.
 struct MeetingPillView: View {
     @ObservedObject var controller: MeetingPillController
+    var edgeSide: IslandPosition?
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         content
@@ -23,24 +24,40 @@ struct MeetingPillView: View {
 
     @ViewBuilder
     private var content: some View {
-        switch controller.state {
+        let state = controller.state
+        switch state {
         case .hidden:
             Color.clear
         case .suggesting(let meetingId, let deadline):
-            MeetingNudgeHostView(
-                meetingId: meetingId,
-                duration: max(1, deadline.timeIntervalSinceNow),
-                onAction: handleNudgeAction
-            )
-            .transition(.opacity.combined(with: .move(edge: .top)))
+            if let edgeSide {
+                EdgeMeetingPrompt(side: edgeSide, deadline: deadline,
+                                  enabling: !UserPreferencesCache.shared.currentMeetingsEnabled, reduced: reduced) {
+                    handleNudgeAction($0, expected: state)
+                }
+                .id(meetingId)
+            } else {
+                MeetingNudgeHostView(
+                    meetingId: meetingId,
+                    duration: max(1, deadline.timeIntervalSinceNow),
+                    onAction: { handleNudgeAction($0, expected: state) }
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         case .suggestingReconnect(let meetingId, _, let gapSeconds, let deadline):
-            MeetingNudgeHostView(
-                meetingId: meetingId,
-                duration: max(1, deadline.timeIntervalSinceNow),
-                reconnectGapSeconds: gapSeconds,
-                onAction: handleNudgeAction
-            )
-            .transition(.opacity.combined(with: .move(edge: .top)))
+            if let edgeSide {
+                EdgeMeetingPrompt(side: edgeSide, deadline: deadline, gap: gapSeconds, reduced: reduced) {
+                    handleNudgeAction($0, expected: state)
+                }
+                .id(meetingId)
+            } else {
+                MeetingNudgeHostView(
+                    meetingId: meetingId,
+                    duration: max(1, deadline.timeIntervalSinceNow),
+                    reconnectGapSeconds: gapSeconds,
+                    onAction: { handleNudgeAction($0, expected: state) }
+                )
+                .transition(.opacity.combined(with: .move(edge: .top)))
+            }
         case .recording(_, let audioLevel, let duration):
             ZStack {
                 AmbientBackground()
@@ -68,16 +85,16 @@ struct MeetingPillView: View {
         }
     }
 
-    private func handleNudgeAction(_ action: MeetingNudgeAction) {
-        switch action {
-        case .takeNotes:
-            Task { await controller._testTapAccept() }
-        case .reconnect:
-            Task { await controller._testTapReconnect() }
-        case .skip:
-            Task { await controller._testTapDismiss() }
-        case .timedOut:
-            controller._testSuggestionTimedOut()
+    private func handleNudgeAction(_ action: MeetingNudgeAction, expected: MeetingPillState) {
+        // A caller can hang up and rejoin while the previous card is closing.
+        Task { @MainActor in
+            guard controller.state == expected else { return }
+            switch action {
+            case .takeNotes: await controller._testTapAccept()
+            case .reconnect: await controller._testTapReconnect()
+            case .skip: await controller._testTapDismiss()
+            case .timedOut: controller._testSuggestionTimedOut()
+            }
         }
     }
 }
@@ -189,7 +206,11 @@ final class MeetingPillPanel: NSPanel {
     }
 
     static func suggestionFrame(on screen: IslandScreenDescriptor) -> NSRect {
-        suggestionFrame(
+        if let edge = screen.edge {
+            return EdgePopupLayout(anchor: edge).place(EdgeMeetingPrompt.size(on: edge.side), in: screen.visibleFrame,
+                                                        kind: .request)
+        }
+        return suggestionFrame(
             frame: screen.frame,
             visibleFrame: screen.visibleFrame,
             safeAreaTopInset: screen.safeAreaTopInset,
@@ -246,7 +267,8 @@ final class MeetingPillPanel: NSPanel {
         self.isMovable = false
         self.hidesOnDeactivate = false
 
-        let host = NSHostingView(rootView: MeetingPillView(controller: controller))
+        let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: initialScreen.edge?.side))
+        host.sizingOptions = []
         host.frame = NSRect(origin: .zero, size: initialFrame.size)
         host.autoresizingMask = [.width, .height]
         host.wantsLayer = true
@@ -313,15 +335,19 @@ final class MeetingPillPanel: NSPanel {
         let targetFrame: NSRect
         switch state {
         case .suggesting, .suggestingReconnect:
+            if let host = contentView as? MeetingPromptHost, host.rootView.edgeSide != screen.edge?.side {
+                host.rootView.edgeSide = screen.edge?.side
+            }
             targetFrame = IslandCasePin.anchor(below: Self.suggestionFrame(on: screen),
                                                pinned: AppState.shared.casePin != nil)
+            EdgePopupCoordinator.shared.position(self, for: .meeting, fallback: targetFrame)
         case .hidden, .recording, .paused:
             targetFrame = Self.topCenterFrame(
                 on: screen,
                 pillSize: Self.recordingPanelSize
             )
+            setFrame(targetFrame, display: true, animate: false)
         }
-        setFrame(targetFrame, display: true, animate: false)
         contentView?.frame = NSRect(origin: .zero, size: targetFrame.size)
     }
 
@@ -329,6 +355,7 @@ final class MeetingPillPanel: NSPanel {
         switch newState {
         case .hidden, .recording, .paused:
             hasShadow = Self.hasWindowShadow(for: newState)
+            EdgePopupCoordinator.shared.remove(self, for: .meeting)
             orderOut(nil)
         case .suggesting, .suggestingReconnect:
             hasShadow = Self.hasWindowShadow(for: newState)
@@ -343,4 +370,9 @@ final class MeetingPillPanel: NSPanel {
             false
         }
     }
+}
+
+final class MeetingPromptHost: NSHostingView<MeetingPillView> {
+    override var needsPanelToBecomeKey: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }

@@ -300,7 +300,7 @@ final class MeetingFileImportControllerTests: XCTestCase {
         var blockers = IslandIdleBlockers(
             dropFlowActive: false, agentPhaseActive: false, agentPanelVisible: false,
             meetingSuggestionActive: false, meetingRecordingActive: false, updateAvailable: false,
-            justUpdatedVisible: false, nowPlayingActive: false, rightModifierHeld: false,
+            justUpdatedVisible: false, rightModifierHeld: false,
             programmaticHoverExpansion: false
         )
         XCTAssertFalse(blockers.isBusy)

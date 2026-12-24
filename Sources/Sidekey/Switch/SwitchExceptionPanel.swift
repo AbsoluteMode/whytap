@@ -97,6 +97,7 @@ struct SwitchExceptionSavedView: View {
     let suggestion: SwitchSuggestion
     let width: CGFloat
     let onUndo: () -> Void
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
         HStack(spacing: 8) {
@@ -109,27 +110,28 @@ struct SwitchExceptionSavedView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 4)
-            Button("Undo", action: onUndo)
-                .buttonStyle(.plain)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(CaseApprovalView.accent)
+            Button(action: onUndo) {
+                Text("Undo")
+                    .padding(.horizontal, edge ? 8 : 0)
+                    .frame(height: edge ? 24 : nil)
+            }
+            .modifier(EdgeButton())
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(edge ? Color(red: 0.52, green: 0.79, blue: 1) : CaseApprovalView.accent)
         }
         .switchExceptionCard(width: width)
     }
 }
 
 private extension View {
-    /// The Case prompt's surface: black, attached to the island, round at the bottom.
+    /// Share the Case question's backdrop and spacing.
     func switchExceptionCard(width: CGFloat) -> some View {
         padding(.horizontal, 12)
             .padding(.top, 8 + CaseApprovalView.islandSeam)
             .padding(.bottom, 12)
             .frame(width: width, alignment: .leading)
             .background(alignment: .top) {
-                UnevenRoundedRectangle(topLeadingRadius: 0, bottomLeadingRadius: CaseApprovalView.bottomCornerRadius,
-                                       bottomTrailingRadius: CaseApprovalView.bottomCornerRadius, topTrailingRadius: 0,
-                                       style: .continuous)
-                    .fill(Color.black)
+                IslandQuestionBackground()
             }
             .environment(\.colorScheme, .dark)
     }
@@ -140,7 +142,7 @@ private struct SwitchExceptionButton: View {
     let keys: [String]
     let prominent: Bool
     let action: () -> Void
-    @State private var hovering = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -154,13 +156,10 @@ private struct SwitchExceptionButton: View {
             .foregroundStyle(Color.white.opacity(prominent ? 1 : 0.88))
             .frame(maxWidth: .infinity)
             .frame(height: 28)
-            .background(Capsule().fill(prominent
-                ? CaseApprovalView.accent.opacity(hovering ? 1 : 0.9)
-                : Color.white.opacity(hovering ? 0.18 : 0.11)))
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent, focused: focused))
+        .focused($focused)
         .accessibilityLabel(title)
     }
 }
@@ -191,6 +190,16 @@ final class SwitchExceptionPanel: NSPanel {
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
         contentView = host
+        for event in [NSApplication.didChangeScreenParametersNotification,
+                      IslandScreenResolver.selectionDidChangeNotification] {
+            NotificationCenter.default.publisher(for: event)
+                .receive(on: DispatchQueue.main)
+                .sink { [weak self] _ in
+                    guard let self, self.isVisible else { return }
+                    self.show(suggestion: self.controller.suggestion, confirmed: self.controller.confirmed)
+                }
+                .store(in: &cancellables)
+        }
         AppState.shared.$casePin.map { $0 != nil }.removeDuplicates().dropFirst()
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in
@@ -213,31 +222,42 @@ final class SwitchExceptionPanel: NSPanel {
         // The island comes out of idle-hide and squares its bottom first, so
         // the card hangs from it and never floats alone.
         AppState.shared.layoutSwitchCardAttached = suggestion != nil || confirmed != nil
-        let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
+        let screen = IslandScreenResolver.currentDescriptor()
+        let islandFrame = IslandFrameLayout.islandFrame(on: screen)
         if let suggestion {
             host.rootView = AnyView(SwitchExceptionView(
                 suggestion: suggestion, width: islandFrame.width,
                 onAnswer: { [controller] in controller.answerSuggestion($0) },
                 onHold: { [controller] in controller.holdQuestion($0) })
                 // A new question is a new card: its bar starts full.
+                .modifier(EdgeSurfaceEntrance(side: screen.edge?.side))
+                .environment(\.islandEdgeStyle, screen.edge != nil)
                 .id(suggestion))
         } else if let confirmed {
             host.rootView = AnyView(SwitchExceptionSavedView(suggestion: confirmed, width: islandFrame.width) { [controller] in
                 controller.undoConfirmed()
-            })
+            }.modifier(EdgeSurfaceEntrance(side: screen.edge?.side))
+                .environment(\.islandEdgeStyle, screen.edge != nil))
         } else {
+            EdgePopupCoordinator.shared.remove(self, for: .replacement)
             orderOut(nil)
+            host.rootView = AnyView(EmptyView())
             return
         }
+        position()
+        sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
+        orderFrontRegardless()
+    }
+
+    private func position() {
+        let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
         let height = ceil(host.fittingSize.height)
         let anchor = IslandCasePin.anchor(below: islandFrame, pinned: AppState.shared.casePin != nil)
         let target = CaseApprovalPanel.frame(islandFrame: anchor, cardHeight: max(height, 1),
                                              meetingNudgeVisible: AppState.shared.meetingSuggestionActive,
                                              agentAnswerHeight: AppState.shared.agentAnswerCardHeight)
-        setFrame(target, display: true, animate: false)
+        EdgePopupCoordinator.shared.position(self, for: .replacement, fallback: target)
         host.frame = NSRect(origin: .zero, size: target.size)
-        sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
-        orderFrontRegardless()
     }
 }
 

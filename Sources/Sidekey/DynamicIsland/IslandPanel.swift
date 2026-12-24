@@ -1,19 +1,6 @@
 import AppKit
 import Combine
-import os.log
 import SwiftUI
-
-#if DEBUG
-/// DEBUG-only hit-test tracing for the hover-gated music strip. File-level
-/// (the hosting view is generic, which forbids static stored properties).
-/// Compiled out of release. Andrey can correlate this with the
-/// transport-button action log (same subsystem `com.sidekey.nowplaying`,
-/// category `hittest`) to see exactly where the click chain breaks on-device.
-private let islandMusicStripHitTestLog = OSLog(
-    subsystem: "com.sidekey.nowplaying",
-    category: "hittest"
-)
-#endif
 
 /// Pure geometry for agent-surface hit zones inside the (already
 /// enlarged) host window bounds. Top-right anchored like the rest of the
@@ -94,12 +81,11 @@ struct IslandAgentHitZones {
 }
 
 /// Matching screen/bounds-space geometry for a drawer centered under the pill.
-/// Drawer, transition corridor and music share the actual compact island width.
+/// The drawer and its transition corridor share the compact island width.
 struct IslandHoverPanelHitZone {
     let compactFrame: CGRect
     let bandHeight: CGFloat
     var panelWidth: CGFloat { compactFrame.width }
-    var musicStripActive = false
 
     /// Equal-width surfaces need no extra space beyond the island edges.
     static func leftOverhang(compactWidth: CGFloat) -> CGFloat { 0 }
@@ -110,11 +96,7 @@ struct IslandHoverPanelHitZone {
     }
 
     private var transitionHeight: CGFloat {
-        let requested = musicStripActive
-            ? IslandDropModeControl.musicStripTopGap + IslandDropModeControl.musicStripHeight
-                + IslandDropModeControl.musicStripBottomGap
-            : IslandDropModeControl.detachedPanelGap
-        return min(max(0, bandHeight), requested)
+        min(max(0, bandHeight), IslandDropModeControl.detachedPanelGap)
     }
 
     var transitionFrame: CGRect {
@@ -134,141 +116,6 @@ struct IslandHoverPanelHitZone {
 
     var expandedFrame: CGRect {
         activeFrames.reduce(compactFrame) { $0.union($1) }
-    }
-}
-
-/// Pure geometry + gating for the hover-gated Now Playing player strip's
-/// dedicated hit zone. The strip lives in the gap BETWEEN the compact pill
-/// and the hover panel (top of the hover drawer), offset DOWN from the pill
-/// by `musicStripTopGap`, at the full `compactWidth`, `musicStripHeight` tall.
-///
-/// **Why a dedicated zone.** The strip's transport buttons are SwiftUI
-/// `Button`s in a non-key, non-activating `NSPanel`. Relying on the generic
-/// expanded island rect to route their clicks failed on-device (the strip's
-/// screen region did not deliver clicks even though, by the band-height
-/// math, it sits inside that rect). The always-on `agentActive` /
-/// `notificationActive` zones are explicit `union`ed rects that DO receive
-/// events reliably; this mirrors them for the strip. When
-/// `musicStripActive && acceptsExpandedHitTesting`, `stripRect` is unioned
-/// into BOTH `ClickThroughHostingView.acceptsEvent` / `hitTest` and the
-/// mouse-active frames (so the window stops ignoring mouse events over the
-/// strip band).
-struct IslandMusicStripHitZone {
-    let boundsSize: CGSize
-    let compactSize: CGSize
-    let rightAgentZoneWidth: CGFloat
-    let topGap: CGFloat
-    let stripHeight: CGFloat
-
-    /// Strip rect in host bounds-space (AppKit y-up, origin bottom-left,
-    /// `boundsSize.height` = the permanently agent-sized window height).
-    ///
-    /// - Right edge pinned to the compact island's right edge
-    ///   (`bounds.width - rightAgentZoneWidth`) — same anchor `acceptsEvent`
-    ///   uses for the expanded island rect, so the strip stays trailing-aligned
-    ///   under the pill.
-    /// - Top edge is `compactHeight + topGap` below the window top; the rect is
-    ///   `stripHeight` tall (lower the origin, grow up to that top edge).
-    ///
-    /// This computed band already covers the strip's transport buttons
-    /// (on-device `acceptsEvent` reports `accepted=1` over them). The clicks
-    /// still never reached the SwiftUI `Button`s in this non-key,
-    /// non-activating panel — so `IslandPanel.sendEvent` intercepts transport
-    /// clicks geometrically against `transportButtonRects(stripRect:)` and
-    /// invokes the action directly, exactly as the answer panel's ✕ close
-    /// hotspot does. The rect here keeps the band mouse-active so `sendEvent`
-    /// actually receives the click.
-    var stripRect: CGRect {
-        let rightEdge = boundsSize.width - rightAgentZoneWidth
-        let topFromWindowTop = compactSize.height + topGap
-        return CGRect(
-            x: rightEdge - compactSize.width,
-            y: boundsSize.height - topFromWindowTop - stripHeight,
-            width: compactSize.width,
-            height: stripHeight
-        )
-    }
-
-    /// The three transport-button hotspot rects inside a strip rect, in the
-    /// SAME coordinate space as `stripRect` (the caller decides whether that is
-    /// host bounds-space for `hitTest` or window-space for `sendEvent` — both
-    /// share origin and axes here because the host fills the window content).
-    ///
-    /// Layout mirror of `IslandMusicStripView`'s transport `HStack`: the three
-    /// buttons sit at the strip's TRAILING end, inset by `horizontalPadding`
-    /// from the strip's right edge, each `buttonSize` wide, `spacing` apart,
-    /// vertically centered in the strip. Right-to-left the order rendered is
-    /// `next` (rightmost), `playPause`, `previous` — so the returned tuple
-    /// reflects that: `next.maxX` is the rightmost edge (minus the inset),
-    /// `playPause` one button + spacing to its left, `previous` one more.
-    ///
-    /// Pure + testable: the click dispatch in `sendEvent` and the unit test
-    /// both build the rects from here, so a layout-constant change can never
-    /// silently desync the hit math from the render.
-    ///
-    /// `isLive` (radio / live stream): the strip renders ONLY play/pause and
-    /// it occupies the rightmost slot `next` normally holds. `previous` and
-    /// `next` are returned as `.null` — `CGRect.null.contains(_:)` is always
-    /// false, so prev/next can never fire in live mode. This mirrors
-    /// `IslandMusicStripView`, which hides prev/next and pins play/pause to the
-    /// trailing edge while `snapshot.isLive`.
-    static func transportButtonRects(
-        stripRect: CGRect,
-        isLive: Bool
-    ) -> (previous: CGRect, playPause: CGRect, next: CGRect) {
-        let buttonSize = IslandMusicStrip.transportButtonSize
-        let spacing = IslandMusicStrip.transportSpacing
-        let inset = IslandMusicStrip.horizontalPadding
-        let y = stripRect.midY - buttonSize / 2
-
-        // `next` is rightmost: its right edge sits one `horizontalPadding`
-        // inside the strip's right edge.
-        let nextMinX = stripRect.maxX - inset - buttonSize
-        let playPauseMinX = nextMinX - spacing - buttonSize
-        let previousMinX = playPauseMinX - spacing - buttonSize
-
-        func rect(_ minX: CGFloat) -> CGRect {
-            CGRect(x: minX, y: y, width: buttonSize, height: buttonSize)
-        }
-
-        if isLive {
-            // Only play/pause, pinned to the rightmost slot.
-            return (previous: .null, playPause: rect(nextMinX), next: .null)
-        }
-        return (
-            previous: rect(previousMinX),
-            playPause: rect(playPauseMinX),
-            next: rect(nextMinX)
-        )
-    }
-
-    /// Which transport button (if any) `point` falls over — the hover twin of
-    /// the click dispatch in `sendEvent`. Built from the SAME
-    /// `transportButtonRects`, so the hover highlight and click routing can
-    /// never desync. `nil` when the point is over no button (gaps, artwork,
-    /// title). In live mode only the rightmost play/pause can match.
-    // WHY: docs/decisions/2026-06-16-island-music-progress-and-gap.md
-    static func transportButton(
-        at point: CGPoint,
-        stripRect: CGRect,
-        isLive: Bool
-    ) -> MusicTransportButton? {
-        let rects = transportButtonRects(stripRect: stripRect, isLive: isLive)
-        // `.null.contains(_:)` is always false, so prev/next never match in live
-        // mode (their rects are `.null`).
-        if rects.next.contains(point) { return .next }
-        if rects.playPause.contains(point) { return .playPause }
-        if rects.previous.contains(point) { return .previous }
-        return nil
-    }
-
-    /// The dedicated zone is hittable iff a track is active AND the island is
-    /// hover-expanded — exactly the state in which the strip is rendered.
-    static func isActive(
-        musicStripActive: Bool,
-        acceptsExpandedHitTesting: Bool
-    ) -> Bool {
-        musicStripActive && acceptsExpandedHitTesting
     }
 }
 
@@ -306,58 +153,29 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
     /// and transparent.
     var agentWingWidth: CGFloat = 0
     var agentAnswerSize: CGSize = .zero
+    var edge: EdgeAnchor?
+    var commandInset: CGFloat {
+        guard acceptsExpandedHitTesting else { return 0 }
+        return EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: expandedSize.height - compactSize.height,
+                                             answerHeight: agentAnswerSize.height)
+    }
+    var answerOffset: CGFloat {
+        acceptsExpandedHitTesting ? edge?.answerOffset(compactWidth: compactSize.width) ?? 0 : 0
+    }
     var agentActive: Bool = false
 
     /// Keeps measured Retry/Close targets available while the failure is
     /// visible, including when the hover drawer is closed.
     var agentRetryActive: Bool = false
 
-    /// `true` while a Now Playing track is active (mirrors
-    /// `AppState.nowPlaying != nil`). Gated with `acceptsExpandedHitTesting`
-    /// (hover-expanded) so the dedicated strip hit zone is hittable ONLY when
-    /// the strip is actually rendered. See `IslandMusicStripHitZone`.
-    var musicStripActive: Bool = false
-
-    /// `true` while the active Now Playing item is radio / a live stream
-    /// (mirrors `AppState.nowPlaying?.isLive`). Read by `sendEvent`'s transport
-    /// dispatch so the geometric hit rects collapse to a single rightmost
-    /// play/pause button, matching the strip's live-mode render.
-    var musicIsLive: Bool = false
-
     /// `true` while the compact pill is faded out to the bare notch after the
     /// idle timeout (`AppState.idleVisibility == .hiddenIdle`). Collapses the
     /// compact hit-rect to nothing so the invisible pill is click-through — the
     /// window keeps its geometry (never `orderOut`) but claims no compact clicks.
     /// The blocker set (spec §3) guarantees this is only ever `true` when no
-    /// agent / notification / music / hover surface is present, so gating the
+    /// agent / notification / hover surface is present, so gating the
     /// compact rect alone is sufficient.
     var idleHidden: Bool = false
-
-    /// The strip's dedicated hit zone for the current bounds — `nil` unless a
-    /// track is active AND the island is hover-expanded (so the strip is on
-    /// screen). Mirrors the always-on `agentActive` / `notificationActive`
-    /// explicit zones, which reliably receive events where the generic
-    /// expanded rect did not.
-    ///
-    /// The computed band (`IslandMusicStripHitZone.stripRect`) already covers
-    /// the strip's transport buttons; keeping it mouse-active is what lets the
-    /// window's `sendEvent` receive the transport clicks, which it then routes
-    /// geometrically to the matching action (the strip's SwiftUI `Button`s
-    /// never receive the click in this non-key panel — see
-    /// `IslandPanel.sendEvent`).
-    private var musicStripRect: CGRect? {
-        guard IslandMusicStripHitZone.isActive(
-            musicStripActive: musicStripActive,
-            acceptsExpandedHitTesting: acceptsExpandedHitTesting
-        ) else { return nil }
-        return IslandMusicStripHitZone(
-            boundsSize: bounds.size,
-            compactSize: compactSize,
-            rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
-            topGap: IslandDropModeControl.musicStripTopGap,
-            stripHeight: IslandDropModeControl.musicStripHeight
-        ).stripRect
-    }
 
     override func hitTest(_ point: NSPoint) -> NSView? {
         guard acceptsEvent(at: point) else { return nil }
@@ -375,37 +193,12 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
                 answerSize: agentAnswerSize
             )
             if agentWingWidth > 0, zones.wingRect.contains(point) { return true }
-            if agentAnswerSize != .zero, zones.answerRect.contains(point) { return true }
-        }
-
-        // The Now Playing player strip is hover-gated: it lives at the top of
-        // the hover drawer (between the island and the hover panel). Its
-        // transport buttons are SwiftUI `Button`s in this non-key,
-        // non-activating panel; relying on the generic expanded island rect to
-        // route their clicks failed on-device even though the strip band sits
-        // inside that rect by the band-height math. So we UNION an explicit
-        // dedicated strip zone — the same mechanism the always-on `agentActive`
-        // / `notificationActive` zones use, which DO receive events reliably.
-        if let stripRect = musicStripRect {
-            let inStrip = stripRect.contains(point)
-            #if DEBUG
-            os_log(
-                "strip hittest point=(%{public}.1f,%{public}.1f) rect=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f) expanded=%{public}d musicActive=%{public}d accepted=%{public}d",
-                log: islandMusicStripHitTestLog,
-                type: .debug,
-                point.x, point.y,
-                stripRect.origin.x, stripRect.origin.y, stripRect.width, stripRect.height,
-                acceptsExpandedHitTesting ? 1 : 0,
-                musicStripActive ? 1 : 0,
-                inStrip ? 1 : 0
-            )
-            #endif
-            if inStrip { return true }
+            if agentAnswerSize != .zero, zones.answerRect.offsetBy(dx: answerOffset, dy: 0).contains(point) { return true }
         }
 
         // Idle-hidden: the compact pill is faded to the bare notch, so it must
         // not eat clicks — the window stays put but the compact content is
-        // click-through. The agent / notification / music surfaces are checked
+        // click-through. The agent / notification surfaces are checked
         // ABOVE and still claim their clicks if present (defense-in-depth; the
         // blocker set means they aren't while idle). Only the compact/expanded
         // island rect below is suppressed.
@@ -426,8 +219,8 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
             if notificationRect.contains(point) { return true }
         }
         guard acceptsExpandedHitTesting else { return false }
-        let hover = IslandHoverPanelHitZone(compactFrame: compactRect,
-            bandHeight: expandedSize.height - compactSize.height, musicStripActive: musicStripActive)
+        let hover = IslandHoverPanelHitZone(compactFrame: compactRect.offsetBy(dx: 0, dy: -commandInset),
+            bandHeight: expandedSize.height - compactSize.height)
         return hover.activeFrames.contains { $0.contains(point) }
     }
 }
@@ -444,7 +237,7 @@ enum IslandPanelFramePolicy {
     }
 
     /// Grow only the host's left edge, leaving all right/top-anchored pill,
-    /// music and agent coordinates unchanged. IslandView reserves the same
+    /// and agent coordinates unchanged. IslandView reserves the same
     /// extra width inside its top-leading root; the empty area stays visual
     /// capacity, not an additional mouse-active region.
     static func reservingHoverPreview(in hostFrame: NSRect, compactFrame: NSRect) -> NSRect {
@@ -520,44 +313,28 @@ enum IslandPanelMouseEventPolicy {
         compactFrame: NSRect,
         expandedFrame: NSRect,
         leftNotificationFrame: NSRect,
-        musicStripFrame: NSRect,
         agentSurfaceFrames: [NSRect],
         idleHidden: Bool,
         expanded: Bool,
         notificationActive: Bool,
-        musicStripActive: Bool,
-        hoverFrames: [NSRect]? = nil
+        hoverFrames: [NSRect]? = nil,
+        showsCompact: Bool = true
     ) -> [NSRect] {
         var frames: [NSRect] = []
         // Idle-hidden: the compact pill is faded to the bare notch, so its rect
         // must NOT claim mouse events (the invisible pill would eat clicks). The
-        // blocker set guarantees no agent / notification / music surface is up
+        // blocker set guarantees no agent / notification surface is up
         // while idle, so this simply drops the compact/expanded content frame.
         if !idleHidden {
             if expanded, let hoverFrames {
-                frames.append(compactFrame)
+                if showsCompact { frames.append(compactFrame) }
                 frames.append(contentsOf: hoverFrames)
-            } else {
+            } else if expanded || showsCompact {
                 frames.append(expanded ? expandedFrame : compactFrame)
             }
         }
         if notificationActive {
             frames.append(leftNotificationFrame)
-        }
-        // The player strip is a hover-gated band with its own transport hit zone
-        // (`IslandMusicStripHitZone`); list its precise rect so the window claims
-        // the strip without re-introducing a coarse expanded-frame union. Gated
-        // by the SAME predicate as `hitTest` / the `sendEvent` transport
-        // dispatch: the strip renders only while hover-expanded, so claiming
-        // its band on `musicStripActive` alone left an invisible click-eating
-        // strip under the compact pill whenever a track was playing (window
-        // controls right under the island stopped responding).
-        // WHY: docs/decisions/2026-07-16-music-strip-claim-hover-gate.md
-        if IslandMusicStripHitZone.isActive(
-            musicStripActive: musicStripActive,
-            acceptsExpandedHitTesting: expanded
-        ) {
-            frames.append(musicStripFrame)
         }
         frames.append(contentsOf: agentSurfaceFrames)
         return frames
@@ -597,6 +374,7 @@ final class IslandPanel: NSPanel {
     /// controllable).
     static func setScreenshotProtectionEnabled(_ enabled: Bool) {
         shared.sharingType = enabled ? .none : .readOnly
+        shared.edgeFan?.sharingType = shared.sharingType
         TodoFloatingController.shared.panel?.sharingType = enabled ? .none : .readOnly
         shared.caseAlert?.matchScreenshotProtection(of: shared)
     }
@@ -620,6 +398,62 @@ final class IslandPanel: NSPanel {
     private let approvalHotkeys = AgentApprovalHotkeys()
     private var approvalFocusObservation: AnyCancellable?
     private let hoverHitBridge = IslandHoverHitBridge()
+    private var edgeFan: EdgeFanPanel?
+    private var edgePresentation: EdgePresentation?
+
+    func openEdgeFromShortcut() {
+        guard isShown, EdgeFanPreferences.shared.edge != nil, edgePresentation?.fan != nil else { return }
+        edgeFan?.openFromShortcut()
+    }
+
+    private func syncEdgeFan() {
+        let screen = IslandScreenResolver.currentDescriptor()
+        defer { syncCompanions() }
+        guard isShown, let edge = screen.edge, let status = edgePresentation?.fan else {
+            if edgeFan?.isVisible == true { edgeFan?.hideFan() }
+            return
+        }
+        let fan = edgeFan ?? EdgeFanPanel(flow: agentFlow)
+        edgeFan = fan
+        fan.sharingType = sharingType
+        fan.onLayoutChange = { [weak self] in
+            guard let self, self.isShown else { return }
+            if self.edgePresentation?.showsIsland == true {
+                self.apply(layout: self.currentLayout(), display: true,
+                           expanded: self.host?.acceptsExpandedHitTesting == true)
+            }
+            self.syncCompanions()
+        }
+        fan.onAction = { [weak self] target in
+            guard let self, self.isShown, self.edgePresentation?.fan != nil else { return }
+            self.onIslandMouseActivity()
+            self.hoverHitBridge.edgeActions.send(target)
+        }
+        fan.present(anchor: edge, visible: screen.visibleFrame, status: status)
+    }
+
+    private func syncCompanions() {
+        guard isShown, let presentation = edgePresentation, let edge = EdgeFanPreferences.shared.edge else {
+            if isShown { EdgePopupCoordinator.shared.follow(nil) }
+            return
+        }
+        let fan = edgeFan?.isVisible == true ? edgeFan : nil
+        var cluster = EdgePopupLayout(anchor: fan?.currentAnchor ?? edge, expanded: fan?.isExpanded == true,
+                                     voice: presentation.fan?.voice != nil,
+                                     answerRing: presentation.fan?.showsFullRing == true,
+                                      expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil)
+        if presentation.showsIsland {
+            let layout = currentLayout()
+            let row = presentation.row(in: layout.compactFrame)
+            cluster.occupied = agentSurfaceScreenFrames()
+            if presentation.showsRow { cluster.occupied.append(row) }
+            if host?.acceptsExpandedHitTesting == true {
+                cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)
+            }
+        }
+        if let hint = fan?.editHintBounds { cluster.occupied.append(hint) }
+        EdgePopupCoordinator.shared.follow(cluster, feedback: presentation.feedback)
+    }
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
 
@@ -634,21 +468,6 @@ final class IslandPanel: NSPanel {
     /// the removed notification overlay; the left-zone geometry it used to drive is
     /// retired with it (Approach B).
     private var notificationActive = false
-
-    /// `true` while a Now Playing track is active (mirrors
-    /// `AppState.nowPlaying != nil`). Drives the dedicated hover-gated strip
-    /// hit zone: combined with the hover state (`acceptsExpandedHitTesting`)
-    /// it gates `IslandMusicStripHitZone` so the strip's transport buttons get
-    /// an explicit, proven mouse-active region — the same union mechanism the
-    /// agent / notification zones use. Mirrored from `AppState.nowPlaying`.
-    private var musicStripActive = false
-    private var musicStripCancellable: AnyCancellable?
-
-    /// Live-stream flag mirrored from `AppState.nowPlaying?.isLive`, threaded
-    /// onto the host so `sendEvent` collapses the transport hit rects to a
-    /// single rightmost play/pause for radio. Parallel to `musicStripActive`.
-    private var musicIsLive = false
-    private var musicIsLiveCancellable: AnyCancellable?
 
     /// Local mirror of `AppState.idleVisibility == .hiddenIdle`. Threaded onto
     /// the host to gate the compact hit-rect (click-through while idle) and
@@ -772,11 +591,7 @@ final class IslandPanel: NSPanel {
         // `setScreenshotProtectionEnabled`.
         self.sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
         self.ignoresMouseEvents = true // Global mouse monitor enables only the active island rect.
-        // SwiftUI `.onHover` inside the panel (the music strip's transport
-        // buttons) relies on tracking-area mouseEntered/Exited delivery. In a
-        // non-activating panel those arrive unreliably unless the window opts
-        // into moved-mouse events — without this the buttons' hover highlight
-        // flickered on/off as the cursor moved across them.
+        // Track the pointer even though this panel does not activate the app.
         self.acceptsMouseMovedEvents = true
         // The product is dark-only; pin the whole island window so every
         // material in it (hover glass, notification pill, SwiftUI
@@ -802,6 +617,9 @@ final class IslandPanel: NSPanel {
                 self.setKeyboardFocusRequested(true)
                 if self.isKeyWindow { return true }
             }
+            // The Edge picker is keyboard navigable before and after recording.
+            // Keep its key window until Done, Escape or an outside click.
+            if !acquire && self.hoverHitBridge.edgePickerOwnsFocus { return false }
             if self.acceptsKeyboardFocus { self.setKeyboardFocusRequested(false) }
             return false
         }
@@ -824,6 +642,7 @@ final class IslandPanel: NSPanel {
         // wantsLayer intentionally NOT set: an explicit backing CALayer created
         // an intermediate compositing buffer that blocked NSVisualEffectView
         // (behindWindow blending) from sampling outside the window.
+        host.edge = layout.edge
         host.compactSize = layout.compactSize
         // `expandedSize` is the compact/expanded island hit-test region only;
         // the agent surfaces are hit-tested via separate zones, and the agent
@@ -842,36 +661,10 @@ final class IslandPanel: NSPanel {
         // hittable. The left-morph machinery is left dormant; a later
         // follow-up may remove it entirely.
 
-        // Mirror `AppState.nowPlaying` so the dedicated strip hit zone becomes
-        // hittable while a track is active (combined with the hover state).
-        // `dropFirst()` skips the initial value — the initial host state below
-        // already assumes no track.
         casePinObservation = AppState.shared.$casePin
             .map { $0?.id }
             .removeDuplicates()
             .sink { [weak self] id in self?.setCasePin(id) }
-
-        musicStripCancellable = AppState.shared.$nowPlaying
-            .combineLatest(AppState.shared.$casePin)
-            .map { track, pin in track != nil && pin == nil }
-            .removeDuplicates()
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] active in
-                self?.setMusicStripActive(active)
-            }
-
-        // Mirror the active item's live-stream flag so `sendEvent`'s transport
-        // dispatch collapses to a single rightmost play/pause for radio.
-        // `dropFirst()` skips the initial value — the host defaults to `false`.
-        musicIsLiveCancellable = AppState.shared.$nowPlaying
-            .map { $0?.isLive ?? false }
-            .removeDuplicates()
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak self] isLive in
-                self?.setMusicIsLive(isLive)
-            }
 
         // Mirror the agent flow store so the window grows for the wing /
         // answer panel and the hit zones become active as the agent
@@ -926,6 +719,8 @@ final class IslandPanel: NSPanel {
     /// from where `AgentController` is created. Once a richer wiring exists
     /// it can be folded in.
     func installAgentFlow(_ store: IslandAgentFlowStore) {
+        edgeFan?.hideFan()
+        edgeFan = nil
         agentFlow = store
         subscribeToAgentFlow()
         subscribeToAgentAnswerEditingMonitor()
@@ -1067,9 +862,10 @@ final class IslandPanel: NSPanel {
             setAgentSurfaces(active: false, wingWidth: 0, answerSize: .zero)
             return
         }
-        let wingWidth = IslandFrameLayout.agentWingExtension(faceWidth: agentFlow.wingFaceWidth)
+        let edge = EdgeFanPreferences.shared.edge != nil
+        let wingWidth = IslandFrameLayout.agentWingExtension(faceWidth: agentFlow.visibleWingWidth(edge: edge))
         setAgentSurfaces(
-            active: agentFlow.isActive,
+            active: agentFlow.showsAgentSurface(edge: edge),
             wingWidth: wingWidth,
             // Hit-zone tracks the MEASURED card height, not the fixed
             // `agentAnswerZoneHeight` reservation — an over-tall zone below a
@@ -1078,11 +874,13 @@ final class IslandPanel: NSPanel {
             answerSize: IslandPanelMouseEventPolicy.agentAnswerHitSize(
                 visible: agentFlow.answerPanelVisible,
                 contentHeight: agentAnswerContentHeight,
-                width: IslandFrameLayout.agentAnswerPanelWidth,
+                width: EdgeFanPreferences.shared.edge == nil
+                    ? IslandFrameLayout.agentAnswerPanelWidth
+                    : EdgeAnchor.answerWidth,
                 showingDecision: agentFlow.responseStoreForViews.approvalFeedback != nil
             ),
             retryActive: {
-                if case .deliveryFailed = agentFlow.wing { return true }
+                if case .deliveryFailed = agentFlow.visibleWing(edge: edge) { return true }
                 return false
             }()
         )
@@ -1121,7 +919,7 @@ final class IslandPanel: NSPanel {
             if !event.isARepeat { state.closeCasePin(id) }
             return true
         }
-        let compact = convertFromScreen(Self.computeLayout().compactFrame)
+        let compact = convertFromScreen(currentLayout().compactFrame)
         let inside = IslandCasePin.closeFrame(in: compact).contains(event.locationInWindow)
         switch event.type {
         case .leftMouseDown where inside:
@@ -1229,7 +1027,8 @@ final class IslandPanel: NSPanel {
         // geometrically against the ✕ hotspot and dismisses directly.
         // See docs/bugs/2026-09-04-island-answer-close-first-mouse.md.
         if event.type == .leftMouseDown,
-           let host, host.agentActive, agentFlow.answerPanelVisible,
+           let host, host.agentActive, agentFlow.answerPanelVisible, !host.agentRetryActive,
+           edgePresentation?.showsRow != false,
            agentFlow.responseStoreForViews.approvalFeedback == nil {
             let zones = IslandAgentHitZones(
                 boundsSize: frame.size,
@@ -1241,61 +1040,6 @@ final class IslandPanel: NSPanel {
             )
             if zones.answerCloseHotspot.contains(event.locationInWindow) {
                 agentCancelFlow()
-                return
-            }
-        }
-
-        // The hover-gated player strip's transport buttons (⏮ ▶ ⏭) are
-        // dismissed HERE too, for the same reason the ✕ is: they are SwiftUI
-        // `Button`s in this non-key, non-activating panel, and on-device the
-        // AppKit→SwiftUI bridge drops the click before the `Button` action ever
-        // fires (the dedicated hit zone reports `accepted=1` over them, yet the
-        // `Button` never receives the click). `sendEvent` always runs, so the
-        // window intercepts the click geometrically against each button's
-        // hotspot — derived from the SAME computed strip rect the hit zone uses
-        // + the `IslandMusicStrip` layout constants — and invokes the matching
-        // action directly. Mirror of the ✕ close hotspot above.
-        if casePinID == nil, event.type == .leftMouseDown, let strip = transportStripRect() {
-            let isLive = host?.musicIsLive ?? false
-            let rects = IslandMusicStripHitZone.transportButtonRects(
-                stripRect: strip,
-                isLive: isLive
-            )
-            let location = event.locationInWindow
-            #if DEBUG
-            os_log(
-                "transport mouseDown loc=(%{public}.1f,%{public}.1f) strip=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f) prev=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f) play=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f) next=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f)",
-                log: islandMusicStripHitTestLog,
-                type: .debug,
-                location.x, location.y,
-                strip.origin.x, strip.origin.y, strip.width, strip.height,
-                rects.previous.origin.x, rects.previous.origin.y, rects.previous.width, rects.previous.height,
-                rects.playPause.origin.x, rects.playPause.origin.y, rects.playPause.width, rects.playPause.height,
-                rects.next.origin.x, rects.next.origin.y, rects.next.width, rects.next.height
-            )
-            #endif
-            if rects.previous.contains(location) {
-                #if DEBUG
-                os_log("transport matched: previous → invoked musicPrevious",
-                       log: islandMusicStripHitTestLog, type: .debug)
-                #endif
-                actions.musicPrevious()
-                return
-            }
-            if rects.playPause.contains(location) {
-                #if DEBUG
-                os_log("transport matched: playPause → invoked musicPlayPause",
-                       log: islandMusicStripHitTestLog, type: .debug)
-                #endif
-                actions.musicPlayPause()
-                return
-            }
-            if rects.next.contains(location) {
-                #if DEBUG
-                os_log("transport matched: next → invoked musicNext",
-                       log: islandMusicStripHitTestLog, type: .debug)
-                #endif
-                actions.musicNext()
                 return
             }
         }
@@ -1319,29 +1063,6 @@ final class IslandPanel: NSPanel {
         NSMenu.popUpContextMenu(menu, with: event, for: view)
         hoverHitBridge.toolMenuDidClose()
         return true
-    }
-
-    /// The strip's computed hit rect in window/bounds-space (AppKit y-up,
-    /// origin bottom-left — the same space `event.locationInWindow` arrives in,
-    /// because the host fills the window content and shares its origin) when a
-    /// track is active AND the island is hover-expanded; `nil` otherwise. The
-    /// `sendEvent` transport dispatch builds the three button hotspots from
-    /// this, exactly as the dedicated hit zone (`ClickThroughHostingView`) does
-    /// in host bounds-space.
-    private func transportStripRect() -> CGRect? {
-        guard let host,
-              IslandMusicStripHitZone.isActive(
-                  musicStripActive: host.musicStripActive,
-                  acceptsExpandedHitTesting: host.acceptsExpandedHitTesting
-              )
-        else { return nil }
-        return IslandMusicStripHitZone(
-            boundsSize: frame.size,
-            compactSize: host.compactSize,
-            rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
-            topGap: IslandDropModeControl.musicStripTopGap,
-            stripHeight: IslandDropModeControl.musicStripHeight
-        ).stripRect
     }
 
     // Borderless / nonactivating panels must opt out of becoming key / main
@@ -1377,8 +1098,9 @@ final class IslandPanel: NSPanel {
             return
         }
 
+        let edge = EdgeFanPreferences.shared.edge != nil
         if agentComposerPanel.isVisible {
-            agentComposerPanel.reposition(to: frame)
+            agentComposerPanel.reposition(to: frame, edge: edge)
         } else {
             let placeholder = agentFlow.activeSourceIsGoogle
                 ? IslandAgentWingView.googleComposerPlaceholder
@@ -1386,6 +1108,7 @@ final class IslandPanel: NSPanel {
             agentComposerPanel.show(
                 frame: frame,
                 placeholder: placeholder,
+                edge: edge,
                 submit: { [weak self] text in
                     self?.agentSubmitText(text)
                 },
@@ -1430,6 +1153,9 @@ final class IslandPanel: NSPanel {
 
     private func composingFieldScreenFrame() -> NSRect? {
         guard host != nil else { return nil }
+        if let edge = EdgeFanPreferences.shared.edge {
+            return edge.inputLayout(in: IslandScreenResolver.currentVisibleFrame()).composer
+        }
         let rect = composingFieldWindowRect()
         guard rect != .zero else { return nil }
         return NSRect(
@@ -1476,6 +1202,7 @@ final class IslandPanel: NSPanel {
                   !self.hoverHitBridge.holdsDrawer else { return false }
             return AppState.shared.acceptCaseDraft(request)
         }
+        syncEdgeFan()
         syncApproval()
     }
 
@@ -1527,6 +1254,8 @@ final class IslandPanel: NSPanel {
         // onDisappear/onAppear pair when this same panel is shown again.
         hoverHitBridge.hotkeyEditor?.cancel()
         hoverHitBridge.discardSequence()
+        edgeFan?.hideFan()
+        EdgePopupCoordinator.shared.follow(nil)
         stopMouseEventRouting()
         agentComposerPanel.hide()
         ignoresMouseEvents = true
@@ -1549,6 +1278,7 @@ final class IslandPanel: NSPanel {
     /// Bundle of values that vary together when re-laying out the
     /// compact panel.
     private struct Layout {
+        let edge: EdgeAnchor?
         let compactFrame: NSRect
         let expandedHostFrame: NSRect
         /// Expanded host frame grown for the agent surfaces (rightward by
@@ -1632,13 +1362,14 @@ final class IslandPanel: NSPanel {
         let leftNotificationFrame = IslandFrameLayout.leftNotificationFrame(on: screen, expanded: true)
         let metrics = IslandFrameLayout.notchMetrics(on: screen)
         return Layout(
+            edge: screen.edge,
             compactFrame: compactFrame,
             expandedHostFrame: expandedHostFrame,
             agentExpandedHostFrame: agentExpandedHostFrame,
             leftNotificationFrame: leftNotificationFrame,
             compactHeight: compactFrame.height,
             compactSize: compactFrame.size,
-            notchWidth: metrics.width
+            notchWidth: screen.edge == nil ? metrics.width : IslandFrameLayout.syntheticNotchWidth
         )
     }
 
@@ -1646,24 +1377,25 @@ final class IslandPanel: NSPanel {
     /// Rebuilds the SwiftUI rootView with the new dimensions so the
     /// pill renders with the correct geometry after a display change.
     private func applyCurrentLayout(display: Bool) {
-        let layout = Self.computeLayout()
+        let layout = currentLayout()
         if let caseAlert, caseAlert.isVisible {
-            caseAlert.setFrame(CaseHistoryAlertPanel.panelFrame(under: layout.compactFrame,
-                                                              width: caseAlert.frame.width - 64), display: true)
+            caseAlert.position(under: layout.compactFrame)
         }
         let expanded = host?.acceptsExpandedHitTesting ?? false
         apply(layout: layout, display: display, expanded: expanded)
         host?.compactSize = layout.compactSize
         host?.expandedSize = expandedHitTestSize(layout: layout)
         host?.leftZoneWidth = notificationActive ? IslandFrameLayout.leftNotificationWidth : 0
-        host?.musicStripActive = musicStripActive
-        host?.musicIsLive = musicIsLive
         // The SwiftUI view captures its sizing constants once via init,
         // so we rebuild its rootView with the new values on display
         // change. Existing animations are not preserved across this
         // swap — acceptable for a PoC since display changes are rare.
         host?.rootView = makeRootView(layout: layout)
+        host?.edge = layout.edge
+        syncAgentSurfaces()
         syncAgentComposerPanel()
+        syncEdgeFan()
+        refreshMouseEventRouting(layout: layout)
     }
 
     /// Builds the hosted `IslandView` with the current sizing + the panel's
@@ -1678,6 +1410,27 @@ final class IslandPanel: NSPanel {
             compactHeight: layout.compactHeight,
             compactWidth: layout.compactSize.width,
             notchWidth: layout.notchWidth,
+            edge: layout.edge,
+            onEdgeChange: { [weak self] presentation in
+                guard let self, self.edgePresentation != presentation else { return }
+                let moved = self.edgePresentation?.separateAnswer != presentation?.separateAnswer
+                    || self.edgePresentation?.showsRow != presentation?.showsRow
+                    || self.edgePresentation?.fan?.command != presentation?.fan?.command
+                    || self.edgePresentation?.leading != presentation?.leading
+                    || self.edgePresentation?.showsIsland != presentation?.showsIsland
+                self.edgePresentation = presentation
+                if moved, layout.edge != nil {
+                    self.apply(layout: self.currentLayout(), display: true,
+                               expanded: self.host?.acceptsExpandedHitTesting == true)
+                }
+                self.syncEdgeFan()
+                self.refreshMouseEventRouting()
+            },
+            previewRange: { [weak self] in
+                guard let self, layout.edge != nil else { return nil }
+                return EdgeCommandLayout.previewRange(compact: self.currentLayout().compactFrame,
+                                                      in: IslandScreenResolver.currentVisibleFrame())
+            },
             onHoverChange: { [weak self] isHovering in
                 self?.setHoverExpanded(isHovering)
             },
@@ -1710,32 +1463,12 @@ final class IslandPanel: NSPanel {
         guard host?.acceptsExpandedHitTesting != expanded else { return }
         host?.acceptsExpandedHitTesting = expanded
 
-        let layout = Self.computeLayout()
+        let layout = currentLayout()
         apply(layout: layout, display: true, expanded: expanded)
         host?.compactSize = layout.compactSize
         host?.expandedSize = expandedHitTestSize(layout: layout)
+        if layout.edge != nil { syncCompanions() }
         refreshMouseEventRouting(layout: layout)
-    }
-
-    /// React to a track starting / stopping. Mirrors the flag onto the host
-    /// (so `acceptsEvent` / `hitTest` can union the strip rect) and refreshes
-    /// mouse routing so the window stops ignoring events over the strip band
-    /// while a track is active. No window resize — the strip lives inside the
-    /// already-reserved expanded band. Idempotent.
-    private func setMusicStripActive(_ active: Bool) {
-        guard musicStripActive != active else { return }
-        musicStripActive = active
-        host?.musicStripActive = active
-        refreshMouseEventRouting()
-    }
-
-    /// Mirror the active item's live-stream flag onto the host. No window
-    /// resize or mouse-routing change — only the transport hit dispatch reads
-    /// it. Idempotent.
-    private func setMusicIsLive(_ isLive: Bool) {
-        guard musicIsLive != isLive else { return }
-        musicIsLive = isLive
-        host?.musicIsLive = isLive
     }
 
     /// React to the idle-hide visibility flipping. Mirrors the flag onto the
@@ -1771,8 +1504,12 @@ final class IslandPanel: NSPanel {
     /// a collapse-triggered `refreshMouseEventRouting` can never self-wake.
     /// No payload (invariant #2).
     private func handleIslandMouseActivity() {
+        if edgeFan?.isVisible == true {
+            if islandHovered { onIslandMouseActivity() }
+            return
+        }
         let zone = IslandPanelMouseEventPolicy.idleWakeZone(
-            compactFrame: Self.computeLayout().compactFrame,
+            compactFrame: currentLayout().compactFrame,
             padding: IslandIdleConfig.wakeZonePadding
         )
         guard zone.contains(NSEvent.mouseLocation) else { return }
@@ -1812,6 +1549,9 @@ final class IslandPanel: NSPanel {
         host?.agentWingWidth = wingWidth
         host?.agentAnswerSize = answerSize
         host?.agentRetryActive = retryActive
+        if hitZonesChanged && EdgeFanPreferences.shared.edge != nil {
+            apply(layout: currentLayout(), display: true, expanded: host?.acceptsExpandedHitTesting ?? false)
+        }
         let cardHeight = active ? answerSize.height : 0
         if AppState.shared.agentAnswerCardHeight != cardHeight {
             AppState.shared.agentAnswerCardHeight = cardHeight
@@ -1819,6 +1559,7 @@ final class IslandPanel: NSPanel {
 
         refreshMouseEventRouting()
         syncAgentComposerPanel()
+        if edgePresentation != nil { syncCompanions() }
     }
 
     private func setKeyboardFocusRequested(_ wantsFocus: Bool) {
@@ -1840,8 +1581,12 @@ final class IslandPanel: NSPanel {
     private func setHoverBandHeight(_ height: CGFloat) {
         guard hoverBandHeight != height else { return }
         hoverBandHeight = height
-        let layout = Self.computeLayout()
+        let layout = currentLayout()
         host?.expandedSize = expandedHitTestSize(layout: layout)
+        if layout.edge != nil, host?.acceptsExpandedHitTesting == true {
+            apply(layout: layout, display: true, expanded: true)
+            syncCompanions()
+        }
         refreshMouseEventRouting(layout: layout)
     }
 
@@ -1863,47 +1608,40 @@ final class IslandPanel: NSPanel {
     }
 
     private func hoverPanelHitZone(layout: Layout) -> IslandHoverPanelHitZone {
-        IslandHoverPanelHitZone(compactFrame: layout.compactFrame, bandHeight: hoverBandHeight,
-                                musicStripActive: musicStripActive)
+        IslandHoverPanelHitZone(compactFrame: layout.compactFrame.offsetBy(dx: 0, dy: -(host?.commandInset ?? 0)),
+                                bandHeight: hoverBandHeight)
     }
 
     private func expandedMouseFrame(layout: Layout) -> NSRect {
         hoverPanelHitZone(layout: layout).expandedFrame
     }
 
-    /// Screen-space frame of the hover-gated music strip — directly below the
-    /// compact island, offset down by `musicStripTopGap`, full compact width,
-    /// `musicStripHeight` tall (AppKit y-up: its top edge is the compact
-    /// frame's bottom edge minus the gap, so lower the origin by the gap +
-    /// strip height). Unioned into the expanded mouse-active frame while a
-    /// track is active so the window keeps mouse events live over the strip
-    /// band, mirroring the bounds-space `IslandMusicStripHitZone` used by
-    /// `acceptsEvent` / `hitTest`.
-    private func musicStripScreenFrame(layout: Layout) -> NSRect {
-        // The computed band just below the compact pill. Matches the
-        // bounds-space `IslandMusicStripHitZone.stripRect` used by
-        // `acceptsEvent` / `hitTest`, so the mouse-active band and the hit rect
-        // stay in lockstep.
-        let compact = layout.compactFrame
-        let height = IslandDropModeControl.musicStripHeight
-        return NSRect(
-            x: compact.minX,
-            y: compact.minY - IslandDropModeControl.musicStripTopGap - height,
-            width: compact.width,
-            height: height
-        )
-    }
-
     private func apply(layout: Layout, display: Bool, expanded: Bool) {
+        // A dismissing SwiftUI view still draws for 90 ms. Leave its transparent
+        // host at the last visible origin until the next surface is ready.
+        if layout.edge != nil, edgePresentation?.showsIsland == false, host?.edge != nil {
+            syncAgentComposerPanel()
+            return
+        }
         // The window is PERMANENTLY sized for the agent surfaces (the
         // allocate-and-hit-test-gate pattern), so the frame is identical
         // whether or not the agent flow is active — toggling the agent never
         // resizes the window. Only the hover state (expanded height) and the
         // notification reservation move the frame.
-        let targetFrame = layout.windowFrame(
+        var targetFrame = layout.windowFrame(
             expandedHitTesting: expanded,
             notificationActive: notificationActive
         )
+        if let edge = layout.edge, !expanded, edgePresentation?.separateAnswer == true,
+           let size = host?.agentAnswerSize, size != .zero {
+            // Move the existing host so text selection, links, event routing
+            // and the measured card all use one window-to-screen transform.
+            let screen = IslandScreenResolver.currentDescriptor()
+            let answer = edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
+                                          expandedBounds: edgeFan?.menuBounds)
+            targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
+            targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height
+        }
         setFrame(targetFrame, display: display)
         // WHY: .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
         host?.frame = IslandPanelFramePolicy.hostFrame(
@@ -1967,9 +1705,37 @@ final class IslandPanel: NSPanel {
         }
     }
 
+    /// One resolved layout for the SwiftUI host, native pointer routing,
+    /// composer, pinned Case close button and non-activating companions.
+    private func currentLayout() -> Layout {
+        let base = Self.computeLayout()
+        guard let edge = base.edge, let presentation = edgePresentation, presentation.showsIsland,
+              !presentation.separateAnswer else { return base }
+        let placement = EdgeCommandLayout(
+            anchor: edgeFan?.dragAnchor ?? edge, in: IslandScreenResolver.currentVisibleFrame(),
+            compact: base.compactFrame, presentation: presentation,
+            bandHeight: host?.acceptsExpandedHitTesting == true ? hoverBandHeight : 0,
+            wingWidth: host?.agentWingWidth ?? 0, answerSize: host?.agentAnswerSize ?? .zero)
+        let dx = placement.compact.minX - base.compactFrame.minX
+        let dy = placement.compact.minY - base.compactFrame.minY
+        return Layout(edge: edge, compactFrame: placement.compact,
+                      expandedHostFrame: base.expandedHostFrame.offsetBy(dx: dx, dy: dy),
+                      agentExpandedHostFrame: base.agentExpandedHostFrame.offsetBy(dx: dx, dy: dy),
+                      leftNotificationFrame: base.leftNotificationFrame.offsetBy(dx: dx, dy: dy),
+                      compactHeight: base.compactHeight, compactSize: base.compactSize, notchWidth: base.notchWidth)
+    }
+
     // WHY: docs/decisions/2026-06-16-island-mouse-dead-zone.md
     private func refreshMouseEventRouting(layout: Layout? = nil) {
-        let layout = layout ?? Self.computeLayout()
+        let layout = layout ?? currentLayout()
+        if layout.edge != nil, let fan = edgeFan, fan.isVisible {
+            let overFan = fan.route(NSEvent.mouseLocation)
+            if edgePresentation?.showsIsland == false || (overFan && !fan.ignoresMouseEvents) {
+                if !ignoresMouseEvents { ignoresMouseEvents = true }
+                updateIslandHover(cursorOverContent: overFan)
+                return
+            }
+        }
         // The window is permanently agent-sized. It must claim mouse events over
         // EACH rendered surface individually — never a bounding union of them.
         // The empty gap between the pill, wing and answer card must stay
@@ -1980,17 +1746,19 @@ final class IslandPanel: NSPanel {
         // gating mirrors `acceptsEvent` / `hitTest`, so routing claims exactly
         // what hit-testing accepts.
         let expanded = host?.acceptsExpandedHitTesting ?? false
+        let row = layout.edge == nil ? layout.compactFrame
+            : edgePresentation?.row(in: layout.compactFrame) ?? layout.compactFrame
         let activeFrames = IslandPanelMouseEventPolicy.activeFrames(
-            compactFrame: layout.compactFrame,
+            compactFrame: row,
             expandedFrame: expandedMouseFrame(layout: layout),
             leftNotificationFrame: layout.leftNotificationFrame,
-            musicStripFrame: musicStripScreenFrame(layout: layout),
             agentSurfaceFrames: agentSurfaceScreenFrames(),
             idleHidden: idleHidden,
             expanded: expanded,
             notificationActive: notificationActive,
-            musicStripActive: musicStripActive,
-            hoverFrames: hoverPanelHitZone(layout: layout).activeFrames
+            hoverFrames: layout.edge == nil ? hoverPanelHitZone(layout: layout).activeFrames
+                : [hoverPanelHitZone(layout: layout).drawerFrame],
+            showsCompact: edgePresentation?.showsRow != false
         )
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
@@ -2014,58 +1782,8 @@ final class IslandPanel: NSPanel {
         // `startMouseEventRouting`), so a collapse-triggered refresh can never
         // self-wake the island.
         updateIslandHover(cursorOverContent: !shouldIgnore)
-        #if DEBUG
-        // While a track is active, trace whether the window is ignoring mouse
-        // events over the strip band AT THE TIME the cursor moves — so a click
-        // that never reaches `sendEvent` can be distinguished from one that
-        // reaches it but misses a hotspot. Gated on `musicStripActive` to avoid
-        // logging on every mouse-move when there is no music. Coordinates are
-        // SCREEN-space (y-up) to match the cursor + mouse-active frames.
-        if musicStripActive {
-            let cursor = NSEvent.mouseLocation
-            let stripFrame = musicStripScreenFrame(layout: layout)
-            let expandedFrame = expandedMouseFrame(layout: layout)
-            os_log(
-                "routing cursor=(%{public}.1f,%{public}.1f) expandedFrame=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f) stripFrame=(%{public}.1f,%{public}.1f,%{public}.1f,%{public}.1f) expandedHit=%{public}d ignoresMouseEvents=%{public}d",
-                log: islandMusicStripHitTestLog,
-                type: .debug,
-                cursor.x, cursor.y,
-                expandedFrame.origin.x, expandedFrame.origin.y, expandedFrame.width, expandedFrame.height,
-                stripFrame.origin.x, stripFrame.origin.y, stripFrame.width, stripFrame.height,
-                (host?.acceptsExpandedHitTesting ?? false) ? 1 : 0,
-                shouldIgnore ? 1 : 0
-            )
-        }
-        #endif
         if ignoresMouseEvents != shouldIgnore {
             ignoresMouseEvents = shouldIgnore
-        }
-        refreshMusicTransportHover()
-    }
-
-    /// Resolve which transport button the cursor is over and publish it for the
-    /// strip's hover highlight. Geometric, because SwiftUI `.onHover` flickers in
-    /// this non-activating panel — the same reason transport CLICKS are
-    /// dispatched geometrically in `sendEvent`. The cursor is converted
-    /// screen → window space (the host fills the window, so window space matches
-    /// the strip-rect space the hotspots are built in).
-    private func refreshMusicTransportHover() {
-        let hovered: MusicTransportButton?
-        if let strip = transportStripRect() {
-            let cursorInWindow = CGPoint(
-                x: NSEvent.mouseLocation.x - frame.origin.x,
-                y: NSEvent.mouseLocation.y - frame.origin.y
-            )
-            hovered = IslandMusicStripHitZone.transportButton(
-                at: cursorInWindow,
-                stripRect: strip,
-                isLive: host?.musicIsLive ?? false
-            )
-        } else {
-            hovered = nil
-        }
-        if AppState.shared.hoveredMusicTransport != hovered {
-            AppState.shared.hoveredMusicTransport = hovered
         }
     }
 
@@ -2087,11 +1805,11 @@ final class IslandPanel: NSPanel {
         )
         let origin = frame.origin
         var rects: [NSRect] = []
-        if host.agentWingWidth > 0 {
+        if host.agentWingWidth > 0 && edgePresentation?.showsRow != false {
             rects.append(zones.wingRect.offsetBy(dx: origin.x, dy: origin.y))
         }
         if host.agentAnswerSize != .zero {
-            rects.append(zones.answerRect.offsetBy(dx: origin.x, dy: origin.y))
+            rects.append(zones.answerRect.offsetBy(dx: origin.x + host.answerOffset, dy: origin.y))
         }
         return rects
     }

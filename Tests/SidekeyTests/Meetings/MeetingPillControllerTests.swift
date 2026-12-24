@@ -12,10 +12,8 @@ import XCTest
 /// 4. `test_no_button_emits_dismiss_with_reason_user`
 /// 5. `test_pill_position_top_center_on_active_screen`
 ///
-/// We never spin a real Yes/No button click in XCTest (would require a
-/// running RunLoop and key window) — tests poke the controller's
-/// internal `_testTapAccept` / `_testTapDismiss` entry points, which are
-/// the same code paths the SwiftUI button actions call into.
+/// Edge additionally exercises actual first clicks on a nonactivating
+/// panel. The panel never appears on a display or becomes the key window.
 @MainActor
 final class MeetingPillControllerTests: XCTestCase {
 
@@ -98,6 +96,86 @@ final class MeetingPillControllerTests: XCTestCase {
         // does not need a key window. The state machine + events stream
         // are fully exercisable without a real NSPanel on screen.
         MeetingPillController(buffer: buffer)
+    }
+
+    private final class OffscreenPrompt: NSPanel {
+        override var canBecomeKey: Bool { false }
+        override var canBecomeMain: Bool { false }
+    }
+
+    func testEdgeFirstClickSelectsOnlyTheVisibleChoice() async throws {
+        let current = UUID(), previous = UUID(), sample = Data([1, 2, 3])
+        let accept = MeetingPillEvent.accept(meetingId: current, bufferSnapshot: sample)
+        let reconnect = MeetingPillEvent.reconnect(previousMeetingId: previous, gapSeconds: 42, bufferSnapshot: sample)
+        let skip = MeetingPillEvent.dismiss(reason: .user)
+        let cases: [(IslandPosition, Bool, CGFloat, MeetingPillEvent)] = [
+            (.left, false, 40, accept), (.right, false, 269, skip),
+            (.right, true, 44, accept), (.left, true, 165, reconnect), (.left, true, 280, skip),
+            (.top, true, 246, accept), (.bottom, true, 335, reconnect), (.top, true, 420, skip)
+        ]
+        for (side, rejoining, x, expected) in cases {
+            let buffer = StubBuffer()
+            buffer.setSnapshotReturn(sample)
+            let controller = makeController(buffer: buffer)
+            let deadline = Date().addingTimeInterval(20)
+            controller.show(rejoining
+                ? .suggestingReconnect(meetingId: current, previousMeetingId: previous, gapSeconds: 42, deadline: deadline)
+                : .suggesting(meetingId: current, deadline: deadline))
+            let size = EdgeMeetingPrompt.size(on: side)
+            let window = OffscreenPrompt(
+                contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
+                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: side))
+            host.sizingOptions = []
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(260))
+            XCTAssertTrue(host.acceptsFirstMouse(for: nil))
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 26),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                window.sendEvent(event)
+                try await Task.sleep(for: .milliseconds(30))
+            }
+            let results = await collectEvents(from: controller.events, count: 1, within: 0.65)
+            XCTAssertEqual(results, [expected], "\(side) x=\(x)")
+            XCTAssertFalse(window.isKeyWindow)
+            XCTAssertEqual(buffer.snapshotCalls, expected == skip ? 0 : 1)
+            XCTAssertEqual(controller.state, .hidden)
+        }
+    }
+
+    func testEdgeKeyWhileClosingCannotAcceptAReplacementMeeting() async throws {
+        let buffer = StubBuffer()
+        let controller = makeController(buffer: buffer)
+        controller.show(.suggesting(meetingId: UUID(), deadline: .now.addingTimeInterval(20)))
+        let window = OffscreenPrompt(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000),
+            size: EdgeMeetingPrompt.size(on: .right)), styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered, defer: false)
+        let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: .right))
+        window.isReleasedWhenClosed = false
+        host.sizingOptions = []
+        window.contentView = host
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+        host.layoutSubtreeIfNeeded()
+        try await Task.sleep(for: .milliseconds(120))
+        let key = try XCTUnwrap(window.firstResponder as? MeetingNudgeKeyHandler.KeyView)
+        key.handler?(.return)
+        let replacement = MeetingPillState.suggesting(meetingId: UUID(), deadline: .now.addingTimeInterval(20))
+        controller.show(replacement)
+        try await Task.sleep(for: .milliseconds(240))
+        XCTAssertEqual(controller.state, replacement)
+        XCTAssertEqual(buffer.snapshotCalls, 0)
+        let newKey = try XCTUnwrap(window.firstResponder as? MeetingNudgeKeyHandler.KeyView)
+        newKey.handler?(.escape)
+        let result = await collectEvents(from: controller.events, count: 1, within: 0.5)
+        XCTAssertEqual(result, [.dismiss(reason: .user)])
+        XCTAssertFalse(window.isKeyWindow)
     }
 
     private func loadSource(named relativePath: String) throws -> String {

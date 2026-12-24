@@ -553,9 +553,9 @@ final class AgentController: ObservableObject {
             escapeInteractionState.$screenshotActive,
             escapeInteractionState.$caseApprovalActive,
             escapeInteractionState.$hotkeyRecordingActive
-        ).combineLatest(escapeInteractionState.$casePin).map { flags, pin in
+        ).combineLatest(escapeInteractionState.$casePin, escapeInteractionState.$edgeSearchActive).map { flags, pin, search in
             AppState.canCloseAnswerWithEscape(phase: flags.0, screenshot: flags.1, approval: flags.2,
-                                               recordingShortcut: flags.3, pinned: pin != nil)
+                                               recordingShortcut: flags.3, pinned: pin != nil, searchingEdge: search)
         }
         escapeCloseLifecycleCancellable = Publishers.CombineLatest(
             islandAgentFlow.$answerPanelVisible, answerOwnsEscape

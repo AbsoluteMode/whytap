@@ -22,7 +22,10 @@ struct IslandNotificationPill: View {
     let duration: TimeInterval
     var onTap: () -> Void = {}
     var onHoverChanged: (Bool) -> Void = { _ in }
+    var side: IslandPosition?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    private var edge: Bool { side != nil }
+    @GestureState private var pressed = false
 
     /// Effective Island lifetime: payload override, else the config default.
     static func resolvedDuration(for event: LocalNotificationEvent) -> TimeInterval {
@@ -53,10 +56,24 @@ struct IslandNotificationPill: View {
 
     static let pillHeight: CGFloat = 32
     static let hoverScale: CGFloat = 1.03
-    /// The card grows left/down from its top-trailing anchor. Reserve its full
-    /// transformed footprint plus an antialiasing pixel in the native panel.
+    /// Reserve the whole enlarged surface, including its antialiasing pixel.
     static var panelLeadingOverflow: CGFloat { ceil(pillMaxWidth * (hoverScale - 1)) + 1 }
     static var panelBottomOverflow: CGFloat { ceil(pillHeight * (hoverScale - 1)) + 1 }
+    static func panelInsets(side: IslandPosition?) -> EdgeInsets {
+        guard let side else { return EdgeInsets(top: 0, leading: panelLeadingOverflow, bottom: panelBottomOverflow, trailing: 8) }
+        let anchor = side.surfaceAnchor
+        let dx = panelLeadingOverflow
+        let dy = panelBottomOverflow
+        return EdgeInsets(top: dy * anchor.y, leading: dx * anchor.x,
+                          bottom: dy * (1 - anchor.y), trailing: dx * (1 - anchor.x))
+    }
+
+    static func panelFrame(around pill: CGRect, side: IslandPosition) -> CGRect {
+        let insets = panelInsets(side: side)
+        return CGRect(x: pill.minX - insets.leading, y: pill.minY - insets.bottom,
+                      width: pill.width + insets.leading + insets.trailing,
+                      height: pill.height + insets.top + insets.bottom)
+    }
     // WHY: .project-docs/decisions/2026-10-20-notification-cards-and-sounds.md
     private static let cornerRadius: CGFloat = 12
 
@@ -134,6 +151,8 @@ struct IslandNotificationPill: View {
                 onHoverChanged(isHovering)
             }
             .onTapGesture { onTap() }
+            .simultaneousGesture(DragGesture(minimumDistance: 0)
+                .updating($pressed) { _, value, _ in value = true })
             .accessibilityElement(children: .combine)
             .accessibilityLabel("\(event.sourceName), \(event.title), \(event.body)")
             .accessibilityAddTraits(.isButton)
@@ -171,19 +190,28 @@ struct IslandNotificationPill: View {
         // through and washes the pill out (visible over a light Linear UI).
         // An opaque-ish dark layer over the material keeps the pill readable
         // regardless of what sits behind the island.
-        .background(Color.black.opacity(0.8).clipShape(shape))
+        .background {
+            if edge {
+                EdgePanelSurface(radius: Self.cornerRadius)
+            } else {
+                Color.black.opacity(0.8).clipShape(shape)
+            }
+        }
         .background(IslandVisualEffectBackground().clipShape(shape))
-        .overlay(borders(shape: shape))
+        .overlay { if !edge { borders(shape: shape) } }
         .contentShape(shape)
-        .scaleEffect(hovered && !reduceMotion ? Self.hoverScale : 1, anchor: .topTrailing)
-        .brightness(hovered ? 0.06 : 0)
+        .scaleEffect(hovered && !reduceMotion ? Self.hoverScale : 1, anchor: side?.surfaceAnchor ?? .topTrailing)
+        .brightness(edge && pressed ? 0.12 : hovered ? 0.06 : 0)
     }
 
     /// GeometryReader reports layout bounds, before scaleEffect. The hosting
     /// view must accept clicks in the transformed area while the card is grown.
-    static func visualFrame(for layout: CGRect, hovered: Bool, reduceMotion: Bool) -> CGRect {
+    static func visualFrame(for layout: CGRect, hovered: Bool, reduceMotion: Bool,
+                            side: IslandPosition? = nil) -> CGRect {
         let scale = hovered && !reduceMotion ? hoverScale : 1
-        return CGRect(x: layout.maxX - layout.width * scale, y: layout.minY,
+        let anchor = side?.surfaceAnchor ?? .topTrailing
+        return CGRect(x: layout.minX - layout.width * (scale - 1) * anchor.x,
+                      y: layout.minY - layout.height * (scale - 1) * anchor.y,
                       width: layout.width * scale, height: layout.height * scale)
     }
 
@@ -264,6 +292,9 @@ struct NotificationSourceIcon: View {
                 if let image = imageLoader(name) {
                     Image(nsImage: image).resizable()
                         .renderingMode(name == "whytap" ? .original : .template).scaledToFit()
+                } else {
+                    Image(systemName: name == "whytap" ? "waveform" : "bell.fill")
+                        .font(.system(size: size * 0.5, weight: .semibold))
                 }
             case .symbol(let symbol):
                 Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold))

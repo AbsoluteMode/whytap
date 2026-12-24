@@ -29,6 +29,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
+| Open Edge and focus search | Unassigned |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
 | Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
@@ -328,6 +329,27 @@ at the top of its pane: Set, Change or remove, saved at once through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
+Assign **Open Edge** in **Settings → Hotkeys** and click **Save**.
+The shortcut works in Edge even with **Show tools on hover** off.
+Whytap releases the shortcut in Notch and keeps the assignment for Edge.
+
+Hover over the edge light or press the shortcut to start typing immediately.
+Up and Down select saved commands when the field is empty. A query searches
+all tools and selects the first available result. Return runs the selection.
+Escape clears a query and restores the previous page. With an empty field,
+Escape releases focus. The shortcut opens the fan independently of the
+pointer, so Escape also closes the fan in that case.
+
+In Edge, secondary-click or Control-click a command and choose **Set Hotkey**.
+You can also open **+** and click the keyboard icon or the shortcut on a row.
+Both use the same recorder. Release all keys
+and confirm with the checkmark. The recorder checks conflicts and waits for
+a different combination when necessary. Escape cancels the draft. **Done**
+closes the picker. Clicking a tool name changes fan membership only.
+The Record row shows the meeting shortcut when no extra tool shortcut is
+available. Editing this row sets the extra binding. Use Settings → Hotkeys
+to change the primary meeting shortcut or remove a tool shortcut.
+
 In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
 For an unpinned tool, expand **More tools**, open its context menu and
 choose **Bind Hotkey**. The tool stays in More tools and its shortcut works
@@ -344,7 +366,7 @@ a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
 produces registrations with independent Carbon IDs, and `AppDelegate` captures
 the tool directly. Tile clicks, search and hotkeys share `HoverSlotRouter`.
 Inline panels request the existing policy-gated hover expansion; actions and
-navigation run directly. With "Hide Hover and Music" (the island's eye) on, an
+navigation run directly. With "Hide Hover" (the island's eye) on, an
 inline panel's hotkey still opens its panel: the eye hides only the drawer
 appearing under the mouse. WHY:
 `.project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md`. Output Language retains its Smart Mode requirement.
@@ -397,7 +419,7 @@ and change nothing. Guide: [application control](customization/app-control.md).
 WHY: [Island tools and hotkeys](../.project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md).
 
 Every hotkey is reachable the same way: `whytap_hotkeys_get` lists Drop
-(dictation), the Agent, Google search, meeting recording, the answer's link
+(dictation), the Agent, Google search, meeting recording, Open Edge, the answer's link
 keys, Agent close and each tool with keys, Hold/Toggle mode, allowed modes
 and default; `whytap_hotkey_set` with a `hotkey` id changes keys and/or mode
 or resets it. It accepts exactly what the recorder accepts for that row —
@@ -407,7 +429,7 @@ alone is Drop's and hold-only) and saves through `HotkeyPreferences.apply`,
 so the conflict model above and the live re-registration are the Settings
 ones. The reply carries `previous`, a one-call `undo` and, for keys taken from
 other apps, a `takenEverywhere` line; a hold Drop on a bare key still types on
-a quick press. Only tool hotkeys can be cleared. WHY:
+a quick press. Tool hotkeys and Open Edge can be cleared. WHY:
 [Every hotkey from the Agent](../.project-docs/decisions/2026-11-28-agent-all-hotkeys.md).
 
 ## Meeting-record hotkey
@@ -454,7 +476,7 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
   Whytap's own first decrease (above), its switch, heat, a display change or
   another app adjusting the display end it.
 - ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧) and an unadjustable display leave the keys
-  with macOS. The island's eye does not: with "Hide Hover and Music" on, a
+  with macOS. The island's eye does not: with "Hide Hover" on, a
   press still opens the strip as a glance (WHY:
   `.project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md`); ⌥ still opens Displays settings. Fn and
   Caps Lock do not matter. A press belongs wholly to whoever got its first
@@ -593,8 +615,8 @@ it reaches the frontmost application. Its held repeats and release belong to
 that same press. After the answer closes, the next separate press passes
 through normally. Recording, composing, acting without answer content and idle without an answer
 never arm this answer interceptor; modified Escape chords and other keys keep
-their existing behavior. Drop recording, Screenshot, Case approval and shortcut recording
-temporarily keep Escape while an answer remains visible; afterwards only a
+their existing behavior. Drop recording, Screenshot, Case approval, shortcut recording
+and Edge search temporarily keep Escape while an answer remains visible. Only a
 still-visible answer rearms. The answer tap follows capture taps in the session
 chain, preserving cancellation even before an activity flag updates. It does
 not activate Whytap or steal keyboard focus.

@@ -981,7 +981,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         let clear = IslandIdleBlockers(
             dropFlowActive: false, agentPhaseActive: false, agentPanelVisible: false,
             meetingSuggestionActive: false, meetingRecordingActive: false, updateAvailable: false,
-            justUpdatedVisible: false, nowPlayingActive: false, rightModifierHeld: false,
+            justUpdatedVisible: false, rightModifierHeld: false,
             programmaticHoverExpansion: false)
         XCTAssertFalse(clear.isBusy)
         var asking = clear

@@ -132,6 +132,77 @@ final class HistoryHoverViewTests: XCTestCase {
         XCTAssertEqual(HistoryHoverPreviewPolicy.imageDisplaySize(natural: .zero, cap: cap), .zero)
     }
 
+    private func png(_ width: Int, _ height: Int) throws -> Data {
+        let bitmap = try XCTUnwrap(NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: width,
+            pixelsHigh: height, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true,
+            isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0))
+        return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+    }
+
+    func testFastHoverOnlyShowsTheFinalImageAndDoesNotReuseAnotherRowsPreview() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        func bubble(_ id: Int64, width: Int, height: Int) throws -> HistoryHoverPreviewBubble {
+            let item = ClipboardImagePayload(uuid: UUID(), fileExtension: "png", thumbnailData: Data())
+            try png(width, height).write(to: item.sidecarURL(in: root))
+            return HistoryHoverPreviewBubble(
+                card: .clipboard(.init(id: id, createdAt: Date(), payload: .image(item))), assetsDirectory: root)
+        }
+        let wide = try bubble(1, width: 64, height: 24)
+        let tall = try bubble(2, width: 20, height: 56)
+        let host = NSHostingView(rootView: wide)
+        host.sizingOptions = [.intrinsicContentSize, .minSize]
+        let panel = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 300, height: 360),
+                             styleMask: .borderless, backing: .buffered, defer: false)
+        panel.isReleasedWhenClosed = false
+        defer { panel.orderOut(nil); panel.contentView = nil; panel.close() }
+        panel.contentView = host
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
+        func waitForPreview(_ size: CGSize) async throws {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                if host.intrinsicContentSize == size { return }
+                try await Task.sleep(for: .milliseconds(10))
+            } while ContinuousClock.now < deadline
+            XCTAssertEqual(host.intrinsicContentSize, size)
+        }
+        let wideSize = CGSize(width: 80, height: 40)
+        let tallSize = CGSize(width: 36, height: 72)
+        try await waitForPreview(wideSize)
+        for index in 0..<11 {
+            host.rootView = index.isMultiple(of: 2) ? tall : wide
+            host.layoutSubtreeIfNeeded()
+            await Task.yield()
+        }
+        try await waitForPreview(tallSize)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(host.intrinsicContentSize, tallSize)
+    }
+
+    func testLargeHoverImagesAreDownsampledAndMissingOriginalsUseTheEmbeddedThumbnail() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let loader = HistoryHoverImageLoader()
+        let payload = ClipboardImagePayload(uuid: UUID(), fileExtension: "png", thumbnailData: try png(64, 32))
+        let file = payload.sidecarURL(in: root)
+        try png(1800, 900).write(to: file)
+        let preview = await loader.preview(for: payload, assetsDirectory: root)
+        XCTAssertEqual(preview?.width, 720)
+        XCTAssertEqual(preview?.height, 360)
+        try Data([0, 1, 2]).write(to: file)
+        let fallback = await loader.preview(for: payload, assetsDirectory: root)
+        XCTAssertEqual(fallback?.width, 64)
+        try FileManager.default.removeItem(at: file)
+        let missing = await loader.preview(for: payload, assetsDirectory: root)
+        XCTAssertEqual(missing?.height, 32)
+        let broken = ClipboardImagePayload(uuid: UUID(), fileExtension: "png", thumbnailData: Data())
+        let unavailable = await loader.preview(for: broken, assetsDirectory: nil)
+        XCTAssertNil(unavailable)
+    }
+
     func testEnterPasteUsesLocalKeyMonitorLikeTheBottomStrip() throws {
         // The bottom strip's proven Enter path: a local NSEvent keyDown
         // monitor matching Return(36)/NumpadEnter(76), swallowing the event

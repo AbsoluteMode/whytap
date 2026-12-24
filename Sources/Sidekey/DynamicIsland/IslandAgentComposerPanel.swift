@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum IslandAgentComposerOutsideClickPolicy {
     static func shouldCancel(composerVisible: Bool, clickInComposerPanel: Bool) -> Bool {
@@ -14,6 +15,8 @@ final class IslandAgentComposerPanel: NSPanel {
     fileprivate static let cursorWidth: CGFloat = 1.5
 
     private let rootView = NSView(frame: .zero)
+    private var edgeBackdrop: NSHostingView<EdgePanelSurface>?
+    private var edgeStyle = false
     private let placeholderLabel = NSTextField(labelWithString: IslandAgentWingView.composerPlaceholder)
     private let scrollView = NSScrollView(frame: .zero)
     private let textView = IslandAgentComposerTextView(frame: .zero)
@@ -67,6 +70,7 @@ final class IslandAgentComposerPanel: NSPanel {
     func show(
         frame targetFrame: NSRect,
         placeholder: String = IslandAgentWingView.composerPlaceholder,
+        edge: Bool = false,
         submit: @escaping (String) -> Void,
         cancel: @escaping () -> Void,
         textChanged: @escaping (String) -> Void = { _ in }
@@ -75,11 +79,15 @@ final class IslandAgentComposerPanel: NSPanel {
         cancelHandler = cancel
         textChangedHandler = textChanged
         placeholderLabel.stringValue = placeholder
+        edgeStyle = edge
         textView.string = ""
+        scrollView.contentView.scroll(to: .zero)
         textChanged("")
         placeholderLabel.isHidden = false
         setFrame(targetFrame, display: false)
         layoutComposerSubviews()
+        EdgeWindowArrival.prepare(self, from: edge ? IslandScreenResolver.currentDescriptor().edge?.side : nil,
+                                  backdrop: edgeBackdrop)
 
         // Same overlay pattern as the old bottom-centre AgentPanel: stay
         // non-activating so the panel joins the current full-screen Space
@@ -90,9 +98,10 @@ final class IslandAgentComposerPanel: NSPanel {
         focusTextView()
     }
 
-    func reposition(to targetFrame: NSRect) {
-        guard isVisible else { return }
-        setFrame(targetFrame, display: true)
+    func reposition(to targetFrame: NSRect, edge: Bool = false) {
+        guard isVisible, frame != targetFrame || edgeStyle != edge else { return }
+        edgeStyle = edge
+        setFrame(targetFrame, display: false)
         layoutComposerSubviews()
     }
 
@@ -224,7 +233,27 @@ final class IslandAgentComposerPanel: NSPanel {
         let bounds = NSRect(origin: .zero, size: frame.size)
         rootView.frame = bounds
 
-        let textFrame = bounds.insetBy(dx: Self.textHorizontalInset, dy: 0)
+        // Share the speech strip's glass while keeping AppKit in charge
+        // of the field editor, selection, horizontal scroll and caret.
+        if edgeStyle {
+            let backdrop = edgeBackdrop ?? NSHostingView(rootView: EdgePanelSurface(capsule: true))
+            if edgeBackdrop == nil {
+                backdrop.sizingOptions = []
+                rootView.addSubview(backdrop, positioned: .below, relativeTo: scrollView)
+                edgeBackdrop = backdrop
+            }
+            backdrop.frame = bounds
+        } else {
+            edgeBackdrop?.removeFromSuperview()
+            edgeBackdrop = nil
+        }
+        // The text system uses a flipped document and the label lives in
+        // its unflipped sibling. Center the actual line in both systems.
+        let line = ceil(textView.layoutManager?.defaultLineHeight(for: textView.font ?? .systemFont(ofSize: Self.fontSize))
+                        ?? placeholderLabel.intrinsicContentSize.height)
+        let inset = edgeStyle ? max(0, floor((bounds.height - line) / 2)) : Self.textVerticalInset
+        textView.textContainerInset = NSSize(width: 0, height: inset)
+        let textFrame = bounds.insetBy(dx: edgeStyle ? 14 : Self.textHorizontalInset, dy: 0)
         scrollView.frame = textFrame
 
         // The text view is the scroll view's document view: pin its height to
@@ -242,7 +271,13 @@ final class IslandAgentComposerPanel: NSPanel {
         docFrame.size.width = max(docFrame.size.width, scrollView.contentSize.width)
         textView.frame = docFrame
 
-        placeholderLabel.frame = textFrame.insetBy(dx: 0, dy: Self.textVerticalInset)
+        if edgeStyle {
+            let height = ceil(placeholderLabel.intrinsicContentSize.height)
+            placeholderLabel.frame = NSRect(x: textFrame.minX - 2, y: floor(textFrame.midY - height / 2),
+                                            width: textFrame.width, height: height)
+        } else {
+            placeholderLabel.frame = textFrame.insetBy(dx: 0, dy: Self.textVerticalInset)
+        }
     }
 
     private func installOutsideClickMonitors() {
@@ -294,7 +329,10 @@ final class IslandAgentComposerPanel: NSPanel {
     #if DEBUG
     var composerTextViewForTesting: NSTextView { textView }
 
-    func layoutForTesting(width: CGFloat, height: CGFloat) {
+    var composerPlaceholderForTesting: NSTextField { placeholderLabel }
+
+    func layoutForTesting(width: CGFloat, height: CGFloat, edge: Bool = false) {
+        edgeStyle = edge
         setFrame(NSRect(x: 0, y: 0, width: width, height: height), display: false)
         layoutComposerSubviews()
     }

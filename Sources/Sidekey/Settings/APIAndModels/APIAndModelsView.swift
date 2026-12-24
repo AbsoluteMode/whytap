@@ -787,7 +787,7 @@ struct ProviderKindIcon: View {
 
     static func systemName(for kind: AIProviderKind) -> String {
         switch kind {
-        case .onDevice: return "laptopcomputer"
+        case .onDevice: return TranscriptionProviderBrand.whytapRingSymbol
         case .soniox, .deepgram, .elevenLabs, .openRouter, .openAI, .anthropic, .openAICompatible: return "server.rack"
         }
     }

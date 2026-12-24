@@ -54,13 +54,6 @@ final class TranscriptionProviderBrandTests: XCTestCase {
         XCTAssertNil(brand.systemName)
     }
 
-    func testCustomLLMBrand() {
-        let brand = TranscriptionProviderBrand.customLLM
-        XCTAssertNil(brand.assetName)
-        XCTAssertEqual(brand.label, "Custom LLM")
-        XCTAssertEqual(brand.systemName, "server.rack")
-    }
-
     // MARK: routes
 
     @MainActor
@@ -69,6 +62,25 @@ final class TranscriptionProviderBrandTests: XCTestCase {
         let defaults = UserDefaults(suiteName: suite)!
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         return AIRoutingStore(defaults: defaults)
+    }
+
+    @MainActor
+    func testLocalSpeechShowsWhytapRingWithoutChangingTheProviderLabel() {
+        let routing = makeRouting()
+        let take = DropTake()
+        let server = routing.addServer(name: "Speech", baseURL: "http://localhost/v1")
+        let routes: [(FeatureRoute, String)] = [
+            (.init(account: .thisMac, model: "parakeet-tdt-v3"), "On this Mac"),
+            (.init(account: .server(server.id), model: "qwen3-asr"), "Speech")
+        ]
+        for (route, label) in routes {
+            take.begin(mode: .fast, route: route, routing: routing)
+            let brand = TranscriptionProviderBrand.currentDrop(take: take, routing: routing)
+            XCTAssertEqual(brand?.label, label)
+            XCTAssertEqual(brand?.systemName, "circle")
+            XCTAssertNil(brand?.modelBrand)
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropFast)?.systemName, brand?.systemName)
+        }
     }
 
     @MainActor
@@ -127,12 +139,14 @@ final class TranscriptionProviderBrandTests: XCTestCase {
             XCTAssertEqual(cleanup?.assetName, "model-qwen", id)
             XCTAssertEqual(cleanup?.label, "Qwen")
             XCTAssertNil(cleanup?.modelBrand, "custom servers never request remote artwork")
-            XCTAssertEqual(cleanup, .serverLLM(route, for: .meetingNotes))
-            XCTAssertNil(TranscriptionProviderBrand.serverLLM(route, for: .dropSmart))
+            XCTAssertEqual(cleanup, .localModel(route, for: .meetingNotes))
+            XCTAssertEqual(cleanup, .agent(.native, route: route))
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmart)?.systemName, "circle")
         }
         routing.setRoute(FeatureRoute(account: account, model: "local-editor"), for: .dropSmartCleanup)
         let brand = TranscriptionProviderBrand.currentDropCleanup(routing: routing)
-        XCTAssertEqual(brand?.systemName, "server.rack")
+        XCTAssertEqual(brand?.systemName, "circle")
+        XCTAssertNil(brand?.modelBrand)
         XCTAssertEqual(brand?.label, "llm.local")
     }
 
@@ -144,14 +158,15 @@ final class TranscriptionProviderBrandTests: XCTestCase {
             ("claude-sonnet-5", "model-anthropic"), ("command-r-plus", "model-cohere"), ("sonar-pro", "model-perplexity")
         ] {
             let route = FeatureRoute(account: account, model: id)
-            XCTAssertEqual(TranscriptionProviderBrand.serverLLM(route, for: .dropSmartCleanup)?.assetName, asset, id)
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmartCleanup)?.assetName, asset, id)
         }
         for id in ["my-qwen", "qwenish", "qwen/local-alias", "llm.local", "command-runner"] {
             let route = FeatureRoute(account: account, model: id)
-            XCTAssertEqual(TranscriptionProviderBrand.serverLLM(route, for: .dropSmartCleanup)?.systemName, "server.rack", id)
+            XCTAssertEqual(TranscriptionProviderBrand.localModel(route, for: .dropSmartCleanup)?.systemName, "circle", id)
+            XCTAssertEqual(TranscriptionProviderBrand.agent(.native, route: route).systemName, "circle", id)
         }
-        XCTAssertNil(TranscriptionProviderBrand.serverLLM(nil, for: .dropSmartCleanup))
-        XCTAssertNil(TranscriptionProviderBrand.serverLLM(.init(account: .openRouter, model: "qwen/qwen4"), for: .dropSmartCleanup))
+        XCTAssertNil(TranscriptionProviderBrand.localModel(nil, for: .dropSmartCleanup))
+        XCTAssertNil(TranscriptionProviderBrand.localModel(.init(account: .openRouter, model: "qwen/qwen4"), for: .dropSmartCleanup))
     }
 
     // MARK: assets resolve to bundled files

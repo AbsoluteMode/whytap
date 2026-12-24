@@ -37,7 +37,7 @@ struct OnDeviceSpeechCard: View {
             }
             switch status {
             case .notDownloaded:
-                symbol = "laptopcomputer"
+                symbol = TranscriptionProviderBrand.whytapRingSymbol
                 title = "Dictate without a key"
                 detail = "Speech is recognized on this Mac: no account, and audio never leaves it. "
                     + "\(model.displayName), \(model.approximateSize)."

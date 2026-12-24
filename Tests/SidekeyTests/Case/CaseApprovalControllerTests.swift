@@ -3,9 +3,30 @@ import Combine
 import SwiftUI
 import CoreGraphics
 import XCTest
+import WhytapCaseKit
 @testable import Sidekey
 
 // Requests carry obviously fake names; no real secrets or commands.
+
+private func allowlistRequest(long: Bool = false) -> CaseApprovalRequest {
+    let agents = CaseKnownClient.connectableClients.map {
+        CaseAppRegistration(id: UUID(), displayName: $0.displayName, identity: $0.identity,
+                            defaultMode: .approve, projectModes: [:], createdAt: .distantPast,
+                            allowedProjectIDs: [])
+    }
+    let requester = agents.first { $0.identity == CaseKnownClient.codex.identity }!
+    var keys = [CaseAllowlistKey(project: "Reports", name: "DEMO_URL"),
+                CaseAllowlistKey(project: "Studio / dev", name: "DEMO_KEY"),
+                CaseAllowlistKey(project: "Reports", name: "DEMO_TOKEN")]
+    if long {
+        keys += (1...(CaseAllowlistKey.maxKeys - keys.count)).map { CaseAllowlistKey(project: "Длинное название проекта",
+                                               name: "DEMO_REPORT_SERVICE_ACCESS_KEY_\($0)") }
+    }
+    var request = CaseApprovalRequest(appName: requester.displayName, projectName: "",
+                                      keyNames: [], command: "", timedMinutes: 0)
+    request.allowlist = CaseAllowlistReview(keys: keys, agents: agents, requesterID: requester.id)
+    return request
+}
 
 @MainActor
 private final class FakeApprovalKeyTap: CaseApprovalKeyIntercepting {
@@ -270,6 +291,78 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertNil(controller.current)
     }
 
+    func test_allowlist_requires_requester_and_resets_recipients_even_for_identical_prompts() async throws {
+        let prompt = allowlistRequest()
+        let review = try XCTUnwrap(prompt.allowlist)
+        let other = try XCTUnwrap(review.agents.first { $0.id != review.requesterID }).id
+        let first = await ask(prompt)
+        let serial = controller.promptSerial
+        let second = await ask(prompt)
+        controller.toggleAllowlistAgent(other, serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID], "The card is not armed yet")
+        clock.advance(by: 0.3)
+        controller.toggleAllowlistAgent(review.requesterID, serial: serial)
+        controller.toggleAllowlistAgent(UUID(), serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID])
+        controller.toggleAllowlistAgent(other, serial: serial)
+        let both: Set<UUID> = [review.requesterID, other]
+        XCTAssertEqual(controller.selectedAgentIDs, both)
+        controller.toggleAllowlistAgent(other, serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID])
+        controller.toggleAllowlistAgent(other, serial: serial)
+        controller.choose(.allowlist([other]))
+        controller.choose(.allowlist([review.requesterID]))
+        controller.choose(.allow)
+        XCTAssertEqual(controller.queuedCount, 2)
+        tap.press(.yes)
+        let accepted = await first.value
+        XCTAssertEqual(accepted, .allowlist(both))
+        clock.advance(by: 0.3)
+        controller.toggleAllowlistAgent(other, serial: serial)
+        XCTAssertEqual(controller.selectedAgentIDs, [review.requesterID])
+        controller.choose(.allowlist([review.requesterID]))
+        let result = await second.value
+        XCTAssertEqual(result, .allowlist([review.requesterID]))
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+    }
+
+    func test_allowlist_rejects_timed_access_and_clears_selection_on_cancel_and_timeout() async throws {
+        var use = request()
+        use.appID = UUID()
+        use.projectID = UUID()
+        var prompt = use
+        prompt.allowlist = allowlistRequest().allowlist
+        let first = await ask(use)
+        let second = await ask(prompt)
+        clock.advance(by: 0.3)
+        controller.choose(.allowlist([UUID()]))
+        XCTAssertEqual(controller.current, use)
+        tap.press(.timed)
+        let once = await first.value
+        XCTAssertEqual(once, .allowTimed(minutes: 15))
+        XCTAssertEqual(controller.current, prompt)
+        clock.advance(by: 0.3)
+        XCTAssertEqual(tap.mode, .keys(timed: false))
+        XCTAssertFalse(controller.offersTimed)
+        tap.press(.timed)
+        controller.resolve(.allowTimed(minutes: 15))
+        XCTAssertEqual(controller.current, prompt)
+        tap.press(.escape)
+        let cancelled = await second.value
+        XCTAssertEqual(cancelled, .deny)
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+        let withdrawn = await ask(prompt)
+        withdrawn.cancel()
+        let disconnected = await withdrawn.value
+        XCTAssertEqual(disconnected, .deny)
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+        let timed = await ask(prompt)
+        clock.advance(by: 100)
+        let expired = await timed.value
+        XCTAssertEqual(expired, .timedOut)
+        XCTAssertTrue(controller.selectedAgentIDs.isEmpty)
+    }
+
     func test_plain_allow_does_not_cover_waiting_prompts() async {
         let appID = UUID(), alpha = UUID()
         let r = CaseApprovalRequest(appName: "Claude Code", projectName: "alpha", keyNames: ["K"],
@@ -297,6 +390,20 @@ final class CaseApprovalControllerTests: XCTestCase {
             XCTAssertEqual(controller.keyDecision?.allow, key == .yes || key == .timed)
             XCTAssertFalse(tap.isRunning)
             XCTAssertNil(controller.current)
+        }
+    }
+
+    func test_allowlist_only_reports_success_after_the_vault_save() async throws {
+        let prompt = allowlistRequest()
+        for saved in [true, false] {
+            let pending = await ask(prompt)
+            clock.advance(by: 0.3)
+            tap.press(.yes)
+            let result = await pending.value
+            XCTAssertEqual(result, .allowlist([try XCTUnwrap(prompt.allowlist?.requesterID)]))
+            XCTAssertNil(controller.keyDecision)
+            controller.allowlistFinished(saved: saved)
+            XCTAssertEqual(controller.keyDecision?.allow, saved)
         }
     }
 
@@ -1069,6 +1176,70 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         XCTAssertGreaterThan(DecisionStyle.fillOpacity(enabled: true, chosen: false, pressed: true, hovered: true), hover)
         XCTAssertEqual(DecisionStyle.fillOpacity(enabled: false, chosen: false, pressed: true, hovered: true), 0)
         XCTAssertEqual(DecisionStyle.fillOpacity(enabled: true, chosen: false, pressed: false, hovered: false), 0)
+    }
+
+    func test_allowlist_groups_preserve_project_and_key_order() throws {
+        let review = try XCTUnwrap(allowlistRequest().allowlist)
+        XCTAssertEqual(CaseAllowlistView.groups(review.keys), [
+            .init(project: "Reports", names: ["DEMO_URL", "DEMO_TOKEN"]),
+            .init(project: "Studio / dev", names: ["DEMO_KEY"]),
+        ])
+    }
+
+    func test_allowlist_review_layout_offscreen() throws {
+        try withBrandAssets { try renderAllowlistReviews() }
+    }
+
+    private func renderAllowlistReviews() throws {
+        _ = NSApplication.shared
+        for (name, width) in [("allowlist", 312), ("allowlist-narrow", 260),
+                              ("allowlist-many", 312), ("allowlist-multi", 312), ("allowlist-unarmed", 312)] {
+            let narrow = width == 260
+            let size = CGSize(width: width + 24, height: 456)
+            let prompt = allowlistRequest(long: narrow || name == "allowlist-many")
+            let review = try XCTUnwrap(prompt.allowlist)
+            var selected: Set<UUID> = [review.requesterID]
+            if name == "allowlist-multi" {
+                selected.insert(try XCTUnwrap(review.agents.first { $0.identity == CaseKnownClient.claudeCode.identity }).id)
+            }
+            var cardSize = CGSize.zero
+            let card = CaseApprovalView(request: prompt, width: CGFloat(width),
+                                        pendingCount: narrow ? 2 : 0, isArmed: name != "allowlist-unarmed",
+                                        onChoose: { _ in XCTFail() }, reviewLimit: narrow ? 168 : 270,
+                                        optionHeld: narrow, selectedAgentIDs: selected)
+                .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
+                .padding(.top, 12)
+                .frame(width: size.width, height: size.height, alignment: .top)
+                .background(Color(white: 0.8))
+            let host = NSHostingView(rootView: card)
+            let window = NSWindow(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
+                                  styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            host.layoutSubtreeIfNeeded()
+            RunLoop.current.run(until: Date().addingTimeInterval(0.15))
+            host.layoutSubtreeIfNeeded()
+            XCTAssertFalse(window.isVisible || window.isKeyWindow)
+            XCTAssertEqual(cardSize.width, CGFloat(width))
+            XCTAssertGreaterThan(cardSize.height, 220)
+            XCTAssertLessThanOrEqual(cardSize.height, narrow ? 328 : 430)
+            func containsMinutes(_ view: NSView) -> Bool {
+                view is CaseApprovalMinutesTextField || view.subviews.contains(where: containsMinutes)
+            }
+            XCTAssertFalse(containsMinutes(host))
+            if let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] {
+                let directory = URL(fileURLWithPath: output, isDirectory: true)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                let height = ceil(cardSize.height) + 24
+                let rect = NSRect(x: 0, y: host.isFlipped ? 0 : host.bounds.height - height,
+                                  width: size.width, height: height)
+                let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: rect))
+                host.cacheDisplay(in: rect, to: bitmap)
+                let png = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+                try png.write(to: directory.appendingPathComponent(name + ".png"))
+            }
+        }
     }
 
     private struct EditableCard: View {

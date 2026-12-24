@@ -1298,6 +1298,16 @@ Case secrets manager:
   A visible duplicate returns `project_already_exists`. Clients limited to
   selected projects receive identical denials for hidden and unknown names.
   This operation never updates registrations, grants or key values.
+  [Per-key Bypass](customization/app-control.md#allow-agents-to-use-specific-keys)
+  starts in `IslandCaseAllowPanel` or with `case_request_allowlist` in the
+  unified plugin. The broker binds exact names to visible key and project
+  IDs. Only the local card can select additional recipients. Both paths
+  save the reviewed sets through `CaseVaultService.grantKeyBypass` in one
+  mutation at the reviewed revision. Each registration carries optional
+  exceptions. Listing and command resolution include individual keys
+  without expanding project operations. A command across projects needs
+  unambiguous names and explicit grants for all of them.
+  WHY: docs/decisions/2026-12-22-case-key-bypass.md.
   The unified plugin's `case_delete_projects` accepts exact names with
   expected counts. Only this transport can withdraw a pending review on
   cancellation or EOF. The broker always asks for one explicit decision,
@@ -2846,8 +2856,8 @@ configuration, project contents or credentials with the source.
 Application control: `plugins/whytap` runs one local stdio MCP server,
 `Contents/Helpers/whytap mcp`: the app controls of `whytap app mcp` plus the
 Case metadata, empty project creation and Add Key form of `whytap case mcp`.
-Only the unified server offers `case_delete_projects`, which always requires
-confirmation in Whytap. Both older commands keep working for existing setups. Case keeps its own client registrations,
+The unified server also offers `case_delete_projects` and
+`case_request_allowlist`. Both require a local decision in Whytap. Both older commands keep working for existing setups. Case keeps its own client registrations,
 project scope and approvals. An unregistered client gets only
 the app tools. Case -> Connect writes this `whytap` entry and removes its older
 `case` entry; Disconnect removes only that older entry. Secret use stays in

@@ -40,6 +40,9 @@ struct PasteboardSnapshot: Equatable {
 ///      the clipboard was replaced in the meantime
 /// ```
 ///
+/// Step 7 allows a shorter publication wait for realtime Drop when plain
+/// text is already advertised and no activation is needed.
+///
 /// The dictation is published as promised data (`PromisedPasteboardPayload`)
 /// so the engine learns when a reader takes it: Chromium/Electron targets
 /// read only when the page handles the paste, which can be long after a
@@ -145,6 +148,9 @@ final class AutoPasteEngine {
     /// section 7: shorter than this and some apps coalesce / drop events.
     static let keyEventGapUs: UInt32 = 12_000
 
+    /// Keep a main-loop interval for other readers even after publication.
+    static let publishedTextSettleMs: UInt32 = 40
+
     /// Why the last `paste(_:)` stopped without pasting, when the take can
     /// be retried as is (its text kept): the take's target was not in
     /// front, the clipboard changed, or a remote copy prevented a paste.
@@ -222,6 +228,7 @@ final class AutoPasteEngine {
     private let setClipboardSuppression: SetClipboardSuppressionFn
     private let suppressClipboardThrough: SuppressClipboardThroughFn
     private let currentChangeCount: CurrentChangeCountFn
+    private let canShortenTextWait: (Int) -> Bool
     private let localEditor: LocalEditorFn
     private let readMonitor: PasteboardReadMonitor
     private let restoreTiming: RestoreTiming
@@ -274,7 +281,8 @@ final class AutoPasteEngine {
 
     // MARK: - Initialisers
 
-    convenience init(suppression: ClipboardSuppression = .shared) {
+    convenience init(suppression: ClipboardSuppression = .shared,
+                     isRealtimeDrop: @escaping @MainActor () -> Bool = { false }) {
         let log = OSLog(subsystem: "com.rootwise.sidekey", category: "pipeline")
         let reads = PasteboardReadMonitor()
         let ledger = PasteboardWriteLedger()
@@ -304,6 +312,9 @@ final class AutoPasteEngine {
             setClipboardSuppression: { flag in suppression.setSuppressed(flag) },
             suppressClipboardThrough: { count in suppression.suppressThrough(changeCount: count) },
             currentChangeCount: { NSPasteboard.general.changeCount },
+            canShortenTextWait: { generation in
+                isRealtimeDrop() && PromisedPasteboardPayload.publishesText(on: .general, generation: generation)
+            },
             localEditor: {
                 guard let editor = DropLocalEditor(focusedIn: DropLocalEditor.keyWindow) else { return nil }
                 let name = NSRunningApplication.current.localizedName ?? "Whytap"
@@ -337,6 +348,7 @@ final class AutoPasteEngine {
         setClipboardSuppression: @escaping SetClipboardSuppressionFn = { _ in },
         suppressClipboardThrough: @escaping SuppressClipboardThroughFn = { _ in },
         currentChangeCount: @escaping CurrentChangeCountFn = { 0 },
+        canShortenTextWait: @escaping (Int) -> Bool = { _ in false },
         localEditor: @escaping LocalEditorFn = { nil },
         readMonitor: PasteboardReadMonitor = PasteboardReadMonitor(),
         restoreTiming: RestoreTiming = .standard,
@@ -364,6 +376,7 @@ final class AutoPasteEngine {
         self.setClipboardSuppression = setClipboardSuppression
         self.suppressClipboardThrough = suppressClipboardThrough
         self.currentChangeCount = currentChangeCount
+        self.canShortenTextWait = canShortenTextWait
         self.localEditor = localEditor
         self.readMonitor = readMonitor
         self.restoreTiming = restoreTiming
@@ -622,6 +635,13 @@ final class AutoPasteEngine {
         }
         logEmit(.info, "autopaste_modifiers_released wait_ms=\(Int(modifierWaitMs))")
 
+        // Qualify before activation. Edit, rich content, held modifiers and
+        // a missing or changing recipient keep the full publication wait.
+        // WHY: docs/decisions/2026-12-24-drop-stop-paste-latency.md
+        let publishedInPlace = editSelection == nil && !formatting.usesRichPaste
+            && modifierWaitMs < Self.modifierPollIntervalMs && canShortenTextWait(counts.after)
+            && target.map { !isTerminated($0.pid) && frontmostAppInfo()?.pid == $0.pid } == true
+
         // Step 6: restore focus to the take's target. If that app died or
         // no target was remembered, skip; paste lands wherever focus
         // currently is (acceptable degradation).
@@ -631,12 +651,11 @@ final class AutoPasteEngine {
         // Step 7: settle.
         sleepUs(Self.postFocusSettleMs * 1000)
 
-        // Step 8: settle again before posting (friend's recipe: 80 ms
-        // between write and post lets the pasteboard daemon publish the
-        // new generation). This one does not block the main thread, so a
-        // reader that asked for the dictation before Cmd+V (a clipboard
-        // manager) is served now and is not mistaken for the target.
-        await asyncSleepMs(UInt64(Self.postWriteSettleMs))
+        // Step 8: yield the main thread so clipboard managers requesting
+        // the promised data now do not count as a read after Cmd+V.
+        let shortWait = publishedInPlace && frontmostBeforeSettle?.pid == target?.pid && !Task.isCancelled
+        let settleMs = shortWait ? Self.publishedTextSettleMs : Self.postWriteSettleMs
+        await asyncSleepMs(UInt64(settleMs))
 
         // Step 9: the posting boundary. The settle above lets the world
         // move: the app may be quitting (the clipboard was given back),
@@ -698,7 +717,7 @@ final class AutoPasteEngine {
             return false
         }
         let readsAtPaste = readMonitor.readCount
-        logEmit(.info, "autopaste_posted_cmdv")
+        logEmit(.info, "autopaste_posted_cmdv settle_ms=\(settleMs)")
 
         // Step 11: give the clipboard back once the target has read the
         // dictation. A fixed delay lost the race against busy Chromium

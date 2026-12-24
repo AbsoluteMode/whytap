@@ -122,7 +122,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var dropAutoStopStartPending = false
     private let dropAutoStopWatch = DropAutoStopWatch()
     private var dropAutoStopTask: Task<Void, Never>?
-    private let autoPasteEngine = AutoPasteEngine()
+    private let autoPasteEngine = AutoPasteEngine(isRealtimeDrop: {
+        DropTake.shared.route.map { $0.account != .thisMac } ?? false
+    })
     private var hotkey: HotkeyShortcutMonitor?
     private var helpHotkey: CarbonHotkeyMonitor?
     /// Independent monitors for the user's tool bindings, regardless of layout.

@@ -131,6 +131,7 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
 
     private var chunker = StreamingAudioChunker()
     private var finishGate = StreamingFinishGate()
+    private var realtimeDrop = false
     /// Failsafe bound for the finishing tail: gate maxTail (450 ms) +
     /// scheduling margin. If tap callbacks die right at release (BT
     /// route glitch) the gate never observes another buffer — this
@@ -253,6 +254,11 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         ) { [weak self] _ in
             self?.restartMonitor.trigger()
         }
+    }
+
+    convenience init(realtimeDrop: Bool) {
+        self.init()
+        self.realtimeDrop = realtimeDrop
     }
 
     deinit {
@@ -399,7 +405,11 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         }
         os_log("streaming engine: finish requested", log: Self.log, type: .info)
         chunkerQueue.async { [weak self] in
-            self?.finishGate.beginFinish()
+            guard let self else { return }
+            self.finishGate.beginFinish()
+            if self.realtimeDrop, let ready = self.chunker.beginRealtimeTail() {
+                self.publish(ready)
+            }
         }
         // Failsafe: if the tap stops delivering buffers the gate can
         // never fire — bound the tail by wall clock. stop() is
@@ -563,17 +573,17 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
         let durationMs = Double(samples.count) / 16.0
         chunkerQueue.async { [weak self] in
             guard let self else { return }
-            // Feed the chunker FIRST so the buffer that completes the
-            // tail is itself part of the outbound audio, then ask the
-            // gate. A fire dispatches the normal stop() (idempotent).
-            let produced = self.chunker.feed(samples: samples)
-            for chunk in produced {
-                self.accumulate(chunk)               // tee into turn buffer
-                self.chunksContinuation.yield(chunk)
+            let reason = self.finishGate.observe(level: level, durationMs: durationMs)
+            if self.chunker.inRealtimeTail {
+                // Queue the last bytes before hardware teardown. The normal
+                // stop still drains late callbacks and alone closes the stream.
+                if let packet = self.chunker.feedTail(samples: samples, finishing: reason != nil) {
+                    self.publish(packet)
+                }
+            } else {
+                for chunk in self.chunker.feed(samples: samples) { self.publish(chunk) }
             }
-            if let reason = self.finishGate.observe(
-                level: level, durationMs: durationMs
-            ) {
+            if let reason {
                 os_log(
                     "streaming engine: finish gate fired reason=%{public}@",
                     log: Self.log, type: .info, reason.rawValue
@@ -586,6 +596,12 @@ final class StreamingAudioEngine: StreamingAudioSourcing, @unchecked Sendable {
                 }
             }
         }
+    }
+
+    /// Tee the same bytes to local recovery and the ordered sender.
+    private func publish(_ packet: Data) {
+        accumulate(packet)
+        chunksContinuation.yield(packet)
     }
 
     // MARK: - Audio metering

@@ -43,6 +43,11 @@ Voice flow (Drop / dictation):
         swallow + Backspace the leaked spaces; release = graceful finish:
         post-release tail until ~140ms of silence / max 450ms
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
+        realtime Drop switches from 120 ms to 40 ms packet boundaries at
+        Stop. The sender can receive buffered speech during the silence
+        hold. Each callback supplies at most one tail packet. The gate
+        buffer goes out before hardware teardown, then the ordinary
+        final drain covers any later callback before endInput.
         Escape cancels capture, including during session setup. Start, release
         and cancel run on the main queue in detector order.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
@@ -274,7 +279,11 @@ Voice flow (Drop / dictation):
             generation its write produced (a clipboard claim): newer content
             before Cmd+V stops the paste (false) and is never restored over;
             a remembered target (fixed when the paste starts) that loses
-            focus during the 80 ms non-blocking settle stops it too, and
+            focus during the non-blocking settle stops it too. Realtime
+            Drop can shorten the 80 ms publication wait to 40 ms for
+            plain text advertised on the owned generation, with the live
+            target already in front and no modifier wait. Edit and rich
+            text retain 80 ms. In both paths,
             ownership plus the frontmost recipient are rechecked between
             Command-down and V-down in a fixed order, recipient last (V is
             never sent otherwise; the remaining microsecond window is an

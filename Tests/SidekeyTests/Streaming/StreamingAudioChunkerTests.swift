@@ -11,6 +11,49 @@ import XCTest
 /// tap → converter → this chunker.
 final class StreamingAudioChunkerTests: XCTestCase {
 
+    func testStopImmediatelyPublishesBufferedSpeechWithoutWaitingForSilence() {
+        var chunker = StreamingAudioChunker()
+        XCTAssertTrue(chunker.feed(samples: Array(repeating: 0.1, count: 1600)).isEmpty) // 100 ms
+        XCTAssertEqual(chunker.beginRealtimeTail()?.count, 1280 * 2) // 80 ms in one packet
+        XCTAssertNil(chunker.beginRealtimeTail())
+        XCTAssertNil(chunker.feedTail(samples: Array(repeating: 0.2, count: 319), finishing: false))
+        XCTAssertEqual(chunker.feedTail(samples: [0.2], finishing: false)?.count, 640 * 2)
+        XCTAssertNil(chunker.drain())
+    }
+
+    func testRealtimeTailKeepsEverySampleThroughTheGateAndLateCallbacks() {
+        for size in [341, 1360, 1488] {
+            for offset in [0, 1, 639, 640, 641, 1279, 1280, 1919] {
+                var regular = StreamingAudioChunker()
+                var realtime = StreamingAudioChunker()
+                let before = (0..<offset).map { Float($0 % 101) / 150 }
+                var expected = Data(regular.feed(samples: before).joined())
+                var actual = Data(realtime.feed(samples: before).joined())
+                if let packet = realtime.beginRealtimeTail() { actual.append(packet) }
+                var gate = StreamingFinishGate()
+                _ = gate.observe(level: 0.01, durationMs: 200)
+                gate.beginFinish()
+                var tick = 0
+                while true {
+                    let speaking = tick < 2
+                    let samples = (0..<size).map { Float(($0 + tick) % 151) / (speaking ? 200 : 150_000) }
+                    let reason = gate.observe(level: AudioMeter.normalize(samples: samples), durationMs: Double(size) / 16)
+                    for chunk in regular.feed(samples: samples) { expected.append(chunk) }
+                    if let packet = realtime.feedTail(samples: samples, finishing: reason != nil) { actual.append(packet) }
+                    XCTAssertGreaterThanOrEqual(actual.count, expected.count)
+                    if reason != nil { break }
+                    tick += 1
+                }
+                if let residual = regular.drain() { expected.append(residual) }
+                XCTAssertEqual(actual, expected)
+                XCTAssertNil(realtime.drain())
+                let late: [Float] = [-1, 0.5, 1]
+                XCTAssertEqual(realtime.feedTail(samples: late, finishing: true), Data([1, 128, 255, 63, 255, 127]))
+                XCTAssertNil(realtime.drain())
+            }
+        }
+    }
+
     /// Sanity: a feed smaller than the chunk size produces no output yet.
     func testSmallFeedBuffersUntilChunkSizeReached() {
         var chunker = StreamingAudioChunker(chunkSampleCount: 1920)

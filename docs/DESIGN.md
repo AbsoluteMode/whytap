@@ -135,14 +135,13 @@ Show the destination as an empty outline and keep the held card opaque.
 A secondary click opens Set Hotkey and Remove from Edge. The plus opens
 Edge shortcuts. Keep tool selection and hotkey recording separate.
 
-Open the fan with a focused search line and a small native loupe.
-Keep the 184 × 32 pt hit area transparent. Draw a 158 × 1 pt underline
-that fades to clear after the first 45% and brightens on hover.
-Match the text and loupe to the system appearance with a small contrasting
-shadow. The insertion point invites immediate typing.
-At the top the line shares the ring's band. At the bottom it sits above
+Open the fan with a focused 184 × 32 pt search field. Use the command
+cards’ dark tint, 10 pt corners and gentle hover. Make the field opaque
+so text underneath cannot show through. Use a white loupe, text and
+insertion point. Soften the placeholder to distinguish it from a query.
+At the top the field shares the ring's band. At the bottom it sits above
 the highest row. On either vertical edge it leads the column.
-Keep the line still as matches change. Arrow keys highlight a saved card
+Keep the field still as matches change. Arrow keys highlight a saved card
 even before typing. A query replaces the cards with up to five results
 and moves the scroll indicator from the plus to the field. Give the
 selected card a lighter fill. Only a nonempty query changes the ring

@@ -242,12 +242,12 @@ struct IslandHoverSearchField: NSViewRepresentable {
     let onCommand: (IslandHoverSearchCommand) -> Void
     var takeFocusRequest: (() -> Bool)? = nil
     var placeholder = "Search all tools"
-    var lineScheme: ColorScheme?
+    var edgeStyle = false
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
         let field = IslandHoverSearchNativeField(frame: .zero)
         // Edge needs the transparent interior on pre-Liquid Glass systems too.
-        if lineScheme != nil, !(field.cell is IslandHoverSearchGlassCell) {
+        if edgeStyle, !(field.cell is IslandHoverSearchGlassCell) {
             field.cell = IslandHoverSearchGlassCell(textCell: "")
         }
         field.delegate = context.coordinator
@@ -261,15 +261,14 @@ struct IslandHoverSearchField: NSViewRepresentable {
             field.drawsBackground = false
             field.backgroundColor = .clear
         }
-        if let lineScheme {
-            let ink: NSColor = lineScheme == .dark ? .white : .black
-            field.appearance = NSAppearance(named: lineScheme == .dark ? .darkAqua : .aqua)
+        if edgeStyle {
+            field.appearance = NSAppearance(named: .darkAqua)
             field.font = .systemFont(ofSize: 13, weight: .medium)
-            field.textColor = ink
+            field.textColor = .white
             field.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-                .foregroundColor: ink.withAlphaComponent(0.88)
+                .foregroundColor: NSColor.white.withAlphaComponent(0.8)
             ])
-            field.lineInk = ink
+            field.edgeInk = .white
         } else {
             field.font = .systemFont(ofSize: 12)
             field.textColor = NSColor.white.withAlphaComponent(0.92)
@@ -357,7 +356,7 @@ final class IslandHoverSearchNativeField: NSSearchField {
     var onFocusChange: (Bool) -> Void = { _ in }
     var takeFocusRequest: (() -> Bool)?
     private var resignKeyObserver: NSObjectProtocol?
-    fileprivate var lineInk: NSColor? {
+    fileprivate var edgeInk: NSColor? {
         didSet { updateSearchGlyph() }
     }
     private var searchGlyph: IslandHoverSearchGlyphView?
@@ -395,7 +394,7 @@ final class IslandHoverSearchNativeField: NSSearchField {
             addSubview(glyph)
             searchGlyph = glyph
         }
-        glyph.contentTintColor = lineInk?.withAlphaComponent(0.94) ?? NSColor.white.withAlphaComponent(0.62)
+        glyph.contentTintColor = edgeInk?.withAlphaComponent(0.94) ?? NSColor.white.withAlphaComponent(0.62)
         let nativeButtonRect = cell.searchButtonRect(forBounds: bounds)
         let side = max(0, min(14, nativeButtonRect.width, nativeButtonRect.height))
         glyph.frame = NSRect(
@@ -461,7 +460,7 @@ final class IslandHoverSearchGlassCell: NSSearchFieldCell {
         let editor = super.setUpFieldEditorAttributes(textObj)
         editor.drawsBackground = false
         editor.backgroundColor = .clear
-        if let ink = (controlView as? IslandHoverSearchNativeField)?.lineInk {
+        if let ink = (controlView as? IslandHoverSearchNativeField)?.edgeInk {
             (editor as? NSTextView)?.insertionPointColor = ink
         }
         return editor

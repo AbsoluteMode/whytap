@@ -31,7 +31,6 @@ final class EdgeFanModel: ObservableObject {
     @Published var hovered: EdgeFanTarget?
     @Published var pressed: EdgeFanTarget?
     @Published var search: EdgeFanSearch?
-    var searchScheme: ColorScheme = .dark
     var editQuery: (String) -> Void = { _ in }
     var searchCommand: (IslandHoverSearchCommand) -> Void = { _ in }
     var takeSearchFocus: (UUID) -> Bool = { _ in false }
@@ -237,8 +236,6 @@ final class EdgeFanPanel: NSPanel {
         guard model.search == nil else { return }
         focusPending = true
         model.scrollDirection = 0
-        // The rest of the fan uses darkAqua. The line sits directly over the desktop.
-        model.searchScheme = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
         model.search = EdgeFanSearch(savedOffset: model.layout.window.offset)
         appState.edgeSearchActive = true
         updateLayout(for: currentAnchor, status: model.status)

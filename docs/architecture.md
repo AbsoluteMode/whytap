@@ -45,7 +45,12 @@ Voice flow (Drop / dictation):
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
         Escape cancels capture, including during session setup. Start, release
         and cancel run on the main queue in detector order.)
-       -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
+       -> AutoPasteEngine.rememberDropTarget binds the Drop recipient independently
+            of History. When Whytap is still frontmost without a paste responder,
+            use the system's focused external editor or a pending return from
+            Settings. An unaddressed take waits for explicit Retry. Before
+            posting a paste, check for keyboard focus in a Whytap panel.
+            WHY: docs/decisions/2026-12-24-settings-return-focus.md
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the
             latch, never the current preference

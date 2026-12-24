@@ -11,6 +11,30 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
     static let didStartVisit = Notification.Name("SettingsWindowController.didStartVisit")
     private var activationObservation: AnyCancellable?
     private var previousApp: NSRunningApplication?
+    private var returnObservation: AnyCancellable?
+    private var returningTo: NSRunningApplication?
+
+    /// A Drop hotkey can arrive between the close button and macOS
+    /// completing the activation. Only that handoff can supply a target.
+    var pendingDropRecipient: AutoPasteEngine.RememberedTarget? {
+        guard let app = returningTo, !app.isTerminated, !app.isHidden,
+              let name = app.localizedName, canFinishReturn else { return nil }
+        return .init(pid: app.processIdentifier, name: name)
+    }
+
+    private var canFinishReturn: Bool {
+        activationObservation == nil && Self.shouldReturnFocus(
+            isFrontmost: NSApp.isActive && NSWorkspace.shared.frontmostApplication == .current,
+            hasModalWindow: NSApp.modalWindow != nil,
+            windows: NSApp.windows.filter { $0 !== self.window }
+        )
+    }
+
+    private func endReturn() {
+        returningTo = nil
+        returnObservation = nil
+    }
+
     private let permissionsViewModel: PermissionsSettingsViewModel
     private let apiAndModelsViewModel: APIAndModelsViewModel
     let selection = SettingsWindowSelection()
@@ -99,6 +123,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
 
     /// Bring the window forward and refresh the selected tab.
     func show(tab: SettingsWindowTab = .apiAndModels, feature: AIFeature? = nil) {
+        endReturn()
         rememberPreviousApp(NSWorkspace.shared.frontmostApplication)
         if activationObservation == nil {
             // Settings can stay open while the user works in a different app.
@@ -139,17 +164,21 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
         previousApp = nil
         guard NSApp.isActive, let target else { return }
 
-        // Let closing finish before checking whether another window took the keyboard.
         // WHY: docs/decisions/2026-12-24-settings-return-focus.md
+        returningTo = target
+        let center = NotificationCenter.default
+        returnObservation = center.publisher(for: NSApplication.didResignActiveNotification)
+            .merge(with: center.publisher(for: NSWindow.didBecomeKeyNotification))
+            .first()
+            .sink { [weak self] _ in self?.endReturn() }
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.activationObservation == nil,
-                  Self.shouldReturnFocus(
-                    isFrontmost: NSApp.isActive && NSWorkspace.shared.frontmostApplication == .current,
-                    hasModalWindow: NSApp.modalWindow != nil,
-                    windows: NSApp.windows.filter { $0 !== self.window }
-                  ), !target.isTerminated, !target.isHidden else { return }
+            guard let self, self.returningTo == target else { return }
+            guard self.canFinishReturn, !target.isTerminated, !target.isHidden else {
+                self.endReturn()
+                return
+            }
             NSApp.yieldActivation(to: target)
-            target.activate(options: [])
+            if !target.activate(options: []) { self.endReturn() }
         }
     }
 

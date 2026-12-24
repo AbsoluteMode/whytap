@@ -1411,7 +1411,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func deliverDropTranscript(
         _ text: String, formatting: SmartFormattingProfile = .plain
     ) async -> AutoPasteEngine.PasteOutcome {
-        await autoPasteEngine.pasteWithOutcome(text, formatting: formatting, to: autoPasteEngine.currentTarget())
+        await autoPasteEngine.pasteWithOutcome(text, formatting: formatting, to: autoPasteEngine.dropRecipient)
     }
 
     private func finishDropDelivery(
@@ -1423,7 +1423,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let generation = streamingSetupGeneration
         let cleaned = text
         AppState.shared.phase = .inserting
-        let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.currentTarget())
+        let edit = editTarget(for: cleaned, formatting: formatting, recipient: autoPasteEngine.dropRecipient)
         let outcome = await deliverDropTranscript(cleaned, formatting: formatting)
         guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         let pasted = outcome.pasted
@@ -2704,8 +2704,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func rememberDropTarget() {
         let start = ContinuousClock.now
-        autoPasteEngine.rememberDropTarget()
-        dropEdit.begin(recipient: autoPasteEngine.hasLocalDropTarget ? nil : autoPasteEngine.currentTarget(), at: start)
+        autoPasteEngine.rememberDropTarget(returningTo: settingsWindowController?.pendingDropRecipient)
+        dropEdit.begin(recipient: autoPasteEngine.hasLocalDropTarget ? nil : autoPasteEngine.dropRecipient, at: start)
         AppState.shared.dropTargetsHoverEditor = autoPasteEngine.hasLocalDropTarget && DropLocalEditor.keyWindow is IslandPanel
     }
 
@@ -3635,9 +3635,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // caller owns the phase (it flips to `.deliveryFailed`).
                 rawOutcome.value = nil
                 guard let self, generation == self.streamingSetupGeneration else { return false }
-                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.currentTarget())
+                let edit = self.editTarget(for: raw, formatting: .plain, recipient: self.autoPasteEngine.dropRecipient)
                 let outcome = await self.autoPasteEngine.pasteWithOutcome(
-                    raw, to: self.autoPasteEngine.currentTarget()
+                    raw, to: self.autoPasteEngine.dropRecipient
                 )
                 guard generation == self.streamingSetupGeneration, !Task.isCancelled else { return false }
                 rawOutcome.value = outcome
@@ -3785,6 +3785,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// A refused paste stays bound to its own target and bypasses processing.
     private func retryRefusedPaste(_ pending: DropPasteRetry, generation: UInt64) async {
+        var pending = pending
+        if pending.needsInputField {
+            guard let recipient = autoPasteEngine.retryRecipient() else {
+                parkRefusedPaste(pending, refusal: .noInputField, targetApp: nil)
+                return
+            }
+            pending.bind(to: recipient)
+        }
         let edit = editTarget(for: pending.text, formatting: pending.formatting, recipient: pending.target)
         let outcome = await autoPasteEngine.pasteWithOutcome(
             pending.text, formatting: pending.formatting, to: pending.target

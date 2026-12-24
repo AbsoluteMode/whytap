@@ -1447,6 +1447,118 @@ final class AutoPasteEngineTests: XCTestCase {
         XCTAssertEqual(env.restoreCalls.count, 1)
     }
 
+    func testSystemFocusedEditorTakesPriorityOverStaleFrontmostAndPendingReturn() async {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        env.receivesKeys = { $0 == Self.targetA.pid }
+        env.focusedEditorApp = Self.targetA
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetB)
+        XCTAssertEqual(engine.currentDropTarget().pid, Self.targetA.pid)
+        env.frontmost = Self.targetA
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        await engine.waitForPendingRestore()
+    }
+
+    func testDropStartsBeforeSettingsReturnsFocusAndPastesIntoOriginalApp() async {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        env.receivesKeys = { $0 == Self.targetA.pid }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetA)
+        XCTAssertEqual(engine.currentDropTarget().pid, Self.targetA.pid)
+        XCTAssertEqual(engine.dropRecipient, Self.targetA)
+        env.frontmost = Self.targetA
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.postedEvents.count, 4)
+        await engine.waitForPendingRestore()
+    }
+
+    func testHistoryCannotReplaceAnExternalDropDuringProcessing() async {
+        let env = TestEnv(frontmost: Self.targetA, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetB)
+        env.frontmost = Self.targetB
+        engine.rememberTargetBeforeRecording()
+        XCTAssertEqual(engine.currentTarget(), Self.targetB)
+        XCTAssertEqual(engine.currentDropTarget().pid, Self.targetA.pid)
+        env.frontmostAfterActivate = Self.targetA
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertTrue(result.pasted)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertEqual(env.activatedPids, [Self.targetA.pid])
+        XCTAssertEqual(env.postedEvents.count, 4)
+        await engine.waitForPendingRestore()
+        env.frontmost = Self.targetB
+        env.frontmostAfterActivate = nil
+        engine.rememberDropTarget()
+        XCTAssertEqual(engine.dropRecipient, Self.targetB)
+    }
+
+    func testEmptyWhytapWindowNeverGetsCmdVAndExplicitRetryBindsOnce() async throws {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        env.receivesKeys = { $0 != getpid() }
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        XCTAssertNil(engine.currentDropTarget().pid)
+        let outcome = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertFalse(outcome.pasted)
+        XCTAssertEqual(outcome.refusal, .noInputField)
+        XCTAssertNil(engine.retryRecipient())
+        XCTAssertTrue(env.postedEvents.isEmpty)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        XCTAssertEqual(env.snapshotCalls, 0)
+        var pending = try XCTUnwrap(DropPasteRetry.make(
+            from: outcome, text: "dictated", rawTranscript: "raw", formatting: .plain
+        )?.retry)
+        XCTAssertTrue(pending.needsInputField)
+        env.frontmost = Self.targetA
+        pending.bind(to: try XCTUnwrap(engine.retryRecipient()))
+        pending.bind(to: Self.targetB)
+        XCTAssertEqual(pending.target, Self.targetA)
+        XCTAssertFalse(pending.needsInputField)
+        let retry = await engine.pasteWithOutcome(pending.text, to: pending.target)
+        XCTAssertTrue(retry.pasted)
+        XCTAssertEqual(env.pastedText, "dictated")
+        XCTAssertEqual(env.postedEvents.count, 4)
+        await engine.waitForPendingRestore()
+    }
+
+    func testRealWhytapPasteResponderKeepsPriorityOverReturningApp() async {
+        let own = AutoPasteEngine.RememberedTarget(pid: getpid(), name: "Whytap")
+        let env = TestEnv(frontmost: own, modifierFlagsSequence: [[]], permission: true)
+        let engine = env.makeEngine()
+        engine.rememberDropTarget(returningTo: Self.targetA)
+        XCTAssertEqual(engine.dropRecipient, own)
+        let result = await engine.paste("note")
+        XCTAssertTrue(result)
+        XCTAssertTrue(env.activatedPids.isEmpty)
+        await engine.waitForPendingRestore()
+    }
+
+    func testPanelTakingKeyboardDuringPasteCannotConsumeDrop() async {
+        let env = makeRestoreEnv()
+        let engine = env.makeEngine()
+        engine.rememberDropTarget()
+        env.onSleep = { [unowned env] _ in
+            if env.postedEvents.count == 1 { env.receivesKeys = { _ in false } }
+        }
+        let result = await engine.pasteWithOutcome("dictated", to: engine.dropRecipient)
+        XCTAssertFalse(result.pasted)
+        XCTAssertEqual(result.refusal, .targetNotInFront)
+        XCTAssertEqual(result.target, Self.targetA)
+        XCTAssertEqual(env.postedEvents.count, 2)
+        XCTAssertFalse(env.postedEvents.contains { $0.keyCode == Self.v })
+        XCTAssertEqual(env.pasteboardItems, env.initialPasteboardItems)
+    }
+
     /// Smart reads Accessibility context and picks a paste format from the
     /// take's app. For a Whytap editor the frontmost app is unrelated.
     func testDropTargetIdentityHidesTheFrontmostAppBehindAWhytapEditor() {
@@ -1576,6 +1688,8 @@ private final class TestEnv {
     /// the keyboard at take start and accepts (true) or has gone (false).
     var localEditorAccepts: Bool?
     var localEditorInsertions: [String] = []
+    var receivesKeys: (pid_t) -> Bool = { _ in true }
+    var focusedEditorApp: AutoPasteEngine.RememberedTarget?
 
     private var simulatedClockMs: UInt64 = 0
 
@@ -1696,6 +1810,8 @@ private final class TestEnv {
                     return self?.localEditorAccepts ?? false
                 }
             },
+            canReceiveDropKeys: { [weak self] pid in self?.receivesKeys(pid) ?? false },
+            focusedEditorApp: { [weak self] in self?.focusedEditorApp },
             readMonitor: readMonitor,
             restoreTiming: restoreTiming
         )

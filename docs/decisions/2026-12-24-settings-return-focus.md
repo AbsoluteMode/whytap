@@ -13,6 +13,21 @@ turn it checks that Whytap still has focus, Settings has stayed closed,
 and no other window needs the keyboard. It then asks the last application
 to activate if it is still running and visible.
 
-Redirecting a completed dictation to a previous app could put words in
-a different document. Returning focus at close lets the user choose a
-different field before starting Drop. The normal target checks still apply.
+A hotkey can arrive before activation finishes. Drop first respects the
+native editor and the Paste responder of an active Whytap window. If macOS
+still lists Whytap without a receiver, Drop checks for an external editor
+whose process matches the system's focused application. A pending transfer
+from Settings can supply the destination while it is in progress. The
+transfer ends on deactivation, another key window, reopening Settings or
+a rejected request.
+
+Drop binds that destination at the start of the recording. History can
+capture its own app without changing the target for processing, insertion
+or recovery. Before sending the paste shortcut, Drop checks that a Whytap
+panel has not taken keyboard focus from the destination.
+
+With no recipient in Whytap, sending a shortcut would produce an alert.
+Keep the finished text for Retry. Only that explicit action can bind a
+previously unaddressed take to the newly focused application. A take with
+a known external recipient stays bound to it throughout Retry. Sending a
+second copy after a keystroke has already gone out could duplicate text.

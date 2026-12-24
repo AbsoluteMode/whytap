@@ -377,6 +377,11 @@ Edit after Drop:
   that insertion for the duration of recording.
   DropEditLive listens to repeat transcripts until Stop. After 350 ms of
   stable speech and quiet audio it asks for one decision per new command.
+  Recording continues during inference. The current phrase retains its
+  request while the recognizer appends words. Only the confirmed change
+  advances the draft for the next phrase. A brief noise can defer an
+  answer until speech settles without repeating the request. Stop before
+  any decision with a nonempty transcript produces a local notice.
   The model can edit, append, do both or leave the draft alone. A completed
   acknowledgement advances the speech cursor. A wait retains the unfinished
   phrase. DropEditSpeechProgress checks overlaps in rolling local previews.

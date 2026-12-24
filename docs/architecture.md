@@ -2560,6 +2560,13 @@ without lowering that preference. Native and inner edge drags use the same
 content bounds. Automatic fitting waits until the resize ends. TodoResizeHint
 tracks the inner edge and draws a short grip that follows the pointer around
 corners even when another app has focus.
+
+TodoFloatingPanel permits key status only after a click in an enabled
+editor or an explicit edit command. SwiftUI hosts can request the keyboard
+even for a checkbox. The panel checks the hit view before AppKit dispatch.
+Passive clicks release a previous editing session without clearing drafts.
+Keyboard-driven collapse and expansion preserve navigation. This keeps
+Drop in the original app during list interactions.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 
 The detached Tasks list places its collapse button beside the close button

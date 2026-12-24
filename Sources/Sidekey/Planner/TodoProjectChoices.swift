@@ -45,7 +45,8 @@ struct TodoNewProjectField: View {
             .onExitCommand { model.showProjects(nil) }
             .task {
                 await Task.yield()
-                if !Task.isCancelled { focused = true }
+                // Moving a task offers destinations without asking to type.
+                if !Task.isCancelled, !model.detached || model.picker == .filter { focused = true }
             }
             .accessibilityLabel("New project name. Press Return to create")
     }

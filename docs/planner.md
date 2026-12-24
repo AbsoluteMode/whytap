@@ -70,8 +70,12 @@ Drag the title again to move the panel between displays. Move the pointer
 to an edge or corner. A short white handle lights up where you can drag to
 resize the panel. The panel fits the list as you add tasks, expand details
 or switch to History. Longer lists scroll at the height you chose.
-Click a field to type. The list stays on that display across desktops
-and ordinary full-screen apps. Opening To-do again brings the same panel forward.
+Checking a task, opening details, choosing a filter or collapsing the panel
+keeps keyboard input in your other app. Click a field to type in Tasks.
+Saving the edit returns keyboard input to the other app. You can still
+use Tab and collapse the list from the keyboard while working in Tasks.
+The list stays on that display across desktops and ordinary full-screen apps.
+Opening Tasks again brings the same panel forward.
 
 Pulling out the list closes Hover. Hover over the island again to use another
 tool. Click × to close the panel without opening the island or dismissing a

@@ -221,13 +221,56 @@ final class TodoFloatingPanel: NSPanel {
     }
 
     override func resignKey() {
+        acceptsKeyboard = false
         super.resignKey()
         updateCorners()
     }
 
     override var canBecomeMain: Bool { false }
-    override var canBecomeKey: Bool { true }
+    // A nonactivating panel can take keyboard events while the caret
+    // remains visible in another app. Even a SwiftUI button's host can
+    // request key status. Only a text edit opens a keyboard session.
+    private var acceptsKeyboard = false
+    override var canBecomeKey: Bool { acceptsKeyboard }
     override func performClose(_ sender: Any?) { dock() }
+
+    func beginTextEntry() {
+        guard !(contentView is TodoCompactBar) else { return }
+        acceptsKeyboard = true
+        if isVisible && !isKeyWindow { makeKey() }
+    }
+
+    func endTextEntry() {
+        guard acceptsKeyboard || isKeyWindow || firstResponder is NSText else { return }
+        guard firstResponder === self || makeFirstResponder(nil) else { return }
+        acceptsKeyboard = false
+        if isKeyWindow { resignKey() }
+    }
+
+    /// Keep Tab and keyboard-driven collapse/expand in the same session.
+    /// Pointer actions, including a click on the compact strip, end it.
+    var navigatingByKeyboard: () -> Bool = {
+        NSApp.currentEvent?.type == .keyDown || NSApp.currentEvent?.type == .keyUp
+    }
+
+    func routePointerDown(at point: CGPoint) {
+        guard let contentView, let frameView = contentView.superview else { return }
+        let location = frameView.convert(point, from: nil)
+        var hit = contentView.hitTest(location)
+        while let view = hit {
+            if let field = view as? NSTextField, field.isEnabled, field.isEditable {
+                beginTextEntry()
+                return
+            }
+            if let editor = view as? NSTextView, editor.isEditable {
+                beginTextEntry()
+                return
+            }
+            if view === contentView { break }
+            hit = view.superview
+        }
+        endTextEntry()
+    }
 
     func cancelResize() {
         resize = nil
@@ -252,6 +295,9 @@ final class TodoFloatingPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if event.type == .leftMouseDown || event.type == .rightMouseDown {
+            routePointerDown(at: event.locationInWindow)
+        }
         if let bar = contentView as? TodoCompactBar {
             if !bar.track(event) { super.sendEvent(event) }
             return
@@ -277,7 +323,6 @@ final class TodoFloatingPanel: NSPanel {
                 showCursor(nil)
                 if event.type == .leftMouseDown, !event.modifierFlags.contains(.control),
                    drag.begin(point, in: self) { return }
-                if !isKeyWindow { makeKey() }
             }
         case .leftMouseDragged, .leftMouseUp:
             if let resize {
@@ -413,7 +458,9 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
     func collapse() {
         guard let panel, let host = panel.contentView, expanded == nil, !moving,
               !model.showingHistory, !panel.inLiveResize, panel.resize == nil else { return }
+        let keyboard = panel.navigatingByKeyboard()
         panel.makeFirstResponder(nil)
+        if !keyboard { panel.endTextEntry() }
         panel.cancelResize()
         remember()
         expanded = (host, panel.frame, panel.minSize, panel.maxSize)
@@ -431,7 +478,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         panel.styleMask.remove(.resizable)
         panel.contentView = bar
         fitCompact(bar)
-        if NSApp.currentEvent?.type == .keyDown || NSApp.currentEvent?.type == .keyUp {
+        if keyboard {
             panel.makeFirstResponder(bar.subviews.first)
         }
         noticeUpdates = bar.notices.$current.dropFirst().sink { [weak panel, weak self] notice in
@@ -477,6 +524,7 @@ final class TodoFloatingController: NSObject, NSWindowDelegate {
         noticeUpdates = nil
         panel.makeFirstResponder(nil)
         panel.styleMask.insert(.resizable)
+        if !panel.navigatingByKeyboard() { panel.endTextEntry() }
         panel.maxSize = saved.maximum
         panel.minSize = saved.minimum
         let anchor = CGPoint(x: panel.frame.midX, y: panel.frame.midY)

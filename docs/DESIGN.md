@@ -108,6 +108,12 @@ keycaps. The fan wraps into rows or columns as needed. All labels stay
 horizontal. Crossing a gap keeps the fan open and lets the app underneath
 receive the click.
 
+During a meeting, the recorder's recent audio levels extend inward from
+the resting light. Silence leaves the light steady. Show a pause mark
+instead of the waveform when paused. Pin the waveform, elapsed time and
+Stop to the first command under search until recording ends. The other
+commands scroll as usual. Preserve the saved order and key assignments.
+
 Hover brightens a button and grows it by about 10% toward the desktop.
 Its neighbors stay still. The hit area includes the enlarged part.
 Pressing increases contrast. Unavailable tools stay dim. Reduce Motion

@@ -2,12 +2,12 @@ import Foundation
 
 // WHY: docs/decisions/2026-12-23-edge-commands.md
 /// A sliding window over the owner's shortcuts. The plus button is separate.
-/// While a meeting is running, keep Stop within reach at every scroll position.
+/// Stop temporarily leads the visible list. Never reorder the saved slots or their keys.
 struct EdgeFanWindow: Equatable {
     static let limit = 5
     let selection: [HoverTool]
     private let scrolling: [HoverTool]
-    private let stopIndex: Int?
+    private let recording: Bool
     let offset: Int
     let maxOffset: Int
     let filtering: Bool
@@ -18,7 +18,7 @@ struct EdgeFanWindow: Equatable {
         let source = matches ?? selection
         let scrolling = recording ? source.filter { $0 != .meetingRecord } : source
         self.scrolling = scrolling
-        stopIndex = recording ? min(source.firstIndex(of: .meetingRecord) ?? source.count, Self.limit - 1) : nil
+        self.recording = recording
         let last = max(0, scrolling.count - Self.limit + (recording ? 1 : 0))
         maxOffset = last
         self.offset = min(last, max(0, offset))
@@ -26,29 +26,26 @@ struct EdgeFanWindow: Equatable {
 
     /// Arrow navigation follows the visible order, including a pinned Stop.
     var allTools: [HoverTool] {
-        guard let stopIndex else { return scrolling }
-        var order = scrolling
-        order.insert(.meetingRecord, at: min(stopIndex, order.count))
-        return order
+        recording ? [.meetingRecord] + scrolling : scrolling
     }
+
+    private var capacity: Int { Self.limit - (recording ? 1 : 0) }
 
     var tools: [HoverTool] { tools(at: offset) }
 
     func tools(at start: Int) -> [HoverTool] {
-        let capacity = Self.limit - (stopIndex == nil ? 0 : 1)
-        var visible = Array(scrolling.dropFirst(min(max(0, start), maxOffset)).prefix(capacity))
-        if let stopIndex { visible.insert(.meetingRecord, at: min(stopIndex, visible.count)) }
-        return visible
+        let offset = min(max(0, start), maxOffset)
+        let visible = scrolling.dropFirst(offset).prefix(capacity)
+        return recording ? [.meetingRecord] + visible : Array(visible)
     }
 
     func offsetRevealing(_ tool: HoverTool) -> Int {
         guard let index = scrolling.firstIndex(of: tool) else { return offset }
-        let capacity = Self.limit - (stopIndex == nil ? 0 : 1)
         return max(index - capacity + 1, min(index, offset))
     }
 
     func canMove(_ tool: HoverTool) -> Bool {
-        !filtering && selection.contains(tool) && !tool.isComingSoon && (stopIndex == nil || tool != .meetingRecord)
+        !filtering && selection.contains(tool) && !tool.isComingSoon && (!recording || tool != .meetingRecord)
     }
 }
 

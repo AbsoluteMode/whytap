@@ -555,6 +555,7 @@ struct EdgeFanView: View {
     let flow: IslandAgentFlowStore
     var meeting: AppState = .shared
     @State private var duration: TimeInterval = 0
+    @State private var meetingPaused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
@@ -638,6 +639,7 @@ struct EdgeFanView: View {
             transaction.disablesAnimations = true
         }
         .onReceive(meeting.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
+        .onReceive(meeting.$meetingRecordingPaused.removeDuplicates()) { meetingPaused = $0 }
         .animation(reduceMotion || model.layout.window.filtering ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: model.expanded)
         .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: model.status.voice != nil)
@@ -660,7 +662,8 @@ struct EdgeFanView: View {
         let iconFirst = side != .right
         let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
         let stopping = tool == .meetingRecord && model.status.recording
-        let title = stopping ? "Stop " + IslandMeetingRecordingSlot.formattedElapsed(duration)
+        let elapsed = IslandMeetingRecordingSlot.formattedElapsed(duration)
+        let title = stopping ? (meetingPaused ? "Stop paused meeting, " : "Stop recording, ") + elapsed
                              : tool.flatMap { model.layout.labels[$0]?.title }
         let disabled = tool?.isComingSoon == true || (model.status.hasRequest && !closing && !passive)
         let active = model.status.command
@@ -715,11 +718,19 @@ struct EdgeFanView: View {
                 } else if let tool {
                     HStack(spacing: EdgeShortcutLabel.gap + (large ? 1 : 0)) {
                         if !iconFirst, let shortcut { EdgeShortcutKeys(shortcut: shortcut) }
-                        if !iconFirst { Text(title ?? "").monospacedDigit() }
-                        Image(systemName: stopping ? "stop.fill" : tool.edgeSymbol(mode: model.status.dropMode))
-                            .foregroundStyle(stopping ? Color.red : .white)
-                            .frame(width: EdgeShortcutLabel.icon)
-                        if iconFirst { Text(title ?? "").monospacedDigit() }
+                        if stopping {
+                            EdgeMeetingMeter(meeting: meeting, paused: meetingPaused)
+                            Text(elapsed).monospacedDigit()
+                            Text("Stop")
+                            Image(systemName: "stop.fill")
+                                .foregroundStyle(.red)
+                                .frame(width: EdgeShortcutLabel.icon)
+                        } else {
+                            if !iconFirst { Text(title ?? "").monospacedDigit() }
+                            Image(systemName: tool.edgeSymbol(mode: model.status.dropMode))
+                                .frame(width: EdgeShortcutLabel.icon)
+                            if iconFirst { Text(title ?? "").monospacedDigit() }
+                        }
                         if iconFirst, let shortcut { EdgeShortcutKeys(shortcut: shortcut) }
                     }
                     .font(.system(size: EdgeShortcutLabel.fontSize + (large ? 1 : 0), weight: .medium))
@@ -771,6 +782,12 @@ struct EdgeFanView: View {
             : closing ? "Close answer" : title ?? (model.status.recording ? "Open Settings, meeting recording" : "Open Settings"))
         .accessibilityHint(closesSearch || (closing && model.status.showsAnswerEscape) ? "Escape"
             : shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
+        .overlay {
+            if showLight && model.status.recording {
+                EdgeMeetingMeter(meeting: meeting, paused: meetingPaused, side: side)
+                    .transition(.opacity)
+            }
+        }
         .accessibilityActions {
             if let tool {
                 Button("Set Hotkey") { model.customize(.hotkey(tool)) }

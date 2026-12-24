@@ -200,7 +200,7 @@ struct EdgeFanLayout: Equatable {
     private let axis: CGFloat
     private let resting: [EdgeFanTarget: CGRect]
     let buttons: [EdgeFanTarget]
-    // A card crossing a line break or the fixed Stop button should fade
+    // A card crossing a line break should fade
     // into the new group, never fly diagonally across other labels.
     let motionGroup: [EdgeFanTarget: Int]
     let targets: [EdgeFanTarget]
@@ -217,15 +217,15 @@ struct EdgeFanLayout: Equatable {
         self.window = window
         let visible = window.tools
         tools = visible
-        let measured = searchOpen ? HoverTool.allCases : window.allTools
+        let measured = searchOpen ? EdgeFanWindow.available(HoverTool.allCases, recording: recording) : window.allTools
         let labels = Dictionary(uniqueKeysWithValues: measured.map { tool in
-            (tool, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording, shortcut: bindings[tool],
+            (tool, EdgeShortcutLabel(tool: tool, mode: mode, shortcut: bindings[tool],
                                      query: search?.results?.shotQuery ?? ""))
         })
         self.labels = labels
         let horizontal = anchor.side.horizontal
         let searchWidth: CGFloat = search == nil ? 40 : Self.searchWidth
-        let empty = search?.matches?.isEmpty == true
+        let empty = window.filtering && visible.isEmpty
         var cards = visible.map(EdgeFanTarget.tool)
         var widths = visible.map { labels[$0]?.width ?? 0 }
         if !horizontal {
@@ -242,7 +242,7 @@ struct EdgeFanLayout: Equatable {
         let reserved = measured.map { tool -> CGFloat in
             let width = labels[tool]?.width ?? 0
             guard search != nil && tool == .screenshot else { return width }
-            return max(width, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording,
+            return max(width, EdgeShortcutLabel(tool: tool, mode: mode,
                                                 shortcut: bindings[tool], query: "ocr").width)
         }
         let largest = max(widths.max() ?? 40, reserved.max() ?? 0)
@@ -268,8 +268,7 @@ struct EdgeFanLayout: Equatable {
         // A compact fan stays centred on the ring. Leave enough transparent
         // room below it for five matches so opening search keeps the loupe
         // under the pointer unless the screen itself ends there.
-        let extraStop = recording && !window.selection.contains(.meetingRecord) ? 1 : 0
-        let missing = searchOpen && singleColumn ? max(0, EdgeFanWindow.limit - window.selection.count - extraStop) : 0
+        let missing = searchOpen && singleColumn ? max(0, EdgeFanWindow.limit - window.savedTools.count) : 0
         let extraBelow = CGFloat(missing) * Self.columnStep / 2
         let columnWidth = ceil(largest * Self.magnification) + Self.gap
         let rowWidth = lines == 1 ? longestRow : CGFloat(count) * columnWidth
@@ -293,10 +292,8 @@ struct EdgeFanLayout: Equatable {
         self.mirrored = mirrored
         var frames: [EdgeFanTarget: CGRect] = [:]
         var groups: [EdgeFanTarget: Int] = [:]
-        var group = 0
         for (i, card) in cards.enumerated() {
-            if i.isMultiple(of: count) || (recording && card == .tool(.meetingRecord)) { group += 1 }
-            groups[card] = group
+            groups[card] = i / count + 1
         }
         groups[.search] = 0
         motionGroup = groups
@@ -443,10 +440,28 @@ struct EdgeFanLayout: Equatable {
         return closesAnswer && hit == .orb ? .closeAnswer : hit
     }
 
-    static func retainsFan(at point: CGPoint, frame: CGRect, notification: CGRect?) -> Bool {
+    static func retainsFan(at point: CGPoint, frame: CGRect, notification: CGRect?, meeting: CGRect? = nil) -> Bool {
         if (frame.minX...frame.maxX).contains(point.x), (frame.minY...frame.maxY).contains(point.y) { return true }
         // Keep the adjacent card in place while crossing the gap to it.
-        return notification?.insetBy(dx: -16, dy: -12).contains(point) == true
+        if notification?.insetBy(dx: -16, dy: -12).contains(point) == true { return true }
+        guard let meeting else { return false }
+        let control = meeting.insetBy(dx: -16, dy: -12)
+        if control.contains(point) { return true }
+        // Near a corner Stop may sit beside the fan. Keep the fan open
+        // along any straight path to it, without capturing gap clicks.
+        // Interpolate the four bounds from fan (0) to control (1).
+        var low: CGFloat = 0, high: CGFloat = 1
+        func inside(_ start: CGFloat, _ end: CGFloat) -> Bool {
+            if start >= 0 && end >= 0 { return true }
+            if start < 0 && end < 0 { return false }
+            let crossing = start / (start - end)
+            if start < 0 { low = max(low, crossing) } else { high = min(high, crossing) }
+            return low <= high
+        }
+        return inside(point.x - frame.minX, point.x - control.minX)
+            && inside(frame.maxX - point.x, control.maxX - point.x)
+            && inside(point.y - frame.minY, point.y - control.minY)
+            && inside(frame.maxY - point.y, control.maxY - point.y)
     }
 }
 

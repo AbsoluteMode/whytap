@@ -280,7 +280,7 @@ final class EdgeFanTests: XCTestCase {
             for count in 1...slots.count {
                 let layout = EdgeFanLayout(anchor: edge, slots: Array(slots.prefix(count)), recording: count == 6)
                 let bounds = CGRect(origin: .zero, size: layout.size)
-                let expected = count > 5 ? [HoverTool.meetingRecord] + Array(slots.prefix(4)) : Array(slots.prefix(count))
+                let expected = Array(slots.prefix(min(count, 5)))
                 XCTAssertEqual(layout.tools, expected)
                 for button in layout.targets {
                     let rect = layout.rect(button, open: true)
@@ -295,14 +295,16 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
-    func testRecordingKeepsStopInReachWithoutModifyingSlots() {
+    func testRecordingLeavesAllFivePositionsForOtherToolsWithoutModifyingSlots() {
         let edge = EdgeAnchor(side: .top, fraction: 0.6)
-        let layout = EdgeFanLayout(anchor: edge, slots: slots, recording: true)
-        XCTAssertEqual(layout.tools, [.meetingRecord, .clipboard, .notes, .inputLang, .tasks])
-        XCTAssertEqual(layout.window.tools(at: 2), [.meetingRecord, .inputLang, .tasks, .monitor, .settings])
-        XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: slots).tools, Array(slots.prefix(5)))
-        let pinned = [HoverTool.meetingRecord] + slots
-        XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: pinned, recording: true).tools, Array(pinned.prefix(5)))
+        for saved in [slots, [.meetingRecord] + slots] {
+            let layout = EdgeFanLayout(anchor: edge, slots: saved, recording: true)
+            XCTAssertEqual(layout.tools, Array(slots.prefix(5)))
+            XCTAssertEqual(layout.window.tools(at: 2), Array(slots.suffix(5)))
+            XCTAssertEqual(layout.window.selection, saved)
+            XCTAssertFalse(layout.targets.contains(.tool(.meetingRecord)))
+            XCTAssertEqual(EdgeFanLayout(anchor: edge, slots: saved).tools, Array(saved.prefix(5)))
+        }
     }
 
     func testAgentWingAndAdjacentAnswerFitAndMatchDrawerHitArea() {
@@ -390,6 +392,7 @@ final class EdgeFanTests: XCTestCase {
         state.updateMeetingRecordingState(audioLevel: 0.2, duration: 123, paused: false)
         try await settle()
         XCTAssertEqual(current?.fan?.recording, true)
+        XCTAssertEqual(current?.feedback.elapsed, "02:03", "Time remains visible on the resting edge")
         state.agentPhase = .voiceRecording
         flow.agentPhaseChanged(.voiceRecording)
         flow.transcriptUpdated("Take the train at five")
@@ -413,7 +416,7 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertNil(current?.fan?.voice)
         XCTAssertEqual(current?.showsIsland, false, "Mode feedback must not create another ring")
         bridge.edgeActions.send(.tool(.meetingRecord))
-        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(stops, 0, "A stale Record action cannot end the current meeting")
         bridge.edgeActions.send(.orb)
         try await settle()
         XCTAssertEqual(opens, 2)

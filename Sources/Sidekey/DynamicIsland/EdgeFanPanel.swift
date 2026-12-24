@@ -88,6 +88,10 @@ final class EdgeFanPanel: NSPanel {
     private var trackingMenu = false
     private var anchor: EdgeAnchor?
     var showMenu: (NSMenu, NSEvent, NSView) -> Void = { NSMenu.popUpContextMenu($0, with: $1, for: $2) }
+    var companionFrames: () -> (notification: CGRect?, meeting: CGRect?) = {
+        let panel = IslandNotificationPanel.shared
+        return (panel.adjacentFrame, panel.meetingFrame)
+    }
     private var workArea = CGRect.zero
     private var start: CGPoint?
     private var dragging = false
@@ -233,6 +237,9 @@ final class EdgeFanPanel: NSPanel {
     private func activate(_ target: EdgeFanTarget) {
         guard isVisible, model.status.voice == nil, !model.status.hasRequest || target == .closeAnswer else { return }
         guard target == .closeAnswer ? model.status.closesAnswer : model.layout.targets.contains(target) else { return }
+        // A meeting can start between mouse-down and the next presentation
+        // update. The separate Stop control owns the recording now.
+        if target == .tool(.meetingRecord), appState.meetingRecordingActive { return }
         if target == .search {
             guard model.expanded else { return }
             beginSearch(keepOpen: true)
@@ -286,7 +293,7 @@ final class EdgeFanPanel: NSPanel {
         model.hovered = nil
         model.scrollDirection = 0
         keepsSearchOpen = true
-        search.setQuery(value)
+        search.setQuery(value, recording: model.status.recording)
         model.search = search
         updateLayout(for: currentAnchor, status: model.status,
                      offset: search.matches == nil ? search.savedOffset : 0)
@@ -339,8 +346,11 @@ final class EdgeFanPanel: NSPanel {
             return false
         }
         if start != nil || trackingMenu { return true }
-        if model.expanded && !keepsSearchOpen && !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds,
-            notification: IslandNotificationPanel.shared.adjacentFrame) { collapse() }
+        if model.expanded && !keepsSearchOpen {
+            let cards = companionFrames()
+            if !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds, notification: cards.notification,
+                                         meeting: cards.meeting) { collapse() }
+        }
         let target = hit(cursor)
         if target == nil { suppressUntilExit = false }
         // A layout update can bring a different result under a stationary
@@ -594,7 +604,6 @@ struct EdgeFanView: View {
     @ObservedObject var model: EdgeFanModel
     let flow: IslandAgentFlowStore
     var meeting: AppState = .shared
-    @State private var duration: TimeInterval = 0
     @State private var meetingPaused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -678,7 +687,6 @@ struct EdgeFanView: View {
             transaction.animation = nil
             transaction.disablesAnimations = true
         }
-        .onReceive(meeting.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
         .onReceive(meeting.$meetingRecordingPaused.removeDuplicates()) { meetingPaused = $0 }
         .animation(reduceMotion || model.layout.window.filtering ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: model.expanded)
@@ -689,6 +697,7 @@ struct EdgeFanView: View {
                                                     dismissOnClickThrough: true,
                                                     ignores: { event in
                                                         event.window is IslandNotificationPanel ||
+                                                        event.window is EdgeMeetingControlPanel ||
                                                         (model.search != nil && event.type == .keyDown && event.window is EdgeFanPanel)
                                                     },
                                                     onDismiss: model.dismiss))
@@ -701,10 +710,7 @@ struct EdgeFanView: View {
         let side = model.layout.anchor.side
         let iconFirst = side != .right
         let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
-        let stopping = tool == .meetingRecord && model.status.recording
-        let elapsed = IslandMeetingRecordingSlot.formattedElapsed(duration)
-        let title = stopping ? (meetingPaused ? "Stop paused meeting, " : "Stop recording, ") + elapsed
-                             : tool.flatMap { model.layout.labels[$0]?.title }
+        let title = tool.flatMap { model.layout.labels[$0]?.title }
         let disabled = tool?.isComingSoon == true || (model.status.hasRequest && !closing && !passive)
         let active = model.status.command
         let shortcut = tool.flatMap { model.layout.labels[$0]?.shortcut }
@@ -760,19 +766,10 @@ struct EdgeFanView: View {
                 } else if let tool {
                     HStack(spacing: EdgeShortcutLabel.gap + (large ? 1 : 0)) {
                         if !iconFirst, let shortcut { EdgeShortcutKeys(shortcut: shortcut) }
-                        if stopping {
-                            EdgeMeetingMeter(meeting: meeting, paused: meetingPaused)
-                            Text(elapsed).monospacedDigit()
-                            Text("Stop")
-                            Image(systemName: "stop.fill")
-                                .foregroundStyle(.red)
-                                .frame(width: EdgeShortcutLabel.icon)
-                        } else {
-                            if !iconFirst { Text(title ?? "").monospacedDigit() }
-                            Image(systemName: tool.edgeSymbol(mode: model.status.dropMode))
-                                .frame(width: EdgeShortcutLabel.icon)
-                            if iconFirst { Text(title ?? "").monospacedDigit() }
-                        }
+                        if !iconFirst { Text(title ?? "").monospacedDigit() }
+                        Image(systemName: tool.edgeSymbol(mode: model.status.dropMode))
+                            .frame(width: EdgeShortcutLabel.icon)
+                        if iconFirst { Text(title ?? "").monospacedDigit() }
                         if iconFirst, let shortcut { EdgeShortcutKeys(shortcut: shortcut) }
                     }
                     .font(.system(size: EdgeShortcutLabel.fontSize + (large ? 1 : 0), weight: .medium))

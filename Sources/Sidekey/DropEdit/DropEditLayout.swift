@@ -14,6 +14,55 @@ extension DropEditTarget {
         var trailingWidth: CGFloat = 0
         var leadingWidth: CGFloat = 0
 
+        /// Shared paragraph constraints, stored on the first fitted row only.
+        var wordFit: WordFit?
+
+        struct WordFit {
+            let font: NSFont
+            let paragraphWidth: CGFloat
+            let inkWidth: CGFloat
+
+            /// WHY: docs/decisions/2026-12-22-drop-edit-lines.md
+            /// A zoomed page and a larger native font may have the same
+            /// wraps and AX frame but different advances *inside* each row.
+            /// Verify the alternate against every existing break, including
+            /// hanging spaces, before using it for individual words only.
+            func metrics(for text: String, lines: [Line],
+                         until deadline: ContinuousClock.Instant) -> (font: NSFont, kern: CGFloat)? {
+                func matches(_ font: NSFont, kern: CGFloat) -> Bool {
+                    guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+                    let zoom = CTFontGetMatrix(font).a
+                    let width = floor(paragraphWidth / zoom) * zoom
+                    let length = text.utf16.count
+                    let input = NSAttributedString(string: text, attributes: [.font: font, .kern: kern])
+                    let setter = CTTypesetterCreateWithAttributedString(input)
+                    var widest: CGFloat = 0
+                    for (index, line) in lines.enumerated() {
+                        guard !Task.isCancelled, ContinuousClock.now < deadline else { return false }
+                        let start = line.local.location
+                        let end = index + 1 < lines.count ? lines[index + 1].local.location : length
+                        let count = CTTypesetterSuggestLineBreak(setter, start, width)
+                        guard start + count == end else { return false }
+                        let row = CTTypesetterCreateLine(setter, CFRange(location: start, length: count))
+                        widest = max(widest, CTLineGetTypographicBounds(row, nil, nil, nil))
+                    }
+                    return ceil(widest) == inkWidth
+                }
+                let spacings: [CGFloat] = [-0.01, -0.015, -0.005, 0.0025]
+                for spacing in spacings {
+                    let kern = font.pointSize * spacing
+                    guard matches(font, kern: kern) else { continue }
+                    // When the unscaled face at the same point size also
+                    // fits, the AX frames cannot resolve the optical size.
+                    let native = NSFont.systemFont(ofSize: font.pointSize)
+                    guard !spacings.contains(where: { matches(native, kern: native.pointSize * $0) }),
+                          ContinuousClock.now < deadline else { return nil }
+                    return (font, kern)
+                }
+                return nil
+            }
+        }
+
         /// Keep the separator in layout and UTF-16 offsets. Draw from the
         /// first letter, including when Silk covers this entire row.
         var inkRect: CGRect {
@@ -98,7 +147,11 @@ extension DropEditTarget {
     /// cannot change the measured baseline or light up a neighbouring line.
     func silkStrokes(in lines: [Line], changes: [NSRange]) -> [DropEditSilk.Stroke] {
         let ns = text as NSString
-        let deadline = ContinuousClock.now.advanced(by: .milliseconds(45))
+        let start = ContinuousClock.now
+        let deadline = start.advanced(by: .milliseconds(45))
+        lazy var metrics = lines.first?.wordFit?.metrics(
+            for: text, lines: lines, until: start.advanced(by: .milliseconds(8))
+        )
         var result: [DropEditSilk.Stroke] = []
         for (index, line) in lines.enumerated() {
             let nextTop = index + 1 < lines.count ? lines[index + 1].rect.minY : nil
@@ -113,15 +166,17 @@ extension DropEditTarget {
                     if let font = line.resolvedFont {
                         // Paragraph-only AX. Shape the *whole row* with the
                         // fitted tracking, including any leading indentation.
-                        var attributes: [NSAttributedString.Key: Any] = [.font: font]
-                        if let kern = line.kern { attributes[.kern] = kern }
+                        var attributes: [NSAttributedString.Key: Any] = [.font: metrics?.font ?? font]
+                        if let kern = metrics?.kern ?? line.kern { attributes[.kern] = kern }
                         let row = NSAttributedString(string: ns.substring(with: line.local), attributes: attributes)
                         let ct = CTLineCreateWithAttributedString(row)
                         let width = CTLineGetTypographicBounds(ct, nil, nil, nil)
                         guard width > 0 else { continue }
                         func offset(_ index: Int) -> CGFloat {
                             let x = CTLineGetOffsetForStringIndex(ct, index - line.local.location, nil)
-                            return rect.minX + x * rect.width / width
+                            // A verified zoom fit gives offsets in screen points.
+                            // Scaling them to the native estimate would undo the correction.
+                            return rect.minX + (metrics == nil ? x * rect.width / width : x)
                         }
                         let a = offset(span.location), b = offset(NSMaxRange(span))
                         part = CGRect(x: min(a, b), y: rect.minY, width: abs(b - a), height: rect.height)
@@ -444,6 +499,17 @@ extension DropEditTarget.TextBlock {
                     if prefix == nil, rows.count == 1, abs(widest - rect.width) > 1 {
                         rows[0].rect.size.width *= rect.width / widest
                         rows[0].leadingWidth *= rect.width / widest
+                    }
+                    // Keep the current geometry for the full underline. Only
+                    // reconsider the optical size when AX omitted the style
+                    // and the zoomed face better explains the measured height.
+                    if rows.count > 1, clipped == nil, prefix == nil, reported == nil, reportedKern == nil,
+                       CTFontGetMatrix(font).isIdentity, rect.maxX != paragraph.maxX,
+                       let scaled = fonts.first(where: {
+                           CTFontGetMatrix($0).a > 1 &&
+                               abs($0.ascender - $0.descender - height) < abs(font.ascender - font.descender - height)
+                       }) {
+                        rows[0].wordFit = .init(font: scaled, paragraphWidth: paragraph.width, inkWidth: rect.width)
                     }
                     best = rows
                     if matchesWidth, fonts.contains(font), matchesSpaces || prefix != nil { return best }

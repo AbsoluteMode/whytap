@@ -84,6 +84,7 @@ final class EdgeFanPanel: NSPanel {
     private let appState: AppState
     private var wheel = EdgeFanScroll()
     private var pendingLift: Task<Void, Never>?
+    private var dragScroll: Task<Void, Never>?
     private var liftDeadline: TimeInterval = 0
     private var trackingMenu = false
     private var anchor: EdgeAnchor?
@@ -479,6 +480,7 @@ final class EdgeFanPanel: NSPanel {
     private func updateLift(at point: CGPoint, layoutChanged: Bool = false) {
         guard var lift = model.lift else { return }
         let previous = lift.destination
+        let previousStep = lift.edge?.step
         let window = model.layout.window
         lift.move(to: point, in: model.layout)
         if layoutChanged || lift.destination != previous {
@@ -487,9 +489,38 @@ final class EdgeFanPanel: NSPanel {
             }
         }
         model.lift = lift
+        updateDragScroll(lift, previousStep: previousStep)
+    }
+
+    /// Keep moving even when AppKit stops delivering drag events. A short
+    /// dwell leaves time to drop on the end row without scrolling. Subsequent
+    /// steps use the latest pointer depth, one row at a time even after a stall.
+    private func updateDragScroll(_ lift: EdgeToolDrag, previousStep: Int?) {
+        let window = model.layout.window
+        guard let edge = lift.edge, (0...window.maxOffset).contains(window.offset + edge.step),
+              lift.pickup.window.offset != window.offset ||
+                hypot(lift.cursor.x - lift.start.x, lift.cursor.y - lift.start.y) >= 5 else {
+            dragScroll?.cancel()
+            dragScroll = nil
+            return
+        }
+        guard previousStep != edge.step || dragScroll == nil else { return }
+        dragScroll?.cancel()
+        dragScroll = Task { @MainActor [weak self] in
+            var delay = max(.milliseconds(360), edge.interval)
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: delay) } catch { return }
+                guard let self, self.model.expanded, let current = self.model.lift?.edge,
+                      current.step == edge.step, !Task.isCancelled else { return }
+                self.scroll(by: current.step)
+                delay = current.interval
+            }
+        }
     }
 
     private func cancelToolPress() {
+        dragScroll?.cancel()
+        dragScroll = nil
         pendingLift?.cancel()
         pendingLift = nil
         start = nil

@@ -1753,6 +1753,11 @@ Edge placement (Settings → General → Island position)
   constrains its frame to the command area. Hit testing uses the pointer
   in the original layout, even as the preview slides other commands aside.
   In a column a straight drag reaches shorter cards along the curve.
+  EdgeFanPanel schedules one row at a time while the pointer holds a
+  lifted command over the first or last slot of a vertical fan. The
+  initial dwell allows an ordinary drop. Pointer depth sets subsequent
+  delays. Leaving the slot, reaching the end or ending the drag cancels
+  the task. The original grip stays valid across shorter incoming cards.
   EdgeFanWindow.moving provides the same insertion order for preview and
   release over a command or gap. Only movable entries in the saved list
   participate. Escape or an outside release restores the original page.

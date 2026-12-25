@@ -6,8 +6,14 @@ summary: Edge shows five commands with scrolling and a separate add control. His
 status: confirmed
 tags: [edge, history, shortcuts, playback]
 canonical_for: [edge-command-window, playback-removal]
-verified_at: 2026-12-24
+verified_at: 2026-12-25
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-25 the owner asked to scroll through a long Edge list in one drag by holding a command near its top or bottom.
+    confirmed_at: 2026-12-25
+  - type: repository
+    reference: Tests/SidekeyTests/DynamicIsland/EdgeDragScrollTests.swift
+    confirmed_at: 2026-12-25
   - type: user-confirmed
     reference: On 2026-12-24 the owner requested insertion with neighbours sliding up or down and reported a dragged card cut off below the add button.
     confirmed_at: 2026-12-24
@@ -49,6 +55,9 @@ so editing is always reachable. Reserve a place for Stop during recording.
 On all four edges, hold or drag to lift a command. As of 2026-12-24,
 insertion replaces the original swap. Shift intervening commands one
 position toward the vacancy and save only on a valid release.
+On either vertical edge, allow one drag to span the whole list.
+Advance one command per step while the pointer rests near either
+end. A brief dwell separates a quick drop from a request to scroll.
 Use the same hint, key recorder and command actions across placements.
 Remove the player and its metadata sources across the app.
 

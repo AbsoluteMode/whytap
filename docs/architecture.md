@@ -1713,6 +1713,8 @@ Edge placement (Settings → General → Island position)
   initial position so a relaunch keeps Edge. An existing installation with
   no saved position keeps Notch. A saved position always wins. Switching
   to Notch remembers the last edge and its position on this Mac.
+  The onboarding Tools step follows that position and points to the
+  Edge light and + button, or to Hover settings in Notch mode.
   SettingsOtherView labels idle fading and display selection for the edge light.
   Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
   as the Notch eye, with positive wording. The idle light and ring route

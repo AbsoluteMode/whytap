@@ -1,72 +1,38 @@
 import SwiftUI
 
-/// Passive hints for History's existing local key monitor. The arrows are
-/// alternatives, not a chord. Return and keypad Enter share a single cap.
+/// The tab arrows and the keyboard handler consult the same ordered sources.
+/// Empty tabs remain reachable, just as they are with a pointer.
+struct HistorySourceNavigation {
+    let sources: [HistoryStripMode]
+    let current: HistoryStripMode
+
+    func neighbor(_ step: Int) -> HistoryStripMode? {
+        guard let index = sources.firstIndex(of: current),
+              sources.indices.contains(index + step) else { return nil }
+        return sources[index + step]
+    }
+}
+
+/// One passive, unframed glyph at a time. Using the bare tier keeps a key
+/// press visible without adding a row of keycap backgrounds to the drawer.
 struct HistoryNavigationHints: View {
     static let enter = KeycapContent.symbol("return", accessibilityLabel: "Return or keypad Enter")
-    let headerActive: Bool
-    let hasRows: Bool
-    let canPaste: Bool
-    let hasMarks: Bool
+    static let up = KeycapContent.symbol("arrow.up", accessibilityLabel: "Up arrow key")
+    static let down = KeycapContent.symbol("arrow.down", accessibilityLabel: "Down arrow key")
+
+    let key: KeycapContent
     let pressed: KeycapContent?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        HStack(spacing: headerActive && hasMarks && canPaste ? 8 : 14) {
-            if headerActive {
-                action("Sources", HotkeyGlyph.chevronLeft, HotkeyGlyph.chevronRight)
-                if hasRows {
-                    // An Up from row one lands on the tabs immediately. Finish
-                    // its pulse in the same slot without shifting the labels.
-                    action("Preview", pressed == HotkeyGlyph.chevronUp ? HotkeyGlyph.chevronUp : HotkeyGlyph.chevronDown)
-                        .accessibilityLabel("Preview, Down arrow key")
-                }
-                if canPaste && hasMarks {
-                    action("Paste", Self.enter)
-                }
-            } else {
-                action("Preview", HotkeyGlyph.chevronUp, HotkeyGlyph.chevronDown)
-                if canPaste {
-                    action("Paste", HotkeyGlyph.chevronLeft, Self.enter)
-                }
-            }
-        }
-        .font(.system(size: 10, weight: .medium))
-        .foregroundStyle(IslandInk.color.opacity(0.76))
-        .lineLimit(1)
-        .allowsHitTesting(false)
-    }
-
-    private func action(_ title: String, _ key: KeycapContent, _ other: KeycapContent? = nil) -> some View {
-        HStack(spacing: 4) {
-            HStack(spacing: 2) {
-                cap(key)
-                if let other {
-                    if other == Self.enter {
-                        Text("or").foregroundStyle(IslandInk.color.opacity(0.58)).padding(.horizontal, 1)
-                    }
-                    cap(other)
-                }
-            }
-            Text(title)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title), \(key.spokenName)" + (other.map { " or \($0.spokenName)" } ?? ""))
-    }
-
-    static func scale(pressed: Bool, reduceMotion: Bool) -> CGFloat {
-        pressed && !reduceMotion ? 0.76 : 0.84
-    }
-
-    private func cap(_ key: KeycapContent) -> some View {
         let active = pressed == key
-        var hint = HotkeyHintView(contents: [key], style: .keycaps, size: .compact)
-        hint.highlightedCaps = active ? [key] : []
-        hint.highlightColor = Color(white: 0.9)
-        return hint
-            .environment(\.colorScheme, active ? .light : .dark)
-            .scaleEffect(Self.scale(pressed: active, reduceMotion: reduceMotion))
+        HotkeyHintView(contents: [key], style: .bare, size: .tiny)
+            .fixedSize()
+            .scaleEffect(active && !reduceMotion ? 1.76 : 1.43)
+            .opacity(active ? 1 : 0.76)
+            .colorMultiply(active ? Color(red: 0.56, green: 0.84, blue: 1) : .white)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: active)
-            .frame(width: 14, height: 14)
+            .frame(width: 13, height: 14)
+            .allowsHitTesting(false)
     }
 }

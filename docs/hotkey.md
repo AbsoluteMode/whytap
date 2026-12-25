@@ -427,19 +427,15 @@ a quick press. Only tool hotkeys can be cleared. WHY:
 
 ## History
 
-Open History in the island and use ← or → immediately to cycle through
-Agent, Drop and Clipboard. The source tabs handle both arrows whenever no
-entry is highlighted. ↓ moves to the first entry. ↑ and ↓ move the highlight
-and preview through the list. Point at the tabs or press ↑ from the first
-entry to return to the tabs. The hints under the tabs follow the selection.
-Only the key that triggered the action briefly lights up. Return and keypad
-Enter share the ↵ keycap. A paste dismisses History immediately, so the
-panel can close before the key lights up.
+History selects the latest entry in the current tab as soon as it loads.
+Use ↑ and ↓ to preview entries. ← and → switch between Agent, Drop and
+Clipboard, stopping at each end. Each tab opens on its first available
+entry. Click a tab name or a visible arrow beside the current tab to switch.
 
-On an entry, ← and Return (including keypad Enter) paste into the previous
-app. With ⌘-click marks, both paste the marked entries in order. In the
-header, ← always changes sources and Return can still paste marked entries.
-Escape clears marks. These keys apply only in the open History panel.
+With a paste target, Return or keypad Enter pastes the current entry.
+⌘-click several entries to paste them together in the order you marked
+them. Marks survive a change of tab. Escape clears marks. Click to copy
+the current entry or all marked entries.
 
 ## Meeting-record hotkey
 

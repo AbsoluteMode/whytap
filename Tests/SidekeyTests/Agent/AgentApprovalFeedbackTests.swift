@@ -178,6 +178,28 @@ final class AgentApprovalFeedbackTests: XCTestCase {
         }
     }
 
+    func testImmediateFailureClearsAnApprovalCheckBeforeShowingTheResult() async throws {
+        for issue in [AgentActionIssue.deliveryUnconfirmed, .connectorError, .actionUnconfirmed, .actionFailed] {
+            let store = AskResponseStore()
+            let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
+            flow.agentPhaseChanged(.executing)
+            await store.consume(AsyncStream { stream in
+                stream.yield(.permissionRequest(id: "test", toolName: "Example", summary: "", inputJSON: "{}"))
+                stream.finish()
+            })
+            store.respond(to: try XCTUnwrap(store.actionablePermission), allow: true)
+            XCTAssertEqual(store.approvalFeedback?.allow, true)
+            await store.consume(AsyncStream { $0.yield(issue.event); $0.finish() })
+            flow.agentPhaseChanged(.idle)
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(store.status, .failed)
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertFalse(store.actionCompleted)
+            XCTAssertNil(store.approvalFeedback)
+            XCTAssertNil(store.displayedPermission)
+        }
+    }
+
     func testTerminalDuringFeedbackAndReset() async throws {
         let request = AgentSSEEvent.permissionRequest(id: "test", toolName: "Bash", summary: "", inputJSON: "{}")
         let done = AgentSSEEvent.done(sources: [])

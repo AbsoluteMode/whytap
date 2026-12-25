@@ -4636,6 +4636,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         IslandPanel.shared.onIslandHoverChange = { [weak controller] hovered in
             controller?.setHovered(hovered)
         }
+        IslandPanel.shared.onIslandDrawerChange = { [weak controller] expanded in
+            controller?.setDrawerExpanded(expanded)
+        }
     }
 
     /// A brightness key changed the island display: show the Display strip briefly, without

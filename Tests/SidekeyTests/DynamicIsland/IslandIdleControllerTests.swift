@@ -1,4 +1,5 @@
 import Combine
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -194,6 +195,77 @@ final class IslandIdleControllerTests: XCTestCase {
 
         controller.registerActivity()
         XCTAssertEqual(controller.visibility, .active)
+    }
+
+    func testHistoryRemainsVisibleAfterTheHotkeyLatchClearsUntilDismissal() async throws {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        let state = AppState()
+        let bridge = IslandHoverHitBridge()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        dropCleanupBrand: { nil }, agentProviderBrand: { nil })
+        var bindings = Set<AnyCancellable>()
+        controller.$visibility.sink { state.setIdleVisibility($0) }.store(in: &bindings)
+        // No other busy activity or cursor over this drawer.
+        state.$programmaticHoverExpansion.sink { controller.updateBusy($0) }.store(in: &bindings)
+        var actions = IslandActions.noOp
+        actions.historyCards = { _ in
+            [.clipboard(.init(id: 1, createdAt: .distantPast, payload: .text("Test item")))]
+        }
+        actions.pasteHistoryCards = { _ in XCTFail("Reading never pastes") }
+        var keyboard = false
+        let host = NSHostingView(rootView: IslandView(
+            appState: state, onHoverChange: { controller.setDrawerExpanded($0) },
+            onKeyboardFocusRequest: { keyboard = $0 }, hoverHitBridge: bridge,
+            actions: actions, agentFlow: flow
+        ))
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: 940, height: 690),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { bindings.removeAll(); window.contentView = nil; window.close() }
+        func settle() async throws {
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(160))
+            host.layoutSubtreeIfNeeded()
+        }
+        try await settle()
+        state.programmaticHoverExpansion = true
+        state.programmaticHoverPanelRequest = .init(panel: .history, token: 1)
+        try await settle()
+        XCTAssertFalse(state.programmaticHoverExpansion)
+        clock.advance(90)
+        scheduler.fire()
+        XCTAssertEqual(state.idleVisibility, .active)
+        XCTAssertTrue(bridge.dispatchEnabled && keyboard)
+        XCTAssertFalse(scheduler.hasPending)
+
+        bridge.dismissals.send()
+        try await settle()
+        XCTAssertFalse(bridge.dispatchEnabled || keyboard)
+        XCTAssertEqual(scheduler.lastDelay, timeout)
+        clock.advance(timeout)
+        scheduler.fire()
+        XCTAssertEqual(state.idleVisibility, .hiddenIdle)
+        XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+
+    func testDrawerAndPointerKeepIndependentHoldsWhenActivityEnds() {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        controller.setDrawerExpanded(true)
+        controller.setHovered(true)
+        controller.setHovered(false)
+        controller.updateBusy(true)
+        controller.updateBusy(false)
+        XCTAssertFalse(scheduler.hasPending)
+        controller.setHovered(true)
+        controller.setDrawerExpanded(false)
+        XCTAssertFalse(scheduler.hasPending)
+        controller.setHovered(false)
+        XCTAssertTrue(scheduler.hasPending)
     }
 
     // MARK: - Hover blocker (B10)

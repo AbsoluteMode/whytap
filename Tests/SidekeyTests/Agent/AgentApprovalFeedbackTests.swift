@@ -299,17 +299,16 @@ final class AgentApprovalFeedbackTests: XCTestCase {
                             bounds = bounds.union(CGRect(x: x, y: y, width: 1, height: 1))
                         }
                     }
-                    guard !bounds.isNull else { return XCTFail("Missing decision ring") }
+                    guard !bounds.isNull else { return XCTFail("Missing decision mark") }
                     XCTAssertEqual(bounds.midX / scale, center, accuracy: 1)
                     XCTAssertEqual(bounds.midY / scale, height / 2, accuracy: 1)
                     XCTAssertGreaterThan(bounds.minX / scale, size.width / 2 + notch / 2)
                     // Neither the ring nor the symbol should have a white or cool highlight.
                     XCTAssertLessThan(peakBlue, 0.45)
                     XCTAssertGreaterThan(hintBlue, 0.5, "Esc remains visible beside the mark")
-                    // The ring clears both edges. A colored mark is visible
-                    // inside it even at minimum menu bar height.
-                    XCTAssertGreaterThan(bounds.width / scale, height * 0.50)
-                    XCTAssertLessThan(bounds.width / scale, height * 0.75)
+                    // A plain check and a circled cross have distinct footprints.
+                    let expectedWidth = height * (height < 30 ? 0.665 : 0.61) * (allow ? 0.57 : 0.928)
+                    XCTAssertEqual(bounds.width / scale, expectedWidth, accuracy: 1)
                     XCTAssertGreaterThan(bounds.minY / scale, 2)
                     XCTAssertLessThan(bounds.maxY / scale, height - 2)
                     let inner = bounds.insetBy(dx: bounds.width * 0.22, dy: bounds.height * 0.22)

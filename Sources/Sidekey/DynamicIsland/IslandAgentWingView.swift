@@ -21,7 +21,7 @@ struct IslandAgentWingView: View {
     let height: CGFloat
     let onComposingFocusChange: (Bool) -> Void
     var feedback: ApprovalFeedback? = nil
-    var compactCheck = false
+    var resultOnly = false
     var showsEscape = true
     var onCloseAnswer: () -> Void = {}
 
@@ -270,19 +270,10 @@ struct IslandAgentWingView: View {
                 .frame(width: faceWidth, height: height, alignment: .leading)
                 .transition(.identity)
             case .actionCompleted:
-                Group {
-                    if compactCheck {
-                        ApprovalMark(frame: .init(allow: true, elapsed: ApprovalFeedback.drawn), showsRing: false)
-                    } else {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.green)
-                    }
-                }
-                .frame(width: faceWidth, height: height)
-                .accessibilityLabel("Action completed")
-                .allowsHitTesting(false)
-                .transition(.identity)
+                ActionResultMark(.completed)
+                    .frame(width: faceWidth, height: height)
+                    .allowsHitTesting(false)
+                    .transition(.identity)
             case .failed(let message):
                 Text(message)
                     .font(.system(size: 12, weight: .medium))
@@ -312,15 +303,15 @@ struct IslandAgentWingView: View {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: feedback?.holding ?? true)) { _ in
                     let frame = feedback?.frame()
                     ZStack {
-                        // Compact Edge feedback is passive. Escape still closes the answer.
-                        if showsEscape && !compactCheck {
+                        // Idle feedback is passive. Escape still closes the answer.
+                        if showsEscape && !resultOnly {
                             let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
                             Text("Esc")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.65))
                                 .offset(x: -10 - 14 * mark)
                         }
-                        if !compactCheck && (frame?.controls ?? 1) > 0 {
+                        if !resultOnly && (frame?.controls ?? 1) > 0 {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.85))
@@ -333,7 +324,7 @@ struct IslandAgentWingView: View {
                                 .accessibilityHidden(frame != nil)
                         }
                         if let frame {
-                            ApprovalMark(frame: frame, showsRing: !compactCheck)
+                            ActionResultMark(.decision(frame))
                                 .accessibilityAction(.escape) { onCloseAnswer() }
                                 .accessibilityAction(named: "Close") { onCloseAnswer() }
                                 .allowsHitTesting(false)

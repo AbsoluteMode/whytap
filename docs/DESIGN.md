@@ -1163,19 +1163,19 @@ folder in gray and the file name in semibold. Long drafts have a scroll hint and
 character count. Yes waits half a second, so a key meant for something else does
 not confirm. The shortcuts work from any app and the card takes no keyboard
 focus. Holding Option lights both modifier caps. A keypress or click sends the
-choice immediately. The selected pair lights up as the content fades. The
-Esc hint and close glyph disappear before a matte ring fades into the right
-wing. The ring and the strokes inside it share one solid color, green for a
-check and red for a cross. The mark stays still for 3.25 seconds before a
-400 ms fade. It shares the 76 pt face with the close controls.
+choice immediately. The selected pair lights up as the content fades.
+Case and Agent use one result mark on Edge and in the notch. An approval
+shows a plain green check. A refusal shows a circled red cross. The mark
+stays still for 3.25 seconds before a 400 ms fade. In the full row it
+shares the 76 pt face with the close controls.
 It acknowledges the decision only. The card releases its hit area immediately.
 The mark is passive. Escape and VoiceOver can still close the answer while
 the pointer close target is hidden. Reduce Motion fades in the full mark.
 
-On Edge, when the Agent is idle and the approval mark is still visible,
-show a single green check in a 70 pt capsule with no orb or surrounding ring.
-An action completed without a text reply uses the same compact check on its
-own timer. The active Agent and the notch keep their existing indicators.
+Once the Agent is idle, show only the decision mark in the 70 pt Edge
+capsule or the right band of the notch. An action completed without a text
+reply uses the same plain check on its own timer. The idle orb yields to
+these results. The active Agent keeps its activity indicator and controls.
 
 Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
 exception instead: **Bypass mode** under Allow file edits and commands, with an
@@ -1821,8 +1821,8 @@ the joined black card with its own confirmation.
 
 - Explicit key-use decisions show for 3.25 s. On idle Edge, center one
   mark in a 70 pt capsule without the orb. Allow and temporary access show
-  a plain green check. Deny keeps the circled red cross. The notch keeps
-  the original circled marks in the right wing.
+  a plain green check. Deny keeps the circled red cross. The notch shows
+  the same marks in the right wing and hides the idle orb.
   A new question replaces the mark immediately. Agent, meeting, update and
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.

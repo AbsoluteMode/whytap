@@ -28,26 +28,12 @@ final class IslandHoverPanelHitZoneTests: XCTestCase {
         }
     }
 
-    func test_musicTransitionRemainsCompactWidthAndDrawerKeepsItsHeight() {
-        let noMusic = IslandHoverPanelHitZone(compactFrame: compact, bandHeight: 267)
-        let music = IslandHoverPanelHitZone(compactFrame: compact, bandHeight: 317, musicStripActive: true)
-        XCTAssertEqual(music.drawerFrame.height, noMusic.drawerFrame.height, accuracy: 0.001)
-        XCTAssertEqual(music.transitionFrame.width, compact.width, accuracy: 0.001)
-        XCTAssertEqual(music.transitionFrame.height, 58, accuracy: 0.001)
-        let blankCorner = CGPoint(x: music.drawerFrame.minX - 1, y: music.transitionFrame.midY)
-        XCTAssertTrue(IslandPanelMouseEventPolicy.shouldIgnoreMouseEvents(
-            cursor: blankCorner, activeFrames: [compact] + music.activeFrames))
-        XCTAssertFalse(IslandPanelMouseEventPolicy.shouldIgnoreMouseEvents(
-            cursor: CGPoint(x: compact.midX, y: music.transitionFrame.midY),
-            activeFrames: [compact] + music.activeFrames))
-    }
-
     func test_matchingFramesAreGatedByExpansionAndIdleVisibility() {
         let hover = IslandHoverPanelHitZone(compactFrame: compact, bandHeight: 267)
         func frames(expanded: Bool, hidden: Bool) -> [NSRect] {
             IslandPanelMouseEventPolicy.activeFrames(compactFrame: compact, expandedFrame: hover.expandedFrame,
-                leftNotificationFrame: .zero, musicStripFrame: .zero, agentSurfaceFrames: [],
-                idleHidden: hidden, expanded: expanded, notificationActive: false, musicStripActive: false,
+                leftNotificationFrame: .zero, agentSurfaceFrames: [],
+                idleHidden: hidden, expanded: expanded, notificationActive: false,
                 hoverFrames: hover.activeFrames)
         }
         let capsule = CGPoint(x: hover.drawerFrame.maxX - 1, y: hover.drawerFrame.midY)
@@ -110,7 +96,7 @@ final class IslandHoverPanelHitZoneTests: XCTestCase {
         }
     }
 
-    func test_hostExtensionPreservesMusicAgentAndDrawerScreenCoordinates() {
+    func test_hostExtensionPreservesAgentAndDrawerScreenCoordinates() {
         let original = reservedHost(for: compact)
         let extended = IslandPanelFramePolicy.reservingHoverPreview(in: original, compactFrame: compact)
         func screenRect(_ boundsRect: CGRect, in host: CGRect) -> CGRect {
@@ -120,16 +106,12 @@ final class IslandHoverPanelHitZoneTests: XCTestCase {
             let agent = IslandAgentHitZones(boundsSize: host.size, compactSize: compact.size,
                 rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth, wingWidth: 80,
                 wingGap: IslandFrameLayout.agentWingGap, answerSize: CGSize(width: 310, height: 120))
-            let music = IslandMusicStripHitZone(boundsSize: host.size, compactSize: compact.size,
-                rightAgentZoneWidth: IslandFrameLayout.rightAgentZoneWidth,
-                topGap: IslandDropModeControl.musicStripTopGap,
-                stripHeight: IslandDropModeControl.musicStripHeight)
             let localCompact = CGRect(x: host.width - IslandFrameLayout.rightAgentZoneWidth - compact.width,
                                       y: host.height - compact.height,
                                       width: compact.width, height: compact.height)
             let hover = IslandHoverPanelHitZone(compactFrame: localCompact, bandHeight: 267)
             return [agent.wingRect, agent.answerRect, agent.answerCloseHotspot,
-                    music.stripRect, hover.drawerFrame, hover.transitionFrame]
+                    hover.drawerFrame, hover.transitionFrame]
                 .map { screenRect($0, in: host) }
         }
         XCTAssertEqual(anchoredRects(in: extended), anchoredRects(in: original))

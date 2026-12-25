@@ -47,14 +47,21 @@ struct IslandDeliveryFailureView: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(.white.opacity(0.7))
                 .lineLimit(1)
+                .allowsTightening(true)
+                .minimumScaleFactor(0.9)
                 .truncationMode(.tail)
+                .help(message)
                 .frame(maxWidth: .infinity, alignment: .leading)
             DeliveryFailureAction(label: "Retry delivery", symbol: "arrow.clockwise",
                 width: Self.retryWidth, hitBridge: hitBridge, hitAction: .retry, action: onRetry)
             DeliveryFailureAction(label: "Dismiss failed dictation", symbol: "xmark",
                 width: Self.closeWidth, hitBridge: hitBridge, hitAction: .dismiss, action: onDismiss)
         }
-        .padding(.horizontal, Self.horizontalPadding)
+        // The orb already reserves a full left slot. Use that space for
+        // capped messages before scaling the type, leaving both actions fixed.
+        .padding(.leading, Self.faceWidth(message: message) < IslandFrameLayout.agentWingDeliveryFailedWidth
+                  ? Self.horizontalPadding : 0)
+        .padding(.trailing, Self.horizontalPadding)
         .frame(width: Self.faceWidth(message: message), height: height)
         .accessibilityElement(children: .contain)
     }
@@ -96,6 +103,7 @@ private struct DeliveryFailureAction: View {
         }
         .buttonStyle(DeliveryFailureActionStyle(focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel(label)
         .help(label)
     }
@@ -108,10 +116,11 @@ private struct DeliveryFailureActionStyle: ButtonStyle {
     @Environment(\.islandHoverNativePressed) private var nativePressed
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Capsule().fill(.white.opacity(enabled
-                ? ((configuration.isPressed || nativePressed) ? 0.36 : hovered ? 0.26 : 0.16) : 0.05)))
-            .overlay(Capsule().strokeBorder(.white.opacity(enabled && focused ? 0.9 : 0), lineWidth: 1.5))
+        let pressed = configuration.isPressed || nativePressed
+        let fill = hovered ? (focused ? 0.32 : 0.26) : focused ? 0.29 : 0.16
+        let opacity = enabled ? (pressed ? 0.36 : fill) : 0.05
+        return configuration.label
+            .background(Capsule().fill(.white.opacity(opacity)))
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : 0.4)
             .onHover { hovered = enabled && $0 }

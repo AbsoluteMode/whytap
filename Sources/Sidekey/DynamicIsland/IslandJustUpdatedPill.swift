@@ -30,6 +30,7 @@ struct IslandJustUpdatedPill: View {
     /// `UpdateController.dismissJustInstalledIndicator()`, which clears
     /// `AppState.justUpdatedVersion` and cancels the pending auto-dismiss.
     let onDismiss: () -> Void
+    @Environment(\.islandEdgeStyle) private var edge
 
     // MARK: - Testable computed properties
 
@@ -42,15 +43,15 @@ struct IslandJustUpdatedPill: View {
         HStack(spacing: 4) {
             Image(systemName: IslandJustUpdatedPillStyle.systemImage)
                 .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .foregroundStyle(edge ? Color.mint : .white)
             Text(label)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 10, weight: edge ? .semibold : .medium, design: edge ? .rounded : .monospaced))
                 .foregroundStyle(.white.opacity(0.85))
         }
-        .contentShape(Capsule())
-        .onTapGesture(perform: onDismiss)
+        .modifier(EdgeResultAction(action: onDismiss))
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabelText)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onDismiss() }
     }
 }

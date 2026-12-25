@@ -373,8 +373,10 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let store = makeStore()
         XCTAssertTrue(MonitorHoverPanel.pickerIsEmpty(serverStatusListed: store.serverStatusListed,
                                                       dashboardCount: store.dashboards.count))
-        for size in [NSSize(width: 310, height: 290), NSSize(width: 312, height: 159)] {
-            let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {}))
+        let sizes = [NSSize(width: 310, height: 290), NSSize(width: 312, height: 159)]
+        for (size, edge) in sizes.flatMap({ [($0, false), ($0, true)] }) {
+            let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {})
+                .environment(\.islandEdgeStyle, edge))
             let window = NSPanel(contentRect: NSRect(origin: NSPoint(x: -20_000, y: -20_000), size: size),
                                  styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
             window.isReleasedWhenClosed = false
@@ -693,8 +695,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(hover.symbol, idle.symbol)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(focus.focusRing, 0)
-        XCTAssertEqual(idle.focusRing, 0)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
+        XCTAssertGreaterThan(focus.symbol, idle.symbol)
 
         // A delete in progress disables the ×; the pointer may still be on it.
         let disabled = Look.deleteCross(hovered: false, pressed: false, focused: false, enabled: false)
@@ -714,7 +716,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let focus = Look.row(hovered: false, pressed: false, focused: true, enabled: true)
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(focus.focusRing, 0)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
         XCTAssertEqual(Look.row(hovered: true, pressed: true, focused: true, enabled: false),
                        Look.row(hovered: false, pressed: false, focused: false, enabled: false))
     }
@@ -853,7 +855,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let press = Look.confirmButton(hovered: true, pressed: true, focused: false, enabled: true)
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(Look.confirmButton(hovered: false, pressed: false, focused: true, enabled: true).focusRing, 0)
+        let focus = Look.confirmButton(hovered: false, pressed: false, focused: true, enabled: true)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
         XCTAssertEqual(Look.confirmButton(hovered: true, pressed: true, focused: true, enabled: false),
                        Look.confirmButton(hovered: false, pressed: false, focused: false, enabled: false))
     }

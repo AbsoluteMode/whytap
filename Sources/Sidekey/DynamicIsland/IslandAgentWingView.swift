@@ -46,6 +46,7 @@ struct IslandAgentWingView: View {
     var deliveryHitBridge: IslandHoverHitBridge? = nil
     var onRetryDelivery: () -> Void = {}
     var onDismissDeliveryFailure: () -> Void = {}
+    var recordingViewportWidth: CGFloat = IslandFrameLayout.agentWingRecordingWidth
     var onRecordingTextWidthChange: (CGFloat, String) -> Void = { _, _ in }
 
     /// Shown until the first non-empty live partial.
@@ -100,13 +101,14 @@ struct IslandAgentWingView: View {
             : contentHorizontalPadding
     }
 
-    static func recordingFaceWidth(textWidth: CGFloat, providerMarkVisible: Bool) -> CGFloat {
+    static func recordingFaceWidth(textWidth: CGFloat, providerMarkVisible: Bool,
+                                   maximum: CGFloat = IslandFrameLayout.agentWingRecordingWidth) -> CGFloat {
         let measured = recordingLeadingWidth(providerMarkVisible: providerMarkVisible) + max(
             recordingPlaceholderWidth + contentHorizontalPadding,
             textWidth + recordingTrailingPadding
         )
         return min(
-            IslandFrameLayout.agentWingRecordingWidth,
+            maximum,
             max(IslandFrameLayout.agentWingInCapsuleWidth, measured)
         )
     }
@@ -147,6 +149,7 @@ struct IslandAgentWingView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
         // Each face carries `.transition(.identity)` so a face↔face swap is an
@@ -228,7 +231,7 @@ struct IslandAgentWingView: View {
                 .padding(.trailing, Self.recordingTrailingPadding)
                 // The outer clip moves with the revealed text. The fixed
                 // viewport starts scrolling only at the maximum width.
-                .frame(width: IslandFrameLayout.agentWingRecordingWidth, height: height)
+                .frame(width: recordingViewportWidth, height: height)
                 .transition(.identity)
             case .acting:
                 HStack(spacing: recordingProviderBrand == nil ? 6 : Self.recordingMarkSpacing) {
@@ -250,7 +253,8 @@ struct IslandAgentWingView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .id(activityLabel)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .transition(edge ? (reduceMotion ? .identity : .opacity)
+                                         : .opacity.combined(with: .move(edge: .bottom)))
                 }
                 .padding(
                     .leading,

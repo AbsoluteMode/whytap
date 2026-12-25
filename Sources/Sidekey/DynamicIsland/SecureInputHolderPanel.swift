@@ -3,13 +3,16 @@ import Combine
 import QuartzCore
 import SwiftUI
 
-/// State of the Secure Input holder badge to the right of the island.
+/// The collapsed badge and its expanded explanation share a fixed icon.
 @MainActor
 final class SecureInputHolderModel: ObservableObject {
     @Published var badge: SecureInputHolderBadge?
     /// Full strength right after a blocked attempt; dimmed otherwise.
     @Published var emphasized = false
     @Published var hovered = false
+    @Published var trailingIcon = false
+    @Published var edgeSide: IslandPosition?
+    @Published var blockedAttempt = 0
     /// The island's compact height, so the pill matches it.
     @Published var height: CGFloat = 32
     /// Taller than `height` when the hover label wraps.
@@ -74,39 +77,62 @@ enum SecureInputHolderMetrics {
 
 struct SecureInputHolderView: View {
     @ObservedObject var model: SecureInputHolderModel
+    @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         ZStack(alignment: .leading) {
             if let badge = model.badge {
-                pill(badge).transition(.opacity)
+                pill(badge)
+                    .transition(model.edgeSide.map { EdgeSurfacePhase.transition(from: $0, reduced: reduced) }
+                                ?? .opacity)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-        .animation(.easeOut(duration: 0.18), value: model.badge)
+        .animation(reduced ? nil : .easeOut(duration: 0.18), value: model.badge)
         .ignoresSafeArea()
     }
 
     private func pill(_ badge: SecureInputHolderBadge) -> some View {
         HStack(spacing: SecureInputHolderMetrics.labelSpacing) {
-            icon(badge)
-                .frame(width: SecureInputHolderMetrics.iconSide, height: SecureInputHolderMetrics.iconSide)
+            if !model.trailingIcon { badgeIcon(badge) }
             if model.hovered {
                 label(badge.label)
                     .font(Font(SecureInputHolderMetrics.labelFont))
                     .foregroundStyle(.white)
                     .transition(.opacity)
             }
+            if model.trailingIcon { badgeIcon(badge) }
         }
         .padding(.horizontal, SecureInputHolderMetrics.horizontalPadding(height: model.height))
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(height: model.pillHeight)
-        .background(RoundedRectangle(cornerRadius: model.height / 2, style: .continuous).fill(Color.black))
+        .background {
+            if model.edgeSide != nil {
+                EdgePanelSurface(radius: model.height / 2, capsule: model.pillHeight == model.height)
+            } else {
+                RoundedRectangle(cornerRadius: model.height / 2, style: .continuous).fill(Color.black)
+            }
+        }
         .opacity(model.emphasized || model.hovered ? 1 : 0.7)
-        .animation(.easeOut(duration: 0.15), value: model.hovered)
-        .animation(.easeOut(duration: 0.2), value: model.emphasized)
+        .animation(reduced ? nil : .easeOut(duration: 0.15), value: model.hovered)
+        .animation(reduced ? nil : .easeOut(duration: 0.2), value: model.emphasized)
         .onHover { model.hovered = $0 }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(badge.label)
+    }
+
+    private func badgeIcon(_ badge: SecureInputHolderBadge) -> some View {
+        icon(badge).frame(width: SecureInputHolderMetrics.iconSide, height: SecureInputHolderMetrics.iconSide)
+            // Only the mark shakes in Edge. Keep the hover target in place.
+            .keyframeAnimator(initialValue: CGFloat.zero, trigger: model.blockedAttempt) { view, shift in
+                view.offset(x: reduced ? 0 : shift)
+            } keyframes: { _ in
+                CubicKeyframe(-2.5, duration: 0.045)
+                CubicKeyframe(2.5, duration: 0.07)
+                CubicKeyframe(-1.5, duration: 0.06)
+                CubicKeyframe(1, duration: 0.055)
+                CubicKeyframe(0, duration: 0.055)
+            }
     }
 
     @ViewBuilder
@@ -221,6 +247,10 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
     static func frame(on screen: IslandScreenDescriptor, size: CGSize) -> NSRect {
         let island = IslandFrameLayout.islandFrame(on: screen)
         let height = max(islandHeight(on: screen), size.height)
+        if let edge = screen.edge {
+            let size = CGSize(width: min(size.width, availableWidth(on: screen)), height: height)
+            return EdgePopupLayout(anchor: edge).place(size, in: screen.visibleFrame)
+        }
         let x = island.maxX + gapFromIsland
         let fitted = max(islandHeight(on: screen), min(size.width, screen.frame.maxX - x))
         return NSRect(x: x, y: island.maxY - height, width: fitted, height: height)
@@ -228,6 +258,9 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
 
     /// Room for the pill between the island and the screen's right margin.
     static func availableWidth(on screen: IslandScreenDescriptor) -> CGFloat {
+        if screen.edge != nil {
+            return max(islandHeight(on: screen), min(340, screen.visibleFrame.width - 20))
+        }
         let x = IslandFrameLayout.islandFrame(on: screen).maxX + gapFromIsland
         return screen.frame.maxX - SecureInputHolderMetrics.screenMargin - x
     }
@@ -247,7 +280,11 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
             return
         }
         model.emphasized = true
-        shakeWindow()
+        if model.edgeSide != nil {
+            if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { model.blockedAttempt &+= 1 }
+        } else {
+            shakeWindow()
+        }
         let work = DispatchWorkItem { [weak self] in self?.endEmphasis() }
         fadeWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.emphasisDuration, execute: work)
@@ -265,6 +302,7 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
             guard let self, self.model.badge == nil else { return }
             self.orderOut(nil)
+            EdgePopupCoordinator.shared.remove(self, for: .inputBlocker)
         }
     }
 
@@ -300,14 +338,18 @@ final class SecureInputHolderPanel: NSPanel, HotkeyBlockerBadgeSurface {
     }
 
     private func reposition() {
+        guard let badge = model.badge else { return }
         let screen = IslandScreenResolver.currentDescriptor()
         let height = Self.islandHeight(on: screen)
+        model.edgeSide = screen.edge?.side
         model.height = height
-        let label = model.hovered ? model.badge?.label : nil
-        let layout = SecureInputHolderMetrics.layout(label: label, height: height,
-                                                     maxWidth: Self.availableWidth(on: screen))
+        model.trailingIcon = screen.edge?.opensRight == false
+        let width = Self.availableWidth(on: screen)
+        let expanded = SecureInputHolderMetrics.layout(label: badge.label, height: height, maxWidth: width)
+        let layout = model.hovered ? expanded : SecureInputHolderMetrics.layout(label: nil, height: height, maxWidth: width)
         model.pillHeight = layout.size.height
         model.wrapWidth = layout.wrapWidth
-        setFrame(Self.frame(on: screen, size: layout.size), display: true)
+        EdgePopupCoordinator.shared.position(self, for: .inputBlocker,
+            fallback: Self.frame(on: screen, size: layout.size), expandedSize: expanded.size)
     }
 }

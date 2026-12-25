@@ -20,19 +20,9 @@ final class IslandLanguagePickerGridTests: XCTestCase {
     func test_languagePickerBandHoldsTheDrawerTheGridWasDesignedFor() {
         XCTAssertEqual(Layout.drawerHeight, 145, accuracy: 0.001)
         for mode in [IslandHoverPanelMode.languagePicker, .outputLanguagePicker] {
-            for musicActive in [false, true] {
-                let band = IslandView.hoverPanelHeight(for: mode, musicActive: musicActive)
-                let music = musicActive
-                    ? IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap
-                    : 0
-                // The rendered drawer is the band minus the gap (and the strip).
-                XCTAssertEqual(
-                    band - IslandDropModeControl.detachedPanelGap - music,
-                    Layout.drawerHeight,
-                    accuracy: 0.001,
-                    "\(mode) music=\(musicActive)"
-                )
-            }
+            let band = IslandView.hoverPanelHeight(for: mode)
+            XCTAssertEqual(band - IslandDropModeControl.detachedPanelGap, Layout.drawerHeight,
+                           accuracy: 0.001, "\(mode)")
         }
     }
 

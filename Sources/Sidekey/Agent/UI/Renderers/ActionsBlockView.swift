@@ -7,16 +7,16 @@ import SwiftUI
 /// once; extra items collapse behind a "+N more" page-down chip.
 ///
 /// When a `UsefulLinksSelectionState` is supplied (production wiring from the
-/// response panel) the view surfaces the rolling selection-marker chip to the
-/// left of the currently selected row, and the rolling hint drops "Open" for a
-/// selected copy item (which is insert-only). Without state the view falls back
+/// response panel) the view shows the selected row's keyboard hints.
+/// The hint omits "Open" for a copy item. Without state the view falls back
 /// to a plain chip stack and the keyboard hotkey controller stays inactive.
 struct ActionsBlockView: View {
     let block: UsefulActionsBlock
     @ObservedObject var selectionState: UsefulLinksSelectionState
 
-    /// Inter-column spacing between the selection chip and the action chips.
-    private static let selectionColumnSpacing: CGFloat = 6
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private static let visibleRowCount = 3
     private static let rowSpacing: CGFloat = 8
 
@@ -34,7 +34,7 @@ struct ActionsBlockView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Self.rowSpacing) {
+        VStack(alignment: .leading, spacing: edge ? 4 : Self.rowSpacing) {
             rows
             if shouldShowMoreChip {
                 moreRow
@@ -42,6 +42,8 @@ struct ActionsBlockView: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, edge ? 10 : 0)
+        .transaction { if reduceMotion { $0.disablesAnimations = true } }
         .onChange(of: rowIDs) { _, _ in
             withAnimation(.easeInOut(duration: 0.2)) {
                 topIndex = 0
@@ -128,24 +130,13 @@ struct ActionsBlockView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    /// One row: the action chip sits flush against the leading edge; the rolling
-    /// hint chip is inserted to the LEFT of the selected row only — the
-    /// "pressed in" cursor look. The hint drops "Open" when the selected item is
-    /// insert-only (a copy item).
-    @ViewBuilder
     private func actionRow(_ row: ActionRow) -> some View {
-        HStack(alignment: .center, spacing: Self.selectionColumnSpacing) {
-            if row.index == selectionState.currentIndex
-                && selectionState.selectedItem != nil {
-                UsefulLinksRollingHintView(
-                    itemCount: actionRows.count,
-                    openAvailable: selectionState.selectedItemSupportsOpen
-                )
-                .matchedGeometryEffect(
-                    id: "useful-actions-selection-chip",
-                    in: chipNamespace
-                )
-            }
+        UsefulActionRow(
+            selected: row.index == selectionState.currentIndex && selectionState.selectedItem != nil,
+            count: actionRows.count,
+            openAvailable: selectionState.selectedItemSupportsOpen,
+            namespace: chipNamespace
+        ) {
             ActionChipView(
                 item: row.item,
                 onOpen: { item in
@@ -162,7 +153,6 @@ struct ActionsBlockView: View {
                 }
             )
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func showNextPage() {

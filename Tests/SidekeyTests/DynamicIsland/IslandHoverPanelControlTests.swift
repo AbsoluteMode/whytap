@@ -3,17 +3,14 @@ import XCTest
 
 final class IslandHoverPanelControlTests: XCTestCase {
     @MainActor
-    func test_monitorKeepsTheControlsBandHeightForEveryLayoutAndMusicState() {
+    func test_monitorKeepsTheControlsBandHeightForEveryLayout() {
         for count in [1, 3, 6, 9, 13] {
-            for musicActive in [false, true] {
-                let controls = IslandView.hoverPanelHeight(for: .controls, musicActive: musicActive, toolCount: count)
-                let monitor = IslandView.hoverPanelHeight(for: .monitor, musicActive: musicActive, toolCount: count)
-                XCTAssertEqual(monitor, controls, accuracy: 0.001,
-                               "Opening Monitor must not resize the drawer or its native pointer band.")
-            }
+            let controls = IslandView.hoverPanelHeight(for: .controls, toolCount: count)
+            let monitor = IslandView.hoverPanelHeight(for: .monitor, toolCount: count)
+            XCTAssertEqual(monitor, controls, accuracy: 0.001,
+                           "Opening Monitor must not resize the drawer or its native pointer band.")
         }
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, musicActive: false, toolCount: 6), 243)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, musicActive: true, toolCount: 6), 293)
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .monitor, toolCount: 6), 243)
     }
 
     func test_notificationSlotIsTopAlignedWithIslandSurface() throws {
@@ -134,7 +131,7 @@ final class IslandHoverPanelControlTests: XCTestCase {
         XCTAssertTrue(source.contains("panelMode = .caseVault"))
     }
 
-    func test_hideButtonGatesHoverWidgetsButKeepsCompactMusicWing() throws {
+    func test_hideButtonGatesHoverWidgets() throws {
         let source = try Self.source(
             "Sources/Sidekey/DynamicIsland/IslandView.swift"
         )
@@ -147,25 +144,6 @@ final class IslandHoverPanelControlTests: XCTestCase {
         XCTAssertTrue(
             source.contains("eyeHidesHover: displayPreferences.hideIslandHoverWidgets"),
             "Closed eye must gate hover expansion."
-        )
-        // The compact right-band wing is eye-INDEPENDENT: closing the eye must
-        // NOT remove it (only the hover player widget is hidden).
-        XCTAssertTrue(
-            source.contains("nowPlaying: compactNowPlaying"),
-            "The compact music wing must read the eye-independent playback source."
-        )
-        XCTAssertTrue(
-            source.contains("IslandMusicRouting.compactWingNowPlaying"),
-            "Compact wing playback must route through the eye-independent helper."
-        )
-        // The hover player widget (the card between island and drawer) IS gated.
-        XCTAssertTrue(
-            source.contains("if let nowPlaying = hoverNowPlaying"),
-            "The hover player widget must read through the eye-gated source."
-        )
-        XCTAssertTrue(
-            source.contains("IslandMusicRouting.hoverWidgetNowPlaying"),
-            "Hover widget playback must route through the eye-gated helper."
         )
     }
 

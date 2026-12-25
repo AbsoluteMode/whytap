@@ -129,8 +129,10 @@ final class HistoryStripFeed: Sendable {
             }
     }
 
-    private func dropCards() -> [HistoryStripCard] {
-        let rows = (try? store.latestDropEntries(limit: maxDropEntries)) ?? []
+    func dropCards(startingWith id: Int64? = nil) -> [HistoryStripCard] {
+        let rows = (try? store.dropEntries(limit: maxDropEntries, startingWith: id)) ?? []
+        // A purged or deleted take must never open the latest dictation instead.
+        if let id, rows.first?.id != id { return [] }
         return rows.map { row in
             HistoryStripCard.drop(.init(
                 id: row.id,

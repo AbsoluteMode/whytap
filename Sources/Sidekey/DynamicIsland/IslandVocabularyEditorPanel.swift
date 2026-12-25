@@ -18,6 +18,18 @@ struct IslandVocabularyEditorPanel: View {
     @ObservedObject var viewModel: IslandVocabularyViewModel
     var onFocusChange: (Bool) -> Void = { _ in }
 
+    @Environment(\.islandEdgeStyle) private var edge
+
+    private var rejection: String? {
+        switch viewModel.lastRejection {
+        case .empty: "Enter a term."
+        case .duplicate: "This term is already in your vocabulary."
+        case .tooLong: "Use up to \(VocabularyCache.maxTermLength) characters."
+        case .tooMany: "The list is full. Remove an entry to add another."
+        case nil: nil
+        }
+    }
+
     @State private var inputFocused = false
 
     var body: some View {
@@ -27,6 +39,14 @@ struct IslandVocabularyEditorPanel: View {
                 .padding(.horizontal, IslandVocabularyEditorStyle.horizontalPadding)
                 .padding(.top, IslandVocabularyEditorStyle.topPadding)
 
+            if edge, let rejection {
+                Text(rejection)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.orange)
+                    .lineLimit(1)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12)
+            }
             ZStack(alignment: .topLeading) {
                 if viewModel.state == .loading && viewModel.visibleTerms.isEmpty {
                     ProgressView()
@@ -43,6 +63,7 @@ struct IslandVocabularyEditorPanel: View {
                             }
                         }
                         .frame(maxWidth: .infinity, alignment: .topLeading)
+                        .edgeContentHeight(.vocabularyEditor, adding: rejection == nil ? 56 : 78)
                     }
                 }
             }
@@ -63,9 +84,10 @@ struct IslandVocabularyEditorPanel: View {
     private var vocabularyInput: some View {
         ZStack(alignment: .leading) {
             if viewModel.query.isEmpty {
-                Text("Search or add, press Enter")
-                    .font(.system(size: 10.5, weight: .medium))
-                    .foregroundStyle(IslandInk.color.opacity(0.42))
+                Text(edge ? "Search or add a term with Return" : "Search or add, press Enter")
+                    .lineLimit(1)
+                    .font(.system(size: edge ? 11.5 : 10.5, weight: .medium))
+                    .foregroundStyle(IslandInk.color.opacity(edge ? 0.66 : 0.42))
                     .padding(.leading, 10)
                     .allowsHitTesting(false)
             }
@@ -81,27 +103,11 @@ struct IslandVocabularyEditorPanel: View {
                     Task { await viewModel.submitCurrentQuery() }
                 }
             )
+            .accessibilityLabel("Search or add a vocabulary term")
             .padding(.horizontal, 10)
         }
         .frame(height: IslandVocabularyEditorStyle.inputHeight)
-        .background(
-            Capsule()
-                .fill(IslandInk.color.opacity(0.13))
-        )
-        .overlay(
-            Capsule()
-                .stroke(inputBorderColor, lineWidth: 0.8)
-        )
-    }
-
-    private var inputBorderColor: Color {
-        if viewModel.lastRejection != nil {
-            return Color.red.opacity(0.62)
-        }
-        if viewModel.state == .saving {
-            return IslandInk.color.opacity(0.28)
-        }
-        return IslandInk.color.opacity(0.18)
+        .modifier(EdgeEditorSurface(invalid: viewModel.lastRejection != nil))
     }
 }
 
@@ -110,8 +116,17 @@ private struct IslandVocabularyChip: View {
     let onRemove: () -> Void
 
     @State private var hovering = false
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
+        if edge {
+            EdgeTermChip(term: term, remove: onRemove)
+        } else {
+            originalChip
+        }
+    }
+
+    private var originalChip: some View {
         HStack(spacing: 5) {
             Text(term)
                 .font(.system(size: 10.5, weight: .semibold))

@@ -179,7 +179,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Help",
-                detail: "Open this window.",
+                detail: "Open or close this window.",
                 iconName: "questionmark.circle",
                 prefix: nil,
                 contents: [.text(HotkeyGlyph.option), .text("H")]
@@ -221,7 +221,20 @@ enum HelpWindowContent {
         HoverTool.allCases.compactMap { tool in
             guard let shortcut = configuration.toolShortcuts[tool], !tool.isComingSoon else { return nil }
             let info = HoverToolRegistry.info(for: tool)
-            return HelpHotkeyRowSpec(title: "Tool — \(info.title)", detail: info.description,
+            let detail: String
+            switch HoverSlotRouter.effect(for: tool) {
+            case .openPanel:
+                detail = info.description + ". Press again to close the island panel."
+            case .openSettings, .openHotkeys, .openNotes:
+                detail = info.description + ". Press again on that screen to close the window."
+            case .openTranslate:
+                detail = info.description + ". Press again to close Translate and keep subtitles running."
+            case .openSubtitles:
+                detail = info.description + ". Press Start to listen. Press the shortcut again to close only Subtitles."
+            default:
+                detail = info.description
+            }
+            return HelpHotkeyRowSpec(title: "Tool — \(info.title)", detail: detail,
                                      iconName: info.sfSymbol, prefix: nil, contents: shortcut.contents)
         }
     }

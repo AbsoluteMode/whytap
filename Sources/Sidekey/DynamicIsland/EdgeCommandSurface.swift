@@ -232,12 +232,14 @@ struct EdgeCommandMotion: Equatable {
                                         endControlPoint: .init(x: 0.23, y: 1))
     var animation: Animation { .timingCurve(Self.curve, duration: duration) }
 
+    static let editor = EdgeCommandMotion(9, 1, 1, 0.24)
+
     init(_ mode: IslandHoverPanelMode) {
         switch mode {
         case .controls:          self.init(12, 0.98, 0.98, 0.26)
         case .edgeShortcuts:     self.init(9, 1, 0.99, 0.25)
         case .history:           self.init(10, 1, 0.99, 0.23)
-        case .tasks:             self.init(9, 1, 1, 0.24)
+        case .tasks:             self = .editor
         case .calendar:          self.init(12, 0.99, 0.99, 0.27)
         case .notifications:     self.init(13, 1, 0.99, 0.25)
         case .monitor:           self.init(10, 0.99, 0.99, 0.25)
@@ -246,7 +248,7 @@ struct EdgeCommandMotion: Equatable {
         case .vocabularyEditor,
              .fillerEditor:      self.init(6, 1, 1, 0.21)
         case .switchWords:       self.init(7, 1, 1, 0.21)
-        case .caseVault:         self.init(9, 1, 1, 0.24)
+        case .caseVault:         self = .editor
         case .brightness:        self.init(4, 0.94, 1, 0.20)
         }
     }

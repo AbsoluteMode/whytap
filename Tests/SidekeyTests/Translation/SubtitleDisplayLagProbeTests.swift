@@ -19,10 +19,10 @@ final class SubtitleDisplayLagProbeTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: try XCTUnwrap(UserDefaults(suiteName: "display-lag-\(UUID())")),
             openSettings: { _ in }, activityChanged: { _ in })
-        controller.presentation.mode = .subtitles
+        controller.edgePanels.anchorOverride = { nil }
         controller.resize(for: .subtitles)
-        controller.window.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
-        controller.window.orderFrontRegardless()
+        controller.subtitleWindow.setFrame(NSRect(x: -20_000, y: -20_000, width: 760, height: 190), display: false)
+        controller.subtitleWindow.orderFrontRegardless()
         model.start()
         for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
 
@@ -78,7 +78,7 @@ final class SubtitleDisplayLagProbeTests: XCTestCase {
         await feeder.value
         try await Task.sleep(for: .seconds(2))
         model.cancel()
-        controller.window.orderOut(nil)
+        controller.subtitleWindow.orderOut(nil)
 
         // Translation chars are cumulative only while no line was dropped;
         // report per 15 s bucket: main-thread lateness and arrival-to-shown.

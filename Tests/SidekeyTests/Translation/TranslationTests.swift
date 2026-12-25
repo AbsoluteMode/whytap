@@ -533,11 +533,11 @@ final class TranslationTests: XCTestCase {
         let controller = TranslationWindowController(textModel: text, subtitleModel: subtitles, defaults: defaults,
                                                       openSettings: { _ in }, activityChanged: { active = $0 })
         defer { controller.window.close() }
-        let old = controller.beginEmbedding()
+        let old = controller.beginEmbedding(.text)
         text.input = "unsent fixture"
         XCTAssertTrue(active)
         XCTAssertFalse(controller.window.isVisible)
-        let current = controller.beginEmbedding()
+        let current = controller.beginEmbedding(.text)
         controller.endEmbedding(old)
         XCTAssertTrue(controller.isEmbedded)
         XCTAssertTrue(active)
@@ -559,7 +559,7 @@ final class TranslationTests: XCTestCase {
                                                       subtitleModel: subtitles, defaults: defaults,
                                                       openSettings: { _ in }, activityChanged: { _ in })
         defer { controller.window.close() }
-        let id = controller.beginEmbedding()
+        let id = controller.beginEmbedding(.subtitles)
         let task = subtitles.start()
         for _ in 0..<100 where subtitles.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
         XCTAssertEqual(subtitles.phase, .listening)
@@ -630,7 +630,8 @@ final class TranslationTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }),
             subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in FixtureSubtitleUpstream() }),
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
-        let panel = try XCTUnwrap(controller.window as? NSPanel)
+        controller.edgePanels.anchorOverride = { nil }
+        let panel = controller.subtitlePanel
         let textWidth: CGFloat = 560
         controller.resize(for: .subtitles)
         let screen = IslandScreenResolver.currentVisibleFrame()
@@ -642,14 +643,16 @@ final class TranslationTests: XCTestCase {
         XCTAssertEqual(panel.frame.minY, screen.minY + 72, accuracy: 0.5)
         XCTAssertEqual(panel.frame.midX, screen.midX, accuracy: 0.5)
         controller.resize(for: .text)
-        XCTAssertEqual(panel.frame.width, textWidth, accuracy: 0.5, "The wide overlay must not widen the text palette")
-        XCTAssertEqual(panel.frame.height, 140, accuracy: 0.5)
-        XCTAssertTrue(panel.hasShadow)
-        XCTAssertFalse(panel.styleMask.contains(.titled))
+        XCTAssertEqual(controller.textPanel.frame.width, textWidth, accuracy: 0.5, "The overlay must not widen the text palette")
+        XCTAssertEqual(controller.textPanel.frame.height, 140, accuracy: 0.5)
+        XCTAssertTrue(controller.textPanel.hasShadow)
+        XCTAssertFalse(controller.textPanel.styleMask.contains(.titled))
+        XCTAssertFalse(panel.hasShadow)
+        XCTAssertFalse(controller.textPanel === panel)
     }
 
     func testTextPaletteKeepsItsWidthAfterRelaunchFromSavedSubtitleFrame() throws {
-        // Both modes share this autosave name; a quit while subtitles were
+        // Earlier versions shared this autosave name. A quit while subtitles were
         // shown leaves the overlay frame (any width: resized or clamped by a
         // small screen) for the next launch.
         let autosaveName = "WhytapTranslationCompact"
@@ -715,13 +718,15 @@ final class TranslationTests: XCTestCase {
         frame.size.width = 620
         panel.setFrame(frame, display: false) // a user's drag of the palette edge
         controller.resize(for: .subtitles)
-        XCTAssertEqual(panel.frame.height, 190, accuracy: 0.5)
+        XCTAssertEqual(controller.subtitlePanel.frame.height, 190, accuracy: 0.5)
+        XCTAssertEqual(panel.frame, frame)
         controller.resize(for: .text)
         XCTAssertEqual(panel.frame.width, 620, accuracy: 0.5)
         let relaunched = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }),
             subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in FixtureSubtitleUpstream() }),
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
+        relaunched.edgePanels.anchorOverride = { nil }
         relaunched.resize(for: .subtitles)
         relaunched.resize(for: .text)
         XCTAssertEqual(relaunched.window.frame.width, 620, accuracy: 0.5)
@@ -735,6 +740,7 @@ final class TranslationTests: XCTestCase {
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }),
             subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in FixtureSubtitleUpstream() }),
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
+        controller.edgePanels.anchorOverride = { nil }
         return (controller, defaults)
     }
 
@@ -767,7 +773,7 @@ final class TranslationTests: XCTestCase {
         text.input = "unsent fixture"
         let task = try XCTUnwrap(text.translate())
         await waitUntil { await gate.inputs.count == 1 }
-        controller.dismiss()
+        controller.dismiss(.text)
         XCTAssertFalse(controller.window.isVisible)
         XCTAssertFalse(text.isTranslating)
         await gate.answer("late result")
@@ -806,32 +812,148 @@ final class TranslationTests: XCTestCase {
         XCTAssertEqual(opened, 2)
     }
 
-    // These tests never order the panel onto the screen: the visible state is
-    // passed in, so no window appears and no mouse monitor is installed.
-    func testToggleClosesOnlyTheSameVisibleMode() {
-        typealias Policy = TranslationHotkeyTogglePolicy
-        XCTAssertTrue(Policy.closes(isVisible: true, visibleMode: .text, requested: .text))
-        XCTAssertTrue(Policy.closes(isVisible: true, visibleMode: .subtitles, requested: .subtitles))
-        XCTAssertFalse(Policy.closes(isVisible: true, visibleMode: .subtitles, requested: .text),
-                       "The other tool's hotkey switches modes")
-        XCTAssertFalse(Policy.closes(isVisible: true, visibleMode: .text, requested: .subtitles))
-        XCTAssertFalse(Policy.closes(isVisible: false, visibleMode: .text, requested: .text),
-                       "A press with the window hidden opens it, also after a close")
-        XCTAssertFalse(Policy.closes(isVisible: false, visibleMode: .subtitles, requested: .subtitles))
+    func testSubtitlesContinueThroughTextOpenTypingEscapeAndOutsideClick() async throws {
+        let audio = FixtureSubtitleAudio()
+        let upstream = FixtureSubtitleUpstream()
+        let (controller, text, activity) = try makeWindowController(service: FixtureTranslator(),
+                                                                  audio: audio, upstream: upstream)
+        defer { controller.dismiss(.text); controller.dismiss(.subtitles) }
+        let model = controller.subtitles
+        controller.toggle(.subtitles)
+        XCTAssertTrue(controller.subtitlePanel.isVisible)
+        XCTAssertFalse(controller.textPanel.isVisible)
+        XCTAssertEqual(audio.started, 0)
+        let frame = controller.subtitlePanel.frame
+        let task = try XCTUnwrap(model.start())
+        await waitUntil { model.phase == .listening }
+        controller.subtitlePresentation.open(.text)
+        controller.textPanel.contentView?.layoutSubtreeIfNeeded()
+        let editor = try XCTUnwrap(controller.presentation.inputEditor)
+        await waitUntil { controller.textPanel.firstResponder === editor }
+        XCTAssertTrue(controller.textPanel.isVisible)
+        XCTAssertTrue(controller.subtitlePanel.isVisible)
+        XCTAssertFalse(controller.subtitlePanel.isKeyWindow)
+        XCTAssertEqual(controller.subtitlePanel.frame, frame)
+        text.input = "Good morning"
+        await text.translate()?.value
+        XCTAssertEqual(text.result, "Перевод: Good morning")
+        upstream.pair.continuation.yield(.translationPiece("Привет", elapsedMs: 200))
+        await waitUntil { model.liveTranslation.contains("Привет") }
+        controller.handleMouseDown(at: frame.origin, in: controller.subtitlePanel)
+        XCTAssertTrue(controller.textPanel.isVisible, "A click on a caption is part of the same workspace")
+        editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        XCTAssertFalse(controller.textPanel.isVisible)
+        XCTAssertFalse(controller.presentation.isTextPresented)
+        XCTAssertTrue(controller.subtitlePanel.isVisible)
+        XCTAssertEqual(activity.last, true)
+        upstream.pair.continuation.yield(.translationPiece(" снова", elapsedMs: 400))
+        await waitUntil { model.liveTranslation.contains("снова") }
+        controller.toggle(.text)
+        controller.handleMouseDown(at: NSPoint(x: -30_000, y: -30_000), in: nil)
+        XCTAssertFalse(controller.textPanel.isVisible)
+        XCTAssertTrue(controller.subtitlePanel.isVisible)
+        XCTAssertTrue(controller.frameTracker.isEnabled)
+        XCTAssertEqual(model.phase, .listening)
+        XCTAssertEqual(audio.started, 1)
+        XCTAssertEqual(audio.stopped, 0)
+        XCTAssertFalse(upstream.closed)
+        XCTAssertFalse(activity.values.contains(false))
+        controller.toggle(.subtitles)
+        XCTAssertFalse(controller.subtitlePanel.isVisible)
+        await waitUntil { !model.phase.isActive }
+        await task.value
+        XCTAssertTrue(upstream.closed)
+        XCTAssertEqual(activity.last, false)
+    }
+
+    func testSubtitleToggleKeepsEditorFocusAndPendingRequest() async throws {
+        let gate = TranslationGate()
+        let (controller, text, activity) = try makeWindowController(service: gate)
+        defer { controller.dismiss(.text); controller.dismiss(.subtitles) }
+        controller.toggle(.text)
+        controller.textPanel.contentView?.layoutSubtreeIfNeeded()
+        let editor = try XCTUnwrap(controller.presentation.inputEditor)
+        await waitUntil { controller.textPanel.firstResponder === editor }
+        text.input = "Keep this translation"
+        let task = try XCTUnwrap(text.translate())
+        await waitUntil { await gate.inputs.count == 1 }
+        controller.presentation.open(.subtitles)
+        XCTAssertTrue(controller.subtitlePanel.isVisible)
+        XCTAssertTrue(controller.textPanel.isVisible)
+        XCTAssertTrue(controller.textPanel.firstResponder === editor)
+        controller.toggle(.subtitles)
+        XCTAssertFalse(controller.subtitlePanel.isVisible)
+        XCTAssertTrue(controller.textPanel.isVisible)
+        XCTAssertTrue(text.isTranslating)
+        XCTAssertEqual(activity.last, true)
+        await gate.answer("Готово")
+        await task.value
+        XCTAssertEqual(text.result, "Готово")
+        controller.toggle(.text)
+        XCTAssertFalse(controller.textPanel.isVisible)
+        await waitUntil { activity.last == false }
+    }
+
+    func testEmbeddedAudioEndsWhenReplacedUnlessTheCaptionWindowOwnsIt() async throws {
+        for floating in [false, true] {
+            let audio = FixtureSubtitleAudio()
+            let (controller, _, _) = try makeWindowController(service: FixtureTranslator(), audio: audio)
+            defer { controller.dismiss(.text); controller.dismiss(.subtitles) }
+            controller.show(.text)
+            if floating { controller.show(.subtitles) }
+            let old = controller.beginEmbedding(.subtitles)
+            let task = try XCTUnwrap(controller.subtitles.start())
+            await waitUntil { controller.subtitles.phase == .listening }
+            let current = controller.beginEmbedding(.text)
+            controller.endEmbedding(old)
+            XCTAssertTrue(controller.isEmbedded)
+            if floating {
+                XCTAssertEqual(controller.subtitles.phase, .listening)
+                XCTAssertEqual(audio.stopped, 0)
+                controller.dismiss(.subtitles)
+            }
+            await waitUntil { !controller.subtitles.phase.isActive }
+            await task.value
+            XCTAssertGreaterThan(audio.stopped, 0)
+            XCTAssertTrue(controller.textPanel.isVisible)
+            controller.endEmbedding(current)
+        }
+    }
+
+    func testSleepStillCancelsBothSessions() async throws {
+        let gate = TranslationGate()
+        let audio = FixtureSubtitleAudio()
+        let (controller, text, _) = try makeWindowController(service: gate, audio: audio)
+        defer { controller.dismiss(.text); controller.dismiss(.subtitles) }
+        controller.show(.subtitles)
+        controller.show(.text)
+        text.input = "Before sleep"
+        let speech = try XCTUnwrap(controller.subtitles.start())
+        let translation = try XCTUnwrap(text.translate())
+        await waitUntil { await gate.inputs.count == 1 }
+        await waitUntil { controller.subtitles.phase == .listening }
+        await controller.cancel().value
+        await speech.value
+        XCTAssertFalse(controller.subtitles.phase.isActive)
+        XCTAssertGreaterThan(audio.stopped, 0)
+        XCTAssertFalse(text.isTranslating)
+        await gate.answer("Late")
+        await translation.value
+        XCTAssertTrue(text.result.isEmpty)
     }
 
     func testToggleClosingCancelsAnInFlightTranslation() async throws {
         let gate = TranslationGate()
         let (controller, text, activity) = try makeWindowController(service: gate)
         defer { controller.window.close() }
+        controller.toggle(.text)
         text.input = "unsent fixture"
         let task = try XCTUnwrap(text.translate())
         await waitUntil { await gate.inputs.count == 1 }
         XCTAssertEqual(activity.last, true)
-        controller.toggle(.text, windowVisible: true)
+        controller.toggle(.text)
         XCTAssertFalse(controller.window.isVisible)
         XCTAssertFalse(text.isTranslating)
-        // Activity clears once the shared capture cleanup finishes.
         await waitUntil { activity.last == false }
         await gate.answer("late result")
         await task.value
@@ -841,16 +963,19 @@ final class TranslationTests: XCTestCase {
 
     private final class ActivityLog { var values: [Bool] = []; var last: Bool? { values.last } }
 
-    private func makeWindowController(service: TextTranslating) throws
+    private func makeWindowController(service: TextTranslating, audio: FixtureSubtitleAudio = FixtureSubtitleAudio(),
+                                      upstream: FixtureSubtitleUpstream = FixtureSubtitleUpstream()) throws
         -> (TranslationWindowController, TextTranslationModel, ActivityLog) {
         let suite = "translation-toggle-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         addTeardownBlock { defaults.removePersistentDomain(forName: suite) }
         let text = TextTranslationModel(makeService: { service })
-        let subtitles = LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() }, openTranslator: { _, _ in FixtureSubtitleUpstream() })
+        let subtitles = LiveSubtitleModel(makeAudio: { audio }, openTranslator: { _, _ in upstream })
         let activity = ActivityLog()
         let controller = TranslationWindowController(textModel: text, subtitleModel: subtitles, defaults: defaults,
                                                       openSettings: { _ in }, activityChanged: { activity.values.append($0) })
+        controller.edgePanels.anchorOverride = { nil }
+        controller.monitorGlobalMouse = { _, _ in nil }
         return (controller, text, activity)
     }
 

@@ -1768,6 +1768,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try monitor.start()
                 toolHotkeys.append(monitor)
+                if binding.tool == .clipboard {
+                    HistoryHotkeyRouting.setShortcut(binding.shortcut.combo)
+                }
             } catch {
                 unavailable.insert(binding.tool)
                 os_log("registerToolHotkey failed: %{public}@", log: Self.hotkeyLog,
@@ -1778,6 +1781,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func stopToolHotkeys() {
+        HistoryHotkeyRouting.setShortcut(nil)
         toolHotkeys.forEach { $0.stop() }
         toolHotkeys = []
     }

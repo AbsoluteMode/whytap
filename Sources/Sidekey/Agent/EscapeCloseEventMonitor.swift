@@ -215,7 +215,10 @@ private final class EscapeCloseTapSession: @unchecked Sendable {
 
 private func escapeCloseTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,
                                     userInfo: UnsafeMutableRawPointer?) -> Unmanaged<CGEvent>? {
-    handleEscapeEvent(type, event, session: activeEscapeCloseTapSession.withLock { $0 })
+    // Escape belongs to the foreground History drawer before the underlying
+    // Agent answer or Toggle Edit. Pinned approvals have their own priority tap.
+    if type == .keyDown && HistoryHotkeyRouting.isKey { return Unmanaged.passUnretained(event) }
+    return handleEscapeEvent(type, event, session: activeEscapeCloseTapSession.withLock { $0 })
 }
 
 private func pinnedEscapeTapCallback(proxy: CGEventTapProxy, type: CGEventType, event: CGEvent,

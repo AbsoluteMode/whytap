@@ -169,6 +169,25 @@ final class EscapeCloseTapLifecycleTests: XCTestCase {
         XCTAssertFalse(tap.send(.keyDown))
     }
 
+    func testHistoryOwnsEscapeBeforeTheAnswerOrEdit() async throws {
+        let tap = FakeEscapeCloseTap()
+        let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })
+        var closes = 0
+        monitor.setOnHotkey { closes += 1 }
+        try monitor.start()
+        defer { HistoryHotkeyRouting.setKey(false); monitor.stop() }
+        HistoryHotkeyRouting.setKey(true)
+        XCTAssertFalse(tap.send(.keyDown))
+        HistoryHotkeyRouting.setKey(false)
+        XCTAssertFalse(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 0)
+        XCTAssertTrue(tap.send(.keyDown))
+        XCTAssertTrue(tap.send(.keyUp))
+        await settle()
+        XCTAssertEqual(closes, 1)
+    }
+
     func testSuspendedAnswerLetsDropCancelWithoutTranscribingOnRelease() throws {
         let tap = FakeEscapeCloseTap()
         let monitor = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { false })

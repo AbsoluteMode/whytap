@@ -385,6 +385,7 @@ final class IslandPanel: NSPanel {
     /// compact/expanded hit-test sizes on screen changes.
     private var host: ClickThroughHostingView<IslandView>!
     private var acceptsKeyboardFocus = false
+    private var historyKeyboardObservation: AnyCancellable?
     private var caseHistoryObservation: AnyCancellable?
     private var pendingCaseAlert: Task<Void, Never>?
     private var caseAlert: CaseHistoryAlertPanel?
@@ -670,6 +671,13 @@ final class IslandPanel: NSPanel {
         // answer panel and the hit zones become active as the agent
         // surfaces appear and change size.
         subscribeToAgentFlow()
+
+        // A fast final transcript can be inserted before the next view update.
+        historyKeyboardObservation = AppState.shared.$phase.sink { [weak self] phase in
+            if HistoryHotkeyRouting.isKey && HistoryHotkeyRouting.yieldsKeyboard(phase) {
+                self?.setKeyboardFocusRequested(false)
+            }
+        }
 
         // Mirror the idle-hide visibility so the compact hit-rect collapses to
         // click-through while the pill is faded to the bare notch. `dropFirst()`
@@ -1071,6 +1079,7 @@ final class IslandPanel: NSPanel {
     // clicked hover search field request key focus only while entering text.
     // Agent text entry uses the separate `IslandAgentComposerPanel`.
     override func resignKey() {
+        HistoryHotkeyRouting.setKey(false)
         if hoverHitBridge.hotkeyEditor != nil { acceptsKeyboardFocus = false }
         super.resignKey()
         hoverHitBridge.hotkeyEditor?.cancel()
@@ -1439,10 +1448,16 @@ final class IslandPanel: NSPanel {
                 // the keyboard. Its controls can still become key on click.
                 let state = AppState.shared
                 if wantsFocus && state.phase.dropInFlight && !state.dropTargetsHoverEditor {
+                    if HistoryHotkeyRouting.isKey { self?.setKeyboardFocusRequested(false) }
                     self?.acceptsKeyboardFocus = true
                 } else {
                     self?.setKeyboardFocusRequested(wantsFocus)
                 }
+            },
+            onHistoryFocusRequest: { [weak self] in
+                guard let self else { return }
+                self.setKeyboardFocusRequested(!HistoryHotkeyRouting.yieldsKeyboard(AppState.shared.phase),
+                                               history: true)
             },
             hoverHitBridge: hoverHitBridge,
             onHoverPanelBandHeightChange: { [weak self] height in
@@ -1570,7 +1585,7 @@ final class IslandPanel: NSPanel {
         if edgePresentation != nil { syncCompanions() }
     }
 
-    private func setKeyboardFocusRequested(_ wantsFocus: Bool) {
+    private func setKeyboardFocusRequested(_ wantsFocus: Bool, history: Bool = false) {
         // A pin permits a click to return to the field. Merely hovering,
         // receiving a harness request or updating the vault never takes focus.
         guard casePinID == nil else { return }
@@ -1580,6 +1595,7 @@ final class IslandPanel: NSPanel {
         } else if isKeyWindow {
             resignKey()
         }
+        HistoryHotkeyRouting.setKey(history && wantsFocus && isKeyWindow)
     }
 
     /// `IslandView` reports the hover band height for the current panel mode

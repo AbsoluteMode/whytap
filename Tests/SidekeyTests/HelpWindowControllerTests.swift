@@ -58,7 +58,7 @@ final class HelpWindowControllerTests: XCTestCase {
 
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Close",
-            detail: "The first Escape closes the visible Agent answer. The next reaches your app.",
+            detail: "Escape clears marks or closes History first. Then it closes the Agent answer.",
             iconName: "escape",
             prefix: nil,
             contents: [.text("Esc")]
@@ -110,7 +110,7 @@ final class HelpWindowControllerTests: XCTestCase {
         // configuration) — it must appear regardless of the chosen combos.
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Close",
-            detail: "The first Escape closes the visible Agent answer. The next reaches your app.",
+            detail: "Escape clears marks or closes History first. Then it closes the Agent answer.",
             iconName: "escape",
             prefix: nil,
             contents: [.text("Esc")]

@@ -6,8 +6,14 @@ summary: Meeting choices and other panels keep their targets and deadlines throu
 status: confirmed
 tags: [edge, meetings, notifications, accessibility]
 canonical_for: [edge-panel-motion]
-verified_at: 2026-12-24
+verified_at: 2026-12-25
 sources:
+  - type: user-confirmed
+    reference: On 2026-12-25 the owner wanted Case and other panels centered on Edge when space permits.
+    confirmed_at: 2026-12-25
+  - type: repository
+    reference: Tests/SidekeyTests/DynamicIsland/EdgePopupTests.swift
+    confirmed_at: 2026-12-25
   - type: repository
     reference: Sources/Sidekey/Meetings/EdgeMeetingPrompt.swift
     confirmed_at: 2026-12-24
@@ -37,8 +43,11 @@ the reserved speech strip, leaving a large gap before dictation starts.
 
 ## Decision
 
-Reserve the ring and transcript before presenting a question. Use two
-rows on the sides and a single row beside the ring at the top or bottom.
+The initial layout reserved the transcript even at rest, pushing Case
+above the light. Since 2026-12-25, center panels on the Edge indicator.
+Reserve the transcript only during input, at its full width so arriving
+words leave click targets still. Use two rows for meeting choices on the
+sides and a single row at the top or bottom.
 Animate inside the final frame. Drive the countdown from the existing
 deadline and check the suggestion identity again after the exit. A late
 click belongs only to the meeting that offered the choice.

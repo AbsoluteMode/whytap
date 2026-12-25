@@ -851,7 +851,8 @@ Translation tools:
   the first. EdgeTranslationRing shows Translate before Subtitles when both
   are visible. A click dismisses the tool shown. Other Edge commands take priority.
   In Edge, the idle language chips sit under the input on transparent space
-  in the same window. EdgeTranslationLayout aligns the editor with the ring.
+  in the same window. EdgeTranslationLayout centers the full panel on the
+  ring axis. Moving Edge leaves a manually placed editor where it is.
   An explicit Edge resize uses sidekey.translation.edgePaletteWidth, leaving
   the Notch palette width intact. The subtitle setup expands on Start once,
   then live phrases leave its frame unchanged.
@@ -1781,13 +1782,15 @@ Edge placement (Settings → General → Island position)
   one navigation row, the list viewport and the footer together. Image rows
   use embedded thumbnails. HistoryHoverImageLoader downsamples a hovered
   original away from the main actor and falls back to the thumbnail.
-  EdgePopupLayout places measured cards around the ring, speech, fan,
-  active answer and drawer. EdgePopupCoordinator positions meeting, Case,
+  EdgePopupLayout centers measured cards on the light or ring and chooses
+  the nearest free position around the fan, active answer and drawer. Only
+  active input reserves the transcript strip. EdgeCommandLayout and replies
+  avoid detached translation panels. EdgePopupCoordinator positions meeting, Case,
   Switch, secure input, file drop and History's Copied panels. It passes their visible frames
   to Notify and the passive EdgeFeedbackPanel. Each controller owns its
   lifetime and input.
   EdgeMeetingPrompt uses the deadline of the current suggestion. Its
-  horizontal layout fits beside the reserved ring. MeetingPillView checks
+  horizontal layout shares the same placement rules. MeetingPillView checks
   the original suggestion again before dispatching a closing card's answer.
   EdgeSurfacePhase opens a detached card inside its final bounds.
   EdgePanelSurface draws the card rim and the speech and editor capsules.

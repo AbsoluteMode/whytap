@@ -145,10 +145,10 @@ struct EdgeAnchor: Equatable {
 
     func wingOffset(_ width: CGFloat) -> CGFloat { opensRight ? 0 : -width }
 
-    /// Reserve the whole transcript before the first syllable. Starting a
-    /// dictation never moves a link out from under the pointer.
-    func answerFrame(_ size: CGSize, in area: CGRect, expanded: Bool, expandedBounds: CGRect? = nil) -> CGRect {
-        EdgePopupLayout(anchor: self, expanded: expanded, voice: true, expandedBounds: expandedBounds)
+    func answerFrame(_ size: CGSize, in area: CGRect, expanded: Bool, voice: Bool,
+                     expandedBounds: CGRect? = nil, occupied: [CGRect] = []) -> CGRect {
+        EdgePopupLayout(anchor: self, expanded: expanded, voice: voice, answerRing: true,
+                        occupied: occupied, expandedBounds: expandedBounds)
             .place(size, in: area, kind: .answer)
     }
 }
@@ -506,51 +506,51 @@ struct EdgePopupLayout: Equatable {
         let bounds = area.insetBy(dx: 10, dy: 3)
         var blocked = occupied
         if expanded { blocked.append(expandedBounds ?? anchor.fanFrame(in: area)) }
-        // An action stays still when dictation starts mid-click. Passive
-        // messages take the remaining space and never displace a request.
-        let reserveVoice = voice || kind == .request || kind == .answer
+        if let notification { blocked.append(notification) }
+        // Only a live input needs the transcript lane. Reserve its maximum
+        // width once, so individual words never nudge a button or link.
+        // WHY: docs/decisions/2026-12-24-edge-panel-motion.md
         let input = anchor.inputLayout(in: area)
-        let distance: CGFloat = reserveVoice ? (side.horizontal ? EdgeInputLayout.depth : 56) : (answerRing ? 48 : EdgeFanLayout.triggerRadius)
-        let x = origin.x + (side.horizontal ? 0 : inward * (distance + 12 + size.width / 2))
-        let y = origin.y + (side.horizontal ? inward * (distance + 12 + size.height / 2) : 0)
+        let hasInput = voice && !expanded
+        let distance = hasInput ? EdgeInputLayout.diameter + EdgeInputLayout.margin
+                                : (answerRing ? EdgeInputLayout.diameter : EdgeFanLayout.triggerRadius)
+        let x = origin.x + (side.horizontal ? 0 : inward * (distance + EdgeInputLayout.gap + size.width / 2))
+        let y = origin.y + (side.horizontal ? inward * (distance + EdgeInputLayout.gap + size.height / 2) : 0)
         var base = CGRect(x: x - size.width / 2, y: y - size.height / 2,
                           width: size.width, height: size.height)
-        if reserveVoice {
+        if hasInput {
             blocked.append(input.ring)
             blocked.append(input.strip(width: input.maximumWidth))
-        }
-        if reserveVoice && !side.horizontal {
-            base.origin.x = side == .left ? origin.x + 8 : origin.x - size.width - 8
-            if kind == .status { base.origin.y -= 24 + 9 + size.height / 2 }
-        }
-        if let notification { blocked.append(notification) }
-        // Put both cards on the inside of a horizontal edge, including
-        // when there isn't space to stack them on both sides of the orb.
-        if side.horizontal {
-            if !reserveVoice {
-                blocked.append(CGRect(x: area.minX, y: side == .top ? origin.y - distance : origin.y,
-                                      width: area.width, height: distance))
-            }
-            // A shallow request can sit beside the ring, entirely above
-            // (or below) the reserved live transcript, even before speech.
-            let shoulder = kind == .request && size.height <= EdgeInputLayout.diameter + EdgeInputLayout.margin
-            if (kind == .status || kind == .notification || shoulder) && reserveVoice {
-                // A top/bottom anchor has two shoulders beside the ring.
-                // Keep the compact recorder and mode readout on that axis.
-                base.origin.y = side == .top ? area.maxY - 32 - size.height / 2 : area.minY + 32 - size.height / 2
-                let right = kind == .status || shoulder ? anchor.opensRight : !anchor.opensRight
+            if side.horizontal && (kind == .status || kind == .notification) {
+                // Compact feedback and Notify can share the input ring's row.
+                base.origin.y = input.ring.midY - size.height / 2
+                let right = kind == .status ? anchor.opensRight : !anchor.opensRight
                 base.origin.x = right ? origin.x + 42 : origin.x - 42 - size.width
             }
-        } else if !reserveVoice {
+        } else if side.horizontal {
+            blocked.append(CGRect(x: area.minX, y: side == .top ? origin.y - distance : origin.y,
+                                  width: area.width, height: distance))
+        } else {
             let span = answerRing ? distance : 2 * distance
             blocked.append(CGRect(x: side == .left ? origin.x : origin.x - distance,
                                   y: origin.y - span / 2, width: distance, height: span))
         }
-        let obstacles = blocked.map { $0.insetBy(dx: -12, dy: -9) }
+        return Self.nearest(to: base, in: bounds, avoiding: blocked)
+    }
+
+    /// The nearest free rectangle touches a barrier or stays on the ideal
+    /// axis. Test both on each axis, including combinations at corners.
+    static func nearest(to base: CGRect, in bounds: CGRect, avoiding blocked: [CGRect],
+                        ring: CGRect? = nil) -> CGRect {
+        let size = base.size
+        var obstacles = blocked.map { $0.insetBy(dx: -12, dy: -9) }
+        if let ring { obstacles.append(ring) }
+        if bounds.contains(base), !obstacles.contains(where: base.intersects) { return base }
         let xs = [base.minX] + obstacles.flatMap { [$0.minX - size.width, $0.maxX] }
         let ys = [base.minY] + obstacles.flatMap { [$0.maxY, $0.minY - size.height] }
         var best = base
-        var bestScore = CGFloat.infinity
+        var leastOverlap = CGFloat.infinity
+        var leastTravel = CGFloat.infinity
         for px in xs {
             for py in ys {
                 let rect = CGRect(x: max(bounds.minX, min(bounds.maxX - size.width, px)),
@@ -560,8 +560,12 @@ struct EdgePopupLayout: Equatable {
                     let hit = obstacle.intersection(rect)
                     return total + (hit.isNull ? 0 : hit.width * hit.height)
                 }
-                let score = overlap * 1000 + hypot(rect.minX - base.minX, rect.minY - base.minY)
-                if score < bestScore { best = rect; bestScore = score }
+                let travel = hypot(rect.minX - base.minX, rect.minY - base.minY)
+                if overlap < leastOverlap || (overlap == leastOverlap && travel < leastTravel) {
+                    best = rect
+                    leastOverlap = overlap
+                    leastTravel = travel
+                }
             }
         }
         return best

@@ -3612,25 +3612,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             _ = completeRepeat(uncertain, context: context, take: take, delivered: false, cached: false)
             return
         }
-        // Losing focus after a confirmed write only ends eligibility. A Retry
-        // here could overwrite the user's subsequent typing.
-        if !dropEdit.finishLive(context) { dropEdit.reset() }
-        guard let action = context.lastLiveAction else {
+        if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
             discardPendingRetry()
-            if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
-                failDropTurnTelemetry(reason: "edit_stopped_before_first_change")
-                Task { await LocalNotificationHub.shared.receive(notice) }
+            dropEdit.reset()
+            if let action = context.lastLiveAction, let blocked = context.blockedEdit {
+                context.diagnostics.delivery(.partial, action: action, newDraft: false, cached: blocked.cached)
+                failDropTurnTelemetry(reason: "edit_partial")
             } else {
-                if !context.liveSpeech.isEmpty {
-                    context.diagnostics.delivery(.unchanged, action: .noChange, newDraft: false, cached: false)
-                }
-                completeDropTurnTelemetry()
+                failDropTurnTelemetry(reason: "edit_stopped_before_first_change")
             }
+            Task { await LocalNotificationHub.shared.receive(notice) }
             AppState.shared.phase = .idle
             return
         }
-        let visible = DropEditRequest.Result(action: action, text: context.target.previousDictation,
-                                             chunk: nil, formatting: .plain)
+        // Losing focus after a confirmed write only ends eligibility. A Retry
+        // here could overwrite the user's subsequent typing.
+        if !dropEdit.finishLive(context) { dropEdit.reset() }
+        guard let visible = context.verifiedResult else {
+            discardPendingRetry()
+            if !context.liveSpeech.isEmpty {
+                context.diagnostics.delivery(.unchanged, action: .noChange, newDraft: false, cached: false)
+            }
+            completeDropTurnTelemetry()
+            AppState.shared.phase = .idle
+            return
+        }
         _ = completeRepeat(visible, context: context, take: take, delivered: true, cached: false)
     }
 

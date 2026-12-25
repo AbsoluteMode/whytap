@@ -22,10 +22,12 @@ final class DropEditSession {
         var liveMode: TranscriptionMode?
         var continuationOnly = true
         var liveUnconfirmed: DropEditRequest.Result?
+        var blockedEdit: (remaining: String?, cached: Bool)?
         fileprivate(set) var diagnostics = DropEditDiagnostics()
         var isNewDraft: Bool { target.text.isEmpty }
 
         private(set) var historyID: Int64?
+        private var remainingHistoryID: Int64?
         private var abandoned: (DropProcessingRetry, DropHistoryRecorder)?
 
         /// Keep unprocessed speech until Retry resolves or the user moves on.
@@ -44,11 +46,34 @@ final class DropEditSession {
             return historyID != nil
         }
 
-        /// Preserve a failed or incomplete first command once, without
-        /// treating those words as an approval or a fresh insertion.
+        var verifiedResult: DropEditRequest.Result? {
+            guard let action = lastLiveAction else { return nil }
+            return .init(action: action, text: target.previousDictation, chunk: nil, formatting: .plain)
+        }
+
+        /// Preserve the verified draft and its full transcript as usual.
+        /// Link to a separate remainder only when the spoken prefix matches.
         func interruptedNotice(for take: DropProcessingRetry, recorder: DropHistoryRecorder?) -> LocalNotificationEvent? {
-            guard lastLiveAction == nil, liveSpeech.isEmpty, !mayHavePosted, !isNewDraft,
+            guard !mayHavePosted, !isNewDraft,
                   !take.rawText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }
+            if let blockedEdit, let verifiedResult {
+                recordOnce(take, result: verifiedResult, recorder: recorder)
+                if let words = blockedEdit.remaining, remainingHistoryID == nil {
+                    remainingHistoryID = recorder?.recordID(rawTranscript: words, formattedText: words,
+                                                            targetApp: take.targetApp)
+                }
+                let linkedID = blockedEdit.remaining == nil ? historyID : remainingHistoryID
+                let saved = blockedEdit.remaining == nil
+                    ? "Review the last verified draft in History → Drop."
+                    : "Find the remaining words in History → Drop."
+                return LocalNotificationEvent(
+                    id: UUID().uuidString, source: "builtin.drop", sourceName: "Drop",
+                    title: "Couldn’t finish the edit",
+                    body: linkedID != nil ? saved : "Check your draft before continuing.",
+                    link: nil, timestamp: Date(), dropHistoryID: linkedID
+                )
+            }
+            guard lastLiveAction == nil, liveSpeech.isEmpty else { return nil }
             if historyID == nil {
                 historyID = recorder?.recordID(rawTranscript: take.rawText, formattedText: take.rawText,
                                                targetApp: take.targetApp)
@@ -404,7 +429,8 @@ final class DropEditSession {
 
     func finishLive(_ context: Context) -> Bool {
         guard active === context, context.liveOriginal != nil, enabled(), !context.writing,
-              !context.mayHavePosted, context.pending == nil, context.target.matches() else { return false }
+              !context.mayHavePosted, context.blockedEdit == nil, context.pending == nil,
+              context.target.matches() else { return false }
         watcher?.cancel()
         glow.endLiveTracking()
         let accepted = DropEditRequest.Result(action: .edit, text: context.target.previousDictation,

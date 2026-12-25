@@ -390,6 +390,11 @@ Edit after Drop:
   transcript can start one last decision. When a local field check blocks
   the request or its answer, keep the unsent words or the received answer
   until the same field, draft and caret verify during recording or at Stop.
+  If a later phrase is still blocked at Stop, report a partial edit and
+  retain the last verified draft with its original transcript in History.
+  When the final transcript extends the applied words, save its remaining
+  words separately and link the existing notice to that row. A revised
+  prefix leaves only the verified draft available for review.
   Only a separate new insertion can use the ordinary
   delivery and Retry paths. Escape cancels the pending answer and restores
   the verified original.

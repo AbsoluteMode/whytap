@@ -2318,6 +2318,107 @@ extension DropEditTests {
 }
 
 extension DropEditTests {
+    func testStopAfterBlockedContinuationPreservesOnlyUndeliveredWordsWithoutReplay() async throws {
+        for scenario in ["new typing", "lost focus", "late focus change", "saving disabled", "recovered"] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            var requests = 0
+            let live = try liveTake(editor, session, engine) { _ in
+                requests += 1
+                if requests == 2 {
+                    if scenario == "new typing" { editor.paste(" Manual") }
+                    else if scenario == "late focus change" { editor.onSettle = { editor.focused = false } }
+                    else { editor.focused = false }
+                }
+                return #"["append",[],""]"#
+            }
+            let prefix = "First sentence."
+            let second = prefix + " Next sentence."
+            live.receive(prefix, now: 0)
+            await live.sample(level: 0.02, now: 0.4)?.value
+            XCTAssertEqual(editor.pastes, 1)
+            await engine.waitForPendingRestore()
+            live.receive(second, now: 1)
+            if scenario == "lost focus" { editor.focused = false }
+            await live.sample(level: 0.02, now: 1.5)?.value
+            XCTAssertEqual(editor.pastes, 1)
+            let beforeStop = editor.value
+            let recovered = scenario == "recovered"
+            if recovered { editor.focused = true }
+            // A cached answer may cover less than the final transcript.
+            let final = recovered ? second : second + " Final words."
+            await live.finish(transcript: final)
+            await live.finish(transcript: final)
+            let closed = await session.closeRecording()
+            let context = try XCTUnwrap(closed)
+            XCTAssertEqual(requests, scenario == "lost focus" ? 1 : 2)
+            XCTAssertEqual(editor.pastes, recovered ? 2 : 1)
+            XCTAssertFalse(context.mayHavePosted)
+            let store = try SQLiteHistoryStore(path: ":memory:")
+            let saving = scenario != "saving disabled"
+            let recorder = saving ? DropHistoryRecorder(store: store) : nil
+            let take = DropProcessingRetry(rawText: final, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+            let notice = context.interruptedNotice(for: take, recorder: recorder)
+            await engine.waitForPendingRestore()
+            if recovered {
+                XCTAssertNil(notice)
+                XCTAssertTrue(session.finishLive(context))
+                XCTAssertTrue(editor.value.contains(second))
+                continue
+            }
+            XCTAssertEqual(editor.value, beforeStop)
+            let interruption = try XCTUnwrap(notice, scenario)
+            editor.onSettle = nil
+            XCTAssertEqual(interruption.canActivate, saving)
+            XCTAssertEqual(interruption.body.contains("History"), saving)
+            XCTAssertFalse((interruption.title + interruption.body).contains("Next sentence"))
+            XCTAssertEqual(context.interruptedNotice(for: take, recorder: recorder)?.dropHistoryID, interruption.dropHistoryID)
+            let rows = try store.latestDropEntries(limit: 3)
+            XCTAssertEqual(interruption.dropHistoryID, rows.first?.id)
+            XCTAssertEqual(rows.map(\.formattedText), saving ? ["Next sentence. Final words.",
+                "Встреча в среду в 15:00 First sentence."] : [])
+            XCTAssertEqual(rows.map(\.rawTranscript), saving ? ["Next sentence. Final words.", final] : [])
+            XCTAssertEqual(context.historyID, rows.last?.id)
+            editor.focused = true
+            XCTAssertFalse(session.finishLive(context))
+        }
+    }
+
+    func testBlockedRevisionRetainsDraftWithoutGuessingAMissingSuffix() async throws {
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let engine = editor.engine()
+        var requests = 0
+        let live = try liveTake(editor, session, engine) { _ in
+            requests += 1
+            return #"["edit",[["среду","пятницу"]],""]"#
+        }
+        live.receive("В пятницу", now: 0)
+        await live.sample(level: 0.02, now: 0.4)?.value
+        await engine.waitForPendingRestore()
+        let before = editor.value
+        editor.focused = false
+        let revised = "В четверг и на час раньше"
+        live.receive(revised, now: 1)
+        await live.finish(transcript: revised)
+        let closed = await session.closeRecording()
+        let context = try XCTUnwrap(closed)
+        let store = try SQLiteHistoryStore(path: ":memory:")
+        let take = DropProcessingRetry(rawText: revised, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+        let notice = try XCTUnwrap(context.interruptedNotice(for: take, recorder: DropHistoryRecorder(store: store)))
+        XCTAssertFalse(notice.body.contains("remaining"))
+        let rows = try store.latestDropEntries(limit: 3)
+        XCTAssertEqual(rows.map(\.formattedText), ["Встреча в пятницу в 15:00"])
+        XCTAssertEqual(rows.map(\.rawTranscript), [revised])
+        XCTAssertEqual(notice.dropHistoryID, rows.first?.id)
+        XCTAssertEqual(editor.value, before)
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(requests, 1)
+    }
+
     func testStopBeforeFirstChangeReportsOnlyActualHistoryRetentionAndNeverPosts() async throws {
         for saving in [false, true] {
             let session = DropEditSession(enabled: { true })

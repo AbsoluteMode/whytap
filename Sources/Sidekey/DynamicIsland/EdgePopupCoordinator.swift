@@ -26,12 +26,19 @@ final class EdgePopupCoordinator {
 
     private var entries: [Request: Entry] = [:]
     private var layout: EdgePopupLayout?
-    private var translationFrames: [CGRect] = []
-    var commandFrames: [CGRect] { layout?.occupied ?? [] }
+    private(set) var translationFrames: [CGRect] = []
+    var onTranslationChange: (() -> Void)?
+    var commandFrames: [CGRect] {
+        guard let layout else { return [] }
+        guard layout.voice, !layout.expanded else { return layout.occupied }
+        let input = layout.anchor.inputLayout(in: screen().visibleFrame)
+        return layout.occupied + [input.strip(width: input.maximumWidth)]
+    }
 
     func reserveTranslation(_ frames: [CGRect]) {
         guard translationFrames != frames else { return }
         translationFrames = frames
+        onTranslationChange?()
         arrange()
     }
 

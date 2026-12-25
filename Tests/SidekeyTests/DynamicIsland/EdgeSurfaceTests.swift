@@ -95,7 +95,7 @@ final class EdgeSurfaceTests: XCTestCase {
         XCTAssertEqual(panel.frame.size, EdgeStatusSlide.panelFrame(for: next, from: .left).size)
     }
 
-    func testPromptLeavesRoomForDictationAtEveryEdgeAndCorner() {
+    func testPromptCentersAtRestAndLeavesRoomForActiveDictationAtEveryEdgeAndCorner() {
         for area in [CGRect(x: -1490, y: -405, width: 1440, height: 812),
                      CGRect(x: 12, y: 38, width: 1024, height: 640)] {
             for side in sides {
@@ -108,10 +108,15 @@ final class EdgeSurfaceTests: XCTestCase {
                     let input = anchor.inputLayout(in: area)
                     XCTAssertEqual(frame.size, EdgeMeetingPrompt.size(on: side))
                     XCTAssertTrue(area.contains(frame))
-                    XCTAssertFalse(frame.intersects(input.ring))
-                    XCTAssertFalse(frame.intersects(input.strip(width: input.maximumWidth)))
-                    XCTAssertEqual(frame, EdgePopupLayout(anchor: anchor, voice: true)
-                        .place(frame.size, in: area, kind: .request))
+                    if fraction == 0.5 {
+                        XCTAssertEqual(side.horizontal ? frame.midX : frame.midY,
+                                       side.horizontal ? input.ring.midX : input.ring.midY)
+                    }
+                    let recording = EdgePopupLayout(anchor: anchor, voice: true)
+                        .place(frame.size, in: area, kind: .request)
+                    XCTAssertTrue(area.contains(recording))
+                    XCTAssertFalse(recording.intersects(input.ring))
+                    XCTAssertFalse(recording.intersects(input.strip(width: input.maximumWidth)))
                 }
             }
         }

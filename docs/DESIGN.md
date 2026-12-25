@@ -158,6 +158,10 @@ Take notes and Skip visible together. A reconnect offer includes the gap,
 Notes for a new meeting, Reconnect for the previous one and Skip. A manual
 request while the feature is off asks to enable Meeting Notes.
 
+Center each card on the light along the selected edge. Move only as far
+as the visible display bounds and other surfaces require. A live speech
+strip reserves space for the whole line until input ends.
+
 Use the edge facing the light as the fixed side of a detached card. Keep
 its final pointer target during entry. Notify grows inward on hover, including
 its hit area. Secure Input shakes only its icon. History, Calendar and To-do
@@ -2080,9 +2084,9 @@ supersedes the former window presentation. See
 
 ## Translate and Subtitles in Edge — 2026-12-24
 
-Keep the call visible while the user translates a reply. New panels share
-the ring’s axis on a horizontal edge and its inner margin on a vertical
-edge. Allow 460 pt of visible width for both tools, excluding the subtitle
+Keep the call visible while the user translates a reply. Center the whole
+new panel on the ring along the selected edge. Preserve manual positions.
+Allow 460 pt of visible width for both tools, excluding the subtitle
 resize border. Use the same dark glass, 16 pt corners and 12 pt gap as the
 other commands. Show the full ring, field, caret and language buttons together
 in their final positions. Sliding the editor inside its window clips the

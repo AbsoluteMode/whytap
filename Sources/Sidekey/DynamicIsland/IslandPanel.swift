@@ -419,6 +419,7 @@ final class IslandPanel: NSPanel {
             }
             self.syncCompanions()
         }
+        EdgePopupCoordinator.shared.onTranslationChange = fan.onLayoutChange
         fan.onAction = { [weak self] target in
             guard let self, self.isShown, self.edgePresentation?.fan != nil else { return }
             self.onIslandMouseActivity()
@@ -1411,6 +1412,7 @@ final class IslandPanel: NSPanel {
                 let moved = self.edgePresentation?.separateAnswer != presentation?.separateAnswer
                     || self.edgePresentation?.showsRow != presentation?.showsRow
                     || self.edgePresentation?.fan?.command != presentation?.fan?.command
+                    || (self.edgePresentation?.fan?.voice != nil) != (presentation?.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation?.leading
                     || self.edgePresentation?.showsIsland != presentation?.showsIsland
                 self.edgePresentation = presentation
@@ -1633,7 +1635,9 @@ final class IslandPanel: NSPanel {
             // and the measured card all use one window-to-screen transform.
             let screen = IslandScreenResolver.currentDescriptor()
             let answer = edge.answerFrame(size, in: screen.visibleFrame, expanded: edgeFan?.isExpanded == true,
-                                          expandedBounds: edgeFan?.menuBounds)
+                                          voice: edgePresentation?.fan?.voice != nil,
+                                          expandedBounds: edgeFan?.menuBounds,
+                                          occupied: EdgePopupCoordinator.shared.translationFrames)
             targetFrame.origin.x = answer.maxX + IslandFrameLayout.rightAgentZoneWidth - targetFrame.width
             targetFrame.origin.y = answer.maxY + layout.compactHeight + IslandFrameLayout.agentWingGap - targetFrame.height
         }
@@ -1710,7 +1714,8 @@ final class IslandPanel: NSPanel {
             anchor: edgeFan?.dragAnchor ?? edge, in: IslandScreenResolver.currentVisibleFrame(),
             compact: base.compactFrame, presentation: presentation,
             bandHeight: host?.acceptsExpandedHitTesting == true ? hoverBandHeight : 0,
-            wingWidth: host?.agentWingWidth ?? 0, answerSize: host?.agentAnswerSize ?? .zero)
+            wingWidth: host?.agentWingWidth ?? 0, answerSize: host?.agentAnswerSize ?? .zero,
+            occupied: EdgePopupCoordinator.shared.translationFrames)
         let dx = placement.compact.minX - base.compactFrame.minX
         let dy = placement.compact.minY - base.compactFrame.minY
         return Layout(edge: edge, compactFrame: placement.compact,

@@ -190,28 +190,40 @@ final class SmartTodoHoverTests: XCTestCase {
                        .brandImage(name: "gmail"))
     }
 
-    func testMeetingNotesTaskMarkKeepsWhytapColorsAndFallsBackToAHollowRing() throws {
-        let previous = CalendarSourceLogo.resourceDirectoryForTesting
-        defer { CalendarSourceLogo.resourceDirectoryForTesting = previous }
-        func render(from icons: URL) throws -> [NSColor] {
-            CalendarSourceLogo.resourceDirectoryForTesting = icons
-            let renderer = ImageRenderer(content: TodoSourceIcon.taskMark(for: "Meeting Notes").foregroundStyle(.white))
-            renderer.scale = 2
-            let image = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
-            XCTAssertEqual(image.pixelsWide, 26)
-            XCTAssertEqual(image.pixelsHigh, 26)
-            return try (0..<image.pixelsWide).map {
-                try XCTUnwrap(image.colorAt(x: $0, y: image.pixelsHigh / 2)?.usingColorSpace(.deviceRGB))
-            }
-        }
+    func testDetailsAreAvailableWithoutChangingTheTaskOrShowingSourceIcons() {
+        let task = PlannerTask(title: "Review", status: "Ready",
+                               details: TodoDetails(source: "Meeting Notes", from: "Anna",
+                                                    link: "https://example.com/meet/1", summary: "Review draft",
+                                                    log: [TodoLogEntry(at: Date(), text: "Updated")]),
+                               project: "Whytap")
+        let preview = TodoTaskPreview(task: task, status: task.status, parent: nil)
+        XCTAssertTrue(preview.isUseful(textWidth: 350))
+        XCTAssertEqual(preview.text.components(separatedBy: "\n"),
+                       ["Review", "Ready", "Project · Whytap   ·   From Anna via Meeting Notes",
+                        "Review draft", "Updated", "example.com"])
+        let plain = PlannerTask(title: "Task")
+        XCTAssertFalse(TodoTaskPreview(task: plain, status: nil, parent: nil).isUseful(textWidth: 350))
+        let scoped = PlannerTask(title: "Task", project: "Whytap")
+        XCTAssertTrue(TodoTaskPreview(task: scoped, status: nil, parent: nil).isUseful(textWidth: 350))
+        XCTAssertEqual(TodoTaskPreview.source("Codex", from: "Codex"), "Codex")
+    }
 
-        let icons = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().deletingLastPathComponent().appendingPathComponent("Resources/UsefulLinkIcons")
-        let logo = try render(from: icons)
-        XCTAssertTrue(logo.contains { $0.blueComponent > $0.redComponent + 0.2 }, "The violet ring keeps its color")
-        let fallback = try render(from: directory)
-        XCTAssertEqual(fallback.indices.filter { fallback[$0].alphaComponent > 0.5 }, [8, 9, 24, 25],
-                       "A 9 pt ring with a 1 pt stroke next to the source label")
+    func testPreviewIgnoresFastCrossingsAndCancelsWhenTheListCloses() async throws {
+        let state = TodoHoverPreviewState()
+        let first = UUID(), second = UUID()
+        let rect = CGRect(x: 0, y: 80, width: 310, height: 48)
+        state.schedule(first, rect, after: .milliseconds(10))
+        state.schedule(second, rect, after: .milliseconds(20))
+        state.set(first, nil)
+        XCTAssertNil(state.anchor)
+        try await Task.sleep(for: .milliseconds(60))
+        XCTAssertEqual(state.anchor?.taskID, second)
+        state.schedule(second, nil)
+        XCTAssertNil(state.anchor)
+        state.schedule(first, rect, after: .milliseconds(10))
+        state.anchor = nil
+        try await Task.sleep(for: .milliseconds(40))
+        XCTAssertNil(state.anchor)
     }
 
     func testOffscreenSmartTodoFixtures() async throws {

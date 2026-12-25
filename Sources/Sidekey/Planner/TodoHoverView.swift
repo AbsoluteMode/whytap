@@ -746,10 +746,19 @@ private struct TodoHoverRow: View {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
+    private var preview: TodoTaskPreview {
+        TodoTaskPreview(task: task, status: statusLine, parent: row.parentTitle)
+    }
+
+    private var tooltip: Text {
+        let show = model.detached && !isOpen && model.editor == nil && preview.isUseful(textWidth: textWidth)
+        return Text(verbatim: show ? preview.text : "")
+    }
+
     private func reportPreview() {
         let show = !model.detached && hovering && model.editor == nil && !isOpen
-            && TodoHoverPreviewPolicy.needsPreview(title: task.title, status: task.status, textWidth: textWidth)
-        TodoHoverPreviewState.shared.set(task.id, show ? rowFrame : nil)
+            && preview.isUseful(textWidth: textWidth)
+        TodoHoverPreviewState.shared.schedule(task.id, show ? rowFrame : nil)
     }
     private var editingStatus: Bool { model.editor?.kind == .status(task.id) }
     private var editingTitle: Bool { model.editor?.kind == .title(task.id) }
@@ -767,25 +776,6 @@ private struct TodoHoverRow: View {
             .accessibilityHint(row.childCount > 0 && !task.completed ? "Also completes its subtasks" : "")
 
             VStack(alignment: .leading, spacing: 3) {
-                if model.filter == .all, let name = task.project, row.depth == 0 {
-                    Label(name, systemImage: "folder")
-                        .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
-                        .foregroundStyle(.white.opacity(0.78))
-                        .help(name)
-                }
-                // Where it came from and who from, above the task itself.
-                if let source = task.details?.source {
-                    HStack(spacing: 5) {
-                        TodoSourceIcon.taskMark(for: source)
-                        Text(task.details?.from ?? source)
-                            .font(.system(size: 10.5, weight: .medium)).lineLimit(1)
-                    }
-                    .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.74))
-                    .frame(height: 18)
-                    .help(source)
-                    .accessibilityElement(children: .combine)
-                    .accessibilityLabel(task.details?.from.map { "From \($0), \(source)" } ?? "From \(source)")
-                }
                 if editingTitle {
                     TodoInlineField(placeholder: "Task title", depth: 0, model: model, focused: editorFocused)
                 } else {
@@ -833,6 +823,7 @@ private struct TodoHoverRow: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
+            .help(tooltip)
 
             if !showingHistory, row.depth == 0 {
                 EmptyView()
@@ -884,6 +875,8 @@ private struct TodoHoverRow: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
         .accessibilityValue(task.completed ? "Completed" : "Active")
+        .accessibilityCustomContent(AccessibilityCustomContentKey("Task details"),
+                                    preview.attribution.map { Text(verbatim: $0) })
         .accessibilityCustomContent("Completed at", task.completedAt.map {
             $0.formatted(date: .complete, time: .shortened)
         } ?? (task.completed ? "Unknown" : "Not completed"))
@@ -924,6 +917,11 @@ private struct TodoDetailsBlock: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
+            if let attribution = TodoTaskPreview.attribution(for: task) {
+                Text(attribution).font(.system(size: 10.5, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.74))
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let summary = task.details?.summary {
                 Text(summary)
                     .font(.system(size: 11.5)).lineSpacing(2)
@@ -939,7 +937,7 @@ private struct TodoDetailsBlock: View {
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("History")
             }
-            HStack(spacing: 6) {
+            TodoTaskActions {
                 TodoMoveProjectButton(model: model, id: task.id)
                 if let link = PlannerTodoFile.safeMeetingURL(task.details?.link) {
                     Button { NSWorkspace.shared.open(link) } label: {
@@ -961,6 +959,18 @@ private struct TodoDetailsBlock: View {
     }
 }
 
+/// Keep the action names readable when a source link and both actions are present.
+private struct TodoTaskActions<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6, content: content).fixedSize(horizontal: true, vertical: false)
+            VStack(alignment: .leading, spacing: 5, content: content)
+        }
+    }
+}
+
 private struct TodoDetailsButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
@@ -973,7 +983,7 @@ private struct TodoDetailsButtonStyle: ButtonStyle {
     }
 }
 
-/// One line of a task's history on a thin vertical line.
+/// One entry in the history of the open task.
 private struct TodoLogRow: View {
     let entry: TodoLogEntry
     let last: Bool
@@ -982,32 +992,18 @@ private struct TodoLogRow: View {
         let time = Calendar.current.isDateInToday(entry.at)
             ? entry.at.formatted(date: .omitted, time: .shortened)
             : entry.at.formatted(date: .abbreviated, time: .shortened)
-        return [entry.from ?? entry.source, time].compactMap { $0 }.joined(separator: " · ")
+        return [TodoTaskPreview.source(entry.source, from: entry.from), time].compactMap { $0 }.joined(separator: " · ")
     }
 
     var body: some View {
-        HStack(alignment: .top, spacing: 7) {
-            VStack(spacing: 2) {
-                Group {
-                    if let source = entry.source {
-                        TodoSourceIcon(source: source, size: 12)
-                    } else {
-                        Circle().fill(.white.opacity(0.4)).frame(width: 5, height: 5)
-                    }
-                }
-                .frame(width: 12, height: 14)
-                if !last { Rectangle().fill(.white.opacity(0.14)).frame(width: 1).frame(maxHeight: .infinity) }
-            }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(entry.text).font(.system(size: 11)).lineSpacing(1.5)
-                    .foregroundStyle(.white.opacity(0.86))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(caption).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.52))
-            }
-            .padding(.bottom, last ? 0 : 7)
-            .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 1) {
+            Text(entry.text).font(.system(size: 11)).lineSpacing(1.5)
+                .foregroundStyle(.white.opacity(0.86))
+                .fixedSize(horizontal: false, vertical: true)
+            Text(caption).font(.system(size: 9.5)).foregroundStyle(.white.opacity(0.64))
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.bottom, last ? 0 : 7)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -1017,26 +1013,6 @@ private struct TodoLogRow: View {
 struct TodoSourceIcon: View {
     let source: String
     var size: CGFloat = 12
-
-    @ViewBuilder
-    static func taskMark(for source: String) -> some View {
-        let size: CGFloat = 13
-        if source == MeetingTaskTodo.source {
-            Group {
-                if let logo = CalendarSourceLogo.image(for: .whytap) {
-                    Image(nsImage: logo).resizable().interpolation(.high)
-                        .clipShape(RoundedRectangle(cornerRadius: size * 0.30, style: .continuous))
-                } else {
-                    Circle().strokeBorder(lineWidth: 1)
-                        .frame(width: 9, height: 9)
-                }
-            }
-            .frame(width: size, height: size, alignment: .trailing)
-            .accessibilityHidden(true)
-        } else {
-            Self(source: source, size: size)
-        }
-    }
 
     var body: some View {
         NotificationSourceIcon(glyph: NotifyLogoStore.resolve(logo: Self.logoName(source), source: source),

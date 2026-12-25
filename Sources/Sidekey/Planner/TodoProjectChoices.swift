@@ -9,8 +9,10 @@ struct TodoMoveProjectButton: View {
         Button {
             model.showProjects(.move(id))
         } label: {
-            Image(systemName: "folder").font(.system(size: 11, weight: .medium))
-                .frame(width: 28, height: 22)
+            Text("Move to project")
+                .font(.system(size: 10.5, weight: .medium))
+                .lineLimit(1)
+                .padding(.horizontal, 8).frame(height: 22)
                 .foregroundStyle(.white.opacity(0.94))
                 .contentShape(Rectangle())
         }

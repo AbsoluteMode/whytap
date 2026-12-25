@@ -2668,7 +2668,7 @@ those and reopens closed ancestors. Hover shows top-level tasks only
 (title, then status and "N steps" for its subtasks); a click on the title opens the task in
 place (TodoHoverModel.opened, one at a time, closed again on every opening) with
 its subtasks indented under it, statuses,
-a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
+a read-only preview on hover and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
@@ -2690,11 +2690,11 @@ for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
-history refuses it (a longer thread is another task). The row shows the source's
-mark and the sender on a line above the title. In the island and floating panel,
-TodoSourceIcon.taskMark uses the bundled Whytap logo for Meeting Notes and
-draws a small ring if the image is missing. Other sources keep their bundled
-glyph, custom Notify logo or initial.
+history refuses it (a longer thread is another task). The closed row shows the
+completion control, title and short status. The island previews additional
+details after a short dwell. The detached list uses a native tooltip.
+Both keep the row geometry and the open task unchanged. The project,
+source and sender appear as text in the preview and in the open task.
 The opened task shows summary, history, Open in
 <source> and Add a step. The row and its context menu omit Ask agent in all
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent

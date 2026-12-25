@@ -33,7 +33,7 @@ To create a project, choose **New project…**, type a name and press Return.
 **No project** includes earlier tasks and
 new tasks captured without a project, including tasks added from Meeting Notes.
 
-To move an existing task, click its title and use the folder in its details,
+To move an existing task, click its title and choose **Move to project**,
 or right-click it and choose **Move to Project…**. Pick a destination or
 enter a new name. The task keeps its steps, completed history and source.
 Choose **No project** to remove the assignment.

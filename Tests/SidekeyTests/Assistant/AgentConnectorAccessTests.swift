@@ -101,6 +101,22 @@ final class AgentConnectorAccessTests: XCTestCase {
         XCTAssertEqual(FakeMCPServer.calls(log), ["list_chats {}"])
     }
 
+    func testMalformedSendResultIsNotAReceiptAndNeverReplays() async throws {
+        let (controller, id, log, mode) = try await fixture()
+        await controller.setAccess(.askBeforeSending, id: id)
+        let catalog = try XCTUnwrap(controller.agentCatalog())
+        let send = try XCTUnwrap(catalog.send)
+        let item = try XCTUnwrap(catalog.sends.first { $0.tool.tool == "send_file" })
+        for reply in ["telegram_missing_receipt", "telegram_bad_flag"] {
+            FakeMCPServer.setMode(reply, file: mode)
+            do {
+                _ = try await send(item, file)
+                XCTFail("Malformed receipt counted as a send")
+            } catch let error as MCPError { XCTAssertEqual(error, .invalidResponse) }
+        }
+        XCTAssertEqual(FakeMCPServer.calls(log).filter { $0.hasPrefix("send_file ") }.count, 2)
+    }
+
     func testNewSchemaAndUnexpectedArgumentsInvalidateSend() async throws {
         let (controller, id, log, mode) = try await fixture()
         await controller.setAccess(.askBeforeSending, id: id)

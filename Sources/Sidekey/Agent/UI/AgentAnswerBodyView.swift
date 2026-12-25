@@ -197,12 +197,14 @@ struct AgentAnswerBodyView: View {
         }
 
         if store.status == .failed {
+            let issue = store.errorCode.flatMap(AgentActionIssue.init(rawValue:))
+            let code = issue == nil ? store.errorCode : nil
             return [
                 .stateError(StateErrorBlock(
-                    title: "Agent error",
-                    subtitle: store.errorCode,
+                    title: issue?.title ?? "Agent error",
+                    subtitle: code,
                     message: store.errorMessage ?? "Request failed.",
-                    code: store.errorCode,
+                    code: code,
                     retryable: store.isErrorRetryable
                 ))
             ]

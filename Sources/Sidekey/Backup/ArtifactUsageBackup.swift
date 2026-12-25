@@ -96,16 +96,16 @@ enum ArtifactUsageBackup {
         }
         let id = try string(0, limit: 1024)
         let createdAt = try real(1)
-        guard let feature = AIFeature(rawValue: try string(2, limit: 64)),
-              let account = ProviderAccount(storageID: try string(3, limit: 64)) else { throw invalid }
+        guard let feature = AIFeature(rawValue: try string(2, limit: 64)) else { throw invalid }
+        let storedAccountID = try string(3, limit: 64)
         let model = try string(4, limit: 2048)
         guard model.count <= 512,
+              let context = AIUsageContext(feature: feature, storedAccountID: storedAccountID, model: model),
               let currency = AIUsageCurrency(rawValue: try string(5, limit: 64)),
               let basis = AIUsageBasis(rawValue: try string(7, limit: 64)) else { throw invalid }
         var amount: Double?
         if sqlite3_column_type(statement, 6) != SQLITE_NULL { amount = try real(6) }
         let audio = try real(8)
-        let context = AIUsageContext(feature: feature, account: account, model: model)
         guard currency == context.currency, audio >= 0, amount.map({ $0 >= 0 }) ?? true,
               (amount == nil) == (basis == .unavailable) else { throw invalid }
         return AIUsageEvent(id: id, createdAt: Date(timeIntervalSince1970: createdAt), context: context,
@@ -188,7 +188,7 @@ enum ArtifactUsageBackup {
                 sqlite3_reset(statement); sqlite3_clear_bindings(statement)
                 func bind(_ value: String, _ index: Int32) { sqlite3_bind_text(statement, index, value, -1, transient) }
                 bind(event.id, 1); sqlite3_bind_double(statement, 2, event.createdAt.timeIntervalSince1970)
-                bind(event.context.feature.rawValue, 3); bind(event.context.account.storageID, 4)
+                bind(event.context.feature.rawValue, 3); bind(event.context.storedAccountID, 4)
                 bind(event.context.model, 5); bind(event.currency.rawValue, 6)
                 if let amount = event.amount { sqlite3_bind_double(statement, 7, amount) }
                 else { sqlite3_bind_null(statement, 7) }

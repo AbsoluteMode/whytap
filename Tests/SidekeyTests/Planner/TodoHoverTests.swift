@@ -188,6 +188,9 @@ final class TodoHoverTests: XCTestCase {
                 }
                 try await Task.sleep(for: .milliseconds(70))
             }
+            XCTAssertEqual(model.compactSnapshot.counts[.review], 1)
+            XCTAssertEqual(TodoTaskPreview(task: root, status: root.status, parent: nil).reviewCaption,
+                           "Готово · Проверить правку")
             try await click(48)
             XCTAssertEqual(model.opened, root.id)
             XCTAssertEqual(model.tasks.map(\.id), [root.id, step.id])
@@ -195,8 +198,12 @@ final class TodoHoverTests: XCTestCase {
             try await click(48)
             XCTAssertNil(model.opened)
             XCTAssertEqual(model.tasks.map(\.id), [root.id])
+            XCTAssertEqual(model.compactSnapshot.counts[.review], 1)
+            XCTAssertFalse(store.archive.tasks.contains(where: \.completed))
             try await click(22)
             XCTAssertTrue(store.archive.tasks.allSatisfy(\.completed))
+            XCTAssertNil(model.compactSnapshot.counts[.review])
+            XCTAssertEqual(store.archive.tasks.first?.status, root.status)
             XCTAssertNil(model.opened)
         }
     }
@@ -233,6 +240,37 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertNotEqual(hover, try render(hovered: true, pressed: true))
         XCTAssertNotEqual(idle, try render(disabled: true))
         XCTAssertEqual(try render(disabled: true), try render(hovered: true, disabled: true))
+    }
+
+    func testReviewCaptionAndCircleHover() throws {
+        for label in ["На приёмке", "Готово к приёмке", "Ready for review", "ready_to_check"] {
+            let task = PlannerTask(title: "Edit", status: label + " · Проверь строку")
+            let preview = TodoTaskPreview(task: task, status: task.status, parent: nil)
+            XCTAssertEqual(preview.displayStatus, "Готово · Проверь строку")
+            XCTAssertEqual(preview.text, "Edit\nГотово · Проверь строку")
+        }
+        let task = PlannerTask(title: "Edit", status: "На приёмке")
+        XCTAssertEqual(TodoTaskPreview(task: task, status: task.status, parent: nil).displayStatus, "Готово")
+        XCTAssertNil(TodoTaskPreview(task: task, status: "В работе · проверить", parent: nil).reviewCaption)
+        XCTAssertNil(TodoTaskPreview(task: task, status: "готово", parent: nil).reviewCaption)
+        func render(_ hovered: Bool, disabled: Bool = false) throws -> Data {
+            let button = Button {} label: {
+                Image(systemName: "circle").font(.system(size: 14)).frame(width: 16, height: 18)
+            }
+            .buttonStyle(TodoCheckStyle(completed: false, hovered: hovered, focused: false))
+            .disabled(disabled)
+            let renderer = ImageRenderer(content: button)
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            for x in [3, bitmap.pixelsWide - 4] {
+                for y in [3, bitmap.pixelsHigh - 4] {
+                    XCTAssertEqual(bitmap.colorAt(x: x, y: y)?.alphaComponent, 0)
+                }
+            }
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        XCTAssertNotEqual(try render(false), try render(true))
+        XCTAssertEqual(try render(false, disabled: true), try render(true, disabled: true))
     }
 
     func testWrappedTitleHoverBrightensOnlyExistingGlyphs() throws {

@@ -2720,7 +2720,9 @@ Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 those and reopens closed ancestors. The island and detached panel share
 a monochrome list. If the task has a status or a step count, it occupies
 the second line. Otherwise the title can use both lines. TodoCompactStatus.rowText separates a recognized
-label from its instruction for display only. Clicking a title opens the
+label from its instruction for display only. TodoTaskPreview.reviewCaption
+keeps the check visible in review rows. Only the existing completion action
+changes task state. Clicking a title opens the
 task in place (TodoHoverModel.opened, one at a time, closed again on every
 opening) with the full instruction, indented steps and actions below them.
 Hover previews are read-only. Add Subtask, Status and Rename work inline.

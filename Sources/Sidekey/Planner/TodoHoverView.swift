@@ -752,6 +752,8 @@ private struct TodoHoverRow: View {
     @FocusState private var addFocused: Bool
     @FocusState private var titleFocused: Bool
     @State private var hoveringTitle = false
+    @State private var hoveringCheck = false
+    @FocusState private var checkFocused: Bool
     @Environment(\.isEnabled) private var enabled
     let row: TodoHoverRowModel
     let showingHistory: Bool
@@ -798,18 +800,24 @@ private struct TodoHoverRow: View {
     var body: some View {
         let root = row.depth == 0
         let status = task.status.map(TodoCompactStatus.rowText)
-        let caption = root && !showingHistory ? status?.label ?? stepsLabel : task.status
+        let review = preview.reviewCaption
+        let awaitsReview = review != nil && !task.completed
+        let caption = review ?? (root && !showingHistory ? status?.label ?? stepsLabel : task.status)
         let inset: CGFloat = root ? (caption == nil ? 6 : 8) : 2
         HStack(alignment: .top, spacing: root ? 9 : 6) {
             Button(action: toggle) {
                 Image(systemName: task.completed ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: root ? 14 : 11.5))
-                    .foregroundStyle(.white.opacity(task.completed ? 0.65 : 0.87))
                     .frame(width: root ? 16 : 13, height: root ? 18 : 16)
                     .contentShape(Rectangle())
             }
-            .modifier(EdgeButton(radius: 5))
-            .accessibilityLabel(task.completed ? "Reopen \(task.title)" : "Complete \(task.title)")
+            .buttonStyle(TodoCheckStyle(completed: task.completed, hovered: hoveringCheck, focused: checkFocused))
+            .focused($checkFocused)
+            .focusEffectDisabled()
+            .onHover { hoveringCheck = enabled && $0 }
+            .onDisappear { hoveringCheck = false }
+            .accessibilityLabel(awaitsReview ? "Подтвердить готовность задачи «\(task.title)»"
+                                : task.completed ? "Reopen \(task.title)" : "Complete \(task.title)")
             .accessibilityHint(row.childCount > 0 && !task.completed ? "Also completes its subtasks" : "")
 
             VStack(alignment: .leading, spacing: 2) {
@@ -834,13 +842,15 @@ private struct TodoHoverRow: View {
                 if editingStatus {
                     TodoInlineField(placeholder: edge ? "Status (leave blank to clear)" : "Status, press Enter (empty clears)", depth: 0, model: model, focused: editorFocused)
                 } else if let caption {
-                    Text(caption).font(.system(size: 11.5)).lineLimit(isOpen ? nil : 1).truncationMode(.tail)
+                    Text(caption).font(.system(size: 11.5))
+                        .lineLimit(isOpen ? nil : awaitsReview ? 3 : 1).truncationMode(.tail)
                         .fixedSize(horizontal: false, vertical: true)
-                        .foregroundStyle(.white.opacity(task.completed ? 0.55 : 0.68))
+                        .foregroundStyle(.white.opacity(task.completed ? 0.55 : awaitsReview ? 0.78 : 0.68))
                         .accessibilityLabel(task.status == nil ? caption : "Status: \(caption)")
                 }
                 if isOpen {
-                    TodoDetailsBlock(task: task, instruction: editingStatus ? nil : status?.instruction)
+                    TodoDetailsBlock(task: task, instruction: editingStatus ? nil : status?.instruction,
+                                     instructionInCaption: awaitsReview)
                 }
                 if showingHistory {
                     Text([task.completedAt.map { $0.formatted(date: .abbreviated, time: .shortened) } ?? "Completion time unknown",
@@ -907,12 +917,39 @@ private struct TodoHoverRow: View {
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)
-        .accessibilityValue(task.completed ? "Completed" : "Active")
+        .accessibilityValue(awaitsReview ? "Ожидает подтверждения" : task.completed ? "Completed" : "Active")
         .accessibilityCustomContent(AccessibilityCustomContentKey("Task details"),
                                     preview.attribution.map { Text(verbatim: $0) })
         .accessibilityCustomContent("Completed at", task.completedAt.map {
             $0.formatted(date: .complete, time: .shortened)
         } ?? (task.completed ? "Unknown" : "Not completed"))
+    }
+}
+
+/// Keep the hit target fixed. Only the circle responds to the pointer.
+struct TodoCheckStyle: ButtonStyle {
+    let completed: Bool
+    let hovered: Bool
+    let focused: Bool
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.islandHoverNativePressed) private var pressed
+
+    func makeBody(configuration: Configuration) -> some View {
+        let active = enabled && (hovered || focused)
+        let down = enabled && (configuration.isPressed || pressed)
+        configuration.label
+            .foregroundStyle(.white.opacity(active ? 1 : completed ? 0.65 : 0.82))
+            .background {
+                if active { Circle().fill(.white.opacity(down ? 0.34 : 0.15)).padding(2) }
+            }
+            .scaleEffect(down ? 0.9 : active ? 1.1 : 1)
+            .overlay {
+                if enabled && focused && !hovered {
+                    Circle().stroke(.white.opacity(0.9), lineWidth: 1).padding(-2)
+                }
+            }
+            .opacity(enabled ? 1 : 0.42)
+            .contentShape(Rectangle())
     }
 }
 
@@ -961,10 +998,11 @@ private struct TodoInlineField: View {
 private struct TodoDetailsBlock: View {
     let task: PlannerTask
     let instruction: String?
+    let instructionInCaption: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            if let instruction { paragraph(instruction) }
+            if !instructionInCaption, let instruction { paragraph(instruction) }
             if let summary = task.details?.summary, summary != instruction { paragraph(summary) }
             if let attribution = TodoTaskPreview.attribution(for: task) {
                 Text(attribution).font(.system(size: 10.5))

@@ -637,7 +637,7 @@ struct IslandView: View {
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
-            caseDecisionOnly: !busy && !isCasePinned && visibleCaseDecision != nil,
+            markOnly: !isCasePinned && (agentFlow.showsEdgeCheck || (!busy && visibleCaseDecision != nil)),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -1185,7 +1185,7 @@ struct IslandView: View {
                     layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentSurfaceActive || isCasePinned,
                     caseDecision: visibleCaseDecision,
-                    caseDecisionOnly: presentation?.caseDecisionOnly == true,
+                    markOnly: presentation?.markOnly == true,
                     showsHideButton: edge == nil && isHovering && !isCasePinned,
                     islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
                     onToggleIslandHoverWidgets: {
@@ -1303,6 +1303,7 @@ struct IslandView: View {
                                 height: compactHeight,
                                 onComposingFocusChange: onAgentKeyboardFocusChange,
                                 feedback: agentFlow.responseStoreForViews.approvalFeedback,
+                                compactCheck: presentation?.markOnly == true,
                                 showsEscape: appState.canCloseAnswerWithEscape,
                                 onCloseAnswer: cancelAgentFlow,
                                 isGoogle: agentFlow.activeSourceIsGoogle,
@@ -2505,14 +2506,17 @@ private struct IslandCompactRow: View {
     let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
-    let caseDecisionOnly: Bool
+    let markOnly: Bool
     let showsHideButton: Bool
     let islandHoverWidgetsHidden: Bool
     let onToggleIslandHoverWidgets: () -> Void
     let actions: IslandActions
 
     var body: some View {
-        if caseDecisionOnly, let decision = caseDecision {
+        if markOnly && agentFlowActive {
+            // The agent wing draws the check over this slot.
+            Color.clear
+        } else if markOnly, let decision = caseDecision {
             CaseDecisionMark(decision: decision, compactHeight: compactHeight, showsRing: !decision.allow)
         } else {
             fullRow

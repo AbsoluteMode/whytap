@@ -236,7 +236,19 @@ final class IslandAgentFlowStore: ObservableObject {
         return wing
     }
 
+    /// An accepted permission and a finished action have separate clocks.
+    /// Both fit in the compact Edge slot, without the answer controls' overflow.
+    var showsEdgeCheck: Bool {
+        guard phase == .idle, dropPhase == .idle else { return false }
+        switch visibleWing(edge: true) {
+        case .actionCompleted: return true
+        case .answerControls: return responseStore.approvalFeedback?.allow == true
+        default: return false
+        }
+    }
+
     func visibleWingWidth(edge: Bool) -> CGFloat {
+        if edge && showsEdgeCheck { return IslandFrameLayout.agentWingInCapsuleWidth }
         switch visibleWing(edge: edge) {
         case .hidden: return 0
         case .deliveryFailed(let message): return IslandDeliveryFailureView.faceWidth(message: message)

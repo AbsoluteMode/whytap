@@ -103,10 +103,10 @@ final class DropEditGlow {
         let range = NSRange(location: target.range.location, length: replacement.utf16.count)
         pending = (target.recipient.pid, range, diff.after)
         guard let overlay, overlay.isVisible, let root = overlay.contentView?.layer, let placement,
-              placement.source.range == target.range, target.matches(),
-              placement.anchor == Anchor(placement.source) else { return }
+              placement.source.range == target.range, target.matches() else { return }
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let strokes = reduced ? [] : placement.source.silkStrokes(in: placement.lines, changes: diff.before)
+        guard placement.anchor == Anchor(placement.source) else { return }
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         let duration = DropEditSilk.close(root, box: placement.box, strokes: strokes,
@@ -180,7 +180,7 @@ final class DropEditGlow {
                 self.placement = nil
                 let lines = await source.lineRects()
                 guard !Task.isCancelled else { return }
-                guard !lines.isEmpty, anchor == Anchor(source) else { continue }
+                guard !lines.isEmpty else { continue }
                 if self.present(source, anchor: anchor, lines: lines) { return }
             }
             self?.retryAfter = CACurrentMediaTime() + (initial ? 0.05 : 0.3)
@@ -204,7 +204,9 @@ final class DropEditGlow {
             return false
         }
         let strokes = opening.map { target.silkStrokes(in: lines, changes: $0) }
-        guard strokes?.isEmpty != true, target.matches() else { return false }
+        // A web editor can finish reflowing during the last AX reads.
+        // Confirm the anchor after measuring the changed words and draft.
+        guard strokes?.isEmpty != true, target.matches(), anchor == Anchor(target) else { return false }
         let rect = CGRect(x: box.minX, y: primary.frame.maxY - box.maxY, width: box.width, height: box.height)
         guard NSScreen.screens.contains(where: { $0.frame.intersects(rect) }) else {
             Self.log.info("Edit outside visible displays")

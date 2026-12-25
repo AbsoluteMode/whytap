@@ -449,6 +449,11 @@ extension DropEditTarget.TextBlock {
                     if matchesWidth, fonts.contains(font), matchesSpaces || prefix != nil { return best }
                 }
             }
+            // Once the measured line spacing fits the whole paragraph and
+            // the text fits its width, a closer width on a different row
+            // count would move the underline through the middle of letters.
+            if clipped == nil, prefix == nil, let blankLineAdvance,
+               abs(advance - blankLineAdvance) < 0.01, !best.isEmpty { return best }
         }
         return best
     }

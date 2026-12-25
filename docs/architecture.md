@@ -907,11 +907,14 @@ Translation tools:
   controls row above the caption when stopped, the caption alone while
   running (controls on hover), a hint before the first session. The audio
   permissions link sits inside the caption. The user drags the box anywhere
-  and resizes it by its edges and corners (margin plus 6 pt inside the edge,
-  18 pt corners; minimum 480 x 150 pt, SubtitleOverlayFrame); the panel's
-  sendEvent runs both (SubtitleOverlayFrameTracker) except on controls
-  (language menus, session button, ×, fix buttons), and a tracking area shows
-  the resize cursor. The frame is saved after each move or resize
+  and resizes it by any edge or corner. The overlay shares PanelResizeHandle,
+  PanelResize and PanelResizeHint with the detached task list. The grip covers
+  the shadow margin plus 11 pt inside the box and extends 26 pt along each
+  adjoining edge at corners. The panel dispatches moves and drags through
+  SubtitleOverlayFrameTracker, giving controls priority. Its active-always
+  tracking area selects the system cursor and draws a short stroke inside the
+  hovered edge even when a different application has focus. The stroke brightens
+  during a resize and ignores clicks. The frame is saved after each move or resize
   (sidekey.translation.subtitleFrame: the display's UUID and the frame
   relative to its visible frame) and restored at the same place on that
   display, clamped to it; when that display is gone, the saved size returns
@@ -2653,7 +2656,13 @@ nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
 the drag to finish and the cursor to leave the pill. Closing the panel parks
 the existing model until an explicit Tasks request. Unsaved input continues
 to defer updates. The panel follows screenshot protection and rechecks
-screen bounds when displays change. Only the frame is stored in preferences.
+screen bounds when displays change. TodoPanelMeasurement combines the intrinsic
+list height with the actual space above and below the scroll area. The saved
+frame keeps the top edge, width and preferred height. A shorter list contracts
+without lowering that preference. Native and inner edge drags use the same
+content bounds. Automatic fitting waits until the resize ends. TodoResizeHint
+tracks the inner edge and draws a short grip that follows the pointer around
+corners even when another app has focus.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The

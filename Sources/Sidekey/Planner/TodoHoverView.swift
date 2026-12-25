@@ -523,6 +523,7 @@ struct TodoHoverView: View {
                     Text(message).font(.system(size: 11)).foregroundStyle(.white)
                     if !store.canWrite { Button("Retry") { store.reload() } }
                 }
+                .fixedSize(horizontal: false, vertical: floating != nil)
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.red.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
                 .todoDragPart(.message)
@@ -565,6 +566,15 @@ struct TodoHoverView: View {
                             }
                         }
                     }
+                    .background {
+                        if floating != nil {
+                            GeometryReader { proxy in
+                                Color.clear.preference(key: TodoPanelMeasurement.self,
+                                                       value: .init(rows: proxy.size.height))
+                            }
+                            .allowsHitTesting(false)
+                        }
+                    }
                     .scrollTargetLayout()
                     .todoDragPart(.contents)
                     .edgeContentHeight(.tasks, adding: model.showingHistory ? 58 : 98)
@@ -573,6 +583,16 @@ struct TodoHoverView: View {
                     if model.detached == (floating != nil) { model.scrollID = $0 }
                 }), anchor: .top)
                 .scrollIndicators(.visible)
+                .background {
+                    if floating != nil {
+                        GeometryReader { proxy in
+                            let top = proxy.frame(in: .named(HistoryHoverView.hoverZoneSpaceName)).minY
+                            Color.clear.preference(key: TodoPanelMeasurement.self,
+                                                   value: .init(controls: top + 12))
+                        }
+                        .allowsHitTesting(false)
+                    }
+                }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .todoDragPart(.viewport)

@@ -100,6 +100,15 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             }
         }
         XCTAssertGreaterThan(ink, 40)
+        // The completion signal is independent of permission, but its final
+        // check must match the one used by Case and Agent approval, pixel for pixel.
+        let approval = ActionResultMark(.decision(.init(allow: true, elapsed: ApprovalFeedback.drawn)))
+            .frame(width: width, height: height)
+            .background(Color.black)
+        let reference = ImageRenderer(content: approval)
+        reference.scale = renderer.scale
+        let expected = try XCTUnwrap(reference.cgImage?.dataProvider?.data) as Data
+        XCTAssertEqual(try XCTUnwrap(renderer.cgImage?.dataProvider?.data) as Data, expected)
         if let path = ProcessInfo.processInfo.environment["WHYTAP_CHECK_RENDER_PATH"] {
             try XCTUnwrap(bitmap.representation(using: .png, properties: [:])).write(to: URL(fileURLWithPath: path))
         }

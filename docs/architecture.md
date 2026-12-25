@@ -804,6 +804,10 @@ Agent flow (native Whytap runtime; OpenRouter, OpenAI or Anthropic):
   AskResponseStore keeps ApprovalFeedback separate from its pending queue.
   PermissionPromptView fades out and IslandAgentWingView draws the decision
   in place of its close controls. The answer remains logically open for Escape.
+  ActionResultMark in Agent/ApprovalFeedback.swift defines the glyph for Case
+  and Agent decisions and completed Agent actions across Edge and the notch.
+  Each caller owns its timing and placement. VoiceOver distinguishes a user's
+  permission from an action the Agent has completed.
   Only a visible, unanswered request enables decision keys. New requests and
   results wait for the mark to fade. Reset cancels the timer.
   ApprovalTool maps declared server and tool names to local marks and action

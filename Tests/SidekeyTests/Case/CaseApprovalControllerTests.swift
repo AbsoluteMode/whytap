@@ -931,7 +931,8 @@ final class CaseApprovalControllerTests: XCTestCase {
                     let bounds = try markBounds()
                     XCTAssertEqual(bounds.midX, size.width / 2 + width / 2 - IslandFrameLayout.rightSideWidth / 2, accuracy: 1)
                     XCTAssertEqual(bounds.midY, height / 2, accuracy: 1)
-                    XCTAssertEqual(bounds.width, height * (height < 30 ? 0.665 : 0.61) * 0.928, accuracy: 1)
+                    let expectedWidth = height * (height < 30 ? 0.665 : 0.61) * (allow ? 0.57 : 0.928)
+                    XCTAssertEqual(bounds.width, expectedWidth, accuracy: 1)
                 }
                 if let output {
                     let name = (allow ? "allow" : "deny") + String(format: "-%03d.png", i)

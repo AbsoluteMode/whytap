@@ -2476,11 +2476,10 @@ private struct IslandWrapRow: View {
 private struct CaseDecisionMark: View {
     let decision: ApprovalFeedback
     let compactHeight: CGFloat
-    var showsRing = true
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: decision.holding)) { _ in
-            ApprovalMark(frame: decision.frame(), showsRing: showsRing)
+            ActionResultMark(.decision(decision.frame()))
         }
         .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
         .allowsHitTesting(false)
@@ -2517,7 +2516,7 @@ private struct IslandCompactRow: View {
             // The agent wing draws the check over this slot.
             Color.clear
         } else if markOnly, let decision = caseDecision {
-            CaseDecisionMark(decision: decision, compactHeight: compactHeight, showsRing: !decision.allow)
+            CaseDecisionMark(decision: decision, compactHeight: compactHeight)
         } else {
             fullRow
         }

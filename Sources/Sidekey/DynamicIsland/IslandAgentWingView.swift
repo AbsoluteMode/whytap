@@ -270,19 +270,10 @@ struct IslandAgentWingView: View {
                 .frame(width: faceWidth, height: height, alignment: .leading)
                 .transition(.identity)
             case .actionCompleted:
-                Group {
-                    if compactCheck {
-                        ApprovalMark(frame: .init(allow: true, elapsed: ApprovalFeedback.drawn), showsRing: false)
-                    } else {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 15, weight: .bold))
-                            .foregroundStyle(.green)
-                    }
-                }
-                .frame(width: faceWidth, height: height)
-                .accessibilityLabel("Action completed")
-                .allowsHitTesting(false)
-                .transition(.identity)
+                ActionResultMark(.completed)
+                    .frame(width: faceWidth, height: height)
+                    .allowsHitTesting(false)
+                    .transition(.identity)
             case .failed(let message):
                 Text(message)
                     .font(.system(size: 12, weight: .medium))
@@ -333,7 +324,7 @@ struct IslandAgentWingView: View {
                                 .accessibilityHidden(frame != nil)
                         }
                         if let frame {
-                            ApprovalMark(frame: frame, showsRing: !compactCheck)
+                            ActionResultMark(.decision(frame))
                                 .accessibilityAction(.escape) { onCloseAnswer() }
                                 .accessibilityAction(named: "Close") { onCloseAnswer() }
                                 .allowsHitTesting(false)

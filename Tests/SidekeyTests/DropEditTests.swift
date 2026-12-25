@@ -306,6 +306,26 @@ final class DropEditTests: XCTestCase {
         await engine.waitForPendingRestore()
     }
 
+    func testBlankParagraphCanPublishThePasteBeforeRemovingItsPlaceholder() async throws {
+        for prefix in ["", "Paragraph 👩‍💻\n\n"] {
+            let editor = Editor()
+            editor.value = prefix + "\n"
+            editor.range = NSRange(location: prefix.utf16.count, length: 0)
+            let initial = try editor.drop("Draft")
+            // AX has the new words and caret now. The placeholder goes away
+            // on the next turn of the editor's run loop.
+            let publication = Task { @MainActor in editor.value = prefix + "Draft" }
+            let confirmed = await initial.confirmed()
+            await publication.value
+            let target = try XCTUnwrap(confirmed)
+            XCTAssertEqual(target.check(), .ready)
+            XCTAssertEqual(target.range, NSRange(location: prefix.utf16.count, length: 5))
+            editor.value += "\n"
+            XCTAssertEqual(target.check(), .length, "Only the initial confirmation may consume a break")
+            XCTAssertEqual(editor.pastes, 0)
+        }
+    }
+
     func testRealNewlineStaysOutsideEditAndOtherCharactersCannotDisappear() async throws {
         let editor = Editor()
         editor.value = "\n"

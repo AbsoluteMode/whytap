@@ -345,6 +345,7 @@ struct DropEditTarget {
 
     /// The paste event is asynchronous even after the paste engine returns.
     func confirmed() async -> Self? {
+        var retainedBreak = false
         for _ in 0..<12 {
             if Task.isCancelled { return nil }
             var candidate = self
@@ -353,7 +354,17 @@ struct DropEditTarget {
             }
             // Pin the observed length for every subsequent check and edit.
             candidate.mayConsumeEmptyLine = false
-            if candidate.matches() { return candidate }
+            // AX can publish the words and caret one update before removing
+            // a blank paragraph's <br>. Only a still-present break needs a
+            // second matching read. Never adjust a confirmed draft later.
+            if candidate.matches() {
+                if !mayConsumeEmptyLine || candidate.length == NSMaxRange(range) || retainedBreak {
+                    return candidate
+                }
+                retainedBreak = true
+            } else {
+                retainedBreak = false
+            }
             do { try await Task.sleep(for: .milliseconds(50)) } catch { return nil }
         }
         return nil

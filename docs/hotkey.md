@@ -416,7 +416,10 @@ Open History in the island and use ← or → immediately to cycle through
 Agent, Drop and Clipboard. The source tabs handle both arrows whenever no
 entry is highlighted. ↓ moves to the first entry. ↑ and ↓ move the highlight
 and preview through the list. Point at the tabs or press ↑ from the first
-entry to return to the tabs. The hint under the tabs follows the selection.
+entry to return to the tabs. The hints under the tabs follow the selection.
+Only the key that triggered the action briefly lights up. Return and keypad
+Enter share the ↵ keycap. A paste dismisses History immediately, so the
+panel can close before the key lights up.
 
 On an entry, ← and Return (including keypad Enter) paste into the previous
 app. With ⌘-click marks, both paste the marked entries in order. In the

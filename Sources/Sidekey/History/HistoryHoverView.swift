@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 enum HistoryHoverContent {
@@ -71,10 +72,30 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     private(set) var mode: HistoryStripMode = .clipboard
     var onSelectMode: (HistoryStripMode) -> Void = { _ in }
     var selectedCards: () -> [HistoryStripCard] = { [] }
-    var canPaste = true
+    @Published var canPaste = true
     var onClearSelection: () -> Void = {}
     var onPaste: ([HistoryStripCard]) -> Void = { _ in }
     private var monitor: Any?
+    private var resignKey: AnyCancellable?
+    @Published private(set) var pressedKey: KeycapContent?
+    private var release: Task<Void, Never>?
+
+    /// Refresh on repeat. A queued paste must never wait for this pulse.
+    private func flash(_ key: KeycapContent) {
+        release?.cancel()
+        pressedKey = key
+        release = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(160))
+            guard !Task.isCancelled else { return }
+            self?.pressedKey = nil
+        }
+    }
+
+    private func resetFeedback() {
+        release?.cancel()
+        release = nil
+        if pressedKey != nil { pressedKey = nil }
+    }
 
     var activeCard: HistoryStripCard? {
         switch keyboardFocus {
@@ -87,9 +108,11 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     func followPointer(at location: NSPoint) {
         guard keyboardFocus != nil, location != pointerAtKeyPress else { return }
         keyboardFocus = nil
+        resetFeedback()
     }
 
     func update(mode: HistoryStripMode, cards: [HistoryStripCard]) {
+        if self.mode != mode { resetFeedback() }
         self.mode = mode
         // The previous feed can still be on screen while the next source loads.
         self.cards = cards.first?.source == mode ? cards : []
@@ -99,6 +122,10 @@ final class HistoryHoverKeyMonitor: ObservableObject {
 
     func start(acceptsWindow: @escaping (NSWindow?) -> Bool = { $0 is IslandPanel }) {
         guard monitor == nil else { return }
+        resignKey = NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)
+            .sink { [weak self] note in
+                if acceptsWindow(note.object as? NSWindow) { self?.resetFeedback() }
+            }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // The local monitor also sees other Whytap windows and modal alerts.
             guard let self, NSApp.modalWindow == nil, acceptsWindow(event.window ?? NSApp.keyWindow)
@@ -116,8 +143,11 @@ final class HistoryHoverKeyMonitor: ObservableObject {
         case .move(let step):
             pointerAtKeyPress = NSEvent.mouseLocation
             let current = active.flatMap { cards.firstIndex(of: $0) } ?? -1
-            let next = min(current + step, cards.count - 1)
+            let next = max(-1, min(current + step, cards.count - 1))
             keyboardFocus = next < 0 ? .header : .row(cards[next])
+            if next != current {
+                flash(step > 0 ? HotkeyGlyph.chevronDown : HotkeyGlyph.chevronUp)
+            }
         case .switchSource(let step):
             pointerAtKeyPress = NSEvent.mouseLocation
             keyboardFocus = .header
@@ -128,9 +158,12 @@ final class HistoryHoverKeyMonitor: ObservableObject {
             mode = sources[(index + step + sources.count) % sources.count]
             cards = []
             hoveredCard = nil
+            flash(step > 0 ? HotkeyGlyph.chevronRight : HotkeyGlyph.chevronLeft)
             onSelectMode(mode)
         case .paste(let cards):
             guard !isRepeat else { return true }
+            let enter = keyCode == HistoryKeyDecision.returnKeyCode || keyCode == HistoryKeyDecision.keypadEnterKeyCode
+            flash(enter ? HistoryNavigationHints.enter : HotkeyGlyph.chevronLeft)
             let paste = onPaste
             DispatchQueue.main.async { paste(cards) }
         case .clearSelection:
@@ -144,8 +177,10 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     }
 
     func stop() {
+        resetFeedback()
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+        resignKey = nil
         hoveredCard = nil
         keyboardFocus = nil
         cards = []
@@ -298,7 +333,7 @@ struct HistoryHoverView: View {
     private var headerActive: Bool { allowsKeyboardPaste && keyMonitor.activeCard == nil }
 
     private var modeRow: some View {
-        VStack(spacing: 1) {
+        VStack(spacing: 2) {
             if allowsKeyboardPaste {
                 sourceTabs
                     .frame(height: 24)
@@ -306,19 +341,9 @@ struct HistoryHoverView: View {
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
                             .padding(.horizontal, 3)
                     }
-                HStack(spacing: 10) {
-                    if headerActive {
-                        Text("← → Sources")
-                        if !cards.isEmpty { Text("↓ Preview") }
-                    } else {
-                        Text("↑ ↓ Preview")
-                        if keyMonitor.canPaste { Text("← or Enter to paste") }
-                    }
-                }
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(IslandInk.color.opacity(0.75))
-                .lineLimit(1)
-                .frame(height: 12)
+                HistoryNavigationHints(headerActive: headerActive, hasRows: cards.first?.source == mode,
+                                       canPaste: keyMonitor.canPaste, hasMarks: !selection.isEmpty,
+                                       pressed: keyMonitor.pressedKey)
             } else {
                 sourceTabs
             }

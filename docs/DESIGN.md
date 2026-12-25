@@ -1527,7 +1527,7 @@ rights. No alternative composition or decorative screen is needed.
 | Rights | Default Accept asks before use; Bypass allows use without prompts. All projects includes future projects (explained in native help); Selected shows searchable checkboxes and denies unchecked projects at the broker. Filtering preserves the full draft selection. Existing per-project overrides remain visible/editable. An empty saved scope closes access; a new connection needs at least one project or All. |
 | Save | One transaction stores mode and scope; registration, widening access and enabling Bypass require Touch ID. Pending authentication disables edits and Back. Failure preserves the draft and explains recovery; connector errors remain visible after registration, with Retry setup reusing the same registration and rights. |
 | Back / disconnect | Back discards unsaved rights. Disconnect revokes access before editing client config. Existing island outside-click and Escape dismissal still apply. |
-| Approval | Click the caller, project and keys to review the command. The first row offers Allow once (⌥Y) or Deny (⌥N, Esc). Bypass (⌥A) grants this app all keys in this project for the displayed duration. Click the time to edit it (1–240 min, default 15). Editing alone grants nothing. Grants expire on timeout, policy change or restart. |
+| Approval | Click the caller, project and keys to review the command. The first row offers Allow once (⌥Y) or Deny (⌥N, Esc). Bypass project (⌥A) grants this app all keys in this project for the displayed duration. Edit minutes directly in the numeric field (1–240 min, default 15). Editing alone grants nothing. Grants expire on timeout, policy change or restart. |
 
 Display metadata and project sections are rebuilt when the vault changes and
 reused for renders. Search only filters/ranks metadata; values never enter its
@@ -1821,7 +1821,10 @@ Agent action prompts keep their own review and choices.
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.
 - The compact header identifies the caller, project, requested keys and
-  queue count. Open it to see the full scope and the complete command.
+  queue count. Show the complete project and key names before expansion.
+  When the combined label would overflow, place keys below the project and
+  wrap long identifiers. Scroll unusually large lists independently of
+  the decision buttons. Open the header to inspect the complete command.
   The command keeps literal text, line breaks and punctuation. Its 12 pt
   monospaced viewport wraps long lines and scrolls independently of the
   decisions. Colors are a reading aid. Arrows step through case-sensitive
@@ -1829,10 +1832,10 @@ Agent action prompts keep their own review and choices.
   runtime access. The viewer never looks up referenced files.
 - Allow once (⌥Y) and Deny (⌥N or Escape) share the first row. Case takes
   shortcut priority over simultaneous Agent actions. Holding Option lights
-  the available ⌥ keycaps. The second row pairs Bypass (⌥A) with the scope
-  and duration for all keys in this project. Click the duration to open
-  a numeric editor. Its border and number select the current value.
-  Set duration closes the editor. Only Bypass or ⌥A grants timed access.
+  the available ⌥ keycaps. The second row pairs Bypass project (⌥A) with
+  a visible, editable number followed by the separate unit “min”. Clicking
+  the number or its border selects the current value. Only Bypass project
+  or ⌥A grants timed access to the project’s keys.
   The default is 15 minutes and the supported range is 1–240.
 - Invalid/empty drafts remain editable, show warning text color and disable the
   temporary action. They never change the grant duration; blur/Return restores
@@ -1846,7 +1849,9 @@ Agent action prompts keep their own review and choices.
   timeout, hide or replacement by a queued prompt releases the old field editor
   and key status. Why: numeric entry must not trigger approval answers or trap later
   typing in a panel that no longer contains the original field.
-- Buttons change contrast on hover, dim on press and show a focus ring.
+- Keep each shortcut below its action name within a shared click target.
+  The compact dark fills are narrower than the interactive regions. Labels
+  brighten on hover, dim on press and show a ring for keyboard focus.
   Disabled buttons stay dim without hover feedback. The number field shows
   hover and focus feedback. Button motion respects Reduce Motion.
 - Tool ergonomics: names-only `case_list_keys(query:)` matches all query words

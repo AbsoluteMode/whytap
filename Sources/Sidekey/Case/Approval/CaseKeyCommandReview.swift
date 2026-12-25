@@ -50,7 +50,10 @@ struct CaseKeyCommandReview: View {
     @FocusState private var focused: Int?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
+        // Preserve the decision rows and at least one full line of code
+        // when a long scope or a nearby answer leaves little screen height.
+        let compact = limit < 100
+        return VStack(alignment: .leading, spacing: compact ? 3 : 6) {
             if let document {
                 let count = document.matches.count
                 let multiline = document.lineStarts.count > 1
@@ -84,11 +87,19 @@ struct CaseKeyCommandReview: View {
                     HStack(spacing: 4) {
                         if document.matches.indices.contains(index) {
                             let match = document.matches[index]
-                            Text(verbatim: match.name).truncationMode(.middle)
-                            Text("· line \(match.line)").fixedSize()
-                            Spacer(minLength: 0)
-                            Text("\(document.lineStarts.count) lines")
-                                .foregroundStyle(.white.opacity(0.72))
+                            // The full name is visible in the header and in
+                            // the code. Repeat it here only when it also fits.
+                            ViewThatFits(in: .horizontal) {
+                                HStack(spacing: 4) {
+                                    Text(verbatim: match.name).fixedSize()
+                                    Text("· line \(match.line)").fixedSize()
+                                    Spacer(minLength: 0)
+                                    Text("\(document.lineStarts.count) lines")
+                                        .foregroundStyle(.white.opacity(0.72))
+                                        .fixedSize()
+                                }
+                                Text("Match on line \(match.line) of \(document.lineStarts.count)")
+                            }
                         } else {
                             Text("No matching key names in this command")
                                 .foregroundStyle(.white.opacity(0.76))
@@ -102,7 +113,7 @@ struct CaseKeyCommandReview: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.vertical, compact ? 5 : 8)
         .background(Color.black.opacity(0.28), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -269,10 +280,14 @@ final class CaseCommandTextView: NSTextView {
         if let selected, let container = textContainer, let layout = layoutManager {
             let glyphs = layout.glyphRange(forCharacterRange: selected.range, actualCharacterRange: nil)
             let none = NSRange(location: NSNotFound, length: 0)
+            let textBounds = bounds.insetBy(dx: 0, dy: -1).divided(atDistance: gutter, from: .minXEdge).remainder
             Self.accent.setFill()
             layout.enumerateEnclosingRects(forGlyphRange: glyphs, withinSelectedGlyphRange: none,
                                            in: container) { rect, _ in
-                let background = rect.insetBy(dx: -0.5, dy: 2).offsetBy(dx: 0, dy: 1.5)
+                // TextKit includes the line-number column on wrapped selections.
+                let ink = rect.intersection(textBounds)
+                guard !ink.isEmpty else { return }
+                let background = ink.insetBy(dx: -0.5, dy: 2).offsetBy(dx: 0, dy: 1.5)
                 NSBezierPath(roundedRect: background, xRadius: 3, yRadius: 3).fill()
             }
         }

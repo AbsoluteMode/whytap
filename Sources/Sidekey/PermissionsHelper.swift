@@ -236,23 +236,9 @@ enum PermissionsHelper {
     /// previously-denied grant is indistinguishable at runtime from silence
     /// (the tap starts without error and yields zero buffers forever). The
     /// contract therefore always returns `true` — "go ahead and create the
-    /// tap"; callers that get only zero samples must fall back gracefully
-    /// (the music wing drops to its sleep idle). Meeting Notes already
-    /// relies on the same implicit-prompt behaviour.
+    /// tap". Callers must handle zero samples, as Meeting Notes does.
     static func systemAudioRecordingUsable() -> Bool {
         true
-    }
-
-    /// Opens the Privacy & Security → Automation pane of System Settings.
-    /// Used by the Now Playing settings tab so a user who denied Apple Events
-    /// control of Music / Spotify can re-grant it. Automation grant is not
-    /// readable without prompting, so the tab only deep-links here rather than
-    /// showing a live status.
-    static func openAutomationSettings() {
-        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Automation") else {
-            return
-        }
-        NSWorkspace.shared.open(url)
     }
 
     /// Reveals the currently-running app bundle so a dev build can be

@@ -264,6 +264,9 @@ struct NotificationSourceIcon: View {
                 if let image = imageLoader(name) {
                     Image(nsImage: image).resizable()
                         .renderingMode(name == "whytap" ? .original : .template).scaledToFit()
+                } else {
+                    Image(systemName: name == "whytap" ? "waveform" : "bell.fill")
+                        .font(.system(size: size * 0.5, weight: .semibold))
                 }
             case .symbol(let symbol):
                 Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold))

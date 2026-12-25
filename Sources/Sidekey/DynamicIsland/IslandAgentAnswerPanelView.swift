@@ -8,6 +8,7 @@ import SwiftUI
 /// placeholder are rendered THERE, not duplicated here.
 @MainActor
 struct IslandAgentAnswerPanelView: View {
+    @Environment(\.islandEdgeStyle) private var edge
     private static let verticalPadding: CGFloat = 12
     static let approvalGap = IslandFrameLayout.agentWingGap + verticalPadding + AgentAnswerBodyView.topPadding
 
@@ -66,7 +67,7 @@ struct IslandAgentAnswerPanelView: View {
         )
         // Vertical padding only: horizontal inset is dropped so the pills reach
         // the island's edges (they were ~24pt narrower than the Dynamic Island).
-        .padding(.vertical, Self.verticalPadding)
+        .padding(.vertical, edge ? 0 : Self.verticalPadding)
         .frame(width: panelWidth, alignment: .topLeading)
     }
 }

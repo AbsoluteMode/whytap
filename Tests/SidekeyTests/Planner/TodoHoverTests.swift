@@ -107,10 +107,8 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertEqual(HoverToolRegistry.info(for: .tasks).kind, .inlinePanel)
         XCTAssertTrue(IslandHoverPanelMode.tasks.needsKeyboardFocus)
         XCTAssertTrue(IslandView.menuStaysOpen(.tasks, glance: false))
-        let height = IslandView.hoverPanelHeight(for: .tasks, musicActive: false)
+        let height = IslandView.hoverPanelHeight(for: .tasks)
         XCTAssertEqual(height, IslandDropModeControl.detachedPanelGap + TodoHoverView.contentHeight)
-        XCTAssertEqual(IslandView.hoverPanelHeight(for: .tasks, musicActive: true) - height,
-                       IslandDropModeControl.musicStripHeight + IslandDropModeControl.musicStripBottomGap)
         for width: CGFloat in [310, 360, 500] {
             let pill = CGRect(x: 500, y: 600, width: width, height: 38)
             let zone = IslandHoverPanelHitZone(compactFrame: pill, bandHeight: height)
@@ -152,6 +150,32 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertEqual(model.draft.count, 501)
         XCTAssertEqual(model.store.archive.tasks.count, 1)
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
+    }
+
+    func testTitleFeedbackLeavesSpaceBeyondTheTextTransparent() throws {
+        func render(hovered: Bool = false, focused: Bool = false, pressed: Bool = false,
+                    disabled: Bool = false) throws -> Data {
+            let button = Button {} label: {
+                TodoCompletionTitle(title: "Task", completed: false)
+                    .frame(width: 224, height: 24, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(TodoTaskTitleStyle(completed: false, hovered: hovered, focused: focused))
+            .environment(\.islandHoverNativePressed, pressed)
+            .disabled(disabled)
+            let image = try XCTUnwrap(ImageRenderer(content: button).cgImage)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            let trailing = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide * 3 / 4, y: bitmap.pixelsHigh / 2))
+            XCTAssertEqual(trailing.alphaComponent, 0)
+            return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
+        }
+        let idle = try render()
+        let hover = try render(hovered: true)
+        XCTAssertNotEqual(idle, hover)
+        XCTAssertNotEqual(hover, try render(focused: true))
+        XCTAssertNotEqual(hover, try render(hovered: true, pressed: true))
+        XCTAssertNotEqual(idle, try render(disabled: true))
+        XCTAssertEqual(try render(disabled: true), try render(hovered: true, disabled: true))
     }
 
     func testOffscreenTodoFixtures() async throws {

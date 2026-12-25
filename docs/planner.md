@@ -52,7 +52,8 @@ services** is still available in [Connectors](#checking-your-services).
 Completed rows move below active tasks for this opening; reopening Tasks hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
-“Completion time unknown”. Hover a truncated row to read its full native tooltip.
+“Completion time unknown”. Hover a task to preview its project, source, full text and recent update without moving the list. Click the title to keep the details and actions open.
+Hovering over a task name changes its text color. Keyboard focus underlines it.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
 Back returns to tools. Like other inline tools, Tasks follows Hover visibility and
@@ -64,7 +65,8 @@ internal compatibility surface; normal Calendar entry points no longer open it.
 
 ## Keep Tasks above windows
 
-Drag the title between Back and History to pull the list out of the island.
+Drag the title or any empty space to pull the list out of the island.
+The same areas move the detached panel.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
 Drag the title again to move the panel between displays. Move the pointer
 to an edge or corner. A short white handle lights up where you can drag to

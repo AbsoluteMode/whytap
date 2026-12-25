@@ -145,18 +145,6 @@ final class AppState: ObservableObject {
     @Published private(set) var meetingRecordingDuration: TimeInterval = 0
     @Published private(set) var meetingRecordingLevels: [Double] = []
 
-    /// Current track from Apple Music / Spotify, owned by
-    /// `NowPlayingController` and published here for the Dynamic Island
-    /// music surfaces (Stages 2–3). Non-nil while a track is active
-    /// (playing OR paused); cleared (debounced) when nothing is active.
-    /// Stays nil when the feature flag is off (no polling runs).
-    @Published private(set) var nowPlaying: NowPlayingSnapshot?
-
-    /// Which transport button the cursor is over, resolved geometrically by
-    /// `IslandPanel` (SwiftUI `.onHover` flickers in the non-activating panel).
-    /// Drives the music strip's hover highlight.
-    @Published var hoveredMusicTransport: MusicTransportButton?
-
     /// Active scheduled-update prompt, owned by `UpdateController`. The
     /// Dynamic Island right band (Stage 2 of ROO-186) observes this via
     /// `@ObservedObject` and renders `IslandUpdateAvailablePill` when
@@ -240,20 +228,6 @@ final class AppState: ObservableObject {
     /// behaviour the rest of the app needs to read.
     weak var meetingsCoordinator: MeetingsCoordinator?
 
-    /// Singleton-level handle on the Now Playing coordinator. Owned
-    /// strongly by `AppDelegate`; held weakly here so the Stage 3 strip's
-    /// transport buttons can drive the active player without reaching back
-    /// into the app delegate. Mirrors `meetingsCoordinator` ownership. Nil
-    /// when the feature flag is off (coordinator inert).
-    weak var nowPlayingCoordinator: NowPlayingCoordinator?
-
-    /// Which now-playing data source was selected for this session
-    /// (MediaRemote adapter vs AppleScript fallback). Read by the Settings
-    /// view to decide whether the Automation permission row is meaningful —
-    /// the adapter needs no permission, so its row is informational. `nil`
-    /// until the coordinator is installed.
-    var nowPlayingSourceKind: NowPlayingSourceFactory.Kind?
-
     /// True while Meeting Notes owns or is acquiring the microphone.
     /// Dictation and automatic restarts wait until the recorder is done.
     var isMeetingRecording: Bool {
@@ -294,21 +268,6 @@ final class AppState: ObservableObject {
         meetingRecordingPaused = false
         meetingRecordingDuration = 0
         meetingRecordingLevels = []
-    }
-
-    /// Publish the latest Now Playing snapshot. Idempotent-friendly: a
-    /// value equal to the current one is a no-op so SwiftUI does not
-    /// re-render on identical ~1 s polls.
-    func updateNowPlaying(_ snapshot: NowPlayingSnapshot) {
-        guard nowPlaying != snapshot else { return }
-        nowPlaying = snapshot
-    }
-
-    /// Clear the Now Playing snapshot (no active player). No-op when
-    /// already nil.
-    func clearNowPlaying() {
-        guard nowPlaying != nil else { return }
-        nowPlaying = nil
     }
 
     /// Production uses `shared`; isolated controllers/tests may inject a

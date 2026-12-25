@@ -21,6 +21,55 @@ final class HoverLayoutStore: ObservableObject {
     ]
 
     @Published private(set) var slots: [HoverTool]
+    private static let edgeKey = "sidekey.dynamicIsland.edgeShortcuts"
+    @Published private(set) var edgeSelection: [HoverTool]?
+
+    /// Follow the entire Toolbox until Edge is customized. The fan, not the
+    /// saved selection, owns the five-command viewport.
+    var edgeTools: [HoverTool] { edgeSelection ?? slots }
+
+    func toggleEdgeTool(_ tool: HoverTool) {
+        var tools = edgeTools
+        if let index = tools.firstIndex(of: tool) { tools.remove(at: index) }
+        else if !tool.isComingSoon { tools.append(tool) }
+        else { return }
+        saveEdgeTools(tools)
+    }
+
+    /// The caller acts on tool identities, not the indices in a scrolled window.
+    @discardableResult
+    func removeEdgeTool(_ tool: HoverTool) -> Bool {
+        guard edgeTools.contains(tool) else { return false }
+        saveEdgeTools(edgeTools.filter { $0 != tool })
+        return true
+    }
+
+    @discardableResult
+    func swapEdgeTools(_ first: HoverTool, _ second: HoverTool) -> Bool {
+        var tools = edgeTools
+        guard first != second, let a = tools.firstIndex(of: first), let b = tools.firstIndex(of: second) else {
+            return false
+        }
+        tools.swapAt(a, b)
+        saveEdgeTools(tools)
+        return true
+    }
+
+    private func saveEdgeTools(_ tools: [HoverTool]) {
+        if tools == slots {
+            edgeSelection = nil
+            defaults.removeObject(forKey: Self.edgeKey)
+        } else {
+            edgeSelection = tools
+            defaults.set(tools.map(\.rawValue), forKey: Self.edgeKey)
+        }
+    }
+
+    private static func loadEdgeSelection(from defaults: UserDefaults) -> [HoverTool]? {
+        guard let raw = defaults.stringArray(forKey: edgeKey) else { return nil }
+        var seen = Set<HoverTool>()
+        return raw.compactMap(HoverTool.init(rawValue:)).filter { seen.insert($0).inserted }
+    }
 
     var lockSlotIndex: Int { slots.count - 1 }
 
@@ -30,12 +79,15 @@ final class HoverLayoutStore: ObservableObject {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         self.slots = Self.loadSlots(from: defaults)
+        self.edgeSelection = Self.loadEdgeSelection(from: defaults)
     }
 
     /// Settings sync wrote another Mac's layout: show it.
     func reloadFromDefaults() {
         let loaded = Self.loadSlots(from: defaults)
         if loaded != slots { slots = loaded }
+        let edge = Self.loadEdgeSelection(from: defaults)
+        if edge != edgeSelection { edgeSelection = edge }
         externalReloads.send()
     }
 

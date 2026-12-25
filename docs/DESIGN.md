@@ -1527,7 +1527,7 @@ rights. No alternative composition or decorative screen is needed.
 | Rights | Default Accept asks before use; Bypass allows use without prompts. All projects includes future projects (explained in native help); Selected shows searchable checkboxes and denies unchecked projects at the broker. Filtering preserves the full draft selection. Existing per-project overrides remain visible/editable. An empty saved scope closes access; a new connection needs at least one project or All. |
 | Save | One transaction stores mode and scope; registration, widening access and enabling Bypass require Touch ID. Pending authentication disables edits and Back. Failure preserves the draft and explains recovery; connector errors remain visible after registration, with Retry setup reusing the same registration and rights. |
 | Back / disconnect | Back discards unsaved rights. Disconnect revokes access before editing client config. Existing island outside-click and Escape dismissal still apply. |
-| Approval | Click the caller, project and keys to review the command. The first row offers Allow once (⌥Y) or Deny (⌥N, Esc). Bypass project (⌥A) grants this app all keys in this project for the displayed duration. Edit minutes directly in the numeric field (1–240 min, default 15). Editing alone grants nothing. Grants expire on timeout, policy change or restart. |
+| Approval | Click the project header to review the command. The list offers Allow once (⌥Y), Allow all project keys (⌥A) for the displayed duration and Deny (⌥N). Edit minutes directly in the numeric field (1–240 min, default 15). Editing alone grants nothing. Grants expire on timeout, policy change or restart. |
 
 Display metadata and project sections are rebuilt when the vault changes and
 reused for renders. Search only filters/ranks metadata; values never enter its
@@ -1812,7 +1812,7 @@ Individual grants appear under Allowed keys in the agent editor.
 ## Case approval controls — 2026-10-21
 
 App and harness connections retain their own confirmation. Ordinary Case
-key requests use a two-row capsule at the existing Edge or notch location.
+key requests use an action list at the existing Edge or notch location.
 Agent action prompts keep their own review and choices.
 
 - Explicit key-use decisions reuse the Agent mark in the right wing for 3.25 s.
@@ -1820,23 +1820,24 @@ Agent action prompts keep their own review and choices.
   A new question replaces the mark immediately. Agent, meeting, update and
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.
-- The compact header identifies the caller, project, requested keys and
-  queue count. Show the complete project and key names before expansion.
-  When the combined label would overflow, place keys below the project and
-  wrap long identifiers. Scroll unusually large lists independently of
-  the decision buttons. Open the header to inspect the complete command.
+- The header shows the project, caller, key count and queue count.
+  Each complete key name occupies a monospaced branch below the header.
+  Wrap long names, including the project. Scroll large key lists independently
+  of the actions. Open the header to inspect the complete command.
   The command keeps literal text, line breaks and punctuation. Its 12 pt
   monospaced viewport wraps long lines and scrolls independently of the
   decisions. Colors are a reading aid. Arrows step through case-sensitive
   identifier matches in the received text. An occurrence does not establish
   runtime access. The viewer never looks up referenced files.
-- Allow once (⌥Y) and Deny (⌥N or Escape) share the first row. Case takes
-  shortcut priority over simultaneous Agent actions. Holding Option lights
-  the available ⌥ keycaps. The second row pairs Bypass project (⌥A) with
-  a visible, editable number followed by the separate unit “min”. Clicking
-  the number or its border selects the current value. Only Bypass project
-  or ⌥A grants timed access to the project’s keys.
-  The default is 15 minutes and the supported range is 1–240.
+- Separate the keys from three rows with a single hairline. Order the rows
+  Allow once (⌥Y), Allow all project keys (⌥A) and Deny (⌥N). The second
+  action is available only when temporary access is supported. Give each
+  action a leading symbol and a right-aligned shortcut. Holding Option
+  highlights the available modifier hints. Case takes shortcut priority
+  over simultaneous Agent actions. Escape never answers key-use prompts.
+- Show a directly editable number with its unit “min” in the temporary row.
+  Selecting the number or its border edits only the duration. Only the action
+  or ⌥A grants timed access. The default is 15 minutes, range 1–240.
 - Invalid/empty drafts remain editable, show warning text color and disable the
   temporary action. They never change the grant duration; blur/Return restores
   the last valid number. Escape restores the pre-edit number and does not deny
@@ -1849,9 +1850,8 @@ Agent action prompts keep their own review and choices.
   timeout, hide or replacement by a queued prompt releases the old field editor
   and key status. Why: numeric entry must not trigger approval answers or trap later
   typing in a panel that no longer contains the original field.
-- Keep each shortcut below its action name within a shared click target.
-  The compact dark fills are narrower than the interactive regions. Labels
-  brighten on hover, dim on press and show a ring for keyboard focus.
+- Action labels brighten and shift slightly on hover, dim on press and show
+  a ring for keyboard focus. Keep the minutes field outside the action target.
   Disabled buttons stay dim without hover feedback. The number field shows
   hover and focus feedback. Button motion respects Reduce Motion.
 - Tool ergonomics: names-only `case_list_keys(query:)` matches all query words
@@ -1892,7 +1892,7 @@ Final English offscreen fixtures and the combined full suite are builder gates;
 physical pointer/keyboard/VoiceOver and the real Touch ID panel remain separate.
 
 Approval minutes correction — 2026-10-21 (shortcuts updated 2026-12-16):
-⌥Y allows, ⌥N denies and ⌥A grants temporary access. Escape denies outside duration editing. Only the minutes
+⌥Y allows, ⌥N denies and ⌥A grants temporary access. Escape leaves the request pending. Only the minutes
 editor rejects letters and mixed pastes, using native partial-string validation.
 Empty/out-of-range digit drafts retain existing recovery; Return confirms and
 Escape restores the previous duration, without answering the request.

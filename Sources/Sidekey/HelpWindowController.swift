@@ -114,14 +114,14 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Case — deny",
-                detail: "Decline key use or cancel deletion. Escape also cancels unless you’re editing the duration.",
+                detail: "Decline key use with Option N. Escape still cancels project deletion or restores a duration being edited.",
                 iconName: "xmark.octagon",
                 prefix: nil,
                 contents: CaseApprovalKey.no.contents
             ),
             HelpHotkeyRowSpec(
                 title: "Case — allow for minutes",
-                detail: "Edit the minutes, then press Return to finish editing. Use this shortcut to grant temporary access.",
+                detail: "Allow all keys in this project for the displayed minutes. Return finishes editing without granting access.",
                 iconName: "timer",
                 prefix: nil,
                 contents: CaseApprovalKey.timed.contents

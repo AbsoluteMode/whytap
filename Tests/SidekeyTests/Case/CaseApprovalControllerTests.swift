@@ -366,7 +366,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertEqual(once, .allowTimed(minutes: 15))
         XCTAssertEqual(controller.current, prompt)
         clock.advance(by: 0.3)
-        XCTAssertEqual(tap.mode, .keys(timed: false))
+        XCTAssertEqual(tap.mode, .confirmation)
         XCTAssertFalse(controller.offersTimed)
         tap.press(.timed)
         controller.resolve(.allowTimed(minutes: 15))
@@ -401,9 +401,26 @@ final class CaseApprovalControllerTests: XCTestCase {
         _ = await second.value
     }
 
+    func test_escape_does_not_decline_or_advance_an_ordinary_request() async {
+        let first = await ask(request())
+        let second = await ask(request("Demo"))
+        clock.advance(by: 0.3)
+        let serial = controller.promptSerial
+        tap.press(.escape)
+        XCTAssertEqual(controller.promptSerial, serial)
+        XCTAssertEqual(controller.queuedCount, 2)
+        XCTAssertNil(controller.keyDecision)
+        tap.press(.no)
+        let firstAnswer = await first.value
+        XCTAssertEqual(firstAnswer, .deny)
+        XCTAssertEqual(controller.current?.appName, "Demo")
+        controller.cancelAll()
+        _ = await second.value
+    }
+
     func test_answer_keys_allow_deny_and_grant_timed_access() async {
         let cases: [(CaseApprovalKey, CaseApprovalOutcome)] = [
-            (.yes, .allow), (.no, .deny), (.timed, .allowTimed(minutes: 15)), (.escape, .deny),
+            (.yes, .allow), (.no, .deny), (.timed, .allowTimed(minutes: 15)),
         ]
         for (key, expected) in cases {
             let task = await ask(request())
@@ -488,7 +505,7 @@ final class CaseApprovalControllerTests: XCTestCase {
         let next = await ask(request("Viewer"))
         XCTAssertNil(controller.keyDecision)
         clock.advance(by: 0.3)
-        tap.press(.escape)
+        tap.press(.no)
         _ = await next.value
         let red = try XCTUnwrap(controller.keyDecision)
         XCTAssertNotEqual(green.id, red.id)
@@ -840,6 +857,8 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertFalse(controller.offersTimed)
         XCTAssertNotNil(controller.current)
         tap.press(.escape)
+        XCTAssertNotNil(controller.current, "Even a key request without a timer ignores Escape")
+        tap.press(.no)
         let a = await first.value, b = await second.value
         XCTAssertEqual(a, .allow)
         XCTAssertEqual(b, .deny)
@@ -932,8 +951,8 @@ final class CaseApprovalControllerTests: XCTestCase {
     func test_filter_swallows_only_answer_presses_and_their_releases_when_armed() {
         var filter = CaseApprovalKeyFilter()
         for (code, answer) in [(kVK_ANSI_N, CaseApprovalKey.no), (kVK_ANSI_Y, .yes),
-                               (kVK_ANSI_A, .timed), (kVK_Escape, .escape)] {
-            XCTAssertEqual(down(code, flags: answer == .escape ? [] : .maskAlternate, &filter), .init(swallow: true, key: answer))
+                               (kVK_ANSI_A, .timed)] {
+            XCTAssertEqual(down(code, flags: .maskAlternate, &filter), .init(swallow: true, key: answer))
             XCTAssertEqual(up(code, &filter), .init(swallow: true, key: nil), "its key-up goes with it")
         }
     }
@@ -947,19 +966,25 @@ final class CaseApprovalControllerTests: XCTestCase {
         XCTAssertEqual(up(kVK_ANSI_Y, armed: true, &filter), .init(swallow: false, key: nil))
     }
 
-    func test_keys_require_only_option_except_bare_escape_and_leave_other_input_alone() {
+    func test_keys_require_only_option_and_never_consume_escape() {
         var filter = CaseApprovalKeyFilter()
         let modifiers: [CGEventFlags] = [.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn]
         for code in [kVK_ANSI_N, kVK_ANSI_Y, kVK_ANSI_A, kVK_Escape] {
             for bits in 0..<32 {
                 var flags: CGEventFlags = []
                 for i in modifiers.indices where bits & (1 << i) != 0 { flags.insert(modifiers[i]) }
-                let shouldAnswer = flags == (code == kVK_Escape ? [] : .maskAlternate)
+                let shouldAnswer = code != kVK_Escape && flags == .maskAlternate
                 XCTAssertEqual(down(code, armed: false, flags: flags, &filter).swallow, false)
                 XCTAssertEqual(down(code, flags: flags, &filter).swallow, shouldAnswer)
                 XCTAssertEqual(up(code, &filter).swallow, shouldAnswer)
             }
         }
+        XCTAssertFalse(down(kVK_Escape, mode: .keys(timed: false), &filter).swallow)
+        XCTAssertEqual(down(kVK_Escape, mode: .confirmation, &filter), .init(swallow: true, key: .escape))
+        XCTAssertTrue(up(kVK_Escape, &filter).swallow)
+        XCTAssertFalse(down(kVK_ANSI_A, flags: .maskAlternate, mode: .confirmation, &filter).swallow)
+        XCTAssertEqual(down(kVK_ANSI_N, flags: .maskAlternate, mode: .confirmation, &filter).key, .no)
+        XCTAssertTrue(up(kVK_ANSI_N, &filter).swallow)
         XCTAssertFalse(down(kVK_ANSI_A, flags: .maskAlternate, mode: .keys(timed: false), &filter).swallow)
         XCTAssertFalse(filter.decide(type: .keyDown, keyCode: Int64(kVK_ANSI_A), flags: .maskAlternate,
                                      isRepeat: false, armed: true, mode: .keys(timed: true),
@@ -1271,50 +1296,44 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         }
     }
 
-    func test_case_decision_feedback_stays_tonal_and_never_activates_when_disabled() {
-        for kind in [CapsuleControlStyle.Kind.primary, .secondary] {
-            func appearance(enabled: Bool = true, focused: Bool = false,
-                            hovered: Bool = false, pressed: Bool = false) -> CapsuleControlStyle.Appearance {
-                CapsuleControlStyle.Appearance(kind: kind, enabled: enabled, focused: focused,
-                                               hovered: hovered, pressed: pressed)
-            }
-            let rest = appearance()
-            XCTAssertGreaterThan(rest.fillOpacity, 0)
-            XCTAssertLessThan(rest.fillOpacity, 0.15)
-            XCTAssertGreaterThan(appearance(hovered: true).fillOpacity, rest.fillOpacity)
-            XCTAssertGreaterThan(appearance(focused: true).labelOpacity, rest.labelOpacity)
-            XCTAssertGreaterThan(appearance(pressed: true).fillOpacity, appearance(hovered: true).fillOpacity)
-            let disabled = appearance(enabled: false)
-            let attempted = appearance(enabled: false, focused: true, hovered: true, pressed: true)
-            XCTAssertLessThan(disabled.labelOpacity, rest.labelOpacity)
-            XCTAssertEqual(disabled.labelOpacity, attempted.labelOpacity)
-            XCTAssertEqual(disabled.fillOpacity, attempted.fillOpacity)
+    func test_case_action_rows_show_feedback_only_when_enabled() {
+        func appearance(enabled: Bool = true, focused: Bool = false,
+                        hovered: Bool = false, pressed: Bool = false) -> CapsuleControlStyle.Appearance {
+            CapsuleControlStyle.Appearance(kind: .row, enabled: enabled, focused: focused,
+                                           hovered: hovered, pressed: pressed)
         }
+        let rest = appearance()
+        XCTAssertGreaterThan(appearance(hovered: true).labelOpacity, rest.labelOpacity)
+        XCTAssertGreaterThan(appearance(focused: true).labelOpacity, rest.labelOpacity)
+        XCTAssertLessThan(appearance(pressed: true).labelOpacity, rest.labelOpacity)
+        let disabled = appearance(enabled: false)
+        let attempted = appearance(enabled: false, focused: true, hovered: true, pressed: true)
+        XCTAssertLessThan(disabled.labelOpacity, rest.labelOpacity)
+        XCTAssertEqual(disabled.labelOpacity, attempted.labelOpacity)
     }
 
-    func test_scope_wraps_full_project_and_key_names_in_the_header_column() throws {
-        func size(project: String, keys: [String], width: CGFloat, limit: CGFloat = 216) -> CGSize {
-            let view = CaseApprovalScope(project: project, keys: keys, limit: limit)
-                .frame(width: width)
-                .fixedSize(horizontal: false, vertical: true)
+    func test_key_branches_grow_with_wrapped_names_and_scroll_without_moving_decisions() throws {
+        func size(project: String, keys: [String], width: CGFloat = 260) -> CGSize {
+            let request = CaseApprovalRequest(appName: "Demo", projectName: project, keyNames: keys,
+                                              command: "true", timedMinutes: 15)
+            let view = CaseApprovalView(request: request, width: width, pendingCount: 0, isArmed: true,
+                                        onChoose: { _ in XCTFail() })
             return NSHostingView(rootView: view).fittingSize
         }
-        let compact = size(project: "demo", keys: ["LABEL"], width: 166)
-        XCTAssertLessThan(compact.height, 22)
-        let split = size(project: "general / preview", keys: ["EXAMPLE_CONFIGURATION"], width: 166)
-        XCTAssertGreaterThan(split.height, compact.height * 2)
+        let compact = size(project: "demo", keys: ["LABEL"])
+        let four = size(project: "demo", keys: ["LABEL", "LOGGING", "DEMO_URL", "DEMO_ID"])
+        XCTAssertEqual(four.height - compact.height, 51, accuracy: 1)
         let project = String(repeating: "W", count: CaseProjectInfo.maxNameCharacters)
         let key = String(repeating: "M", count: CaseNameNormalizer.maxNormalizedLength)
         XCTAssertEqual(CaseProjectInfo.normalizedName(project), project)
         XCTAssertEqual(try CaseNameNormalizer.normalizedName(key), key)
-        let extreme = size(project: project, keys: [key], width: 166)
-        XCTAssertEqual(extreme.width, 166)
-        XCTAssertGreaterThan(extreme.height, compact.height * 6)
-        XCTAssertLessThan(extreme.height, 216, "A single full-length name needs no scrolling")
-        let multiple = size(project: "demo", keys: ["LABEL", "LOGGING", "DEMO_URL"], width: 166)
-        XCTAssertGreaterThan(multiple.height, compact.height * 3)
-        let many = size(project: project, keys: (0..<50).map { "DEMO_KEY_\($0)" }, width: 166, limit: 134)
-        XCTAssertEqual(many.height, 134, accuracy: 1, "Only long lists use a separate viewport")
+        let extreme = size(project: project, keys: [key])
+        XCTAssertEqual(extreme.width, 260)
+        XCTAssertGreaterThan(extreme.height, compact.height + 52)
+        XCTAssertLessThan(extreme.height, 320)
+        let many = size(project: "demo", keys: (0..<50).map { "DEMO_KEY_\($0)" })
+        XCTAssertLessThan(many.height, 360)
+        XCTAssertEqual(many.height, size(project: "demo", keys: (0..<90).map { "DEMO_KEY_\($0)" }).height)
     }
 
     private struct EditableCard: View {
@@ -1372,7 +1391,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         }
         XCTAssertEqual(native.field.stringValue, "15")
         XCTAssertFalse(editing)
-        for x: CGFloat in [4, 180, rect.minX - 6, rect.maxX + 8, 300] {
+        for x: CGFloat in [rect.minX - 4, rect.maxX + 8, 300] {
             try click(x, row)
             XCTAssertTrue(outcomes.isEmpty, "A label, gap or empty space approved at x = \(x)")
         }
@@ -1401,7 +1420,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         draft.insertText("241", replacementRange: draft.selectedRange())
         XCTAssertEqual(draft.string, "241")
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        try click(50, top - 109)
+        try click(50, row)
         XCTAssertTrue(outcomes.isEmpty)
         if window.firstResponder === draft {
             draft.doCommand(by: #selector(NSResponder.insertNewline(_:)))
@@ -1419,10 +1438,10 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         try click(275, top - 26)
         try click(275, top - 26)
         XCTAssertTrue(outcomes.isEmpty, "Neither field editing nor disclosure can decide")
-        try click(50, top - 109)
+        try click(50, row)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37)])
-        try click(70, top - 71)
-        try click(240, top - 71)
+        try click(70, row + 29)
+        try click(240, row - 29)
         XCTAssertFalse(window.isKeyWindow)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37), .allow, .deny])
     }
@@ -1517,7 +1536,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
                 XCTAssertGreaterThan(cardSize.height, name == "untimed" ? 90 : 100)
                 XCTAssertLessThan(cardSize.height, size.height - h - gap)
                 if name == "long" { XCTAssertGreaterThan(cardSize.height, 350) }
-                if name == "case" { XCTAssertLessThan(cardSize.height, 164) }
+                if name == "case" { XCTAssertLessThan(cardSize.height, 195) }
                 if name == "limited" { XCTAssertLessThan(cardSize.height, 251) }
             }
             if let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] {

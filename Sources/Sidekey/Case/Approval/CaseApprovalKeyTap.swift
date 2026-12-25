@@ -24,15 +24,17 @@ enum CaseApprovalKey: Equatable {
 enum CaseApprovalKeyMode: Equatable {
     case connection
     case keys(timed: Bool)
+    case confirmation   // Permanent allowlist and project deletion.
 
     func accepts(_ key: CaseApprovalKey, flags: CGEventFlags) -> Bool {
         switch self {
         case .connection:
             return key != .timed && flags.intersection([.maskCommand, .maskControl, .maskAlternate]).isEmpty
-        case .keys(let timed):
-            guard key != .timed || timed else { return false }
+        case .keys, .confirmation:
+            if key == .timed, self != .keys(timed: true) { return false }
             let modifiers = flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift, .maskSecondaryFn])
-            return modifiers == (key == .escape ? [] : .maskAlternate)
+            if key == .escape { return self == .confirmation && modifiers.isEmpty }
+            return modifiers == .maskAlternate
         }
     }
 }

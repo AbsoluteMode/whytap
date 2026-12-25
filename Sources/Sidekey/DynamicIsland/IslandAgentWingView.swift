@@ -21,7 +21,7 @@ struct IslandAgentWingView: View {
     let height: CGFloat
     let onComposingFocusChange: (Bool) -> Void
     var feedback: ApprovalFeedback? = nil
-    var compactCheck = false
+    var resultOnly = false
     var showsEscape = true
     var onCloseAnswer: () -> Void = {}
 
@@ -303,15 +303,15 @@ struct IslandAgentWingView: View {
                 TimelineView(.animation(minimumInterval: 1 / 60, paused: feedback?.holding ?? true)) { _ in
                     let frame = feedback?.frame()
                     ZStack {
-                        // Compact Edge feedback is passive. Escape still closes the answer.
-                        if showsEscape && !compactCheck {
+                        // Idle feedback is passive. Escape still closes the answer.
+                        if showsEscape && !resultOnly {
                             let mark = reduceMotion ? (frame == nil ? 0.0 : 1.0) : (frame?.opacity(reduceMotion: false) ?? 0)
                             Text("Esc")
                                 .font(.system(size: 10, weight: .medium))
                                 .foregroundStyle(.white.opacity(0.65))
                                 .offset(x: -10 - 14 * mark)
                         }
-                        if !compactCheck && (frame?.controls ?? 1) > 0 {
+                        if !resultOnly && (frame?.controls ?? 1) > 0 {
                             Image(systemName: "xmark")
                                 .font(.system(size: 10, weight: .semibold))
                                 .foregroundStyle(.white.opacity(0.85))

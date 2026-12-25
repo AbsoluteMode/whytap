@@ -1735,7 +1735,11 @@ Edge placement (Settings → General → Island position)
   exposes at most five commands and keeps Stop available during recording.
   The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
-  Both pointer dwell and Open Edge mount a focused native search field.
+  Open Edge focuses the native search field. Pointer dwell does that while
+  idle. During Drop or agent work, dwell opens tools without taking focus.
+  The live ring stays visible while the fan or a command uses the readout
+  area. A Notch reply waits for an open editor to close before using the
+  same column. WHY: docs/decisions/2026-12-25-tools-during-voice.md
   Edge backs its transparent native cell with an opaque command surface.
   The editor uses dark Aqua and a white insertion point.
   A passing hover releases focus on exit. Shortcut, typing, arrow selection

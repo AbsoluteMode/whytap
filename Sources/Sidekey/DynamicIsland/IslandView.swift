@@ -607,10 +607,27 @@ struct IslandView: View {
         return decision
     }
 
+    // WHY: docs/decisions/2026-12-25-tools-during-voice.md
+    // A recording or progress readout can share the drawer. The native
+    // composer, Retry and approval controls still need their own surface.
+    private var working: Bool {
+        islandState == .listening || islandState == .thinking
+    }
+
+    private var canShareProgress: Bool {
+        if visibleWing == .actionCompleted { return holdsHoverMenu || hoverSearchFocused }
+        guard working, !agentFlow.answerPanelVisible else { return false }
+        switch visibleWing {
+        case .recording, .acting, .hidden: return true
+        default: return false
+        }
+    }
+
     private var edgePresentation: EdgePresentation? {
         guard let edge else { return nil }
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
+            || (agentFlow.answerPanelVisible && !canShareAnswer)
         let busy = agentSurfaceActive || islandState != .idle || appState.phase == .deliveryFailed
             || appState.meetingImportStatus != nil || appState.updateAvailable != nil
             || appState.justUpdatedVersion != nil
@@ -620,22 +637,23 @@ struct IslandView: View {
         let agentVoice = !agentFlow.answerPanelVisible && (islandState == .listening
             || appState.agentPhase == .transcribing || agentFlow.agentActing)
         let composing = visibleWing == .composing && !isCasePinned
-        let inputMode = !isHoverExpanded && (dictating || agentVoice || composing) ? orbMode : nil
-        let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer)
+        let inputMode = dictating || agentVoice || composing ? orbMode : nil
+        let tools = isHoverExpanded && !isCasePinned && (visibleWing == .hidden || canShareAnswer || canShareProgress)
             && appState.meetingImportStatus == nil && appState.updateAvailable == nil && visibleCaseDecision == nil
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
         let timer = appState.meetingRecordingActive
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
-                                         voice: inputMode, closesAnswer: standaloneAnswer,
+                                         voice: tools ? nil : inputMode, drawerActivity: tools ? inputMode : nil,
+                                         activeAnswer: working && canShareAnswer, closesAnswer: standaloneAnswer,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
                                          recordingPaused: appState.meetingRecordingPaused,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
                                             : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch),
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
-            showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
+            showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
             caseDenialOnly: !busy && !isCasePinned && visibleCaseDecision?.allow == false,
@@ -646,7 +664,7 @@ struct IslandView: View {
     }
 
     private var canShareAnswer: Bool {
-        edge != nil && agentFlow.answerPanelVisible && visibleWing == .answerControls
+        agentFlow.answerPanelVisible && visibleWing == .answerControls
             && agentFlow.responseStoreForViews.actionablePermission == nil
             && agentFlow.responseStoreForViews.approvalFeedback == nil
     }
@@ -678,7 +696,7 @@ struct IslandView: View {
         case .toggleMeetingRecord:
             showEdgeLaunch(nil)
             // A stale Record click must never stop the meeting that just started.
-            guard !appState.meetingRecordingActive else { return }
+            guard !appState.meetingRecordingActive, !working else { return }
             actions.toggleMeetingRecord()
         default:
             showEdgeLaunch(tool == .quit ? nil : tool)
@@ -687,24 +705,32 @@ struct IslandView: View {
     }
 
     private func openEdgeTarget(_ target: EdgeFanTarget) {
+        // A live readout owns the ring, but only a composer owns the tools.
+        if target != .orb && target != .closeAnswer {
+            guard let fan = edgePresentation?.fan, fan.acceptsTools, !fan.hasRequest, !fan.drawerOpen else { return }
+            openEdgeTool(target)
+            return
+        }
         guard let fan = edgePresentation?.fan, fan.voice == nil else { return }
         if fan.drawerOpen {
             if target == .orb { dismissHoverMenu() }
             return
         }
         guard !fan.hasRequest || target == .closeAnswer else { return }
+        if target == .closeAnswer {
+            if canShareAnswer { cancelAgentFlow() }
+        } else if !fan.closesAnswer {
+            performEdgeAction(.settings)
+        }
+    }
+
+    private func openEdgeTool(_ target: EdgeFanTarget) {
         let destination: IslandHoverPanelMode
         let mode = actions.currentDropMode()
         hoverHitBridge.requestedEdgeHotkey = nil
         showEdgeLaunch(nil)
         switch target {
-        case .search: return // The field lives entirely inside EdgeFanPanel.
-        case .closeAnswer:
-            if canShareAnswer { cancelAgentFlow() }
-            return
-        case .orb:
-            if !fan.closesAnswer { performEdgeAction(.settings) }
-            return
+        case .orb, .closeAnswer, .search: return
         case .add:
             destination = .edgeShortcuts
         case .hotkey(let tool):
@@ -794,7 +820,7 @@ struct IslandView: View {
     private var hoverExpansionAllowed: Bool {
         // Union the mouse-hover signal with programmatic expansion (a Hover-slot
         // ⌥N press — D4), then gate the result on the policy so neither path
-        // forces the drawer open during a meeting suggestion / agent flow.
+        // forces the drawer open over an approval, composer or Retry.
         isCasePinned || Self.hoverDrawerShown(
             eyeHidesHover: displayPreferences.hideIslandHoverWidgets,
             explicitlyOpened: explicitlyOpened,
@@ -805,7 +831,9 @@ struct IslandView: View {
                 meetingSuggestionActive: appState.meetingSuggestionActive,
                 meetingRecordingActive: appState.meetingRecordingActive,
                 agentFlowActive: agentFlow.blocksHoverDrawer(dropTargetsDrawer: appState.dropTargetsHoverEditor)
-                    && !(canShareAnswer && explicitlyOpened),
+                    && !canShareProgress
+                    && !(canShareAnswer && (edge != nil ? explicitlyOpened
+                        : working || holdsHoverMenu || hoverSearchFocused || appState.programmaticHoverExpansion)),
                 caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
             )
         )
@@ -939,7 +967,9 @@ struct IslandView: View {
         ZStack(alignment: .topTrailing) {
             islandRow
 
-            if agentFlow.answerPanelVisible && !isCasePinned {
+            // Notch has one column. Keep an editor mounted when the reply
+            // arrives, then reveal the stored answer as the drawer closes.
+            if agentFlow.answerPanelVisible && !isCasePinned && (edge != nil || !isHoverExpanded) {
                 agentAnswerLayer
             }
         }
@@ -1376,6 +1406,7 @@ struct IslandView: View {
                             selectedLanguage: selectedLanguage,
                             targetLanguage: targetLanguage,
                             meetingRecordingActive: appState.meetingRecordingActive,
+                            working: working,
                             panelMode: presentedPanelMode,
                             moreToolsExpanded: $hoverMoreToolsExpanded,
                             hoverHitBridge: hoverHitBridge,
@@ -1804,6 +1835,9 @@ struct IslandView: View {
         // IslandActions closure directly in `AppDelegate`.
         .onChange(of: appState.programmaticHoverPanelRequest) { _, request in
             guard let request, !isCasePinned else { return }
+            // A physical editor is the destination of this take. Replacing
+            // the drawer would destroy it before the transcript arrives.
+            if appState.phase.dropInFlight && appState.dropTargetsHoverEditor && holdsHoverMenu { return }
             // A closed Calendar ("Soon") never opens its panel, whoever asks.
             if request.panel == .calendar, !CalendarAvailability.isOpen {
                 appState.programmaticHoverExpansion = false
@@ -2996,6 +3030,7 @@ struct IslandDropModeHoverPanel: View {
     let selectedLanguage: AppLanguage?
     let targetLanguage: AppLanguage?
     let meetingRecordingActive: Bool
+    var working = false
     @Binding var panelMode: IslandHoverPanelMode
     /// The More tools section below the footer (owned by IslandView, whose
     /// drawer height and hover band grow with it).
@@ -3489,7 +3524,7 @@ struct IslandDropModeHoverPanel: View {
                         context: hitTargetContext,
                         action: { activateTool(tool) }
                     )
-                    .disabled(tool.isComingSoon || hoverHitBridge.hotkeyEditor != nil)
+                    .disabled(tool.isComingSoon || blocksRecording(tool) || hoverHitBridge.hotkeyEditor != nil)
                     .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
                     // Track the actual capsule, excluding row padding and the hint.
                     .onHover { hoverHitBridge.noteTileHover(tool, inside: $0) }
@@ -3572,7 +3607,13 @@ struct IslandDropModeHoverPanel: View {
         return IslandHoverToolSearch.isFiltering(searchQuery) ? .result : .tile
     }
 
-    private var searchMatches: [HoverTool] { IslandHoverToolSearch.results(for: searchQuery) }
+    private func blocksRecording(_ tool: HoverTool) -> Bool {
+        tool == .meetingRecord && working && !meetingRecordingActive
+    }
+
+    private var searchMatches: [HoverTool] {
+        IslandHoverToolSearch.results(for: searchQuery).filter { !blocksRecording($0) }
+    }
 
     /// While searching, the footer reads the same index as the row highlight,
     /// so the two can never disagree; hovering a row moves that index.
@@ -3614,7 +3655,7 @@ struct IslandDropModeHoverPanel: View {
 
     private func activateSearchTool(_ tool: HoverTool) {
         // A "Soon" result stays listed and inert: the search keeps its query and focus.
-        if tool.isComingSoon { return }
+        if tool.isComingSoon || blocksRecording(tool) { return }
         if tool == .screenshot { onOpenScreenshot(); return }
         // Capture the tool before changing query/focus; mouse clicks can resign
         // the field editor before the Button fires. Searching never pins it.
@@ -3626,7 +3667,7 @@ struct IslandDropModeHoverPanel: View {
 
     private func activateTool(_ tool: HoverTool) {
         // A tool listed with a "Soon" badge does nothing, tile or search row alike.
-        if tool.isComingSoon { return }
+        if tool.isComingSoon || blocksRecording(tool) { return }
         if tool == .screenshot { onOpenScreenshot(); return }
         // A tile can be clicked while an empty search field owns the key window.
         // End text entry only after the activation has captured its tool.
@@ -3791,7 +3832,7 @@ struct IslandDropModeHoverPanel: View {
             label: presentation.status,
             circleSize: circleSize,
             accessibilityLabel: title,
-            isDimmed: (tool == .outputLang && mode == .fast) || tool.isComingSoon,
+            isDimmed: (tool == .outputLang && mode == .fast) || tool.isComingSoon || blocksRecording(tool),
             isRecording: tool == .meetingRecord && meetingRecordingActive,
             showsDot: tool == .notifs && notificationHub.unreadCount > 0,
             badge: tool.comingSoonBadge,

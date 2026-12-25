@@ -381,7 +381,7 @@ final class EdgeFanSearchTests: XCTestCase {
         XCTAssertNil(panel.currentSearch)
         XCTAssertFalse(panel.canBecomeKey || panel.isExpanded)
         XCTAssertFalse(state.edgeSearchActive)
-        for busy in [EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, voice: .dropVoice),
+        for busy in [EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, voice: .agentTextInputActive),
                      EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, hasRequest: true),
                      EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, drawerOpen: true)] {
             panel.present(anchor: anchor, visible: area, status: busy)

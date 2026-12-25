@@ -57,6 +57,16 @@ Only the exact original field, draft and caret can resume the operation.
 Never replay a possible write. A blocked check logs the turn ID, check
 result and whether an answer was already available.
 
+An append can encounter a stale AX length twice. At Stop a cached
+answer can outlive the last polling cycle, and the editor can report
+a stale count again while the clipboard settles. For a cached append
+after a confirmed change, allow one more field-check interval at Stop.
+At the posting boundary keep the same pending append for up to 300 ms
+if the length disagrees. Only the original focused field and stationary
+caret qualify for this wait. The complete draft, caret and length must
+match again before posting. The same paste operation rechecks the target
+and clipboard ownership. No request or write is replayed.
+
 Freeze the destination at Stop. Recheck the focused field, selection and
 exact draft at delivery. A possible write without confirmation requires
 inspection. Only a fresh insertion already observed at Stop and verified

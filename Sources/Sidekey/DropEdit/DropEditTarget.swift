@@ -218,6 +218,23 @@ struct DropEditTarget {
 
     func matches(selected: Bool = false) -> Bool { check(selected: selected) == .ready }
 
+    /// A late length update can arrive after AX already published the
+    /// expected caret. Wait only at that caret, never move it or accept
+    /// the mismatch. Every successful read still checks the entire draft.
+    func waitForAppendLength(while current: @MainActor () -> Bool) async -> Bool {
+        for delay in [30, 60, 90, 120] {
+            guard !Task.isCancelled, current(), field.focused(), field.selection() == caret else { return false }
+            do { try await Task.sleep(for: .milliseconds(delay)) } catch { return false }
+            guard !Task.isCancelled, current() else { return false }
+            switch check() {
+            case .ready: return true
+            case .length: continue
+            default: return false
+            }
+        }
+        return false
+    }
+
     /// Never treat a blank AX reading as proof that an unrelated field or
     /// part of a larger draft is available. The caller also checks stability.
     func blankInsertion() -> Self? {
@@ -454,7 +471,12 @@ struct DropEditTarget {
         var replaceRange = range
         var correctionLanding: NSRange?
         let selection = AutoPasteEngine.EditSelection(prepare: {
-            guard !Task.isCancelled, stillCurrent(), matches() else { return false }
+            guard !Task.isCancelled, stillCurrent() else { return false }
+            let status = check()
+            if appendOnly, !text.isEmpty, status == .length {
+                return await waitForAppendLength(while: stillCurrent)
+            }
+            guard status == .ready else { return false }
             if appendOnly { return true }
             guard field.select(replaceRange) else { return false }
             selected = true

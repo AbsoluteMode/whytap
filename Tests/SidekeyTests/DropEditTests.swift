@@ -11,6 +11,7 @@ final class DropEditTests: XCTestCase {
         var range = NSRange(location: 3, length: 3)
         var focused = true
         var readable = true
+        var reportedLength: Int?
         var clipboard = ""
         var richPaste: SmartRichTextPaste?
         var changeCount = 0
@@ -20,7 +21,8 @@ final class DropEditTests: XCTestCase {
         var onCommandDown: (() -> Void)?
         var geometry: (NSRange) -> CGRect? = { _ in nil }
         var field: DropEditTarget.Field {
-            DropEditTarget.Field(selection: { self.readable ? self.range : nil }, count: { self.value.utf16.count },
+            DropEditTarget.Field(selection: { self.readable ? self.range : nil },
+                                 count: { self.reportedLength ?? self.value.utf16.count },
                                  text: { (self.value as NSString).substring(with: $0) },
                                  select: { range in
                                      if let onSelect = self.onSelect { return onSelect(range) }
@@ -2429,6 +2431,100 @@ extension DropEditTests {
 }
 
 extension DropEditTests {
+    func testVerifiedTailWaitsForTheSameDraftAndPostsOnlyOnce() async throws {
+        for stage in ["after answer", "before post", "after stop"] {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let first = "В пятницу."
+            let final = first + " Пришлю макеты"
+            var calls = [String]()
+            let live = try liveTake(editor, session, engine) { input in
+                calls.append(input.speech)
+                if calls.count == 1 { return #"["edit",[["среду","пятницу"]],""]"# }
+                if stage == "before post" {
+                    editor.onSettle = {
+                        editor.onSettle = nil
+                        editor.reportedLength = editor.value.utf16.count + 1
+                        Task { @MainActor in
+                            try? await Task.sleep(for: .milliseconds(65))
+                            editor.reportedLength = nil
+                        }
+                    }
+                } else {
+                    editor.reportedLength = editor.value.utf16.count + 1
+                }
+                return #"["append",[],""]"#
+            }
+            live.receive(first, now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            await engine.waitForPendingRestore()
+            XCTAssertEqual(editor.pastes, 1)
+            live.receive(final, now: 1)
+            await live.sample(level: 0, now: 1.4)?.value
+            if stage != "before post" {
+                XCTAssertEqual(editor.pastes, 1)
+                XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.")
+            }
+            let publication = Task { @MainActor in
+                if stage == "after stop" { try await Task.sleep(for: .milliseconds(420)) }
+                editor.reportedLength = nil
+            }
+            if stage != "after stop" { try await publication.value }
+            await live.finish(transcript: final)
+            await live.finish(transcript: final)
+            try await publication.value
+            let closed = await session.closeRecording()
+            let context = try XCTUnwrap(closed)
+            XCTAssertTrue(session.finishLive(context), stage)
+            XCTAssertEqual(calls, ["В пятницу.", "Пришлю макеты"], stage)
+            XCTAssertEqual(editor.pastes, 2, stage)
+            XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00 Пришлю макеты.", stage)
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testVerifiedTailStopsIfTheDraftChangesDuringThePostingCheck() async throws {
+        enum Change: CaseIterable { case focus, caret, typing, cancelled, unchangedLengthError }
+        for change in Change.allCases {
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let editor = Editor()
+            let engine = editor.engine()
+            let live = try liveTake(editor, session, engine) { input in
+                input.precedingCommand == nil ? #"["edit",[["среду","пятницу"]],""]"# : #"["append",[],""]"#
+            }
+            live.receive("В пятницу.", now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            await engine.waitForPendingRestore()
+            let original = editor.value
+            var changed: Task<Void, Never>?
+            editor.onSettle = {
+                editor.onSettle = nil
+                editor.reportedLength = editor.value.utf16.count + 1
+                changed = Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(15))
+                    guard change != .unchangedLengthError else { return }
+                    editor.reportedLength = nil
+                    switch change {
+                    case .focus: editor.focused = false
+                    case .caret: editor.range.location -= 1
+                    case .typing: editor.value = original.replacingOccurrences(of: "15:00", with: "16:00")
+                    case .cancelled: live.cancel()
+                    case .unchangedLengthError: break
+                    }
+                }
+            }
+            await live.finish(transcript: "В пятницу. Пришлю макеты")
+            await changed?.value
+            XCTAssertNotNil(changed)
+            XCTAssertEqual(editor.pastes, 1)
+            XCTAssertEqual(editor.value, change == .typing ? original.replacingOccurrences(of: "15:00", with: "16:00") : original)
+            await engine.waitForPendingRestore()
+        }
+    }
+
     func testStopAfterBlockedContinuationPreservesOnlyUndeliveredWordsWithoutReplay() async throws {
         for scenario in ["new typing", "lost focus", "late focus change", "saving disabled", "recovered"] {
             let session = DropEditSession(enabled: { true })

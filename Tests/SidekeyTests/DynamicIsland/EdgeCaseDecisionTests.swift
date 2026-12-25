@@ -49,8 +49,10 @@ final class EdgeCaseDecisionTests: XCTestCase {
                     for x in 0..<image.pixelsWide {
                         guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
                               color.alphaComponent > 0.6 else { continue }
-                        let delta = color.greenComponent - color.redComponent
-                        if (allow ? delta : -delta) > 0.25 {
+                        let saturation = allow
+                            ? color.greenComponent - max(color.redComponent, color.blueComponent)
+                            : color.redComponent - max(color.greenComponent, color.blueComponent)
+                        if saturation > 0.15 {
                             mark = mark.union(CGRect(x: x, y: y, width: 1, height: 1))
                         }
                     }

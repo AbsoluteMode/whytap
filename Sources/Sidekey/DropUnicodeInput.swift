@@ -5,6 +5,35 @@ import Foundation
 /// inserting it. Send text to that process only, never a global shortcut.
 // WHY: docs/decisions/2026-12-16-drop-remote-clipboard.md
 enum DropUnicodeInput {
+    static let eventLimit = 32
+
+    /// A remote clipboard rules out Cmd+V. A replacement must fit in one
+    /// event to avoid deleting a selection and posting only half its text.
+    /// Trim whole graphemes, comparing actual UTF-16 rather than canonical
+    /// equivalence. The caller still verifies the entire draft.
+    static func correction(from original: String, to updated: String) -> (range: NSRange, text: String)? {
+        var old = original[...]
+        var new = updated[...]
+        while let a = old.first, let b = new.first, a.utf16.elementsEqual(b.utf16) {
+            old.removeFirst()
+            new.removeFirst()
+        }
+        while let a = old.last, let b = new.last, a.utf16.elementsEqual(b.utf16) {
+            old.removeLast()
+            new.removeLast()
+        }
+        guard !old.isEmpty || !new.isEmpty else { return nil }
+        // A pure insertion or deletion needs a real selection and a
+        // nonempty payload. Include a verified left neighbour if needed.
+        while old.isEmpty || new.isEmpty || new.first?.isNewline == true {
+            guard old.startIndex > original.startIndex, new.startIndex > updated.startIndex else { return nil }
+            old = original[original.index(before: old.startIndex)..<old.endIndex]
+            new = updated[updated.index(before: new.startIndex)..<new.endIndex]
+        }
+        guard new.utf16.count <= eventLimit else { return nil }
+        return (NSRange(old.startIndex..<old.endIndex, in: original), String(new))
+    }
+
     /// Build the complete sequence before posting. Keep graphemes intact
     /// and keep line breaks with preceding text. Electron can discard an
     /// event starting with a line break. Never synthesize Return.
@@ -15,15 +44,15 @@ enum DropUnicodeInput {
         var units = 0
         for character in text {
             let count = character.utf16.count
-            guard count <= 32 else { return nil }
-            if units + count > 32 {
+            guard count <= eventLimit else { return nil }
+            if units + count > eventLimit {
                 if character.isNewline {
                     guard let end = chunk.lastIndex(where: { !$0.isNewline }),
                           end != chunk.startIndex else { return nil }
                     result.append(String(chunk[..<end]))
                     chunk = String(chunk[end...])
                     units = chunk.utf16.count
-                    guard units + count <= 32 else { return nil }
+                    guard units + count <= eventLimit else { return nil }
                 } else {
                     result.append(chunk)
                     chunk = ""

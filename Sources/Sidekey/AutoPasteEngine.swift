@@ -80,6 +80,9 @@ final class AutoPasteEngine {
         /// Once a write might have reached the editor, never replay the edit.
         var willPost: (@MainActor () -> Void)? = nil
         var allowsChunkedInsertion = false
+        /// Before selecting anything, a verified draft may narrow the
+        /// replacement to a single event and its exact original subrange.
+        var singleEventCorrection: (@MainActor () -> String?)? = nil
     }
 
     typealias FlagsStateFn = () -> CGEventFlags
@@ -841,7 +844,9 @@ final class AutoPasteEngine {
 
         // Replacing a selection in multiple events could delete the original
         // and leave only a partial result. Only a verified append can stream.
-        guard let chunks = DropUnicodeInput.chunks(plain),
+        let payload = !selection.allowsChunkedInsertion && plain.utf16.count > DropUnicodeInput.eventLimit
+            ? selection.singleEventCorrection?() ?? plain : plain
+        guard let chunks = DropUnicodeInput.chunks(payload),
               chunks.count == 1 || (selection.allowsChunkedInsertion && selection.acceptsPrefix != nil) else {
             logEmit(.info, "autopaste_edit_stopped step=unicode_preflight")
             return false

@@ -193,6 +193,10 @@ struct DropEditTarget {
     }
 
     func check(selected: Bool = false) -> Check {
+        check(expectedSelection: selected ? range : caret, selected: selected)
+    }
+
+    private func check(expectedSelection: NSRange, selected: Bool) -> Check {
         guard field.focused() else { return .focus }
         guard let selection = field.selection(), let count = field.count() else { return .unreadable }
         if selection == NSRange(location: 0, length: 0),
@@ -201,7 +205,7 @@ struct DropEditTarget {
         }
         // Returning the caret cannot repair a changed draft.
         guard count == length else { return .length }
-        guard selection == (selected ? range : caret) else { return .selection }
+        guard selection == expectedSelection else { return .selection }
         if let boundary = typingBoundary {
             guard let prior = field.text(boundary.range) else { return .unreadable }
             guard SHA256.hash(data: Data(prior.utf8)) == boundary.digest else { return .content }
@@ -398,6 +402,26 @@ struct DropEditTarget {
         return (suffix, formatting, text + rich.plainText)
     }
 
+    /// An interior Unicode correction leaves the caret after the changed
+    /// word. Move it once only if the entire result and that exact landing
+    /// position are visible on the original field. Never chase a moved caret.
+    private func finishCorrection(from selection: NSRange, landing: NSRange,
+                                  stillCurrent: @MainActor () -> Bool) async -> Bool {
+        for delay in [0, 10, 20, 40, 60, 90, 120, 150] {
+            if delay > 0 {
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return false }
+            }
+            guard !Task.isCancelled, stillCurrent(), field.focused() else { return false }
+            guard let observed = field.selection() else { continue }
+            if observed == caret, matches() { return true }
+            guard observed == selection || observed == landing || observed == caret else { return false }
+            if observed == landing, check(expectedSelection: landing, selected: false) == .ready {
+                return stillCurrent() && field.focused() && field.selection() == landing && field.select(caret)
+            }
+        }
+        return false
+    }
+
     /// Post once so the editor owns Undo. A continuation leaves previous formatting
     /// intact by inserting only the suffix, then rebinds the whole confirmed draft.
     func replace(with replacement: String, using engine: AutoPasteEngine, appendOnly: Bool = false,
@@ -427,23 +451,25 @@ struct DropEditTarget {
         // Select only at the posting boundary, after waiting for modifiers
         // and the clipboard. The take can expire during either wait.
         var selected = false
+        var replaceRange = range
+        var correctionLanding: NSRange?
         let selection = AutoPasteEngine.EditSelection(prepare: {
             guard !Task.isCancelled, stillCurrent(), matches() else { return false }
             if appendOnly { return true }
-            guard field.select(range) else { return false }
+            guard field.select(replaceRange) else { return false }
             selected = true
             // Some editors publish the AX range on the next run loop. Wait
             // only while the original caret is still there. Never reselect.
             for attempt in 0...15 {
                 guard !Task.isCancelled, stillCurrent(), field.focused() else { return false }
                 let current = field.selection()
-                if current == range { return matches(selected: true) }
+                if current == replaceRange { return check(expectedSelection: replaceRange, selected: true) == .ready }
                 guard (current == nil || current == caret), attempt < 15 else { return false }
                 do { try await Task.sleep(for: .milliseconds(12)) } catch { return false }
             }
             return false
         }, isCurrent: {
-            stillCurrent() && matches(selected: !appendOnly)
+            stillCurrent() && check(expectedSelection: appendOnly ? caret : replaceRange, selected: !appendOnly) == .ready
         }, acceptsPrefix: { prefix in
             guard appendOnly, !prefix.isEmpty else { return false }
             let partial = Self(original: self, replacement: text + prefix)
@@ -462,15 +488,25 @@ struct DropEditTarget {
                 }
             }
             return false
-        }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly)
+        }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly,
+           singleEventCorrection: {
+            guard !appendOnly, let change = DropUnicodeInput.correction(from: text, to: plan.displayed) else { return nil }
+            replaceRange = NSRange(location: range.location + change.range.location, length: change.range.length)
+            correctionLanding = NSRange(location: replaceRange.location + change.text.utf16.count, length: 0)
+            return change.text
+        })
         let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
                                                     to: recipient, editSelection: selection)
+        if outcome.pasted, let landing = correctionLanding, landing != updated.caret {
+            guard await updated.finishCorrection(from: replaceRange, landing: landing, stillCurrent: stillCurrent)
+            else { return nil }
+        }
         if outcome.pasted, var confirmed = await updated.confirmed() {
             confirmed.typingBoundary = nil
             continuation?.measurement = nil
             return confirmed
         }
-        if selected, matches(selected: true) { _ = field.select(caret) }
+        if selected, check(expectedSelection: replaceRange, selected: true) == .ready { _ = field.select(caret) }
         return nil
     }
 }

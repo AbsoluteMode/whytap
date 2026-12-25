@@ -443,7 +443,10 @@ Edit after Drop:
   For the first Drop, log the Edit verification result separately from
   posting the input. A confirmed insertion can offer Edit. A missing target,
   unavailable route or unconfirmed insertion cannot.
-  A destructive replacement must fit one event or wait for normal paste.
+  A destructive Unicode replacement must fit one event. If the entire
+  draft is too long, DropEditTarget can select the verified changed span
+  and send just that correction. It verifies the whole result before
+  moving a mid-draft caret back to the end of the dictated range.
   DropEditLayout measures grapheme positions through Accessibility, using
   adjacent insertion positions when needed. If the editor reports empty
   bounds, DropEditTarget can map geometry to verified static text inside

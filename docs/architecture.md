@@ -437,6 +437,9 @@ Edit after Drop:
   DropEditSilkDiff compares old and new words after the reply. DropEditSilk
   contracts the old strokes, then opens and fades changed strokes after
   remeasuring the confirmed insertion. The native editor owns all letters.
+  Keep the measured line spacing when it fits both paragraph height and
+  text width. Recheck the position after the last Accessibility reads
+  before drawing or contracting a stroke.
   WHY: docs/decisions/2026-12-19-drop-edit.md
 
 Live text in the recording wing (Drop and agent voice):

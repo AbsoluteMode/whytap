@@ -927,8 +927,8 @@ struct TodoTaskTitleStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let active = enabled && (hovered || focused)
         configuration.label
-            .foregroundStyle(.white.opacity(active ? 1 : completed ? 0.76 : 0.96))
-            .underline(active, pattern: focused ? .solid : .dot)
+            .foregroundStyle(.white.opacity(active ? 1 : completed ? 0.76 : 0.88))
+            .underline(enabled && focused && !hovered)
             .opacity(!enabled ? 0.48 : (configuration.isPressed || pressed) ? 0.65 : 1)
     }
 }

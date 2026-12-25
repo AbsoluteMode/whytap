@@ -1573,8 +1573,8 @@ Later query parts that start a key-name word add to a partial match; parts of th
   to drag the window between rows. Keep the row background clear.
 - Put the 13 pt title beside the completion circle. Use the second line
   for an 11.5 pt status or step count when available. Otherwise the title
-  can use both lines. Hover underlines the title with dots and keyboard
-  focus uses a solid line. Neither moves the text.
+  can use both lines. Hover brightens only the title text. Keyboard
+  focus uses a solid underline when the pointer is elsewhere.
 - Click the title to read the full instruction, project, source and recent
   updates. Steps align with the title. Further levels indent by 14 pt.
   Add a step, Move to project and an optional source link follow the steps.

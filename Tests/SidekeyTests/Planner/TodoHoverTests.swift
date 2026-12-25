@@ -235,6 +235,37 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertEqual(try render(disabled: true), try render(hovered: true, disabled: true))
     }
 
+    func testWrappedTitleHoverBrightensOnlyExistingGlyphs() throws {
+        func render(hovered: Bool, focused: Bool = false) throws -> NSBitmapImageRep {
+            let button = Button {} label: {
+                TodoCompletionTitle(title: "Move Tasks using any empty space", completed: false)
+                    .font(.system(size: 13, weight: .medium))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(width: 155, alignment: .leading)
+            }
+            .buttonStyle(TodoTaskTitleStyle(completed: false, hovered: hovered, focused: focused))
+            return NSBitmapImageRep(cgImage: try XCTUnwrap(ImageRenderer(content: button).cgImage))
+        }
+        let idle = try render(hovered: false)
+        XCTAssertGreaterThan(idle.pixelsHigh, 24)
+        for focused in [false, true] {
+            let hover = try render(hovered: true, focused: focused)
+            XCTAssertEqual(hover.pixelsHigh, idle.pixelsHigh)
+            XCTAssertEqual(hover.pixelsWide, idle.pixelsWide)
+            var addedInk = 0, brighter = 0
+            for y in 0..<idle.pixelsHigh {
+                for x in 0..<idle.pixelsWide {
+                    let before = try XCTUnwrap(idle.colorAt(x: x, y: y)).alphaComponent
+                    let after = try XCTUnwrap(hover.colorAt(x: x, y: y)).alphaComponent
+                    if before == 0 && after > 0.05 { addedInk += 1 }
+                    if after > before + 0.05 { brighter += 1 }
+                }
+            }
+            XCTAssertEqual(addedInk, 0, "Hover must not draw lines or a background")
+            XCTAssertGreaterThan(brighter, 0)
+        }
+    }
+
     func testOffscreenTodoFixtures() async throws {
         guard let output = ProcessInfo.processInfo.environment["WHYTap_TODO_RENDER_DIR"] else {
             throw XCTSkip("Set WHYTap_TODO_RENDER_DIR for synthetic offscreen To-do fixtures")

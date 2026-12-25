@@ -53,8 +53,8 @@ Completed rows move below active tasks for this opening; reopening Tasks hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
 “Completion time unknown”. Hover a task to preview its project, source, full text and recent update without moving the list. Click the title to keep the details and actions open.
-A dotted underline marks the title under the pointer. Keyboard focus uses
-a solid underline.
+A title brightens under the pointer. A solid underline marks keyboard
+focus when the pointer is elsewhere.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
 Back returns to tools. Like other inline tools, Tasks follows Hover visibility and

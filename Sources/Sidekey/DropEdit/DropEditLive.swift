@@ -270,7 +270,16 @@ final class DropEditLive {
     }
 
     private func verifyField(for command: Phrase, in context: Context) async throws {
-        let check = await session.prepare(context)
+        var check = await session.prepare(context)
+        // A cached continuation can outlive the recording's field watcher.
+        // Allow one last AX update at Stop, with no new request or paste.
+        if check == .length, phase == .finishing, context.lastLiveAction != nil,
+           command.answer?.action == .append, !context.closed, !context.mayHavePosted,
+           await context.target.waitForAppendLength(while: {
+               self.isActive(command) && command.matchesSpeech && !context.closed && !context.mayHavePosted
+           }) {
+            check = await session.prepare(context)
+        }
         guard isActive(command), !context.isNewDraft else { throw CancellationError() }
         guard check == .ready else { throw FieldUnavailable(check: check) }
         command.nextFieldProbe = nil

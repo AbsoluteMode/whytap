@@ -426,6 +426,9 @@ Edit after Drop:
   publishes eligibility while the verified draft matches.
   IslandAgentFlowStore combines it with the current Drop binding and
   gesture for the passive Edit hint in the idle island.
+  A pending append may wait briefly for the original AX length at Stop
+  and just before posting, while the original field and caret stay in
+  place. The entire draft must still match before any write.
   Recheck transient AX reads before inference. A stable blank in the same
   composer that held only this Drop starts a new draft with the ordinary
   Fast or Smart policy. Recheck that exact blank before writing.

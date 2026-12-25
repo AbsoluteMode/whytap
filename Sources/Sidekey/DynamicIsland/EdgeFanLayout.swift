@@ -470,14 +470,14 @@ struct EdgePresentation: Equatable {
     let showsIsland: Bool
     let wide: Bool
     let leading: Bool
-    var caseDenialOnly = false
+    var caseDecisionOnly = false
     var feedback = EdgeFeedback()
     var showsRow: Bool { showsIsland && fan == nil }
     var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
 
     func rowWidth(in width: CGFloat) -> CGFloat {
         if wide { return width }
-        return (caseDenialOnly ? 0 : IslandFrameLayout.leftSideWidth) + IslandFrameLayout.rightSideWidth
+        return (caseDecisionOnly ? 0 : IslandFrameLayout.leftSideWidth) + IslandFrameLayout.rightSideWidth
     }
 
     func row(in frame: CGRect) -> CGRect {

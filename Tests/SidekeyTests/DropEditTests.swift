@@ -38,7 +38,7 @@ final class DropEditTests: XCTestCase {
             paste(text)
             return item
         }
-        func remoteEngine(bundleID: String = "com.openai.codex") -> AutoPasteEngine {
+        func remoteEngine(bundleID: String = "com.openai.codex", afterPost: @escaping () -> Void = {}) -> AutoPasteEngine {
             AutoPasteEngine(flagsState: { [] }, frontmostAppInfo: { self.app },
                 activate: { _ in XCTFail("No focus restoration"); return false },
                 isTerminated: { _ in false }, permissionGranted: { _ in true },
@@ -52,6 +52,7 @@ final class DropEditTests: XCTestCase {
                     XCTAssertEqual(pid, self.app.pid)
                     self.pastes += 1
                     self.paste(text)
+                    afterPost()
                     return true
                 })
         }
@@ -104,6 +105,96 @@ final class DropEditTests: XCTestCase {
         XCTAssertEqual(attempts, 2)
         XCTAssertEqual(next?.matches(), true)
         XCTAssertEqual(editor.value, "📌 В пятницу.")
+    }
+
+    func testRemoteGranularEditChangesOneWordInALongDraftAndKeepsTheWholeOffer() async throws {
+        let before = String(repeating: "а", count: 8)
+        let after = String(repeating: "б", count: 30)
+        let text = before + "три" + after
+        let replacement = before + "пять" + after
+        XCTAssertEqual(text.count, 41)
+        XCTAssertEqual(replacement.count, 42)
+        let editor = Editor()
+        let first = try editor.drop(text)
+        var attempts = 0
+        let result = await first.replace(with: replacement, using: editor.remoteEngine(),
+                                         willPost: { attempts += 1 })
+        XCTAssertEqual(editor.pastes, 1)
+        XCTAssertEqual(attempts, 1)
+        XCTAssertEqual(editor.value, "📌 " + replacement + ".")
+        let updated = try XCTUnwrap(result)
+        XCTAssertEqual(updated.text, replacement)
+        XCTAssertEqual(updated.range, NSRange(location: 3, length: 42))
+        XCTAssertTrue(updated.matches())
+        XCTAssertEqual(editor.range, NSRange(location: 45, length: 0))
+    }
+
+    func testRemoteCorrectionOnlyRestoresAnUntouchedLandingPosition() async throws {
+        enum Change: CaseIterable { case focus, caret, draft, cancellation }
+        for change in Change.allCases {
+            let editor = Editor()
+            let tail = String(repeating: "б", count: 40)
+            let first = try editor.drop("один" + tail)
+            var current = true
+            var selections = 0
+            editor.onSelect = { range in
+                selections += 1
+                editor.range = range
+                return true
+            }
+            let engine = editor.remoteEngine {
+                switch change {
+                case .focus: editor.focused = false
+                case .caret: editor.range.location = 1
+                case .draft: editor.value = editor.value.replacingOccurrences(of: "б", with: "в")
+                case .cancellation: current = false
+                }
+            }
+            var posts = 0
+            let result = await first.replace(with: "два" + tail, using: engine,
+                willPost: { posts += 1 }, stillCurrent: { current })
+            XCTAssertNil(result)
+            XCTAssertEqual(selections, 1, "Do not move a user caret after posting")
+            XCTAssertEqual(posts, 1)
+            XCTAssertEqual(editor.pastes, 1)
+            editor.onSelect = nil
+        }
+    }
+
+    func testRemoteCorrectionValidatesOriginalTextOutsideTheSelectedWord() async throws {
+        let editor = Editor()
+        let tail = String(repeating: "б", count: 40)
+        let first = try editor.drop("один" + tail)
+        editor.onSelect = { range in
+            editor.range = range
+            editor.value = editor.value.replacingOccurrences(of: "б", with: "в")
+            return true
+        }
+        let result = await first.replace(with: "два" + tail, using: editor.remoteEngine(),
+                                         willPost: { XCTFail("Stale draft") })
+        XCTAssertNil(result)
+        XCTAssertEqual(editor.pastes, 0)
+        editor.onSelect = nil
+    }
+
+    func testRemoteCorrectionPreservesGraphemesAndRequiresASingleSafeEvent() throws {
+        let tail = String(repeating: "а", count: 40)
+        for (original, updated) in [
+            ("👩🏽‍💻 é" + tail, "👩🏽‍💻 e\u{301}" + tail),
+            ("👩🏻‍💻" + tail, "👩🏽‍💻" + tail),
+            ("а" + tail, "а\n" + tail),
+            ("а!" + tail, "а" + tail),
+            (tail, tail + "!"),
+            (tail + ".", tail + String(repeating: "😎", count: 16))
+        ] {
+            let patch = try XCTUnwrap(DropUnicodeInput.correction(from: original, to: updated))
+            XCTAssertGreaterThan(patch.range.length, 0)
+            XCTAssertEqual(DropUnicodeInput.chunks(patch.text), [patch.text])
+            let result = (original as NSString).replacingCharacters(in: patch.range, with: patch.text)
+            XCTAssertTrue(result.utf16.elementsEqual(updated.utf16))
+        }
+        XCTAssertNil(DropUnicodeInput.correction(from: tail, to: String(repeating: "😎", count: 17)))
+        XCTAssertNil(DropUnicodeInput.correction(from: tail, to: "\n" + tail))
     }
 
     func testRemoteCodexRejectsLongReplacementBeforeSelectionOrPost() async throws {

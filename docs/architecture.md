@@ -1740,6 +1740,10 @@ Hover eye ("Hide Hover and Music"):
   .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
 
 Island idle-hide:
+  An expanded drawer holds the island awake until dismissal. Opening History
+  by shortcut clears the temporary expansion flag as soon as the drawer takes
+  over, even when the pointer stays in another app. Closing the drawer starts
+  a fresh idle interval once other activity ends.
   ~20s without activity -> the compact pill fades to the bare notch (opacity
   0 + click-through; the window never moves or resizes). IslandIdleController
   with injectable clock; blockers keep it active (meeting recording, nudge,

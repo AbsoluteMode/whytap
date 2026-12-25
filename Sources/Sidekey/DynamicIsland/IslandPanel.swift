@@ -668,6 +668,9 @@ final class IslandPanel: NSPanel {
     /// `setHovered(_:)` so a stationary hover holds `.active`. Default no-op.
     var onIslandHoverChange: (Bool) -> Void = { _ in }
 
+    /// A keyboard-opened drawer stays up independently of the pointer.
+    var onIslandDrawerChange: (Bool) -> Void = { _ in }
+
     /// Whether the cursor was over island content on the last routing pass —
     /// so `onIslandHoverChange` fires only on the edge, not every mouse move.
     private var islandHovered = false
@@ -1708,6 +1711,7 @@ final class IslandPanel: NSPanel {
 
     private func setHoverExpanded(_ expanded: Bool) {
         guard host?.acceptsExpandedHitTesting != expanded else { return }
+        onIslandDrawerChange(expanded)
         host?.acceptsExpandedHitTesting = expanded
 
         let layout = Self.computeLayout()

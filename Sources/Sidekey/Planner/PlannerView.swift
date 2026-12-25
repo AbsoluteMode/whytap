@@ -76,7 +76,7 @@ struct PlannerTasksView: View {
         VStack(alignment: .leading, spacing: 22) {
             HStack {
                 VStack(alignment: .leading, spacing: 5) {
-                    Text("To-do").font(.largeTitle.weight(.bold))
+                    Text(PlannerSection.tasks.rawValue).font(.largeTitle.weight(.bold))
                     Text("A little less to keep in your head.").foregroundStyle(MacSettingsTheme.text2)
                 }
                 Spacer()

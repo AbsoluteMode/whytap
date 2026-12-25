@@ -45,6 +45,58 @@ final class TodoTreeTests: XCTestCase {
                 {"title": "Согласовать план со Светой", "status": "жду фидбека Светы"}]}]}]
         """#
 
+    func testProjectFlagsCreateMoveAndKeepClosedDescendantsOnDisk() throws {
+        let added = run(["add", "--project", "Alpha", "--json", meeting]).1
+        XCTAssertEqual(added["added"], .int(3))
+        let parent = id("Исследовать клин")
+        let child = id("Запустить проверку на последних 30 картах")
+        XCTAssertEqual(run(["done", child]).0, 0)
+        XCTAssertEqual(run(["set", parent, "--project", "Whytap", "--status", "In review"]).0, 0)
+        XCTAssertEqual(list(all: true).compactMap { $0["project"]?.string }, Array(repeating: "Whytap", count: 3))
+        XCTAssertEqual(run(["list"]).1["projects"], .array([.string("Alpha"), .string("Whytap")]))
+        XCTAssertEqual(list().first?["status"], .string("In review"))
+        XCTAssertEqual(list(all: true).last?["completed"], .bool(true))
+        XCTAssertEqual(run(["set", parent, "--no-project"]).0, 0)
+        XCTAssertTrue(list(all: true).allSatisfy { $0["project"] == .null })
+        XCTAssertEqual(run(["set", parent, "--project", "whytap"]).0, 0)
+        XCTAssertEqual(list().first?["project"], .string("Whytap"))
+        XCTAssertEqual(run(["add", "--project", "Alpha", "Исследовать клин"]).1["added"], .int(1))
+        XCTAssertEqual(run(["add", "--project", "Whytap", "Исследовать клин"]).1["added"], .int(0))
+        XCTAssertEqual(run(["add", "Исследовать клин"]).1["added"], .int(1))
+        XCTAssertEqual(list().count, 3)
+    }
+
+    func testStepsInheritDestinationProjectAndConflictingChangesAreAtomic() throws {
+        run(["add", "--project", "Alpha", "One"])
+        run(["add", "--project", "Beta", "Two"])
+        let first = id("One"), second = id("Two")
+        run(["add", "--parent", first, "Step"])
+        let step = id("Step")
+        run(["add", "--parent", step, "Substep"])
+        let before = try Data(contentsOf: url)
+        XCTAssertEqual(run(["set", step, "--status", "Changed", "--project", "Beta"]).1["code"], .string("project_mismatch"))
+        XCTAssertEqual(run(["add", "--parent", first, "--project", "Gamma", "Bad"]).1["code"], .string("project_mismatch"))
+        XCTAssertEqual(run(["set", first, "--project", "   "]).1["code"], .string("invalid_project"))
+        XCTAssertEqual(try Data(contentsOf: url), before)
+        XCTAssertEqual(run(["set", step, "--parent", second]).0, 0)
+        XCTAssertEqual(list().compactMap { $0["project"]?.string }, ["Alpha", "Beta", "Beta", "Beta"])
+        XCTAssertEqual(run(["set", step, "--top", "--no-project"]).0, 0)
+        XCTAssertTrue(list().suffix(2).allSatisfy { $0["project"] == .null })
+    }
+
+    func testSourceReferenceSurvivesFilingAndCannotBeRetargetedByRetry() throws {
+        let task = #"[{"title":"Thread","source":"Inbox","ref":"a"}]"#
+        run(["add", "--json", task])
+        run(["set", id("Thread"), "--project", "Alpha"])
+        let updated = #"[{"title":"Thread again","source":"Inbox","ref":"a","status":"Waiting","children":[{"title":"Check"}]}]"#
+        XCTAssertEqual(run(["add", "--json", updated]).1["existing"], .int(1))
+        XCTAssertEqual(list().compactMap { $0["project"]?.string }, ["Alpha", "Alpha"])
+        XCTAssertEqual(list().first?["status"], .string("Waiting"))
+        let before = try Data(contentsOf: url)
+        XCTAssertEqual(run(["add", "--project", "Beta", "--json", updated]).1["code"], .string("project_mismatch"))
+        XCTAssertEqual(try Data(contentsOf: url), before)
+    }
+
     func testMeetingTreeWithStatusesIsListedAsFoldersAndRetryAddsNothing() throws {
         let (status, added) = run(["add", "--json", meeting])
         XCTAssertEqual(status, 0)

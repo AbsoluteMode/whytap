@@ -267,7 +267,7 @@ final class AgentController: ObservableObject {
     // WHY: .project-docs/decisions/2026-12-13-agent-accept.md
     static let approvalInstruction =
         """
-        Act only on the user's request. Some tools run without a card, including local To-do changes.
+        Act only on the user's request. Some tools run without a card, including local Tasks changes.
         For actions that need confirmation, Whytap shows the user a card. Make the call with the final
         content without asking for a second confirmation in words. Prefer an integration's own tool to a
         command, and one call to several. Before writing to a person or chat by an identifier, look it up in this

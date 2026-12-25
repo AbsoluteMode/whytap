@@ -12,13 +12,16 @@ public struct TodoNode: Equatable, Sendable {
     public var createdAt: Date
     public var completedAt: Date?
     public var parentID: UUID?
+    public var project: String?
     public var status: String?
     /// What a connector or an agent recorded about the task; nil for a plain task.
     public var details: TodoDetails?
 
     public init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
-                completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil) {
+                completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil,
+                project: String? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
+        self.project = project
         self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 }
@@ -151,13 +154,32 @@ public enum TodoTree {
             var seen: Set<UUID> = [node.id]
             var cursor = node.parentID
             while let parent = cursor {
-                guard let next = byID[parent], seen.insert(parent).inserted else { return false }
+                guard let next = byID[parent], next.project == node.project, seen.insert(parent).inserted else { return false }
                 depth += 1
                 guard depth <= maxDepth else { return false }
                 cursor = next.parentID
             }
             return true
         }
+    }
+
+    public static func projectName(_ raw: String, in projects: [String]) throws -> String {
+        let name = PlannerTodoFile.normalizedTitle(raw)
+        guard PlannerTodoFile.isValidTitle(name) else {
+            throw PlannerTodoFile.Failure("invalid_project", "Enter a project name between 1 and 500 characters.")
+        }
+        return projects.first { $0.caseInsensitiveCompare(name) == .orderedSame } ?? name
+    }
+
+    /// Keep empty projects after their last task moves. Only a successful
+    /// edit introduces a name, under the same lock as its first task.
+    public static func projects(_ existing: [String]?, including nodes: [TodoNode]) -> [String]? {
+        var result = existing ?? []
+        var known = Set(result)
+        for node in nodes {
+            if let name = node.project, known.insert(name).inserted { result.append(name) }
+        }
+        return result.isEmpty ? existing : result
     }
 
     /// One line; empty means no status.
@@ -287,9 +309,10 @@ public enum TodoTree {
     /// references can have the same title, as with tasks from two meetings.
     @discardableResult
     public static func add(_ items: [TodoItem], under parent: UUID?, to nodes: inout [TodoNode],
-                           now: Date, matchByTitle: Bool = true) throws -> [PlannerTodoFile.Planned] {
+                           now: Date, matchByTitle: Bool = true, project: String? = nil) throws -> [PlannerTodoFile.Planned] {
         var working = nodes
         var depth = 1
+        var destination = project
         if let parent {
             guard let node = working.first(where: { $0.id == parent }) else {
                 throw PlannerTodoFile.Failure("not_found", "The parent task no longer exists. Nothing was added.")
@@ -297,18 +320,21 @@ public enum TodoTree {
             guard !node.completed else {
                 throw PlannerTodoFile.Failure("parent_completed", "“\(node.title)” is completed; reopen it before adding subtasks. Nothing was added.")
             }
+            guard project == nil || node.project == project else { throw projectMismatch }
+            destination = node.project
             depth = self.depth(of: parent, in: working) + 1
         }
         var planned: [PlannerTodoFile.Planned] = []
         var created = 0
         // New siblings sort after every existing task even when calls land within a millisecond.
         let start = max(now, (working.map(\.createdAt).max() ?? now).addingTimeInterval(0.000_01))
-        func insert(_ items: [TodoItem], _ parent: UUID?, _ depth: Int) throws {
+        func insert(_ items: [TodoItem], _ parent: UUID?, _ depth: Int, _ scope: String?) throws {
             guard items.isEmpty || depth <= maxDepth else {
-                throw PlannerTodoFile.Failure("too_deep", "To-do allows \(maxDepth) levels. Nothing was added.")
+                throw PlannerTodoFile.Failure("too_deep", "Tasks supports \(maxDepth) levels. Nothing was added.")
             }
             for item in items {
                 let id: UUID
+                var childProject = scope
                 // A connector's item is the same task whenever its source and ref match,
                 // whatever the title says now and also after the user closed it.
                 let byRef = item.details.flatMap { details in
@@ -317,8 +343,14 @@ public enum TodoTree {
                     }
                 }
                 if let index = byRef ?? (matchByTitle ? working.firstIndex(where: {
-                    !$0.completed && $0.parentID == parent && $0.title == item.title
+                    !$0.completed && $0.parentID == parent && $0.project == scope && $0.title == item.title
                 }) : nil) {
+                    // An unscoped connector refresh must find a task the user
+                    // filed since the last check, without moving or copying it.
+                    childProject = working[index].project
+                    guard childProject == scope || (parent == nil && project == nil) else {
+                        throw projectMismatch
+                    }
                     id = working[index].id
                     if !working[index].completed {
                         if let status = item.status { working[index].status = status }
@@ -329,25 +361,30 @@ public enum TodoTree {
                     id = UUID()
                     // Distinct creation times keep the requested order among siblings.
                     working.append(TodoNode(id: id, title: item.title, createdAt: start.addingTimeInterval(Double(created) * 0.000_01),
-                                            parentID: parent, status: item.status, details: details(for: item, at: now)))
+                                            parentID: parent, status: item.status, details: details(for: item, at: now),
+                                            project: scope))
                     created += 1
                     planned.append(.init(id: id, title: item.title, isNew: true, parentID: parent))
                 }
-                try insert(item.children, id, depth + 1)
+                try insert(item.children, id, depth + 1, childProject)
             }
         }
-        try insert(items, parent, depth)
+        try insert(items, parent, depth, destination)
         guard working.count <= PlannerTodoFile.maxTasks else {
-            throw PlannerTodoFile.Failure("too_many_tasks", "The to-do list is limited to \(PlannerTodoFile.maxTasks) tasks. Nothing was added.")
+            throw PlannerTodoFile.Failure("too_many_tasks", "The task list is limited to \(PlannerTodoFile.maxTasks) tasks. Nothing was added.")
         }
         nodes = working
         return planned
     }
 
+    private static let projectMismatch = PlannerTodoFile.Failure(
+        "project_mismatch", "The requested project conflicts with the parent or an existing source task. Move the top-level task or set parentID to null first.")
+
     /// Edits any field of one task. Moving checks for cycles and depth; closing
     /// cascades to open descendants.
     public static func update(_ id: UUID, title: String? = nil, status: TodoChange<String?> = .keep,
                               parent: TodoChange<UUID?> = .keep, completed: Bool? = nil,
+                              project: TodoChange<String?> = .keep,
                               in nodes: inout [TodoNode], now: Date) throws {
         var working = nodes
         guard let index = working.firstIndex(where: { $0.id == id }) else {
@@ -367,10 +404,23 @@ public enum TodoTree {
                     throw PlannerTodoFile.Failure("parent_completed", "“\(target.title)” is completed; reopen it first.")
                 }
                 guard depth(of: newParent, in: working) + height(of: id, in: working) <= maxDepth else {
-                    throw PlannerTodoFile.Failure("too_deep", "To-do allows \(maxDepth) levels; this move would exceed it.")
+                    throw PlannerTodoFile.Failure("too_deep", "Tasks supports \(maxDepth) levels. This move would exceed the limit.")
                 }
             }
             working[index].parentID = newParent
+        }
+        // The entire branch, including closed steps in History, belongs
+        // to its root. Detaching a step preserves its current project.
+        var destination = working[index].project
+        if let parentID = working[index].parentID, let parent = working.first(where: { $0.id == parentID }) {
+            if case .set(let requested) = project, requested != parent.project { throw projectMismatch }
+            destination = parent.project
+        } else if case .set(let requested) = project {
+            destination = requested
+        }
+        if working[index].project != destination {
+            let branch = Set(descendants(of: id, in: working) + [id])
+            for i in working.indices where branch.contains(working[i].id) { working[i].project = destination }
         }
         if let completed { setCompleted(id, completed, in: &working, now: now) }
         nodes = working
@@ -426,8 +476,9 @@ public enum TodoTree {
 /// One `todo_add` / `todo_update` / `todo_list` request, validated before it
 /// reaches the app or the file, and applied the same way by both.
 public enum TodoRequest: Equatable, Sendable {
-    case add(items: [TodoItem], parent: String?)
-    case update(id: String, title: String?, status: TodoChange<String?>, parent: TodoChange<String?>, completed: Bool?)
+    case add(items: [TodoItem], parent: String?, project: String? = nil)
+    case update(id: String, title: String?, status: TodoChange<String?>, parent: TodoChange<String?>, completed: Bool?,
+                project: TodoChange<String?> = .keep)
     case list(includeCompleted: Bool)
     case log(id: String, text: String, source: String?, from: String?)
 
@@ -446,7 +497,7 @@ public enum TodoRequest: Equatable, Sendable {
     /// running app that only knows it still accepts them.
     public var arguments: [String: AppControlValue] {
         switch self {
-        case .add(let items, let parent):
+        case .add(let items, let parent, let project):
             var result: [String: AppControlValue] = [:]
             if items.allSatisfy({ $0.status == nil && $0.children.isEmpty && $0.details == nil && $0.note == nil }) {
                 result["titles"] = .array(items.map { .string($0.title) })
@@ -454,12 +505,14 @@ public enum TodoRequest: Equatable, Sendable {
                 result["tasks"] = .array(items.map(Self.encode))
             }
             if let parent { result["parentID"] = .string(parent) }
+            if let project { result["project"] = .string(project) }
             return result
-        case .update(let id, let title, let status, let parent, let completed):
+        case .update(let id, let title, let status, let parent, let completed, let project):
             var result: [String: AppControlValue] = ["id": .string(id)]
             if let title { result["title"] = .string(title) }
             if case .set(let value) = status { result["status"] = value.map(AppControlValue.string) ?? .null }
             if case .set(let value) = parent { result["parentID"] = value.map(AppControlValue.string) ?? .null }
+            if case .set(let value) = project { result["project"] = value.map(AppControlValue.string) ?? .null }
             if let completed { result["completed"] = .bool(completed) }
             return result
         case .list(let includeCompleted):
@@ -497,11 +550,15 @@ public enum TodoRequest: Equatable, Sendable {
             }
             return text
         }
+        func projectName() throws -> String {
+            guard let name = arguments["project"]?.string else { throw invalid("project must be a project name.") }
+            return try TodoTree.projectName(name, in: [])
+        }
         switch operation {
         case "todo_add":
-            guard Set(arguments.keys).isSubset(of: ["titles", "tasks", "parentID"]),
+            guard Set(arguments.keys).isSubset(of: ["titles", "tasks", "parentID", "project"]),
                   (arguments["titles"] == nil) != (arguments["tasks"] == nil) else {
-                throw invalid("Pass either titles (strings) or tasks (objects with title, optional status and children), and optionally parentID.")
+                throw invalid("Pass either titles (strings) or tasks (objects with title, optional status and children), and optionally parentID or project.")
             }
             var count = 0
             let texts = ["source", "from", "link", "ref", "summary", "note"]
@@ -514,7 +571,7 @@ public enum TodoRequest: Equatable, Sendable {
                     throw invalid("Each task is {title, status?, children?, source?, from?, link?, ref?, summary?, note?}.")
                 }
                 guard depth <= TodoTree.maxDepth else {
-                    throw PlannerTodoFile.Failure("too_deep", "To-do allows \(TodoTree.maxDepth) levels. Nothing was added.")
+                    throw PlannerTodoFile.Failure("too_deep", "Tasks supports \(TodoTree.maxDepth) levels. Nothing was added.")
                 }
                 count += 1
                 let details = TodoDetails(source: object["source"]?.string, from: object["from"]?.string,
@@ -553,11 +610,12 @@ public enum TodoRequest: Equatable, Sendable {
                 return copy
             }
             items = try items.map(validated)
-            self = .add(items: items, parent: try reference("parentID"))
+            self = .add(items: items, parent: try reference("parentID"),
+                        project: arguments["project"] == nil ? nil : try projectName())
         case "todo_update":
-            guard Set(arguments.keys).isSubset(of: ["id", "title", "status", "parentID", "completed"]),
+            guard Set(arguments.keys).isSubset(of: ["id", "title", "status", "parentID", "completed", "project"]),
                   let id = try reference("id"), arguments.count > 1 else {
-                throw invalid("Pass id and at least one of title, status (null clears), parentID (null moves to the top) or completed.")
+                throw invalid("Pass id and at least one of title, status (null clears), parentID (null moves to the top), project (null removes the project) or completed.")
             }
             var title: String?
             if let value = arguments["title"] {
@@ -579,7 +637,9 @@ public enum TodoRequest: Equatable, Sendable {
                 guard let flag = value.bool else { throw invalid("completed must be a boolean.") }
                 completed = flag
             }
-            self = .update(id: id, title: title, status: status, parent: parent, completed: completed)
+            var project: TodoChange<String?> = .keep
+            if let value = arguments["project"] { project = .set(value == .null ? nil : try projectName()) }
+            self = .update(id: id, title: title, status: status, parent: parent, completed: completed, project: project)
         case "todo_list":
             guard Set(arguments.keys).isSubset(of: ["includeCompleted"]),
                   arguments["includeCompleted"] == nil || arguments["includeCompleted"]?.bool != nil else {
@@ -600,33 +660,36 @@ public enum TodoRequest: Equatable, Sendable {
                         source: try TodoTree.validatedLine(arguments["source"]?.string, "source", max: TodoDetails.maxSourceLength),
                         from: try TodoTree.validatedLine(arguments["from"]?.string, "from", max: TodoDetails.maxFromLength))
         default:
-            throw PlannerTodoFile.Failure("unknown_operation", "Unknown to-do operation.")
+            throw PlannerTodoFile.Failure("unknown_operation", "Unknown task operation.")
         }
     }
 
     /// Applies the request; the returned builder renders the reply from the
     /// final saved state for a given delivery (`app` or `file`).
-    public func apply(to nodes: inout [TodoNode], now: Date) throws -> (String) -> AppControlValue {
+    public func apply(to nodes: inout [TodoNode], now: Date, projects: [String] = []) throws -> (String) -> AppControlValue {
+        func canonical(_ name: String) throws -> String { try TodoTree.projectName(name, in: projects) }
         switch self {
-        case .add(let items, let parent):
+        case .add(let items, let parent, let project):
             let parentID = try parent.map { try TodoTree.resolve($0, in: nodes) }
-            let planned = try TodoTree.add(items, under: parentID, to: &nodes, now: now)
+            let planned = try TodoTree.add(items, under: parentID, to: &nodes, now: now, project: project.map(canonical))
             let final = nodes
             return { PlannerTodoFile.result(planned, delivery: $0, nodes: final) }
-        case .update(let id, let title, let status, let parent, let completed):
+        case .update(let id, let title, let status, let parent, let completed, let project):
             let target = try TodoTree.resolve(id, in: nodes)
             let parentChange: TodoChange<UUID?>
             switch parent {
             case .keep: parentChange = .keep
             case .set(let reference): parentChange = .set(try reference.map { try TodoTree.resolve($0, in: nodes) })
             }
-            try TodoTree.update(target, title: title, status: status, parent: parentChange, completed: completed,
+            var projectChange = project
+            if case .set(let name) = project { projectChange = .set(try name.map(canonical)) }
+            try TodoTree.update(target, title: title, status: status, parent: parentChange, completed: completed, project: projectChange,
                                 in: &nodes, now: now)
             let final = nodes
             return { PlannerTodoFile.updated(target, delivery: $0, nodes: final) }
         case .list(let includeCompleted):
             let final = nodes
-            return { PlannerTodoFile.listing(final, includeCompleted: includeCompleted, delivery: $0) }
+            return { PlannerTodoFile.listing(final, includeCompleted: includeCompleted, delivery: $0, projects: projects) }
         case .log(let id, let text, let source, let from):
             let target = try TodoTree.resolve(id, in: nodes)
             try TodoTree.appendLog(target, text: text, source: source, from: from, in: &nodes, now: now)

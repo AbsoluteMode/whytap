@@ -140,8 +140,11 @@ Hold or drag a card to lift it. Slide the intervening cards one place
 toward the vacancy. Mark the insertion point with a dashed outline.
 Keep the card opaque and within the command area as the pointer moves
 or the list scrolls. A straight vertical drag follows the rows even
-when the fan curves away from the pointer. Release over a command or
-between two commands to save. Escape or release outside to cancel.
+when the fan curves away from the pointer. On either vertical edge, pause
+over the first or last visible command to scroll during a drag. Increase
+the pace toward the outside of that row. Stop when the pointer leaves
+it or reaches the end of the list. Release over a command or between
+two commands to save. Escape or release outside to cancel.
 A secondary click opens Set Hotkey and Remove from Edge. The plus opens
 Edge shortcuts. Keep tool selection and hotkey recording separate.
 

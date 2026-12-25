@@ -1221,6 +1221,17 @@ final class OnboardingPreviewTests: XCTestCase {
         XCTAssertEqual(quiet.travel, 0, "offscreen renders hold still")
     }
 
+    func testToolGuidanceFollowsTheCurrentPosition() {
+        let notch = OnboardingToolboxStage.guidance(for: .notch)
+        XCTAssertTrue(notch.lede.contains("Settings → Features → Hover"))
+        for side in [IslandPosition.right, .left, .top, .bottom] {
+            let edge = OnboardingToolboxStage.guidance(for: side)
+            XCTAssertFalse(edge.title.contains("island"))
+            XCTAssertTrue(edge.lede.contains(side.rawValue))
+            XCTAssertTrue(edge.lede.contains("+"))
+        }
+    }
+
     /// The ring shows the whole Toolbox catalog Settings lists (every tool
     /// but Settings, a tool not out yet included), and the card names the
     /// tool under the pointer or says what Toolbox is.

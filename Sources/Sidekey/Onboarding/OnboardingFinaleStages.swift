@@ -232,6 +232,7 @@ struct OnboardingTryDropStage: View {
 // WHY: .project-docs/decisions/2026-11-22-onboarding-journey.md
 struct OnboardingToolboxStage: View {
     @ObservedObject var model: OnboardingJourneyModel
+    @ObservedObject private var placement = EdgeFanPreferences.shared
     /// Offscreen renders show the card on a tool.
     var shownTool: HoverTool?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -270,10 +271,23 @@ struct OnboardingToolboxStage: View {
 
     private var selected: HoverTool? { hovered ?? focused ?? shownTool }
 
+    static func guidance(for position: IslandPosition) -> (title: String, lede: String) {
+        let location: String
+        switch position {
+        case .notch:
+            return ("Tools above the island.", "Choose your island tools in Settings → Features → Hover.")
+        case .right: location = "on the right"
+        case .left: location = "on the left"
+        case .top: location = "at the top"
+        case .bottom: location = "at the bottom"
+        }
+        return ("Tools at the edge.", "Hover over the light \(location). Click + to choose your tools.")
+    }
+
     var body: some View {
+        let guidance = Self.guidance(for: placement.position)
         VStack(spacing: 0) {
-            OnboardingWireTitle(title: "Tools above the island.",
-                                lede: "Choose your island tools in Settings → Features → Hover.")
+            OnboardingWireTitle(title: guidance.title, lede: guidance.lede)
             ring
                 .frame(maxHeight: .infinity)
             OnboardingWirePill("Continue", isDefault: true, action: model.next)

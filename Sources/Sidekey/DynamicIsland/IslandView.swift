@@ -602,9 +602,8 @@ struct IslandView: View {
 
     private var visibleCaseDecision: ApprovalFeedback? {
         // A meeting's live waveform is on the resting Edge, outside the compact row.
-        let decision = appState.caseDecision
-        if edge != nil && appState.meetingRecordingActive && decision?.allow == false { return nil }
-        return decision
+        if edge != nil && appState.meetingRecordingActive { return nil }
+        return appState.caseDecision
     }
 
     private var edgePresentation: EdgePresentation? {
@@ -638,7 +637,7 @@ struct IslandView: View {
             showsIsland: agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
-            caseDenialOnly: !busy && !isCasePinned && visibleCaseDecision?.allow == false,
+            caseDecisionOnly: !busy && !isCasePinned && visibleCaseDecision != nil,
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -1186,7 +1185,7 @@ struct IslandView: View {
                     layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentSurfaceActive || isCasePinned,
                     caseDecision: visibleCaseDecision,
-                    caseDenialOnly: presentation?.caseDenialOnly == true,
+                    caseDecisionOnly: presentation?.caseDecisionOnly == true,
                     showsHideButton: edge == nil && isHovering && !isCasePinned,
                     islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
                     onToggleIslandHoverWidgets: {
@@ -2476,10 +2475,11 @@ private struct IslandWrapRow: View {
 private struct CaseDecisionMark: View {
     let decision: ApprovalFeedback
     let compactHeight: CGFloat
+    var showsRing = true
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: decision.holding)) { _ in
-            ApprovalMark(frame: decision.frame())
+            ApprovalMark(frame: decision.frame(), showsRing: showsRing)
         }
         .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
         .allowsHitTesting(false)
@@ -2505,15 +2505,15 @@ private struct IslandCompactRow: View {
     let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
     let caseDecision: ApprovalFeedback?
-    let caseDenialOnly: Bool
+    let caseDecisionOnly: Bool
     let showsHideButton: Bool
     let islandHoverWidgetsHidden: Bool
     let onToggleIslandHoverWidgets: () -> Void
     let actions: IslandActions
 
     var body: some View {
-        if caseDenialOnly, let decision = caseDecision {
-            CaseDecisionMark(decision: decision, compactHeight: compactHeight)
+        if caseDecisionOnly, let decision = caseDecision {
+            CaseDecisionMark(decision: decision, compactHeight: compactHeight, showsRing: !decision.allow)
         } else {
             fullRow
         }

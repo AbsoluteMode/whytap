@@ -53,8 +53,8 @@ Completed rows move below active tasks for this opening; reopening Tasks hides
 them from the active list. **History** shows completed tasks with their local
 completion date and time; click one to reopen it. Older completed tasks show
 “Completion time unknown”. Hover a task to preview its project, source, full text and recent update without moving the list. Click the title to keep the details and actions open.
-A dotted underline marks the title under the pointer. Keyboard focus uses
-a solid underline.
+A title brightens under the pointer. A solid underline marks keyboard
+focus when the pointer is elsewhere.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
 Back returns to tools. Like other inline tools, Tasks follows Hover visibility and
@@ -171,9 +171,10 @@ a unique prefix of at least 8 characters works too. Repeating the same tree adds
 nothing new and refreshes the statuses it gives. Errors (`not_found`,
 `invalid_parent`, `too_deep`, `parent_completed`, `status_too_long`) change
 nothing. Each task shows its title and a short status, or a step count if
-it has steps but no status. For example, “Ready for review · Check the wrap”
-shows “Ready for review” in the list. Click the title to read the instruction
-and see the steps. **Add a step** and **Move to project** follow the steps.
+it has steps but no status. “На приёмке · Проверь переносы” appears as
+“Готово · Проверь переносы” in the list. Clicking the circle confirms the task.
+Until then it stays in Ready for review. Click the title to read longer
+instructions and see the steps. **Add a step** and **Move to project** follow the steps.
 Click the circle to complete a task. Use “+” on a subtask to add a deeper one.
 Right-click a row to edit its full status or title.
 

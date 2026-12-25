@@ -400,11 +400,6 @@ struct HistoryHoverView: View {
 
     private var modeRow: some View {
         let navigation = HistorySourceNavigation(sources: Self.modeOrder, current: mode)
-        let pressed = keyMonitor.pressedKey
-        // On arrival at an end, acknowledge the key on the title. There is
-        // no further arrow in that direction to illuminate.
-        let arriving = (pressed == HotkeyGlyph.chevronLeft && navigation.neighbor(-1) == nil)
-            || (pressed == HotkeyGlyph.chevronRight && navigation.neighbor(1) == nil)
         return HStack(spacing: 0) {
             ForEach(navigation.sources, id: \.self) { candidate in
                 Group {
@@ -413,7 +408,7 @@ struct HistoryHoverView: View {
                             sourceArrow(-1, navigation: navigation)
                             Text(title(for: candidate))
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(arriving ? Color(red: 0.56, green: 0.84, blue: 1) : IslandInk.color)
+                                .foregroundStyle(IslandInk.color)
                                 .overlay(alignment: .bottom) {
                                     Capsule().fill(IslandInk.color.opacity(0.78))
                                         .frame(height: 1.5).offset(y: 5)

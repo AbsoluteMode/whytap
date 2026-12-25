@@ -30,7 +30,6 @@ struct HistoryNavigationHints: View {
             .fixedSize()
             .scaleEffect(active && !reduceMotion ? 1.76 : 1.43)
             .opacity(active ? 1 : 0.76)
-            .colorMultiply(active ? Color(red: 0.56, green: 0.84, blue: 1) : .white)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: active)
             .frame(width: 13, height: 14)
             .allowsHitTesting(false)

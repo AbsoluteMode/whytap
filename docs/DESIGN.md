@@ -322,7 +322,9 @@ See the [provider web search decision](../.project-docs/decisions/2026-11-22-age
   on the right. Keyboard focus uses a short leading mark and stronger text.
   Pointer hover changes the text. Leave the row surface clear.
 - Show the vertical navigation hints beside the active entry's time.
-  Only the routed key gets a brief accent. Reduce Motion keeps geometry fixed.
+  The pressed arrow briefly brightens. Reduce Motion keeps geometry fixed.
+  Keep titles and arrows monochrome during tab changes. The saved Drop
+  marker, numbered selection badges and clipboard previews retain their colors.
 - Put click and ⌘-click hints on one line. Show the paste destination and
   Enter together below it. Omit this line without a target.
 - Open on the newest entry. Left and Right switch tabs without wrapping.

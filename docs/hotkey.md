@@ -484,11 +484,12 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 In Case **Accept** mode, a prompt appears below the island when an app asks
 to run a command with project keys. Its
 answers are fixed, not rebindable, and matched by **physical key**
-(`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A` / `kVK_Escape`), including on a
+(`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A`), including on a
 Russian keyboard layout:
 
-- **⌥Y** allows once. **⌥N** or bare **Escape** denies. When offered, **⌥A**
-  allows this app and project for the displayed 1–240 minutes (default 15).
+- **⌥Y** allows once. **⌥N** denies. **Escape** never answers a key request.
+  When offered, **⌥A** allows all project keys for this app for the displayed
+  1–240 minutes (default 15).
   Holding Option highlights the available modifier caps. While both cards
   are visible, Case owns the shared shortcuts and Agent remains clickable.
   Recording a shortcut suspends key-use shortcuts. Connecting a harness or
@@ -498,8 +499,8 @@ Russian keyboard layout:
   answer chords are swallowed with their repeats and key-up. Bare letters,
   ⌘A and mixed modifiers pass through. Caps Lock does not change the match.
 - Only the duration field is digits-only: letters and mixed pastes are rejected
-  before insertion. Clicking/focusing it suspends ⌥Y/⌥N/⌥A/Escape until editing
-  ends; Return finishes editing and Escape restores its previous value. Opening
+  before insertion. Clicking or focusing it suspends ⌥Y/⌥N/⌥A until editing
+  ends. Return finishes editing and Escape restores its previous value. Opening
   a prompt keeps focus on the neutral card, without selecting the minutes.
 - Nothing is swallowed or answered (keys and clicks) until the keyboard has
   been quiet for 300 ms: every key press while the prompt is unarmed starts

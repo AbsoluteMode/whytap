@@ -107,10 +107,13 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate {
             selection.select(tab)
         }
         if let window {
-            NSApp.activate(ignoringOtherApps: true)
+            // Notes can be consulted mid-dictation. Bring it forward
+            // without moving the caret until the user actually clicks it.
+            let keepFocus = tab == .notes && AppState.shared.phase.dropInFlight
+            if !keepFocus { NSApp.activate(ignoringOtherApps: true) }
             SidekeyWindowChrome.centerOnMainScreen(window)
             window.orderFrontRegardless()
-            window.makeKeyAndOrderFront(nil)
+            if !keepFocus { window.makeKeyAndOrderFront(nil) }
             SidekeyWindowChrome.centerOnMainScreen(window)
             SidekeyWindowChrome.centerOnMainScreenAfterNextLayout(window)
         }

@@ -42,6 +42,7 @@ final class EdgeFanModel: ObservableObject {
     @Published var hovered: EdgeFanTarget?
     @Published var pressed: EdgeFanTarget?
     @Published var search: EdgeFanSearch?
+    var searchScheme: ColorScheme = .dark
     var editQuery: (String) -> Void = { _ in }
     var searchCommand: (IslandHoverSearchCommand) -> Void = { _ in }
     var takeSearchFocus: (UUID) -> Bool = { _ in false }
@@ -53,6 +54,8 @@ final class EdgeFanModel: ObservableObject {
     var scroll: (Int) -> Void = { _ in }
     var swap: (HoverTool, HoverTool) -> Void = { _, _ in }
     var dismiss: () -> Void = {}
+
+    var hasQuery: Bool { search?.query.isEmpty == false }
 
     var visibleButtons: [EdgeFanTarget] {
         guard let lift, !layout.tools.contains(lift.source) else { return layout.buttons }
@@ -91,6 +94,10 @@ final class EdgeFanPanel: NSPanel {
     private var suppressUntilExit = false
     private var pendingOpen: Task<Void, Never>?
     private var focusPending = false
+    // A passing hover releases focus on exit. Explicit keyboard or field
+    // interaction keeps the menu available away from the screen edge.
+    private var keepsSearchOpen = false
+    private var openedByShortcut = false
     private var lastSearchPointer: CGPoint?
     var onAction: (EdgeFanTarget) -> Void = { _ in }
     var onLayoutChange: () -> Void = {}
@@ -194,7 +201,7 @@ final class EdgeFanPanel: NSPanel {
         }
         if status.voice != model.status.voice || status.closesAnswer != model.status.closesAnswer
             || status.drawerOpen != model.status.drawerOpen || status.hasRequest != model.status.hasRequest
-            || (!status.permitsHover && model.expanded) {
+            || (!status.permitsHover && model.expanded && !openedByShortcut) {
             collapse()
         }
         if model.status != status { model.status = status }
@@ -217,6 +224,7 @@ final class EdgeFanPanel: NSPanel {
         model.hovered = nil
         let changed = model.expanded
         model.expanded = false
+        openedByShortcut = false
         endSearch()
         suppressUntilExit = true
         ignoresMouseEvents = true
@@ -227,16 +235,12 @@ final class EdgeFanPanel: NSPanel {
         guard isVisible, model.status.voice == nil, !model.status.hasRequest || target == .closeAnswer else { return }
         guard target == .closeAnswer ? model.status.closesAnswer : model.layout.targets.contains(target) else { return }
         if target == .search {
-            guard model.expanded, model.search == nil else { return }
-            focusPending = true
-            model.scrollDirection = 0
-            model.search = EdgeFanSearch(savedOffset: model.layout.window.offset)
-            appState.edgeSearchActive = true
-            updateLayout(for: currentAnchor, status: model.status)
+            guard model.expanded else { return }
+            beginSearch(keepOpen: true)
             return
         }
-        if model.search != nil && (target == .orb || target == .closeAnswer) {
-            endSearch()
+        if model.hasQuery && (target == .orb || target == .closeAnswer) {
+            closeSearch()
             return
         }
         if target == .add && !model.expanded { return }
@@ -251,16 +255,34 @@ final class EdgeFanPanel: NSPanel {
         onAction(target)
     }
 
+    private func beginSearch(keepOpen: Bool) {
+        keepsSearchOpen = keepOpen
+        guard model.search == nil else { return }
+        focusPending = true
+        model.scrollDirection = 0
+        // The rest of the fan uses darkAqua. The line sits directly over the desktop.
+        model.searchScheme = NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? .dark : .light
+        model.search = EdgeFanSearch(savedOffset: model.layout.window.offset)
+        appState.edgeSearchActive = true
+        updateLayout(for: currentAnchor, status: model.status)
+    }
+
+    private func closeSearch() {
+        if openedByShortcut { collapse() }
+        else { endSearch() }
+    }
+
     private func endSearch() {
         guard let search = model.search else { return }
         focusPending = false
+        keepsSearchOpen = false
         lastSearchPointer = nil
         model.search = nil
         appState.edgeSearchActive = false
         model.hovered = nil
         model.scrollDirection = 0
         wheel = EdgeFanScroll()
-        cancelToolPress()
+        if !dragging { cancelToolPress() }
         makeFirstResponder(nil)
         if isKeyWindow { resignKey() }
         updateLayout(for: currentAnchor, status: model.status, offset: model.expanded ? search.savedOffset : 0)
@@ -272,6 +294,7 @@ final class EdgeFanPanel: NSPanel {
         wheel = EdgeFanScroll()
         model.hovered = nil
         model.scrollDirection = 0
+        keepsSearchOpen = true
         search.setQuery(value)
         model.search = search
         updateLayout(for: currentAnchor, status: model.status,
@@ -283,14 +306,16 @@ final class EdgeFanPanel: NSPanel {
         switch command {
         case .cancel:
             if !search.query.isEmpty { editQuery("") }
-            else { endSearch() }
+            else { closeSearch() }
         case .activate:
-            if let tool = search.selected, start == nil { activate(.tool(tool)) }
+            if let tool = search.selected, start == nil, model.layout.tools.contains(tool) {
+                activate(.tool(tool))
+            }
         case .previous, .next:
             guard start == nil else { return }
             let step = command == .next ? 1 : -1
             model.hovered = nil
-            guard search.matches != nil else { scroll(by: step); return }
+            keepsSearchOpen = true
             let offset = search.step(step, in: model.layout.window)
             model.search = search
             if offset != model.layout.window.offset {
@@ -322,7 +347,7 @@ final class EdgeFanPanel: NSPanel {
             return false
         }
         if start != nil || trackingMenu { return true }
-        if model.expanded && model.search == nil && !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds,
+        if model.expanded && !keepsSearchOpen && !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds,
             notification: IslandNotificationPanel.shared.adjacentFrame) { collapse() }
         let target = hit(cursor)
         if target == nil { suppressUntilExit = false }
@@ -358,14 +383,26 @@ final class EdgeFanPanel: NSPanel {
         return model.expanded || target != nil
     }
 
-    func openFan(at point: NSPoint) {
-        guard isVisible, !model.expanded, model.status.permitsHover else { return }
-        if model.layout.window.offset != 0 {
+    func openFromShortcut() {
+        openFan(at: NSEvent.mouseLocation, fromShortcut: true)
+    }
+
+    func openFan(at point: NSPoint, fromShortcut: Bool = false) {
+        // "Show tools on hover" only controls the pointer trigger. A
+        // shortcut must still respect the ring's current owner.
+        guard isVisible, start == nil, !trackingMenu, !appState.hotkeyRecordingActive,
+              model.status.voice == nil,
+              !model.status.hasRequest, !model.status.drawerOpen,
+              fromShortcut || (model.status.permitsHover && !model.expanded) else { return }
+        pendingOpen?.cancel()
+        pendingOpen = nil
+        openedByShortcut = fromShortcut
+        if !model.expanded && model.layout.window.offset != 0 {
             updateLayout(for: currentAnchor, status: model.status, offset: 0)
         }
-        model.scrollDirection = 0
         model.expanded = true
-        onLayoutChange()
+        lastSearchPointer = point
+        beginSearch(keepOpen: fromShortcut)
         orderFrontRegardless()
         _ = route(point)
     }
@@ -462,7 +499,11 @@ final class EdgeFanPanel: NSPanel {
             switch event.type {
             case .leftMouseDown, .rightMouseDown:
                 // Leave selection, the cancel cell and the editing menu with AppKit.
-                if hit(cursor) == .search { super.sendEvent(event); return }
+                if hit(cursor) == .search {
+                    keepsSearchOpen = true
+                    super.sendEvent(event)
+                    return
+                }
             case .leftMouseDragged, .leftMouseUp:
                 if start == nil { super.sendEvent(event); return }
             case .keyDown where EscapeCloseEventMonitor.isBareEscape(keyCode: event.keyCode, modifierFlags: event.modifierFlags)
@@ -501,10 +542,12 @@ final class EdgeFanPanel: NSPanel {
                 return
             }
             if pendingLift != nil { return }
-            if model.search == nil, model.pressed == .orb || model.pressed == .closeAnswer,
+            if !model.hasQuery, model.pressed == .orb || model.pressed == .closeAnswer,
                dragging || hypot(cursor.x - start.x, cursor.y - start.y) >= 5 {
                 dragging = true
                 model.expanded = false
+                openedByShortcut = false
+                endSearch()
                 move(to: EdgeAnchor.nearest(to: cursor, in: workArea))
             } else if model.pressed != .orb, model.pressed != .closeAnswer, hit(cursor) != model.pressed {
                 model.pressed = nil
@@ -583,7 +626,7 @@ struct EdgeFanView: View {
                     } else {
                         control(target)
                             .id(model.displayLayout(for: target).motionGroup[target])
-                            .transition(model.search == nil ? reveal(target) : .identity)
+                            .transition(model.layout.window.filtering ? .identity : reveal(target))
                     }
                 }
                 if let rect = model.layout.emptyResult {
@@ -627,7 +670,7 @@ struct EdgeFanView: View {
             transaction.disablesAnimations = true
         }
         .onReceive(meeting.$meetingRecordingDuration.removeDuplicates()) { duration = $0 }
-        .animation(reduceMotion || model.search != nil ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
+        .animation(reduceMotion || model.layout.window.filtering ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: model.expanded)
         .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: model.status.voice != nil)
         .animation(reduceMotion ? nil : .smooth(duration: 0.24), value: model.status.showsFullRing)
@@ -658,7 +701,7 @@ struct EdgeFanView: View {
         let destination = tool != nil && model.lift?.destination == tool
         let highlighted = !disabled && (model.lift == nil ? model.hovered == target : lifted || destination)
         let selected = tool != nil && model.search?.selected == tool
-        let closesSearch = center && model.search != nil
+        let closesSearch = center && model.hasQuery
         let down = !disabled && model.pressed == target
         let large = highlighted && !destination && !center && !reduceMotion
         let rect = passive ? model.layout.input.ring
@@ -794,7 +837,7 @@ struct EdgeFanView: View {
         // Give every moving card the same curve, even if the pointer
         // changes its hover state on the same wheel tick. The displaced
         // card returns to the vacancy without crossing other controls.
-        .animation(reduceMotion || returning || model.search != nil ? nil : .easeInOut(duration: 0.19), value: model.layout.tools)
+        .animation(reduceMotion || returning || model.layout.window.filtering ? nil : .easeInOut(duration: 0.19), value: model.layout.tools)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: lifted)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)
@@ -805,6 +848,7 @@ struct EdgeFanView: View {
 struct EdgeFanScrollMark: View {
     let layout: EdgeFanLayout
     var inSearch = false
+    var ink: Color = .white
 
     var body: some View {
         let window = layout.window
@@ -813,10 +857,10 @@ struct EdgeFanScrollMark: View {
         let thumb = max(5, length * CGFloat(window.tools.count) / CGFloat(window.allTools.count))
         let progress = CGFloat(window.offset) / CGFloat(max(1, window.maxOffset))
         let shift = (progress - 0.5) * (length - thumb)
-        return Capsule().fill(.white.opacity(0.17))
+        return Capsule().fill(ink.opacity(0.17))
             .frame(width: horizontal ? length : 2, height: horizontal ? 2 : length)
             .overlay {
-                Capsule().fill(.white.opacity(0.78))
+                Capsule().fill(ink.opacity(0.78))
                     .frame(width: horizontal ? thumb : 2, height: horizontal ? 2 : thumb)
                     .offset(x: horizontal ? (layout.mirrored ? -shift : shift) : 0, y: horizontal ? 0 : shift)
             }

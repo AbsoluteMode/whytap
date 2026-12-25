@@ -625,6 +625,7 @@ struct IslandView: View {
                                          voice: inputMode, closesAnswer: standaloneAnswer,
                                          showsAnswerEscape: standaloneAnswer && inputMode == nil && appState.canCloseAnswerWithEscape,
                                          hasRequest: request,
+                                         recordingPaused: appState.meetingRecordingPaused,
                                          drawerOpen: tools, command: tools ? hoverPanelMode.edgeTool
                                             : (standaloneAnswer || request || inputMode != nil ? nil : edgeLaunch ?? translationRing.command),
                                          dropMode: dropMode, editHint: suppressesEditHint ? nil : agentFlow.edgeEditHint) : nil,
@@ -973,7 +974,7 @@ struct IslandView: View {
         // (NOT transcript partials — wingFaceID collapses those) so the
         // reveal coordinator can hold the face at opacity 0 while the form
         // grows, then fade it in (see `IslandWingRevealCoordinator`).
-        .onChange(of: wingFaceID != 0, initial: true) { _, visible in
+        .onChange(of: edge == nil && wingFaceID != 0, initial: true) { _, visible in
             wingReveal.wingVisibilityChanged(visible)
         }
         // Pin the (smaller-than-window) content box to the window's
@@ -1167,8 +1168,8 @@ struct IslandView: View {
                     orbMode: orbMode,
                     orbLevels: orbLevels,
                     agentPhase: appState.agentPhase,
-                    showsTriggerOrbs: isHoverExpanded,
-                    meetingSuggestionDeadline: appState.meetingSuggestionActive
+                    showsTriggerOrbs: edge == nil ? isHoverExpanded : pillHovering,
+                    meetingSuggestionDeadline: edge == nil && appState.meetingSuggestionActive
                         ? appState.meetingSuggestionDeadline
                         : nil,
                     meetingRecording: meetingRecordingSnapshot,
@@ -1183,7 +1184,7 @@ struct IslandView: View {
                     layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentSurfaceActive || isCasePinned,
                     caseDecision: appState.caseDecision,
-                    showsHideButton: isHovering && !isCasePinned,
+                    showsHideButton: edge == nil && isHovering && !isCasePinned,
                     islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
                     onToggleIslandHoverWidgets: {
                         displayPreferences.hideIslandHoverWidgets.toggle()
@@ -1210,7 +1211,7 @@ struct IslandView: View {
                     // CAShapeLayer's path inside morphs, so width growth is
                     // pure render-server work (see `IslandCameraSurface`).
                     if edge != nil {
-                        Capsule().fill(.black)
+                        EdgePanelSurface(capsule: true)
                             .frame(width: rowWidth + activeWingExtension, height: compactHeight)
                     } else {
                         IslandCameraSurface(
@@ -1318,7 +1319,7 @@ struct IslandView: View {
                             // frame; the first ~70pt of every face sit inside
                             // the COMPACT capsule where the travelling clip
                             // edge can never hide them anyway.
-                            .opacity(wingReveal.revealed ? 1 : 0)
+                            .opacity(edge != nil || wingReveal.revealed ? 1 : 0)
                             .transition(.identity)
                         }
                     }
@@ -1354,7 +1355,7 @@ struct IslandView: View {
                     .allowsHitTesting(isCasePinned || visibleWing != .hidden)
                 }
 
-                .opacity(edgePresentation?.showsRow == false ? 0 : 1)
+                .modifier(EdgeCompactReveal(side: edge?.side, visible: edgePresentation?.showsRow != false))
                 .allowsHitTesting(edgePresentation?.showsRow != false)
                 .accessibilityHidden(edgePresentation?.showsRow == false)
 
@@ -1573,7 +1574,7 @@ struct IslandView: View {
                 .offset(x: edge?.opensRight == true ? compactWidth + 8 : -(HistoryHoverPreviewPolicy.bubbleWidth + 8
                     + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
                 .allowsHitTesting(false)
-                .transition(.opacity)
+                .transition(previewTransition)
             }
         }
         // To-do's full-text preview uses the same left zone and placement.
@@ -1589,7 +1590,7 @@ struct IslandView: View {
                 .offset(x: edge?.opensRight == true ? compactWidth + 8 : -(TodoHoverPreviewPolicy.bubbleWidth + 8
                     + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
                 .allowsHitTesting(false)
-                .transition(.opacity)
+                .transition(previewTransition)
             }
         }
         // Calendar's event details, same zone; lifted to stay inside the island area.
@@ -1608,17 +1609,29 @@ struct IslandView: View {
                     .offset(x: edge?.opensRight == true ? compactWidth + 8 : -(CalendarEventPreviewPolicy.bubbleWidth + 8
                         + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
                     .allowsHitTesting(false)
-                    .transition(.opacity)
+                    .transition(previewTransition)
             }
         }
-        .animation(edge != nil && reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12), value: historyPreviewAnchor)
-        .animation(.easeOut(duration: 0.12), value: todoPreview.anchor)
-        .animation(.easeOut(duration: 0.12), value: calendarPreview.anchor)
+        .animation(previewAnimation, value: historyPreviewAnchor)
+        .animation(previewAnimation, value: todoPreview.anchor)
+        .animation(previewAnimation, value: calendarPreview.anchor)
         .animation(edge == nil ? Self.hoverExpansionAnimation(programmatic: appState.programmaticHoverExpansion)
                    : (isHoverExpanded || reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12)),
                    value: isHoverExpanded)
         .animation(edge == nil ? Self.hoverExpansionAnimation(programmatic: appState.programmaticHoverExpansion) : nil,
                    value: hoverPanelMode)
+    }
+
+    private var previewAnimation: Animation? {
+        edge != nil && reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12)
+    }
+
+    private var previewTransition: AnyTransition {
+        guard let edge else { return .opacity }
+        guard !reduceRecordingWidthMotion else { return .identity }
+        // A preview belongs to a row, even when the ring is above it.
+        return .asymmetric(insertion: .offset(x: edge.opensRight ? -6 : 6).combined(with: .opacity),
+                           removal: .opacity)
     }
 
     // Keep view construction and its observers separate: the composed island
@@ -2177,6 +2190,13 @@ enum IslandRightBandPriority {
 /// The right side shows the passive hint at all times, yielding only to
 /// genuine priority states (update pill, drop-mode status, meeting).
 private struct IslandWrapRow: View {
+    @Environment(\.islandEdgeStyle) private var edge
+
+    private var slotTransition: AnyTransition {
+        guard edge else { return .opacity.combined(with: .scale(scale: 0.96)) }
+        return reduceMotion ? .identity : .opacity
+    }
+
     let compactHeight: CGFloat
     let notchWidth: CGFloat
     let orbMode: VoiceOrbMode
@@ -2350,7 +2370,7 @@ private struct IslandWrapRow: View {
                         orbMode: orbMode,
                         orbLevels: orbLevels
                     )
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(slotTransition)
                 }
             }
             .frame(width: IslandFrameLayout.leftSideWidth)
@@ -2359,18 +2379,18 @@ private struct IslandWrapRow: View {
                 .frame(width: notchWidth)
 
             ZStack {
-                IslandPassiveHintsRolling(compactHeight: compactHeight)
-                    .opacity(hasPriorityRightState ? 0 : 1)
-                    .scaleEffect(hasPriorityRightState ? 0.96 : 1)
-                    // Pin the gate's own animation so the hide is not driven
-                    // by the body's `wingFaceID` spring (see
-                    // `passiveHintGateAnimation`).
-                    .animation(
-                        IslandView.passiveHintGateAnimation(hasPriorityRightState: hasPriorityRightState),
-                        value: hasPriorityRightState
-                    )
-                    .allowsHitTesting(false)
-                    .accessibilityHidden(hasPriorityRightState)
+                if !edge || !hasPriorityRightState {
+                    IslandPassiveHintsRolling(compactHeight: compactHeight)
+                        .opacity(hasPriorityRightState ? 0 : 1)
+                        .scaleEffect(hasPriorityRightState ? 0.96 : 1)
+                        // Keep the Notch gate independent of the wing's spring.
+                        .animation(
+                            IslandView.passiveHintGateAnimation(hasPriorityRightState: hasPriorityRightState),
+                            value: hasPriorityRightState
+                        )
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(hasPriorityRightState)
+                }
 
                 if showsMeetingCountdown, let meetingSuggestionDeadline {
                     IslandMeetingCountdownView(
@@ -2378,7 +2398,7 @@ private struct IslandWrapRow: View {
                         duration: MeetingsConfig.pillDecisionTimeoutSeconds,
                         compactHeight: compactHeight
                     )
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(slotTransition)
                 }
 
                 if showsMeetingRecording, meetingSuggestionDeadline == nil, let meetingRecording {
@@ -2386,7 +2406,7 @@ private struct IslandWrapRow: View {
                         snapshot: meetingRecording,
                         onStop: actions.stopMeetingRecording
                     )
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(slotTransition)
                     // Clip the slot's hit region to its visible capsule
                     // shape so it owns clicks only on the timer + Stop
                     // button area, not the transparent padding around it
@@ -2407,7 +2427,7 @@ private struct IslandWrapRow: View {
                         onOpen: actions.openImportedMeeting
                     )
                     .onAppear { actions.importedMeetingShown() }
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(slotTransition)
                     .contentShape(Capsule())
                 }
 
@@ -2424,7 +2444,7 @@ private struct IslandWrapRow: View {
                         hitBridge: updateHitBridge
                     )
                     .id(updateAvailable.buildVersion)
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(slotTransition)
                 }
 
                 if showsJustUpdated, let justUpdatedVersion {
@@ -2432,15 +2452,15 @@ private struct IslandWrapRow: View {
                         displayVersion: justUpdatedVersion,
                         onDismiss: onJustUpdatedDismiss
                     )
-                    .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                    .transition(slotTransition)
                 }
 
                 if showsDropModeStatus, let layoutSwitchStatus {
                     IslandLayoutSwitchStatusView(status: layoutSwitchStatus)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        .transition(slotTransition)
                 } else if showsDropModeStatus, let dropModeStatus {
                     IslandDropModeStatusView(mode: dropModeStatus)
-                        .transition(.opacity.combined(with: .scale(scale: 0.96)))
+                        .transition(slotTransition)
                 }
 
                 if showsCaseDecision, let decision = caseDecision {
@@ -2703,7 +2723,12 @@ struct IslandMeetingRecordingSlotView: View {
 
 private struct IslandMeetingRecordingStopButton: View {
     let action: () -> Void
-    @State private var pressed = false
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.accessibilityReduceMotion) private var reduced
+    @FocusState private var focused: Bool
+    @State private var hovering = false
+    @GestureState private var pressed = false
 
     var body: some View {
         Button {
@@ -2741,14 +2766,16 @@ private struct IslandMeetingRecordingStopButton: View {
                 x: 0,
                 y: 1
             )
-            .scaleEffect(pressed ? 0.92 : 1)
-            .animation(.spring(response: 0.18, dampingFraction: 0.65), value: pressed)
+            .brightness(edge && enabled ? (pressed ? -0.16 : (hovering || focused) ? 0.2 : 0) : 0)
+            .scaleEffect(pressed && !reduced ? 0.92 : 1)
+            .animation(reduced ? nil : .spring(response: 0.18, dampingFraction: 0.65), value: pressed)
         }
         .buttonStyle(.plain)
+        .focused($focused)
+        .onHover { hovering = $0 }
         .simultaneousGesture(
             DragGesture(minimumDistance: 0)
-                .onChanged { _ in pressed = true }
-                .onEnded { _ in pressed = false }
+                .updating($pressed) { _, value, _ in value = true }
         )
         .help("Stop meeting recording")
         .accessibilityLabel("Stop meeting recording")
@@ -2802,6 +2829,8 @@ struct IslandMeetingRecordingWaveform: View {
 
 private struct IslandPassiveHintsRolling: View {
     let compactHeight: CGFloat
+    @Environment(\.islandEdgeStyle) private var edge
+    @Environment(\.accessibilityReduceMotion) private var reduced
     // Observe the live hotkey config so a rebound shortcut (or the
     // Drop hold-Space gesture) flows into the passive hint rather than a
     // hardcoded glyph. Same singleton-resolving pattern as the floating
@@ -2822,13 +2851,13 @@ private struct IslandPassiveHintsRolling: View {
                 compactHeight: compactHeight
             )
             .id(index)
-            .transition(
+            .transition(edge ? .opacity :
                 .asymmetric(
                     insertion: .opacity.combined(with: .move(edge: .bottom)),
                     removal: .opacity.combined(with: .move(edge: .top))
                 )
             )
-            .animation(.easeInOut(duration: 0.24), value: index)
+            .animation(reduced ? nil : .easeInOut(duration: edge ? 0.14 : 0.24), value: index)
         }
     }
 }

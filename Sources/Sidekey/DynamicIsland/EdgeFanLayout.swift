@@ -531,11 +531,14 @@ struct EdgePopupLayout: Equatable {
                 blocked.append(CGRect(x: area.minX, y: side == .top ? origin.y - distance : origin.y,
                                       width: area.width, height: distance))
             }
-            if (kind == .status || kind == .notification) && reserveVoice {
+            // A shallow request can sit beside the ring, entirely above
+            // (or below) the reserved live transcript, even before speech.
+            let shoulder = kind == .request && size.height <= EdgeInputLayout.diameter + EdgeInputLayout.margin
+            if (kind == .status || kind == .notification || shoulder) && reserveVoice {
                 // A top/bottom anchor has two shoulders beside the ring.
                 // Keep the compact recorder and mode readout on that axis.
                 base.origin.y = side == .top ? area.maxY - 32 - size.height / 2 : area.minY + 32 - size.height / 2
-                let right = kind == .status ? anchor.opensRight : !anchor.opensRight
+                let right = kind == .status || shoulder ? anchor.opensRight : !anchor.opensRight
                 base.origin.x = right ? origin.x + 42 : origin.x - 42 - size.width
             }
         } else if !reserveVoice {

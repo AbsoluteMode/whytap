@@ -38,6 +38,9 @@ enum SidekeyWindowChrome {
     static func centerOnMainScreen(_ window: NSWindow) {
         guard let visibleFrame = preferredVisibleFrame(for: window) else { return }
         center(window, inVisibleFrame: visibleFrame)
+        if !window.isVisible {
+            EdgeWindowArrival.prepare(window, from: IslandScreenResolver.currentDescriptor().edge?.side)
+        }
     }
 
     @MainActor

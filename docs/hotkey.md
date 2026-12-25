@@ -171,6 +171,11 @@ After Drop accepts a Space or hold combination, releasing the key finishes
 the take and Escape discards it, including while the microphone session is
 starting. Changing the shortcut while holding it finishes the current take.
 
+The assigned History shortcut also works while dictating into another app.
+History takes the arrow keys while focused. Escape clears marked items or
+closes History first. Releasing the Drop key still finishes the take and
+returns the keyboard to the original field before delivery.
+
 With **Stop Drop automatically** on (Settings -> Features -> Drop), a Toggle
 Drop shortcut needs one press: recording ends when the speaker has finished,
 and a second press still stops it at once. Hold shortcuts are unchanged. See

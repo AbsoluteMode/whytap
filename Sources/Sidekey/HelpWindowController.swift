@@ -97,7 +97,7 @@ enum HelpWindowContent {
             // instead of reaching the app underneath.
             HelpHotkeyRowSpec(
                 title: "Close",
-                detail: "The first Escape closes the visible Agent answer. The next reaches your app.",
+                detail: "Escape clears marks or closes History first. Then it closes the Agent answer.",
                 iconName: "escape",
                 prefix: nil,
                 contents: [.text("Esc")]

@@ -156,6 +156,7 @@ struct IslandView: View {
     /// stays non-key so clicks do not steal focus; the search field is
     /// the one hover state that needs keyboard input.
     let onKeyboardFocusRequest: (Bool) -> Void
+    let onHistoryFocusRequest: () -> Void
     @ObservedObject private var hoverHitBridge: IslandHoverHitBridge
 
     /// Reports the hover band height for the current panel mode so
@@ -202,6 +203,7 @@ struct IslandView: View {
         appState: AppState? = nil,
         onHoverChange: @escaping (Bool) -> Void = { _ in },
         onKeyboardFocusRequest: @escaping (Bool) -> Void = { _ in },
+        onHistoryFocusRequest: (() -> Void)? = nil,
         hoverHitBridge: IslandHoverHitBridge? = nil,
         onHoverPanelBandHeightChange: @escaping (CGFloat) -> Void = { _ in },
         onAgentAnswerHeightChange: @escaping (CGFloat) -> Void = { _ in },
@@ -225,6 +227,7 @@ struct IslandView: View {
         self.actions = resolvedActions
         self.onHoverChange = onHoverChange
         self.onKeyboardFocusRequest = onKeyboardFocusRequest
+        self.onHistoryFocusRequest = onHistoryFocusRequest ?? { onKeyboardFocusRequest(true) }
         self._hoverHitBridge = ObservedObject(wrappedValue: hoverHitBridge ?? IslandHoverHitBridge())
         self.onHoverPanelBandHeightChange = onHoverPanelBandHeightChange
         self.onAgentAnswerHeightChange = onAgentAnswerHeightChange
@@ -1412,11 +1415,7 @@ struct IslandView: View {
                             hoverHitBridge: hoverHitBridge,
                             onSearchFocusChange: { focused in
                                 hoverSearchFocused = focused
-                                onKeyboardFocusRequest(
-                                    isHoverExpanded && Self.panelWantsKeyboardFocus(
-                                        hoverPanelMode, searchFocused: focused, glance: hoverPanelGlance
-                                    )
-                                )
+                                requestPanelKeyboardFocus(hoverPanelMode, glance: hoverPanelGlance, searchFocused: focused)
                                 onHoverChange(isHoverExpanded)
                             },
                             onVocabularyFocusChange: { focused in
@@ -1498,9 +1497,9 @@ struct IslandView: View {
                             enabled: !isCasePinned && holdsHoverMenu && !(hoverPanelMode == .caseVault && caseViewModel.isSystemInteractionActive)
                                 && !(hoverPanelMode == .calendar && appState.calendarHoverConnectionActive),
                             ignores: { event in
+                                if hoverPanelMode == .history && hoverHitBridge.escapeBelongsToHistory(event) { return true }
                                 guard edge != nil else { return false }
                                 if hoverHitBridge.showsToolMenu || hoverHitBridge.escapeBelongsToDrag(event)
-                                    || (hoverPanelMode == .history && hoverHitBridge.escapeBelongsToHistory(event))
                                     || (event.type == .keyDown && hoverHitBridge.hotkeyEditor != nil) { return true }
                                 if event.type == .keyDown, event.keyCode == 53,
                                    let editor = event.window?.firstResponder as? NSTextView,
@@ -1762,11 +1761,7 @@ struct IslandView: View {
             hoverPanelHeightHold = hold
             onHoverPanelBandHeightChange(Self.heldHoverPanelHeight(height(newValue), hold: hold))
             if !isCasePinned {
-                onKeyboardFocusRequest(
-                    isHoverExpanded && Self.panelWantsKeyboardFocus(
-                        newValue, searchFocused: hoverSearchFocused, glance: hoverPanelGlance
-                    )
-                )
+                requestPanelKeyboardFocus(newValue, glance: hoverPanelGlance)
             }
             if newValue != .history {
                 historyPreviewAnchor = nil
@@ -2030,10 +2025,12 @@ struct IslandView: View {
     }
 
     /// The search and inline tools take keyboard focus; a glance leaves it with the user's app.
-    private func requestPanelKeyboardFocus(_ mode: IslandHoverPanelMode, glance: Bool) {
-        onKeyboardFocusRequest(
-            isHoverExpanded && Self.panelWantsKeyboardFocus(mode, searchFocused: hoverSearchFocused, glance: glance)
+    private func requestPanelKeyboardFocus(_ mode: IslandHoverPanelMode, glance: Bool, searchFocused: Bool? = nil) {
+        let wantsFocus = isHoverExpanded && Self.panelWantsKeyboardFocus(
+            mode, searchFocused: searchFocused ?? hoverSearchFocused, glance: glance
         )
+        if wantsFocus && mode == .history { onHistoryFocusRequest() }
+        else { onKeyboardFocusRequest(wantsFocus) }
     }
 
     /// Arms (or re-arms) the programmatic-expansion auto-collapse window:
@@ -3156,12 +3153,10 @@ struct IslandDropModeHoverPanel: View {
                 outputFastNoticeGeneration += 1   // invalidate the pending auto-clear
                 outputFastNoticeVisible = false
             }
-            // History entry runs from the panelMode transition so BOTH the tile
-            // click and the ⌥N Hover-slot hotkey (D1) capture the paste target
-            // identically. The hotkey path only flips `panelMode = .history`
-            // (via the parent's programmatic request) and never runs the tile's
-            // click closure — without this the hotkey would open History with a
-            // nil target and Enter-to-paste would silently no-op.
+        }
+        // Capture once on entry, including a shortcut that mounts History
+        // directly. On Notch, onAppear and a mode change can coincide.
+        .onChange(of: panelMode, initial: true) { _, newMode in
             if newMode == .history {
                 historyMode = onOpenHistory()
                 historyTargetAppName = historyPasteTargetName()
@@ -3181,10 +3176,6 @@ struct IslandDropModeHoverPanel: View {
         )
         .onAppear {
             contentsVisible = true
-            if panelMode == .history {
-                historyMode = onOpenHistory()
-                historyTargetAppName = historyPasteTargetName()
-            }
             if !edgeStyle {
                 // After the Notch drawer's entrance, build More while nothing moves.
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { moreToolsMounted = true }
@@ -3276,7 +3267,7 @@ struct IslandDropModeHoverPanel: View {
                 onEdgeBack: { panelMode = .controls },
                 pendingRowCount: edgeStyle && loadedHistoryMode != historyMode ? historyCardsCache.count : nil,
                 onKeyMonitorReady: { keys in
-                    if edgeStyle { hoverHitBridge.edgeHistoryKeys = keys }
+                    hoverHitBridge.edgeHistoryKeys = keys
                 }
             )
             .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))

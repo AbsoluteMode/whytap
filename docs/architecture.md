@@ -44,7 +44,10 @@ Voice flow (Drop / dictation):
         post-release tail until ~140ms of silence / max 450ms
         (StreamingFinishGate in StreamingAudioEngine) -> drain -> commit;
         Escape cancels capture, including during session setup. Start, release
-        and cancel run on the main queue in detector order.)
+        and cancel run on the main queue in detector order. During a hold,
+        SpaceHoldMonitor lets the registered History shortcut reach Carbon.
+        HistoryHotkeyRouting enables navigation only while History is key.
+        The panel yields the keyboard before Drop processes the take.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
        -> DropTake.begin latches the mode and the feature route (dropFast or
             dropSmart) when the take starts; Retry and recovery read the

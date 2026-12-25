@@ -87,6 +87,24 @@ struct IslandHoverPanelHitZone {
     let bandHeight: CGFloat
     var panelWidth: CGFloat { compactFrame.width }
 
+    static func compact(in host: CGRect, size: CGSize) -> CGRect {
+        CGRect(x: host.maxX - IslandFrameLayout.rightAgentZoneWidth - size.width,
+               y: host.maxY - size.height, width: size.width, height: size.height)
+    }
+
+    /// The Edge host can move after placement. Keep pointer routing and Notify
+    /// on the same surface AppKit hit-tests, including the last row of Case.
+    @MainActor
+    static func onScreen(compactFrame: CGRect, bandHeight: CGFloat, commandInset: CGFloat,
+                         edgeWindow: NSWindow?) -> Self {
+        var anchor = compactFrame
+        if let edgeWindow, let host = edgeWindow.contentView {
+            let frame = host.convert(host.bounds, to: nil)
+            anchor = edgeWindow.convertToScreen(compact(in: frame, size: compactFrame.size))
+        }
+        return Self(compactFrame: anchor.offsetBy(dx: 0, dy: -commandInset), bandHeight: bandHeight)
+    }
+
     /// Equal-width surfaces need no extra space beyond the island edges.
     static func leftOverhang(compactWidth: CGFloat) -> CGFloat { 0 }
 
@@ -208,10 +226,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
 
         // The compact pill keeps its own right anchor. A wider drawer is
         // centered below it; never expand the compact menu-bar hit rectangle.
-        let rightEdge = bounds.width - IslandFrameLayout.rightAgentZoneWidth
-        let compactRect = CGRect(x: rightEdge - compactSize.width,
-                                 y: bounds.height - compactSize.height,
-                                 width: compactSize.width, height: compactSize.height)
+        let compactRect = IslandHoverPanelHitZone.compact(in: bounds, size: compactSize)
         if compactRect.contains(point) { return true }
         if leftZoneWidth > 0 {
             let notificationRect = CGRect(x: compactRect.minX - leftZoneWidth, y: compactRect.minY,
@@ -691,6 +706,10 @@ final class IslandPanel: NSPanel {
             selector: #selector(handleScreenChange),
             name: NSApplication.didChangeScreenParametersNotification,
             object: nil
+        )
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(edgeHostMoved),
+            name: NSWindow.didMoveNotification, object: self
         )
         // The user picked a different display in Settings — same re-anchor
         // path as a hardware configuration change (the cache rebuild inside
@@ -1603,12 +1622,14 @@ final class IslandPanel: NSPanel {
     }
 
     private func hoverPanelHitZone(layout: Layout) -> IslandHoverPanelHitZone {
-        IslandHoverPanelHitZone(compactFrame: layout.compactFrame.offsetBy(dx: 0, dy: -(host?.commandInset ?? 0)),
-                                bandHeight: hoverBandHeight)
+        .onScreen(compactFrame: layout.compactFrame, bandHeight: hoverBandHeight,
+                  commandInset: host?.commandInset ?? 0, edgeWindow: layout.edge != nil && host?.acceptsExpandedHitTesting == true ? self : nil)
     }
 
-    private func expandedMouseFrame(layout: Layout) -> NSRect {
-        hoverPanelHitZone(layout: layout).expandedFrame
+    @objc private func edgeHostMoved() {
+        guard isShown, host?.edge != nil, host?.acceptsExpandedHitTesting == true else { return }
+        syncCompanions()
+        refreshMouseEventRouting()
     }
 
     private func apply(layout: Layout, display: Bool, expanded: Bool) {
@@ -1743,16 +1764,16 @@ final class IslandPanel: NSPanel {
         let expanded = host?.acceptsExpandedHitTesting ?? false
         let row = layout.edge == nil ? layout.compactFrame
             : edgePresentation?.row(in: layout.compactFrame) ?? layout.compactFrame
+        let hover = hoverPanelHitZone(layout: layout)
         let activeFrames = IslandPanelMouseEventPolicy.activeFrames(
             compactFrame: row,
-            expandedFrame: expandedMouseFrame(layout: layout),
+            expandedFrame: hover.expandedFrame,
             leftNotificationFrame: layout.leftNotificationFrame,
             agentSurfaceFrames: agentSurfaceScreenFrames(),
             idleHidden: idleHidden,
             expanded: expanded,
             notificationActive: notificationActive,
-            hoverFrames: layout.edge == nil ? hoverPanelHitZone(layout: layout).activeFrames
-                : [hoverPanelHitZone(layout: layout).drawerFrame],
+            hoverFrames: layout.edge == nil ? hover.activeFrames : [hover.drawerFrame],
             showsCompact: edgePresentation?.showsRow != false
         )
 

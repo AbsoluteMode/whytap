@@ -323,8 +323,8 @@ See the [provider web search decision](../.project-docs/decisions/2026-11-22-age
   Pointer hover changes the text. Leave the row surface clear.
 - Show the vertical navigation hints beside the active entry's time.
   The pressed arrow briefly brightens. Reduce Motion keeps geometry fixed.
-  Keep the active title, underline and marks monochrome during tab changes.
-  Preserve the original colors of clipboard previews.
+  Keep titles and arrows monochrome during tab changes. The saved Drop
+  marker, numbered selection badges and clipboard previews retain their colors.
 - Put click and ⌘-click hints on one line. Show the paste destination and
   Enter together below it. Omit this line without a target.
 - Open on the newest entry. Left and Right switch tabs without wrapping.

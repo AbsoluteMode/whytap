@@ -50,9 +50,8 @@ enum HistoryHoverVisualStyle {
     static let rowIdleOpacity = 0.82
     static let rowHoverOpacity = 0.90
     static let hintOpacity = 0.82
-    /// Marks return with their rows when switching sources. Keep the
-    /// numbers and the saved Drop marker in the same ink as navigation.
-    static let selectionColor = IslandInk.color
+    /// Marked rows use the island's switch blue.
+    static let selectionColor = Color(red: 0.04, green: 0.52, blue: 1.0)
 }
 
 /// Keep the same local monitor for navigation and paste. The non-activating
@@ -896,14 +895,15 @@ private struct EdgeHistoryThumbnail: View {
     }
 }
 
-/// The number indicates paste order even without a color cue.
+/// Paste order of a marked row: a small blue disk with its number.
 private struct HistorySelectionBadge: View {
     let position: Int
 
     var body: some View {
         Text("\(position)")
             .font(.system(size: 10, weight: .bold).monospacedDigit())
-            .foregroundStyle(Color(nsColor: .textBackgroundColor))
+            // The system's text colour on a selected (accent) fill.
+            .foregroundStyle(Color(nsColor: .alternateSelectedControlTextColor))
             .frame(minWidth: 18, minHeight: 18)
             .padding(.horizontal, position > 9 ? 3 : 0)
             .background(Capsule().fill(HistoryHoverVisualStyle.selectionColor))

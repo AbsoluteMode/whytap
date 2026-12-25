@@ -378,7 +378,6 @@ struct TodoHoverView: View {
     @Environment(\.islandHoverNavigation) private var navigation
     @State private var panelWidth: CGFloat = 310
     @State private var listHeight: CGFloat = 0
-    @State private var titleHovered = false
     @State private var titlePressed = false
     @FocusState private var titleFocused: Bool
     @FocusState private var closeFocused: Bool
@@ -438,14 +437,15 @@ struct TodoHoverView: View {
                 if let frame = drag.marker?.sourceFrame { _ = lift(from: frame, moving: false) }
             }
             label
-                .background(RoundedRectangle(cornerRadius: 6)
-                    .fill(.white.opacity(titlePressed ? 0.24 : titleHovered ? 0.11 : titleFocused ? 0.18 : 0)))
+                .opacity(titlePressed ? 0.72 : 1)
+                .overlay(alignment: .bottomLeading) {
+                    if titleFocused { Capsule().fill(.white.opacity(0.9)).frame(height: 1.5) }
+                }
                 .background(TodoTitleRegion(drag: drag, width: panelWidth, lift: {
                     guard let frame = drag.marker?.sourceFrame else { return nil }
                     return lift(from: frame, moving: true)
                 }, press: { titlePressed = $0 }))
                 .contentShape(Rectangle())
-                .onHover { titleHovered = $0 }
                 .focusable(floating == nil)
                 .focusEffectDisabled()
                 .focused($titleFocused)
@@ -476,6 +476,7 @@ struct TodoHoverView: View {
                     .help("Return Tasks to the island")
                 } else {
                     IslandHoverBackButton(destination: "todo", action: onBack)
+                        .todoDragPart(.button)
                 }
                 dragTitle
                 projectsButton
@@ -498,6 +499,7 @@ struct TodoHoverView: View {
             }
             .buttonStyle(.plain)
             .foregroundStyle(.white.opacity(0.96))
+            .todoDragPart(.header)
 
             if model.picker != nil && !model.showingHistory {
                 TodoNewProjectField(model: model).disabled(!store.canWrite)
@@ -523,6 +525,7 @@ struct TodoHoverView: View {
                 }
                 .padding(8).frame(maxWidth: .infinity, alignment: .leading)
                 .background(.red.opacity(0.25), in: RoundedRectangle(cornerRadius: 8))
+                .todoDragPart(.message)
                 .accessibilityElement(children: .contain)
             }
 
@@ -539,6 +542,7 @@ struct TodoHoverView: View {
                             Text(model.showingHistory ? "No completed tasks" : "No tasks yet")
                                 .font(.system(size: 12)).foregroundStyle(.white.opacity(0.76))
                                 .frame(maxWidth: .infinity).padding(.vertical, edge ? 13 : 28)
+                                .todoDragPart(.empty)
                         } else {
                             ForEach(rows) { row in
                                 VStack(spacing: 3) {
@@ -550,6 +554,7 @@ struct TodoHoverView: View {
                                                         model: model, focused: $editorFocused)
                                     }
                                 }
+                                .todoDragPart(.row)
                                 .padding(.bottom, row.id == rows.last?.id ? 0 : 3)
                                 .fixedSize(horizontal: false, vertical: true)
                                 .frame(height: model.exiting.contains(row.id) ? 0 : nil, alignment: .top)
@@ -561,6 +566,7 @@ struct TodoHoverView: View {
                         }
                     }
                     .scrollTargetLayout()
+                    .todoDragPart(.contents)
                     .edgeContentHeight(.tasks, adding: model.showingHistory ? 58 : 98)
                 }
                 .scrollPosition(id: Binding(get: { model.scrollID }, set: {
@@ -569,6 +575,7 @@ struct TodoHoverView: View {
                 .scrollIndicators(.visible)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .todoDragPart(.viewport)
                 .id(model.showingHistory)
                 .id(model.filter)
                 .id(model.picker)
@@ -601,6 +608,7 @@ struct TodoHoverView: View {
             if reduced { model.resetCompletion() }
         }
         .transaction { if reduceMotion { $0.disablesAnimations = true } }
+        .todoDragBackground(floating?.panel?.drag ?? (controller == nil ? nil : navigation?.bridge.todoDrag))
     }
 }
 
@@ -613,6 +621,7 @@ struct TodoHeaderButtonStyle: ButtonStyle {
         configuration.label
             .background(IslandHoverBackSurface(hovered: hovered, pressed: configuration.isPressed,
                                               focused: focused, enabled: enabled))
+            .todoDragPart(.button)
             .opacity(enabled ? 1 : 0.42)
             .onHover { hovered = enabled && $0 }
     }

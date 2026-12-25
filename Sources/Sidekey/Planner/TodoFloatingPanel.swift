@@ -32,6 +32,7 @@ enum TodoPanelGeometry {
 @MainActor
 final class TodoTitleDrag {
     weak var marker: TodoTitleMarker?
+    weak var background: TodoDragSurface?
     private var start: CGPoint?
     private var origin: CGRect = .zero
     private weak var pressedMarker: TodoTitleMarker?
@@ -47,12 +48,13 @@ final class TodoTitleDrag {
     func begin(_ point: CGPoint, in window: NSWindow) -> Bool {
         finish()
         guard let marker, marker.window === window, !marker.isHiddenOrHasHiddenAncestor,
-              marker.convert(marker.bounds.intersection(marker.visibleRect), to: nil).contains(point),
               let frame = marker.sourceFrame else { return false }
+        let onTitle = marker.convert(marker.bounds.intersection(marker.visibleRect), to: nil).contains(point)
+        guard onTitle || background?.accepts(point, in: window) == true else { return false }
         start = window.convertPoint(toScreen: point)
         origin = frame
         pressedMarker = marker
-        marker.press(true)
+        if onTitle { marker.press(true) }
         return true
     }
 
@@ -72,10 +74,12 @@ final class TodoTitleDrag {
             guard let owner = lifted, owner.panel != nil else { finish(); return }
             controller = owner
             let size = owner.panel?.frame.size ?? origin.size
-            // Retain the grab point even when the previous resize changed the width.
-            let grab = size.width < origin.width ? min(start.x - origin.minX, size.width - 112) : start.x - origin.minX
-            origin = CGRect(x: start.x - grab,
-                            y: origin.maxY - size.height, width: size.width, height: size.height)
+            // The detached list can be narrower or shorter than the source.
+            // Keep the grab inside it when lifting from the bottom or side.
+            let grabX = size.width < origin.width ? min(start.x - origin.minX, size.width - 12) : start.x - origin.minX
+            let grabY = size.height < origin.height ? min(origin.maxY - start.y, size.height - 12) : origin.maxY - start.y
+            origin = CGRect(x: start.x - grabX, y: start.y + grabY - size.height,
+                            width: size.width, height: size.height)
         }
         controller?.move(to: origin.offsetBy(dx: dx, dy: dy))
     }

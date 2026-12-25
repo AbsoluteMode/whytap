@@ -30,6 +30,16 @@ final class EdgeDragScrollTests: XCTestCase {
                     XCTAssertLessThan(fast.interval, slow.interval)
                     XCTAssertGreaterThanOrEqual(fast.interval, .milliseconds(230))
                     XCTAssertLessThan(slow.interval, .milliseconds(500))
+                    if layout.singleColumn {
+                        let edgeX = side == .left ? 0 : layout.size.width
+                        for point in [CGPoint(x: edgeX, y: slot.midY),
+                                      CGPoint(x: slot.midX, y: slot.midY - CGFloat(step) * 23),
+                                      CGPoint(x: edgeX, y: slot.midY - CGFloat(step) * 23)] {
+                            lift.move(to: point, in: layout)
+                            XCTAssertEqual(lift.edge?.step, step)
+                            XCTAssertEqual(lift.destination, end)
+                        }
+                    }
                     for target in [EdgeFanTarget.add, .orb, .search, .tool(source)] {
                         let other = layout.rect(target, open: true)
                         lift.move(to: CGPoint(x: other.midX, y: other.midY), in: layout)
@@ -124,5 +134,72 @@ final class EdgeDragScrollTests: XCTestCase {
             XCTAssertEqual(panel.currentLayout.labels, initial.labels)
             XCTAssertEqual(store.slots, saved + [.settings])
         }
+    }
+
+    /// A diagonal drag from Drop can put the pointer beside a narrow
+    /// command or just beyond it while the lifted card still covers it.
+    func testDropAtDisplayEdgeCrossesTheWholeListWithoutAnotherDragEvent() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: [.dropMode, .clipboard, .notes, .meetingRecord, .calendar,
+                                         .monitor, .help, .brightness, .tasks, .inputLang])
+        store.removeEdgeTool(.settings)
+        let saved = store.edgeTools
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        let panel = EdgeFanPanel(flow: flow, store: store, appState: AppState())
+        defer { panel.hideFan(); panel.close() }
+        panel.onAction = { _ in XCTFail("Dragging must not run a command") }
+        let anchor = EdgeAnchor(side: .right, fraction: 0.6)
+        panel.present(anchor: anchor, visible: area, status: .init(permitsHover: true, recording: false, dimmed: false))
+        let frame = panel.frame
+        XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(panel))
+        panel.setFrame(frame, display: false)
+        panel.openFan(at: anchor.orbCenter(in: area))
+        let model = try XCTUnwrap(panel.contentView as? NSHostingView<EdgeFanView>).rootView.model
+        let initial = panel.currentLayout
+        let first = initial.rect(.tool(.dropMode), open: true)
+        let last = initial.rect(.tool(.calendar), open: true)
+        let x = initial.size.width - 6
+        let bottom = CGPoint(x: x, y: last.minY - 7)
+        let top = CGPoint(x: x, y: first.maxY + 7)
+        func send(_ type: NSEvent.EventType, _ point: CGPoint) throws {
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            _ = panel.route(panel.convertPoint(toScreen: point))
+            // The outside-click monitor reads the physical mouse. Deliver the
+            // initial press to the panel, then all drag and release events via AppKit.
+            if type == .leftMouseDown { panel.sendEvent(event) } else { NSApp.sendEvent(event) }
+        }
+        try send(.leftMouseDown, CGPoint(x: first.maxX - 26, y: first.midY - 4))
+        let ring = initial.rect(.orb, open: true)
+        let crossing = CGPoint(x: ring.midX, y: ring.midY)
+        try send(.leftMouseDragged, crossing)
+        XCTAssertEqual(model.displayed.tools[2], .dropMode)
+        try send(.leftMouseUp, crossing)
+        XCTAssertEqual(store.edgeTools, saved)
+        try send(.leftMouseDown, CGPoint(x: first.maxX - 26, y: first.midY - 4))
+        for (point, step) in [(bottom, 1), (top, -1)] {
+            try send(.leftMouseDragged, point)
+            let deadline = ContinuousClock.now.advanced(by: .seconds(4))
+            for _ in 0..<initial.window.maxOffset {
+                let prior = panel.currentLayout.window.offset
+                while panel.currentLayout.window.offset == prior && ContinuousClock.now < deadline {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                XCTAssertEqual(panel.currentLayout.window.offset, prior + step)
+                let held = try XCTUnwrap(model.lift).frame(in: model.displayed, magnified: true)
+                XCTAssertFalse(held.intersects(initial.rect(.add, open: true)))
+                XCTAssertFalse(held.intersects(initial.rect(.search, open: true)))
+                XCTAssertEqual(store.edgeTools, saved)
+            }
+            XCTAssertEqual(step > 0 ? model.displayed.tools.last : model.displayed.tools.first, .dropMode)
+        }
+        try send(.leftMouseUp, top)
+        XCTAssertNil(model.lift)
+        XCTAssertEqual(store.edgeTools, saved)
     }
 }

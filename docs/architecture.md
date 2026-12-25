@@ -1758,6 +1758,9 @@ Edge placement (Settings → General → Island position)
   initial dwell allows an ordinary drop. Pointer depth sets subsequent
   delays. Leaving the slot, reaching the end or ending the drag cancels
   the task. The original grip stays valid across shorter incoming cards.
+  In a single column, the drag area extends to the display edge and through
+  the gaps below Search and above Add. A diagonal pass across the ring
+  previews the row underneath. Releasing on the ring still cancels.
   EdgeFanWindow.moving provides the same insertion order for preview and
   release over a command or gap. Only movable entries in the saved list
   participate. Escape or an outside release restores the original page.

@@ -482,7 +482,7 @@ final class EdgeFanPanel: NSPanel {
         let previous = lift.destination
         let previousStep = lift.edge?.step
         let window = model.layout.window
-        lift.move(to: point, in: model.layout)
+        lift.move(to: point, in: model.layout, preview: true)
         if layoutChanged || lift.destination != previous {
             model.preview = lift.destination.flatMap { window.moving(lift.source, to: $0) }.map {
                 makeLayout(for: currentAnchor, status: model.status, offset: window.offset, selection: $0)

@@ -1345,8 +1345,15 @@ Case secrets manager:
   The minutes field accepts digits only and rejects mixed pastes before
   insertion. The neutral card takes initial focus so opening a prompt
   leaves the duration unselected. WHY: docs/decisions/2026-10-21-case-approval-minutes-input.md. It keeps
-  300 ms of keyboard quiet before arming, a 60 s timeout and memory-only timed
-  grants. The temporary action includes an independent native editor
+  300 ms of keyboard quiet before arming and memory-only timed grants.
+  A `case run` key request expires after 60 seconds on screen or five minutes
+  from joining the queue, whichever comes first. Sleep and screen lock count.
+  Expired prompts time out before display or any decision, including a
+  temporary grant covering waiting requests. Disconnecting withdraws the
+  request immediately. Only the default `resolveRun` socket read waits 305
+  seconds to allow delivery of the timeout reply. Other reads and writes
+  retain their defaults and explicit timeouts still take precedence.
+  The temporary action includes an independent native editor
   for 1–240 minutes (default 15). The Case key capsule keeps Allow once
   and Deny above the temporary project Bypass. Its header opens an inert
   TextKit review of the received command. UTF-16 ranges for matching key

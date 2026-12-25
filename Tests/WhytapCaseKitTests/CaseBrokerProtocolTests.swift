@@ -2,6 +2,18 @@ import XCTest
 @testable import WhytapCaseKit
 
 final class CaseBrokerProtocolTests: XCTestCase {
+    func test_only_default_case_run_reads_wait_for_the_five_minute_timeout_reply() {
+        let socket = URL(fileURLWithPath: "/nonexistent/fixture.sock")
+        let client = UnixSocketBrokerClient(socketURL: socket)
+        let run = CaseBrokerRequest.resolveRun(project: "demo", only: ["FAKE"], command: "true", cwd: "/tmp")
+        XCTAssertEqual(client.receiveTimeout(for: run), 305)
+        XCTAssertEqual(client.receiveTimeout(for: .listProjects), 120)
+        XCTAssertEqual(client.receiveTimeout(for: .requestAllowlist([])), 120)
+        XCTAssertEqual(client.receiveTimeout(for: .deleteProjects([])), 120)
+        XCTAssertEqual(UnixSocketBrokerClient(socketURL: socket, timeout: 15).receiveTimeout(for: run), 15)
+        XCTAssertEqual(UnixSocketBrokerClient(socketURL: socket, timeout: 120).receiveTimeout(for: run), 120)
+    }
+
     func test_requests_and_responses_round_trip_as_single_json_lines() throws {
         let requests: [CaseBrokerRequest] = [
             .listProjects,

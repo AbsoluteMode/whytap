@@ -3123,14 +3123,13 @@ without deleting other retained rows. Clipboard rows have no context menu.
 The user removed per-entry Delete on 2026-11-21, so only the 50-entry cap
 removes rows. History key monitors ignore keys while a modal alert is open. WHY:
 .project-docs/decisions/2026-11-21-clipboard-no-entry-delete.md
-HistoryHoverKeyMonitor handles plain arrows in the island panel. With no
-active row, including immediately after opening by shortcut, the source header
-owns Left and Right and cycles through the sources. A hint below the tabs
-shows the current actions. Up and Down move between the header and entries. The active row scrolls into view
-and drives the same preview as pointer hover. Scrolling under a stationary
-pointer preserves keyboard focus until the pointer moves. Marks do not override
-source navigation. On an entry, Left shares Return's paste action. Both require
-a target. History consumes plain horizontal arrows even when no paste is available.
+HistoryHoverKeyMonitor selects the first available entry in a fresh feed.
+The feed is newest-first, except when opening a saved Drop by its explicit ID.
+Left and Right switch tabs, stopping at the ends of HistoryHoverView.modeOrder.
+Up and Down move within the current feed and scroll the preview into view.
+The pointer takes over after it moves. Return or keypad Enter requests one
+paste to the captured target. A change of source or focus invalidates a
+queued request before dispatch. Marks retain their order across tabs.
 The eager scroll stack retains hidden rows. Only the part of each row inside
 the results viewport accepts pointer hover or anchors a preview, including
 while scrolling to the keyboard selection.
@@ -3165,7 +3164,10 @@ are marked copies all of them in mark order as one pasteboard
 images one item each, mixed rows one item per group in order) and clears the
 marks; without a target Enter leaves the marks alone. Whether Enter may paste
 marks follows the target name live: the island sets it in the same panelMode
-change that shows History, after the panel appeared. The footer is a row of
+change that shows History, after the panel appeared. The drawer keeps click actions
+and the paste destination on separate lines. The target line includes
+Enter and appears only when a target is available.
+The older one-line formatter still builds a row of
 plain-text HistoryHint blocks (HistoryHoverView.hints) with hairlines between
 them, no icons or keycaps: "Click to copy | ⌘-click for several | Enter to
 paste to <app>"; with marks "Click to copy N | Enter to paste N to <app> | Esc

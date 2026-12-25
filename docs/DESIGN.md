@@ -314,25 +314,26 @@ See the [shared model rows decision](../.project-docs/decisions/2026-11-22-share
 
 See the [provider web search decision](../.project-docs/decisions/2026-11-22-agent-provider-web-search.md).
 
-## History: several rows in one paste — 2026-11-22
+## History · 2026-12-25
 
-- ⌘-click marks a History row; a blue badge at its right edge shows its paste
-  number and the row gets a blue tint and border. ⌘-click again unmarks and the
-  others renumber. Marking works everywhere, also without a paste target and
-  in Toolbox (2026-11-22, after the user marked three rows, clicked and got
-  nothing copied).
-- With marks, a plain click on any row copies all marked rows in mark order
-  and clears the marks; Enter pastes them where there is a target.
-- The footer is separate plain-text blocks with a thin vertical hairline
-  between them, no icons or keycaps: "Click to copy | ⌘-click for several |
-  Enter to paste to <app>"; with marks "Click to copy N | Enter to paste N to
-  <app> | Esc to clear" (no Enter block without a target; Toolbox ends with
-  "⌘-click to unmark"). The row steps from 9.5 pt down to 8 pt to fit; only
-  then the app name, never a hint, shortens with "…" (2026-11-23: the
-  one-line footer read as one sentence; a keycap/icon version shipped in
-  build 1724 and the maintainer asked to remove the icons;
+- Back and the three tabs share one line. Underline the active name and
+  flank it with the available directions. Each arrow opens the adjacent tab.
+- Keep five entries in view. Place time below the title and the thumbnail
+  on the right. Keyboard focus uses a short leading mark and stronger text.
+  Pointer hover changes the text. Leave the row surface clear.
+- Show the vertical navigation hints beside the active entry's time.
+  Only the routed key gets a brief accent. Reduce Motion keeps geometry fixed.
+- Put click and ⌘-click hints on one line. Show the paste destination and
+  Enter together below it. Omit this line without a target.
+- Open on the newest entry. Left and Right switch tabs without wrapping.
+  Return and keypad Enter paste. When showing a saved dictation, respect
+  its requested ID even if it has since been deleted.
+- ⌘-click marks rows. A numbered badge shows the order without filling
+  the row. A click copies the marked set and clears it. Escape clears
+  marks before dismissing the drawer.
+- Keep pointer instructions as plain text (see the
   [decision](../.project-docs/decisions/2026-11-22-history-hint-keycaps.md)).
-  Without marks plain click and Enter keep their meaning.
+  Without marks, click copies one entry and Enter pastes it.
 - Marked rows stay marked while switching Agent, Drop and Clipboard, so text
   and files from different tabs can go out together in mark order.
 

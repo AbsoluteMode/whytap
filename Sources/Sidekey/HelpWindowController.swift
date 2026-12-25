@@ -172,27 +172,27 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "History — next entry",
-                detail: "Move down to preview the next entry. From the header, start at the first entry.",
+                detail: "History starts on the newest entry. Move down to preview an older one.",
                 iconName: "arrow.down", prefix: nil, contents: [.text("↓")]
             ),
             HelpHotkeyRowSpec(
                 title: "History — previous entry",
-                detail: "Move up to preview the previous entry. From the first entry, move to the header.",
+                detail: "Move up to preview a newer entry. Stop at the newest one.",
                 iconName: "arrow.up", prefix: nil, contents: [.text("↑")]
             ),
             HelpHotkeyRowSpec(
                 title: "History — left",
-                detail: "After opening History or in the header, go to the previous source. On an entry, paste it like Return.",
+                detail: "Switch to the previous tab. Stop at Agent.",
                 iconName: "arrow.left", prefix: nil, contents: [.text("←")]
             ),
             HelpHotkeyRowSpec(
                 title: "History — right",
-                detail: "After opening History or in the header, go to the next source.",
+                detail: "Switch to the next tab. Stop at Clipboard.",
                 iconName: "arrow.right", prefix: nil, contents: [.text("→")]
             ),
             HelpHotkeyRowSpec(
                 title: "History — paste",
-                detail: "Paste the highlighted entry into the previous app. ⌘-click several entries to paste them in order.",
+                detail: "Press Return or keypad Enter to paste into the previous app. ⌘-click entries to paste them in order.",
                 iconName: "return",
                 prefix: nil,
                 contents: [.text("\u{21A9}")]

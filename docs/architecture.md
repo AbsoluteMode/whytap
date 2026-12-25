@@ -1348,7 +1348,8 @@ Case secrets manager:
   300 ms of keyboard quiet before arming, a 60 s timeout and memory-only timed
   grants. The temporary action includes an independent native editor
   for 1–240 minutes (default 15). The Case key capsule keeps Allow once
-  and Deny above the temporary project Bypass. Its header opens an inert
+  and Deny above Bypass project and the inline duration field.
+  Its header wraps full project and key names and opens an inert
   TextKit review of the received command. UTF-16 ranges for matching key
   names are indexed once per disclosure and shared with the line gutter.
   Timer and modifier updates preserve scroll position. Editing minutes suspends approval

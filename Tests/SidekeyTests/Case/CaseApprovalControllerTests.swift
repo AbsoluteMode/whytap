@@ -710,10 +710,8 @@ final class CaseApprovalControllerTests: XCTestCase {
         func fields(_ view: NSView) -> [CaseApprovalMinutesTextField] {
             (view as? CaseApprovalMinutesTextField).map { [$0] } ?? view.subviews.flatMap(fields)
         }
-        XCTAssertTrue(fields(try XCTUnwrap(panel.contentView)).isEmpty)
-        try casePress(panel, at: NSPoint(x: panel.frame.width - 36, y: 25))
-        try await Task.sleep(for: .milliseconds(120))
-        XCTAssertFalse(controller.isEditingMinutes, "Opening the duration does not start editing")
+        XCTAssertEqual(fields(try XCTUnwrap(panel.contentView)).count, 1)
+        XCTAssertFalse(controller.isEditingMinutes, "The visible duration field never auto-focuses")
         let field = try XCTUnwrap(panel.contentView.flatMap { fields($0).first })
         XCTAssertTrue(panel.makeFirstResponder(field))
         XCTAssertTrue(controller.isEditingMinutes)
@@ -1273,6 +1271,52 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         }
     }
 
+    func test_case_decision_feedback_stays_tonal_and_never_activates_when_disabled() {
+        for kind in [CapsuleControlStyle.Kind.primary, .secondary] {
+            func appearance(enabled: Bool = true, focused: Bool = false,
+                            hovered: Bool = false, pressed: Bool = false) -> CapsuleControlStyle.Appearance {
+                CapsuleControlStyle.Appearance(kind: kind, enabled: enabled, focused: focused,
+                                               hovered: hovered, pressed: pressed)
+            }
+            let rest = appearance()
+            XCTAssertGreaterThan(rest.fillOpacity, 0)
+            XCTAssertLessThan(rest.fillOpacity, 0.15)
+            XCTAssertGreaterThan(appearance(hovered: true).fillOpacity, rest.fillOpacity)
+            XCTAssertGreaterThan(appearance(focused: true).labelOpacity, rest.labelOpacity)
+            XCTAssertGreaterThan(appearance(pressed: true).fillOpacity, appearance(hovered: true).fillOpacity)
+            let disabled = appearance(enabled: false)
+            let attempted = appearance(enabled: false, focused: true, hovered: true, pressed: true)
+            XCTAssertLessThan(disabled.labelOpacity, rest.labelOpacity)
+            XCTAssertEqual(disabled.labelOpacity, attempted.labelOpacity)
+            XCTAssertEqual(disabled.fillOpacity, attempted.fillOpacity)
+        }
+    }
+
+    func test_scope_wraps_full_project_and_key_names_in_the_header_column() throws {
+        func size(project: String, keys: [String], width: CGFloat, limit: CGFloat = 216) -> CGSize {
+            let view = CaseApprovalScope(project: project, keys: keys, limit: limit)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+            return NSHostingView(rootView: view).fittingSize
+        }
+        let compact = size(project: "demo", keys: ["LABEL"], width: 166)
+        XCTAssertLessThan(compact.height, 22)
+        let split = size(project: "general / preview", keys: ["EXAMPLE_CONFIGURATION"], width: 166)
+        XCTAssertGreaterThan(split.height, compact.height * 2)
+        let project = String(repeating: "W", count: CaseProjectInfo.maxNameCharacters)
+        let key = String(repeating: "M", count: CaseNameNormalizer.maxNormalizedLength)
+        XCTAssertEqual(CaseProjectInfo.normalizedName(project), project)
+        XCTAssertEqual(try CaseNameNormalizer.normalizedName(key), key)
+        let extreme = size(project: project, keys: [key], width: 166)
+        XCTAssertEqual(extreme.width, 166)
+        XCTAssertGreaterThan(extreme.height, compact.height * 6)
+        XCTAssertLessThan(extreme.height, 216, "A single full-length name needs no scrolling")
+        let multiple = size(project: "demo", keys: ["LABEL", "LOGGING", "DEMO_URL"], width: 166)
+        XCTAssertGreaterThan(multiple.height, compact.height * 3)
+        let many = size(project: project, keys: (0..<50).map { "DEMO_KEY_\($0)" }, width: 166, limit: 134)
+        XCTAssertEqual(many.height, 134, accuracy: 1, "Only long lists use a separate viewport")
+    }
+
     private struct EditableCard: View {
         @State private var minutes = 15
         let choose: (CaseApprovalOutcome) -> Void
@@ -1312,13 +1356,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         try click(32, top - 26)
         XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1)
         XCTAssertFalse(window.canBecomeKey)
-        for x: CGFloat in [4, 120, 139, 308] {
-            try click(x, top - 109)
-            XCTAssertTrue(outcomes.isEmpty, "A gap approved at x = \(x)")
-        }
-        try click(278, top - 109)
-        XCTAssertGreaterThan(host.fittingSize.height, closed)
-        XCTAssertTrue(outcomes.isEmpty, "Opening either disclosure must never decide")
+        XCTAssertTrue(outcomes.isEmpty, "Reviewing the command must never decide")
         func findEditor(in view: NSView) -> CaseApprovalMinutesField.Editor? {
             if let editor = view as? CaseApprovalMinutesField.Editor { return editor }
             return view.subviews.compactMap(findEditor).first
@@ -1332,7 +1370,9 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             XCTAssertTrue(hit is CaseApprovalMinutesTextField || hit is CaseApprovalMinutesField.Editor,
                           "Editor must own the number and border at \(offset), got \(String(describing: hit?.frame))")
         }
-        for x: CGFloat in [18, 54, 128, 180, 214, 265, 300] {
+        XCTAssertEqual(native.field.stringValue, "15")
+        XCTAssertFalse(editing)
+        for x: CGFloat in [4, 180, rect.minX - 6, rect.maxX + 8, 300] {
             try click(x, row)
             XCTAssertTrue(outcomes.isEmpty, "A label, gap or empty space approved at x = \(x)")
         }
@@ -1343,6 +1383,8 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             }
             try click(x, row + y)
             let editor = try XCTUnwrap(window.firstResponder as? NSTextView)
+            XCTAssertTrue(editing)
+            XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1, "The field edits in place")
             XCTAssertEqual(editor.selectedRange(), NSRange(location: 0, length: 2))
             if y == 0 {
                 editor.insertText("37", replacementRange: editor.selectedRange())
@@ -1365,22 +1407,18 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             draft.doCommand(by: #selector(NSResponder.insertNewline(_:)))
         }
         RunLoop.main.run(until: Date().addingTimeInterval(0.06))
-        try click(128, top - host.fittingSize.height + 24)
-        XCTAssertEqual(host.fittingSize.height, closed, accuracy: 1)
-        XCTAssertTrue(outcomes.isEmpty, "Set duration must not grant access")
-        // Changing the disclosure mid-edit cannot strand suspended hotkeys
-        // or leave a stale invalid draft blocking the timed choice.
-        try click(278, top - 109)
-        let reopened = try XCTUnwrap(findEditor(in: host))
-        let target = reopened.convert(reopened.bounds, to: nil)
-        try click(target.midX, target.midY)
+        XCTAssertEqual(native.field.stringValue, "37")
+        try click(rect.midX, row)
         let current = try XCTUnwrap(window.firstResponder as? NSTextView)
-        current.insertText("241", replacementRange: current.selectedRange())
+        current.insertText("240", replacementRange: current.selectedRange())
         XCTAssertTrue(editing)
-        try click(275, top - 26)
+        current.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+        RunLoop.main.run(until: Date().addingTimeInterval(0.06))
         XCTAssertFalse(editing)
+        XCTAssertEqual(native.field.stringValue, "37", "Escape restores the value from before editing")
         try click(275, top - 26)
-        XCTAssertTrue(outcomes.isEmpty)
+        try click(275, top - 26)
+        XCTAssertTrue(outcomes.isEmpty, "Neither field editing nor disclosure can decide")
         try click(50, top - 109)
         XCTAssertEqual(outcomes, [.allowTimed(minutes: 37)])
         try click(70, top - 71)
@@ -1454,10 +1492,10 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(agent ? 700 : 250))
             host.layoutSubtreeIfNeeded()
-            if ["long", "limited", "focus"].contains(name) {
+            if ["long", "limited"].contains(name) {
                 let top = size.height - h - gap
                 try casePress(window, at: NSPoint(x: size.width / 2 + w / 2 - 35,
-                                                  y: top - (name == "focus" ? 109 : 30)))
+                                                  y: top - 30))
                 try await Task.sleep(for: .milliseconds(150))
                 host.layoutSubtreeIfNeeded()
             }

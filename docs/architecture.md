@@ -3135,7 +3135,7 @@ the results viewport accepts pointer hover or anchors a preview, including
 while scrolling to the keyboard selection.
 
 Island History pastes several rows in one opening: with a paste target,
-⌘-click marks rows in click order (a blue numbered badge; ⌘-click again
+⌘-click marks rows in click order (a monochrome numbered badge; ⌘-click again
 unmarks), Enter pastes the marked rows instead of the hovered one and closes
 History, and Escape clears the marks. Plain click (copy) and plain Enter on
 one row are unchanged; the footer teaches ⌘-click (Select), then with marks

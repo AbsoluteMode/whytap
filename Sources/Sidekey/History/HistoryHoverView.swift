@@ -50,8 +50,9 @@ enum HistoryHoverVisualStyle {
     static let rowIdleOpacity = 0.82
     static let rowHoverOpacity = 0.90
     static let hintOpacity = 0.82
-    /// Marked rows use the island's switch blue.
-    static let selectionColor = Color(red: 0.04, green: 0.52, blue: 1.0)
+    /// Marks return with their rows when switching sources. Keep the
+    /// numbers and the saved Drop marker in the same ink as navigation.
+    static let selectionColor = IslandInk.color
 }
 
 /// Keep the same local monitor for navigation and paste. The non-activating
@@ -400,11 +401,6 @@ struct HistoryHoverView: View {
 
     private var modeRow: some View {
         let navigation = HistorySourceNavigation(sources: Self.modeOrder, current: mode)
-        let pressed = keyMonitor.pressedKey
-        // On arrival at an end, acknowledge the key on the title. There is
-        // no further arrow in that direction to illuminate.
-        let arriving = (pressed == HotkeyGlyph.chevronLeft && navigation.neighbor(-1) == nil)
-            || (pressed == HotkeyGlyph.chevronRight && navigation.neighbor(1) == nil)
         return HStack(spacing: 0) {
             ForEach(navigation.sources, id: \.self) { candidate in
                 Group {
@@ -413,7 +409,7 @@ struct HistoryHoverView: View {
                             sourceArrow(-1, navigation: navigation)
                             Text(title(for: candidate))
                                 .font(.system(size: 12, weight: .semibold))
-                                .foregroundStyle(arriving ? Color(red: 0.56, green: 0.84, blue: 1) : IslandInk.color)
+                                .foregroundStyle(IslandInk.color)
                                 .overlay(alignment: .bottom) {
                                     Capsule().fill(IslandInk.color.opacity(0.78))
                                         .frame(height: 1.5).offset(y: 5)
@@ -900,15 +896,14 @@ private struct EdgeHistoryThumbnail: View {
     }
 }
 
-/// Paste order of a marked row: a small blue disk with its number.
+/// The number indicates paste order even without a color cue.
 private struct HistorySelectionBadge: View {
     let position: Int
 
     var body: some View {
         Text("\(position)")
             .font(.system(size: 10, weight: .bold).monospacedDigit())
-            // The system's text colour on a selected (accent) fill.
-            .foregroundStyle(Color(nsColor: .alternateSelectedControlTextColor))
+            .foregroundStyle(Color(nsColor: .textBackgroundColor))
             .frame(minWidth: 18, minHeight: 18)
             .padding(.horizontal, position > 9 ? 3 : 0)
             .background(Capsule().fill(HistoryHoverVisualStyle.selectionColor))

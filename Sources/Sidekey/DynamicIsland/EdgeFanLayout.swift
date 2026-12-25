@@ -28,6 +28,12 @@ final class EdgeFanPreferences: ObservableObject {
     init(defaults: UserDefaults = .standard, center: NotificationCenter = .default) {
         self.defaults = defaults
         self.center = center
+        // The island starts before onboarding marks this Mac as launched. Save the
+        // first position once so a relaunch keeps Edge. A missing key on an older
+        // installation means the user stayed on the original Notch default.
+        if defaults.object(forKey: Self.positionKey) == nil && !OnboardingLaunch.hasRunBefore(in: defaults) {
+            defaults.set(IslandPosition.right.rawValue, forKey: Self.positionKey)
+        }
         position = IslandPosition(rawValue: defaults.string(forKey: Self.positionKey) ?? "") ?? .notch
         let previous = IslandPosition(rawValue: defaults.string(forKey: Self.lastEdgeKey) ?? "") ?? .right
         lastEdge = previous == .notch ? .right : previous

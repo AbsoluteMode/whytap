@@ -1708,8 +1708,11 @@ Island display selection (multi-monitor):
   .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
 
 Edge placement (Settings → General → Island position)
-  EdgeFanPreferences exposes Notch and Edge. It reads legacy side values
-  and remembers the last position on this Mac across mode changes.
+  EdgeFanPreferences starts a new Mac on the right edge, with or without
+  a camera notch. Before onboarding marks the first launch, it saves the
+  initial position so a relaunch keeps Edge. An existing installation with
+  no saved position keeps Notch. A saved position always wins. Switching
+  to Notch remembers the last edge and its position on this Mac.
   SettingsOtherView labels idle fading and display selection for the edge light.
   Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
   as the Notch eye, with positive wording. The idle light and ring route

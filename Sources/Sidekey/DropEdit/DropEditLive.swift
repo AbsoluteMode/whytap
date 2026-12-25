@@ -88,6 +88,7 @@ final class DropEditLive {
         var running = false
         var hasFollowingWords = false
         var matchesSpeech = true
+        var writeRefused = false
         // A failed field read consumes neither the request nor a cached
         // answer. Limit subsequent probes to the normal pause cadence.
         var nextFieldProbe: TimeInterval?
@@ -342,6 +343,8 @@ final class DropEditLive {
                 self.cancel()
             } else if self.isActive(command), !self.canWrite(command) {
                 command.answer = answer
+            } else if self.isActive(command), command.matchesSpeech {
+                command.writeRefused = true
             }
         }
         operation = task
@@ -393,7 +396,10 @@ final class DropEditLive {
         phase = .finishing
         let task = Task { [weak self] in
             guard let self else { return }
-            defer { self.cancel() }
+            defer {
+                self.captureBlockedEdit(final: final)
+                self.cancel()
+            }
             await self.operation?.value
             guard self.phase == .finishing, self.isCurrent() else { return }
             if let phrase = self.phrase, phrase.answer != nil, self.canWrite(phrase) {
@@ -410,6 +416,20 @@ final class DropEditLive {
         }
         completion = task
         await task.value
+    }
+
+    /// A blocked answer may cover only one sentence. Use the entire final
+    /// transcript to find the remainder after the last verified change.
+    private func captureBlockedEdit(final: String) {
+        guard let phrase, isActive(phrase), phrase.matchesSpeech,
+              phrase.nextFieldProbe != nil || phrase.writeRefused, let context = bound,
+              context.lastLiveAction != nil, !context.mayHavePosted else { return }
+        let cached = phrase.answer != nil
+        switch DropEditSpeechProgress.delta(applied: context.liveSpeech, current: final) {
+        case .unchanged: return
+        case .continuation(let words): context.blockedEdit = (words, cached)
+        case .revised: context.blockedEdit = (nil, cached)
+        }
     }
 
     func cancel() {

@@ -66,6 +66,18 @@ preference allowed a successful save. An acknowledgement adds no entry.
 Keep the ID from that insert on the local notification. A newer take may
 already exist when the user opens it. The notice never carries the transcript.
 
+On 2026-12-25 a field changed after the first confirmed append. A later
+answer failed the field check, but completion still reported success for
+the whole take. The saved draft contained only the earlier change.
+After the final field check, mark this outcome as partial and leave the
+editor alone. Keep the existing verified draft and original transcript.
+When the applied speech is a known prefix, offer the remaining words in
+a separate History row. A cached answer may cover just the first of
+several remaining sentences, so use the final transcript to find the
+boundary. If the prefix changed, link only to the last verified draft.
+An uncertain post still requires inspection and never produces a second
+copy of words that may already have reached the editor.
+
 Renew the ten-second offer only at completion. Run the changed-word
 highlight after confirmation so the animation never delays a live edit.
 

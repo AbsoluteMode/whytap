@@ -49,13 +49,16 @@ final class AgentActionReceiptTests: XCTestCase {
     }
 
     func testOnlyRecognizedActionsCountAndFailuresStayVisible() {
-        for command in ["pbcopy < 'my file'", "printf '%s' 'данные' | /usr/bin/pbcopy",
+        for command in ["pbcopy < 'my file'", #"pbcopy < ~/Application\ Support/my\ file"#,
+                        "printf '%s' 'данные' | /usr/bin/pbcopy",
                         "set -o pipefail; tr a b | pbcopy", "/usr/bin/open -a 'TextEdit'", "open ~/Downloads",
                         #"/bin/zsh -lc 'printf '\''%s'\'' '\''42'\'' | pbcopy'"#] {
             XCTAssertTrue(AgentActionReceipt.command(command), command)
         }
         for command in ["echo pbcopy", "echo 'x | pbcopy'", "pwd", "false | pbcopy",
-                        "pbcopy < missing; true", "open --help", "true"] {
+                        "pbcopy < missing; true", #"pbcopy < my\ file; true"#,
+                        #"pbcopy < my\ file | true"#, #"pbcopy < $(echo my\ file)"#,
+                        "open --help", "true"] {
             XCTAssertFalse(AgentActionReceipt.command(command), command)
         }
         let receipt = AgentActionReceipt()

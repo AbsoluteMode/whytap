@@ -2852,6 +2852,10 @@ Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 
 An action-only turn may end with a compact check in the right wing.
+An unconfirmed action or Telegram delivery gets its own non-retryable
+notice. A connector error is reported separately. An approved send needs a
+valid tool result under the same lease and pin. Missing or malformed replies
+never produce a check or trigger another send.
 Native finish_answer uses status done with empty answer, insert_text, actions
 and sources. AgentActionReceipt
 requires evidence of a successful operation in this turn. An approval alone

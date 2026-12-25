@@ -1,5 +1,34 @@
 import Foundation
 
+/// These are terminal outcomes. Missing evidence is neither a success nor
+/// proof that it is safe to run the operation again.
+enum AgentActionIssue: String {
+    case deliveryUnconfirmed = "delivery_unconfirmed"
+    case connectorError = "telegram_connector_error"
+    case actionUnconfirmed = "action_unconfirmed"
+    case actionFailed = "action_failed"
+
+    var title: String {
+        switch self {
+        case .deliveryUnconfirmed: return "Delivery unconfirmed"
+        case .connectorError: return "Telegram connector error"
+        case .actionUnconfirmed: return "Action unconfirmed"
+        case .actionFailed: return "Action failed"
+        }
+    }
+
+    var event: AgentSSEEvent {
+        let message: String
+        switch self {
+        case .deliveryUnconfirmed: message = "The message or file may have been sent. Check Telegram before sending again."
+        case .connectorError: message = "The connector reported an error. Check Telegram before sending again."
+        case .actionUnconfirmed: message = AgentActionReceipt.unconfirmedMessage
+        case .actionFailed: message = "A tool failed. Check the result before trying again."
+        }
+        return .error(code: rawValue, message: message, retryable: false)
+    }
+}
+
 /// One turn only, on its provider's serial event queue. A request to omit
 /// prose and a successful operation are independent requirements.
 // WHY: .project-docs/decisions/2026-12-19-agent-action-check.md
@@ -28,6 +57,7 @@ final class AgentActionReceipt {
     private var failed = false
     private var pending: [String: Bool] = [:]
     var confirmed: Bool { succeeded && !failed && pending.isEmpty }
+    var issue: AgentActionIssue { failed ? .actionFailed : .actionUnconfirmed }
 
     func record(success: Bool, action: Bool) {
         if !success { failed = true }
@@ -116,7 +146,10 @@ final class AgentActionReceipt {
         if let redirect = script.firstIndex(of: "<"),
            let left = AgentActionPolicy.pipeline(String(script[..<redirect])),
            left.count == 1, left[0].count == 1, (left[0][0] as NSString).lastPathComponent == "pbcopy",
-           let right = AgentActionPolicy.pipeline(String(script[script.index(after: redirect)...])),
+           // An escaped space in a literal input path is part of the same word.
+           // Normalize it for recognition only. Keep the policy parser strict.
+           let right = AgentActionPolicy.pipeline(script[script.index(after: redirect)...]
+               .replacingOccurrences(of: "\\ ", with: "_")),
            right.count == 1, right[0].count == 1 { return true }
         guard let pipeline = AgentActionPolicy.pipeline(script), let last = pipeline.last, let executable = last.first,
               !last.contains("--help"), !last.contains("-h") else { return false }
@@ -137,7 +170,6 @@ final class AgentActionReceipt {
     func resolve(_ event: AgentSSEEvent) -> AgentSSEEvent {
         guard case .finalAnswer(let text) = event,
               text.trimmingCharacters(in: .whitespacesAndNewlines) == Self.marker else { return event }
-        return confirmed ? .actionCompleted : .error(code: "action_unconfirmed",
-            message: Self.unconfirmedMessage, retryable: false)
+        return confirmed ? .actionCompleted : issue.event
     }
 }

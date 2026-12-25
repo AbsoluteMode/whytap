@@ -121,10 +121,20 @@ final class NativeAgentProvider: CLIProvider {
         }
         try Task.checkCancellation()
         events.yield(.toolExecuting(tool: NativeAgentSources.sendName, label: "Sending in Telegram"))
-        let result = try? await send(request.target, request.arguments)
+        let issue: AgentActionIssue?
+        do {
+            let result = try await send(request.target, request.arguments)
+            issue = result.isError ? .connectorError : nil
+        } catch MCPError.server {
+            issue = .connectorError
+        } catch {
+            // A timeout, disconnect or invalidated lease can follow delivery.
+            // Do not feed the request back to the model or replay it here.
+            issue = .deliveryUnconfirmed
+        }
         try Task.checkCancellation()
-        guard result?.isError == false else {
-            events.yield(.error(code: "native_agent", message: "Couldn’t confirm delivery. Check Telegram before retrying.", retryable: false))
+        if let issue {
+            events.yield(issue.event)
             return
         }
         events.yield(.actionCompleted)
@@ -357,7 +367,8 @@ final class NativeAgentProvider: CLIProvider {
             if let final = completion {
                 if final.status == .done {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
-                        throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)
+                        continuation.yield(receipt.issue.event)
+                        return
                     }
                     try? conversation.append(user: prompt, assistant: "✓", directory: directory)
                     lock.withLock { sessionID = conversation.id }

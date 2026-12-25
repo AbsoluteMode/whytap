@@ -530,11 +530,14 @@ final class NativeAgentSourcesTests: XCTestCase {
     }
 
     func testTelegramDenialAndUnknownDeliveryEndTheTurnWithoutRetry() async throws {
-        for outcome in ["denied", "disconnected", "error"] {
+        for outcome in ["denied", "disconnected", "timeout", "malformed", "error", "server"] {
             var catalog = telegramCatalog()
             catalog.send = { target, args in
                 self.calls.append((target.tool.id, args))
                 if outcome == "disconnected" { throw MCPError.notConnected }
+                if outcome == "timeout" { throw MCPError.timedOut(seconds: 60) }
+                if outcome == "malformed" { throw MCPError.invalidResponse }
+                if outcome == "server" { throw MCPError.server(code: -32000, message: "Private details") }
                 return .init(text: "Try again", isError: true, shortened: false)
             }
             let result = try await sendTurn([[toolCall("source_send", message, id: "send")]], catalog: catalog,
@@ -544,9 +547,14 @@ final class NativeAgentSourcesTests: XCTestCase {
             XCTAssertEqual(calls.count, outcome == "denied" ? 0 : 1)
             if outcome == "denied" {
                 XCTAssertEqual(result.events.last, .done(sources: []))
-            } else if case .error(_, _, false)? = result.events.last {
-                continue
-            } else { XCTFail("Unknown delivery cannot be automatically retried") }
+            } else {
+                let expected: AgentActionIssue = ["error", "server"].contains(outcome) ? .connectorError : .deliveryUnconfirmed
+                XCTAssertEqual(result.events.last, expected.event, outcome)
+                guard case .error(_, let text, false)? = result.events.last else {
+                    return XCTFail("Unknown delivery cannot be automatically retried")
+                }
+                XCTAssertFalse(text.contains("Private details") || text.contains("Try again"))
+            }
         }
     }
 

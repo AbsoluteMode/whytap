@@ -5,7 +5,7 @@ import Foundation
 /// The place a `whytap://` link shows. Any web page can open a link, so a
 /// link only shows where a feature lives: it never records, captures,
 /// toggles a mode, copies, pastes, authenticates or quits. Action tools open
-/// their own window or their Toolbox pane, whose button stays explicit.
+/// their own window or their settings. The action stays explicit.
 /// Add a case only if it is show-only (Invariant 7).
 /// WHY: .project-docs/decisions/2026-10-20-whytap-links.md
 enum WhytapLinkDestination: Equatable {
@@ -13,7 +13,7 @@ enum WhytapLinkDestination: Equatable {
     case hoverPanel(HoverInlinePanel)
     /// Open Settings and highlight this sidebar tab or the Quit row.
     case settings(HoverNavigationTarget)
-    /// Open Settings -> Toolbox with this tool's pane selected.
+    /// Show the tool's screen in Features, or its row in Hover.
     case toolboxTool(HoverTool)
     case translation(TranslationWindowController.Mode)
     /// Open Settings -> Meetings on this note. An unknown id shows the list.
@@ -99,8 +99,7 @@ enum WhytapLink {
         case .clipboard: return .hoverPanel(.history)
         case .notifs: return .hoverPanel(.notifications)
         case .vocab: return .hoverPanel(.vocabularyEditor)
-        // Both Case surfaces request Touch ID on appear; a link must not
-        // prompt. Toolbox lists Case in its catalog for the user to click.
+        // Case itself requests Touch ID. Show Hover without opening a vault.
         case .caseVault: return .settings(.tab(.toolbox))
         case .filler: return .hoverPanel(.fillerEditor)
         case .layoutSwitch: return .hoverPanel(.switchWords)
@@ -114,7 +113,7 @@ enum WhytapLink {
         case .quit: return .settings(.quitRow)
         case .settings: return .settings(.tab(.features))
         case .tasks: return .hoverPanel(.tasks)
-        // Closed Calendar ("Soon"): the link shows its Toolbox pane instead.
+        // Closed Calendar ("Soon"): show its settings instead.
         case .calendar: return tool.isComingSoon ? .toolboxTool(.calendar) : .hoverPanel(.calendar)
         case .translate: return .translation(.text)
         // The window opens idle; subtitles start from its own button.

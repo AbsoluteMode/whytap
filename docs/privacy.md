@@ -146,7 +146,7 @@ the user’s local files and is absent from the source repository.
 
 The Display tool reads and sets the display backlight through macOS DisplayServices
 while its hover strip is open (each Brightness keys press opens it), and reads the
-level once when hover opens with Display pinned and when Settings -> Toolbox ->
+level once when hover opens with Display pinned and when Settings -> Features ->
 Display appears. While Extra or Hold brightness is on, it also reads the selected
 display's level every half second with the strip closed. External changes keep
 Extra enabled. Optional Hold restores the chosen backlight level, including
@@ -211,7 +211,7 @@ Data-use policies depend on the selected provider and its account settings.
   editable text field before recording, the focused field's role and
   document address for Smart formatting, verification of the dictated range
   and its position for Edit and, only
-  when Brightness keys is switched on in Settings → Toolbox → Display, the
+  when Brightness keys is switched on in Settings → Features → Display, the
   Mac's brightness keys.
 - Microphone: dictation and meetings.
 - System Audio Recording: the other side of a call, only while a meeting is

@@ -246,7 +246,7 @@ struct OnboardingToolboxStage: View {
         self.shownTool = shownTool
     }
 
-    /// The whole Toolbox catalog, as Settings → Toolbox lists it: every tool
+    /// The Hover catalog, including tools that are off: every tool
     /// but Settings (always on the island), tools not out yet included.
     // Help is not a ring tile: the last step already says where to ask.
     // Switch's word lists are a tool of a feature that is off until turned on,
@@ -273,7 +273,7 @@ struct OnboardingToolboxStage: View {
     var body: some View {
         VStack(spacing: 0) {
             OnboardingWireTitle(title: "Tools above the island.",
-                                lede: "Hover the island at the top of the screen. Pick yours in Settings → Toolbox.")
+                                lede: "Choose your island tools in Settings → Features → Hover.")
             ring
                 .frame(maxHeight: .infinity)
             OnboardingWirePill("Continue", isDefault: true, action: model.next)
@@ -387,7 +387,7 @@ struct OnboardingToolboxStage: View {
     private func card(_ tool: HoverTool?) -> some View {
         let text = Self.card(for: tool)
         return VStack(spacing: 3) {
-            Text("TOOLBOX")
+            Text("TOOLS")
                 .font(OnboardingTheme.mono(9, weight: .medium))
                 .tracking(1.4)
                 .foregroundColor(tool == nil ? OnboardingTheme.muted : OnboardingWireframeInk.roseColor)

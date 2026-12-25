@@ -1,8 +1,8 @@
 # Add or change a hover tool
 
 The user chooses any number of tools in **Settings → Features → Hover** (a list
-in the island's order: switch a tool off or on, Move Up/Down in its menu) or in
-**Settings, Toolbox**, and reorders them in the island itself: press a tile and
+in the island's order with switches and Move Up/Down in each tool’s menu).
+To reorder in the island itself, press a tile and
 drag it (it lifts after 4 points of movement) over another tile, let go. Selected tools wrap
 into rows of three compact capsules, 52 points high. The drawer has exactly the
 same width as the compact island, using its actual notch-derived `compactWidth`.
@@ -10,11 +10,7 @@ Each cell width is `(panelWidth - 24 - 16) / 3`: 90 points for a 310-point islan
 or about 90.67 for 312 points. Each shows an icon and title inside; a tool's
 current state (mode, language, recording, brightness) is read by VoiceOver,
 not drawn as a caption. Settings stays last and cannot
-be removed. The Settings editor keeps Add and Settings fixed in its header;
-saved tools scroll horizontally while the catalog scrolls vertically below.
-Click Add to choose a tool, or drag a tile onto it. Already pinned catalog tiles
-remain usable and draggable. The right pane hosts mini apps; its header and
-context menu can add/remove a tool. The live hover grid shows the selected tools. The search
+be removed. The live hover grid shows the selected tools. The search
 field above it searches the full catalog and launches a tool without pinning it.
 At most four rows are visible in a 312-point grid viewport; the thirteenth
 and later selections scroll without being removed. New-install defaults have six
@@ -43,11 +39,9 @@ All paths below start at `Sources/Sidekey/`.
 | Measured pointer targets, viewport clipping and down/up ownership | `DynamicIsland/IslandHoverHitBridge.swift`, `DynamicIsland/IslandPanel.swift` |
 | More tools menu and inline shortcut editor | `DynamicIsland/IslandHoverMoreTools.swift`, `DynamicIsland/IslandHoverHotkeyCell.swift`, `DynamicIsland/IslandHoverHotkeyEditor.swift` |
 | Catalog search, aliases, AppKit search field and keyboard commands | `DynamicIsland/IslandHoverToolSearch.swift` |
-| Drag/drop catalog, fixed Add and selected layout | `Settings/ToolboxSettingsView.swift` |
 | Hover screen: ordered list, switches, Move actions | `Settings/Features/HoverFeatureView.swift` |
 | Press-and-drag reorder in the island's tool grid | `DynamicIsland/IslandHoverHitBridge.swift` (`IslandHoverReorder`) |
 | Reorder motion: floating tile, frames, springs | `DynamicIsland/IslandHoverReorderMotion.swift` |
-| Embedded History, Record and translation panels | `Settings/ToolboxMiniApps.swift` |
 | App services and hotkey dispatch | `AppDelegate.swift` (`onToolHotkeyActivated`) |
 | Feature hotkey labels and hints | `Hotkeys/HotkeysSettingsView.swift`, `HelpWindowController.swift` |
 | Inline Tasks and daily Calendar | `Planner/TodoHoverView.swift`, `Planner/CalendarHoverView.swift`, `Planner/CalendarConnectView.swift` |
@@ -62,7 +56,7 @@ All paths below start at `Sources/Sidekey/`.
    `IslandActions` closure with a harmless preview default and a real production
    handler in `AppDelegate`. For an inline panel, also add its panel state and
    view in `IslandView`.
-4. Update exhaustive switches in the live hover, Toolbox, search aliases and any
+4. Update exhaustive switches in the live hover, search aliases and any
    navigation surfaces. Search results, tile clicks and feature hotkeys must
    cause the same effect. Search results must not mutate the saved layout.
 5. Keep `HoverLayoutStore.columns` and the shared height calculation aligned. A
@@ -82,7 +76,7 @@ All paths below start at `Sources/Sidekey/`.
    search only, with the capsule title Display. Its strip is shorter than the
    tools, so the band keeps the
    previous height until the pointer is over the drawer's final frame, also on
-   a quick move. Settings -> Toolbox ->
+   a quick move. Settings -> Features ->
    Display offers Hold brightness, Extra and Brightness keys without the island; a
    brightness key opens the strip as a glance without keyboard focus.
 

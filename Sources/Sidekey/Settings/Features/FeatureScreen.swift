@@ -453,8 +453,8 @@ struct FeatureSwitchCard: View {
         switch info.activation {
         case .alwaysOn: return "There is nothing to switch: it waits for its shortcut."
         case .islandTools(let tools):
-            return tools.count > 1 ? "Show or hide them in Toolbox; their shortcuts work either way."
-                : "Show or hide it in Toolbox; its shortcut works either way."
+            return tools.count > 1 ? "Show or hide them in Hover. Their shortcuts work either way."
+                : "Show or hide it in Hover. Its shortcut works either way."
         case .userSwitch: return isOn ? "Turn it off if you don’t use it." : "Turn it on to use it."
         }
     }
@@ -472,7 +472,7 @@ struct FeatureSwitchCard: View {
                     if let isOn {
                         MacSwitch(isOn: isOn, label: info.name).disabled(busy)
                     } else if case .islandTools = info.activation {
-                        MacButton(title: "Toolbox", action: openIslandTools).fixedSize()
+                        MacButton(title: "Hover", action: openIslandTools).fixedSize()
                     }
                 }
             }
@@ -535,7 +535,7 @@ struct FeatureScreenView<Settings: View>: View {
             FeatureScreenHeader(info: info, about: info.about) { context.selection.shownFeature = nil }
             if info.activation != .alwaysOn {
                 FeatureSwitchCard(info: info, status: status, isOn: isOn, busy: busy, problem: problem,
-                                  openIslandTools: { context.selection.select(.toolbox) })
+                                  openIslandTools: { context.selection.open(.hover) })
             }
             FeatureNeedsBanner(feature: feature, context: context)
             // One strip per clip: Translate & Subtitles shows both tools.

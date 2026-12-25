@@ -86,6 +86,7 @@ struct SettingsWindowView: View {
             setTargetLanguage: toolboxDeps.setTargetLanguage,
             volumeDuck: otherVolumeDuckConfig,
             openHoverPanel: toolboxDeps.openHoverPanel,
+            openTranslation: { [toolboxDeps] mode in toolboxDeps.translationController()?.show(mode) },
             agentOn: { AgentOtherSection.isOn(enabled: agentEnabled(),
                                               activeProvider: AgentProviderStore.shared.activeProvider) },
             meetingsOn: otherMeetingsEnabled,
@@ -244,7 +245,7 @@ struct SettingsWindowView: View {
     @ViewBuilder
     private var detailPane: some View {
         switch selection.selectedTab {
-        case .features:
+        case .features, .agentMode, .notifications, .toolbox:
             SettingsFeaturesView(
                 selection: selection,
                 models: apiAndModelsViewModel,
@@ -273,15 +274,6 @@ struct SettingsWindowView: View {
                 privacyPreferences: privacyPreferences,
                 screenshotProtectionChanged: screenshotProtectionChanged,
                 open: { selection.select($0) }
-            )
-        case .agentMode, .notifications:
-            // Never selected: `select` opens the Agent's or Notify's screen in Features.
-            EmptyView()
-        case .toolbox:
-            ToolboxSettingsView(
-                hoverStore: HoverLayoutStore.shared,
-                selection: selection,
-                deps: toolboxDeps
             )
         case .integrations:
             SettingsIntegrationsView(codingTools: codingTools ?? .shared)
@@ -374,7 +366,7 @@ final class SettingsWindowSelection: ObservableObject {
     @Published private var notesAtOverview = true
     /// The feature row Keys & models scrolls to and highlights; the tab clears it once shown.
     @Published var focusedFeature: AIFeature?
-    /// The tool Toolbox selects on appear (a `whytap://tool/` link); Toolbox clears it.
+    /// The tool to reveal in Hover when a link has no separate feature screen.
     @Published var focusedTool: HoverTool?
     /// The feature whose own screen Features shows; nil is the list.
     @Published var shownFeature: AppFeature?
@@ -410,9 +402,8 @@ final class SettingsWindowSelection: ObservableObject {
         } else {
             previousNonNotesTab = availableTab
         }
-        // The sidebar's Features row is "Features home": back to the list.
-        // A link to the old Agents or Notifications tab opens the Agent's or
-        // Notify's own screen.
+        // The sidebar opens the list. A former tab opens its own feature.
+        focusedTool = nil
         if availableTab == .features { shownFeature = tab.featureScreen }
         selectedTab = availableTab
     }
@@ -433,14 +424,13 @@ final class SettingsWindowSelection: ObservableObject {
     }
 
     /// Where a tab outside the sidebar leads back to: the screen it was
-    /// opened from (Meeting Notes for the notes, Hover for Toolbox) or General.
+    /// opened from (Meeting Notes for the notes) or General.
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     var backLink: (title: String, tab: SettingsWindowTab, feature: AppFeature?)? {
         switch selectedTab {
         case .notes: return notesAtOverview ? ("Meeting Notes", .features, .meetings) : nil
-        case .toolbox: return ("Hover", .features, .hover)
         case .integrations, .backup: return ("General", .other, nil)
-        case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications: return nil
+        case .features, .apiAndModels, .hotkeys, .permissions, .other, .agentMode, .notifications, .toolbox: return nil
         }
     }
 
@@ -463,10 +453,15 @@ final class SettingsWindowSelection: ObservableObject {
         select(.apiAndModels)
     }
 
-    /// Opens Toolbox on one tool's pane without running its action.
+    /// A link shows a tool's settings and never invokes its action.
     func focus(_ tool: HoverTool) {
-        select(.toolbox)
-        focusedTool = tool
+        select(.features)
+        if let feature = HoverFeatureView.feature(for: tool) {
+            shownFeature = feature
+        } else {
+            shownFeature = .hover
+            focusedTool = tool
+        }
     }
 
     func leaveNotes() {

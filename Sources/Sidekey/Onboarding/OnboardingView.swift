@@ -1194,7 +1194,7 @@ struct OnboardingCustomizePage: View {
                                             detail: "What the island shows.",
                                             selected: selected == .hover, select: { model.customizeVideo = .hover }) {
                         OnboardingOutlineButton(title: "Open", action: model.openToolbox)
-                            .accessibilityLabel("Open Toolbox settings")
+                            .accessibilityLabel("Open Hover settings")
                     }
                 }
                 .padding(.top, 24)

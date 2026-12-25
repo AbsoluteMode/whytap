@@ -2717,11 +2717,14 @@ CompleteUnlessOpen files on read, so agents reach Tasks on a locked screen.
 WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
-those and reopens closed ancestors. Hover shows top-level tasks only
-(title, then status and "N steps" for its subtasks); a click on the title opens the task in
-place (TodoHoverModel.opened, one at a time, closed again on every opening) with
-its subtasks indented under it, statuses,
-a read-only preview on hover and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
+those and reopens closed ancestors. The island and detached panel share
+a monochrome list. If the task has a status or a step count, it occupies
+the second line. Otherwise the title can use both lines. TodoCompactStatus.rowText separates a recognized
+label from its instruction for display only. Clicking a title opens the
+task in place (TodoHoverModel.opened, one at a time, closed again on every
+opening) with the full instruction, indented steps and actions below them.
+Hover previews are read-only. Add Subtask, Status and Rename work inline.
+`todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.

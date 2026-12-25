@@ -1,28 +1,5 @@
 import SwiftUI
 
-struct TodoMoveProjectButton: View {
-    @ObservedObject var model: TodoHoverModel
-    let id: UUID
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        Button {
-            model.showProjects(.move(id))
-        } label: {
-            Text("Move to project")
-                .font(.system(size: 10.5, weight: .medium))
-                .lineLimit(1)
-                .padding(.horizontal, 8).frame(height: 22)
-                .foregroundStyle(.white.opacity(0.94))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(TodoHeaderButtonStyle(focused: focused))
-        .focused($focused)
-        .accessibilityLabel("Move to project")
-        .help("Move to project")
-    }
-}
-
 /// Keep capture and project drafts separate when switching in either host.
 struct TodoNewProjectField: View {
     @ObservedObject var model: TodoHoverModel

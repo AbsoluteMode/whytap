@@ -353,8 +353,10 @@ Both `whytap mcp` and `whytap case mcp` expose these Case tools.
 
 ### Allow agents to use specific keys
 
-In **Case → Allow**, select one or more connected agents. Search across
-projects and mark the keys they can use. Select the count to review just
+In **Case → Allow**, icons on the right of each key show the agents with
+saved per-key Bypass. Hover over the icons for their names. Project-wide
+permissions are separate. Select one or more connected agents and mark
+keys on the left to grant access. Select the count to review just
 those keys. **Allow Bypass** saves every selected key for every selected
 agent. It runs no command. Agents can use those keys without a prompt.
 

@@ -16,12 +16,21 @@ public enum CaseBrokerClientError: Error, Equatable {
 /// newline-delimited JSON.
 public final class UnixSocketBrokerClient: CancellableCaseBrokerCalling {
     private let socketURL: URL
-    private let timeout: TimeInterval
+    private let timeout: TimeInterval?
+    private static let defaultTimeout: TimeInterval = 120
 
-    /// `timeout` bounds each read/write; approval prompts can take a minute.
-    public init(socketURL: URL, timeout: TimeInterval = 120) {
+    /// An explicit timeout bounds each read/write, including case run.
+    public init(socketURL: URL, timeout: TimeInterval? = nil) {
         self.socketURL = socketURL
         self.timeout = timeout
+    }
+
+    func receiveTimeout(for request: CaseBrokerRequest) -> TimeInterval {
+        if let timeout { return timeout }
+        // A single, silent read spans the queue. Leave room for the broker's
+        // timeout reply without adding any time to the approval itself.
+        if case .resolveRun = request { return CaseBrokerRequest.runApprovalLifetime + 5 }
+        return Self.defaultTimeout
     }
 
     public func send(_ request: CaseBrokerRequest) throws -> CaseBrokerResponse {
@@ -38,8 +47,9 @@ public final class UnixSocketBrokerClient: CancellableCaseBrokerCalling {
         defer { cancellation?.detach(); close(fd) }
         var noSigPipe: Int32 = 1
         setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &noSigPipe, socklen_t(MemoryLayout<Int32>.size))
-        var tv = timeval(tv_sec: Int(timeout), tv_usec: 0)
+        var tv = timeval(tv_sec: Int(receiveTimeout(for: request)), tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
+        tv.tv_sec = Int(timeout ?? Self.defaultTimeout)
         setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
 
         var addr = sockaddr_un()

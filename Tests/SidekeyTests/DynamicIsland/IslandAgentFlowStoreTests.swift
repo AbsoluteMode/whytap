@@ -63,9 +63,11 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         flow.refreshFromResponseStore()
         XCTAssertEqual(flow.wing, .actionCompleted)
         XCTAssertEqual(flow.wingFaceWidth, IslandFrameLayout.agentWingInCapsuleWidth)
+        XCTAssertTrue(flow.showsEdgeCheck)
         XCTAssertFalse(flow.answerPanelVisible)
         try await Task.sleep(for: .milliseconds(120))
         XCTAssertEqual(flow.wing, .hidden)
+        XCTAssertFalse(flow.showsEdgeCheck)
         flow.showActionCompletion()
         flow.dropPhaseChanged(.recording)
         XCTAssertEqual(flow.wing, .recording(transcript: ""))
@@ -122,6 +124,39 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             XCTAssertEqual(flow.wing == .actionCompleted, allow)
             XCTAssertEqual(response.approvalFeedback == nil, allow)
             response.reset()
+        }
+    }
+
+    func testEdgeCheckFitsOneSlotOnlyAfterAnApprovedTurnReturnsToIdle() async throws {
+        for allow in [true, false] {
+            let (flow, response) = makeStore()
+            flow.agentPhaseChanged(.executing)
+            await response.consume(AsyncStream { stream in
+                stream.yield(.permissionRequest(id: "test", toolName: "Example", summary: "", inputJSON: "{}"))
+                stream.finish()
+            })
+            flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsEdgeCheck)
+            response.respond(to: try XCTUnwrap(response.actionablePermission), allow: allow)
+            XCTAssertFalse(flow.showsEdgeCheck, "Preserve the active Agent indicator")
+            await response.consume(AsyncStream { stream in
+                stream.yield(.done(sources: []))
+                stream.finish()
+            })
+            flow.agentPhaseChanged(.idle)
+            flow.refreshFromResponseStore()
+            XCTAssertEqual(flow.wing, .answerControls)
+            XCTAssertEqual(flow.showsEdgeCheck, allow)
+            XCTAssertEqual(flow.visibleWingWidth(edge: true), allow ? 70 : 76)
+            XCTAssertEqual(flow.visibleWingWidth(edge: false), 76)
+            XCTAssertFalse(response.actionCompleted, "Approval alone is not action completion")
+
+            flow.dropPhaseChanged(.recording)
+            XCTAssertFalse(flow.showsEdgeCheck)
+            flow.dropPhaseChanged(.idle)
+            response.reset()
+            flow.refreshFromResponseStore()
+            XCTAssertFalse(flow.showsEdgeCheck)
         }
     }
 

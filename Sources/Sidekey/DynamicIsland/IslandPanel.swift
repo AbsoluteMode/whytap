@@ -1415,6 +1415,7 @@ final class IslandPanel: NSPanel {
                 guard let self, self.edgePresentation != presentation else { return }
                 let moved = self.edgePresentation?.separateAnswer != presentation?.separateAnswer
                     || self.edgePresentation?.showsRow != presentation?.showsRow
+                    || self.edgePresentation?.markOnly != presentation?.markOnly
                     || self.edgePresentation?.fan?.command != presentation?.fan?.command
                     || self.edgePresentation?.leading != presentation?.leading
                     || self.edgePresentation?.showsIsland != presentation?.showsIsland

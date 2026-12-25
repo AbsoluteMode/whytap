@@ -1172,6 +1172,11 @@ It acknowledges the decision only. The card releases its hit area immediately.
 The mark is passive. Escape and VoiceOver can still close the answer while
 the pointer close target is hidden. Reduce Motion fades in the full mark.
 
+On Edge, when the Agent is idle and the approval mark is still visible,
+show a single green check in a 70 pt capsule with no orb or surrounding ring.
+An action completed without a text reply uses the same compact check on its
+own timer. The active Agent and the notch keep their existing indicators.
+
 Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
 exception instead: **Bypass mode** under Allow file edits and commands, with an
 orange triangle and the consequence in words, hidden while actions are off.

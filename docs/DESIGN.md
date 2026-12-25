@@ -1566,36 +1566,27 @@ Later query parts that start a key-name word add to a partial match; parts of th
 `docs/decisions/2026-10-21-case-search-project-ranking.md`.
 
 
-## To-do tree and statuses — 2026-11-03
+## Tasks list and statuses — 2026-12-25
 
-- Subtasks indent 14pt per level (at most five levels) inside the same rounded
-  row cards; a 12pt chevron column keeps titles aligned and shows a direct-child
-  count capsule when collapsed. Parents use a medium title weight.
-- Titles wrap to two lines; the status sits under the title in 10.5pt at 68%
-  white after a small branch glyph, up to two lines, with the full text in a
-  tooltip. Why: progress notes read as part of the task without competing with it.
-- Row actions: the check circle or title toggles completion (a folder closes its
-  subtasks, which stay struck through until the panel closes); a hover "+" adds a
-  subtask in an inline field under the row; the context menu edits status and
-  title in place. Return commits, Escape cancels, an empty status clears it.
-- Hovering a row whose title or status is cut off (more than two lines) shows a
-  280pt full-text bubble left of the drawer, placed like the History preview:
-  parent title, full title, full status and open subtask count. It is
-  non-interactive and clears on leave, inline editing and panel changes.
-  Use an opaque charcoal surface for the bubble so its white text stays
-  legible over light and dark windows behind the island.
-  User feedback 2026-11-03: hover must show the whole text, as in History.
+- The island and detached panel share one monochrome list. Draw a 0.5 pt
+  separator between top-level tasks, starting at the title. Leave room
+  to drag the window between rows. Keep the row background clear.
+- Put the 13 pt title beside the completion circle. Use the second line
+  for an 11.5 pt status or step count when available. Otherwise the title
+  can use both lines. Hover underlines the title with dots and keyboard
+  focus uses a solid line. Neither moves the text.
+- Click the title to read the full instruction, project, source and recent
+  updates. Steps align with the title. Further levels indent by 14 pt.
+  Add a step, Move to project and an optional source link follow the steps.
+  Right-click to rename or edit status. Return saves and Escape cancels.
+- Hover previews show the full text without shifting the list. The island
+  uses its opaque charcoal bubble. The detached panel uses a native tooltip.
 
 ## Tasks projects — 2026-12-24
 
-The folder sits between the draggable title and History. It shows the
-selection once projects exist. Reserve space for History and truncate only
-the project name in the middle. Both the project list and the move action
-use the task list's own space, so neither needs a second window. The
-selected row has a checkmark and the new project field has its own draft.
-Use the same 26 pt header, 32 pt field and hover, press and focus surfaces
-in both hosts. In All tasks the folder label identifies the project. Within
-one project the header already provides that context.
+The filter button beside History opens the project and status menu.
+Changing the filters leaves assignments intact. The separate Move to project
+action opens the destination list and a field for creating a project.
 
 ## Floating Tasks — 2026-12-16
 
@@ -1619,15 +1610,14 @@ active tasks and the input; History is secondary. This replaces only the To-do
 catalog entry's former large-window direction.
 
 - Use the existing island width (including 310pt) and a 290pt content band inside
-  the shared glass drawer. A 26pt header contains Back, Tasks and History. Rows
-  scroll within the panel; titles use 12pt, history dates 10pt. Why: the list stays
-  compact and its native pointer band matches visible content.
+  the shared glass drawer. The 26 pt header includes Back, Tasks, the filter
+  button and History. Rows scroll within the panel. History dates use 10 pt.
 - Input stays 32pt high and shows a caret on focus. Return adds. Empty
   input does nothing; invalid input or failed persistence keeps the draft.
   A successful Return scrolls the new row into view, including in a long list.
   Opening the tool explicitly acquires keyboard focus, ordinary hover does not.
   Why: capture takes one action without stealing focus from the user's editor.
-- Clicking the entire task row toggles completion. Completed rows stay at the
+- Clicking the circle toggles completion. Completed rows stay at the
   bottom during this opening, with a checkmark and strikethrough; the next opening
   shows active tasks only. History sorts completed tasks by completion time and
   supports reopening. Why: accidental completion is reversible before closing.

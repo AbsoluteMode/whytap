@@ -119,7 +119,7 @@ Modifier glyphs and their VoiceOver pronunciations live on
   (`.hold` = release-to-stop, `.tap`/Toggle = second-tap-to-stop). The gesture
   switch is live for non-Space bindings and locked on Hold for Space. All Drop
   hint surfaces (Help, onboarding, idle chip, Dynamic Island
-  passive hints, Toolbox caption) source the caps from
+  passive hints) source the caps from
   `configuration.dropVoiceShortcut` and the gesture word from
   `configuration.normalizedDropGesture.voiceTitle`, so a rebind propagates
   everywhere from one source of truth. The Dynamic Island's Agent Voice and
@@ -324,8 +324,8 @@ Settings → Hotkeys → Tools lists the complete `HoverTool` catalog. Record a
 shortcut beside a named function and Save; remove it with the clear button and
 Save. Escape cancels recording, Revert discards the draft, and Reset to defaults
 clears optional tool bindings. New installs do not reserve Option 1–5.
-Settings → Toolbox also sets the selected tool's shortcut in the Hotkey block
-at the top of its pane: Set, Change or remove, saved at once through the same
+In Settings → Features → Hover, expand a tool’s row to set, change or remove
+its shortcut. The change is saved immediately through the same
 `HotkeyPreferences.apply` path, conflict check and recorder
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
@@ -449,7 +449,7 @@ Manual Meeting Notes recording has a configurable global hotkey (default
 ⌥M, tap = toggle): press starts a recording immediately — mid-call too,
 bypassing the detector nudge (empty pre-record lead-in, detector cooldown
 engaged); press again stops it through the regular finalize path. The same
-toggle backs the Hover `Record` tile (Toolbox catalog, not in the default
+toggle backs the Hover `Record` tile (Hover catalog, not in the default
 slots); both converge on `MeetingsCoordinator.toggleManualRecording()`.
 
 - Binding: `HotkeyConfiguration.meetingRecordShortcut`, row in

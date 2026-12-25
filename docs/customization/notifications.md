@@ -4,7 +4,7 @@ Notify restores the compact dark notification pill to the **left of the island**
 with its logo, title, body, animated color wash and countdown. Hover pauses the
 countdown; clicking opens the supplied link, or dismisses an event without a link.
 Notify has persistent history and source controls. It is available from hover
-search and Settings → Toolbox; saved tool layouts are preserved.
+search and Settings → Features → Notify; saved tool layouts are preserved.
 
 All notifications use a **text card** to the left of the island, with an
 8-second default lifetime. Hover pauses dismissal, brightens the card and

@@ -112,8 +112,9 @@ final class HoverFeatureTests: XCTestCase {
 
     func testScreenRendersInBothAppearancesWithoutGrowing() async throws {
         let fixture = try await fixture()
-        let selection = SettingsWindowSelection()
-        selection.open(.hover)
+        let selection = SettingsWindowSelection(selectedTab: .toolbox)
+        XCTAssertEqual(selection.shownFeature, .hover)
+        let before = fixture.hoverStore.slots
         for dark in [false, true] {
             for width in [960.0, 1280.0] {
                 try FeaturesFixture.render(
@@ -122,6 +123,7 @@ final class HoverFeatureTests: XCTestCase {
                         "hover-\(dark ? "dark" : "light")-\(Int(width)).png"))
             }
         }
+        XCTAssertEqual(restored(fixture), before, "Opening Hover must not save a new layout")
         // Every tool in the island, nothing left in More tools.
         fixture.hoverStore.replaceEditableSlots(with: HoverTool.allCases)
         try FeaturesFixture.render(

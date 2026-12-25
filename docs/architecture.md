@@ -857,7 +857,7 @@ Translation tools:
   then live phrases leave its frame unchanged.
   The two-row text palette submits on Return/Command-Return and shows loading
   and errors. In Edge each row clips its own glass. The transparent 8 pt gap
-  and rounded corners are outside the copy target. Notch and Toolbox keep
+  and rounded corners are outside the copy target. Notch keeps
   the two bands flush. TranslationInputEditor measures its wrapped
   TextKit lines. TranslationPaletteLayout shares the visible height between
   the two independent scrollers. The floating panel follows both measurements
@@ -894,12 +894,11 @@ Translation tools:
   The borderless Subtitles overlay stays visible across app changes. It has
   one dark caption box and, when idle or hovered, a row of source/target
   language, Start/Stop and ×. Capture requires Start.
-  It never takes keyboard focus when shown; Toolbox uses the same box. WHY:
+  It never takes keyboard focus when shown. WHY:
   .project-docs/decisions/2026-11-21-compact-subtitle-overlay.md
   The box shows phrase pairs: original (left, a fixed 38 %) and its
   translation (SteadyPairsLayout), the phrase still being heard last as a dim
-  live pair; Toolbox stacks original over translation (whole pairs,
-  NewestRowsLayout). Every other pair sits on a faint band that follows the
+  live pair. Every other pair sits on a faint band that follows the
   pair's position in the session. WHY:
   .project-docs/decisions/2026-11-21-subtitle-phrase-pairs.md
   The box fills the panel (less a 10 pt transparent margin for its shadow),
@@ -999,8 +998,7 @@ Translation tools:
   Each tool hotkey toggles only its own panel through show(_:) and dismiss(_:).
   Saved targets and secondary actions stay in the context menu. Long output
   scrolls. The panel watches clicks on the visible result and hands mouse
-  events to the selectable text. The Toolbox pane watches the same target
-  through a window-scoped local event monitor. Clicking or focusing the result
+  events to the selectable text. Clicking or focusing the result
   and pressing Return copies it and shows Copied for one second.
   WHY: .project-docs/decisions/2026-11-24-click-to-copy-translation.md
   TextTranslationModel cancels
@@ -1257,7 +1255,7 @@ Case secrets manager:
   The key just saved is listed first in its project, under + Key, until Case
   locks; then it takes its place by name. Navigation is white and explanations are
   short. Case has no Doppler integration or import screen.
-  CaseVaultService owns one CaseHistoryCheck for the drawer and Toolbox.
+  CaseVaultService owns the drawer’s CaseHistoryCheck.
   CaseProtectSettings shares one local, default-on preference between
   Settings → Features → Case and the service. Switching it off cancels the
   worker and banner immediately, preserving delivered Notify rows. While
@@ -1404,32 +1402,12 @@ Hover capsules and materials:
   full panel. Help and Settings navigation shortcuts use performClose only for
   the matching foreground destination. Sheets and an active Notes editor keep
   their current state on repeat.
-  Settings Toolbox keeps a fixed header outside the catalog and tool pane.
-  Saved tools scroll horizontally; Add and locked Settings remain visible.
-  Add accepts drops and offers a click chooser. Catalog tiles remain selectable
-  and draggable when pinned; their header/context menu supports Add/Remove.
-  A selected tool pins its title and a Hotkey block (Set, or keys with Change
-  and remove) above its scrolling panel; it saves at once through
-  HotkeyPreferences.assignToolShortcut (the Hotkeys apply path, conflicts save
-  nothing) with the HotkeyRecordingSession shared with Settings -> Hotkeys.
-  The selected tile is an accent wash with a bold caption; tiles take focus
-  only through keyboard navigation, with a circular focus ring. WHY:
-  .project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md
-  Translate/Subtitles embed the shared translation models in compact views;
-  History disables the island keyboard-paste monitor; Monitor and Record expose
-  working panels. Other tools have explicit actions instead of blank panes.
-  Embedded translation has token-based ownership, cancels on departure/Settings
-  close unless its floating window is visible, and blocks update relaunch while
-  visible. WHY: .project-docs/decisions/2026-10-20-toolbox-mini-apps.md.
-  Drop targeting highlights without moving targets or saving. Native hosted
-  destinations set animatesToDestination=false in prepare, before AppKit removes
-  its preview and perform commits the current target identity. Settings has no
-  registered drop types; cancel/invalid/stale sessions do not save. No timers or
-  manual preview replacement. The 2.2.8/1460 candidate was not published after
-  the user reported a duplicate cursor/inserted image. Grid changes
-  ease over 0.18 s and highlights over 0.1 s; Reduce Motion disables both.
-  The editor can be hosted independently of Case/Vocab/provider stores. WHY:
-  `.project-docs/decisions/2026-10-18-toolbox-drag-feedback.md`.
+  Settings -> Features -> Hover manages the tool order and shortcuts.
+  The former toolbox tab id resolves to that screen. Navigation never
+  rewrites the layout or shortcuts. The per-tool Hotkey block uses
+  HotkeyPreferences.assignToolShortcut and the same recording session
+  as Settings -> Hotkeys.
+  WHY: .project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md
   Drawer, compact pill, detached inline panels and native hit zones all
   use the actual compactWidth. Hints overlay stable targets without moving them.
   History needs no drawer overhang: its 300 pt left reservation still fits a
@@ -1503,7 +1481,7 @@ Monitor inside hover:
   acceptance remain separate. Guide: docs/customization/dashboards.md.
 
 Brightness inside hover:
-  Brightness is an inlinePanel tool offered only from the Toolbox catalog and
+  Brightness is an inlinePanel tool offered only from the Hover catalog and
   search; its capsule title is Display, which fits one line of the narrowest
   capsule. HoverLayoutStore.defaultSlots and saved layouts are unchanged.
   HoverSlotRouter resolves .openPanel(.brightness) to IslandBrightnessStrip:
@@ -1601,7 +1579,7 @@ Brightness inside hover:
 
 Hover tool search and pointer routing:
   Search all tools searches the full catalog (titles, descriptions and aliases),
-  including tools not pinned in Toolbox. Activation shares HoverSlotRouter and
+  including tools not pinned in Hover. Activation shares HoverSlotRouter and
   never changes the saved layout. Only clicking the field acquires keyboard
   focus; ordinary hover and active visual treatment leave the user's app focused.
   On macOS 26+, NSSearchField uses a custom cell drawInterior without the black
@@ -1675,9 +1653,9 @@ whytap:// links:
   are the public registry of linkable places: never rename raw values. A link
   only shows a place: inline tools open their HoverPanelRequest, navigate tools
   and tabs open Settings with setHighlight, Translate/Subtitles
-  windows open idle, Drop Mode/Record/Screenshot select their Toolbox pane
-  (SettingsWindowSelection.focus), Case opens Toolbox without selecting its
-  Touch ID pane and Quit highlights the Quit row (Invariant 7). Unknown ids
+  windows open idle. Drop Mode, Record and Screenshot show their own
+  feature settings. Help reveals its row in Hover. Case stops at Hover
+  without requesting Touch ID. Quit highlights the Quit row (Invariant 7). Unknown ids
   or kinds only wake the island; other schemes, credentials, ports, empty or
   extra segments and non-alphanumeric ids are rejected and not logged.
   whytap://hotkey/<HoverTool>?keys=option+shift+s proposes a tool hotkey: the
@@ -1751,7 +1729,7 @@ Edge placement (Settings → General → Island position)
   extents. The 4 pt resting light keeps a 17 pt hit radius at the boundary.
   EdgeLightReveal opens its stroke into the existing ring. The voice input
   and drag position use the same boundary point independently of the light.
-  HoverLayoutStore.edgeSelection follows the whole Toolbox until the owner
+  HoverLayoutStore.edgeSelection follows the Hover layout until the owner
   edits the Edge list. Restoring the same order reconnects them. EdgeFanWindow
   exposes at most five commands and keeps Stop available during recording.
   The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
@@ -2164,8 +2142,8 @@ notification, e.g. a credential-only Settings Sync round)
 own screen (SettingsWindowSelection.shownFeature) or, until it has one, its
 present place. Every feature has its own screen now. The sidebar
 (SettingsWindowTab.sidebarCases) is Features, Keys & models, Permissions,
-Hotkeys and General. Meeting notes and Toolbox open from Meeting Notes and
-Hover; Backup and Integrations from General's More group
+Hotkeys and General. Meeting notes open from Meeting Notes. Backup
+and Integrations open from General's More group
 (SettingsOtherView.moreRows). Each keeps its identifier and link, its
 sidebarHome row stays selected, and SettingsBackBar above it leads back
 (SettingsWindowSelection.backLink). The former Notifications tab repeated
@@ -2217,9 +2195,9 @@ and Note instructions alongside Open notes (the Meetings tab). whytap://settings
 setup prompt open the Agent screen (SettingsWindowTab.agentMode resolves to
 Features). Translate & Subtitles, Screenshots, To-do (AppFeature.todo) and
 Case (AppFeature.caseVault, raw value "case") are island tools with their own
-screens too: no switch (the card points to Toolbox), their tool shortcuts, what
+screens too: no switch (the card points to Hover), their tool shortcuts, what
 they need, and a "Use it" group (IslandToolActions) that opens the tool:
-Translate and Subtitles in their Toolbox panes, Shot's capture
+Translate and Subtitles in their floating windows, Shot's capture
 (FeaturesEnvironment.openScreenshot), Tasks and Case in the island. Tasks and
 Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
@@ -2276,8 +2254,7 @@ History (AppFeature.history, tool clipboard), Display (display, tool
 brightness) and Calendar (calendar, tool calendar) were island tiles only and
 are features with screens too: their Open shortcut and a "Use it" row that
 opens the island panel. Display's settings are DisplayBrightnessSettings
-(Hold brightness, Extra, Brightness keys; formerly the Toolbox pane, which now
-only offers Open Display settings) and it lists Keyboard control as optional,
+(Hold brightness, Extra, Brightness keys) and it lists Keyboard control as optional,
 for Brightness keys. Calendar's screen holds SettingsCalendarIntegrationsView
 (moved out of Integrations, which keeps GitHub and Coding tools) and is Ready
 once it shows a calendar (FeatureSetupSnapshot.calendarConnected: macAccess is
@@ -2289,7 +2266,7 @@ Ready: Features Home calls prepareMacCalendars() on appear and on activation
 Drop screen rereads both languages on UserDefaults.didChangeNotification, so
 Output Lang changed in the island shows at once. History needs nothing. Hover's
 row chevron leads a tool to its feature's screen (HoverFeatureView.feature(for:);
-Drop's tiles to Drop, Record and Notes to Meeting Notes), else to Toolbox. WHY:
+Drop's tiles to Drop, Record and Notes to Meeting Notes). WHY:
 .project-docs/decisions/2026-11-26-every-feature-in-features.md
 
 Hover, Notify and Monitor are features with their own screens too. Hover
@@ -2406,10 +2383,7 @@ dynamic SwiftUI/AppKit colors; the shell uses inset groups and text-only sidebar
 rows with a 140 ms background hover fade (immediate with Reduce Motion).
 MacSwitch adapts the supplied glass switch in SwiftUI with click/drag,
 keyboard and native Toggle accessibility, respecting Reduce Motion/Transparency.
-The island keeps its compact blue switch. Island panels embedded in Toolbox
-panes (Vocab, Filler, Case, languages, Notify, History, Monitor) sit on the
-Settings background and follow its appearance through IslandInk (white in the
-always-dark island). WHY: .project-docs/decisions/2026-11-20-toolbox-system-background.md
+The island keeps its compact blue switch.
 UI decisions and verification limits: docs/DESIGN.md.
 Keys & models separates function rows; missing setup uses a static orange contour
 and soft glow instead of Not set/triangle status lines. Actual problem text and
@@ -2426,7 +2400,7 @@ a country or type a language. English, Portuguese and Spanish offer variants,
 stored in PrivacyPreferences.selectedLanguageVariant. Source (On this Mac or
 API keys), Speech key, optional Language model key, and optional Tavily for
 a self-hosted language model follow. The access steps are Keyboard control, Microphone, Input Monitoring (only when the Drop
-shortcut needs it), Screen Recording (optional), Try Drop, Toolbox,
+shortcut needs it), Screen Recording (optional), Try Drop, Tools,
 and the last step (Enjoy Whytap, with whytap.ai and Finish); a step whose result already holds is left out. A step whose
 action succeeds moves on by itself after its dwell (OnboardingDwellController;
 1.15 s on the key steps so the padlock opens first) with no chip or Continue;
@@ -2526,8 +2500,8 @@ swallows its repeats and release; a take always ends on release, focus loss, a
 lede becomes soft waves that follow the voice, with no island chip; a take that
 ends with nothing in the field gets one calm line ("No speech heard - try
 again.", the text went to another field, or Drop's delivery failure) and a new
-take clears it. There is no Shortcuts step (REV 64). Toolbox puts the whole
-Toolbox catalog (every tool but Settings, as Settings → Toolbox lists it) on a
+take clears it. There is no Shortcuts step (REV 64). Tools shows the island
+tools on a
 tilted ring of 38 pt tiles that turns slowly like a carousel
 (OnboardingCarousel, one round in 70 s, per display frame; still under Reduce
 Motion) around a small card; a pointed or focused tile stops the turn, lights
@@ -2545,7 +2519,7 @@ Skip / Set up later invalidate a running key or model check of that step (`Onboa
 until it lands and then applies its route unless a newer speech choice came first; a permission revoked after
 it was granted clears the step's allowed state. Footer Skip and a key's Submit/Retry use
 OnboardingFeedbackButtonStyle (hover, press, focus, unavailable).
-Toolbox and the last step have no timer: they wait for Continue or Finish (or
+Tools and the last step have no timer: they wait for Continue or Finish (or
 Return), and their progress segment does not fill by time.
 `scripts/onboarding-preview.sh` runs the same window standalone with fakes,
 outside Whytap; the fakes live in the OnboardingPreviewKit target, which the app
@@ -2606,7 +2580,7 @@ hit region follows its visible size. The 8 pt island gap stays fixed. Small noti
 rendering, stacks and type controls are removed. Legacy presentation fields are
 ignored; missing titles use the source name, preserving former icon-only sources.
 Notify retains 500 history events. NotifyHistoryGroup groups the newest-first
-archive by source ID for display in the island and Toolbox. First occurrence
+archive by source ID for display in the island. First occurrence
 sets group order and the displayed name. NotifyHistorySection initially shows
 the newest event and expands older events in archive order. Case notices use
 a separate section above the archive and stay in memory. Expansion is local
@@ -2634,7 +2608,7 @@ configured separately. WHY:
 .project-docs/decisions/2026-10-19-icon-notifications.md. Hover pauses dismissal.
 LocalNotificationHub persists up to 500 events, deduplicates scoped IDs and keeps
 content in history; unreadable history is never silently overwritten. Notify
-opens through hover search, Toolbox and assigned feature hotkeys without
+opens through hover search and assigned feature hotkeys without
 changing saved layouts. Settings -> Features -> Notify lists connected sources with
 their name, logo, runtime status and individual persistent enable switches.
 Disabling stops the source and keeps its setup/history for re-enabling.
@@ -2648,7 +2622,7 @@ In both hosts TodoCompletionTitle strikes the visible lines in order before
 newly completed siblings move below active ones. Overlapping checks move together.
 Reduce Motion skips both animations. Completed rows stay for the current
 opening, then appear only in History. Native tooltips expose
-full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
+full truncated titles. Drafts survive closing; saved Hover slots remain unchanged.
 The title and free space around controls share one drag through IslandHoverHitBridge,
 so detaching retains the pointer sequence after the inline view disappears.
 TodoDragSurface measures controls and scroll content in both hosts. TodoFloatingController hosts TodoHoverView in one
@@ -2666,8 +2640,8 @@ corners even when another app has focus.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
-switch stays: false closes Calendar again as "Soon" (tile, search row, Toolbox
-pane and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter
+switch stays: false closes Calendar again as "Soon" (tile, search row
+and the Calendars card on Settings -> Features -> Calendar show a Soon badge and are inert; HoverSlotRouter
 returns .comingSoon; CalendarConnections refuses connect/enable/refresh so macOS
 is never asked; saved shortcuts register no key; stored connections are kept).
 New surfaces, onboarding included, check CalendarAvailability.isOpen /
@@ -2733,7 +2707,7 @@ connection errors and Retry. Allow access starts the macOS permission prompt
 directly, using the same CalendarConnectionFlow as Settings → Features → Calendar. No
 intermediate form, account-name field, Advanced app setup or Whytap account is
 shown.
-Unavailability/errors stay inline; progress and Cancel remain on the Connect list. Toolbox uses the same inline entry; there are no runtime
+Unavailability/errors stay inline; progress and Cancel remain on the Connect list. There are no runtime
 PlannerWindowController calls. CalendarConnectionFlow keeps permission work alive
 through temporary Hover hiding. Only Hover-owned connections pin its menu;
 Settings connections do not. Repeat opens preserve an active connection.
@@ -3104,7 +3078,7 @@ the pinned order and every tool with its hotkey; whytap_toolbox_set pins
 (optionally at a place) or removes a tool through HoverLayoutStore
 placeTool/removeTool (Settings stays last, a removed tool keeps its hotkey);
 whytap_hotkey_set assigns or clears a tool's hotkey through
-HotkeyPreferences.assignToolShortcut (Hotkeys Save, shared with the Toolbox
+HotkeyPreferences.assignToolShortcut (Hotkeys Save, shared with the Hover
 Hotkey block). Keys follow the whytap://hotkey rule (⌃ or ⌥, no Quit, no Soon
 tool); another action's keys are refused as hotkey_conflict, never taken over.
 Refusals name the nearest free keys; an Option combo that types a character
@@ -3188,7 +3162,7 @@ recipient checked before each of the four events; a lost recipient releases
 Command in the target and stops the rest. Single-row Enter keeps the global
 Cmd+V. Marks live only while the panel
 is open and survive the Agent/Drop/Clipboard tabs. Marks work everywhere
-(island with or without a paste target, Toolbox): a plain click while rows
+(island with or without a paste target): a plain click while rows
 are marked copies all of them in mark order as one pasteboard
 (HistoryPasteboardWriter.writeAll: texts one string a line each, files and
 images one item each, mixed rows one item per group in order) and clears the
@@ -3198,7 +3172,7 @@ change that shows History, after the panel appeared. The footer is a row of
 plain-text HistoryHint blocks (HistoryHoverView.hints) with hairlines between
 them, no icons or keycaps: "Click to copy | ⌘-click for several | Enter to
 paste to <app>"; with marks "Click to copy N | Enter to paste N to <app> | Esc
-to clear" (Toolbox: "⌘-click to unmark", it has no key monitor). The row steps
+to clear". The row steps
 from 9.5 pt to 8 pt (ViewThatFits); only then the app name truncates. Multi-row pastes and copies
 stay out of clipboard history. WHY:
 .project-docs/decisions/2026-11-22-history-multi-paste.md,
@@ -3367,7 +3341,7 @@ cache is bound to the key ID; flipping the switch or a pending restore stops a
 round before it writes. An unreadable Keychain item or defaults value stops the
 round, never reads as a removal. Another recovery code is reported and never overwritten; values this
 build rejects and items from a newer app are left alone. Stores that keep their
-own copy reload (SettingsSyncLiveReload: routes, hotkeys, Toolbox layout,
+own copy reload (SettingsSyncLiveReload: routes, hotkeys, Hover layout,
 notification sounds, Brightness keys, island helpers, Drop mode, capability
 flags, idle hide). WHY: .project-docs/decisions/2026-11-20-settings-sync.md
 
@@ -3396,7 +3370,7 @@ undo step; finished edits/moves have screenshot undo. Text layout is shared by
 native editing and flattened export; selection/handle/caret chrome is excluded.
 WHY: `.project-docs/decisions/2026-10-20-screenshot-toolbar.md`.
 
-Screenshot is an action tool in hover search/Toolbox with an optional named
+Screenshot is an action tool in hover search with an optional named
 hotkey. ScreenshotCoordinator explicitly captures displays with ScreenCaptureKit,
 then shows a frozen selection canvas and a wrapping native toolbar exposing all
 commands, Copy & exit with a centered Return keycap, and Download. The keycap
@@ -3779,7 +3753,7 @@ Details: `docs/hotkey.md` and
    values. WHY: docs/decisions/2026-10-19-case-secrets-broker.md
 7. **whytap:// links show, or propose an allowlisted change.** Any web page
    can open a link, so a link never records, captures, toggles, copies,
-   pastes, authenticates (no Touch ID: Case links stop at Toolbox) or quits,
+   pastes, authenticates (no Touch ID: Case links stop at Hover) or quits,
    and reports nothing back. Every `WhytapLinkDestination` is classified
    show-only in `WhytapLinkTests`; the handler is source-checked for action
    calls. A change is a `WhytapLinkChange` case, applied only after the

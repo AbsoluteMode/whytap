@@ -143,7 +143,7 @@ in Settings.
    Whytap if macOS asks you to after changing a permission. Screen Recording
    is optional. Meeting recording also asks for System Audio Recording.
 4. **Try Drop and finish.** Focus the sample field, hold **Space**, speak,
-   then release. The Toolbox step shows the tools available when you hover
+   then release. The Tools step shows the tools available when you hover
    over the island. The last step offers help at whytap.ai and a **Finish**
    button.
 

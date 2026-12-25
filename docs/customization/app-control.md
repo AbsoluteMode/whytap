@@ -74,7 +74,7 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_filler_add` | — | Add words Drop removes from dictation (Filler; needs the Yes) |
 | `whytap_vocab_remove` | — | Remove named Vocab entries (requires approval) |
 | `whytap_filler_remove` | — | Remove named Filler entries so Drop keeps them (requires approval) |
-| `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Toolbox |
+| `whytap_toolbox_set` | — | Show a tool in the island (optionally at a place) or remove it, as Settings → Features → Hover |
 | `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, Open Edge, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
 | `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear Open Edge or a tool shortcut, as in Settings → Hotkeys |
 | `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
@@ -144,7 +144,7 @@ Settings always stays last and is not listed) and `tools`: every tool with
 (`{keys, display}`, e.g. `option+s` / `⌥S`, or `null`) and
 `hotkeyAssignable`. `whytap_toolbox_set` takes `tool`, `pinned`, an optional
 `position` (1 is the first tool) and `expected`, the exact `pinned` list; it
-uses the same layout store as Settings → Toolbox, so the island and Settings
+uses the same layout store as Settings → Features → Hover, so the island and Settings
 show the change at once. Removing a tool keeps its hotkey. Settings cannot be
 moved or removed (`not_movable`).
 

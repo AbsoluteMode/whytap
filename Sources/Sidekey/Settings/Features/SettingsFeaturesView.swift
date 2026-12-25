@@ -130,12 +130,7 @@ struct FeatureScreens: View {
             MonitorFeatureView(selection: context.selection, environment: context.environment)
         case .translateSubtitles:
             FeatureScreenView(feature: feature, context: context) {
-                IslandToolActions(rows: [
-                    .init(title: "Translate", subtitle: "Type or paste text and translate it, right in Settings.",
-                          button: "Try Translate") { context.selection.focus(.translate) },
-                    .init(title: "Subtitles", subtitle: "Start live subtitles for what your Mac is playing.",
-                          button: "Try Subtitles") { context.selection.focus(.subtitles) },
-                ])
+                IslandToolActions.translation(open: context.environment.openTranslation)
             }
         case .screenshots:
             FeatureScreenView(feature: feature, context: context) {
@@ -231,6 +226,15 @@ struct IslandToolActions: View {
     }
 
     let rows: [Row]
+
+    static func translation(open: @escaping (TranslationWindowController.Mode) -> Void) -> Self {
+        Self(rows: [
+            .init(title: "Translate", subtitle: "Type or paste text in the translation window.",
+                  button: "Try Translate") { open(.text) },
+            .init(title: "Subtitles", subtitle: "Start live subtitles for what your Mac is playing.",
+                  button: "Try Subtitles") { open(.subtitles) },
+        ])
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {

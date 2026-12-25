@@ -35,7 +35,7 @@ final class GeneralSettingsTests: XCTestCase {
     }
 
     func testTabsThatLeftTheSidebarStillOpenFromLinks() throws {
-        for tab in ["notes", "toolbox", "integrations", "backup"] {
+        for tab in ["notes", "integrations", "backup"] {
             let url = try XCTUnwrap(URL(string: "whytap://settings/\(tab)"))
             XCTAssertEqual(WhytapLink.request(for: url), .show(.settings(.tab(try XCTUnwrap(SettingsWindowTab(rawValue: tab))))))
             let selection = SettingsWindowSelection()
@@ -59,7 +59,7 @@ final class GeneralSettingsTests: XCTestCase {
         }
     }
 
-    func testNotesAndToolboxLeadBackToTheirFeatureScreens() {
+    func testNotesLeadBackToMeetingsAndTheFormerToolboxOpensHoverDirectly() {
         let selection = SettingsWindowSelection()
         selection.open(.meetings)
         selection.select(.notes)
@@ -69,8 +69,7 @@ final class GeneralSettingsTests: XCTestCase {
         XCTAssertEqual(selection.shownFeature, .meetings)
 
         selection.select(.toolbox)
-        XCTAssertEqual(selection.backLink?.title, "Hover")
-        selection.goBack()
+        XCTAssertNil(selection.backLink)
         XCTAssertEqual(selection.selectedTab, .features)
         XCTAssertEqual(selection.shownFeature, .hover)
         for tab in SettingsWindowTab.sidebarCases {

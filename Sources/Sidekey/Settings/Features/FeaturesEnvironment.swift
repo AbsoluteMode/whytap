@@ -30,6 +30,7 @@ struct FeaturesEnvironment {
     var dropEdit: DropEditPreferences
     /// Shows an island panel (the Vocab and Filler editors live there).
     var openHoverPanel: (HoverInlinePanel) -> Void
+    var openTranslation: (TranslationWindowController.Mode) -> Void
     /// The switches of the features that have one. The Agent's connects the
     /// native Agent and returns why it did not turn on.
     var setAgent: @MainActor (Bool) async -> String?
@@ -72,6 +73,7 @@ struct FeaturesEnvironment {
          autoStop: DropAutoStopPreferences? = nil,
          dropEdit: DropEditPreferences? = nil,
          openHoverPanel: @escaping (HoverInlinePanel) -> Void = { _ in },
+         openTranslation: @escaping (TranslationWindowController.Mode) -> Void = { _ in },
          agentOn: @escaping () -> Bool = { false },
          meetingsOn: @escaping () -> Bool = { false },
          googleOn: @escaping () -> Bool = { false },
@@ -114,6 +116,7 @@ struct FeaturesEnvironment {
         self.autoStop = autoStop ?? .shared
         self.dropEdit = dropEdit ?? .shared
         self.openHoverPanel = openHoverPanel
+        self.openTranslation = openTranslation
         self.setAgent = setAgent
         self.setMeetings = setMeetings
         self.setGoogle = setGoogle

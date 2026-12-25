@@ -34,7 +34,7 @@
   "change_kinds": {
     "hover": {
       "guide": "docs/customization/hover-tools.md",
-      "entry_points": ["Sources/Sidekey/Settings/HoverTool.swift", "Sources/Sidekey/Settings/HoverLayoutStore.swift", "Sources/Sidekey/DynamicIsland/HoverSlotRouter.swift", "Sources/Sidekey/DynamicIsland/IslandActions.swift", "Sources/Sidekey/DynamicIsland/IslandHoverPanelControl.swift", "Sources/Sidekey/DynamicIsland/HoverToolPresentation.swift", "Sources/Sidekey/DynamicIsland/IslandView.swift", "Sources/Sidekey/Settings/ToolboxSettingsView.swift", "Sources/Sidekey/AppDelegate.swift"],
+      "entry_points": ["Sources/Sidekey/Settings/HoverTool.swift", "Sources/Sidekey/Settings/HoverLayoutStore.swift", "Sources/Sidekey/DynamicIsland/HoverSlotRouter.swift", "Sources/Sidekey/DynamicIsland/IslandActions.swift", "Sources/Sidekey/DynamicIsland/IslandHoverPanelControl.swift", "Sources/Sidekey/DynamicIsland/HoverToolPresentation.swift", "Sources/Sidekey/DynamicIsland/IslandView.swift", "Sources/Sidekey/Settings/Features/HoverFeatureView.swift", "Sources/Sidekey/AppDelegate.swift"],
       "focused_test_filter": "HoverToolTests|HoverLayoutStoreTests|HoverSlotRouterTests|HoverHotkeyTests|IslandHoverPanelControlTests|HoverToolPresentationTests|IslandHoverPanelHitZoneTests"
     },
     "settings": {

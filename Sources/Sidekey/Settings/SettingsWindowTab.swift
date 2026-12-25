@@ -18,23 +18,21 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
 
     var id: String { rawValue }
 
-    /// Selectable tabs. `agentMode` and `notifications` stay cases so
-    /// `whytap://settings/agentMode` and `whytap://settings/notifications`
-    /// keep working; they open the Agent's and Notify's screens in Features
-    /// (`featureScreen`, `resolved`, `SettingsWindowSelection.select`).
+    /// Former tabs keep their raw ids for saved links. They resolve to the
+    /// corresponding Features screen and never appear as selectable tabs.
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     // WHY: .project-docs/decisions/2026-11-26-notifications-in-notify.md
     static var availableCases: [SettingsWindowTab] {
         allCases.filter { $0.featureScreen == nil }
     }
 
-    /// The feature screen a former tab now opens: the old Agents tab is the
-    /// Agent's screen, the old Notifications tab is Notify's.
+    /// The feature screen a former tab now opens.
     var featureScreen: AppFeature? {
         switch self {
         case .agentMode: return .agent
         case .notifications: return .notify
-        case .features, .apiAndModels, .hotkeys, .permissions, .notes, .toolbox, .integrations, .backup, .other:
+        case .toolbox: return .hover
+        case .features, .apiAndModels, .hotkeys, .permissions, .notes, .integrations, .backup, .other:
             return nil
         }
     }
@@ -50,9 +48,8 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
     // WHY: .project-docs/decisions/2026-11-24-settings-around-features.md
     static let sidebarCases: [SettingsWindowTab] = [.features, .apiAndModels, .permissions, .hotkeys, .other]
 
-    /// The sidebar row that stays selected while this tab is shown: Meeting
-    /// notes and Toolbox belong to Features (Meeting Notes, Hover), as do the
-    /// former Agents and Notifications tabs; Integrations and Backup to General.
+    /// Meetings and former tabs belong to Features. Integrations and Backup
+    /// belong to General.
     var sidebarHome: SettingsWindowTab {
         switch self {
         case .notes, .toolbox, .agentMode, .notifications: return .features
@@ -89,7 +86,7 @@ enum SettingsWindowTab: String, CaseIterable, Identifiable {
         case .agentMode:
             return "Agents"
         case .toolbox:
-            return "Toolbox"
+            return "Hover"
         // The id stays for links; it opens Features → Notify.
         case .notifications:
             return "Notify"

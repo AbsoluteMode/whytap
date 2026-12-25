@@ -1959,9 +1959,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.selection.setHighlight(target)
         case .toolboxTool(let tool):
             let controller = ensureSettingsWindowController()
-            controller.show(tab: .toolbox)
+            controller.show(tab: .features)
             controller.selection.focus(tool)
-            controller.selection.setHighlight(.tab(.toolbox))
         case .translation(let mode):
             openTranslation(mode)
         case .meeting(let id):

@@ -563,6 +563,7 @@ struct IslandView: View {
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
             indicator: indicator,
             markOnly: agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil),
+            actionCompleted: agentResultOnly && visibleWing == .actionCompleted && !isHoverExpanded,
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? appState.meetingMeter.elapsed : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -1062,7 +1063,7 @@ struct IslandView: View {
                     .allowsHitTesting(isCasePinned || visibleWing != .hidden)
                 }
 
-                .modifier(EdgeCompactReveal(side: edge.side, visible: presentation.showsRow))
+                .modifier(EdgeCompactReveal(side: edge.side, presentation: presentation, compactWidth: compactWidth))
                 .allowsHitTesting(presentation.showsRow)
                 .accessibilityHidden(!presentation.showsRow)
 

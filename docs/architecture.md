@@ -3318,6 +3318,9 @@ Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 
 An action-only turn may end with a compact check on Edge.
+The standalone check uses the same 18 pt inset as the Edit hint, leaving
+12 pt between the check capsule and the resting light. Its reveal waits
+260 ms only when the ring is closing. Reduce Motion shows it immediately.
 An unconfirmed action or Telegram delivery gets its own non-retryable
 notice. A connector error is reported separately. An approved send needs a
 valid tool result under the same lease and pin. Missing or malformed replies

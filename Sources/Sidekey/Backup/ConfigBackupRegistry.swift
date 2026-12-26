@@ -59,7 +59,7 @@ enum ConfigBackupRegistry {
             "agentCloseCombo", "agentCloseShortcut", "usefulLinksInsertCombo", "usefulLinksInsertShortcut",
             "usefulLinksOpenCombo", "usefulLinksOpenShortcut", "usefulLinksNextCombo", "usefulLinksNextShortcut",
             "usefulLinksPreviousCombo", "usefulLinksPreviousShortcut", "hoverSlot1Shortcut", "hoverSlot2Shortcut",
-            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut",
+            "hoverSlot3Shortcut", "hoverSlot4Shortcut", "hoverSlot5Shortcut", "meetingRecordShortcut", "openEdgeShortcut",
             "googleSearchTextShortcut", "googleSearchVoiceShortcut", "googleSearchVoiceGesture"].map { "hotkeys." + $0 })
         // The shelved Drop learning's Replace rules stay readable so older
         // archives and settings history restore; nothing applies them.

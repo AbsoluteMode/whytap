@@ -19,7 +19,7 @@ struct AppControlHotkeys {
 
     /// The Settings → Hotkeys rows above Tools, in their order there.
     enum Row: String, CaseIterable {
-        case dropVoice, agentText, agentVoice, googleText, googleVoice, meetingRecord
+        case dropVoice, agentText, agentVoice, googleText, googleVoice, meetingRecord, openEdge
         case linkInsert, linkOpen, linkNext, linkPrevious, agentClose
 
         var feature: FeatureHotkey {
@@ -30,6 +30,7 @@ struct AppControlHotkeys {
             case .googleText: return .googleText
             case .googleVoice: return .googleVoice
             case .meetingRecord: return .meetingRecord
+            case .openEdge: return .openEdge
             case .linkInsert: return .agentLinkInsert
             case .linkOpen: return .agentLinkOpen
             case .linkNext: return .agentLinkNext
@@ -47,6 +48,7 @@ struct AppControlHotkeys {
             case .googleText: return "Google text"
             case .googleVoice: return "Google voice"
             case .meetingRecord: return "Meeting record"
+            case .openEdge: return "Open Edge"
             case .linkInsert: return "Links insert"
             case .linkOpen: return "Links open"
             case .linkNext: return "Links next"
@@ -107,15 +109,19 @@ struct AppControlHotkeys {
             }
         }
 
-        /// Settings has a clear button on tool rows only.
-        var clearable: Bool { if case .tool = self { return true }; return false }
-
-        /// Agent close and the link keys are taken only while an Agent answer
-        /// (with links) is on screen.
-        var whileAnswerShown: Bool {
+        var clearable: Bool {
             switch self {
-            case .row(.agentClose), .row(.linkInsert), .row(.linkOpen), .row(.linkNext), .row(.linkPrevious): return true
-            default: return false
+            case .row(.openEdge), .tool: return true
+            case .row: return false
+            }
+        }
+
+        var captureScope: String {
+            switch self {
+            case .row(.agentClose), .row(.linkInsert), .row(.linkOpen), .row(.linkNext), .row(.linkPrevious):
+                return "while an Agent answer is on screen"
+            case .row(.openEdge): return "while the island is set to Edge"
+            default: return "in every app"
             }
         }
     }
@@ -172,6 +178,8 @@ struct AppControlHotkeys {
 
     private static func note(_ target: Target, _ configuration: HotkeyConfiguration) -> String? {
         switch target {
+        case .row(.openEdge):
+            return "This shortcut works only when the island is set to Edge."
         case .row(.dropVoice) where configuration.dropVoiceShortcut == .holdSpace:
             return "Space is hold-only: a tap of Space is typing a space."
         case .tool(let tool) where tool.isComingSoon:
@@ -208,7 +216,7 @@ struct AppControlHotkeys {
     // MARK: Write
 
     /// `whytap_hotkey_set` with `hotkey`: keys and/or mode of one hotkey,
-    /// `keys: null` for a tool, or `reset`.
+    /// `keys: null` for a clearable shortcut, or `reset`.
     func set(_ args: [String: AppControlValue]) -> AppControlResponse {
         guard Set(args.keys).isSubset(of: ["hotkey", "keys", "mode", "reset", "expected"]),
               let id = args["hotkey"]?.string,
@@ -239,8 +247,10 @@ struct AppControlHotkeys {
             return .failure("conflict", "The current keys changed. Read whytap_hotkeys_get again before deciding whether to retry.")
         }
         var candidate = current
-        if reset {
+        if reset || args["keys"] == .null {
             switch target {
+            case .row(.openEdge):
+                candidate.openEdgeShortcut = nil
             case .row:
                 let defaults = HotkeyConfiguration.defaults
                 if let shortcut = feature.shortcut(in: defaults) { feature.assign(shortcut, in: &candidate) }
@@ -249,7 +259,6 @@ struct AppControlHotkeys {
                 candidate.toolShortcuts[tool] = nil
             }
         }
-        if case .tool(let tool) = target, args["keys"] == .null { candidate.toolShortcuts[tool] = nil }
         if let text = args["keys"]?.string {
             guard let shortcut = Self.shortcut(from: text) else {
                 return .failure("invalid_hotkey", "Settings cannot record “\(text.prefix(64))”. " + Self.keysRule)
@@ -343,7 +352,7 @@ struct AppControlHotkeys {
     static func effect(_ target: Target, _ shortcut: HotkeyShortcut, _ gesture: HotkeyGesture) -> String? {
         guard case .combo(let combo) = shortcut else { return nil }
         let display = AppControlToolbox.display(shortcut)
-        let scope = target.whileAnswerShown ? "while an Agent answer is on screen" : "in every app"
+        let scope = target.captureScope
         let control = UInt32(controlKey), option = UInt32(optionKey), shift = UInt32(shiftKey), command = UInt32(cmdKey)
         let typed = typedKeyName(combo)
         if combo.modifiers == 0 {

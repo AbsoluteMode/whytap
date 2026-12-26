@@ -99,6 +99,7 @@ enum FeatureHotkey: Hashable {
     case googleText
     case googleVoice
     case meetingRecord
+    case openEdge
     /// The links under an Agent answer: paste, open, next, previous.
     case agentLinkInsert
     case agentLinkOpen
@@ -115,6 +116,7 @@ enum FeatureHotkey: Hashable {
         case .googleText: return "Type a search"
         case .googleVoice: return "Say a search"
         case .meetingRecord: return "Start or stop taking notes"
+        case .openEdge: return "Open Edge and focus tool search"
         case .agentLinkInsert: return "Paste the chosen link"
         case .agentLinkOpen: return "Open the chosen link"
         case .agentLinkNext: return "Next link"
@@ -133,7 +135,7 @@ enum FeatureHotkey: Hashable {
         }
     }
 
-    /// The keys now assigned, or nil for a tool without a shortcut.
+    /// The keys now assigned, or nil for an unassigned action.
     func shortcut(in configuration: HotkeyConfiguration) -> HotkeyShortcut? {
         switch self {
         case .dropVoice: return configuration.dropVoiceShortcut
@@ -143,6 +145,7 @@ enum FeatureHotkey: Hashable {
         case .googleText: return configuration.googleSearchTextShortcut
         case .googleVoice: return configuration.googleSearchVoiceShortcut
         case .meetingRecord: return configuration.meetingRecordShortcut
+        case .openEdge: return configuration.openEdgeShortcut
         case .agentLinkInsert: return configuration.usefulLinksInsertShortcut
         case .agentLinkOpen: return configuration.usefulLinksOpenShortcut
         case .agentLinkNext: return configuration.usefulLinksNextShortcut
@@ -159,7 +162,7 @@ enum FeatureHotkey: Hashable {
                 shortcut: configuration.dropVoiceShortcut, gesture: configuration.dropVoiceGesture)
         case .agentVoice: return configuration.agentVoiceGesture
         case .googleVoice: return configuration.googleSearchVoiceGesture
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return .tap
         }
     }
@@ -168,7 +171,7 @@ enum FeatureHotkey: Hashable {
     var isVoice: Bool {
         switch self {
         case .dropVoice, .agentVoice, .googleVoice: return true
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return false
         }
     }

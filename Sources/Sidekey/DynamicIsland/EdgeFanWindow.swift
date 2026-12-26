@@ -24,8 +24,12 @@ struct EdgeFanWindow: Equatable {
         self.offset = min(last, max(0, offset))
     }
 
+    /// Arrow navigation follows the visible order, including a pinned Stop.
     var allTools: [HoverTool] {
-        stopIndex != nil ? scrolling + [.meetingRecord] : scrolling
+        guard let stopIndex else { return scrolling }
+        var order = scrolling
+        order.insert(.meetingRecord, at: min(stopIndex, order.count))
+        return order
     }
 
     var tools: [HoverTool] { tools(at: offset) }

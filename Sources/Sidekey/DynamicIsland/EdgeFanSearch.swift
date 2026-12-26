@@ -21,25 +21,34 @@ struct EdgeFanSearch: Equatable {
     }
 
     mutating func step(_ delta: Int, in window: EdgeFanWindow) -> Int {
-        guard let choices = matches?.filter({ !$0.isComingSoon }), !choices.isEmpty else { return window.offset }
-        let current = selected.flatMap { choices.firstIndex(of: $0) } ?? 0
-        guard let index = IslandHoverToolSearch.nextSelection(current: current, direction: delta, count: choices.count)
-        else { return window.offset }
-        selected = choices[index]
-        return window.offsetRevealing(choices[index])
+        let choices = (matches ?? window.allTools).filter { !$0.isComingSoon }
+        guard !choices.isEmpty else { return window.offset }
+        if let selected, let current = choices.firstIndex(of: selected),
+           let index = IslandHoverToolSearch.nextSelection(current: current, direction: delta, count: choices.count) {
+            self.selected = choices[index]
+        } else {
+            // With no query, the first arrow starts on the page already
+            // under the user's eyes, including after scrolling with a mouse.
+            let page = window.tools.filter(choices.contains)
+            selected = delta > 0 ? (page.first ?? choices.first) : (page.last ?? choices.last)
+        }
+        guard let selected else { return window.offset }
+        let offset = window.offsetRevealing(selected)
+        if matches == nil { savedOffset = offset }
+        return offset
     }
 
     mutating func scrolled(to offset: Int, in window: EdgeFanWindow) {
-        guard let matches else { savedOffset = offset; return }
+        if matches == nil { savedOffset = offset }
         let page = window.tools(at: offset)
         if let selected, page.contains(selected) { return }
+        guard let matches else { selected = nil; return }
         let visible = page.filter { matches.contains($0) && !$0.isComingSoon }
         selected = offset > window.offset ? visible.first : visible.last
     }
 }
 
-/// One background expands from the loupe. The native editor is mounted once
-/// per click and keeps its identity while result buttons change underneath.
+/// Only the closed loupe has a surface. Keep the editor mounted while results change.
 struct EdgeFanSearchBar: View {
     @ObservedObject var model: EdgeFanModel
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -49,6 +58,8 @@ struct EdgeFanSearchBar: View {
         let open = model.search != nil
         let hover = model.hovered == .search && model.lift == nil
         let large = hover && !open && !reduceMotion
+        let ink: Color = model.searchScheme == .dark ? .white : .black
+        let contrast: Color = model.searchScheme == .dark ? .black : .white
         let rect = model.layout.rect(.search, open: true, magnified: large)
         let radius = EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
@@ -63,20 +74,16 @@ struct EdgeFanSearchBar: View {
                     onFocusChange: { _ in }, onCommand: { command in
                         if model.search?.id == search.id { model.searchCommand(command) }
                     },
-                    takeFocusRequest: { model.takeSearchFocus(search.id) }, placeholder: "Search tools")
+                    takeFocusRequest: { model.takeSearchFocus(search.id) }, placeholder: "Search tools",
+                    lineScheme: model.searchScheme)
                     .switchLayoutOnTyping()
                     .id(search.id)
                     .frame(height: IslandHoverToolSearch.fieldHeight)
                     .padding(.leading, 5)
                     .padding(.trailing, showMeter ? 11 : 5)
-                    // AppKit lays out the full text before the capsule has room.
-                    // Fade in the paint after the leading inset clears the mask.
-                    // Mount the editor immediately so it takes the first key.
-                    .transition(reduceMotion ? .identity : .asymmetric(
-                        insertion: .opacity.animation(.easeInOut(duration: 0.10).delay(0.15)),
-                        removal: .identity))
+                    .transition(.identity)
                 if showMeter {
-                    EdgeFanScrollMark(layout: model.layout, inSearch: true)
+                    EdgeFanScrollMark(layout: model.layout, inSearch: true, ink: ink)
                 }
             } else {
                 Button {
@@ -95,15 +102,35 @@ struct EdgeFanSearchBar: View {
             }
         }
         .frame(width: rect.width, height: rect.height)
-        .background {
-            IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
-                nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
-                reduceTransparency: reduceTransparency), cornerRadius: radius)
-            shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency))
-            EdgeControlSurface(radius: radius, highlighted: hover, pressed: model.pressed == .search)
+        .background(alignment: .bottom) {
+            if open {
+                LinearGradient(stops: [
+                    .init(color: ink, location: 0),
+                    .init(color: ink, location: 0.45),
+                    .init(color: ink.opacity(0), location: 1)
+                ], startPoint: .leading, endPoint: .trailing)
+                .frame(height: 1)
+                .padding(.horizontal, 13)
+                .padding(.bottom, 1)
+                .opacity(hover ? 1 : 0.72)
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            } else {
+                ZStack {
+                    IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
+                        nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
+                        reduceTransparency: reduceTransparency), cornerRadius: radius)
+                    shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency))
+                    EdgeControlSurface(radius: radius, highlighted: hover, pressed: model.pressed == .search)
+                }
+                .clipShape(shape)
+                .transition(.identity)
+            }
         }
-        .clipShape(shape)
-        .shadow(color: .black.opacity(hover ? 0.30 : 0.22), radius: hover ? 7 : 5, y: 2)
+        // A window under the line can have the opposite appearance.
+        .shadow(color: open ? contrast.opacity(0.9) : .clear, radius: 0.65)
+        .shadow(color: open ? contrast.opacity(0.65) : .black.opacity(hover ? 0.30 : 0.22),
+                radius: open ? 1.6 : hover ? 7 : 5, y: open ? 0.5 : 2)
         .position(x: rect.midX, y: model.layout.size.height - rect.midY)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: hover)
         .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: open)

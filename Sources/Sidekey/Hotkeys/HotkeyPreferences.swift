@@ -1007,6 +1007,7 @@ struct HotkeyConfiguration: Equatable {
     /// Meeting-record toggle: tap starts a manual Meeting Notes recording
     /// (bypassing the detector nudge), tap again stops it. Default ⌥M.
     var meetingRecordShortcut: HotkeyShortcut
+    var openEdgeShortcut: HotkeyShortcut?
 
     init(
         agentTextShortcut: HotkeyShortcut,
@@ -1024,6 +1025,7 @@ struct HotkeyConfiguration: Equatable {
         googleSearchVoiceShortcut: HotkeyShortcut = .modifier(.rightOption),
         googleSearchVoiceGesture: HotkeyGesture = .hold,
         meetingRecordShortcut: HotkeyShortcut = .combo(.optionM),
+        openEdgeShortcut: HotkeyShortcut? = nil,
         screenshotArrowBindings: ScreenshotArrowBindings = .defaults
     ) {
         self.screenshotArrowBindings = screenshotArrowBindings
@@ -1042,6 +1044,7 @@ struct HotkeyConfiguration: Equatable {
         self.googleSearchVoiceShortcut = googleSearchVoiceShortcut
         self.googleSearchVoiceGesture = googleSearchVoiceGesture
         self.meetingRecordShortcut = meetingRecordShortcut
+        self.openEdgeShortcut = openEdgeShortcut
     }
 
     init(
@@ -1305,7 +1308,7 @@ enum HotkeyConfigurationError: Error, Equatable {
 
 extension HotkeyConfiguration {
     var assignments: [HotkeyBindingAssignment] {
-        [
+        var rows: [HotkeyBindingAssignment] = [
             HotkeyBindingAssignment(
                 actionTitle: "Agent text",
                 binding: HotkeyBinding(gesture: .tap, key: agentTextShortcut.bindingKey)
@@ -1359,6 +1362,13 @@ extension HotkeyConfiguration {
         } + [
             HotkeyBindingAssignment(actionTitle: "Help", binding: HotkeyBinding(gesture: .tap, key: .combo(HotkeyTapCombo(keyCode: UInt32(kVK_ANSI_H), modifiers: UInt32(optionKey), keyTitle: "H"))))
         ]
+        if let openEdgeShortcut {
+            rows.append(HotkeyBindingAssignment(
+                actionTitle: "Open Edge",
+                binding: HotkeyBinding(gesture: .tap, key: openEdgeShortcut.bindingKey)
+            ))
+        }
+        return rows
     }
 
     var conflicts: [HotkeyConflict] {
@@ -1472,6 +1482,11 @@ final class HotkeyPreferences: ObservableObject {
         }
     }
 
+    @Published var openEdgeShortcutUnavailable = false
+    @Published var openEdgeShortcut: HotkeyShortcut? {
+        didSet { defaults.set(openEdgeShortcut?.rawValue, forKey: Self.openEdgeShortcutDefaultsKey) }
+    }
+
     @Published var meetingRecordShortcut: HotkeyShortcut {
         didSet { save(meetingRecordShortcut.rawValue, forKey: Self.meetingRecordShortcutDefaultsKey) }
     }
@@ -1508,6 +1523,7 @@ final class HotkeyPreferences: ObservableObject {
             googleSearchVoiceShortcut: googleSearchVoiceShortcut,
             googleSearchVoiceGesture: googleSearchVoiceGesture,
             meetingRecordShortcut: meetingRecordShortcut,
+            openEdgeShortcut: openEdgeShortcut,
             screenshotArrowBindings: screenshotArrowBindings
         )
     }
@@ -1579,6 +1595,7 @@ final class HotkeyPreferences: ObservableObject {
     private static let usefulLinksPreviousShortcutDefaultsKey = "hotkeys.usefulLinksPreviousShortcut"
     nonisolated static let toolShortcutsDefaultsKey = "hotkeys.toolShortcuts.v1"
     private static let meetingRecordShortcutDefaultsKey = "hotkeys.meetingRecordShortcut"
+    private static let openEdgeShortcutDefaultsKey = "hotkeys.openEdgeShortcut"
 
     private let defaults: UserDefaults
 
@@ -1689,6 +1706,8 @@ final class HotkeyPreferences: ObservableObject {
 
         self.screenshotArrowBindings = Self.loadScreenshotArrows(defaults)
         self.toolShortcuts = Self.loadToolShortcuts(defaults)
+        self.openEdgeShortcut = defaults.string(forKey: Self.openEdgeShortcutDefaultsKey)
+            .flatMap(Self.nonDropShortcut(rawValue:))
         self.meetingRecordShortcut = Self.loadShortcut(
             defaults, Self.meetingRecordShortcutDefaultsKey,
             default: HotkeyConfiguration.defaults.meetingRecordShortcut
@@ -1705,11 +1724,20 @@ final class HotkeyPreferences: ObservableObject {
             .flatMap(HotkeyGesture.init(rawValue:)) ?? HotkeyConfiguration.defaults.googleSearchVoiceGesture
     }
 
+    /// Keep the saved assignment in Settings, but never diagnose a missed
+    /// keystroke for an inactive Edge shortcut while using Notch.
+    var monitoredConfiguration: HotkeyConfiguration {
+        var result = configuration
+        if EdgeFanPreferences.shared.mode != .edge { result.openEdgeShortcut = nil }
+        return result
+    }
+
     /// Settings sync wrote another Mac's shortcuts. Only changed values are
     /// assigned, so the hotkey observers rebuild just what moved.
     // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
     func reloadFromDefaults() {
         let loaded = HotkeyPreferences(defaults: defaults)
+        if openEdgeShortcut != loaded.openEdgeShortcut { openEdgeShortcut = nil }
         if loaded.agentTextShortcut != agentTextShortcut { agentTextShortcut = loaded.agentTextShortcut }
         if loaded.agentVoiceShortcut != agentVoiceShortcut { agentVoiceShortcut = loaded.agentVoiceShortcut }
         if loaded.agentVoiceGesture != agentVoiceGesture { agentVoiceGesture = loaded.agentVoiceGesture }
@@ -1726,6 +1754,7 @@ final class HotkeyPreferences: ObservableObject {
         if loaded.googleSearchTextShortcut != googleSearchTextShortcut { googleSearchTextShortcut = loaded.googleSearchTextShortcut }
         if loaded.googleSearchVoiceShortcut != googleSearchVoiceShortcut { googleSearchVoiceShortcut = loaded.googleSearchVoiceShortcut }
         if loaded.googleSearchVoiceGesture != googleSearchVoiceGesture { googleSearchVoiceGesture = loaded.googleSearchVoiceGesture }
+        if loaded.openEdgeShortcut != openEdgeShortcut { openEdgeShortcut = loaded.openEdgeShortcut }
     }
 
     private static func loadScreenshotArrows(_ defaults: UserDefaults) -> ScreenshotArrowBindings {
@@ -1798,6 +1827,8 @@ final class HotkeyPreferences: ObservableObject {
         guard conflicts.isEmpty else {
             throw HotkeyConfigurationError.conflictingBindings(conflicts)
         }
+        // Release Edge first when another row takes its old keys in the same save.
+        if openEdgeShortcut != configuration.openEdgeShortcut { openEdgeShortcut = nil }
         // Release old tool registrations before a core shortcut can take one
         // of their keys. Publish the final tool map after all core rebinds.
         toolShortcuts = [:]
@@ -1820,10 +1851,12 @@ final class HotkeyPreferences: ObservableObject {
         googleSearchTextShortcut = configuration.googleSearchTextShortcut
         googleSearchVoiceShortcut = configuration.googleSearchVoiceShortcut
         googleSearchVoiceGesture = configuration.googleSearchVoiceGesture
+        openEdgeShortcut = configuration.openEdgeShortcut
         toolShortcuts = configuration.toolShortcuts
     }
 
     func resetToDefaults() {
+        openEdgeShortcut = nil
         toolShortcuts = [:]
         agentTextShortcut = HotkeyConfiguration.defaults.agentTextShortcut
         agentVoiceShortcut = HotkeyConfiguration.defaults.agentVoiceShortcut

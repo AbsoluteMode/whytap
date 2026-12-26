@@ -401,6 +401,11 @@ final class IslandPanel: NSPanel {
     private var edgeFan: EdgeFanPanel?
     private var edgePresentation: EdgePresentation?
 
+    func openEdgeFromShortcut() {
+        guard isShown, EdgeFanPreferences.shared.edge != nil, edgePresentation?.fan != nil else { return }
+        edgeFan?.openFromShortcut()
+    }
+
     private func syncEdgeFan() {
         let screen = IslandScreenResolver.currentDescriptor()
         defer { syncCompanions() }

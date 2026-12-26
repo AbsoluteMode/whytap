@@ -100,6 +100,7 @@ final class CarbonHotkeyMonitor {
     /// The approval card's Yes and No, registered only while it is shown.
     static let agentAcceptHotKeyID: UInt32 = 21
     static let agentDeclineHotKeyID: UInt32 = 22
+    static let openEdgeHotKeyID: UInt32 = 23
 
     /// kVK_Escape from Carbon HIToolbox/Events.h. Consumed by
     /// `EscapeCloseEventMonitor`'s bare-Escape predicate.

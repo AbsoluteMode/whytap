@@ -14,6 +14,7 @@ extension FeatureHotkey {
         case .googleText: configuration.googleSearchTextShortcut = shortcut
         case .googleVoice: configuration.googleSearchVoiceShortcut = shortcut
         case .meetingRecord: configuration.meetingRecordShortcut = shortcut
+        case .openEdge: configuration.openEdgeShortcut = shortcut
         case .agentLinkInsert: configuration.usefulLinksInsertShortcut = shortcut
         case .agentLinkOpen: configuration.usefulLinksOpenShortcut = shortcut
         case .agentLinkNext: configuration.usefulLinksNextShortcut = shortcut
@@ -31,7 +32,7 @@ extension FeatureHotkey {
                 shortcut: configuration.dropVoiceShortcut, gesture: gesture)
         case .agentVoice: configuration.agentVoiceGesture = gesture
         case .googleVoice: configuration.googleSearchVoiceGesture = gesture
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: break
         }
     }
@@ -42,7 +43,7 @@ extension FeatureHotkey {
         switch self {
         case .dropVoice: return configuration.dropVoiceShortcut != .holdSpace
         case .agentVoice, .googleVoice: return true
-        case .agentText, .agentClose, .googleText, .meetingRecord, .agentLinkInsert, .agentLinkOpen,
+        case .agentText, .agentClose, .googleText, .meetingRecord, .openEdge, .agentLinkInsert, .agentLinkOpen,
              .agentLinkNext, .agentLinkPrevious, .tool: return false
         }
     }

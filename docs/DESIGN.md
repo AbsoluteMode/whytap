@@ -2,7 +2,7 @@
 
 ## Voice orb · 2026-12-23
 
-Keep the dark center visible even in the compact island. Three ribbons
+Keep the dark center visible even at the smallest ring size. Three ribbons
 of light share a fixed footprint. Loudness bends the strands and lights
 them up. Recent accents change how fast the wave travels so a quick,
 quiet phrase can still look quick. Pauses soften the light. Drop uses
@@ -101,11 +101,13 @@ keyboard focus order and VoiceOver in the installed app remain acceptance.
 
 ## Edge commands — 2026-12-23
 
-General previews Notch and Edge with a display glyph on each segment.
-The thumb follows the selection. Arrow keys move the selection and focus.
-In Edge, General names the idle effect “Dim edge light when idle”. The compact
-eye moves to General as “Show tools on hover” so a hidden fan can be
-restored without switching modes. Both modes use the same saved choice.
+Edge can move to any side of the selected display. New profiles start
+on the right. If an older profile lacks a valid side, use its last
+valid edge, then the right edge. In General, group “Dim edge light when
+idle”, “Show tools on hover” and “Show edge light on” under Edge.
+Automatic display selection prefers a physical camera cutout. Each
+display uses the same four sides. Turning off hover leaves the light
+clickable and disables file drops.
 The resting light is 4 × 30 pt, parallel to the selected edge and 2 pt
 inside the work area. A thin dark outline keeps it visible on light
 backgrounds. The menu bar and a visible Dock keep their space. The center
@@ -143,8 +145,9 @@ A rejected entry keeps its error feedback. Keyboard focus on buttons and
 rows changes the fill or the icon brightness. Selection marks still show
 which items are selected.
 
-The fan follows Toolbox until customized. Show up to five commands and a
-separate plus, with a small scroll indicator when more commands are available.
+The fan, **+** picker and **Settings → Features → Hover** share one order.
+Show up to five commands plus a separate add control. Keep the add control
+available with an empty selection. Show a scroll indicator for a longer list.
 Scroll one command at a time. Keep the host and the opening direction stable.
 Hold or drag a card to lift it. Slide the intervening cards one place
 toward the vacancy. Mark the insertion point with a dashed outline.
@@ -158,12 +161,15 @@ two commands to save. Escape or release outside to cancel.
 A secondary click opens Set Hotkey and Remove from Edge. The plus opens
 Edge shortcuts. Keep tool selection and hotkey recording separate.
 
-Open the fan with a focused 184 × 32 pt search field. Use the command
-cards’ dark tint, 10 pt corners and gentle hover. Make the field opaque
-so text underneath cannot show through. Use a white loupe, text and
+At rest, hovering or using Open Edge focuses a 184 × 32 pt search field.
+During dictation or Agent work, hover leaves the original input focused.
+The loupe or Open Edge requests search explicitly. Give the field the
+cards’ dark tint, 10 pt corners and gentle hover. Make it opaque so text
+underneath cannot show through. Use a white loupe, text and
 insertion point. Soften the placeholder to distinguish it from a query.
-At the top the field shares the ring's band. At the bottom it sits above
-the highest row. On either vertical edge it leads the column.
+At the top the field shares the ring's band when there is room. Otherwise
+it moves below the ring. At the bottom it sits above the highest row.
+On either vertical edge it leads the column.
 Keep the field still as matches change. Arrow keys highlight a saved card
 even before typing. A query replaces the cards with up to five results
 and moves the scroll indicator from the plus to the field. Give the
@@ -205,7 +211,7 @@ travel and expansion. Keep labels and the remaining time readable.
 | Notify during any of these | One measured card sits by the ring or alongside the open tools. The existing message queue advances independently. |
 | Agent answer and dictation | The question and response share one card. The same ring shows listening, live words, processing and insertion. The reply stays open. When Close is available, center a plain × in the existing 48 pt target and show the Esc key below it only while Escape can close the answer. |
 | Agent answer and a tool | The answer and the tool have separate hit areas. Optional row previews yield to the answer. |
-| Meeting, Case or Switch question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
+| Meeting, Case or Type Helper question | Each request has its own measured area. Its controller owns the decision and any countdown. New speech and passive messages cannot accept or dismiss it. |
 
 A brief amber bolt marks Fast. Two small stars glint in sequence around
 the Smart symbol. Keep the effect inside the selected segment so both
@@ -216,8 +222,8 @@ a 248 × 36 pt field with a centered line, a matching placeholder and
 horizontal scrolling. Live speech grows inward up to 360 pt wide and leaves
 12 pt after the text. Side anchors stack cards above and below the voice
 line. At the top and bottom the timer and Notify can sit on opposite
-sides of the orb. The
-transcript and larger cards extend toward the center of the display.
+sides of the orb. The transcript and larger cards extend toward the
+center of the display.
 Near a corner or on a short display, the next card can use a free column.
 The usable display frame excludes a visible menu bar and Dock.
 
@@ -225,11 +231,12 @@ A shortcut opens its command directly. The ring carries its symbol while
 the card is open. The top-level Back button, Escape and the ring dismiss
 the command. A nested Back stays within that tool. The outgoing card keeps
 its contents while fading out, including when another command opens quickly.
-The tool grid, Search all tools and More tools belong only to Notch.
-The plus button still edits Edge shortcuts.
+Transition directly between commands. The plus button opens Edge shortcuts.
 
-Keep the input and output language lists at the same height and preserve
-native names and variants. Use a globe for input and a text box for output.
+Keep the input and output language lists at the same height. Preserve
+native names and variants. Give the current choice a checkmark and the
+keyboard selection a separate highlight. Escape clears a query before
+closing the picker. Use a globe for input and a text box for output.
 Duplicate terms keep the edit visible with the explanation by its field.
 
 Put the History back button and three tabs in one row. Keep up to five results between this row
@@ -248,67 +255,36 @@ editable fields move without scaling the text. Entry takes 200–270 ms.
 Reduce Motion places the content directly. Launches of separate windows
 briefly show their symbol. Capture and Quit skip that feedback.
 
-## More tools in Hover — 2026-12-16
+## Edge shortcuts and the Hover settings list
 
-- Each 30 pt capsule retains its symbol and name. The main button launches
-  the tool. A separate circular plus at the right adds it before Settings.
-  The footer explains the action under the pointer, including Quit Whytap
-  and Add Quit to Hover.
-- Reserve 25–27 pt for the plus. The symbol fits a 13–18 pt square, sized
-  from the column and the title. A two-word title can wrap between words.
-  Hover and press leave all three columns and the glass panel in place.
-- Only the active side highlights. Pressing darkens it. The plus switches
-  to a light disk with a dark glyph on hover or focus. Each native button
-  has its own focus ring and accessible name. Reduce Motion skips the fade.
-  A tool marked Soon cannot launch. Its plus still controls placement.
-- Bind Hotkey replaces the capsule in place. The strip above the grid names
-  the tool or explains a conflict. One or two keycaps and the 21 pt cancel
-  and confirm buttons fit in a single column. Longer combinations extend
-  over one disabled neighbour, to the left in the last column. The rounded
-  outline clips to the capsule. Rows and panel bounds stay fixed.
-- Hovering the main button shows saved keycaps beside the description in
-  the strip. Moving onto the plus or away from the tool clears them.
+The fan shows the icon, name and assigned keys in each command. Measure
+the label again after a shortcut changes. VoiceOver announces the
+shortcut and the selected state. The scroll indicator on **+** leaves
+the add action available.
 
-## Set Hotkey in Hover — 2026-12-15
+The picker gives membership and shortcut recording separate targets.
+**Set Hotkey** from the fan opens the same editor. Keep keyboard capture
+with that editor until confirmation or cancellation. Review buttons
+show hover, pressed and keyboard focus states. A conflict names the
+owner and leaves recording open. Escape discards the draft. Hiding a
+tool preserves its assigned keys.
 
-- The selected capsule becomes a 62 pt recorder in its 68 pt row. Its
-  centre and column width stay fixed so the rest of the grid stays still.
-- A keyboard symbol and “Press keys” give way to live keycaps. On release
-  the same cell shows Cancel and a cyan checkmark in 26 pt targets. The
-  footer names the tool because its title is temporarily hidden.
-- A conflict turns the outline orange, dims the unavailable checkmark
-  and names the owner in the footer. Pressing another chord retries.
-- Each button highlights on hover, darkens on press and has a separate
-  keyboard focus ring. Reduce Motion skips the 150 ms crossfade.
-- Updated 2026-12-16. Only the capsule under the pointer shows keycaps
-  2 pt above it. They disappear in the gaps, while editing and on close.
-  Switching tools replaces the hint immediately, without a crossfade.
-  VoiceOver includes the shortcut in the tool description. Long shortcuts
-  scale within the column. The overlay leaves all hit targets in place.
+**Settings → Features → Hover** shows **In Edge** in fan order, followed
+by the remaining tools. When no command is selected, show **Tools**.
+Move commands through the row menu or the corresponding accessibility
+actions. The Settings shortcut can move or be hidden like other tools.
+The idle light still opens Settings. Changes appear in the fan and
+Settings together. Respect Reduce Motion when moving rows.
 
-## Toolbox: tool hotkey and selected tile — 2026-11-22
-
-The user selects a tool in Toolbox and wants to give it a key there, then
-change the tool's settings below.
-
-- A selected tool pins its title row and a Hotkey block above the scrolling
-  tool panel: a soft hover-tinted band with a keyboard glyph and "Hotkey"
-  ("Extra hotkey" for Record), and on the right Set (tinted), or the keycaps,
+- Expand a tool row to show a Hotkey block and its settings destination.
+  Show the keyboard glyph and “Hotkey” (“Extra hotkey” for Record).
+  On the right present Set or the saved keycaps,
   Change and a remove glyph. Recording shows dashed live keycaps, a hint and
   Cancel; a conflict turns them red with an orange warning line and keeps
   recording. It saves without a Save step.
-- Selected tile: 20 % accent wash on the circle, accent symbol, semibold
-  label-color caption, no outline. Keyboard focus is a 2 pt accent ring 4 pt
-  outside the circle; focus a click gives draws nothing. Why: the system
-  click-focus ring drew a thick rectangle around circle and caption;
-  ring/solid variants were rejected because a ring reads as focus and a solid
-  fill as an "on" state. Hover and press anywhere on the tile tint the circle
-  with MacButton's 10 % / 18 % label-color highlight; hover also lifts the
-  caption to the label color. Tiles stay draggable: the feedback is observed,
-  never a gesture (`2026-11-22-toolbox-tile-drag.md`). Variants and reasons:
-  `.project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md`.
-- Offscreen renders cover the minimum content size in both appearances; the
-  live focus ring and VoiceOver remain installed-app checks.
+- Highlight the full clickable area of a row on hover. Keep keyboard
+  focus visible and disabled actions inactive. The menu offers Move Up,
+  Move Down and Move to Top when applicable.
 
 ## Shared Speech and LLM rows — 2026-11-22
 
@@ -356,21 +332,26 @@ See the [provider web search decision](../.project-docs/decisions/2026-11-22-age
   Pointer hover changes the text. Leave the row surface clear.
 - Show the vertical navigation hints beside the active entry's time.
   The pressed arrow briefly brightens. Reduce Motion keeps geometry fixed.
-  Keep titles and arrows monochrome during tab changes. The saved Drop
-  marker, numbered selection badges and clipboard previews retain their colors.
-- Put click and ⌘-click hints on one line. Show the paste destination and
-  Enter together below it. Omit this line without a target.
-- Open on the newest entry. Left and Right switch tabs without wrapping.
-  Return and keypad Enter paste. When showing a saved dictation, respect
-  its requested ID even if it has since been deleted.
-- ⌘-click marks rows. A numbered badge shows the order without filling
-  the row. A click copies the marked set and clears it. Escape clears
-  marks before dismissing the drawer.
-- Keep pointer instructions as plain text (see the
+  Keep titles, arrows and numbered marks monochrome. Give each number
+  strong contrast against its disk in both appearances. The saved Drop
+  marker and clipboard previews retain their colors.
+- Pair “Click to copy” with “⌘-click or ⌘Enter to select”. With marks,
+  show the count beside Copy and “Esc to clear” on the same line.
+- Keep focus distinct from selection. ↑ and ↓ move the preview. ← and →
+  change tabs without wrapping. Open on the newest entry unless a saved
+  dictation was requested by ID. Respect that ID even after deletion.
+- ⌘Return and ⌘ with keypad Enter toggle the focused row. ⌘-click toggles
+  the pointed row. Keep History open and show the same numbered badge for
+  both inputs. Preserve mark order across Agent, Drop and Clipboard.
+  A row unmarked and marked again joins the end. Avoid filling the row.
+- A click copies the marked set and clears it. Without marks it copies
+  the clicked row. Escape clears marks before dismissing History.
+  Keep marking and copying available even without a paste destination.
+- Show the destination and Enter together only when a target is available.
+  Plain Return or keypad Enter pastes the marks in order or the focused
+  row alone. Never submit the message in the receiving app.
+- Keep pointer hints in plain text (see the
   [decision](../.project-docs/decisions/2026-11-22-history-hint-keycaps.md)).
-  Without marks, click copies one entry and Enter pastes it.
-- Marked rows stay marked while switching Agent, Drop and Clipboard, so text
-  and files from different tabs can go out together in mark order.
 
 See the [History multi-paste decision](../.project-docs/decisions/2026-11-22-history-multi-paste.md).
 
@@ -388,8 +369,7 @@ See the [History multi-paste decision](../.project-docs/decisions/2026-11-22-his
 - In Edge, keep the icon and title of each suggestion on the left of an
   inset row. The selected row has a lighter fill. Separate the keyboard hint
   on the right from the clickable title. Reserve the widest configured hint
-  so the title stays in place as the actions change. In Notch the hint
-  remains to the left of the selected suggestion.
+  so the title stays in place as the actions change.
 - Note and Warning use a tinted surface, a text label and an icon so their
   meaning is available without color. Code and source cards retain their
   existing controls.
@@ -800,8 +780,8 @@ Update actions remain clickable alongside another open hover tool; they do not
 enable that tool's disabled pointer targets. A drag out, removed target,
 stage change or new build cancels the press; the gap activates neither action.
 The compact label exposes accessibility actions for its current stage.
-Hovering the pill reveals the buttons even with the drawer hidden in Notch
-or closed in Edge.
+Hovering the update row reveals its actions even with Show tools on
+hover turned off.
 The controller publishes the downloading spinner as soon as it accepts the
 click, before invoking Sparkle, so there is feedback before the first bytes.
 The existing render-server spinner and reduced-motion glyph stay unchanged.
@@ -1217,7 +1197,7 @@ character count. Yes waits half a second, so a key meant for something else does
 not confirm. The shortcuts work from any app and the card takes no keyboard
 focus. Holding Option lights both modifier caps. A keypress or click sends the
 choice immediately. The selected pair lights up as the content fades.
-Case and Agent use one result mark on Edge and in the notch. An approval
+Case and Agent use one result mark on Edge. An approval
 shows a plain green check. A refusal shows a circled red cross. The mark
 stays still for 3.25 seconds before a 400 ms fade. In the full row it
 shares the 76 pt face with the close controls.
@@ -1226,9 +1206,8 @@ The mark is passive. Escape and VoiceOver can still close the answer while
 the pointer close target is hidden. Reduce Motion fades in the full mark.
 
 Once the Agent is idle, show only the decision mark in the 70 pt Edge
-capsule or the right band of the notch. An action completed without a text
-reply uses the same plain check on its own timer. The idle orb yields to
-these results. The active Agent keeps its activity indicator and controls.
+capsule. An action completed without a text reply uses the same plain
+check on its own timer. The active Agent keeps its indicator and controls.
 
 Since 2026-12-15 asking is how the Agent works, not a mode. Settings show the
 exception instead: **Bypass mode** under Allow file edits and commands, with an
@@ -1322,9 +1301,9 @@ check every label in both appearances on the installed app.
 
 ## Case and persistent hover menus — 2026-10-20
 
-The person comes to find a key, then use it or configure access. The existing
-native SwiftUI/AppKit surface, notch-derived width and 320 pt Case viewport
-remain. Search, projects and keys get the available space.
+The Case panel uses the 310 pt Edge command width. Its native content
+reports the height it needs. Search, projects and keys share the available
+space within the panel's height limits.
 
 - Connected apps appear as their icons, without a status lamp or text caption.
   The icons describe saved Case registrations, not whether a process is running.
@@ -1556,12 +1535,12 @@ The user comes to notice a completed event and open its result. First they see
 the source, title and short message. They can click to open the destination or
 hover to keep the card visible while reading.
 
-- All sources use the existing left-side card. Small notifications and the type
-  selector are removed at the user's request; older icon sources become cards.
-- Hover retains the 3% enlargement, brightness and paused expiry. It grows left
-  and down from the top-trailing corner, preserving top alignment and the 8 pt
-  island gap. Transparent panel overflow fits the whole card; the click region
-  follows its transformed size. The inset border stays within the rounded shape.
+- All sources use a card beside Edge, including earlier icon-only sources.
+  Place it in the space left by the open panels on the selected display.
+- Hover brightens the card, pauses expiry and enlarges the card by 3%.
+  Keep the side facing the light fixed. The hit area follows the enlarged
+  bounds. Keep the inset border inside the rounded shape. Reduce Motion
+  disables enlargement.
 - Each source has a speaker icon left of its enable switch (no separate sound
   row, at the user's request on 2026-11-20). Off, the default, shows a dimmed
   crossed-out speaker; a chosen sound shows a plain speaker in the text color.
@@ -1656,11 +1635,10 @@ Project editing and Case in Settings keep their inline editors.
 In the island, + and the key pencil pin the selected project, clear the
 search filter and replace the project list with that project's keys. The editor
 stays mounted above the list when focus moves to another app. Save or Cancel
-returns to + Key in the same project. Esc and × in the right wing close the pin.
-On Edge the two share a single 70 pt control. The activity indicator stays
-at the screen boundary. The editor reserves its active size and an 8 pt gap
+returns to + Key in the same project. Esc and × share a single 70 pt
+control for closing the pin. The activity indicator stays at the screen
+boundary. The editor reserves its active size and an 8 pt gap
 so recording can start and stop without moving the form or its close target.
-The Notch retains its left orb and original inline hint.
 A vault lock discards the draft and removes the pin.
 
 A connected harness can request the same form by project ID with a suggested
@@ -1903,13 +1881,12 @@ Disabled controls ignore hover, and Reduce Motion skips the transition.
 ## Case approval controls — 2026-10-21
 
 App and harness connections retain their own confirmation. Ordinary Case
-key requests use an action list at the existing Edge or notch location.
+key requests use an action list beside Edge.
 Agent action prompts keep their own review and choices.
 
 - Explicit key-use decisions show for 3.25 s. On idle Edge, center one
   mark in a 70 pt capsule without the orb. Allow and temporary access show
-  a plain green check. Deny keeps the circled red cross. The notch shows
-  the same marks in the right wing and hides the idle orb.
+  a plain green check. Deny keeps the circled red cross.
   A new question replaces the mark immediately. Agent, meeting, update and
   mode statuses take priority. Automatic grants and technical dismissals stay
   silent. Connecting a harness keeps its separate confirmation.
@@ -2210,7 +2187,7 @@ On submission, replace the chips with a separate rounded result 8 pt below
 the input. Keep the gap and corners clear of glass, shadows, loading and
 hover effects. Only the visible result copies on click. Both rows use 20 pt
 text, with medium weight for the result. Long text still wraps and scrolls
-independently. Keep the existing Notch and Toolbox sizes.
+independently. Embedded views retain their own typography and measurements.
 
 The initial subtitle setup uses one compact row of languages, a white Start
 button and a short hint below. At Start, give the captions their reading
@@ -2222,35 +2199,25 @@ the viewport for long text before covering the first panel.
 The ring carries the Translate glyph while editing, then returns to Subtitles.
 Hover reveals ×. The ring closes just the indicated tool. An active command,
 voice, a pending request and search keep their existing controls. The fan
-remains available to open the other tool. Notch keeps its usual appearance.
+remains available to open the other tool.
 
 ## Quick Translate: two text rows — 2026-10-26
 
-The user explicitly chose the standalone Realtime Translator layout: input and
-translation only. This is a quick working palette, so remove the title, mode
-selector, language toolbar, field labels, cards and button footer from text
-mode, including its embedded Toolbox view. A plain 22pt input and a 24pt medium
-result carry the task; embedded typography is 17/18pt. The user then chose two
-full-width horizontal tones: a slightly lighter input band above the darker
-result. Remove outer text-mode padding and the gap between rows; keep 26pt
-horizontal text insets (12pt embedded). The input has 18pt vertical padding
-(12pt embedded), result content 14pt (12pt embedded). No animation is needed. The compact floating frame starts
-at 560×140pt and remains resizable down to 360×120pt; its new autosave key avoids
-restoring the old tall form. These dimensions are implementation choices.
+The text palette has an input row and a result row. Keep the title bar,
+mode selector and footer out of the editing area. The language chips
+share the result area while idle. Use the Edge spacing and typography
+above for floating windows. Embedded content uses its own 17/18 pt
+typography. The floating window accepts a minimum width of 360 pt.
+Use a previous manual width when available. The older 560 pt default
+alone does not indicate a manual resize.
 
 Return and Command-Return submit. Give the native editor focus before showing
 the palette, including when reopening after selecting output. The first key
 goes to the editor and a subsequent Tab keeps its destination. Embedded
 panes retain their own focus.
-The user rejected the input hint and blue outline after seeing the installed
-window; on 2026-11-29 the user asked for the hint back ("Type your text here")
-and for target-language chips in place of the "Translation" placeholder: see
-"Translate: target chips and loading fill" below. Keep the input with no
-border; a subtle
-full-width white tint (6.5%) lightens the input, rising to 10% on hover. The
-result uses an 8% black tint over the same material. Their flush boundary forms
-the horizontal division without an extra border or inset field container; the
-native caret indicates input focus.
+An empty editor shows “Type your text here”. The native caret indicates
+focus. Use the available result area for target language chips while idle.
+Keep each row's hover treatment inside its rounded surface.
 Use a borderless rounded text panel to remove the empty title bar and native rim.
 Secondary text on the dark fixture remains 5.45:1.
 A click anywhere in the result block copies the whole translation and shows a
@@ -2264,10 +2231,10 @@ than adding rows. Setup failures are actionable with full-area hover/press and
 keyboard focus feedback. The floating palette grows with the actual wrapped
 input and result (2026-12-16). Keep about ten lines of each before scrolling
 each band independently. Reserve room for the language chips, and share the
-available height on short displays. Grow equally above and below the centre
-of the display’s usable area, or the centre chosen by dragging the palette.
-Near an edge, shift only as far as needed to fit and return to the chosen
-centre when the text shrinks. Preserve a manual scroll when the result arrives. The embedded Toolbox field keeps its
+available height on short displays. Keep the initial Edge anchor or the
+position chosen by dragging. Shift only as far as needed to fit and
+return to the intended position when the text shrinks. Preserve a manual
+scroll when the result arrives. The embedded Toolbox field keeps its
 existing height. Escape uses the panel’s existing
 close/cancellation path. An outside mouse click dismisses only the floating text
 palette, cancels its request and still reaches its original target. Local and
@@ -2356,14 +2323,10 @@ The persistent “Couldn't deliver” face keeps Retry and adds a separate × bu
 Close returns Drop to idle and discards only that failed take's in-memory retry
 payload and paste target; saved history is untouched. A stale Close is ignored
 once Retry or a fresh recording has started.
-Edge uses the shared plain × in its full 22 pt target and always keeps the leading
-inset, including at the width cap. Only the Notch has a left orb slot.
-
-The full-height left slot keeps the ring centered on the controls even when
-Edge removes the passive hints. The face measures its message and fixed
-Retry/Close footprints with 12 pt insets and 8 pt gaps. At the 290 pt cap it
-uses the leading inset next to the orb, then tightens the text before truncating.
-The complete message remains available on hover.
+Use the shared plain × with its full 22 pt target. Measure the message
+and the fixed Retry and Close controls with 12 pt insets and 8 pt gaps.
+Keep the leading inset at the 290 pt cap. Tighten the text before
+truncating it. The complete message remains available on hover.
 The black surface and the host hit zone use that same measured
 width; transparent host-window reservation does not add a black trailing tail.
 Both actions use measured window down/up dispatch, including with the hover drawer

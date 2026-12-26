@@ -43,12 +43,14 @@ Agent and Case approval prompts take priority over the Type Helper question.
 | Open Whytap Hotkeys and Help | <kbd>⌥</kbd> <kbd>H</kbd> |
 | Google the selection / your voice | tap / hold <kbd>Right ⌥</kbd> |
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
-| Open Edge and focus search | Unassigned |
+| Open Edge and focus search. Press again to close | Unassigned |
+| History in Edge · mark or unmark the focused entry | <kbd>⌘</kbd> <kbd>Return</kbd> or <kbd>⌘</kbd> <kbd>Enter</kbd> on the keypad |
+| History in Edge · paste the marked entries or the focused entry | <kbd>Return</kbd> or keypad <kbd>Enter</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
-| Undo the last Type Helper correction while the island shows the Backspace icon. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |
+| Undo the last Type Helper correction while Edge shows the Backspace icon. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |
 | Turn the last word to the other layout while Type Helper is on, even with automatic switching off | <kbd>⌥</kbd> <kbd>Z</kbd> (change it in Settings → Features → Type Helper) |
-| Answer the Type Helper question under the island. Stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
+| Answer the Type Helper question beside Edge. Stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 
 Keep this table in step with the defaults: the Ask assistant on whytap.ai
 reads it to confirm the keys it shows in answers. WHY:
@@ -118,7 +120,7 @@ Modifier glyphs and their VoiceOver pronunciations live on
   response panel close row, and every Help window row look
   identical at the chip level for this reason. Two styles opt out
   of the outer capsule: `.keycaps` (each cap draws its own mini
-  chip — the Tool hotkey hints above the tiles) and `.bare` (loose
+  chip) and `.bare` (loose
   glyphs, an API option with no production callsites today). Both
   still route through `HotkeyHintView`.
 - **Every hotkey must appear in the Help window**
@@ -136,11 +138,10 @@ Modifier glyphs and their VoiceOver pronunciations live on
   `.hold` gesture; other shortcuts keep the user's current gesture choice
   (`.hold` = release-to-stop, `.tap`/Toggle = second-tap-to-stop). The gesture
   switch is live for non-Space bindings and locked on Hold for Space. All Drop
-  hint surfaces (Help, onboarding, idle chip, Dynamic Island
-  passive hints) source the caps from
+  hints in Help, onboarding and Edge source the caps from
   `configuration.dropVoiceShortcut` and the gesture word from
   `configuration.normalizedDropGesture.voiceTitle`, so a rebind propagates
-  everywhere from one source of truth. The Dynamic Island's Agent Voice and
+  everywhere from one source of truth. The Agent Voice and
   Agent Text hints do the same with `agentVoiceShortcut` /
   `agentVoiceGesture.voiceTitle` and `agentTextShortcut`. Settings row
   descriptions never name a remappable key in plain text (it would go stale
@@ -299,10 +300,11 @@ not fire. Carbon combos with ⌘ or ⌃ and modifier-only shortcuts (R⌘ Agent,
 R⌥ Google) keep working. Whytap does not work around the protection.
 
 `SecureInputGuard` watches modifier changes, which still arrive. While a
-background app keeps secure input on, its logo stays dimmed in a black pill
-just right of the island and shakes when a blocked shortcut's chord is pressed
-(held up to 3 s) and no Whytap shortcut arrives; hovering reads "Dia holds
-secure input — close its password field". The key itself is never seen, so a
+background app keeps secure input on, a dimmed icon appears beside Edge.
+If a blocked shortcut's chord is held for up to 3 s and no Whytap shortcut
+arrives, only the icon shakes. The badge stays in place. Reduce Motion
+suppresses the shake. Hover reveals the holder and a suggested action.
+Whytap cannot see the key itself, so a
 bare ⌥ tap also shakes it; that approximation is limited to this stuck state.
 When the frontmost app holds secure input (its password field), nothing
 shakes. A chord is judged 0.3 s after its release, so a Right ⌥ Google tap or
@@ -314,9 +316,9 @@ of a name. With Google on Right ⌥, Right ⌥+F looks like a Google tap and
 nothing shakes; left ⌥+F is noticed. macOS's
 `kCGSSessionSecureInputPID` names the frontmost app and is not used. Whytap's
 own password fields show nothing. Once secure input is seen off, every badge
-leaves at once. The badge window is exactly the pill, follows the island's
-display and honours screenshot protection while it is up. A bare key or Space
-leaves no event at all.
+leaves at once. The panel follows the selected Edge display and honours
+screenshot protection while it is up. A bare key or Space leaves no event
+at all.
 [Decision](../.project-docs/decisions/2026-11-26-secure-input-holder.md).
 
 ### Another app intercepts a modifier shortcut: its logo shakes
@@ -332,12 +334,12 @@ judged, as the monitors would not take it either), `HotkeyInterceptionGuard`
 reads `CGGetEventTapList` and names the owners of the very enabled active
 flagsChanged filters (by tap id) that existed when the press began, with the
 same app in front, as possible interceptors; a press whose context could not
-be read promptly is not attributed: the logo shakes in the same pill right of the island, at full
-strength, for about 3 s, then hides; it never stays dimmed. Every new lost
-press shows it again and restarts the time. Hovering reads "Punto Switcher
-may be intercepting Right Option"; a label too long for the space beside
-the island wraps and the pill grows downward. The probe follows shortcut,
-capability, Accessibility and session changes at once. Whytap's
+be read promptly is left unattributed. The same Edge badge shows the
+suspected interceptor at full strength for about 3 s, then hides.
+Each lost press restarts the timer. Hover reveals a message such as
+"Punto Switcher may be intercepting Right Option". Long labels wrap
+within the available width. The probe follows shortcut, capability,
+Accessibility and session changes at once. Whytap's
 own, Apple's and listen-only taps are never named; with no candidate nothing
 is shown. While Secure Input's dimmed logo is up, the shake covers it for
 those 3 s and it returns. A remap below the taps (Karabiner, `hidutil`),
@@ -356,10 +358,16 @@ its shortcut. The change is saved immediately through the same
 (`HotkeyRecordingSession`); a conflicting key saves nothing and names its owner.
 
 Assign **Open Edge** in **Settings → Hotkeys** and click **Save**.
-The shortcut works in Edge even with **Show tools on hover** off.
-Whytap releases the shortcut in Notch and keeps the assignment for Edge.
+The shortcut starts unassigned. A saved shortcut works on all four sides,
+even with **Show tools on hover** off. Whytap releases the registration
+during shortcut recording. Moving the light preserves the binding.
 
-Hover over the edge light or press the shortcut to start typing immediately.
+At rest, hover over the light or press Open Edge to type immediately.
+If you opened the tools by hovering, the first press keeps them open for
+keyboard use. Press the shortcut again to close Edge without running a
+selection, even with a query. The next press opens an empty search field.
+During dictation or Agent work, hovering opens tools without taking focus
+from the current field. Use the magnifying glass or Open Edge to search.
 Up and Down select saved commands when the field is empty. A query searches
 all tools and selects the first available result. Return runs the selection.
 Escape clears a query and restores the previous page. With an empty field,
@@ -376,28 +384,21 @@ The Record row shows the meeting shortcut when no extra tool shortcut is
 available. Editing this row sets the extra binding. Use Settings → Hotkeys
 to change the primary meeting shortcut or remove a tool shortcut.
 
-In Hover, right-click or Control-click a pinned tool and choose **Set Hotkey**.
-For an unpinned tool, expand **More tools**, open its context menu and
-choose **Bind Hotkey**. The tool stays in More tools and its shortcut works
-even when the drawer is closed.
-Press the shortcut and release all keys to preview it. Click the checkmark
-to save. The ×, Escape or a click elsewhere cancels. To use the keyboard,
-press Tab after recording to focus a review button, then Return to activate
-it. A conflict names the other action and keeps recording open for another
-try. Repeat the same menu command to change the shortcut.
+A hidden tool can still receive a shortcut through **+** or the tool row
+in **Settings → Features → Hover**. Tab after recording focuses a review
+button. Return activates it. Escape or the cancel control discards the
+draft without changing the saved shortcut.
 
 Bindings use stable tool IDs in `HotkeyConfiguration.toolShortcuts` and
-`hotkeys.toolShortcuts.v1`. Moving or removing a tile never changes its shortcut;
-a tool need not be pinned to run from the keyboard. `ToolHotkeyBinding.resolve`
-produces registrations with independent Carbon IDs, and `AppDelegate` captures
-the tool directly. Tile clicks, search and hotkeys share `HoverSlotRouter`.
-Inline panels request the existing policy-gated hover expansion; actions and
-navigation run directly. With "Hide Hover" (the island's eye) on, an
-inline panel's hotkey still opens its panel: the eye hides only the drawer
-appearing under the mouse. WHY:
-`.project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md`. Output Language retains its Smart Mode requirement.
+`hotkeys.toolShortcuts.v1`. Moving or hiding a tool keeps its binding.
+`ToolHotkeyBinding.resolve` produces registrations with independent Carbon
+IDs. Fan commands, search results and hotkeys share `HoverSlotRouter`.
+Inline panels follow the same input and expansion checks. Actions and
+navigation run directly. Turning off **Show tools on hover** disables
+automatic opening and file drops. Explicit panel requests remain
+available. Output Language requires Smart mode.
 
-Press an island tool's shortcut again to close its panel. A different tool's
+Press an Edge tool's shortcut again to close its panel. A different tool's
 shortcut switches panels. Pinned Case, detached To-do and system dialogs keep
 their existing behavior. A temporary display level indicator becomes interactive
 on the first press. Links and Settings buttons still open the requested panel.
@@ -412,19 +413,18 @@ only its own window. Opening Subtitles leaves capture off until you press Start.
 The existing Meeting record row remains the primary record toggle; Record in
 the Tools section provides an optional additional shortcut for the same action.
 
-Only the tool under the pointer shows its shortcut. The hint appears above a
-pinned tile or next to the description above More tools. The plus shows only
-the add action. Moving away or closing Hover clears the hint.
-VoiceOver announces the shortcut with the tile
-description. Record shows its primary shortcut when it has no extra binding.
+Edge shows assigned keys beside each command title. The add control
+has its own target. VoiceOver announces the shortcut and marks the selected
+command. Record shows its primary shortcut when it has no extra binding.
 The hints and named Help rows read the same configuration.
 Unassigned tools have no hint or Help hotkey row. Conflicts use the existing
 physical-key model, including the fixed Help shortcut.
 If macOS cannot register a binding, its saved row shows an unavailable message
 with permission/shortcut recovery guidance.
 
-On first load, explicitly saved legacy `hotkeys.hoverSlotNShortcut` values map
-to the tools currently occupying the first five positions. Empty positions and
+On first load, explicitly saved legacy `hotkeys.hoverSlotNShortcut` values
+map to the first five slots of the old Hover layout. A custom Edge order
+does not affect that mapping. Empty positions and
 invalid or Drop-only Space values are ignored. The resulting dictionary is
 saved once; an intentionally empty dictionary prevents old slots from returning
 after a clear, reset or backup restore. Existing legacy keys remain untouched
@@ -471,27 +471,43 @@ a quick press. Tool hotkeys and Open Edge can be cleared. WHY:
 
 ## History
 
-History selects the latest entry in the current tab as soon as it loads.
-Use ↑ and ↓ to preview entries. ← and → switch between Agent, Drop and
+In Edge, History starts on the newest entry in the current tab. ↑ and ↓
+move the focus and preview. ← and → switch between Agent, Drop and
 Clipboard, stopping at each end. Each tab opens on its first available
-entry. Click a tab name or a visible arrow beside the current tab to switch.
+entry. You can also click a tab name or an arrow next to the active tab.
 
-With a paste target, Return or keypad Enter pastes the current entry.
-⌘-click several entries to paste them together in the order you marked
-them. Marks survive a change of tab. Escape clears marks. Click to copy
-the current entry or all marked entries. History checks the original app
-and clipboard before sending Paste. A single entry stays on the clipboard.
-After multiple entries, History restores the previous clipboard unless a
-newer copy has replaced it.
+Press **⌘Return** on the main keyboard or **⌘Enter** on the numeric
+keypad to mark the current entry and keep History open. Press the same
+keys again to unmark it.
+⌘-click does the same for the row under the pointer. The numbered marks
+keep their order across tabs. Marking an entry again after removing its
+mark puts it last. Escape clears the marks.
+
+During hold-to-record Drop, History ignores the modifiers already held
+for Drop. If the recording shortcut includes Command, pressing Return
+without another modifier follows the plain Return rule above.
+
+- **Click** to copy the marked entries in order, or the clicked entry if
+  nothing is marked. Marking and copying work without a paste destination.
+- **Return** or **keypad Enter** without modifiers pastes the marked
+  entries in order, or the current entry if nothing is marked. History
+  checks the destination captured on opening and the clipboard before
+  pasting. Whytap sends no Enter keystroke to submit a message.
+
+A single pasted entry stays on the clipboard. After a multiple-entry paste,
+History restores the previous clipboard unless a newer copy replaced it.
+These keyboard controls apply to History in Edge. The embedded Toolbox
+view does not take over the keyboard.
 
 ## Meeting-record hotkey
 
 Manual Meeting Notes recording has a configurable global hotkey (default
 ⌥M, tap = toggle): press starts a recording immediately — mid-call too,
 bypassing the detector nudge (empty pre-record lead-in, detector cooldown
-engaged); press again stops it through the regular finalize path. The same
-toggle backs the Hover `Record` tile (Hover catalog, not in the default
-slots); both converge on `MeetingsCoordinator.toggleManualRecording()`.
+engaged). Press again to stop through the regular finalize path. Record in
+the fan starts a meeting through `MeetingsCoordinator.toggleManualRecording()`.
+During recording, the timer and Stop control remain beside Edge while
+Record is hidden in the fan. The saved order stays intact.
 
 - Binding: `HotkeyConfiguration.meetingRecordShortcut`, row in
   Settings → Hotkeys, standard physical-key conflict model, Carbon tap
@@ -512,7 +528,7 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 
 - A head-insert session tap for system-defined events (needs Accessibility)
   swallows brightness up/down presses, so the macOS indicator does not show.
-  Each press steps the island display's backlight by a sixteenth (⌥⇧: a
+  Each press steps the selected display's backlight by a sixteenth (⌥⇧: a
   sixty-fourth) and opens the Display strip as a glance: about 2 s, no
   keyboard focus, never over another panel under the pointer or a focused
   search.
@@ -528,8 +544,8 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
   Whytap's own first decrease (above), its switch, heat, a display change or
   another app adjusting the display end it.
 - ⌘, ⌃, ⌥ or ⇧ (other than ⌥⇧) and an unadjustable display leave the keys
-  with macOS. The island's eye does not: with "Hide Hover" on, a
-  press still opens the strip as a glance (WHY:
+  with macOS. Turning off **Show tools on hover** still allows a
+  brightness key to show the strip briefly (WHY:
   `.project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md`); ⌥ still opens Displays settings. Fn and
   Caps Lock do not matter. A press belongs wholly to whoever got its first
   event, Whytap or macOS, also across the hotkeys' rebuild. After a longer
@@ -540,7 +556,7 @@ Whytap take them from macOS (`BrightnessKeys`, `BrightnessKeyEventTap`).
 
 ## Case Approve keys
 
-In Case **Accept** mode, a prompt appears below the island when an app asks
+In Case **Accept** mode, a prompt appears beside Edge when an app asks
 to run a command with project keys. Its
 answers are fixed, not rebindable, and matched by **physical key**
 (`kVK_ANSI_Y` / `kVK_ANSI_N` / `kVK_ANSI_A`), including on a
@@ -586,9 +602,8 @@ HotkeyHintView(label: "Quit", keys: [HotkeyGlyph.option, "Q"])  // response pane
 HotkeyHintView(label: "Help", keys: [HotkeyGlyph.option, "H"])  // floating Keybindings hint
 HotkeyHintView(keys: ["Space"])                                 // Drop = hold Space (Help row; title column already labels it)
 HotkeyHintView(label: "Hold", keys: [HotkeyGlyph.command])      // Help window row needing tap/hold disambiguation
-// Tool hotkey hints above the tiles:
+// Compact keycaps for a tool command
 HotkeyHintView(contents: shortcut.contents, style: .keycaps, size: .compact)
-// IslandHoverHotkeyHint fits these caps to the tool's column.
 // .bare remains for overline glyphs without per-cap chips.
 ```
 
@@ -660,11 +675,11 @@ expires after 100 seconds. Temporary access and Bypass cannot approve deletion.
 
 ## Pinned Case project Escape
 
-While a key project is pinned in the island, the right-wing Esc and × close
+While a key project is pinned, the Esc and × controls on Edge close
 that project. The first bare Escape belongs to the pin through key release,
 including when another app has focus. It leaves recording, pending approvals
 and Agent answers in place. The normal priority resumes on the next press.
-If system interception is unavailable, click × or press Escape in the island.
+If system interception is unavailable, click × or press Escape in Edge.
 Modified Escape shortcuts keep their normal behavior.
 
 ## Agent answer Escape

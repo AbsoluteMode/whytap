@@ -116,7 +116,7 @@ enum FeatureHotkey: Hashable {
         case .googleText: return "Type a search"
         case .googleVoice: return "Say a search"
         case .meetingRecord: return "Start or stop taking notes"
-        case .openEdge: return "Open Edge and focus tool search"
+        case .openEdge: return "Open or close Edge tool search"
         case .agentLinkInsert: return "Paste the chosen link"
         case .agentLinkOpen: return "Open the chosen link"
         case .agentLinkNext: return "Next link"

@@ -1,7 +1,7 @@
 # Whytap Agent
 
 Tap **Right Command** to ask by text or hold it to ask by voice. The answer
-appears in the island. Whytap Agent sends your request directly to the
+appears beside Edge. Whytap Agent sends your request directly to the
 provider or custom server you select. Your provider may charge for requests.
 Press **Escape** to stop a request. Check the result before repeating an
 interrupted action.
@@ -104,7 +104,7 @@ content, the next question starts fresh. Include the topic again in follow-ups.
 ## Whytap plugin and screen
 
 Whytap Agent uses the built-in Whytap plugin
-and its commands for To-do, meetings, settings, models, island tools, hotkeys,
+and its commands for To-do, meetings, settings, models, Edge tools, hotkeys,
 vocabulary, fillers and Case projects. No separate plugin setup is needed.
 The usual app access controls still apply. The Agent uses its own tools.
 [To-do connectors](planner.md) and [external coding tools](customization/app-control.md)
@@ -112,7 +112,7 @@ keep their separate connections.
 
 Press **Right Command** and ask “What is on my screen?” or type
 `/screen What does this message say?` for a specific question. The Agent takes
-one current image of the display with the island and sends it to your selected
+one current image of the display selected for Edge and sends it to your selected
 model, without a card. Whytap may ask for **Screen Recording** permission. Screen
 questions work with file edits and commands off. Background To-do checks cannot
 take images.
@@ -184,14 +184,14 @@ that a message reached its destination.
 ## The Agent asks before it acts
 
 Whytap Agent can read files and web pages without asking. When an action
-needs approval, a card in the island shows the file and proposed change,
+needs approval, a card beside Edge shows the file and proposed change,
 the command and working directory, the Whytap setting to change, or the
 recipient and content of a Telegram message or file.
 
 Press **⌥Y** to let it happen once or **⌥N** to refuse; both work from any
 app, and the card does not take your keyboard. Clicking the keycaps does the
 same. Hold Option to see both Option keys light up. Your decision goes through
-immediately. The card fades away. The right side of the island shows a check
+immediately. The card fades away. Edge shows a check
 for allow or a cross for decline for 3.25 seconds. You can still press Escape.
 This confirms your choice. The Agent reports the outcome separately.
 A refusal applies to that action. Closing the answer refuses what is
@@ -214,10 +214,10 @@ access rules and always asks before deleting projects.
 ## Answers and actions
 
 For a request like “Open Downloads” or “Convert 5 miles to kilometres and
-copy the result”, the Agent can finish with just a green check in the right
-wing. It disappears after 1.6 seconds. History keeps the check beside your
+copy the result”, the Agent can finish with just a green check
+on Edge. It disappears after 1.6 seconds. History keeps the check beside your
 request. Ask to see the result as well and the Agent shows the answer.
-Questions, requests for permission and errors still appear in the island.
+Questions, requests for permission and errors still appear beside Edge.
 
 When you ask to add a Case key, the form itself is the result. Enter the
 value and choose **Add Key** in Case to save it.

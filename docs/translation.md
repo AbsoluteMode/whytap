@@ -3,7 +3,7 @@
 **Settings → Features → Translate & Subtitles** shows both tools on one screen:
 their shortcuts, what each needs, and buttons that open them.
 
-Open **Translate** or **Subtitles** from the island's tool search. Add either
+Open **Translate** or **Subtitles** from Edge search. Add either
 button in **Settings → Features → Hover** if you want it pinned. Each tool can have its
 own shortcut in **Settings → Hotkeys**; no existing shortcut or layout changes.
 Pressing the same shortcut again closes its window.
@@ -15,13 +15,13 @@ floating windows, even over full-screen apps. You can open either tool from the 
 context menu. Opening or closing Translate leaves live subtitles on screen.
 Closing Subtitles with **×** leaves your text translation alone.
 
-In **Notch**, Translate opens in the centre and Subtitles near the bottom.
-In **Edge**, new windows open by the ring. Choose a language from the buttons
+New windows open beside the Edge ring. Choose a language from the buttons
 just below the input. Press **Return** to see the translation in a separate
 rounded row below the original. Click that row to copy the translation.
 The compact Subtitles window expands when you press **Start**.
-Whytap remembers where you moved
-Subtitles and fits the second window alongside the first when space allows.
+A manually moved Translate window stays in place until you close it.
+Whytap remembers its width and the Subtitles window's position between
+sessions. The second window fits beside the first when space allows.
 Other active Edge tools take priority on the ring. When both translation
 windows are open, the ring shows Translate. Click it to close Translate.
 When the ring shows Subtitles, clicking it closes Subtitles.

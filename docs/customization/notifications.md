@@ -1,24 +1,22 @@
 # Custom notifications
 
-Notify restores the compact dark notification pill to the **left of the island**,
-with its logo, title, body, animated color wash and countdown. Hover pauses the
-countdown; clicking opens the supplied link, or dismisses an event without a link.
-Notify has persistent history and source controls. It is available from hover
-search and Settings → Features → Notify; saved tool layouts are preserved.
+Notify shows a **text card** beside Edge. Its position depends on the
+selected side and the space occupied by open panels. The card shows the
+source logo, title, body, animated color wash and countdown. Click it to
+open the supplied link or dismiss an event without a link. Find Notify
+in Edge search or **Settings → Features → Notify**.
 
-Script notifications use a **text card** to the left of the island, with an
-8-second default lifetime. Hover pauses dismissal, brightens the card and
-enlarges it by 3% without clipping its rounded edges. Its right/top anchor
-and gap from the island stay fixed; Reduce Motion disables enlargement.
+Script cards stay visible for eight seconds by default. Hover pauses the
+countdown, brightens the card and enlarges it by 3% toward the desktop.
+Reduce Motion disables enlargement.
 Cards keep arrival order; at most 33 are presented or
 queued, while every accepted event is saved to history. Small icon notifications
 and the notification type selector have been removed. Legacy `presentation`
 fields are ignored; sources that omit a title use their source name on the card.
 
-Notify keeps the **500 newest notifications**. New, unseen history shows a red
-dot on the Notify tool in the island's hover drawer and search; Monitor receives
-no attention indicator. The dot survives temporary card expiry and app restarts,
-and clears when Notify history is opened. **Clear All** clears history and current
+Notify keeps the **500 newest notifications**. Unread events stay in
+history when the card expires or Whytap restarts. Opening Notify history
+marks them as read. **Clear All** clears history and current
 notifications immediately, without confirmation or disconnecting sources.
 
 **Settings → Features → Notify** has a Copy prompt card (Claude Code, Codex,
@@ -27,7 +25,7 @@ below, so the person pastes it into their coding agent and says what they want
 to hear about (`Settings/Features/CodingAgentPrompt.swift`). Update the prompt
 when this contract changes.
 
-**Settings → Features → Notify** and Notify in the island list every connected source, its logo and current
+**Settings → Features → Notify** and Notify in Edge list every connected source, its logo and current
 status and an on/off switch. Turning it off stops its script
 and notifications immediately, while keeping its configuration and event history;
 the switch remains off after restarting Whytap. Agent-added sources appear
@@ -42,7 +40,7 @@ sound every 0.75 seconds. Scripts cannot enable sound through JSON output.
 
 The built-in **Tasks** source is on by default and starts silent. While
 the detached widget is collapsed, a status change shows one three-second
-card at the island or Edge. It shows the new status above the task title
+card beside Edge. It shows the new status above the task title
 in monochrome. Click it to open the corresponding group first.
 Notify → History records the title and status transition.
 Turn Tasks off in Settings → Features → Notify or Notify → Sources to stop
@@ -51,7 +49,7 @@ these cards and new history entries. The counters keep updating.
 The built-in **Meeting notes** source needs no setup. It is enabled by default
 for new and existing users and announces successful processing with Whytap's
 color app icon. Settings → Features → Notify offers an off switch that survives relaunch. Notify → Sources also
-offers the switch. Clicking a meeting event in the island or history opens that
+offers the switch. Clicking a meeting card or its history entry opens that
 exact note. A transcript-only result and notes generated later for the same
 meeting each notify once while retained. Failures do not announce success. Old notifications do not replay
 on launch. This source runs inside Whytap and does not use a script slot or

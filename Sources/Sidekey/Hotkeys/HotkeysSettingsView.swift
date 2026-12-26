@@ -331,7 +331,7 @@ struct HotkeysSettingsView: View {
 
     private var openEdgeRow: some View {
         let shortcut = draft.openEdgeShortcut
-        let detail = "Open Edge and search your tools."
+        let detail = "Search your tools. Press again to close Edge."
         return HotkeySettingRow(
             iconName: "sidebar.right",
             title: "Open Edge",

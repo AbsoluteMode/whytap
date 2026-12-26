@@ -47,7 +47,8 @@ Drop honors [the selected Fast or Smart mode](decisions/2026-10-19-strict-drop-m
 
 Build and publication policy: [local builds](decisions/2026-09-10-byok-and-local-builds.md).
 
-Launch opens the island directly; setup lives in Settings. A new Mac also gets
+In the development version Edge appears at the selected screen boundary.
+Setup lives in Settings. A new Mac also gets
 a [short onboarding up to the first dictation](decisions/2026-11-21-first-launch-onboarding.md).
 [Projects and automatic project context are removed](decisions/2026-10-19-remove-projects.md).
 Existing project-library files are retained, unused. The ordinary agent uses
@@ -59,11 +60,11 @@ Distribution: [community binaries and updates](decisions/2026-10-17-community-up
 The earlier [Apple-notarized DMG policy](decisions/2026-09-10-public-installation.md)
 is historical; runtime installation and resource checks remain current.
 
-Hover uses [three-column native-glass capsules](decisions/2026-10-17-native-hover-glass.md),
-with current status inside each control and a legacy material on older macOS.
-The current development candidate follows the user's 2026-10-17 correction:
-smaller capsules in a drawer matching the actual compact island width.
-Monitor opens its dashboard picker inside the same hover drawer; see
+The [Edge fan](../docs/decisions/2026-12-23-edge-commands.md) shows up to
+five commands plus the tool picker. The light can move to any of the four
+sides. Older profiles use the last valid Edge side, defaulting to the right.
+Settings → Features → Hover shares the fan's order and tool shortcuts.
+Monitor opens its dashboard picker in Edge. See the
 [dashboard contracts](../docs/customization/dashboards.md).
 Brightness, added from the catalog, opens a backlight slider with an Extra
 (EDR) switch: [brightness tool](decisions/2026-10-18-brightness-tool.md).
@@ -71,8 +72,9 @@ Brightness, added from the catalog, opens a backlight slider with an Extra
 Public source: [AbsoluteMode/whytap](https://github.com/AbsoluteMode/whytap).
 Naming and storage compatibility: [restored Whytap name](decisions/2026-10-19-whytap-name.md).
 
-Hover search launches any catalog tool without adding it to the user's saved
-buttons: [tool search](decisions/2026-10-17-hover-tool-search.md).
+Edge search opens tools without changing the saved order. During
+[dictation and Agent work](../docs/decisions/2026-12-25-tools-during-voice.md),
+hover leaves the current app focused until the user requests search.
 
 Clipboard retention: [bounded local history survives restarts](decisions/2026-10-18-clipboard-retention.md).
 

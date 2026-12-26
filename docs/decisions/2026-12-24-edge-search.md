@@ -60,7 +60,9 @@ app has a text field. Moving away after a passing hover gives it back.
 ## Resolution
 
 The keyboard shortcut, typing, arrow navigation and a field click all
-keep search open away from the pointer. Escape clears the query before
+keep search open away from the pointer. After opening Edge with the
+shortcut, press it again to dismiss the entire fan without running a
+selection. Holding the key counts as one press. Escape clears the query before
 closing the field. A visible Agent answer keeps its contents while search
 owns Escape and the arrow keys.
 

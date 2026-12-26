@@ -70,8 +70,8 @@ The entry includes no keystrokes, text or audio.
   transcript that was already made stays on this Mac with the meeting, so the
   notes can be written again later without the recording.
   Packaged builds keep no research recordings.
-- An audio or video file you drag onto the island to make a meeting is only
-  read. Its sound is decoded on this Mac into the same staged WAV chunks,
+- Whytap only reads the original audio or video file you drop into
+  Transcribe or Note beside Edge. Its sound is decoded on this Mac into the same staged WAV chunks,
   which follow the rules above; that audio then goes to the provider chosen
   for Meetings. A file put in the "Note" box also sends its transcript to
   the Meeting notes model, exactly like a recorded meeting; a file put in
@@ -253,7 +253,7 @@ OpenAI speech uses the same OpenAI key as its language models. A dictation on
 an OpenAI route streams the microphone audio to `wss://api.openai.com/v1/realtime`
 while you record, and a take the live stream could not finish (or Retry) is
 sent once as a WAV file to `https://api.openai.com/v1/audio/transcriptions`.
-Meeting audio, recorded or from an audio or video file dropped on the island, uses its own configured provider. OpenAI speech is available
+Meeting audio, recorded or from an audio or video file dropped into Transcribe or Note, uses its own configured provider. OpenAI speech is available
 for dictation, Agent voice and Voice search. A self-hosted server is never sent to api.openai.com, even when it names
 an OpenAI model. An older saved OpenAI choice from the former Models tab stays
 OpenAI and runs only when that OpenAI key is stored; it is never moved to
@@ -368,9 +368,9 @@ during this period and lines appended to previously observed files.
 Earlier undated lines in an existing file are skipped. A newly copied
 transcript can appear new. Other records without readable dates are skipped.
 
-A five-second banner below the island shows the source logo, project and
+A five-second banner beside Edge shows the source logo, project and
 key name. With Screenshot Protection off, screenshots can include those
-details. The banner follows the island's capture setting immediately, and
+details. The banner follows Whytap's capture setting immediately, and
 Shot excludes the protected banner.
 
 A match only establishes that the value appeared in local history.

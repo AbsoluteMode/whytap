@@ -11,6 +11,149 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
     private let serversID = UUID()
     private let terraID = UUID()
 
+    func test_edge_case_footer_with_search_selection_after_panel_moves() async throws {
+        var payload = samplePayload()
+        payload.secrets.removeAll()
+        payload.values.removeAll()
+        let date = Date(timeIntervalSince1970: 1_700_000_000)
+        payload.apps.append(.init(id: UUID(), displayName: "Whytap Agent", identity: .builtInOpenCode,
+                                  defaultMode: .approve, projectModes: [:], createdAt: date))
+        for index in 1...8 {
+            let id = UUID()
+            payload.projects.append(CaseProject(id: id, name: "Team \(index)", description: "",
+                                                createdAt: date, updatedAt: date))
+            let row = secret("TEST_KEY", id, date)
+            payload.secrets.append(row)
+            payload.values.append(CaseSecretValue(secretID: row.id, value: "placeholder"))
+        }
+        let edge = EdgeAnchor(side: .left, fraction: 0.88)
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: payload, width: 910, height: 671, island: state, edge: edge)
+        defer { fixture.close() }
+        let window = fixture.window
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else {
+            return XCTFail("No isolated window")
+        }
+        state.programmaticHoverExpansion = true
+        state.programmaticHoverPanelRequest = HoverPanelRequest(panel: .caseVault, token: 1, isGlance: false)
+        fixture.settle(0.55)
+        let model = fixture.viewModel
+        let saved = model.registrations
+        let bridge = fixture.bridge
+        // At the upper left Edge places the transparent top of the host above
+        // the work area. Model a panel moved back down to the work area.
+        let area = CGRect(x: window.frame.minX + IslandFrameLayout.leftNotificationWidth - EdgeCommandLayout.ringInset,
+                          y: window.frame.maxY - 1084, width: 1728, height: 1084)
+        let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                drawerOpen: true, command: .caseVault)
+        let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: true)
+        let actions = [(24.0, saved[0].id.uuidString), (57.0, saved[1].id.uuidString),
+                       (90.0, saved[2].id.uuidString), (174.0, "allow"), (252.0, "agents")]
+        for (x, target) in actions {
+            let field = try XCTUnwrap(fixture.fields.first)
+            fixture.type("test", in: field)
+            window.makeFirstResponder(field)
+            let editor = try XCTUnwrap(field.currentEditor() as? NSTextView)
+            editor.selectAll(nil)
+            fixture.settle(0.3)
+            let drawer = try XCTUnwrap(bridge.drawerFrame(in: window))
+            let rect = fixture.host.convert(drawer, from: nil)
+            if x == 57 {
+                let scroll = try XCTUnwrap(fixture.host.hitTest(CGPoint(x: drawer.midX, y: drawer.midY))?.enclosingScrollView)
+                let clip = scroll.contentView
+                // LazyVStack revises its estimate as the last rows become visible.
+                for _ in 0..<4 where abs(clip.documentRect.maxY - clip.bounds.maxY) > 1 {
+                    clip.scroll(to: NSPoint(x: 0, y: clip.documentRect.maxY - clip.bounds.height))
+                    scroll.reflectScrolledClipView(clip)
+                    fixture.settle()
+                }
+                XCTAssertGreaterThan(clip.bounds.minY, 0)
+                XCTAssertEqual(clip.bounds.maxY, clip.documentRect.maxY, accuracy: 1)
+            }
+            XCTAssertEqual(editor.selectedRange().length, 4)
+            let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                                           presentation: presentation, bandHeight: fixture.band.height,
+                                           wingWidth: 0, answerSize: .zero)
+            let visible = window.convertToScreen(drawer)
+            let pointer = CGPoint(x: visible.minX + x, y: visible.minY + 22)
+            XCTAssertFalse(layout.drawer.contains(pointer))
+            let zone = IslandHoverPanelHitZone.onScreen(compactFrame: layout.compact, bandHeight: fixture.band.height,
+                                                       commandInset: 0, edgeWindow: window)
+            XCTAssertEqual(zone.drawerFrame, visible)
+            let frames = IslandPanelMouseEventPolicy.activeFrames(compactFrame: layout.compact,
+                expandedFrame: zone.expandedFrame, leftNotificationFrame: .zero, agentSurfaceFrames: [],
+                idleHidden: false, expanded: fixture.band.expanded, notificationActive: false,
+                hoverFrames: [zone.drawerFrame], showsCompact: false)
+            let outside = CGPoint(x: pointer.x, y: visible.minY - 1)
+            XCTAssertTrue(IslandPanelMouseEventPolicy.shouldIgnoreMouseEvents(cursor: outside, activeFrames: frames))
+            XCTAssertFalse(IslandPanelMouseEventPolicy.shouldIgnoreMouseEvents(cursor: pointer, activeFrames: frames))
+            let popup = EdgePopupLayout(anchor: edge, answerRing: true, occupied: [zone.drawerFrame])
+            let notify = popup.place(CGSize(width: 244, height: IslandNotificationPill.pillHeight), in: area)
+            XCTAssertFalse(visible.intersects(notify))
+            if x == 57 {
+                // A notification appeared while the query was selected and left
+                // before the next click. Keep this panel off screen as well.
+                let note = NSPanel(contentRect: notify, styleMask: [.borderless, .nonactivatingPanel],
+                                   backing: .buffered, defer: true)
+                note.isReleasedWhenClosed = false
+                defer { note.close() }
+                guard OnScreenWindowGuard.orderInBeyondEveryDisplay(note) else {
+                    return XCTFail("No isolated notification")
+                }
+                note.setFrame(notify, display: false)
+                XCTAssertFalse(note.frame.intersects(visible))
+                note.orderOut(nil)
+                XCTAssertFalse(note.isVisible)
+                XCTAssertEqual(editor.selectedRange().length, 4)
+            }
+            try fixture.saveImage("case-edge-before-\(Int(x))", crop: rect)
+            try fixture.click(x: rect.minX + x, y: rect.maxY - 22)
+            try await Task.sleep(for: .milliseconds(150))
+            fixture.settle()
+            let opened = try XCTUnwrap(bridge.drawerFrame(in: window))
+            try fixture.saveImage("case-edge-open-\(Int(x))", crop: fixture.host.convert(opened, from: nil))
+            XCTAssertTrue(state.caseEditorBusy)
+            let back = try XCTUnwrap(bridge.targetFrame(.init(back: "case:\(target)"), in: window))
+            let point = CGPoint(x: back.midX, y: back.midY)
+            XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+            bridge.mouseUp(at: point, in: window, allowed: true)
+            fixture.settle(0.3)
+            XCTAssertFalse(state.caseEditorBusy)
+            XCTAssertEqual(model.registrations, saved)
+            XCTAssertEqual(model.query, "test")
+            XCTAssertEqual(fixture.fields.first?.stringValue, "test")
+            XCTAssertFalse(window.isKeyWindow)
+        }
+    }
+
+    func test_edge_case_pinned_footer_opens_only_the_chosen_agent() async throws {
+        let state = AppState()
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 120), width: 910,
+                                             height: 671, island: state, edge: .init(side: .left, fraction: 0.88))
+        defer { fixture.close() }
+        let window = fixture.window
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else {
+            return XCTFail("No isolated window")
+        }
+        let pin = IslandCasePin(projectID: serversID, pending: nil)
+        state.casePin = pin
+        fixture.settle(0.55)
+        let saved = fixture.viewModel.registrations
+        let agent = try XCTUnwrap(saved.first).id
+        let bridge = fixture.bridge
+        let target = try XCTUnwrap(bridge.targetFrame(.init(casePin: pin.id, action: .access(agent)), in: window))
+        let point = CGPoint(x: target.midX, y: target.midY)
+        let zone = IslandHoverPanelHitZone.onScreen(compactFrame: CGRect(x: 0, y: 0, width: 310, height: 38),
+            bandHeight: fixture.band.height, commandInset: 0, edgeWindow: window)
+        XCTAssertTrue(zone.drawerFrame.contains(window.convertPoint(toScreen: point)))
+        XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+        bridge.mouseUp(at: point, in: window, allowed: true)
+        fixture.settle(0.3)
+        XCTAssertNotNil(bridge.targetFrame(.init(back: "case:\(agent.uuidString)"), in: window))
+        XCTAssertEqual(fixture.viewModel.registrations, saved)
+        XCTAssertFalse(window.isKeyWindow)
+    }
+
     func test_allow_clicks_grant_exactly_two_keys_to_two_agents() async throws {
         var payload = samplePayload()
         payload.secrets = [payload.secrets[0], payload.secrets[2]]
@@ -1241,7 +1384,7 @@ private final class PanelFixture {
 
     init(payload: CaseVaultPayload, width: CGFloat = 310, height: CGFloat = 480,
          creation: IslandCaseVaultPanel.Creation? = nil, island: AppState? = nil, detectedIDs: [UUID] = [],
-         clients: CaseClientConfiguring = FakeClientSetup()) async throws {
+         clients: CaseClientConfiguring = FakeClientSetup(), edge: EdgeAnchor? = nil) async throws {
         _ = NSApplication.shared
         var sourceRoot = URL(fileURLWithPath: #filePath)
         while sourceRoot.path != "/", !FileManager.default.fileExists(atPath: sourceRoot.appendingPathComponent("Package.swift").path) {
@@ -1270,9 +1413,10 @@ private final class PanelFixture {
         if let island {
             let preferences = DisplayPreferences(defaults: defaults)
             preferences.hideIslandHoverWidgets = true
-            content = AnyView(IslandView(compactHeight: 32, compactWidth: width,
+            let width = edge == nil ? width : 310
+            content = AnyView(IslandView(compactHeight: edge == nil ? 32 : 38, compactWidth: width,
                                          notchWidth: width - IslandFrameLayout.leftSideWidth - IslandFrameLayout.rightSideWidth,
-                                         appState: island,
+                                         edge: edge, appState: island,
                                          onHoverChange: { [band] in band.expanded = $0 },
                                          onKeyboardFocusRequest: { if $0 && island.casePin != nil { XCTFail("No focus grab on a pin") } },
                                          hoverHitBridge: bridge,
@@ -1395,12 +1539,12 @@ private final class PanelFixture {
         settle(0.1)
     }
 
-    func saveImage(_ name: String) throws {
+    func saveImage(_ name: String, crop: CGRect? = nil) throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] else { return }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        var bounds = host.bounds
-        if band.height > 0 { bounds.size.height = min(bounds.height, 32 + band.height) }
+        var bounds = crop ?? host.bounds
+        if crop == nil, band.height > 0 { bounds.size.height = min(bounds.height, 32 + band.height) }
         let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: bounds))
         host.cacheDisplay(in: bounds, to: bitmap)
         let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))

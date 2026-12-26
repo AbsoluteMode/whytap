@@ -1583,20 +1583,6 @@ Hover capsules and materials:
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
 Dash (stored tool identifier monitor):
-  DashPresenter resolves a task's optional dashID against MonitorStore. Both
-  Tasks and the picker use MonitorWindowController for one resizable document.
-  DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
-  WebKit with page scripts off. Its isolated height observer sizes the window
-  until a manual resize. Personal boards use dashID and reload the saved
-  JSON while open. A separate TodoHandoff belongs to the Planner task.
-  DashContent resolves its UUID against the current archive without reading
-  the personal directory. An HTML-only file fills the web view.
-  For mixed files a shadow root isolates the authored layout above the
-  escaped summary and optional checks in a single offline document.
-  Task lists expose links. An exact dashLink selects just one
-  attachment, including in History. A removed attachment stays unavailable.
-  WHY: docs/decisions/2026-12-26-task-dash-links.md
-
   TodoHandoff.author pairs a provider (codex, claude or inbox) with a
   sessionID (UUID). A replacement without an author drops the previous
   address. HandoffBatch keeps comments, replies and approval
@@ -1614,6 +1600,20 @@ Dash (stored tool identifier monitor):
   carries no data. The client listens for it or checks on reconnect.
   Whytap does not launch the client. A reply moves a queued batch to replied.
   WHY: docs/decisions/2026-12-26-file-feedback.md
+
+  DashPresenter resolves a task's optional dashID against MonitorStore. Both
+  Tasks and the picker use MonitorWindowController for one resizable document.
+  DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
+  WebKit with page scripts off. Its isolated height observer sizes the window
+  until a manual resize. Personal boards use dashID and reload the saved
+  JSON while open. A separate TodoHandoff belongs to the Planner task.
+  DashContent resolves its UUID against the current archive without reading
+  the personal directory. An HTML-only file fills the web view.
+  For mixed files a shadow root isolates the authored layout above the
+  escaped summary and optional checks in a single offline document.
+  Task lists expose links. An exact dashLink selects just one
+  attachment, including in History. A removed attachment stays unavailable.
+  WHY: docs/decisions/2026-12-26-task-dash-links.md
 
   Dash registry kind is inlinePanel and HoverSlotRouter resolves
   .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open

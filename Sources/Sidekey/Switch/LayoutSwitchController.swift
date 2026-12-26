@@ -97,9 +97,9 @@ final class LayoutSwitchController: ObservableObject {
 
     static let shared = LayoutSwitchController()
     static let defaultsKey = "sidekey.preferences.layoutSwitch"
-    static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
-    static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
-    static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
+    nonisolated static let exceptionsKey = "sidekey.preferences.layoutSwitchExceptions"
+    nonisolated static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
+    nonisolated static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
     static let languageKey = "sidekey.preferences.layoutSwitchLanguage"
     static let automaticLayoutKey = "sidekey.preferences.layoutSwitchAutomatic"
     static let typosKey = "sidekey.preferences.layoutSwitchTypos"
@@ -191,6 +191,15 @@ final class LayoutSwitchController: ObservableObject {
         defaults.data(forKey: Self.flipShortcutKey)
             .flatMap { try? JSONDecoder().decode(SwitchShortcut.self, from: $0) }
             .flatMap { $0.isUsable ? $0 : nil } ?? .standard
+    }
+
+    /// Sync has already written defaults. Refresh both lists before the next
+    /// local edit saves them together. This Mac keeps its language and enable flag.
+    func reloadSyncedPreferences() {
+        exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
+        always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
+        flipShortcut = Self.savedFlipShortcut(in: defaults)
+        updateSessionPreferences()
     }
 
     /// Launch and the permission repair call this; the tap is installed only
@@ -438,9 +447,20 @@ final class LayoutSwitchController: ObservableObject {
     private func saveExceptions() {
         defaults.set(exceptions, forKey: Self.exceptionsKey)
         defaults.set(always, forKey: Self.alwaysKey)
+        updateSessionPreferences()
+    }
+
+    private func updateSessionPreferences() {
         let saved = Set(exceptions)
         let forced = Set(always)
-        tap.withSession { $0.exceptions = saved; $0.forced = forced }
+        let shortcut = flipShortcut
+        let enabled = available(shortcut)
+        tap.withSession {
+            $0.exceptions = saved
+            $0.forced = forced
+            $0.flipShortcut = shortcut
+            $0.flipEnabled = enabled
+        }
     }
 
     /// `defaults write com.rootwise.sidekey sidekey.debug.layoutSwitchDiagnostics -bool true`

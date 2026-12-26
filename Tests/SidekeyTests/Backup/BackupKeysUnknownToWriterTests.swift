@@ -52,6 +52,34 @@ final class BackupKeysUnknownToWriterTests: XCTestCase {
         XCTAssertNil(target.defaults.string(forKey: hoverSlot1), "a key 2.2.27 knew but had no value for is reset as before")
     }
 
+    func testLegacySettingsKeepSwitchEdgeEditAndTaskNotificationsWithAndWithoutKnownKeys() async throws {
+        let target = try ArtifactBackupTestProfile()
+        defer { target.tearDown() }
+        let d = target.defaults
+        let new: [String: ConfigBackupValue] = [
+            LayoutSwitchController.defaultsKey: .bool(true),
+            LayoutSwitchController.languageKey: .string("uk"),
+            LayoutSwitchController.exceptionsKey: .strings(["keep"]),
+            LayoutSwitchController.alwaysKey: .strings(["turn"]),
+            LayoutSwitchController.flipShortcutKey: .data(try JSONEncoder().encode(SwitchShortcut(keyCode: 42, command: true))),
+            "hotkeys.openEdgeShortcut": .string("custom"),
+            DropEditPreferences.enabledDefaultsKey: .bool(true),
+            TaskStatusNotifications.enabledKey: .bool(false)
+        ]
+        let variant = "sidekey.preferences.selectedLanguageVariant"
+        let legacyLists: [[String]?] = [nil, [variant]]
+        for list in legacyLists {
+            for (key, value) in new { d.set(try value.propertyListValue(), forKey: key) }
+            d.set("old", forKey: variant)
+            try await restore(ArtifactSettingsPayload(values: [:], knownKeys: list), into: target)
+            let saved = try ConfigBackupRegistry.capture(d)
+            for (key, value) in new { XCTAssertEqual(saved[key], value, key) }
+            XCTAssertNil(saved[variant], "2.2.27 already knew this setting")
+        }
+        try await restore(ArtifactSettingsPayload(values: [:], knownKeys: Array(new.keys)), into: target)
+        for key in new.keys { XCTAssertNil(d.object(forKey: key), key) }
+    }
+
     /// An archive from an app that knew the Google keys and had no value for
     /// them resets them, like any other key it knew.
     func testArchiveWhoseWriterKnewTheKeysResetsThem() async throws {

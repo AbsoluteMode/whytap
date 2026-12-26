@@ -511,10 +511,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         try await render(panel, "floating-empty-310")
         XCTAssertLessThan(panel.frame.height, 180)
         XCTAssertEqual(panel.frame.height, panel.maxSize.height)
-        func fields(_ view: NSView) -> [NSTextField] {
-            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
-        }
-        let field = try XCTUnwrap(fields(try XCTUnwrap(panel.contentView)).first { $0.placeholderString == "Add a task, press Enter" })
+        let field = try panel.taskEntryField()
         XCTAssertGreaterThanOrEqual(field.bounds.width, panel.frame.width - 48)
         XCTAssertTrue(panel.makeFirstResponder(field))
         field.stringValue = "Capture notes"
@@ -641,5 +638,20 @@ final class TodoFloatingPanelTests: XCTestCase {
         XCTAssertEqual(TodoPanelGeometry.fitted(frame, screens: [other]).minX, 0)
         XCTAssertEqual(TodoPanelGeometry.fitted(desktop, screens: [other]).height, 900)
         XCTAssertEqual(TodoPanelGeometry.fitted(.zero, screens: [other]).size, TodoPanelGeometry.minimum)
+    }
+}
+
+extension TodoFloatingPanel {
+    func taskEntryField(file: StaticString = #filePath, line: UInt = #line) throws -> NSTextField {
+        func fields(_ view: NSView) -> [NSTextField] {
+            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
+        }
+        let inputs = fields(try XCTUnwrap(contentView, file: file, line: line)).filter(\.isEditable)
+        XCTAssertEqual(inputs.count, 1, file: file, line: line)
+        let input = try XCTUnwrap(inputs.first, file: file, line: line)
+        let prompt = IslandScreenResolver.currentDescriptor().edge == nil
+            ? "Add a task, press Enter" : "Type a task and press Return"
+        XCTAssertEqual(input.placeholderString, prompt, file: file, line: line)
+        return input
     }
 }

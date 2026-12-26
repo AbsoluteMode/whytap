@@ -898,8 +898,10 @@ final class CaseApprovalControllerTests: XCTestCase {
         let panel = CaseApprovalPanel(controller: controller, present: { _ in })
         defer { controller.cancelAll(); panel.close() }
         let first = await ask(request("Demo", command: "true"))
-        let second = await ask(request("Demo", command: String(repeating: "demo --preview\n", count: 40) + "last-line"))
+        let script = String(repeating: "demo --preview\n", count: 40) + "last-line"
+        let second = await ask(request("Demo", command: script))
         let host = try XCTUnwrap(panel.contentView)
+        let screen = IslandScreenResolver.currentDescriptor()
         func settle() async throws {
             for _ in 0..<4 {
                 host.layoutSubtreeIfNeeded()
@@ -907,6 +909,13 @@ final class CaseApprovalControllerTests: XCTestCase {
             }
             XCTAssertFalse(panel.isVisible || panel.isKeyWindow)
             XCTAssertEqual(panel.frame.height, ceil(host.fittingSize.height), accuracy: 1)
+            XCTAssertTrue(screen.visibleFrame.contains(panel.frame))
+            if let edge = screen.edge {
+                // Edge centers each size on the indicator, clamping at the screen corners.
+                let slot = EdgePopupLayout(anchor: edge).place(panel.frame.size, in: screen.visibleFrame, kind: .request)
+                XCTAssertEqual(panel.frame.midX, slot.midX, accuracy: 0.5)
+                XCTAssertEqual(panel.frame.midY, slot.midY, accuracy: 0.5)
+            }
         }
         try await settle()
         let short = panel.frame
@@ -919,7 +928,25 @@ final class CaseApprovalControllerTests: XCTestCase {
         try casePress(panel, at: NSPoint(x: panel.frame.width - 32, y: panel.frame.height - 30))
         try await settle()
         XCTAssertGreaterThan(panel.frame.height, short.height + 100)
-        XCTAssertEqual(panel.frame.maxY, short.maxY, accuracy: 1)
+        if screen.edge == nil { XCTAssertEqual(panel.frame.maxY, short.maxY, accuracy: 1) }
+
+        // The text scrolls inside the panel. Verify that the final line can actually be read.
+        func command(in view: NSView) -> CaseCommandTextView? {
+            if let code = view as? CaseCommandTextView { return code }
+            return view.subviews.lazy.compactMap { command(in: $0) }.first
+        }
+        let code = try XCTUnwrap(command(in: host))
+        XCTAssertEqual(code.string, script)
+        let scroll = try XCTUnwrap(code.enclosingScrollView)
+        XCTAssertTrue(host.bounds.contains(scroll.convert(scroll.bounds, to: host)))
+        let layout = try XCTUnwrap(code.layoutManager)
+        let last = (script as NSString).range(of: "last-line")
+        let glyphs = layout.glyphRange(forCharacterRange: last, actualCharacterRange: nil)
+        let line = layout.boundingRect(forGlyphRange: glyphs, in: try XCTUnwrap(code.textContainer))
+        XCTAssertFalse(line.isEmpty)
+        XCTAssertFalse(scroll.documentVisibleRect.intersects(line))
+        code.scrollRangeToVisible(last)
+        XCTAssertTrue(scroll.documentVisibleRect.insetBy(dx: -1, dy: -1).contains(line))
         XCTAssertNil(controller.keyDecision)
         clock.advance(by: 0.3)
         tap.press(.no)

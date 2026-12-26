@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/Planner/TodoFloatingPanelTests.swift
     confirmed_at: 2026-12-24
-related: [2026-10-20-todo-hover.md]
+related: [2026-10-20-todo-hover.md, 2026-12-24-compact-tasks.md]
 ---
 
 ## Decision

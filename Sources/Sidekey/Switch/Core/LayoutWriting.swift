@@ -19,7 +19,7 @@ public struct LayoutWriting: Equatable, Sendable {
         let rule: String
     }
 
-    private static let marks: Set<Character> = [",", ".", "!", "?", ":", ";"]
+    static let marks: Set<Character> = [",", ".", "!", "?", ":", ";", "…"]
     private static let separated: Set<String> = [",", ".", "!", "?", ":", ";", "...", "?!", "!?", "!!", "!!!", "??", "???"]
 
     func correction(of typed: String, mirror: String, after previous: String?, model: LayoutLanguageModel) -> Edit? {
@@ -43,7 +43,12 @@ public struct LayoutWriting: Equatable, Sendable {
         var rule: String?
         // A doubled vowel in "историию" is much better explained by
         // "историю" than by interpreting the final Ю as a period.
-        if typos, let corrected = LayoutSpelling.corrected(word, model: model) {
+        if typos, word == "чт", let previous, Self.greetings.contains(previous.lowercased()) {
+            // "чт" is a valid abbreviation for Thursday. Only expand it
+            // with good evidence of a question.
+            word = "что"
+            rule = "spelling"
+        } else if typos, let corrected = LayoutSpelling.corrected(word, model: model) {
             word = corrected
             rule = "spelling"
         } else if punctuation, model.script == .native {
@@ -58,6 +63,11 @@ public struct LayoutWriting: Equatable, Sendable {
         let result = word + marks
         if let previous {
             let left = previous.lowercased(), right = word.lowercased()
+            if typos, previous == "чт" || previous == "Чт",
+               ["делаешь", "делаете", "думаешь", "думаете", "скажешь", "случилось", "происходит", "значит"].contains(right) {
+                let fixed = previous == "Чт" ? "Что" : "что"
+                return Edit(original: previous + " " + typed, insert: fixed + " " + result, rule: "spelling")
+            }
             if typos, left == "evry", previous == "evry" || previous == "Evry",
                let reading = Self.everyOrVery(before: right) {
                 let fixed = previous == "Evry" ? reading.capitalized : reading
@@ -132,7 +142,13 @@ public struct LayoutWriting: Equatable, Sendable {
 
     /// Short, specific constructions only. Do not invent sentence endings
     /// while the user could still be typing the next part of the sentence.
+    private static let greetings: Set<String> = ["привет", "здравствуй", "здравствуйте"]
+
     private static func comma(after left: String, before right: String) -> Bool {
+        if greetings.contains(left) {
+            return ["как", "что", "ты", "вы", "я", "давай", "можешь", "можете", "подскажи", "скажи",
+                    "брат", "друг", "ребята", "коллеги", "мир"].contains(right)
+        }
         switch left {
         case "думаю", "знаю", "понимаю", "вижу", "помню", "считаю", "слышал", "понял", "похоже", "кажется",
              "уверен", "уверена", "надеюсь", "спасибо", "жаль", "рад", "рада", "получилось", "получается",
@@ -144,9 +160,6 @@ public struct LayoutWriting: Equatable, Sendable {
             return ["как", "где", "когда", "почему", "зачем", "пожалуйста"].contains(right)
         case "сделай", "напиши", "отправь", "пришли", "дай", "помоги", "исправь", "добавь", "давай":
             return right == "пожалуйста"
-        case "привет", "здравствуй", "здравствуйте":
-            return ["как", "ты", "вы", "я", "давай", "можешь", "можете", "подскажи", "скажи",
-                    "брат", "друг", "ребята", "коллеги", "мир"].contains(right)
         case "пожалуйста":
             return ["проверь", "покажи", "сделай", "посмотри", "скажи", "напиши", "объясни", "исправь", "добавь",
                     "как", "где", "когда", "почему", "зачем"].contains(right)

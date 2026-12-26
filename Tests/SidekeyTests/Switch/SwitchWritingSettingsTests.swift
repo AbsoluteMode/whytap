@@ -28,20 +28,54 @@ final class SwitchWritingSettingsTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let controller = LayoutSwitchController(defaults: defaults, tap: Tap())
         XCTAssertFalse(controller.isEnabled)
-        XCTAssertTrue(controller.fixesTypos)
-        XCTAssertTrue(controller.fixesPunctuation)
-        controller.setFixesTypos(false)
+        XCTAssertEqual(controller.activeCorrections, [])
+        XCTAssertEqual(controller.corrections, .all)
+        defaults.set(false, forKey: LayoutSwitchController.typosKey)
         let reopened = LayoutSwitchController(defaults: defaults, tap: Tap())
-        XCTAssertFalse(reopened.fixesTypos)
-        XCTAssertTrue(reopened.fixesPunctuation)
-        reopened.setFixesPunctuation(false)
-        XCTAssertFalse(LayoutSwitchController(defaults: defaults, tap: Tap()).fixesPunctuation)
+        XCTAssertFalse(reopened.isEnabled)
+        XCTAssertEqual(reopened.corrections, [.layout, .punctuation])
+        defaults.set(false, forKey: LayoutSwitchController.punctuationKey)
+        XCTAssertEqual(LayoutSwitchController(defaults: defaults, tap: Tap()).corrections, [.layout])
         XCTAssertFalse(defaults.bool(forKey: LayoutSwitchController.defaultsKey))
+        defaults.set(false, forKey: LayoutSwitchController.automaticLayoutKey)
         let backup = try ConfigBackupRegistry.capture(defaults)
-        for key in [LayoutSwitchController.typosKey, LayoutSwitchController.punctuationKey] {
+        for key in [LayoutSwitchController.typosKey, LayoutSwitchController.punctuationKey, LayoutSwitchController.automaticLayoutKey] {
             XCTAssertEqual(backup[key], .bool(false))
             XCTAssertFalse(SettingsSyncItem.syncsPreference(key))
         }
+    }
+
+    func testOneChoiceFromOffAllAndResumeSurviveReopening() throws {
+        _ = NSApplication.shared
+        let suite = "TypeHelper-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let c = LayoutSwitchController(defaults: defaults, tap: Tap(), loadModels: { _ in SwitchSessionTests.models })
+        defer { c.setEnabled(false) }
+        c.setCorrection(.punctuation, enabled: true)
+        XCTAssertTrue(c.isEnabled)
+        XCTAssertEqual(c.activeCorrections, [.punctuation])
+        c.setCorrection(.typos, enabled: true)
+        XCTAssertEqual(c.activeCorrections, [.typos, .punctuation])
+        let restored = LayoutSwitchController(defaults: defaults, tap: Tap())
+        XCTAssertEqual(restored.activeCorrections, [.typos, .punctuation])
+        c.setEnabled(false)
+        XCTAssertTrue(c.activeCorrections.isEmpty)
+        c.setEnabled(true)
+        XCTAssertEqual(c.activeCorrections, [.typos, .punctuation])
+        c.setCorrection(.all, enabled: true)
+        XCTAssertEqual(c.activeCorrections, .all)
+        c.setCorrection(.typos, enabled: false)
+        c.setCorrection(.punctuation, enabled: false)
+        XCTAssertEqual(c.activeCorrections, [.layout])
+        c.setCorrection(.layout, enabled: false)
+        XCTAssertFalse(c.isEnabled)
+        XCTAssertTrue(c.activeCorrections.isEmpty)
+        c.setCorrection(.typos, enabled: true)
+        XCTAssertEqual(c.activeCorrections, [.typos])
+        c.setEnabled(false)
+        c.setCorrection(.all, enabled: true)
+        XCTAssertEqual(c.activeCorrections, .all)
     }
 
     func testPhysicalKeysFromTheMacApplyBothCorrections() throws {
@@ -66,6 +100,7 @@ final class SwitchWritingSettingsTests: XCTestCase {
     }
 
     func testChangingAnOptionUpdatesTheExistingSession() async throws {
+        _ = NSApplication.shared
         guard SwitchSystemLayouts.pair() != nil else { throw XCTSkip("Needs a supported pair of layouts") }
         let suite = "SwitchWriting-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
@@ -77,14 +112,18 @@ final class SwitchWritingSettingsTests: XCTestCase {
         for _ in 0..<200 where tap.session == nil { try await Task.sleep(for: .milliseconds(20)) }
         let session = try XCTUnwrap(tap.session)
         XCTAssertEqual(session.writing, LayoutWriting(typos: true, punctuation: true))
-        controller.setFixesPunctuation(false)
+        controller.setCorrection(.punctuation, enabled: false)
         XCTAssertEqual(session.writing?.punctuation, false)
-        controller.setFixesTypos(false)
+        controller.setCorrection(.typos, enabled: false)
         XCTAssertNil(session.writing)
-        controller.setFixesPunctuation(true)
+        controller.setCorrection(.punctuation, enabled: true)
         XCTAssertEqual(session.writing?.typos, false)
+        controller.setCorrection(.layout, enabled: false)
+        XCTAssertFalse(session.automaticLayout)
+        XCTAssertEqual(controller.activeCorrections, [.punctuation])
         XCTAssertTrue(tap.session === session)
-        controller.setEnabled(false)
+        controller.setCorrection(.punctuation, enabled: false)
+        XCTAssertFalse(controller.isEnabled)
         XCTAssertNil(tap.session)
     }
 
@@ -97,17 +136,24 @@ final class SwitchWritingSettingsTests: XCTestCase {
         defer { controller.setEnabled(false); fixture.cleanUp() }
         let directory = FeaturesFixture.renderDirectory
         for dark in [false, true] {
-            controller.setEnabled(true)
+            controller.setCorrection(.all, enabled: true)
             let appearance = dark ? "dark" : "light"
             let selection = SettingsWindowSelection(selectedTab: .features)
             selection.open(.layoutSwitch)
             try FeaturesFixture.render(fixture.shell(selection: selection), size: NSSize(width: 960, height: 1000),
-                                       dark: dark, to: directory?.appendingPathComponent("switch-\(appearance).png"))
+                                       dark: dark, to: directory?.appendingPathComponent("type-helper-\(appearance).png"))
+            controller.setCorrection(.layout, enabled: false)
+            let narrow = ScrollView {
+                VStack(spacing: 18) {
+                    TypeHelperCorrections(controller: controller)
+                    LayoutSwitchSettings(controller: controller)
+                }.padding(16)
+            }.background(Color(nsColor: .windowBackgroundColor))
+            try FeaturesFixture.render(narrow, size: NSSize(width: 460, height: 800), dark: dark,
+                                       to: directory?.appendingPathComponent("type-helper-custom-\(appearance).png"))
             controller.setEnabled(false)
-            let narrow = ScrollView { LayoutSwitchSettings(controller: controller).padding(16) }
-                .background(Color(nsColor: .windowBackgroundColor))
-            try FeaturesFixture.render(narrow, size: NSSize(width: 480, height: 800), dark: dark,
-                                       to: directory?.appendingPathComponent("switch-disabled-\(appearance).png"))
+            try FeaturesFixture.render(fixture.shell(selection: selection), size: NSSize(width: 840, height: 740),
+                                       dark: dark, to: directory?.appendingPathComponent("type-helper-off-\(appearance).png"))
         }
     }
 }

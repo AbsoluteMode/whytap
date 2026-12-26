@@ -9,7 +9,7 @@ import XCTest
 final class SwitchLocalEditorTests: XCTestCase {
     @MainActor
     private final class TestTap: SwitchKeyTapping {
-        let session = SwitchSession(switcher: LayoutSwitcher(
+        var session = SwitchSession(switcher: LayoutSwitcher(
             layouts: SwitchSessionTests.layouts, models: SwitchSessionTests.models, active: 0))
         func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
                    applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
@@ -85,6 +85,26 @@ final class SwitchLocalEditorTests: XCTestCase {
             }
         }
 
+        func useMacKeyboards() throws -> [KeyboardLayout] {
+            guard let pair = SwitchSystemLayouts.pair(language: "ru"), pair[1].language == "ru" else {
+                throw XCTSkip("Requires an English and a Russian keyboard")
+            }
+            let keyboards = pair.map(\.layout)
+            let core = LayoutSwitcher(layouts: keyboards, models: SwitchSessionTests.models, active: 0,
+                                      nativeLanguage: "ru")
+            tap.session = SwitchSession(switcher: core)
+            session.destination = .local
+            session.writing = LayoutWriting(typos: true, punctuation: true)
+            return keyboards
+        }
+
+        func type(_ text: String, keys: Int, using keyboards: [KeyboardLayout]) throws {
+            for press in try XCTUnwrap(keyboards[keys].presses(typing: text)) {
+                let characters = keyboards[try XCTUnwrap(layout)].render([press])
+                key(press.key, characters, press.shift ? [.shift] : [])
+            }
+        }
+
         func verifyCorrectionAndUndo(_ view: NSTextView, binding: @autoclosure () -> String) {
             typeWord()
             XCTAssertEqual(view.string, "ghbdtn")
@@ -144,6 +164,48 @@ final class SwitchLocalEditorTests: XCTestCase {
         XCTAssertEqual(editor.string, "other world ")
         XCTAssertFalse(desk.session.canTakeBack)
         XCTAssertEqual(desk.selections, [])
+    }
+
+    func testRealMacMarkBeforeSendingPreservesCaretAndSurroundingText() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        let prefix = "✅ "
+        editor.string = prefix + " tail"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        try desk.type("Switcher ?", keys: 0, using: keyboards)
+        XCTAssertEqual(editor.string, prefix + "Switcher? tail")
+        XCTAssertEqual(editor.selectedRange().location, (prefix + "Switcher?").utf16.count)
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "Switcher ? tail")
+        XCTAssertEqual(desk.selections, [])
+        try desk.type(" ghbdtn ", keys: 0, using: keyboards)
+        try desk.type("?", keys: 1, using: keyboards)
+        XCTAssertEqual(editor.string, prefix + "Switcher ? привет? tail")
+        XCTAssertEqual(desk.selections, [1])
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "Switcher ? привет ? tail")
+    }
+
+    func testMarkNeverRemovesSpaceFromDifferentTextAtSameCaret() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        try desk.type("hello ", keys: 0, using: keyboards)
+        editor.string = "other "
+        editor.setSelectedRange(NSRange(location: 6, length: 0))
+        try desk.type("?", keys: 0, using: keyboards)
+        XCTAssertEqual(editor.string, "other ?")
+        XCTAssertFalse(desk.session.canTakeBack)
+    }
+
+    func testRealMacGroupedLayoutAndWritingEditsInOneComposer() throws {
+        let (desk, editor) = try composer()
+        let keyboards = try desk.useMacKeyboards()
+        desk.session.systemLayoutChanged(to: 1)
+        desk.session.systemLayoutChanged(to: 0)
+        try desk.type("првет чт делаешь ?", keys: 1, using: keyboards)
+        XCTAssertEqual(editor.string, "привет, что делаешь?")
+        XCTAssertEqual(desk.selections, [1])
+        XCTAssertEqual(editor.selectedRange().location, editor.string.utf16.count)
     }
 
     func testEmbeddedTranslateCorrectsAndUndoes() throws {

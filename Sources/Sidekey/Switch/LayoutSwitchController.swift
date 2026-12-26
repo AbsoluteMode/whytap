@@ -12,12 +12,23 @@ struct LayoutSwitchIslandStatus: Equatable {
     let token: Int
 }
 
-/// Settings -> Features -> Switch, off by default. While it is on, Whytap
-/// follows the word being typed and, when it reads as a word of the other
-/// layout ("ghbdtn" for "привет", "туче пут" for "next gen"), retypes it and
-/// switches the layout. Backspace right after takes the change back;
-/// Option-Z (changeable) turns the last word by hand. Nothing typed is logged,
-/// stored or sent anywhere; only the exceptions the person saved are kept.
+/// The master switch pauses the current selection. An individual control
+/// can also start just that correction without briefly enabling the others.
+struct TypeHelperOptions: OptionSet, Sendable {
+    let rawValue: UInt8
+    static let layout = Self(rawValue: 1)
+    static let typos = Self(rawValue: 2)
+    static let punctuation = Self(rawValue: 4)
+    static let all: Self = [.layout, .typos, .punctuation]
+
+    var writing: LayoutWriting? {
+        guard !isDisjoint(with: [.typos, .punctuation]) else { return nil }
+        return LayoutWriting(typos: contains(.typos), punctuation: contains(.punctuation))
+    }
+}
+
+/// Settings -> Features -> Type Helper, off by default. Keep Switch's
+/// existing identifiers, preferences, word lists and manual shortcut.
 // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 @MainActor
 final class LayoutSwitchController: ObservableObject {
@@ -38,6 +49,7 @@ final class LayoutSwitchController: ObservableObject {
     static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
     static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
     static let languageKey = "sidekey.preferences.layoutSwitchLanguage"
+    static let automaticLayoutKey = "sidekey.preferences.layoutSwitchAutomatic"
     static let typosKey = "sidekey.preferences.layoutSwitchTypos"
     static let punctuationKey = "sidekey.preferences.layoutSwitchPunctuation"
 
@@ -61,8 +73,8 @@ final class LayoutSwitchController: ObservableObject {
     ]
 
     @Published private(set) var isEnabled: Bool
-    @Published private(set) var fixesTypos: Bool
-    @Published private(set) var fixesPunctuation: Bool
+    @Published private(set) var corrections: TypeHelperOptions
+    var activeCorrections: TypeHelperOptions { isEnabled ? corrections : [] }
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
     /// The second language of the pair ("ru", "uk"); nil takes the first
@@ -106,9 +118,12 @@ final class LayoutSwitchController: ObservableObject {
         self.tap = tap ?? SwitchKeyTap()
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
         language = defaults.string(forKey: Self.languageKey)
-        isEnabled = defaults.bool(forKey: Self.defaultsKey)
-        fixesTypos = defaults.object(forKey: Self.typosKey) as? Bool ?? true
-        fixesPunctuation = defaults.object(forKey: Self.punctuationKey) as? Bool ?? true
+        var saved = TypeHelperOptions.all
+        if defaults.object(forKey: Self.automaticLayoutKey) as? Bool == false { saved.remove(.layout) }
+        if defaults.object(forKey: Self.typosKey) as? Bool == false { saved.remove(.typos) }
+        if defaults.object(forKey: Self.punctuationKey) as? Bool == false { saved.remove(.punctuation) }
+        isEnabled = !saved.isEmpty && defaults.bool(forKey: Self.defaultsKey)
+        corrections = saved.isEmpty ? .all : saved
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
         always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
         flipShortcut = defaults.data(forKey: Self.flipShortcutKey)
@@ -129,31 +144,31 @@ final class LayoutSwitchController: ObservableObject {
         guard enabled != isEnabled else { return }
         isEnabled = enabled
         defaults.set(enabled, forKey: Self.defaultsKey)
-        if enabled { listen() } else { stopListening(); state = .off }
+        if enabled {
+            listen()
+        } else {
+            stopListening()
+            state = .off
+        }
     }
 
-    func setFixesTypos(_ enabled: Bool) {
-        guard fixesTypos != enabled else { return }
-        fixesTypos = enabled
-        defaults.set(enabled, forKey: Self.typosKey)
-        updateWriting()
-    }
-
-    func setFixesPunctuation(_ enabled: Bool) {
-        guard fixesPunctuation != enabled else { return }
-        fixesPunctuation = enabled
-        defaults.set(enabled, forKey: Self.punctuationKey)
-        updateWriting()
-    }
-
-    private var writing: LayoutWriting? {
-        guard fixesTypos || fixesPunctuation else { return nil }
-        return LayoutWriting(typos: fixesTypos, punctuation: fixesPunctuation)
-    }
-
-    private func updateWriting() {
-        let options = writing
-        tap.withSession { $0.writing = options }
+    func setCorrection(_ option: TypeHelperOptions, enabled: Bool) {
+        let next = enabled ? activeCorrections.union(option) : activeCorrections.subtracting(option)
+        guard next != activeCorrections else { return }
+        guard !next.isEmpty else { setEnabled(false); return }
+        corrections = next
+        defaults.set(next.contains(.layout), forKey: Self.automaticLayoutKey)
+        defaults.set(next.contains(.typos), forKey: Self.typosKey)
+        defaults.set(next.contains(.punctuation), forKey: Self.punctuationKey)
+        guard isEnabled else { setEnabled(true); return }
+        var ended = false
+        tap.withSession { session in
+            ended = session.canTakeBack
+            session.forget()
+            session.automaticLayout = next.contains(.layout)
+            session.writing = next.writing
+        }
+        if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
     }
 
     /// Settings shows the switch: a tap macOS refused earlier may be allowed now.
@@ -379,7 +394,8 @@ final class LayoutSwitchController: ObservableObject {
         let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0,
                                       nativeLanguage: pair[1].language)
         let session = SwitchSession(switcher: switcher)
-        session.writing = writing
+        session.automaticLayout = corrections.contains(.layout)
+        session.writing = corrections.writing
         session.exceptions = Set(exceptions)
         session.forced = Set(always)
         session.flipShortcut = flipShortcut

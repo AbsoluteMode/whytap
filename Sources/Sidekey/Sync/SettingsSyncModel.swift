@@ -143,6 +143,7 @@ enum SettingsSyncItem {
         // Switch reads every key press: each Mac turns it on for itself, and
         // the second language depends on the layouts that Mac has.
         "sidekey.preferences.layoutSwitch",
+        "sidekey.preferences.layoutSwitchAutomatic",
         "sidekey.preferences.layoutSwitchLanguage",
         "sidekey.preferences.layoutSwitchTypos",
         "sidekey.preferences.layoutSwitchPunctuation",

@@ -110,7 +110,14 @@ final class SwitchSession {
     var flipShortcut = SwitchShortcut.standard
     /// The exception question is on screen: its two keys are taken.
     var asking = false
-    private var lastChange: (replacement: LayoutReplacement, time: TimeInterval)?
+    /// The boundary key belongs to the user. Undo keeps it, whether it
+    /// was the space ending a word or the mark that removed that space.
+    private struct Change {
+        let replacement: LayoutReplacement
+        let time: TimeInterval
+        var boundary = " "
+    }
+    private var lastChange: Change?
     private var undoCounts: [String: Int] = [:]
     /// How many presses ended where, by step name. Counts only: no key and
     /// no text is kept. Shown on the Switch screen while it is being tried.
@@ -136,6 +143,11 @@ final class SwitchSession {
     }
 
     var activeLayout: Int { switcher.active }
+
+    var automaticLayout: Bool {
+        get { switcher.automaticLayout }
+        set { switcher.automaticLayout = newValue }
+    }
 
     var writing: LayoutWriting? {
         get { switcher.writing }
@@ -273,14 +285,21 @@ final class SwitchSession {
             return .pass
         }
         lastChange = nil
-        if switcher.isSeparator(press) { count("spaces"); justArrived = false }
-        guard let replacement = switcher.feed(press) else { return .pass }
+        let change: Change
+        if let (word, mark) = switcher.attachPunctuation(press) {
+            let removeSpace = LayoutReplacement(deleteCount: word.unicodeScalars.count + 1, insert: word,
+                                                layout: activeLayout, original: word + " ", staysInLayout: true)
+            change = Change(replacement: removeSpace, time: now, boundary: mark)
+        } else {
+            if switcher.isSeparator(press) { count("spaces"); justArrived = false }
+            guard let replacement = switcher.feed(press) else { return .pass }
+            change = Change(replacement: replacement, time: now)
+        }
         count("retyped")
-        lastChange = (replacement, now)
-        // The replacement ends the word: the space is typed with it, so the
-        // person's own space is not let through a second time.
+        lastChange = change
+        let replacement = change.replacement
         return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
-            original: replacement.original, text: replacement.insert + " ", layout: replacement.layout,
+            original: replacement.original, text: replacement.insert + change.boundary, layout: replacement.layout,
             undoable: true), keepsLayout: replacement.staysInLayout)
     }
 
@@ -301,7 +320,8 @@ final class SwitchSession {
             let dragged = String(whole.original.dropLast(last.count + 1))
             let mixed = dragged + " " + kept
             switcher.didUndoDragged(dragged)
-            lastChange = (LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout, original: whole.original), now)
+            lastChange = Change(replacement: LayoutReplacement(deleteCount: 0, insert: mixed, layout: whole.layout,
+                                                               original: whole.original), time: now)
             let key = dragged.lowercased()
             if Self.remembers(dragged) { undoCounts[key, default: 0] += 1 }
             note("UNDO dragged")
@@ -313,7 +333,7 @@ final class SwitchSession {
                     ? SwitchSuggestion(typed: dragged, converted: String(whole.insert.dropLast(kept.count + 1))) : nil)
         }
         lastChange = nil
-        switcher.didUndo(change.replacement)
+        if change.boundary == " " { switcher.didUndo(whole) } else { switcher.reset() }
         let key = change.replacement.original.lowercased()
         // A comma is a decision about a phrase. Adding both words to
         // Never replace would disable unrelated layout corrections.
@@ -321,8 +341,8 @@ final class SwitchSession {
         if !phrase && Self.remembers(whole.original) { undoCounts[key, default: 0] += 1 }
         return SwitchKeyOutcome(
             swallow: true,
-            edit: SwitchEdit(original: change.replacement.insert + " ",
-                             text: change.replacement.original + " ",
+            edit: SwitchEdit(original: change.replacement.insert + change.boundary,
+                             text: change.replacement.original + change.boundary,
                              layout: change.replacement.previousLayout, undoable: false),
             keepsLayout: whole.staysInLayout,
             suggestion: !phrase && undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)

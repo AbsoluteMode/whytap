@@ -140,32 +140,32 @@ enum HelpWindowContent {
                 prefix: nil,
                 contents: [.text(CaseApprovalKey.no.keycap)]
             ),
-            // Switch: fixed keys, taken only while Switch is on.
+            // Type Helper shortcuts are active only while the feature is on.
             // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
             HelpHotkeyRowSpec(
-                title: "Switch — take back",
+                title: "Type Helper — take back",
                 detail: "Restore the original text and layout immediately after a correction, while the island shows the layout.",
                 iconName: "delete.left",
                 prefix: nil,
                 contents: [.text("\u{232B}")]
             ),
             HelpHotkeyRowSpec(
-                title: "Switch — turn the last word",
-                detail: "Retypes the last word in the other layout. Backspace right after a change takes it back.",
+                title: "Type Helper — turn the last word",
+                detail: "Retypes the last word in the other layout even when automatic switching is off.",
                 iconName: "arrow.left.arrow.right",
                 prefix: nil,
                 contents: LayoutSwitchController.shared.flipKeycaps.map { .text($0) }
             ),
             HelpHotkeyRowSpec(
-                title: "Switch — stop replacing",
-                detail: "While Switch asks under the island about a word you took back twice: leave that word as typed from now on.",
+                title: "Type Helper — stop replacing",
+                detail: "When Type Helper asks about a word you took back twice, keep that word as typed from now on.",
                 iconName: "checkmark.circle",
                 prefix: nil,
                 contents: [.text("\u{2325}"), .text("Y")]
             ),
             HelpHotkeyRowSpec(
-                title: "Switch — keep replacing",
-                detail: "While Switch asks under the island: dismiss the question. It also leaves by itself.",
+                title: "Type Helper — keep replacing",
+                detail: "Dismiss the question under the island and keep correcting the word.",
                 iconName: "xmark.circle",
                 prefix: nil,
                 contents: [.text("\u{2325}"), .text("N")]

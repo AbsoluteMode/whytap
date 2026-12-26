@@ -128,10 +128,9 @@ final class SwitchWritingTests: XCTestCase {
             (1, "Привет как", "Привет, как", "Привет как"),
             (1, "Я думаю что", "Я думаю, что", "Я думаю что"),
             (1, "Я хотел бы чтобы", "Я хотел бы, чтобы", "Я хотел бы чтобы"),
-            (1, "привет ,как", "привет, как", "привет ,как"),
-            (1, "спасибо !", "спасибо!", "спасибо !"),
+            (1, "привет ,как", "привет, как", "привет,как"),
             (1, "Скажи пожалуста как", "Скажи, пожалуйста, как", "Скажи, пожалуйста как"),
-            (0, "hello ,", "hello,", "hello ,"), (0, "Hi how", "Hi, how", "Hi how"),
+            (0, "Hi how", "Hi, how", "Hi how"),
             (0, "evry day", "every day", "evry day"), (0, "Evry good", "Very good", "Evry good"),
         ] {
             let desk = Desk(active)
@@ -141,6 +140,129 @@ final class SwitchWritingTests: XCTestCase {
             XCTAssertEqual(desk.text, undone + " ")
             XCTAssertEqual(desk.selections, [])
         }
+    }
+
+    func testMarkRemovesOnlyTheSpaceImmediatelyAndUndoKeepsTheMark() throws {
+        for (lang, word, marks) in [(0, "Switcher", "?!,.:;"), (1, "ответ", "?!,."), (0, "Whytap", "?")] {
+            for mark in marks {
+                let desk = Desk(lang, typos: false)
+                try desk.type(word + " ")
+                try desk.type(String(mark))
+                XCTAssertEqual(desk.text, word + String(mark))
+                XCTAssertEqual(desk.edits.last?.original, " ")
+                XCTAssertEqual(desk.edits.last?.text, String(mark))
+                XCTAssertTrue(desk.session.canTakeBack)
+                desk.key(51)
+                XCTAssertEqual(desk.text, word + " " + String(mark))
+                XCTAssertFalse(desk.session.canTakeBack)
+                XCTAssertTrue(desk.selections.isEmpty)
+                XCTAssertTrue(desk.suggestions.isEmpty)
+            }
+        }
+    }
+
+    func testMarkBeforeReturnAfterLayoutOrTypoAndRepeatedMarks() throws {
+        let changed = Desk(0)
+        try changed.type("ghbdtn ")
+        try changed.type("?")
+        XCTAssertEqual(changed.text, "привет?")
+        XCTAssertEqual(changed.selections, [1])
+        changed.key(36)
+        XCTAssertEqual(changed.text, "привет?")
+        XCTAssertFalse(changed.session.canTakeBack)
+        for (typed, result) in [("hello ?!", "hello?!"), ("teh ...", "the..."),
+                                ("hello , world", "hello, world"), ("hello ,world ", "hello, world "),
+                                ("hello ! ", "hello! ")] {
+            let desk = Desk(0)
+            try desk.type(typed)
+            XCTAssertEqual(desk.text, result, typed)
+            XCTAssertTrue(desk.selections.isEmpty)
+        }
+        let ended = Desk(1)
+        try ended.type("спасибо ! ")
+        XCTAssertEqual(ended.text, "спасибо! ")
+        ended.key(51)
+        XCTAssertEqual(ended.text, "спасибо!")
+    }
+
+    func testMarksNeedAnObservedSpaceAndTheSameUninterruptedField() throws {
+        let disabled = Desk(0, punctuation: false)
+        try disabled.type("Switcher ?")
+        XCTAssertEqual(disabled.text, "Switcher ?")
+        for action in 0...6 {
+            let desk = Desk(0)
+            try desk.type("hello ")
+            switch action {
+            case 0: desk.session.forget()
+            case 1: desk.key(36)
+            case 2: desk.key(49)
+            case 3: desk.key(51)
+            case 4: desk.session.writing?.typos = false
+            case 5: desk.key(123)
+            default: desk.session.systemLayoutChanged(to: 1)
+            }
+            try desk.type("?")
+            XCTAssertTrue(desk.edits.isEmpty, "\(action)")
+        }
+        let unknown = Desk(0)
+        try unknown.type(" ?")
+        XCTAssertTrue(unknown.edits.isEmpty)
+    }
+
+    func testLetterOnACommaKeyCanStillStartTheNextRussianWord() throws {
+        let desk = Desk(0)
+        try desk.type("test ,eltn ")
+        XCTAssertEqual(desk.text, "test будет ")
+        XCTAssertEqual(desk.selections, [1])
+    }
+
+    func testDelayedLayoutConversionCorrectsEachWordInTheRun() throws {
+        for (typos, punctuation, result) in [
+            (true, true, "привет, что делаешь "), (false, true, "првет чт делаешь "),
+            (true, false, "привет что делаешь "), (false, false, "првет чт делаешь "),
+        ] {
+            let desk = Desk(1, typos: typos, punctuation: punctuation)
+            desk.session.systemLayoutChanged(to: 0)
+            try desk.type("првет ", keys: 1)
+            XCTAssertTrue(desk.edits.isEmpty)
+            try desk.type("чт делаешь ", keys: 1)
+            XCTAssertEqual(desk.text, result)
+            XCTAssertEqual(desk.selections, [1])
+        }
+        let undo = Desk(1)
+        undo.session.systemLayoutChanged(to: 0)
+        try undo.type("првет чт", keys: 1)
+        let actualKeys = undo.text
+        undo.key(49)
+        XCTAssertEqual(undo.text, "привет, что ")
+        undo.key(51)
+        XCTAssertEqual(undo.text, actualKeys + " ")
+        XCTAssertEqual(undo.selections, [1, 0])
+    }
+
+    func testQuestionContextAndWeekdayAbbreviation() throws {
+        for (input, result) in [("првет чт делаешь ", "привет, что делаешь "),
+                                ("Привет что нового ", "Привет, что нового "),
+                                ("Чт делаешь ", "Что делаешь "), ("в чт встреча ", "в чт встреча "),
+                                ("чт ", "чт "), ("пн вт ср чт ", "пн вт ср чт ")] {
+            let desk = Desk(1)
+            try desk.type(input)
+            XCTAssertEqual(desk.text, result, input)
+        }
+    }
+
+    func testNoAutomaticLayoutAlsoSkipsAlwaysReplaceAndKeepsManualShortcut() throws {
+        let desk = Desk(0)
+        desk.session.automaticLayout = false
+        desk.session.forced = ["ghbdtn"]
+        try desk.type("ghbdtn rfr ltkf teh ?")
+        XCTAssertEqual(desk.text, "ghbdtn rfr ltkf the?")
+        XCTAssertTrue(desk.selections.isEmpty)
+        desk.session.forget()
+        try desk.type(" ghbdtn ")
+        let manual = desk.session.keyDown(keyCode: 6, modifiers: .init(option: true), now: desk.time)
+        XCTAssertEqual(manual.edit?.text, "привет ")
+        XCTAssertEqual(manual.edit?.layout, 1)
     }
 
     func testCommaOnlyRetypesTheSuffixAndUndoDoesNotBlacklistEitherWord() throws {

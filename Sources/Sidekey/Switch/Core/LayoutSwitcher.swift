@@ -111,9 +111,14 @@ public final class LayoutSwitcher {
     public let models: [LayoutLanguageModel]
     private let russianPair: Bool
     public var config: Config
+    /// Manual flips stay available when automatic switching is off.
+    public var automaticLayout = true {
+        didSet { if automaticLayout != oldValue { reset() } }
+    }
     /// The standalone layout scorer can run independently of writing help.
     public var writing: LayoutWriting? { didSet { previous = nil } }
-    private var previous: String?
+    private var previous: String? { didSet { joinedMark = false } }
+    private var joinedMark = false
     public private(set) var active: Int
     private var current: [LayoutKeyPress] = []
     private var run: [Token] = []
@@ -262,6 +267,7 @@ public final class LayoutSwitcher {
             run.removeAll()
         } else {
             current.removeLast()
+            if current.isEmpty && joinedMark { previous = nil }
         }
     }
 
@@ -292,6 +298,24 @@ public final class LayoutSwitcher {
         return endWord()
     }
 
+    /// The app can edit before the mark reaches the field. A single
+    /// observed space is safe to remove here, without waiting for another
+    /// space or Return. Keep the physical key: ",eltn" can still be "будет".
+    // WHY: docs/decisions/2026-12-26-switch-writing.md
+    func attachPunctuation(_ press: LayoutKeyPress) -> (word: String, mark: String)? {
+        guard writing?.punctuation == true, current.isEmpty, let previous,
+              russianPair || models[active].script == .latin else { return nil }
+        let mark = layouts[active].render([press])
+        guard mark.count == 1, let character = mark.first, LayoutWriting.marks.contains(character) else { return nil }
+        current.append(press)
+        lastWord = nil
+        run.removeAll()
+        label = 0
+        joinedMark = true
+        trace?("w1:REPLACED spacing")
+        return (previous, mark)
+    }
+
     /// A word ends where the active layout prints a space. Shift+Space in the
     /// Persian layouts prints a zero-width non-joiner inside a word instead.
     public func isSeparator(_ press: LayoutKeyPress) -> Bool {
@@ -313,18 +337,27 @@ public final class LayoutSwitcher {
         // One Latin letter typed in the Latin layout, nothing else in the token.
         let latinLetter = current.count == 1 && models[active].script == .latin
             && layouts[active].render(current).unicodeScalars.allSatisfy(LayoutScript.latin.isLetter)
-        let replacement = stage == 2 ? secondLabel() ?? decide() : decide()
+        var replacement = automaticLayout && stage == 2 ? secondLabel() ?? decide() : decide()
+        if joinedMark {
+            // The space before the first key is already gone. Restore it
+            // if the key turns out to be a letter in the other layout.
+            if let change = replacement, !change.staysInLayout, change.insert.first?.isLetter == true {
+                replacement = LayoutReplacement(deleteCount: change.deleteCount, insert: " " + change.insert,
+                                                layout: change.layout, original: change.original)
+            }
+            run.removeAll()
+        }
         if replacement == nil, latinLetter {
             label = 1
         } else if stage == 1, let replacement, !replacement.staysInLayout, !replacement.original.contains(" "),
                   models[replacement.layout].script != .latin {
             label = 2
         }
-        lastWord = replacement == nil && !current.isEmpty ? (current, active) : nil
+        lastWord = replacement == nil && !current.isEmpty && !joinedMark ? (current, active) : nil
         if writing != nil {
             let text = replacement?.insert ?? layouts[active].render(current)
             let tail = String(text.split(separator: " ").last ?? "")
-            previous = !tail.isEmpty && tail.utf8.count <= 48 && tail.allSatisfy(\.isLetter)
+            previous = tail.utf8.count <= 48 && tail.contains { $0.isLetter || $0.isNumber }
                 && !protected(tail) ? tail : nil
         }
         if replacement == nil, !current.isEmpty || run.isEmpty {
@@ -394,7 +427,7 @@ public final class LayoutSwitcher {
             return nil
         }
         let rawOther = layouts[1 - active].render(presses)
-        if forced.contains(typed), shown != rawOther {
+        if automaticLayout, forced.contains(typed), shown != rawOther {
             trace?("w\(presses.count):REPLACED always")
             run.removeAll()
             home = streak >= 2 ? active : nil
@@ -410,14 +443,17 @@ public final class LayoutSwitcher {
                 trace?("w\(presses.count):" + reason)
                 return nil
             }
+            let original = joinedMark && edit.original != shown ? (previous ?? "") + shown : edit.original
+            guard original != edit.insert else { return nil }
             trace?("w\(presses.count):REPLACED \(edit.rule)")
             run.removeAll()
             streak += 1
             confirmed += 1
             if streak > config.homeWindow { home = nil }
-            return LayoutReplacement(deleteCount: edit.original.unicodeScalars.count, insert: edit.insert,
-                                     layout: active, original: edit.original, staysInLayout: true)
+            return LayoutReplacement(deleteCount: original.unicodeScalars.count, insert: edit.insert,
+                                     layout: active, original: original, staysInLayout: true)
         }
+        guard automaticLayout else { return keep("writingOnly") }
         // Kazakh letters sit on the digit row: "8i3y" is "үшін", so a
         // token counts as a number only if both layouts print a digit.
         let numeric = Self.hasDigit(shown) && Self.hasDigit(rawOther)
@@ -560,11 +596,24 @@ public final class LayoutSwitcher {
         run.removeAll()
         // Two Latin layouts can print the same text: nothing to replace.
         guard !converted.isEmpty else { return nil }
-        // The same word can contain both a layout slip and a transposition.
-        // Bind both fixes to a single undo, retaining the actual keystrokes.
-        if let last = converted.last,
-           let edit = writingEdit(last.text, mirror: last.shown, after: nil, model: target) {
-            converted[converted.count - 1].text = edit.insert
+        // A layout change can be delayed until the next word. Correct the
+        // entire run from left to right, retaining the exact original keys.
+        var insert = ""
+        var preceding: String?
+        var anchor: String?
+        for token in converted {
+            if !insert.isEmpty { insert += " " }
+            insert += token.text
+            guard writing != nil else { anchor = token.text; continue }
+            if let edit = writingEdit(token.text, mirror: token.shown, after: preceding, model: target),
+               insert.hasSuffix(edit.original) {
+                insert.removeLast(edit.original.count)
+                insert += edit.insert
+                anchor = edit.original == token.text ? edit.insert : edit.insert.split(separator: " ").last.map(String.init)
+            } else {
+                anchor = token.text
+            }
+            preceding = anchor.flatMap { $0.allSatisfy(\.isLetter) && !protected($0) ? $0 : nil }
         }
         home = streak >= 2 ? active : nil
         streak = 0
@@ -574,14 +623,14 @@ public final class LayoutSwitcher {
         // One Backspace removes one code point, not one visible character:
         // a letter with a combining mark is several presses and several Backspaces.
         let deleteCount = converted.reduce(0) { $0 + $1.shown.unicodeScalars.count } + converted.count - 1
-        let anchored = alone && converted.count >= 2
+        let anchored = alone && converted.count >= 2 && anchor.map { insert.hasSuffix(" " + $0) } == true
         return LayoutReplacement(
             deleteCount: deleteCount,
-            insert: converted.map(\.text).joined(separator: " "),
+            insert: insert,
             layout: active,
             original: converted.map(\.shown).joined(separator: " "),
             anchorOriginal: anchored ? converted.last?.shown : nil,
-            anchorInsert: anchored ? converted.last?.text : nil)
+            anchorInsert: anchored ? anchor : nil)
     }
 
     // MARK: Reading a token as a word of one language

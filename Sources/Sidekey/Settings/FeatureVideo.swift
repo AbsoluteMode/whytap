@@ -51,7 +51,7 @@ enum FeatureVideo: String, CaseIterable {
         case .subtitles: return "Subtitles"
         case .notify: return "Notify"
         case .monitor: return "Monitor"
-        case .layoutSwitch: return "Switch"
+        case .layoutSwitch: return "Type Helper"
         case .history: return "History"
         case .display: return "Display"
         case .todo: return "To-do"

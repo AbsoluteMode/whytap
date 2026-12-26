@@ -46,9 +46,11 @@ Voice flow (Drop / dictation):
         Escape cancels capture, including during session setup. Start, release
         and cancel run on the main queue in detector order.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
-       -> DropTake.begin latches the mode and the feature route (dropFast or
-            dropSmart) when the take starts; Retry and recovery read the
-            latch, never the current preference
+       -> DropTake.begin fixes the speech feature (dropFast or dropSmart)
+            and route for the take, including recovery and Retry. It also
+            initializes outputMode. A manual switch before Stop updates
+            outputMode for the entire transcript without restarting speech.
+            WHY: docs/decisions/2026-12-23-drop-mode-during-recording.md
        -> StreamingAudioEngine reads the hardware input format for each tap
             and binds a 16 kHz mono converter to it. On a device change the
             same stream survives up to four restart attempts. Stopping or
@@ -175,7 +177,7 @@ Voice flow (Drop / dictation):
        -> cleanup (PostProcessor, route of dropSmartCleanup):
             OpenRouter, OpenAI or Anthropic with the user's key / a custom OpenAI-compatible
             server (Ollama, LM Studio, vLLM) through DirectLLMRouteResolver.
-            The mode is captured at take start:
+            Processing and Retry use the last mode selected before Stop.
             Outside an Edit repeat, Fast bypasses AI text processing.
             Ordinary Smart makes one request to the
             selected cleanup model: a reserved whole-response pass marker keeps

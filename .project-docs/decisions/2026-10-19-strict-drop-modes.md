@@ -98,5 +98,6 @@ continues to use the already processed Smart result.
 ## Supersedes / superseded by
 
 Supersedes the cleanup-to-Fast fallback clause in the local-model removal
-decision. Its speech-route and meeting rules remain applicable. No later
-decision is recorded.
+decision. Its speech-route and meeting rules remain applicable.
+[Mode changes during recording](../../docs/decisions/2026-12-23-drop-mode-during-recording.md)
+supersedes the start-only rule for manual changes to text processing.

@@ -39,6 +39,10 @@ Keep this table in step with the defaults: the Ask assistant on whytap.ai
 reads it to confirm the keys it shows in answers. WHY:
 .project-docs/decisions/2026-11-21-hotkey-defaults-table.md
 
+The Drop Mode shortcut switches between Fast and Smart. While recording,
+the last selection before Stop applies to the whole dictation. Switching
+after Stop affects the next dictation, including when Retry is available.
+
 ## Component
 
 All hotkey hints route through one SwiftUI component:

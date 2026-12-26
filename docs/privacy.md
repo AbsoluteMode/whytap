@@ -107,7 +107,10 @@ The entry includes no keystrokes, text or audio.
   text) stay on the Mac.
 - Smart sends the cleanup model you chose the transcript of your dictation,
   the name of the app you dictate into, Whytap's own instructions and your
-  language settings. Only an opted-in Edit repeat includes a previous Drop.
+  language settings. Switching to Smart while recording sends the entire
+  transcript for processing if Smart is still selected at Stop. The audio
+  stays with the speech provider that started the recording.
+  Only an opted-in Edit repeat includes a previous Drop.
   Whytap checks short additions typed at the end of that Drop locally.
   Spaces and line breaks stay on the Mac. For other additions, Whytap
   keeps a temporary digest in memory to verify the insertion point.

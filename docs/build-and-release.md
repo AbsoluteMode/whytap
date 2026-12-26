@@ -42,9 +42,15 @@ Ad-hoc rebuilds may require granting macOS permissions again.
 
 Both packaging scripts call `scripts/build-orb-shader.sh`. With Xcode's
 Metal Toolchain installed, it compiles `Resources/VoiceOrb.metal` for macOS
-14.2 into `Contents/Resources/VoiceOrb.metallib` before signing. If the
-component is absent, source builds use the SwiftUI rings. A shader compile
-error with the component present fails packaging.
+14.2 into `Contents/Resources/VoiceOrb.metallib` before signing. If detection
+fails, the script retries without the `xcrun` cache. Ordinary builds can
+omit the shader when the component is absent. A shader compile error
+with the component present fails packaging.
+
+For a composed local production build (`owner-local.py`), `build-dmg.sh`
+also checks the signed app before writing its local manifest. It requires
+a nonempty library with the exported `voiceThreads` function and uses
+`metal-objdump` to check that the shader code can be decoded.
 
 Building leaves other running apps alone and does not register build-only
 bundles in LaunchServices. If the usual development bundle is running, the

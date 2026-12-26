@@ -11,9 +11,20 @@ enum TodoCompactStatus: CaseIterable, Hashable {
             .lowercased().replacingOccurrences(of: "ё", with: "е")
     }
 
+    private static func prefix(_ text: String) -> Substring {
+        text.prefix { !"·•:;,.|/—–-\n".contains($0) }
+    }
+
     static func displayLabel(_ text: String?) -> String {
-        (text ?? "").prefix { !"·•:;,.|/—–-\n".contains($0) }
-            .split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        prefix(text ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    }
+
+    /// Keep the user's spelling. A free-form status is never split on arbitrary punctuation.
+    static func rowText(_ text: String) -> (label: String, instruction: String?) {
+        guard classify(text) != nil else { return (text, nil) }
+        let suffix = text[prefix(text).endIndex...].dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !suffix.isEmpty else { return (text, nil) }
+        return (displayLabel(text), suffix)
     }
 
     static func classify(_ text: String?) -> Self? {

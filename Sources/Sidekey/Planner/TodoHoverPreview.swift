@@ -2,14 +2,14 @@ import AppKit
 import SwiftUI
 import WhytapCaseKit
 
-/// The compact row shows two lines each of title and status.
+/// Two lines total. A title can use both when there is no status.
 // WHY: .project-docs/decisions/2026-11-03-todo-tree.md
 enum TodoHoverPreviewPolicy {
     static let bubbleWidth = HistoryHoverPreviewPolicy.bubbleWidth
-    static let titleFont = NSFont.systemFont(ofSize: 12, weight: .medium)
-    static let statusFont = NSFont.systemFont(ofSize: 10.5)
+    static let titleFont = NSFont.systemFont(ofSize: 13, weight: .medium)
+    static let statusFont = NSFont.systemFont(ofSize: 11.5)
 
-    /// Lines `text` needs at `width`; the row shows at most two of each.
+    /// Lines `text` needs at `width`.
     static func lineCount(_ text: String, font: NSFont, width: CGFloat) -> Int {
         guard width > 0 else { return Int.max }
         let height = (text as NSString).boundingRect(
@@ -20,8 +20,10 @@ enum TodoHoverPreviewPolicy {
     }
 
     static func needsPreview(title: String, status: String?, textWidth: CGFloat) -> Bool {
-        lineCount(title, font: titleFont, width: textWidth) > 2
-            || status.map { lineCount($0, font: statusFont, width: textWidth) > 2 } ?? false
+        let lines = lineCount(title, font: titleFont, width: textWidth)
+        guard let status else { return lines > 2 }
+        return lines > 1 || TodoCompactStatus.rowText(status).instruction != nil
+            || lineCount(status, font: statusFont, width: textWidth) > 1
     }
 }
 

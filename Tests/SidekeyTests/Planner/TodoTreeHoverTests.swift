@@ -239,11 +239,27 @@ final class TodoTreeHoverTests: XCTestCase {
 /// Hovering a row whose text is cut off shows its full text left of the drawer.
 @MainActor
 final class TodoHoverPreviewTests: XCTestCase {
+    func testRecognizedLabelsKeepInstructionsForDisclosure() {
+        let row = TodoCompactStatus.rowText("На приёмке · Проверь: первая и вторая строки.")
+        XCTAssertEqual(row.label, "На приёмке")
+        XCTAssertEqual(row.instruction, "Проверь: первая и вторая строки.")
+        XCTAssertEqual(TodoCompactStatus.rowText("В   работе — замена").instruction, "замена")
+        XCTAssertEqual(TodoCompactStatus.rowText("Ready for review: Check the wrap").instruction, "Check the wrap")
+        for text in ["На приёмке", "Следующий шаг: проверить", "Ожидаем версию 3.2", "In progress"] {
+            XCTAssertEqual(TodoCompactStatus.rowText(text).label, text)
+            XCTAssertNil(TodoCompactStatus.rowText(text).instruction)
+        }
+    }
+
     func testOnlyCutOffTitlesOrStatusesGetAPreview() {
         let width: CGFloat = 200
         XCTAssertFalse(TodoHoverPreviewPolicy.needsPreview(title: "Купить кофе", status: nil, textWidth: width))
-        XCTAssertFalse(TodoHoverPreviewPolicy.needsPreview(title: "Карточки: проверка первоисточников", status: "готово", textWidth: width),
-                       "Two lines are fully visible in the row")
+        let title = "Карточки: проверка первоисточников"
+        XCTAssertFalse(TodoHoverPreviewPolicy.needsPreview(title: title, status: nil, textWidth: width))
+        XCTAssertTrue(TodoHoverPreviewPolicy.needsPreview(title: title, status: "готово", textWidth: width),
+                      "A status takes the second line")
+        XCTAssertTrue(TodoHoverPreviewPolicy.needsPreview(title: "Edit", status: "В работе · проверить", textWidth: width),
+                      "A short instruction still needs a preview when the list shows its label only")
         XCTAssertTrue(TodoHoverPreviewPolicy.needsPreview(
             title: "ВкусВилл: схема персонализации ленты под 5 отделов (тег отдела на карточке, своя лента в аккаунте)",
             status: nil, textWidth: width))

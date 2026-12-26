@@ -152,6 +152,55 @@ final class TodoHoverTests: XCTestCase {
         XCTAssertFalse(window.isVisible || window.isKeyWindow)
     }
 
+    func testClickTitleRevealsStepsAndCircleStillCompletesInBothHosts() async throws {
+        for detached in [false, true] {
+            let store = PlannerStore(url: directory.appendingPathComponent("list-\(detached).json"))
+            let model = TodoHoverModel(store: store)
+            model.begin()
+            let root = PlannerTask(title: "Edit", status: "На приёмке · Проверить правку")
+            XCTAssertTrue(store.saveTask(root))
+            let step = try XCTUnwrap(store.addTasks(["Check the wrap"], under: root.id).first)
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let controller = TodoFloatingController(model: model, defaults: defaults,
+                                                    screenshotProtected: { false }, present: { _ in XCTFail() })
+            if detached { model.detach() }
+            let host = NSHostingView(rootView: TodoHoverView(model: model, floating: detached ? controller : nil, onBack: {})
+                .environment(\.islandEdgeStyle, true))
+            let frame = CGRect(x: -20000, y: -20000, width: 350, height: 290)
+            let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.contentView = nil; window.close() }
+            guard OnScreenWindowGuard.orderInBeyondEveryDisplay(window) else { return XCTFail("No isolated window") }
+            try await Task.sleep(for: .milliseconds(90))
+            host.layoutSubtreeIfNeeded()
+
+            func click(_ x: CGFloat) async throws {
+                // In the 350 pt panel both controls share the first title's baseline.
+                let point = host.convert(CGPoint(x: x, y: 104), to: nil)
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                    window.sendEvent(event)
+                }
+                try await Task.sleep(for: .milliseconds(70))
+            }
+            try await click(48)
+            XCTAssertEqual(model.opened, root.id)
+            XCTAssertEqual(model.tasks.map(\.id), [root.id, step.id])
+            XCTAssertEqual(model.tasks.first?.status, root.status)
+            try await click(48)
+            XCTAssertNil(model.opened)
+            XCTAssertEqual(model.tasks.map(\.id), [root.id])
+            try await click(22)
+            XCTAssertTrue(store.archive.tasks.allSatisfy(\.completed))
+            XCTAssertNil(model.opened)
+        }
+    }
+
     func testTitleFeedbackLeavesSpaceBeyondTheTextTransparent() throws {
         func render(hovered: Bool = false, focused: Bool = false, pressed: Bool = false,
                     disabled: Bool = false) throws -> Data {
@@ -167,6 +216,14 @@ final class TodoHoverTests: XCTestCase {
             let bitmap = NSBitmapImageRep(cgImage: image)
             let trailing = try XCTUnwrap(bitmap.colorAt(x: bitmap.pixelsWide * 3 / 4, y: bitmap.pixelsHigh / 2))
             XCTAssertEqual(trailing.alphaComponent, 0)
+            for x in 0..<bitmap.pixelsWide {
+                for y in 0..<bitmap.pixelsHigh {
+                    guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                          c.alphaComponent > 0.3 else { continue }
+                    XCTAssertEqual(c.redComponent, c.greenComponent, accuracy: 0.01)
+                    XCTAssertEqual(c.greenComponent, c.blueComponent, accuracy: 0.01)
+                }
+            }
             return try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
         }
         let idle = try render()

@@ -299,8 +299,7 @@ struct ServerSheet: View {
         HStack(alignment: .center, spacing: 8) {
             if !draft.isNew {
                 APIModelAction(title: "Remove server", style: .danger, isEnabled: !saving) {
-                    model.removeServer()
-                    onClose()
+                    if model.removeServer() { onClose() }
                 }
             }
             if let summary {

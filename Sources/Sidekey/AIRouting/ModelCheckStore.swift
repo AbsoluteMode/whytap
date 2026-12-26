@@ -69,6 +69,17 @@ final class ModelCheckStore: ObservableObject {
         state.entries.first { $0.key == key }?.record
     }
 
+    /// A new key can have different model access. Forget the old probes
+    /// and runtime refusals only for the affected account.
+    func forget(_ account: ProviderAccount, features: [AIFeature]) {
+        var next = state
+        next.entries.removeAll { $0.key.account == account.storageID }
+        for feature in features { next.refusals[feature.rawValue] = nil }
+        guard next.entries.count != state.entries.count || next.refusals.count != state.refusals.count else { return }
+        state = next
+        save()
+    }
+
     /// An `inconclusive` outcome is dropped: it says nothing about the model.
     func store(_ outcome: ProbeOutcome, for key: ModelCheckKey, adapterVersion: Int, at date: Date) {
         if case .inconclusive = outcome { return }

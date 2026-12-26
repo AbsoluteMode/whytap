@@ -143,9 +143,13 @@ final class ServerSheetModel: ObservableObject, Identifiable {
         tasks = [:]
     }
 
-    func removeServer() {
+    @discardableResult
+    func removeServer() -> Bool {
+        guard !saving else { return false }
+        saveError = viewModel.remove(account)
+        guard saveError == nil else { return false }
         cancel()
-        viewModel.remove(account)
+        return true
     }
 
     // MARK: - Checks

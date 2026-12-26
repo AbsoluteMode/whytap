@@ -6,10 +6,11 @@ final class PostProcessorOpenRouterTests: XCTestCase {
     private struct Env {
         let routing: AIRoutingStore
         let keys: ProviderKeyStore
+        let checks: ModelCheckStore
         func processor(_ client: any OpenRouterLLMClienting) -> PostProcessor {
             PostProcessor(
                 llmRoute: DirectLLMRouteResolver(feature: .dropSmartCleanup, routing: routing, keys: keys),
-                openRouterClient: client
+                openRouterClient: client, checks: checks
             )
         }
     }
@@ -21,7 +22,8 @@ final class PostProcessorOpenRouterTests: XCTestCase {
         let box = InMemoryTokenStore.Box()
         return Env(
             routing: AIRoutingStore(defaults: defaults),
-            keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) })
+            keys: ProviderKeyStore(makeStore: { InMemoryTokenStore(account: $0, box: box) }),
+            checks: ModelCheckStore(defaults: defaults)
         )
     }
 
@@ -153,10 +155,15 @@ final class PostProcessorOpenRouterTests: XCTestCase {
 
     func testSmartQwen4RepeatKeepsEditInstructions() async throws {
         let env = makeEnv()
-        let server = env.routing.addServer(name: "Local", baseURL: "http://localhost:8000/v1")
-        env.routing.setRoute(.init(account: .server(server.id), model: "Qwen4-35B-A3B"), for: .dropSmartCleanup)
+        let smart = env.routing.addServer(name: "Smart", baseURL: "http://localhost:8000/v1")
+        env.routing.setRoute(.init(account: .server(smart.id), model: "cleanup"), for: .dropSmartCleanup)
         let client = FakeOpenRouterClient(completion: #"["append",[],"Проверю утром."]"#)
         let processor = env.processor(client)
+        let withoutEdit = await processor.repeatRoute()
+        XCTAssertNil(withoutEdit)
+
+        let edit = env.routing.addServer(name: "Edit", baseURL: "http://localhost:8001/v1")
+        env.routing.setRoute(.init(account: .server(edit.id), model: "Qwen4-35B-A3B"), for: .dropEdit)
         let route = await processor.repeatRoute()
         let request = DropEditRequest(previous: "Готово.", speech: "Проверю утром.", mode: .smart,
                                       outputLanguage: nil, formatting: .plain)
@@ -165,6 +172,10 @@ final class PostProcessorOpenRouterTests: XCTestCase {
             request.speech, previous: request.previous, mode: .smart, fillerTerms: [], expectedRoute: XCTUnwrap(route)
         )
         XCTAssertEqual(result.action, .append)
+        XCTAssertEqual(client.lastFeature, .dropEdit)
+        XCTAssertEqual(client.lastModel, "Qwen4-35B-A3B")
+        XCTAssertEqual(client.lastEndpoint?.baseURL.absoluteString, "http://localhost:8001/v1")
+        XCTAssertEqual(client.lastMessages.map(\.role), ["system", "user"])
         XCTAssertEqual(client.lastMessages.first?.content, expected.first?.content)
         XCTAssertFalse(try XCTUnwrap(client.lastMessages.first?.content).contains("Qwen4 («квен четыре»)"))
     }
@@ -336,6 +347,7 @@ private final class FakeOpenRouterClient: OpenRouterLLMClienting {
     private(set) var lastEndpoint: OpenAICompatibleLLMEndpoint?
     var lastAPIKey: String? { lastEndpoint?.apiKey }
     private(set) var lastModel: String?
+    private(set) var lastFeature: AIFeature?
     private(set) var lastMessages: [OpenRouterChatMessage] = []
 
     init(
@@ -353,6 +365,7 @@ private final class FakeOpenRouterClient: OpenRouterLLMClienting {
     func complete(endpoint: OpenAICompatibleLLMEndpoint, model: String, messages: [OpenRouterChatMessage]) async throws -> String {
         lastEndpoint = endpoint
         lastModel = model
+        lastFeature = AIUsageTaskScope.context?.feature
         lastMessages = messages
         return completion
     }

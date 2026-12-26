@@ -53,11 +53,17 @@ struct AIRoutingMigration {
         routing.retireSmartDecisionIfNeeded()
         routing.separateDropEditIfNeeded()
         routing.retireMeetingRoutesIfNeeded()
+        Self.upgradeSpeechModels(in: routing)
+        routing.adoptExplicitServerModelsIfNeeded()
+    }
+
+    /// Synced routes and startup use the same speech upgrades. Each one
+    /// leaves a partially readable document intact.
+    static func upgradeSpeechModels(in routing: AIRoutingStore) {
         routing.upgradeElevenLabsScribeIfNeeded()
         routing.upgradeSonioxModelsIfNeeded()
         routing.narrowOpenAISpeechModelsIfNeeded()
         routing.moveMeetingsToRecordedModelIfNeeded()
-        routing.adoptExplicitServerModelsIfNeeded()
     }
 
     // MARK: - Routes

@@ -45,7 +45,9 @@ struct AgentModelControls: View {
                 }
             }
             let levels = settings.nativeEfforts
-            if !levels.isEmpty {
+            if let saved = settings.pendingNativeEffort {
+                field("Reasoning") { PendingReasoningLabel(level: saved) }
+            } else if !levels.isEmpty {
                 field("Reasoning") {
                     MacPopup<String>(items: [.init(value: "auto", label: "Auto")]
                                      + levels.map { .init(value: $0, label: AgentModelSettings.effortLabel($0)) },

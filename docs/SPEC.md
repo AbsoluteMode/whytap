@@ -711,9 +711,12 @@ cached results remain available offline. There are no Refresh models or Other
 model ID actions. Search and refresh keep the current route until an explicit
 verified pick. API keys shows all providers as compact tiles (icon, name, use, key status) that
 fit the default Settings window without scrolling; clicking a tile
-opens its inline form with only Save and Remove. Validation stays automatic;
-the only result message is a brief Key accepted / Key not accepted notice. Failed or unreachable checks preserve the
-previous key and keep the form open. OpenAI and Anthropic are available to all
+opens its inline form with only Save and Remove. Validation stays automatic.
+Failed checks and failed removals show the reason and keep the form open.
+If Keychain refuses removal, the key, server and model assignments stay intact.
+Removing the Agent model disconnects it. Agent voice checks the answer model
+and its credential before recording. Missing speech settings open the relevant
+Agent voice or Voice search row. OpenAI and Anthropic are available to all
 LLM routes with their own provider keys.
 
 В Keys & models → Models → LLM выбирают общие для текстовых функций
@@ -729,6 +732,8 @@ Provider → Auto и доступный сервер с Priority.
 каждая функция сохраняет прежние настройки. В Advanced → Agent LLM и в
 Features → Agent настраивают одну и ту же отдельную модель Whytap Agent.
 Её выбор не меняет общую LLM и распознавание речи в Agent voice.
+Пока данных о модели OpenRouter нет, рядом с Auto виден сохранённый
+уровень Reasoning. Он снова применяется, когда каталог подтвердит поддержку.
 
 Anthropic checks distinguish authentication, billing and model access.
 A denied catalog request can leave a saved model usable. A temporary
@@ -745,8 +750,9 @@ keeps catalog order.
 Подписей real-time, recorded и LLM with tools в списке нет. Функции: Edit (правка диктовки), Drop Fast,
 Drop Smart (распознавание + очистка текста), Meetings (расшифровка + заметки),
 Agent voice (распознавание речи для агента),
-Voice search, Translation и Subtitles (в 2.2.26 — Speech + отдельная LLM,
-в следующей версии — Soniox · stt-rt-v6 с ключом Soniox, без него OpenAI · gpt-realtime-translate). Ошибки и
+Voice search, Translation и Subtitles (Soniox · stt-rt-v6 или OpenAI ·
+gpt-realtime-translate). При двух ключах и без сохранённого выбора
+Subtitles использует OpenAI. Ошибки и
 действия для их исправления видны и в свёрнутом состоянии. Над карточкой — тихая пометка «N features have no model ·
 Show»: Show раскрывает первую нужную функцию, прокручивает к ней и на пару секунд
 подсвечивает нужные строки. Переходы из ошибок функций тоже раскрывают нужную

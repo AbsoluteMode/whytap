@@ -681,7 +681,7 @@ final class ServerExplicitModelsTests: XCTestCase {
         let model = sheet(env, account)
         model.setBaseURL("https://vllm.company.ru/v1")
         await type(model, "ut-llm", .llm)
-        keyChecker.onCheck = { await MainActor.run { env.vm.remove(account) } }
+        keyChecker.onCheck = { await MainActor.run { _ = env.vm.remove(account) } }
         let saved = await model.save()
         XCTAssertFalse(saved)
         XCTAssertNil(env.routing.server(try XCTUnwrap(Self.id(account))))

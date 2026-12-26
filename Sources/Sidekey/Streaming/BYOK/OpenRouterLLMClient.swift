@@ -105,7 +105,7 @@ enum OpenRouterLLMError: Error, CustomStringConvertible, Equatable {
         case .outputLimitReached:
             return "The model reached its output limit. Try a shorter request."
         case .inputRejected:
-            return "The provider rejected the input. Try a shorter request."
+            return "The provider rejected the request. Check the input and model settings."
         case .decoding(let message):
             return "Could not parse LLM response: \(message)"
         }

@@ -246,7 +246,7 @@ final class EdgePopupTests: XCTestCase {
                         XCTAssertTrue(area.contains(reply))
                         let sizes: [(EdgePopupLayout.Kind, CGSize)] = [
                             (.request, CGSize(width: 310, height: 165)),
-                            (.request, EdgeMeetingPrompt.size(on: side)),
+                            (.request, EdgeMeetingRibbon.reconnect(179).size),
                             (.request, CGSize(width: 310, height: 120)),
                             (.notification, CGSize(width: 250, height: 32)),
                             (.status, CGSize(width: 208, height: 32))

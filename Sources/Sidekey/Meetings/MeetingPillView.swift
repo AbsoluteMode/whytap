@@ -3,6 +3,16 @@ import Combine
 import Foundation
 import SwiftUI
 
+extension MeetingPillState {
+    var edgeRibbon: EdgeMeetingRibbon {
+        switch self {
+        case .suggestingReconnect(_, _, let gap, _): return .reconnect(gap)
+        case .suggesting where !UserPreferencesCache.shared.currentMeetingsEnabled: return .enable
+        default: return .detected
+        }
+    }
+}
+
 /// SwiftUI body for the meeting pill — the compact `.suggesting` bar below
 /// Dynamic Island and the Stage 4 `.recording` / `.paused` card with the
 /// audio-reactive waveform + timer + Pause / Stop controls.
@@ -15,6 +25,7 @@ import SwiftUI
 struct MeetingPillView: View {
     @ObservedObject var controller: MeetingPillController
     var edgeSide: IslandPosition?
+    var edgeWidth: CGFloat = .infinity
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
@@ -31,7 +42,7 @@ struct MeetingPillView: View {
         case .suggesting(let meetingId, let deadline):
             if let edgeSide {
                 EdgeMeetingPrompt(side: edgeSide, deadline: deadline,
-                                  enabling: !UserPreferencesCache.shared.currentMeetingsEnabled, reduced: reduced) {
+                                  ribbon: state.edgeRibbon, maximumWidth: edgeWidth, reduced: reduced) {
                     handleNudgeAction($0, expected: state)
                 }
                 .id(meetingId)
@@ -45,7 +56,8 @@ struct MeetingPillView: View {
             }
         case .suggestingReconnect(let meetingId, _, let gapSeconds, let deadline):
             if let edgeSide {
-                EdgeMeetingPrompt(side: edgeSide, deadline: deadline, gap: gapSeconds, reduced: reduced) {
+                EdgeMeetingPrompt(side: edgeSide, deadline: deadline,
+                                  ribbon: state.edgeRibbon, maximumWidth: edgeWidth, reduced: reduced) {
                     handleNudgeAction($0, expected: state)
                 }
                 .id(meetingId)
@@ -205,10 +217,16 @@ final class MeetingPillPanel: NSPanel {
         suggestionNudgeSize(forIslandFrame: islandFrame)
     }
 
-    static func suggestionFrame(on screen: IslandScreenDescriptor) -> NSRect {
+    static func edgeWidth(on screen: IslandScreenDescriptor) -> CGFloat {
+        guard let edge = screen.edge else { return .infinity }
+        let inset = edge.side.horizontal ? 10 : EdgeFanLayout.triggerRadius + EdgeInputLayout.gap
+        return screen.visibleFrame.width - 10 - inset
+    }
+
+    static func suggestionFrame(on screen: IslandScreenDescriptor, ribbon: EdgeMeetingRibbon = .detected) -> NSRect {
         if let edge = screen.edge {
-            return EdgePopupLayout(anchor: edge).place(EdgeMeetingPrompt.size(on: edge.side), in: screen.visibleFrame,
-                                                        kind: .request)
+            let size = ribbon.size(fitting: edgeWidth(on: screen))
+            return EdgePopupLayout(anchor: edge).place(size, in: screen.visibleFrame, kind: .request)
         }
         return suggestionFrame(
             frame: screen.frame,
@@ -335,10 +353,15 @@ final class MeetingPillPanel: NSPanel {
         let targetFrame: NSRect
         switch state {
         case .suggesting, .suggestingReconnect:
-            if let host = contentView as? MeetingPromptHost, host.rootView.edgeSide != screen.edge?.side {
-                host.rootView.edgeSide = screen.edge?.side
+            let width = Self.edgeWidth(on: screen)
+            if let host = contentView as? MeetingPromptHost,
+               host.rootView.edgeSide != screen.edge?.side || host.rootView.edgeWidth != width {
+                var view = host.rootView
+                view.edgeSide = screen.edge?.side
+                view.edgeWidth = width
+                host.rootView = view
             }
-            targetFrame = IslandCasePin.anchor(below: Self.suggestionFrame(on: screen),
+            targetFrame = IslandCasePin.anchor(below: Self.suggestionFrame(on: screen, ribbon: state.edgeRibbon),
                                                pinned: AppState.shared.casePin != nil)
             EdgePopupCoordinator.shared.position(self, for: .meeting, fallback: targetFrame)
         case .hidden, .recording, .paused:

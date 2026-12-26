@@ -52,7 +52,8 @@ The built-in **Meeting notes** source needs no setup. It is enabled by default
 for new and existing users and announces successful processing with Whytap's
 color app icon. Settings → Features → Notify offers an off switch that survives relaunch. Notify → Sources also
 offers the switch. Clicking a meeting event in the island or history opens that
-exact note. Failures do not announce success; old notifications do not replay
+exact note. A transcript-only result and notes generated later for the same
+meeting each notify once while retained. Failures do not announce success. Old notifications do not replay
 on launch. This source runs inside Whytap and does not use a script slot or
 require system notification permission. Its internal meeting target is not a
 script payload field. External script links retain the validation below.
@@ -135,8 +136,10 @@ to test delivery.
 ## Lifetime, failures and privacy
 
 Scripts run while Whytap is open, even when the drawer is closed. They pause on
-system sleep and restart on wake. Disabling/removing a source or quitting Whytap
-stops its process group, including helpers. The same happens within about a
+system sleep and reload enabled sources on wake. Disabling/removing a source or quitting Whytap
+stops its process group, including helpers. A replacement with the same ID
+waits for cleanup. Late output from a stopped source is discarded.
+The same cleanup happens within about a
 second when Whytap is killed or crashes: a small guard process leads the group
 and ends it when the app's end of its stdin closes. Scripts get /dev/null as
 stdin. Do not daemonize or install a separate

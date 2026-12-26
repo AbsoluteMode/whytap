@@ -2847,16 +2847,23 @@ successful newMeetingAvailable events to the local queue/history with the
 packaged Whytap app icon in color. Settings -> Features -> Notify has a persistent switch and its sound; Notify ->
 Sources in the island also has the switch. An optional internal meetingID in the archived
 event opens that exact note through SettingsWindowController.selectNoteMeeting;
-scripts cannot supply this target. Failed processing does not announce success,
-and loading history does not replay old popups. WHY:
+scripts cannot supply this target. A transcript-only result and later notes
+for the same meeting deduplicate independently. Only older, untagged meeting
+IDs need the original transcript title to identify their stage. Failed
+processing does not announce success, and loading history does not replay old popups. WHY:
 .project-docs/decisions/2026-10-20-meeting-ready-notifications.md
 
 Notify: agent-configured local scripts emit JSON lines with title, body, event
 ID, optional link, color, logo and duration. NotifyScriptSupervisor reads private
 sources/<id>.json manifests, supervises child process groups only during the app
 lifetime, restarts with bounded backoff and stops on disable, removal, sleep or
-quit. A perl stdin-EOF guard (NotifyProcess.parentWatchGuardScript) leads each
-group and ends it when the app is killed or crashes. WHY:
+quit. Closing the private socket tells the Perl guard (NotifyProcess.parentWatchGuardScript)
+to end the group, including if Whytap exits before cleanup finishes. The main
+actor invalidates pending deliveries and returns immediately. A replacement
+waits for its predecessor's group cleanup and output drain, then uses the
+latest enabled manifest. The guard sends back the script's exit code over the
+same socket and ends any remaining helpers even after a natural script exit.
+Wake requires a fresh registry scan. WHY:
 .project-docs/decisions/2026-10-19-notify-parent-death-guard.md. No backend or built-in provider connectors are restored. The original
 IslandNotificationPill / nonactivating panel sits left of the island, using the
 selected screen and screenshot-protection preference. Cards and Notify history
@@ -2897,7 +2904,11 @@ Bundled logos include codex and claude-code. Actual agent event sources are
 configured separately. WHY:
 .project-docs/decisions/2026-10-19-icon-notifications.md. Hover pauses dismissal.
 LocalNotificationHub persists up to 500 events, deduplicates scoped IDs and keeps
-content in history; unreadable history is never silently overwritten. Notify
+content in history. NotifyArchive checks the same encoded size limit on read
+and write, derived from 500 full source payloads and manifests with encoding
+overhead. It checks for changed files before replacing history atomically.
+Unreadable history stays intact. Each popup has its own temporary identity
+so that a tap during dismissal cannot act on a reused event ID. Notify
 opens through hover search and assigned feature hotkeys without
 changing saved layouts. Settings -> Features -> Notify lists connected sources with
 their name, logo, runtime status and individual persistent enable switches.

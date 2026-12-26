@@ -95,3 +95,20 @@ start ("Couldn’t start") instead of becoming a retried exit 127.
   after the fact and needs per-script knowledge of what to look for.
 
 2026-10-19, branch claude/brave-hamilton-579e4b
+
+## 2026-12-26 update
+
+Waiting for process cleanup on the main actor delayed the interface by up to
+three seconds when changing three sources together. Returning immediately
+after sending TERM to the group could kill the guard before its helpers had
+exited. A second gap existed when a script finished naturally and the app
+quit while waiting for a helper that ignored TERM.
+
+The guard now uses a private socket pair on stdin. Closing the app's end
+starts cleanup. When the script exits first, the guard stays alive for the
+helpers' grace period, sends the script's status back over the same socket
+and kills its group, including itself. The script still gets /dev/null.
+The app keeps the group leader unreaped until any fallback signal has been
+issued or disarmed. The supervisor rejects further output on stop and
+allows a replacement only after reaping and stdout drain. No UI operation
+waits for these steps.

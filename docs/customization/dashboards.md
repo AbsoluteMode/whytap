@@ -71,6 +71,7 @@ changes. Settings only reads the files and never polls servers.
 | `updatedAt` | Optional ISO 8601 timestamp from the collector |
 | `staleAfterSeconds` | Freshness window, default 60 seconds |
 | `widgets` | Ordered array of widget objects |
+| `presentation` | Optional. Set to `"valueOnly"` for a single metric below the navigation bar. |
 
 Each widget has `id`, `kind` and `title`. Supported kinds are `metric`, `progress`,
 `status`, `text` and `chart`. Optional values are `value`, `unit`, `detail`,
@@ -78,6 +79,13 @@ Each widget has `id`, `kind` and `title`. Supported kinds are `metric`, `progres
 (`[ { "label": "...", "value": 0 } ]`). Unknown or missing measurements should
 appear unavailable, rather than zero. No collector should present cached numbers
 as a current successful connection.
+
+With `"presentation": "valueOnly"` and exactly one `metric` widget, Monitor
+centers the widget's `value` below the usual header. Include the unit in the
+value if needed. The widget title, separate unit, detail, subtitle, timestamp
+and freshness label are hidden. Freshness remains visible in Settings.
+Other widget combinations and unknown presentation hints keep the standard
+layout. Older versions ignore this field.
 
 Dashboard files are bounded to 2 MB and 128 widgets. IDs must be unique within
 their scope. Charts support up to 512 finite points. The `server-status`
@@ -114,8 +122,8 @@ The installer atomically writes a mode-0600 JSON file into
 Beta uses `com.rootwise.sidekey.beta`; production uses `com.rootwise.sidekey`.
 It rejects symlink destinations and existing files unless `--replace` is explicit.
 The native loader rereads snapshots, so an external collector can keep replacing
-the same file without rebuilding the app. A missing timestamp displays unknown
-freshness; an old timestamp displays stale data.
+the same file without rebuilding the app. In the standard layout, a missing
+timestamp displays unknown freshness and an old timestamp displays stale data.
 
 ## Delete a dashboard
 

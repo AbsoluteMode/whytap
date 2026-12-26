@@ -21,7 +21,8 @@ extension DropEditGlow {
         let mask = CALayer()
         mask.frame = glow.bounds
         mask.contentsScale = scale
-        mask.sublayers = lines.enumerated().map { index, row in
+        mask.sublayers = lines.enumerated().compactMap { index, row in
+            guard !row.intersection(box).isEmpty else { return nil }
             let nextTop = index + 1 < lines.count ? lines[index + 1].minY : nil
             return underline(for: row, in: box, nextTop: nextTop, scale: scale)
         }

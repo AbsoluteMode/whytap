@@ -765,27 +765,25 @@ popover dismissal or VoiceOver on the installed app; those remain acceptance.
 The interpretation that a family plus size is the useful search input follows
 the user's example; typo correction and model aliases are outside this change.
 
-## Update actions and first mouse — 2026-10-27
+## Update actions and first mouse — 2026-12-26
 
-The user reported repeatedly clicking Update before anything happened. The
-nonactivating island already dispatches measured down/up sequences through
-NSWindow for tools; update actions now use that same path, with distinct
-Download, Skip, Restart and Later identities. Why: an inactive SwiftUI gesture
-can lose first mouse. The existing 24 pt targets and 5 pt gap stay fixed;
-hover and press change the circle fill rather than scaling its hit geometry.
-Native Button retains keyboard and accessibility activation and a visible focus
-outline. Disabled controls have no active hover or registered pointer target.
+The Edge update chip is an 88 × 38 pt capsule. Its 22 pt close button
+straddles the upper-right arc, mirrored on the left edge. Update begins
+the download. The close button means Not now before download and Later
+when a downloaded update is waiting. During an activity that defers restart,
+Restart is disabled and Later stays available. Stop remains separate.
 
-Update actions remain clickable alongside another open hover tool; they do not
-enable that tool's disabled pointer targets. A drag out, removed target,
-stage change or new build cancels the press; the gap activates neither action.
-The compact label exposes accessibility actions for its current stage.
-Hovering the update row reveals its actions even with Show tools on
-hover turned off.
-The controller publishes the downloading spinner as soon as it accepts the
-click, before invoking Sparkle, so there is feedback before the first bytes.
-The existing render-server spinner and reduced-motion glyph stay unchanged.
-Download/Skip and safe Restart/Later behavior and version guards are preserved.
+Keep the capsule and disc visible with hover widgets hidden. Hover, keyboard
+focus and a press change the target's fill or outline in place. VoiceOver
+announces the action, version and any live restart deferral. The nonactivating
+window captures measured down/up sequences so the first click works. The disc
+owns the overlap. Entering it from a pressed face cancels the press, as does
+leaving the control, changing stage or replacing the build. Transparent corners
+pass clicks to the app underneath. The existing spinner is passive and the
+five-second Updated confirmation retains its mint checkmark.
+The first click works alongside an open tool without enabling any of its
+disabled targets. The controller starts the spinner before Sparkle receives
+the first bytes. Reduce Motion still uses a static glyph.
 
 The reproduced failure is at the native-dispatch seam and immediate feedback,
 not evidence that the exact physical user click was captured. Native offscreen

@@ -28,6 +28,7 @@ struct IslandHoverHitTargetID: Hashable {
     }
     let surface: Surface
     private let control: Control
+    var updateAction: UpdateAction? { if case .update(let action) = control { return action }; return nil }
     var tool: HoverTool? {
         switch control {
         case .tool(let tool), .pin(let tool): return tool
@@ -85,10 +86,24 @@ struct IslandHoverPointerTracking {
     private(set) var captured: IslandHoverHitSnapshot?
     private(set) var consumesSequence = false
 
+    /// The corner disc owns the overlap regardless of UUID ordering. Leaving a
+    /// pressed face for the disc cancels the press even inside both rectangles.
+    private func target(at point: CGPoint, in targets: [IslandHoverHitSnapshot]) -> IslandHoverHitSnapshot? {
+        var first: IslandHoverHitSnapshot?
+        for target in targets where target.frame.contains(point) {
+            if let action = target.id.updateAction {
+                guard IslandUpdateGeometry.contains(point, in: target.fullFrame ?? target.frame) else { continue }
+                if action == .skip || action == .later { return target }
+            }
+            if first == nil { first = target }
+        }
+        return first
+    }
+
     mutating func begin(at point: CGPoint, targets: [IslandHoverHitSnapshot], enabled: Bool) -> Bool {
         captured = nil
         consumesSequence = false
-        guard enabled, let target = targets.first(where: { $0.frame.contains(point) }) else { return false }
+        guard enabled, let target = target(at: point, in: targets) else { return false }
         captured = target
         consumesSequence = true
         return true
@@ -96,7 +111,8 @@ struct IslandHoverPointerTracking {
 
     mutating func move(at point: CGPoint, targets: [IslandHoverHitSnapshot], enabled: Bool) {
         guard let captured else { return }
-        if !enabled || !captured.frame.contains(point) || !targets.contains(captured) {
+        if !enabled || !captured.frame.contains(point) || !targets.contains(captured)
+            || (captured.id.surface == .update && target(at: point, in: targets) != captured) {
             self.captured = nil
         }
     }
@@ -258,6 +274,11 @@ final class IslandHoverHitBridge: ObservableObject {
     private var pressPoint: CGPoint?
     private var liftPoint: CGPoint?
     @Published private(set) var pressedID: IslandHoverHitTargetID?
+    // Isolate mouse movement from the rest of the observed island.
+    let updateHover = CurrentValueSubject<IslandHoverHitTargetID.UpdateAction?, Never>(nil)
+    func setUpdateHover(_ action: IslandHoverHitTargetID.UpdateAction?) {
+        if updateHover.value != action { updateHover.send(action) }
+    }
     /// Where the reorder is, with the lift it belongs to. The island observes
     /// this, not the tool alone: a release and a new lift of the same tile in
     /// one display pass still change the generation, so the new lift gets its

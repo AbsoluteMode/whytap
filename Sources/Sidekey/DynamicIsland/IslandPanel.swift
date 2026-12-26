@@ -181,6 +181,7 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
         acceptsExpandedHitTesting ? edge.answerOffset(compactWidth: compactSize.width) : 0
     }
     var agentActive: Bool = false
+    var updatePresentation: EdgePresentation?
 
     /// Keeps measured Retry/Close targets available while the failure is
     /// visible, including when the hover drawer is closed.
@@ -227,7 +228,9 @@ private final class ClickThroughHostingView<Content: View>: NSHostingView<Conten
         // The compact pill keeps its own right anchor. A wider drawer is
         // centered below it; never expand the compact menu-bar hit rectangle.
         let compactRect = IslandHoverPanelHitZone.compact(in: bounds, size: compactSize)
-        if compactRect.contains(point) { return true }
+        if let presentation = updatePresentation, let update = presentation.update {
+            if update.action(at: point, in: presentation.row(in: compactRect)) != nil { return true }
+        } else if compactRect.contains(point) { return true }
         if leftZoneWidth > 0 {
             let notificationRect = CGRect(x: compactRect.minX - leftZoneWidth, y: compactRect.minY,
                                           width: compactSize.width + leftZoneWidth, height: compactSize.height)
@@ -473,7 +476,10 @@ final class IslandPanel: NSPanel {
             let layout = currentLayout()
             let row = presentation.row(in: layout.compactFrame)
             cluster.occupied = agentSurfaceScreenFrames()
-            if presentation.showsRow { cluster.occupied.append(row) }
+            if presentation.showsRow {
+                cluster.occupied.append(row)
+                if let close = presentation.update?.close(in: row), !close.isNull { cluster.occupied.append(close) }
+            }
             if host?.acceptsExpandedHitTesting == true {
                 cluster.occupied.append(hoverPanelHitZone(layout: layout).drawerFrame)
             }
@@ -1428,11 +1434,13 @@ final class IslandPanel: NSPanel {
                 let moved = self.edgePresentation?.separateAnswer != presentation.separateAnswer
                     || self.edgePresentation?.showsRow != presentation.showsRow
                     || self.edgePresentation?.boundaryInset != presentation.boundaryInset
+                    || self.edgePresentation?.update != presentation.update
                     || self.edgePresentation?.fan?.command != presentation.fan?.command
                     || (self.edgePresentation?.fan?.voice != nil) != (presentation.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation.leading
                     || self.edgePresentation?.showsIsland != presentation.showsIsland
                 self.edgePresentation = presentation
+                self.host?.updatePresentation = presentation.update == nil ? nil : presentation
                 if moved {
                     self.apply(layout: self.currentLayout(), display: true,
                                expanded: self.host?.acceptsExpandedHitTesting == true)
@@ -1775,6 +1783,7 @@ final class IslandPanel: NSPanel {
             let overFan = fan.route(cursor)
             if edgePresentation?.showsIsland == false || (overFan && !fan.ignoresMouseEvents) {
                 if !ignoresMouseEvents { ignoresMouseEvents = true }
+                hoverHitBridge.setUpdateHover(nil)
                 updateIslandHover(cursorOverContent: overFan)
                 return
             }
@@ -1791,7 +1800,7 @@ final class IslandPanel: NSPanel {
         let expanded = host?.acceptsExpandedHitTesting ?? false
         let row = edgePresentation?.row(in: layout.compactFrame) ?? layout.compactFrame
         let hover = hoverPanelHitZone(layout: layout)
-        let activeFrames = IslandPanelMouseEventPolicy.activeFrames(
+        var activeFrames = IslandPanelMouseEventPolicy.activeFrames(
             compactFrame: row,
             expandedFrame: hover.expandedFrame,
             leftNotificationFrame: layout.leftNotificationFrame,
@@ -1800,8 +1809,20 @@ final class IslandPanel: NSPanel {
             expanded: expanded,
             notificationActive: notificationActive,
             hoverFrames: [hover.drawerFrame],
-            showsCompact: edgePresentation?.showsRow != false
+            showsCompact: edgePresentation?.showsRow != false && edgePresentation?.update == nil
         )
+        var updateAction: IslandHoverHitTargetID.UpdateAction?
+        if !idleHidden, let presentation = edgePresentation, presentation.showsRow,
+           let update = presentation.update {
+            // Use the visible shapes, including the five points reserved above
+            // the chip. AppKit eats clicks on transparent panel margins.
+            let compact = IslandHoverPanelHitZone.onScreen(compactFrame: layout.compactFrame,
+                bandHeight: 0, commandInset: 0, edgeWindow: self).compactFrame
+            let face = presentation.row(in: compact)
+            updateAction = update.action(at: cursor, in: face)
+            if updateAction != nil { activeFrames.append(face.union(update.close(in: face))) }
+        }
+        hoverHitBridge.setUpdateHover(updateAction)
 
         if hoverHitBridge.blocksPillAfterTodoDrag {
             hoverHitBridge.updateTodoDragExit(insidePill: layout.compactFrame.contains(cursor))

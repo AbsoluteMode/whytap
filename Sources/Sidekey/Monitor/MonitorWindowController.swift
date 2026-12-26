@@ -3,27 +3,6 @@ import Charts
 import Combine
 import SwiftUI
 
-/// A task link and a picker selection always resolve the same live ID. Never
-/// enumerate directory paths in Tasks or start a server poll to build a menu.
-@MainActor
-enum DashPresenter {
-    static func choices() async -> [(id: String, title: String)] {
-        await choices(in: MonitorStore())
-    }
-
-    static func choices(in store: MonitorStore) async -> [(id: String, title: String)] {
-        await store.reloadFiles()
-        var result: [(id: String, title: String)] = []
-        if store.serverStatusListed { result.append((MonitorStore.serverStatusID, "Server status")) }
-        result += store.dashboards.map { ($0.id, $0.title) }
-        return result
-    }
-
-    static func open(id: String) {
-        MonitorWindowController.shared.show(id: id)
-    }
-}
-
 enum DashWindowLayout {
     /// A small gap keeps the resize edges reachable even with an oversized document.
     static func frame(content: CGSize, titleBar: CGFloat, visible: CGRect,
@@ -199,7 +178,7 @@ struct DashDocument: View {
                 VStack(spacing: 8) {
                     Image(systemName: "rectangle.slash").font(.title2).foregroundStyle(.secondary)
                     Text("Dash unavailable").font(.headline)
-                    Text("Restore this board or choose another one in Tasks.")
+                    Text("Restore this board or choose another one in Dash.")
                         .foregroundStyle(.secondary).multilineTextAlignment(.center)
                 }
                 .frame(maxWidth: .infinity)

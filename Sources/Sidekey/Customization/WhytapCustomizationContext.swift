@@ -22,7 +22,7 @@ enum WhytapCustomizationContext {
     static var promptInstructions: String {
         """
         Whytap customization capabilities:
-        You can help the user design a local Dash for a task result, a report or live readings.
+        You can help the user design a local dashboard for metrics, charts and server status.
         Monitor data directory on this Mac: \(MonitorPaths.root.path)
         Custom snapshot directory: \(MonitorPaths.dashboards.path)
         Optional Server status configuration: \(MonitorPaths.servers.path)
@@ -46,10 +46,8 @@ enum WhytapCustomizationContext {
         use responsive type and spacing, and use details/summary for drill-down.
         Scripts, external resources and navigation are unavailable. The window fits
         the content and is resizable. preferredWidth and initial preferredHeight
-        accept 160...10000 points. Omit widgets. Static reports need no collector.
-        To hand off a saved board, attach its id to the requested task with
-        the task update tool (id, dashID) when available, or whytap todo set TASK_ID --dash BOARD_ID.
-        Verify the board file and task link. Keep the id stable when updating a board.
+        accept 160...10000 points. Omit widgets.
+        Keep the id stable when updating a board.
 
         For the native widget layout, window bounds are
         width 320...1200, height 360...1200, freshness 5...86400 seconds. A file is

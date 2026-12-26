@@ -1583,13 +1583,13 @@ Hover capsules and materials:
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
 Dash (stored tool identifier monitor):
-  DashPresenter resolves a task's optional dashID against MonitorStore. Both
-  Tasks and the picker use MonitorWindowController for one resizable document.
+  The picker opens a dashboard by ID in a resizable MonitorWindowController.
   DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
   WebKit with page scripts off. Its isolated height observer sizes the window
-  until a manual resize. Task data contains the ID only. The saved JSON is
-  reread while open, without starting SSH for a custom report. Existing widgets
-  and Server status keep inline access and gain the window action.
+  until a manual resize. A separate collector writes snapshots. MonitorStore
+  rereads local JSON while the window is open, so custom metrics and charts
+  refresh without starting SSH. Native widgets and Server status can also
+  open inline.
   WHY: docs/decisions/2026-12-26-dash-handoff.md
 
   Dash registry kind is inlinePanel and HoverSlotRouter resolves

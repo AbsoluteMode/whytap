@@ -1,7 +1,6 @@
 import AppKit
 import SwiftUI
 import WebKit
-import WhytapCaseKit
 import XCTest
 @testable import Sidekey
 
@@ -30,16 +29,12 @@ final class DashWindowTests: XCTestCase {
         }
     }
 
-    private final class Offline: CaseBrokerCalling {
-        func send(_ request: CaseBrokerRequest) throws -> CaseBrokerResponse { throw CaseBrokerClientError.unavailable }
-    }
-
-    func testTaskHandoffOpensActualDocumentAndFollowsSameIDWithoutPollingSSH() async throws {
+    func testCustomBoardFollowsSameIDWithoutPollingSSH() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let store = MonitorStore(root: root) { _ in
-            XCTFail("Custom documents and task menus must only read the files")
+            XCTFail("Opening a custom board must only read its files")
             throw CancellationError()
         }
         try FileManager.default.createDirectory(at: store.dashboardsDirectory, withIntermediateDirectories: true)
@@ -52,16 +47,7 @@ final class DashWindowTests: XCTestCase {
             try JSONSerialization.data(withJSONObject: json).write(to: snapshot, options: .atomic)
         }
         try writeBoard("Sales", 208)
-        let choices = await DashPresenter.choices(in: store)
-        XCTAssertEqual(choices.map(\.id), ["server-status", "result"])
-        let file = root.appendingPathComponent("planner.json")
-        let planner = PlannerStore(url: file)
-        let task = PlannerTask(title: "Compare sales")
-        XCTAssertTrue(planner.saveTask(task))
-        let command = TodoCommand(client: Offline(), fileURL: file)
-        XCTAssertEqual(command.run(args: ["set", task.id.uuidString, "--dash", "result"], write: { _ in }), 0)
-        planner.refreshFromDisk()
-        let id = try XCTUnwrap(planner.archive.tasks.first?.dashID)
+        let id = "result"
         let controller = MonitorWindowController(store: store)
         await controller.prepare(id: id).value
         let window = try XCTUnwrap(controller.window)
@@ -93,7 +79,6 @@ final class DashWindowTests: XCTestCase {
         await store.reloadFiles()
         XCTAssertEqual(window.title, "Dash")
         XCTAssertTrue(store.dashboards.isEmpty)
-        XCTAssertEqual(planner.archive.tasks.first?.dashID, id)
         try writeBoard("Restored", 116)
         await store.reloadFiles()
         XCTAssertEqual(window.title, "Restored")

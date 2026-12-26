@@ -2378,15 +2378,14 @@ remain shared-app acceptance.
 
 ## Dash · 2026-12-26
 
-The board is the result. Use the native title bar for window controls so
-the author's composition has the entire content area. Start at the author's
+Let each dashboard fit its metrics. Give the key value, unit and time
+range priority. Use a chart to show a trend or comparison. At narrow
+widths, stack the chart and values without shrinking the labels.
+Keep window controls in the native title bar. Start at the author's
 width and fit the measured height on the selected display. Keep the top
 edge steady when details open and respect manual resizing. The compact
 picker retains the muted island surface, 12 pt titles, 10 pt context and a
-small outward arrow for documents. Keep the remove target separate.
-In Tasks the open action sits directly under the status and stays available
-in History. The neighboring menu changes the link. Keep the attach action
-inside the expanded row for tasks without a board.
+small outward arrow for HTML dashboards. Keep the remove target separate.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 

@@ -356,9 +356,13 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let monitor = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
             .appendingPathComponent("Sources/Sidekey/Monitor")
-        for name in ["MonitorHoverPanel.swift", "MonitorWindowController.swift"] {
+        // The window renders just the selected board. Only the hover panel lists boards.
+        for (name, condition) in [
+            ("MonitorHoverPanel.swift", "if store.serverStatusListed {"),
+            ("MonitorWindowController.swift", "if id == MonitorStore.serverStatusID && store.serverStatusListed {")
+        ] {
             let source = try String(contentsOf: monitor.appendingPathComponent(name), encoding: .utf8)
-            XCTAssertTrue(source.contains("if store.serverStatusListed {"), name)
+            XCTAssertTrue(source.contains(condition), name)
             XCTAssertFalse(source.contains("!store.serverStatusRemoved"), name)
             XCTAssertFalse(source.contains("Open Server status"), name)
         }

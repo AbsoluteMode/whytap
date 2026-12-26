@@ -67,6 +67,28 @@ Whytap selected Cyrillic forms of 4 to 17 letters, treated ё as е for
 lookup, merged duplicate spellings, marked forms eligible for suggestions
 and packed the resulting list into a compact word graph.
 
+## Type Helper spelling resources
+
+- `Resources/Switch/ru.modern` contains a separately packed index of Russian
+  words from [RusSpell 1.0.9](https://github.com/Goudron/ru-spelling-dictionary/releases/tag/v1.0.9),
+  copyright 2026 Valery Ledovskoy, under the
+  [Mozilla Public License 2.0](Resources/ThirdPartyLicenses/RusSpell.txt).
+  The [source word list](https://github.com/Goudron/ru-spelling-dictionary/releases/download/v1.0.9/ru_RU.txt.gz)
+  and the conversion script in `tools/layout-switcher/build_spelling.py`
+  reproduce this index. Whytap filtered Cyrillic spellings, folded case and
+  ё, marked names and packed the results. This index remains under MPL 2.0.
+- `Resources/Switch/en.modern` contains American and British spellings from
+  [the English Speller Database](https://github.com/en-wl/wordlist-diff/tree/fb126c0b3666c73ee6e2e76a0302c3725cca0ac7),
+  copyright 2000–2026 Kevin Atkinson. Whytap combined the large US and GB
+  word lists, selected ASCII words, marked names and packed the results.
+  See the [English Speller notice](Resources/ThirdPartyLicenses/EnglishSpeller.txt).
+- `Resources/Switch/en.pairs.deflate` and `ru.pairs.deflate` contain selected
+  adjacent-word counts derived from the English and Russian
+  [Wikipedia 20231101 snapshot](https://huggingface.co/datasets/wikimedia/wikipedia)
+  by Wikipedia contributors and the [Tatoeba CC0 sentence exports](https://tatoeba.org/en/downloads).
+  The pair tables are provided under [CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/).
+  The tables retain only repeated pairs of words in the existing vocabulary.
+
 ## Switch frequency tables
 
 `Resources/Switch/*.tsv.deflate` contains word frequencies and character

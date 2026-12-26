@@ -3,7 +3,7 @@ import LayoutSwitcherCore
 
 // lsw build-model --script latin|native --out FILE [--held FILE ...] TRAIN.txt ...
 // lsw eval --layouts layouts.json --english MODEL --native MODEL --cases FILE.jsonl
-//          [--writing no|typos|punctuation|all] [--russian-forms FILE]
+//          [--writing no|typos|punctuation|all] [--russian-forms FILE] [--spelling-dir PATH]
 //          [--word-threshold X] [--run-threshold X] [--join-threshold X]
 //          [--limit N] [--show N] [--show-kind clean|wrong|mixed]
 
@@ -92,8 +92,20 @@ func evaluate(_ args: Arguments) {
     do {
         layouts = try KeyboardLayout.loadAll(from: URL(fileURLWithPath: args.need("layouts")))
         let forms = try args.one("russian-forms").map { try Data(contentsOf: URL(fileURLWithPath: $0)) }
-        models = [try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("english"))),
-                  try LayoutLanguageModel(contentsOf: URL(fileURLWithPath: args.need("native")), russianForms: forms)]
+        func model(_ option: String, language: String?, russian: Data? = nil) throws -> LayoutLanguageModel {
+            let url = URL(fileURLWithPath: args.need(option))
+            guard let language, let path = args.one("spelling-dir") else {
+                return try LayoutLanguageModel(contentsOf: url, russianForms: russian)
+            }
+            let folder = URL(fileURLWithPath: path)
+            let modern = try Data(contentsOf: folder.appendingPathComponent(language + ".modern"))
+            let packed = try Data(contentsOf: folder.appendingPathComponent(language + ".pairs.deflate"))
+            let pairs = try (packed as NSData).decompressed(using: .zlib) as Data
+            return try LayoutLanguageModel(contentsOf: url, russianForms: russian, modernForms: modern,
+                                           pairs: String(decoding: pairs, as: UTF8.self))
+        }
+        models = [try model("english", language: "en"),
+                  try model("native", language: forms == nil ? nil : "ru", russian: forms)]
     } catch { fail("\(error)") }
     var config = LayoutSwitcher.Config()
     if let value = args.float("word-threshold") { config.wordThreshold = value }

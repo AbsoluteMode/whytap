@@ -63,6 +63,36 @@ both writing options. The default `--writing no` evaluates layout changes
 alone. Score spelling on cases whose expected text includes the intended
 correction. A layout-only corpus may expect the original typos verbatim.
 
+### Additional spelling dictionaries and word pairs
+
+The English and Russian spelling passes use `en.modern`, `ru.modern` and
+two compressed word-pair tables. Add `--spelling-dir ../../Resources/Switch`
+to `lsw eval` to load these as well. Pass `--russian-forms` for a Russian
+pair. The optional spelling resources do not alter the layout probabilities.
+
+To regenerate from the repository root with Python 3.11 or newer, put
+these files in a local input folder outside Git.
+
+- [RusSpell 1.0.9](https://github.com/Goudron/ru-spelling-dictionary/releases/tag/v1.0.9)
+  supplies `ru_RU.txt.gz`.
+- [English Speller Database](https://github.com/en-wl/wordlist-diff/tree/fb126c0b3666c73ee6e2e76a0302c3725cca0ac7)
+  supplies `en_US-large.txt` and `en_GB-large.txt`.
+- For the optional pair counts use the CC0 exports
+  [rus_sentences_CC0.tsv.bz2](https://downloads.tatoeba.org/exports/per_language/rus/rus_sentences_CC0.tsv.bz2)
+  and [eng_sentences_CC0.tsv.bz2](https://downloads.tatoeba.org/exports/per_language/eng/eng_sentences_CC0.tsv.bz2).
+  The checked-in tables used the 2026-12-26 exports. The live links change over time.
+
+```bash
+python3 tools/layout-switcher/build_spelling.py "$INPUTS" Resources/Switch --sets tools/layout-switcher/data/sets
+```
+
+Omitting `--sets` rebuilds just the dictionaries. For pairs, the script
+uses the Wikipedia part of the original English and Russian training
+splits and the two CC0 files. It excludes held-out lines and keeps up to
+80,000 pairs per language with at least four observations. Pairs with at
+least two CC0 observations are retained first. Counts stay unweighted.
+See the [resource licenses](../../THIRD_PARTY_LICENSES.md#type-helper-spelling-resources).
+
 From this directory, run
 
 ```bash

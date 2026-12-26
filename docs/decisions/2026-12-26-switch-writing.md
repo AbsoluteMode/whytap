@@ -64,6 +64,26 @@ letters, require an unseen sequence and a common result with a clear
 lead. Compare an interior repair with missing initial and final letters
 so a common «движение» can outweigh «видение» for «вижение».
 
+If those rules abstain, check another local dictionary for the language
+and counts of adjacent words. The form indexes and word-pair counts
+remain separate from each other and from the layout scorer. The English
+index covers US and UK variants. Russian candidates must be eligible in
+both OpenCorpora and RusSpell. Some RusSpell paradigms include typos
+such as «интерсная», so presence in that index alone cannot veto an
+existing high-confidence repair. For short fragments a common missing
+letter can now win even if all four-letter sequences occur elsewhere.
+
+Compare alternatives using a previous word when available. A following
+word can resolve an earlier ambiguity, as in `I thnk` versus `thnk you`.
+Only revisit an earlier word for an observed pair, keeping the whole
+span for verification and undo. A correct word such as «нудно» stays
+unchanged on its own. Reconsider it only after a malformed verb with
+one uniquely supported infinitive and before a matching preposition.
+Never let a new Russian swap guess an inflection without pair evidence.
+Allow an initial а/о or adjacent final key in a previously unknown word
+when one clear candidate survives. On Return this exception requires
+the same correction without a neighbour and agreement of both indexes.
+
 An interior typo can make a final Ю look like a period. Accept a less
 frequent six-letter form such as «статью» after an adjacent key slip
 only if it removes an unseen sequence and clearly improves the spelling.

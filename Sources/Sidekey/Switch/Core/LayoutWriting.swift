@@ -18,7 +18,7 @@ public struct TypeHelperOptions: OptionSet, Sendable {
 
 /// Optional writing corrections share Switch's physical-key boundary and
 /// undo. Context is the preceding word in the same uninterrupted field,
-/// or a pending two-part pronoun.
+/// or two pending words that need a third to disambiguate them.
 // WHY: docs/decisions/2026-12-26-switch-writing.md
 public struct LayoutWriting: Equatable, Sendable {
     public var typos: Bool
@@ -59,7 +59,8 @@ public struct LayoutWriting: Equatable, Sendable {
         "знаю", "понимаю", "вижу", "помню", "слышал", "понял", "сказать", "сказал", "сказала", "написал"
     ]
 
-    func context(_ word: String, after previous: String?, replacement: LayoutReplacement?) -> String {
+    func context(_ word: String, after previous: String?, replacement: LayoutReplacement?,
+                 model: LayoutLanguageModel) -> String {
         guard typos, let previous else { return word }
         // Carry the verb only for a comma we inserted ourselves. A comma
         // typed by the user or following a greeting must survive «что-то».
@@ -71,6 +72,9 @@ public struct LayoutWriting: Equatable, Sendable {
         }
         if word == "то", previous == "что" || previous == "Что" || previous.hasSuffix(", что") {
             return previous + " то"
+        }
+        if word == "нудно", ContextualSpelling.infinitive(previous, model: model) != nil {
+            return previous + " нудно"
         }
         return word
     }
@@ -132,6 +136,24 @@ public struct LayoutWriting: Equatable, Sendable {
                             rule: .spelling, including: corrections.union(.punctuation))
             }
             if typos, let fixed = Self.expanded(previous, before: right) {
+                return Edit(original: previous + " " + typed, insert: fixed + " " + result,
+                            rule: .spelling, including: corrections)
+            }
+            // «Нудно» is itself a valid word. Require both an unfinished
+            // verb and a following preposition that supports «нужно».
+            if typos, previous.hasSuffix(" нудно"), ["в", "на", "для", "к", "с"].contains(right),
+               model.pairCount("нужно", right) >= 4, model.pairCount("нудно", right) == 0,
+               let verb = ContextualSpelling.infinitive(String(previous.dropLast(" нудно".count)), model: model) {
+                return Edit(original: previous + " " + typed, insert: verb + " нужно " + result,
+                            rule: .spelling, including: corrections)
+            }
+            if typos, ["нужно", "можно", "надо"].contains(right),
+               let verb = ContextualSpelling.infinitive(previous, model: model) {
+                return Edit(original: previous + " " + typed, insert: verb + " " + result,
+                            rule: .spelling, including: corrections)
+            }
+            if typos, model.knows(right), previous.allSatisfy(\.isLetter),
+               let fixed = ContextualSpelling.correction(previous, model: model, before: right) {
                 return Edit(original: previous + " " + typed, insert: fixed + " " + result,
                             rule: .spelling, including: corrections)
             }

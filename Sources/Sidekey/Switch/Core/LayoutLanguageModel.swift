@@ -34,7 +34,9 @@ public struct LayoutLanguageModel: Sendable {
     public private(set) var unknownLog: Float = -2
     var words: [String: Float] = [:]
     /// Optional spelling evidence. Never contributes to layout scores.
-    private(set) var russianForms: RussianWordForms?
+    private(set) var russianForms: SpellingWordForms?
+    private(set) var modernForms: SpellingWordForms?
+    private var pairs: [String: UInt16] = [:]
     var grams: [String: Float] = [:]     // n-gram -> count
     var contexts: [String: Float] = [:]  // n-gram minus its last character -> count
     var alphabet: Float = 40
@@ -74,7 +76,27 @@ public struct LayoutLanguageModel: Sendable {
     }
 
     func acceptsSpelling(_ word: String) -> Bool {
-        knows(word) || russianForms?.contains(word) == true || protectsInput(word)
+        knows(word) || russianForms?.contains(word) == true || modernForms?.contains(word) == true || protectsInput(word)
+    }
+
+    func pairCount(_ left: String, _ right: String) -> Int {
+        Int(pairs[left + " " + right] ?? 0)
+    }
+
+    // Optional, precomputed word bigrams. Never build or update them from
+    // keystrokes. A truncated or wrong-language table supplies no evidence.
+    private static func readPairs(_ text: String, script: LayoutScript) -> [String: UInt16] {
+        guard text.utf8.count <= 8_000_000 else { return [:] }
+        let rows = text.split(separator: "\n")
+        let language = script == .latin ? "en" : "ru"
+        guard rows.count <= 100_001, rows.first == "WP1\t\(language)\t\(rows.count - 1)" else { return [:] }
+        var pairs = [String: UInt16](minimumCapacity: rows.count)
+        for row in rows.dropFirst() {
+            guard let tab = row.firstIndex(of: "\t"), let count = UInt16(row[row.index(after: tab)...]), count > 0,
+                  row[..<tab].contains(" "), pairs.updateValue(count, forKey: String(row[..<tab])) == nil
+            else { return [:] }
+        }
+        return pairs
     }
 
     /// Missing from the word list does not mean misspelled. A common
@@ -114,11 +136,12 @@ public struct LayoutLanguageModel: Sendable {
 
     public init(script: LayoutScript) { self.script = script }
 
-    public init(contentsOf url: URL, russianForms: Data? = nil) throws {
-        self.init(tsv: try String(contentsOf: url, encoding: .utf8), russianForms: russianForms)
+    public init(contentsOf url: URL, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil) throws {
+        self.init(tsv: try String(contentsOf: url, encoding: .utf8), russianForms: russianForms,
+                  modernForms: modernForms, pairs: pairs)
     }
 
-    public init(tsv text: String, russianForms: Data? = nil) {
+    public init(tsv text: String, russianForms: Data? = nil, modernForms: Data? = nil, pairs: String? = nil) {
         var script = LayoutScript.native
         var total = 1.0
         var counts: [(Substring, Double)] = []
@@ -154,8 +177,14 @@ public struct LayoutLanguageModel: Sendable {
         }
         model.totalTokens = total
         model.script = script
+        if let modernForms {
+            model.modernForms = SpellingWordForms(modernForms, script: script)
+            if model.modernForms != nil, let pairs {
+                model.pairs = Self.readPairs(pairs, script: script)
+            }
+        }
         if script == .native, let russianForms {
-            model.russianForms = RussianWordForms(russianForms)
+            model.russianForms = SpellingWordForms(russianForms)
             _ = RussianProtectedWords.forms // Prepare off the keyboard thread.
         }
         self = model

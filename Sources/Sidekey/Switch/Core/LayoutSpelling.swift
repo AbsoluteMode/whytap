@@ -158,9 +158,17 @@ enum LayoutSpelling {
             else { return nil }
             return String(word.prefix(1)) + lower.dropFirst()
         }
-        guard let fix = slips[lower] ?? particles[lower] ?? inferred(lower, capitalized: word != lower, model: model, after: previous)
-        else { return nil }
-        return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
+        if let fix = slips[lower] ?? particles[lower] {
+            return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
+        }
+        // RusSpell includes generated spellings such as «интерсная».
+        // Use it to corroborate repairs, without vetoing the primary
+        // Russian dictionary's existing high-confidence correction.
+        if model.script == .native || model.modernForms?.contains(lower) != true,
+           let fix = inferred(lower, capitalized: word != lower, model: model, after: previous) {
+            return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
+        }
+        return ContextualSpelling.correction(word, model: model, after: previous)
     }
 
     private static func inferred(_ word: String, capitalized: Bool, model: LayoutLanguageModel,

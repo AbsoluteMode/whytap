@@ -1,6 +1,6 @@
 import Foundation
 
-extension RussianWordForms {
+extension SpellingWordForms {
     /// Many ordinary inflections are absent from the frequency table.
     /// Before Return, accept one only for a long word with an unlikely
     /// sequence, a well-attested result and no competing reading. Short
@@ -42,7 +42,7 @@ extension RussianWordForms {
         // Inflections are too ambiguous to replace. Still recognize an
         // adjacent key at the end of an otherwise familiar word.
         guard length == 4, !plausible, let last = word.last else { return plausible }
-        return Self.positions.keys.contains { letter in
+        return "абвгдежзийклмнопрстуфхцчшщъыьэюя".contains { letter in
             Self.adjacent(last, letter) && model.knows(String(word.dropLast()) + String(letter))
         }
     }
@@ -135,21 +135,6 @@ extension RussianWordForms {
             case .other:    return (-0.5, 1.9, 2.6)
             }
         }
-    }
-
-    // Russian and Russian (Apple) have the same three letter rows. Use
-    // quarter-key offsets to account for the stagger between adjacent rows.
-    private static let positions: [Character: (x: Int, y: Int)] = {
-        var result: [Character: (Int, Int)] = [:]
-        for (y, row) in ["йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю"].enumerated() {
-            for (x, letter) in row.enumerated() { result[letter] = (4 * x + [0, 1, 3][y], y) }
-        }
-        return result
-    }()
-
-    private static func adjacent(_ x: Character, _ y: Character) -> Bool {
-        guard let a = positions[x], let b = positions[y] else { return false }
-        return abs(a.x - b.x) <= 4 && abs(a.y - b.y) <= 1
     }
 
     private static let sounds: Set<String> = [

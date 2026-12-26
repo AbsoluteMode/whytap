@@ -228,7 +228,8 @@ Type Helper (Settings → Features → Type Helper, off by default) uses the
 keys you press to correct keyboard layouts, common typos and punctuation.
 Choose any combination. All three run on this Mac. Upgrading from Switch
 keeps layout switching as the only selected option until you choose more.
-English and Russian corrections can use preceding words. Type Helper can
+English and Russian corrections can use adjacent words. The dictionaries
+and word-pair counts ship in the app. They never learn from your typing. Type Helper can
 remove a space before punctuation and correct the final word before Return.
 
 For a correction in another app, Type Helper uses Accessibility to check

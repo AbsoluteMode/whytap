@@ -2,6 +2,29 @@ import XCTest
 @testable import Sidekey
 
 final class SwitchRussianWordFormsTests: XCTestCase {
+    func testAdditionalDictionariesAndNeighbourCountsAreSpellingOnly() throws {
+        let english = SwitchSessionTests.models[0]
+        let russian = SwitchSessionTests.models[1]
+        let usUK = try XCTUnwrap(english.modernForms)
+        let modern = try XCTUnwrap(russian.modernForms)
+        XCTAssertTrue(usUK.canSuggest("colour") && usUK.canSuggest("color"))
+        XCTAssertTrue(modern.canSuggest("встроить") && modern.contains("хоткей"))
+        XCTAssertFalse(usUK.contains("cоlor")) // Cyrillic о
+        XCTAssertFalse(modern.contains("aгента")) // Latin a
+        XCTAssertGreaterThan(english.pairCount("i", "think"), english.pairCount("i", "thank"))
+        XCTAssertGreaterThan(russian.pairCount("нужно", "в"), russian.pairCount("нудно", "в"))
+        XCTAssertFalse(russian.knows("встроить"))
+        XCTAssertEqual(russian.score(word: "встроить"), russian.unknownLog + russian.spelling("встроить"))
+        let good = Data(Array("WEF1".utf8) + [3, 0, 0, 0, 1, 0, 0, 0, 0xc0, 0, 0, 0])
+        XCTAssertNil(SpellingWordForms(good))
+        XCTAssertNil(SpellingWordForms(Data(good.dropLast()) + Data([0xdf, 0, 0, 0]), script: .latin))
+        for invalid in ["WP1\tru\t1\ni think\t5", "WP1\ten\t2\ni think\t5", "WP1\ten\t1\ni think\t-1"] {
+            let model = LayoutLanguageModel(tsv: "T\tlatin\t10", modernForms: good, pairs: invalid)
+            XCTAssertNotNil(model.modernForms)
+            XCTAssertEqual(model.pairCount("i", "think"), 0)
+        }
+    }
+
     func testBundledIndexProtectsWordsWithoutChangingLayoutProbabilities() throws {
         let models = SwitchSessionTests.models
         XCTAssertNil(models[0].russianForms)
@@ -22,11 +45,11 @@ final class SwitchRussianWordFormsTests: XCTestCase {
     func testOneChangePreservesTypedYoAndExcludesProperNamesFromSuggestions() throws {
         let forms = try XCTUnwrap(SwitchSessionTests.models[1].russianForms)
         for (input, expected, change) in [
-            ("опечтака", "опечатка", RussianWordForms.Change.swap),
+            ("опечтака", "опечатка", SpellingWordForms.Change.swap),
             ("берёзавый", "берёзовый", .substitute), ("програма", "программа", .missing),
             ("исправлеяет", "исправляет", .extra), ("ошибкка", "ошибка", .extra)
         ] {
-            var results: [String: RussianWordForms.Change] = [:]
+            var results: [String: SpellingWordForms.Change] = [:]
             forms.candidates(for: input) { word, kind, _ in
                 XCTAssertNil(results.updateValue(kind, forKey: word))
                 XCTAssertTrue(forms.contains(word))
@@ -44,7 +67,7 @@ final class SwitchRussianWordFormsTests: XCTestCase {
         // A single terminal edge in a one-node graph.
         let header = Array("WRF1".utf8) + [3, 0, 0, 0, 1, 0, 0, 0]
         let good = Data(header + [0xc0, 0, 0, 0])
-        XCTAssertNotNil(RussianWordForms(good))
+        XCTAssertNotNil(SpellingWordForms(good))
         for data in [
             Data(), Data(good.dropLast()), Data(repeating: 0, count: 16),
             Data(header + [0x40, 0, 0, 0]),       // unterminated node

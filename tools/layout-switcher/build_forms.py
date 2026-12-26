@@ -9,15 +9,14 @@ import functools
 import struct
 from pathlib import Path
 
-from pymorphy3 import MorphAnalyzer
-
-
 # Names and abbreviations protect a user's spelling. The broad search cannot
 # suggest them. The existing frequency model can still repair common names.
 PROTECT_ONLY = frozenset("Name Surn Patr Geox Orgn Trad Abbr Init Erro Dist Arch Infr Slng".split())
 
 
 def vocabulary():
+    from pymorphy3 import MorphAnalyzer
+
     dictionary = MorphAnalyzer().dictionary
     if str(dictionary.meta["source_revision"]) != "417150":
         raise ValueError("expected OpenCorpora revision 417150")
@@ -38,11 +37,12 @@ def vocabulary():
     return forms
 
 
-def encode(forms):
+def encode(forms, *, latin=False):
     # Edges with the same remaining suffixes share their destination.
     # Sorted words let us finish a subtree as soon as its prefix changes.
     offsets = {(): 0}
-    packed = bytearray(b"WRF1" + bytes(8))
+    packed = bytearray((b"WEF1" if latin else b"WRF1") + bytes(8))
+    first = ord("a" if latin else "а")
     previous = ""
     stack = [[]]
 
@@ -67,7 +67,7 @@ def encode(forms):
             shared += 1
         finish(shared)
         for char in word[shared:]:
-            stack[-1].append(ord(char) - ord("а"))
+            stack[-1].append(ord(char) - first)
             stack.append([])
         stack[-2][-1] |= forms[word] << 5
         previous = word

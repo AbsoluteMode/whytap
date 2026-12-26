@@ -393,6 +393,13 @@ public final class LayoutSwitcher {
         if (model.words[target] ?? -.infinity) >= -5 {
             return change.corrections.contains(.layout) || change.corrections == .typos
         }
+        // A single adjacent final key or initial vowel can be clear even
+        // for a less frequent inflection. Both dictionaries must agree.
+        if change.staysInLayout, change.corrections == .typos, change.original == original,
+           target.count == typed.count, model.russianForms?.canSuggest(target) == true,
+           model.modernForms?.canSuggest(target) == true,
+           typed.dropFirst() == target.dropFirst() || typed.dropLast() == target.dropLast(),
+           ContextualSpelling.correction(typed, model: model) == target { return true }
         return change.staysInLayout && change.corrections == .typos && change.original == original
             && model.russianForms?.confirmsFinalWord(target, for: typed, model: model) == true
     }
@@ -427,7 +434,7 @@ public final class LayoutSwitcher {
             let tail = String(text.split(separator: " ").last ?? "")
             let maybeE = russianPair && active == 0 && writing.typos && tail == "'"
             let usable = tail.utf8.count <= 48 && (maybeE || tail.contains { $0.isLetter || $0.isNumber }) && !protected(tail)
-            previous = usable ? writing.context(tail, after: previous, replacement: replacement) : nil
+            previous = usable ? writing.context(tail, after: previous, replacement: replacement, model: models[active]) : nil
         }
         if replacement == nil, !current.isEmpty || run.isEmpty {
             // The word stays as typed in the active layout.
@@ -795,7 +802,7 @@ public final class LayoutSwitcher {
                 anchor = token.text
             }
             if let anchor, anchor.allSatisfy(\.isLetter), !protected(anchor) {
-                preceding = writing?.context(anchor, after: edit == nil ? preceding : nil, replacement: nil)
+                preceding = writing?.context(anchor, after: edit == nil ? preceding : nil, replacement: nil, model: target)
             } else {
                 preceding = nil
             }

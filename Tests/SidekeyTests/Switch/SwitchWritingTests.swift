@@ -761,6 +761,83 @@ final class SwitchWritingTests: XCTestCase {
         }
     }
 
+    func testDictionaryRepairsPreserveCaseAndUndoOnlyTheLastWord() throws {
+        for (layout, prefix, typed, expected) in [
+            (1, "вообще ", "ткие", "такие"), (1, "такие ", "алгоритмя", "алгоритмы"),
+            (1, "именно ", "исправленич", "исправления"), (1, "в ", "огента", "агента"),
+            (1, "мне ", "нжно", "нужно"), (1, "", "ихсодя", "исходя"),
+            (0, "I ", "thnk", "think"), (0, "good ", "mornign", "morning"),
+            (0, "you ", "doign?", "doing?"), (0, "are ", "yoi", "you"),
+            (0, "the ", "mesage", "message"), (0, "a ", "problen", "problem"),
+            (0, "", "Differnet", "Different")
+        ] {
+            let desk = Desk(layout, punctuation: false)
+            try desk.type(prefix + typed + " ")
+            XCTAssertEqual(desk.text, prefix + expected + " ", typed)
+            XCTAssertEqual(desk.statuses.last?.action, .correction(.typos), typed)
+            XCTAssertTrue(desk.selections.isEmpty, typed)
+            desk.key(51)
+            XCTAssertEqual(desk.text, prefix + typed + " ", typed)
+        }
+    }
+
+    func testWordPairsUseOnlyTheCurrentFieldAndRespectExceptions() throws {
+        let thank = Desk(0)
+        try thank.type("thnk ")
+        XCTAssertEqual(thank.text, "thnk ")
+        try thank.type("you ")
+        XCTAssertEqual(thank.text, "thank you ")
+        thank.key(51)
+        XCTAssertEqual(thank.text, "thnk you ")
+        let reset = Desk(0)
+        try reset.type("I ")
+        reset.session.forget()
+        try reset.type("thnk ")
+        XCTAssertEqual(reset.text, "I thnk ")
+        for (layout, input) in [(1, "встрот нудно в"), (1, "именно исправленич"),
+                                (0, "thnk you"), (0, "I thnk")] {
+            let disabled = Desk(layout, typos: false)
+            try disabled.type(input + " ")
+            XCTAssertEqual(disabled.text, input + " ")
+            let protected = Desk(layout)
+            protected.session.exceptions = Set(input.lowercased().split(separator: " ").map(String.init))
+            try protected.type(input + " ")
+            XCTAssertEqual(protected.text, input + " ")
+        }
+    }
+
+    func testAmbiguousAdverbNeedsBothAnIncompleteVerbAndTheNextWord() throws {
+        let desk = Desk(1)
+        try desk.type("встрот нудно ")
+        XCTAssertEqual(desk.text, "встрот нудно ")
+        try desk.type("в ")
+        XCTAssertEqual(desk.text, "встроить нужно в ")
+        desk.key(51)
+        XCTAssertEqual(desk.text, "встрот нудно в ")
+        for (layout, input, output) in [
+            (1, "встрот нудно в огента", "встроить нужно в агента"),
+            (1, "а как вообще ткие алгоритмя работают?", "а как вообще такие алгоритмы работают?"),
+            (1, "именно исправленич работают так себе", "именно исправления работают так себе"),
+            (0, "I thnk this is gret", "I think this is great"),
+            (0, "could yuo hlp me", "could you help me")
+        ] {
+            let editor = Desk(layout)
+            try editor.type(input + " ")
+            XCTAssertEqual(editor.text, output + " ")
+        }
+        for (layout, input) in [
+            (1, "нудно"), (1, "мне нудно в школе"), (1, "скучно и нудно"),
+            (1, "говорить нудно в классе"), (1, "нудно в городе"), (1, "встрот нудно было"),
+            (1, "встроит"), (1, "такие алгоритмы"), (1, "хоткей"), (1, "скрейпить"),
+            (0, "Ned"), (0, "colour"), (0, "centre"), (0, "check the repo"),
+            (0, "GitHub"), (0, "npm install react"), (0, "this works"), (0, "outruns")
+        ] {
+            let editor = Desk(layout)
+            try editor.type(input + " ")
+            XCTAssertEqual(editor.text, input + " ", input)
+        }
+    }
+
     func testNoGuessingBetweenInflectionsInitialsOrProtectedPairs() throws {
         for input in [
             "воводу", "по этому доводу", "по этому проводу", "по тому", "а том", "э Тому", "э  тому",
@@ -1052,6 +1129,8 @@ final class SwitchWritingTests: XCTestCase {
                 (1, "ПРивет", "Привет", .typos), (0, "HEllo", "Hello", .typos),
                 (1, "исправлеяет", "исправляет", .typos), (1, "обаснованная!", "обоснованная!", .typos),
                 (1, "стптью", "статью", .typos), (0, "cngnm.", "статью", [.layout, .typos]),
+                (1, "огента", "агента", .typos), (1, "алгоритмя", "алгоритмы", .typos),
+                (1, "исправленич", "исправления", .typos), (0, "mornign", "morning", .typos),
                 (0, "wrold", "world", .typos), (1, "лкчше", "лучше", .typos),
                 (0, "hello .", "hello.", .punctuation), (1, "ответ .", "ответ.", .punctuation),
                 (0, "great ;", "great;", .punctuation), (0, "great :", "great:", .punctuation)

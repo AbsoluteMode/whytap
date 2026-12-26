@@ -2195,12 +2195,16 @@ each word in a group with its preceding word. This works on English words
 in every pair and Russian words in the Russian pair. `LayoutSpelling`
 checks common slips, a bounded set of single edits and a missing space
 between two words. For Russian, `LayoutSwitchController` loads
-`Switch/ru.forms` alongside the frequency table. `RussianWordForms`
+`Switch/ru.forms` alongside the frequency table. `SpellingWordForms`
 validates the compressed word graph, recognizes inflections and visits
 one-edit candidates. `RussianSpelling` checks spelling patterns, key
 proximity and letter sequences. A missing or invalid graph leaves the
 frequency-based search available. The graph does not change the layout
-model's probabilities. `RussianProtectedWords` expands a small list of names,
+model's probabilities. The same reader loads separate English and Russian
+`*.modern` dictionaries. `ContextualSpelling` checks remaining candidates
+against these dictionaries and the `*.pairs.deflate` counts for the
+preceding or following word. These optional tables load off the keyboard
+thread. `RussianProtectedWords` expands a small list of names,
 informal expressions and technical terms into exact input forms. This list
 only prevents changes and supplies no candidates. In Russian, Type Helper
 also checks for an extra space inside

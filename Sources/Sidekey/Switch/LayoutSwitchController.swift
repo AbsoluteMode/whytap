@@ -3,6 +3,24 @@ import Carbon
 import Combine
 import Foundation
 
+extension SwitchShortcut {
+    init?(shortcut: HotkeyShortcut) {
+        guard let combo = shortcut.combo, let code = UInt16(exactly: combo.keyCode) else { return nil }
+        let flags = combo.cgEventFlags
+        self.init(keyCode: code, shift: flags.contains(.maskShift), command: flags.contains(.maskCommand),
+                  control: flags.contains(.maskControl), option: flags.contains(.maskAlternate))
+    }
+
+    var combo: HotkeyTapCombo {
+        var modifiers: UInt32 = 0
+        if option { modifiers |= UInt32(optionKey) }
+        if command { modifiers |= UInt32(cmdKey) }
+        if control { modifiers |= UInt32(controlKey) }
+        if shift { modifiers |= UInt32(shiftKey) }
+        return HotkeyTapCombo(keyCode: UInt32(keyCode), modifiers: modifiers, keyTitle: "Key \(keyCode)")
+    }
+}
+
 /// Only the actions applied, never the text that triggered them.
 struct LayoutSwitchIslandStatus: Equatable {
     /// The destination code is present only if the input source changed.
@@ -128,6 +146,8 @@ final class LayoutSwitchController: ObservableObject {
     private var questionToken = 0
 
     private let defaults: UserDefaults
+    private let hotkeys: HotkeyPreferences
+    private var subscriptions = Set<AnyCancellable>()
     private let tap: SwitchKeyTapping
     private var localEditor: SwitchLocalEditor?
     var recordingFlipShortcut = false {
@@ -152,6 +172,7 @@ final class LayoutSwitchController: ObservableObject {
          loadModels: (@Sendable (String) -> [LayoutLanguageModel]?)? = nil) {
         self.defaults = defaults
         self.enabledSources = enabledSources
+        hotkeys = defaults === UserDefaults.standard ? .shared : HotkeyPreferences(defaults: defaults)
         self.tap = tap ?? SwitchKeyTap()
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
         language = defaults.string(forKey: Self.languageKey)
@@ -163,7 +184,11 @@ final class LayoutSwitchController: ObservableObject {
         corrections = saved.isEmpty ? .all : saved
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
         always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
-        flipShortcut = defaults.data(forKey: Self.flipShortcutKey)
+        flipShortcut = Self.savedFlipShortcut(in: defaults)
+    }
+
+    static func savedFlipShortcut(in defaults: UserDefaults) -> SwitchShortcut {
+        defaults.data(forKey: Self.flipShortcutKey)
             .flatMap { try? JSONDecoder().decode(SwitchShortcut.self, from: $0) }
             .flatMap { $0.isUsable ? $0 : nil } ?? .standard
     }
@@ -221,15 +246,33 @@ final class LayoutSwitchController: ObservableObject {
         if isEnabled { state = .needsKeyboardControl } else { state = .off }
     }
 
-    /// Saves the hand-flip shortcut. False for a bare key or Shift alone,
-    /// and for the question's own Option-Y and Option-N.
+    /// Use the same physical-key identity as Hotkeys, excluding Switch's
+    /// own row. Older settings may already overlap an application shortcut.
+    private func available(_ shortcut: SwitchShortcut) -> Bool {
+        var configuration = hotkeys.configuration
+        configuration.switchFlipShortcut = nil
+        let combo = shortcut.combo
+        guard shortcut.isUsable, combo != HotkeyConfiguration.agentAccept,
+              combo != HotkeyConfiguration.agentDecline else { return false }
+        return !configuration.assignments.contains { $0.binding.conflictKey == .combo(combo) }
+    }
+
+    var flipConflict: Bool { isEnabled && !available(flipShortcut) }
+
+    private func syncFlipShortcut() {
+        let enabled = available(flipShortcut)
+        tap.withSession {
+            $0.flipShortcut = flipShortcut
+            $0.flipEnabled = enabled
+        }
+    }
+
     @discardableResult
     func setFlipShortcut(_ shortcut: SwitchShortcut) -> Bool {
-        let answers = [SwitchSession.yesKey, SwitchSession.noKey].map { SwitchShortcut(keyCode: $0, option: true) }
-        guard shortcut.isUsable, !answers.contains(shortcut) else { return false }
+        guard available(shortcut) else { return false }
         flipShortcut = shortcut
         defaults.set(try? JSONEncoder().encode(shortcut), forKey: Self.flipShortcutKey)
-        tap.withSession { $0.flipShortcut = shortcut }
+        syncFlipShortcut()
         return true
     }
 
@@ -332,17 +375,25 @@ final class LayoutSwitchController: ObservableObject {
         saveExceptions()
     }
 
-    /// The answer to the question: Option-Y or its button saves the exception,
-    /// Option-N, its button or silence leaves things as they are.
+    private enum QuestionEnd { case accepted, declined, timedOut, interrupted }
+
     func answerSuggestion(_ yes: Bool, timedOut: Bool = false) {
+        endQuestion(yes ? .accepted : (timedOut ? .timedOut : .declined))
+    }
+
+    private func endQuestion(_ reason: QuestionEnd) {
         guard let asked = suggestion else { return }
         questionToken += 1
         suggestion = nil
         tap.withSession {
             $0.asking = false
-            if !yes { $0.questionEnded(typed: asked.typed, declined: !timedOut) }
+            // A higher-priority prompt gave the user no chance to answer.
+            switch reason {
+            case .declined, .timedOut: $0.questionEnded(typed: asked.typed, declined: reason == .declined)
+            case .accepted, .interrupted: break
+            }
         }
-        guard yes else { return }
+        guard reason == .accepted else { return }
         addException(asked.typed)
         confirmed = asked
         let token = questionToken
@@ -375,9 +426,8 @@ final class LayoutSwitchController: ObservableObject {
         }
     }
 
-    private func ask(_ asked: SwitchSuggestion) {
-        // One question at a time, and never over a Case prompt.
-        guard suggestion == nil, !AppState.shared.caseApprovalActive else { return }
+    func ask(_ asked: SwitchSuggestion) {
+        guard suggestion == nil, !AppState.shared.caseApprovalActive, !AppState.shared.agentApprovalActive else { return }
         questionToken += 1
         confirmed = nil
         suggestion = asked
@@ -438,7 +488,9 @@ final class LayoutSwitchController: ObservableObject {
         } else {
             pair = []
         }
-        guard pair.count == 2 || (singleLanguage != nil && corrections.writing != nil) else {
+        let canSwitch = pair.count == 2
+        if hotkeys.typeHelperHasLayoutPair != canSwitch { hotkeys.typeHelperHasLayoutPair = canSwitch }
+        guard canSwitch || (singleLanguage != nil && corrections.writing != nil) else {
             stopListening()
             state = .needsLayouts
             return
@@ -446,7 +498,6 @@ final class LayoutSwitchController: ObservableObject {
         // The scorer has two readings of a key. With one keyboard, both
         // readings are identical. Keep only real sources in the controller,
         // and never intercept the manual layout shortcut in this mode.
-        let canSwitch = pair.count == 2
         let pair = canSwitch ? self.pair : [self.pair[0], self.pair[0]]
         guard let models, modelsLanguage == pair[1].language else {
             loadModelsThenListen(pair[1].language)
@@ -462,6 +513,7 @@ final class LayoutSwitchController: ObservableObject {
         session.exceptions = Set(exceptions)
         session.forced = Set(always)
         session.flipShortcut = flipShortcut
+        session.flipEnabled = available(flipShortcut)
         if active == nil { session.systemLayoutChanged(to: nil) }
         // Until focus is resolved, no event (including a key in a secret field)
         // should reach the new session.
@@ -570,6 +622,18 @@ final class LayoutSwitchController: ObservableObject {
 
     private func observeSystem() {
         guard observers.isEmpty else { return }
+        AppState.shared.$caseApprovalActive.combineLatest(AppState.shared.$agentApprovalActive)
+            .sink { [weak self] activeCase, activeAgent in
+                if activeCase || activeAgent { self?.endQuestion(.interrupted) }
+            }
+            .store(in: &subscriptions)
+        hotkeys.objectWillChange.receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                guard let self, self.isEnabled else { return }
+                self.syncFlipShortcut()
+                self.objectWillChange.send()
+            }
+            .store(in: &subscriptions)
         let distributed = DistributedNotificationCenter.default()
         observers.append(distributed.addObserver(
             forName: Notification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),

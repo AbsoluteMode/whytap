@@ -200,6 +200,7 @@ private func caseApprovalKeyTapCallback(proxy: CGEventTapProxy, type: CGEventTyp
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     let tag = event.getIntegerValueField(.eventSourceUserData)
     guard tag != SpaceHoldMonitor.syntheticEventTag else { return unchanged }
+    if type == .keyDown && HotkeyRecordingCapture.isActive { return unchanged }
     if pinnedCaseConsumesEscape(type, event) { return nil }
     session.reenables.withLock { $0 = 0 }
     let (decision, armed, revision) = session.input.withLock { state in
@@ -209,6 +210,7 @@ private func caseApprovalKeyTapCallback(proxy: CGEventTapProxy, type: CGEventTyp
             armed: state.armed, mode: state.mode, sourceTag: tag)
         return (decision, state.armed, state.revision)
     }
+    if decision.key != nil { HotkeyFlags.noteConsumedChord() }
     if decision.key != nil || (type == .keyDown && !armed) {
         DispatchQueue.main.async {
             // A click, editor transition or queue advance may have won the race.

@@ -84,6 +84,7 @@ final class AppState: ObservableObject {
     /// A Case Approve prompt is attached under the island (`CaseApprovalController`).
     /// Holds idle-hide off and keeps the hover drawer closed while it is up.
     @Published var caseApprovalActive: Bool = false
+    @Published var agentApprovalActive = false
 
     /// A pinned editor reserves the drawer and its close button across app changes.
     @Published var casePin: IslandCasePin?

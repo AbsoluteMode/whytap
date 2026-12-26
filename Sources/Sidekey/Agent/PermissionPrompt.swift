@@ -228,7 +228,7 @@ final class AgentApprovalKeys: ObservableObject {
 
     func handle(keyCode: UInt32, flags: NSEvent.ModifierFlags, repeating: Bool,
                 caseKeyActive: Bool = false) -> Bool {
-        guard !caseKeyActive, commit != nil, let allow = HotkeyConfiguration.agentDecision(keyCode: keyCode, flags: flags) else { return false }
+        guard !HotkeyRecordingCapture.isActive, !caseKeyActive, commit != nil, let allow = HotkeyConfiguration.agentDecision(keyCode: keyCode, flags: flags) else { return false }
         if !repeating { choose(allow, for: presentation) }
         return true
     }

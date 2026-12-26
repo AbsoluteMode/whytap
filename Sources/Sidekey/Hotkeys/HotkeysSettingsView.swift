@@ -275,6 +275,7 @@ struct HotkeysSettingsView: View {
         if draft == old { return new }
         var result = draft
         result.screenshotArrowBindings = new.screenshotArrowBindings
+        result.switchFlipShortcut = new.switchFlipShortcut
         if draft.openEdgeShortcut == old.openEdgeShortcut {
             result.openEdgeShortcut = new.openEdgeShortcut
         }
@@ -656,11 +657,17 @@ struct HotkeysSettingsView: View {
         case tool(HoverTool)
     }
 
+    private var resetConfiguration: HotkeyConfiguration {
+        var configuration = HotkeyConfiguration.defaults
+        configuration.switchFlipShortcut = preferences.configuration.switchFlipShortcut
+        return configuration
+    }
+
     private var footerBlock: some View {
         HStack(spacing: 10) {
-            MacButton(title: "Reset to defaults", style: .default, isEnabled: draft != .defaults) {
+            MacButton(title: "Reset to defaults", style: .default, isEnabled: draft != resetConfiguration) {
                 stopRecording()
-                draft = .defaults
+                draft = resetConfiguration
                 saveError = nil
             }
 

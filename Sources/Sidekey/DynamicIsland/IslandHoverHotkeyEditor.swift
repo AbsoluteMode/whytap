@@ -38,14 +38,13 @@ final class IslandHoverHotkeyEditor: ObservableObject {
     func start(monitorsEvents: Bool) {
         recording.start(tool, current: nil, monitorsEvents: false, onStop: { [weak self] in
             self?.stop()
-        }) { [weak self] shortcut, _ in
-            self?.preview(shortcut)
-        }
-        HotkeyRecordingCapture.setReceiver { [weak self] code, modifiers, down in
+        }, onRegistered: { [weak self] code, modifiers, down in
             guard let self else { return }
             if down { self.clearPreview() }
             self.recording.handleRegistered(code: code, modifiers: modifiers, down: down)
             self.refresh()
+        }) { [weak self] shortcut, _ in
+            self?.preview(shortcut)
         }
         guard monitorsEvents else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: [.keyDown, .keyUp, .flagsChanged]) { [weak self] event in
@@ -56,7 +55,6 @@ final class IslandHoverHotkeyEditor: ObservableObject {
     }
 
     private func stop() {
-        HotkeyRecordingCapture.setReceiver(nil)
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
         finished()

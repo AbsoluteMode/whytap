@@ -199,11 +199,18 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     private var didSignalAccessibilityLost = false
 
     private var detector = SpaceHoldDetector()
+    private var pendingGeneration: UInt64?
+    private var consumingEscape = false
+    private var skippedStart = false
     private final class PendingStart {
         let deleteCount: Int
+        let generation: UInt64?
         var ready = false
 
-        init(deleteCount: Int) { self.deleteCount = deleteCount }
+        init(deleteCount: Int, generation: UInt64?) {
+            self.deleteCount = deleteCount
+            self.generation = generation
+        }
     }
 
     private enum GestureAction {
@@ -405,12 +412,20 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     /// short-circuit closes that self-capture loop.
     @discardableResult
     func handleTapEvent(type: CGEventType, keyCode: CGKeyCode, isRepeat: Bool, flags: CGEventFlags = [], isSynthetic: Bool = false) -> TapDecision {
-        if type == .keyDown && HotkeyRecordingCapture.isActive { return .passThrough }
         // Our own synthesized keystroke looped back through the session tap.
         // Never swallow it and never feed the FSM — it is output, not input.
         if isSynthetic {
             return .passThrough
         }
+
+        // Cancellation ends the detector immediately. Drain the very same
+        // Escape press through key-up, including after the answer reappears.
+        if Int(keyCode) == kVK_Escape, consumingEscape {
+            if type == .keyDown, isRepeat { return .swallow }
+            consumingEscape = false
+            if type == .keyUp { return .swallow }
+        }
+        if type == .keyDown && HotkeyRecordingCapture.isActive { return .passThrough }
 
         // Control events: the OS disabled the tap. Branch on Accessibility grant:
         // - trusted → transient throttle → re-enable safely.
@@ -468,6 +483,9 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         // counter so a transient throttle that recovers doesn't accumulate
         // toward the limit across unrelated re-enable events.
         consecutiveReenables = 0
+        if case .spaceKeyDown(isRepeat: false) = event, triggerIsModifiedCombo {
+            HotkeyFlags.noteConsumedChord()
+        }
 
         // Preserve the trigger, key-up and pending-gesture behaviour. History
         // uses the original Carbon event and local AppKit monitor exactly once.
@@ -478,6 +496,7 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         let handledEscape = event == .escapeKeyDown && (historyPress || isRepeat)
         let (beforeState, actions) = feed(handledEscape ? .otherKeyDown : event)
         if beforeState == .armed && historyPress { return .passThrough }
+        if actions.contains(.cancelDrop) { consumingEscape = true }
         return Self.tapDecision(
             for: event,
             beforeState: beforeState,
@@ -637,13 +656,24 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         runOnDetectorQueue { [weak self] in
             guard let self else { return }
             beforeState = self.detector.state
-            actions = self.detector.handle(event)
+            // A shortcut recording may have taken ownership during the
+            // threshold timer or the AX lookup, even if it has since ended.
+            let generation = HotkeyRecordingCapture.actionGeneration
+            let superseded = self.pendingGeneration == nil || self.pendingGeneration != generation
+            switch (beforeState, event) {
+            case (.pending, .thresholdFired), (.awaitingDecision, .editableResolved):
+                actions = self.detector.handle(superseded ? .otherKeyDown : event)
+            default:
+                actions = self.detector.handle(event)
+            }
+            if actions.contains(.beginPending) { self.pendingGeneration = generation }
             for action in actions {
                 switch action {
                 case .arm(let deleteCount):
                     // A modified combo swallows the trigger from the first
                     // keyDown, so there are no leaked characters to erase.
-                    let start = PendingStart(deleteCount: self.triggerIsModifiedCombo ? 0 : deleteCount)
+                    let start = PendingStart(deleteCount: self.triggerIsModifiedCombo ? 0 : deleteCount,
+                                             generation: self.pendingGeneration)
                     self.gestureActions.append(.start(start))
                     pendingStart = start
                 case .stopAndTranscribe:
@@ -659,7 +689,9 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         if let pendingStart {
             // Stay on the AX worker and outside the detector queue. Posting
             // can re-enter the tap. Release and Escape may be queued here.
-            deleteLeakedTriggerKeys(count: pendingStart.deleteCount)
+            if let generation = pendingStart.generation, generation == HotkeyRecordingCapture.actionGeneration {
+                deleteLeakedTriggerKeys(count: pendingStart.deleteCount)
+            }
             runOnDetectorQueue { [weak self] in
                 pendingStart.ready = true
                 if self?.reserveDrainIfReady() == true { scheduleDrain = true }
@@ -700,12 +732,16 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     private func deliverGestureAction(_ action: GestureAction) {
         switch action {
         case .start(let start):
+            skippedStart = start.generation == nil || start.generation != HotkeyRecordingCapture.actionGeneration
+            guard !skippedStart else { return }
             logEmit(.info, "space_hold_armed deleted=\(start.deleteCount)")
             onHotkey()
         case .stop:
+            guard !skippedStart else { return }
             logEmit(.info, "space_hold_released")
             onHotkeyReleased()
         case .cancel:
+            guard !skippedStart else { return }
             logEmit(.info, "space_hold_cancelled")
             onCancel()
         }

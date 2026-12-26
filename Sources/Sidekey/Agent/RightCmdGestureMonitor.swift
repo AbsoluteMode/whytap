@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import CoreGraphics
 import Foundation
 
@@ -211,6 +212,13 @@ final class RightCmdGestureMonitor: RightCmdGestureMonitoring {
         switch event.type {
         case .flagsChanged:
             guard let cgEvent = event.cgEvent else { return }
+            // Releasing Shift while Right Command is still down is not a
+            // fresh Right Command press. Only its own edge may begin a tap.
+            if stateMachine.state == .idle {
+                let code = Int(event.keyCode)
+                guard (code == kVK_RightCommand && HotkeyFlags.isRightCommandOnly(cgEvent.flags.rawValue))
+                    || (code == kVK_RightOption && HotkeyFlags.isOnly(.rightOption, cgEvent.flags.rawValue)) else { return }
+            }
             _ = stateMachine.handle(
                 .flagsChanged(rawFlags: cgEvent.flags.rawValue),
                 caseKeyActive: MainActor.assumeIsolated { AppState.shared.caseKeyApprovalActive }
@@ -530,12 +538,17 @@ final class AgentComboGestureController {
         )
     }
 
+    private var generation: UInt64?
+
     deinit {
         holdTimer?.invalidate()
+        // Rebinding can remove the Carbon monitor before key-up.
+        if state == .holding { onHoldEnd() }
     }
 
     func pressed() {
-        guard state == .idle else { return }
+        guard state == .idle, let generation = HotkeyRecordingCapture.actionGeneration else { return }
+        self.generation = generation
         onSnapshot(captureSnapshot())
         state = .pending
         if holdEnabled {
@@ -555,6 +568,7 @@ final class AgentComboGestureController {
             break
         case .pending:
             state = .idle
+            guard generation == HotkeyRecordingCapture.actionGeneration else { return }
             switch tapAction {
             case .text:
                 onTextTap()
@@ -574,7 +588,7 @@ final class AgentComboGestureController {
     }
 
     private func thresholdElapsed() {
-        guard state == .pending, holdEnabled else { return }
+        guard state == .pending, holdEnabled, generation == HotkeyRecordingCapture.actionGeneration else { return }
         state = .holding
         onHoldStart()
     }
@@ -695,7 +709,11 @@ final class RightCmdGestureStateMachine {
         self.onCancelGoogleGrace = onCancelGoogleGrace
     }
 
+    private var generation: UInt64?
+    private var chord: UInt64 = 0
+
     func reset() {
+        if state == .holding { fireHoldEnd() }
         onCancelThreshold()
         onCancelGoogleGrace()
         clearHeldKey()
@@ -707,6 +725,18 @@ final class RightCmdGestureStateMachine {
     }
 
     func handle(_ input: Input, caseKeyActive: Bool = false) -> EventDisposition {
+        // A chord intercepted by Carbon or a tap has no AppKit keyDown.
+        // Retire this gesture without invoking callbacks for a pending tap.
+        let current = HotkeyRecordingCapture.actionGeneration
+        if state != .idle && (generation != current || chord != HotkeyFlags.chordGeneration) {
+            let recorderChanged = generation != current
+            if state == .holding { cancelGesture() }
+            reset()
+            // The editor can consume the entire release. Accept a new
+            // standalone modifier immediately after recording ends.
+            if !recorderChanged { return .passThrough }
+        }
+        guard let current else { return .passThrough }
         switch (state, input) {
         case (.idle, .flagsChanged(let rawFlags)):
             // The Case tap consumes the letter, so this monitor would otherwise
@@ -715,6 +745,8 @@ final class RightCmdGestureStateMachine {
             guard let candidate = startCandidate(rawFlags: rawFlags) else {
                 break
             }
+            generation = current
+            chord = HotkeyFlags.chordGeneration
             activeKey = candidate.key
             pendingAction = candidate.action
             pendingTapAction = candidate.tapAction
@@ -829,8 +861,11 @@ final class RightCmdGestureStateMachine {
         guard state == .pending || state == .holding else {
             return
         }
+        let wasHolding = state == .holding
         state = .cancelledWaitingForRelease
-        fireCancel()
+        // A pending Right Option is also the first half of the voice
+        // Toggle combo. It must not cancel an existing Google session.
+        if wasHolding || pendingAction == .agent { fireCancel() }
     }
 
     private enum TapAction {
@@ -890,7 +925,11 @@ final class RightCmdGestureStateMachine {
 
     private func fireTextTap() { pendingAction == .google ? onGoogleTextTap() : onTap() }
     private func fireVoiceTap() { pendingAction == .google ? onGoogleVoiceTap() : onVoiceTap() }
-    private func fireHoldStart() { pendingAction == .google ? onGoogleHoldStart() : onHoldStart() }
+    private func fireHoldStart() {
+        HotkeyFlags.noteConsumedChord()
+        chord = HotkeyFlags.chordGeneration
+        pendingAction == .google ? onGoogleHoldStart() : onHoldStart()
+    }
     private func fireHoldEnd() { pendingAction == .google ? onGoogleHoldEnd() : onHoldEnd() }
     private func fireCancel() { pendingAction == .google ? onGoogleCancel() : onCancel() }
 

@@ -106,7 +106,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
 
     private var recordingShortcut = false
     private var keysArmed: Bool {
-        isArmed && !isEditingMinutes && (current?.harness != nil || !recordingShortcut)
+        isArmed && !isEditingMinutes && !recordingShortcut
     }
 
     var optionHeld: Bool { keysArmed && keyTap.optionHeld }
@@ -114,7 +114,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     func setRecordingShortcut(_ recording: Bool) {
         guard recordingShortcut != recording else { return }
         recordingShortcut = recording
-        if let current, current.harness == nil { updateTap() }
+        if current != nil { updateTap() }
     }
 
     private var answerMode: CaseApprovalKeyMode {

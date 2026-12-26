@@ -220,6 +220,7 @@ private func switchKeyTapCallback(proxy: CGEventTapProxy, type: CGEventType, eve
     let printed = String(utf16CodeUnits: units, count: min(length, 4))
     let outcome = session.core.keyDown(keyCode: UInt16(truncatingIfNeeded: event.getIntegerValueField(.keyboardEventKeycode)),
                                        modifiers: modifiers, printed: printed, now: ProcessInfo.processInfo.systemUptime)
+    if outcome.swallow && (modifiers.option || modifiers.command) { HotkeyFlags.noteConsumedChord() }
     let revision = session.core.focusRevision
     session.lock.unlock()
     if let edit = outcome.edit {

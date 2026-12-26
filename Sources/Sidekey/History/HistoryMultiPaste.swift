@@ -247,8 +247,6 @@ enum HistoryPasteboardWriter {
 enum HistoryKeyAction: Equatable {
     case move(Int)
     case switchSource(Int)
-    /// A plain arrow at a boundary must not reach AppKit and beep.
-    case handled
     case paste([HistoryStripCard])
     case clearSelection
     /// Not History's key: hand it on.
@@ -260,8 +258,8 @@ enum HistoryKeyDecision {
     static let keypadEnterKeyCode: UInt16 = 76
     static let escapeKeyCode: UInt16 = 53
 
-    /// Header arrows always choose sources, even with marks. On a row,
-    /// Left and Enter paste the same set. Escape clears marks first.
+    /// Horizontal arrows always choose sources. Only bare Return or keypad
+    /// Enter can request a paste, even when several entries are marked.
     static func action(
         keyCode: UInt16,
         hovered: HistoryStripCard?,
@@ -270,16 +268,14 @@ enum HistoryKeyDecision {
         modifiers: NSEvent.ModifierFlags = []
     ) -> HistoryKeyAction {
         // Arrow events also carry .function and .numericPad on macOS.
-        if (123...126).contains(keyCode),
+        if (123...126).contains(keyCode) || keyCode == returnKeyCode || keyCode == keypadEnterKeyCode,
            !modifiers.isDisjoint(with: [.command, .option, .control, .shift]) { return .pass }
         switch keyCode {
         case 125: return .move(1)
         case 126: return .move(-1)
-        case 123 where hovered == nil: return .switchSource(-1)
-        case 124 where hovered == nil: return .switchSource(1)
-        case 124: return .handled
-        case 123 where !canPaste: return .handled
-        case 123, returnKeyCode, keypadEnterKeyCode:
+        case 123: return .switchSource(-1)
+        case 124: return .switchSource(1)
+        case returnKeyCode, keypadEnterKeyCode:
             guard canPaste else { return .pass }
             if !selection.isEmpty { return .paste(selection) }
             if let hovered { return .paste([hovered]) }

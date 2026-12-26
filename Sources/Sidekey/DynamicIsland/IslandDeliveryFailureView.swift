@@ -96,6 +96,7 @@ private struct DeliveryFailureAction: View {
         }
         .buttonStyle(DeliveryFailureActionStyle(focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel(label)
         .help(label)
     }
@@ -108,10 +109,11 @@ private struct DeliveryFailureActionStyle: ButtonStyle {
     @Environment(\.islandHoverNativePressed) private var nativePressed
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Capsule().fill(.white.opacity(enabled
-                ? ((configuration.isPressed || nativePressed) ? 0.36 : hovered ? 0.26 : 0.16) : 0.05)))
-            .overlay(Capsule().strokeBorder(.white.opacity(enabled && focused ? 0.9 : 0), lineWidth: 1.5))
+        let pressed = configuration.isPressed || nativePressed
+        let fill = hovered ? (focused ? 0.32 : 0.26) : focused ? 0.29 : 0.16
+        let opacity = enabled ? (pressed ? 0.36 : fill) : 0.05
+        return configuration.label
+            .background(Capsule().fill(.white.opacity(opacity)))
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : 0.4)
             .onHover { hovered = enabled && $0 }

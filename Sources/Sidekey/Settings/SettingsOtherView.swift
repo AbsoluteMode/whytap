@@ -96,7 +96,7 @@ struct SettingsOtherView: View {
                             title: "Island position",
                             subtitle: placement.mode == .notch
                                 ? "Choose Edge to move Whytap around the screen."
-                                : "Drag the light to any edge. Click it to search all tools."
+                                : "Drag the light to any edge. Click it to open Settings."
                         ) {
                             IslandPlacementControl(selection: $placement.mode)
                         }

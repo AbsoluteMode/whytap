@@ -181,11 +181,9 @@ struct IslandCaseIconButton: View {
 
         func makeBody(configuration: Configuration) -> some View {
             let pressed = configuration.isPressed || nativePressed
-            let highlight = enabled && (pressed || hovered)
+            let highlight = pressed ? 0.38 : hovered ? 0.21 : focused ? 0.15 : 0
             configuration.label
-                .background(Circle().fill(.white.opacity(highlight ? (pressed ? 0.38 : 0.21) : 0)))
-                .overlay(Circle().strokeBorder(.white.opacity(enabled && focused ? 0.85 : 0), lineWidth: 1)
-                    .allowsHitTesting(false))
+                .background(Circle().fill(.white.opacity(enabled ? highlight : 0)))
                 .opacity(enabled ? 1 : 0.4)
                 .background(CaseHoverRegion(active: $hovered))
         }

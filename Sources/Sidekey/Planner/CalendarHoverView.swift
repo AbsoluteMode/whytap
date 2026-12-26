@@ -252,7 +252,7 @@ struct CalendarHoverView: View {
     private var header: some View {
         HStack(spacing: edge ? 8 : 6) {
             IslandHoverBackButton(destination: "calendar:\(model.page)",
-                accessibilityLabel: model.page == .agenda ? "Back to tools" : "Back to calendar") {
+                accessibilityLabel: model.page == .agenda ? nil : "Back to calendar") {
                 if model.page == .agenda { onBack() }
                 else { connectionFlow.cancel(); model.page = .agenda }
             }
@@ -565,12 +565,12 @@ struct CalendarFeedToggle: View {
 }
 
 struct CalendarHoverFieldFeedback: ViewModifier {
-    @Environment(\.isEnabled) private var enabled
-    @State private var hovering = false
     func body(content: Content) -> some View {
-        content.overlay(RoundedRectangle(cornerRadius: 5)
-            .strokeBorder(.white.opacity(enabled && hovering ? 0.55 : 0), lineWidth: 1).allowsHitTesting(false))
-            .onHover { hovering = enabled && $0 }
+        content
+            .textFieldStyle(.plain)
+            .padding(.horizontal, 6)
+            .frame(minHeight: 22)
+            .modifier(IslandFieldSurface(radius: 5))
     }
 }
 
@@ -579,7 +579,10 @@ struct CalendarHoverButton<Label: View>: View {
     @ViewBuilder let label: () -> Label
     @FocusState private var focused: Bool
     var body: some View {
-        Button(action: action, label: label).buttonStyle(CalendarHoverButtonStyle(focused: focused)).focused($focused)
+        Button(action: action, label: label)
+            .buttonStyle(CalendarHoverButtonStyle(focused: focused))
+            .focused($focused)
+            .focusEffectDisabled()
     }
 }
 
@@ -589,11 +592,11 @@ struct CalendarHoverButtonStyle: ButtonStyle {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var hovering = false
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
+        let fill = configuration.isPressed ? 0.23 : hovering ? 0.15 : 0.06
+        let opacity = enabled ? fill + (focused ? 0.13 : 0) : 0.06
+        return configuration.label
             .foregroundStyle(.white.opacity(0.96))
-            .background(.white.opacity(enabled && configuration.isPressed ? 0.23 : enabled && hovering ? 0.15 : 0.06),
-                        in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.white.opacity(focused && enabled ? 0.85 : 0), lineWidth: 1.5))
+            .background(.white.opacity(opacity), in: RoundedRectangle(cornerRadius: 8))
             .contentShape(RoundedRectangle(cornerRadius: 8))
             .opacity(enabled ? 1 : 0.42)
             .onHover { hovering = enabled && $0 }
@@ -637,6 +640,7 @@ struct CalendarEventButton<Label: View>: View {
                 Button { model.perform(item) } label: { label(hovering).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading) }
                     .buttonStyle(CalendarEventBlockStyle(color: color, hovering: hovering, focused: focused))
                     .focused($focused)
+                    .focusEffectDisabled()
             } else {
                 label(false).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
                     .background(CalendarEventBlockStyle.surface(color: color, fill: 0.3))
@@ -697,12 +701,14 @@ struct CalendarEventBlockStyle: ButtonStyle {
     let color: Color
     let hovering: Bool
     let focused: Bool
+    @Environment(\.isEnabled) private var enabled
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Self.surface(color: color, fill: configuration.isPressed ? 0.55 : hovering ? 0.45 : 0.3))
-            .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(.white.opacity(focused ? 0.85 : 0), lineWidth: 1.5))
+        let fill = configuration.isPressed ? 0.55 : hovering ? 0.45 : 0.3
+        return configuration.label
+            .background(Self.surface(color: color, fill: enabled ? fill + (focused ? 0.20 : 0) : 0.3))
+            .opacity(enabled ? 1 : 0.42)
             .contentShape(RoundedRectangle(cornerRadius: 5))
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: hovering)
     }

@@ -1406,14 +1406,12 @@ final class IslandPanel: NSPanel {
             compactWidth: layout.compactSize.width,
             notchWidth: layout.notchWidth,
             edge: layout.edge,
-            edgeWorkHeight: layout.edge == nil ? 0 : IslandScreenResolver.currentVisibleFrame().height,
             onEdgeChange: { [weak self] presentation in
                 guard let self, self.edgePresentation != presentation else { return }
                 let moved = self.edgePresentation?.separateAnswer != presentation?.separateAnswer
                     || self.edgePresentation?.showsRow != presentation?.showsRow
                     || self.edgePresentation?.fan?.command != presentation?.fan?.command
                     || self.edgePresentation?.leading != presentation?.leading
-                    || self.edgePresentation?.fullToolsHeight != presentation?.fullToolsHeight
                     || self.edgePresentation?.showsIsland != presentation?.showsIsland
                 self.edgePresentation = presentation
                 if moved, layout.edge != nil {

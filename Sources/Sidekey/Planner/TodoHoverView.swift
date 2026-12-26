@@ -304,7 +304,6 @@ struct TodoHoverView: View {
     @Environment(\.islandHoverNavigation) private var navigation
     @State private var panelWidth: CGFloat = 310
     @State private var listHeight: CGFloat = 0
-    @State private var fieldHovered = false
     @State private var titleHovered = false
     @State private var titlePressed = false
     @FocusState private var titleFocused: Bool
@@ -338,9 +337,7 @@ struct TodoHoverView: View {
             }
             label
                 .background(RoundedRectangle(cornerRadius: 6)
-                    .fill(.white.opacity(titlePressed ? 0.19 : titleHovered ? 0.11 : 0)))
-                .overlay(RoundedRectangle(cornerRadius: 6)
-                    .strokeBorder(.white.opacity(titleFocused ? 0.9 : 0), lineWidth: 1.5))
+                    .fill(.white.opacity(titlePressed ? 0.24 : titleHovered ? 0.11 : titleFocused ? 0.18 : 0)))
                 .background(TodoTitleRegion(drag: drag, width: panelWidth, lift: {
                     guard let frame = drag.marker?.sourceFrame else { return nil }
                     return lift(from: frame, moving: true)
@@ -348,6 +345,7 @@ struct TodoHoverView: View {
                 .contentShape(Rectangle())
                 .onHover { titleHovered = $0 }
                 .focusable(floating == nil)
+                .focusEffectDisabled()
                 .focused($titleFocused)
                 .onKeyPress(keys: [.return, .space]) { _ in detach(); return .handled }
                 .accessibilityLabel(title)
@@ -403,12 +401,7 @@ struct TodoHoverView: View {
                     .font(.system(size: 12))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10).frame(height: 32)
-                    .background(.white.opacity(edge && store.canWrite && fieldHovered ? 0.16 : 0.1),
-                                in: RoundedRectangle(cornerRadius: 10))
-                    .onHover { if edge { fieldHovered = store.canWrite && $0 } }
-                    .overlay(RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(edge && inputFocused && store.canWrite ? Color(red: 0.51, green: 0.77, blue: 1)
-                                        : .white.opacity(inputFocused ? 0.7 : 0.18), lineWidth: edge && inputFocused ? 1.5 : 1))
+                    .modifier(IslandFieldSurface(radius: 10))
                     .focused($inputFocused)
                     .onSubmit { if model.submit() { inputFocused = true } }
                     .disabled(!store.canWrite)
@@ -687,8 +680,6 @@ private struct TodoHoverRow: View {
 
 /// Inline subtask/status/title field: Return commits, Escape cancels.
 private struct TodoInlineField: View {
-    @Environment(\.islandEdgeStyle) private var edge
-    @State private var hovering = false
     let placeholder: String
     let depth: Int
     @ObservedObject var model: TodoHoverModel
@@ -702,11 +693,7 @@ private struct TodoInlineField: View {
             .font(.system(size: 11.5))
             .foregroundStyle(.white)
             .padding(.horizontal, 8).frame(height: 26)
-            .background(.white.opacity(edge && hovering ? 0.16 : 0.1), in: RoundedRectangle(cornerRadius: 7))
-            .onHover { if edge { hovering = $0 } }
-            .overlay(RoundedRectangle(cornerRadius: 7)
-                .strokeBorder(edge && focused.wrappedValue ? Color(red: 0.51, green: 0.77, blue: 1)
-                                : .white.opacity(0.55), lineWidth: edge && focused.wrappedValue ? 1.5 : 1))
+            .modifier(IslandFieldSurface(radius: 7))
             .focused(focused)
             .onSubmit { if model.commitEditor() { focused.wrappedValue = false } }
             .onExitCommand { model.editor = nil }

@@ -208,9 +208,6 @@ extension View {
                     ))
                     .allowsHitTesting(false)
                 }
-                .overlay {
-                    IslandHoverGlassRim(shape: shape).allowsHitTesting(false)
-                }
         } else {
             self
         }

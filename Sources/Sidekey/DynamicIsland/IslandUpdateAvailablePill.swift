@@ -280,6 +280,7 @@ private struct IslandUpdatePillAction: View {
         }
         .buttonStyle(IslandUpdatePillActionStyle(primary: role == .primary, focused: focused))
         .focused($focused)
+        .focusEffectDisabled()
         .accessibilityLabel(label)
     }
 
@@ -302,11 +303,13 @@ private struct IslandUpdatePillActionStyle: ButtonStyle {
     @Environment(\.islandHoverNativePressed) private var nativePressed
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(Circle().fill(.white.opacity(enabled
-                ? ((configuration.isPressed || nativePressed) ? 0.36 : hovered ? 0.26 : primary ? 0.18 : 0.08) : 0.04)))
-            .overlay(Circle().strokeBorder(.white.opacity(enabled && focused ? 0.9 : primary ? 0.28 : 0.18),
-                lineWidth: enabled && focused ? 1.5 : IslandUpdateAvailablePillStyle.actionStrokeLineWidth))
+        let pressed = configuration.isPressed || nativePressed
+        let fill = hovered ? (focused ? 0.32 : 0.26) : focused ? 0.29 : primary ? 0.18 : 0.08
+        let opacity = enabled ? (pressed ? 0.36 : fill) : 0.04
+        return configuration.label
+            .background(Circle().fill(.white.opacity(opacity)))
+            .overlay(Circle().strokeBorder(.white.opacity(primary ? 0.28 : 0.18),
+                lineWidth: IslandUpdateAvailablePillStyle.actionStrokeLineWidth))
             .contentShape(Rectangle())
             .opacity(enabled ? 1 : 0.4)
             .onHover { hovered = enabled && $0 }

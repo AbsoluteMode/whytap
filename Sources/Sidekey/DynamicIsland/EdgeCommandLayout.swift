@@ -6,22 +6,11 @@ struct EdgeCommandLayout {
     static let ringInset: CGFloat = 56
     static let outerInset: CGFloat = 10
 
-    /// Show every unpinned action when it fits. On a short display keep the last
-    /// complete row above the Dock.
-    static func moreRows(pinned: Int, visibleHeight: CGFloat) -> Int {
-        let grid = IslandDropModeControl.controlsHoverPanelHeight(toolCount: pinned, edge: true)
-            - IslandDropModeControl.detachedPanelGap
-        let list = visibleHeight - ringInset - outerInset - grid
-        let available = list - IslandHoverMoreToolsLayout.dividerHeight - 2 * IslandHoverMoreToolsLayout.verticalInset
-        let spacing = IslandHoverMoreToolsLayout.rowSpacing
-        return max(1, Int((available + spacing) / (IslandHoverMoreToolsLayout.rowHeight + spacing)))
-    }
-
     // When the reply extends past a short tool, bottom-anchored commands share
     // its baseline. The window, SwiftUI content and event rectangles all use
     // this inset.
     static func drawerInset(anchor: EdgeAnchor?, bandHeight: CGFloat, answerHeight: CGFloat) -> CGFloat {
-        guard let anchor, anchor.searchAtBottom, bandHeight > 0, answerHeight > 0 else { return 0 }
+        guard let anchor, anchor.alignsToBottom, bandHeight > 0, answerHeight > 0 else { return 0 }
         return max(0, IslandFrameLayout.agentWingGap + answerHeight - bandHeight)
     }
 
@@ -62,20 +51,6 @@ struct EdgeCommandLayout {
             let inset = presentation.fan != nil ? Self.ringInset : Self.outerInset
             var x = orb.x - primary.midX
             var y = orb.y - primary.midY
-            // Keep the search field still from the pinned grid through a single
-            // result or an empty list. Reserve the longest normal grid only in
-            // this calculation, never in the clickable surface.
-            if !anchor.side.horizontal, expanded, let fan = presentation.fan, fan.drawerOpen, fan.command == nil {
-                let grid = IslandDropModeControl.controlsHoverPanelHeight(
-                    toolCount: HoverLayoutStore.columns * IslandHoverControlsLayout.maxVisibleRows, edge: true
-                ) - IslandDropModeControl.detachedPanelGap
-                let lower = anchor.searchAtBottom
-                let room = lower ? area.maxY - orb.y : orb.y - area.minY
-                // Filtering hides More's rows without moving the field away
-                // from the cursor. Reserve only the height of the open catalog.
-                let reach = max(72, max(grid, presentation.fullToolsHeight) + Self.outerInset - room)
-                y = lower ? orb.y - reach - primary.minY : orb.y + reach - primary.maxY
-            }
             switch anchor.side {
             case .left:   x = area.minX + inset - primary.minX
             case .right:  x = area.maxX - inset - primary.maxX

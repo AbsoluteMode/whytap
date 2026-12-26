@@ -695,8 +695,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(hover.symbol, idle.symbol)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(focus.focusRing, 0)
-        XCTAssertEqual(idle.focusRing, 0)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
+        XCTAssertGreaterThan(focus.symbol, idle.symbol)
 
         // A delete in progress disables the ×; the pointer may still be on it.
         let disabled = Look.deleteCross(hovered: false, pressed: false, focused: false, enabled: false)
@@ -716,7 +716,7 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let focus = Look.row(hovered: false, pressed: false, focused: true, enabled: true)
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(focus.focusRing, 0)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
         XCTAssertEqual(Look.row(hovered: true, pressed: true, focused: true, enabled: false),
                        Look.row(hovered: false, pressed: false, focused: false, enabled: false))
     }
@@ -855,7 +855,8 @@ final class MonitorDashboardDeletionTests: XCTestCase {
         let press = Look.confirmButton(hovered: true, pressed: true, focused: false, enabled: true)
         XCTAssertGreaterThan(hover.fill, idle.fill)
         XCTAssertGreaterThan(press.fill, hover.fill)
-        XCTAssertGreaterThan(Look.confirmButton(hovered: false, pressed: false, focused: true, enabled: true).focusRing, 0)
+        let focus = Look.confirmButton(hovered: false, pressed: false, focused: true, enabled: true)
+        XCTAssertGreaterThan(focus.fill, hover.fill)
         XCTAssertEqual(Look.confirmButton(hovered: true, pressed: true, focused: true, enabled: false),
                        Look.confirmButton(hovered: false, pressed: false, focused: false, enabled: false))
     }

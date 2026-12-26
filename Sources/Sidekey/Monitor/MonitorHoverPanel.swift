@@ -7,6 +7,7 @@ struct MonitorHoverPanel: View {
     @Environment(\.islandEdgeStyle) private var edge
     @StateObject private var store: MonitorStore
     @State private var selectedID: String?
+    @State private var refreshTask: Task<Void, Never>?
     @State private var deleting = false
     @StateObject private var confirmation = MonitorDeletionConfirmation()
     let onBack: () -> Void
@@ -65,8 +66,12 @@ struct MonitorHoverPanel: View {
                             DashPresenter.open(id: selectedID)
                         }
                         headerButton("arrow.clockwise", "Refresh dashboard") {
-                            store.reloadFiles()
-                            store.requestRefresh()
+                            refreshTask?.cancel()
+                            refreshTask = Task {
+                                await store.reloadFiles()
+                                guard !Task.isCancelled else { return }
+                                store.requestRefresh()
+                            }
                         }
                     }
                 }
@@ -114,6 +119,7 @@ struct MonitorHoverPanel: View {
         .overlay { confirmationOverlay }
         .task { store.start() }
         .onDisappear {
+            refreshTask?.cancel()
             confirmation.answer(delete: false)
             confirmation.dismissFailure()
             store.stop()

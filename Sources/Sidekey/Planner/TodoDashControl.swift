@@ -8,7 +8,8 @@ struct TodoDashControl: View {
     let store: PlannerStore
     var ink: Color = .white
     var open: (String) -> Void = { DashPresenter.open(id: $0) }
-    var choices: () -> [(id: String, title: String)] = { DashPresenter.choices() }
+    var choices: @MainActor () async -> [(id: String, title: String)] = { await DashPresenter.choices() }
+    private static var pendingMenu: Task<Void, Never>?
     @Environment(\.isEnabled) private var enabled
     @FocusState private var focus: Action?
     @State private var hoveringOpen = false
@@ -56,14 +57,29 @@ struct TodoDashControl: View {
     private func show(_ id: String) {
         guard enabled else { return }
         TodoHoverPreviewState.shared.anchor = nil
+        Self.pendingMenu?.cancel()
         open(id)
     }
 
     private func present() {
         guard enabled, anchor.window != nil else { return }
         TodoHoverPreviewState.shared.anchor = nil
-        let menu = TodoDashControl.menu(task: task, store: store, choices: choices())
-        anchor.showMenu(menu, NSPoint(x: 0, y: anchor.bounds.minY - 4), anchor)
+        Self.loadMenu(task: task, store: store, choices: choices) { [anchor] menu in
+            guard anchor.window?.isVisible == true else { return }
+            anchor.showMenu(menu, NSPoint(x: 0, y: anchor.bounds.minY - 4), anchor)
+        }
+    }
+
+    private static func loadMenu(task: PlannerTask, store: PlannerStore,
+                                 choices: @escaping @MainActor () async -> [(id: String, title: String)],
+                                 present: @escaping (NSMenu) -> Void) {
+        pendingMenu?.cancel()
+        pendingMenu = Task { @MainActor in
+            let boards = await choices()
+            guard !Task.isCancelled,
+                  store.archive.tasks.contains(where: { $0.id == task.id && $0.dashID == task.dashID }) else { return }
+            present(menu(task: task, store: store, choices: boards))
+        }
     }
 
     static func menu(task: PlannerTask, store: PlannerStore, choices: [(id: String, title: String)]) -> NSMenu {
@@ -94,8 +110,7 @@ struct TodoDashControl: View {
         TodoHoverPreviewState.shared.anchor = nil
         let point = NSEvent.mouseLocation
         // Let the row's context menu finish tracking before the chooser opens.
-        Task { @MainActor in
-            let menu = TodoDashControl.menu(task: task, store: store, choices: DashPresenter.choices())
+        loadMenu(task: task, store: store, choices: { await DashPresenter.choices() }) { menu in
             menu.popUp(positioning: nil, at: point, in: nil)
         }
     }

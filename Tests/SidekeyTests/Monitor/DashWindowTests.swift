@@ -52,7 +52,8 @@ final class DashWindowTests: XCTestCase {
             try JSONSerialization.data(withJSONObject: json).write(to: snapshot, options: .atomic)
         }
         try writeBoard("Sales", 208)
-        XCTAssertEqual(DashPresenter.choices(in: store).map(\.id), ["server-status", "result"])
+        let choices = await DashPresenter.choices(in: store)
+        XCTAssertEqual(choices.map(\.id), ["server-status", "result"])
         let file = root.appendingPathComponent("planner.json")
         let planner = PlannerStore(url: file)
         let task = PlannerTask(title: "Compare sales")
@@ -62,7 +63,8 @@ final class DashWindowTests: XCTestCase {
         planner.refreshFromDisk()
         let id = try XCTUnwrap(planner.archive.tasks.first?.dashID)
         let controller = MonitorWindowController(store: store)
-        let window = controller.prepare(id: id)
+        await controller.prepare(id: id).value
+        let window = try XCTUnwrap(controller.window)
         defer { window.close() }
         XCTAssertFalse(window.isVisible)
         XCTAssertEqual(window.title, "Sales")
@@ -79,23 +81,77 @@ final class DashWindowTests: XCTestCase {
         }
         try await waitForHeight(208)
         try writeBoard("Updated", 355)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(window.title, "Updated")
         try await waitForHeight(355)
         controller.windowWillStartLiveResize(Notification(name: NSWindow.willStartLiveResizeNotification))
         try writeBoard("After manual resize", 140)
-        store.reloadFiles()
+        await store.reloadFiles()
         try await Task.sleep(for: .milliseconds(160))
         XCTAssertEqual(host.frame.height, 355, accuracy: 1)
         try FileManager.default.removeItem(at: snapshot)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(window.title, "Dash")
         XCTAssertTrue(store.dashboards.isEmpty)
         XCTAssertEqual(planner.archive.tasks.first?.dashID, id)
         try writeBoard("Restored", 116)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(window.title, "Restored")
         XCTAssertFalse(window.isVisible)
+    }
+
+    func testLatestOpenWinsAndCloseCancelsPendingPresentation() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = MonitorStore(root: root)
+        try FileManager.default.createDirectory(at: store.dashboardsDirectory, withIntermediateDirectories: true)
+        for id in ["east", "west"] {
+            let json = #"{"id":"\#(id)","title":"\#(id)","widgets":[{"id":"one","kind":"metric","title":"Reading"}]}"#
+            try Data(json.utf8).write(to: store.dashboardsDirectory.appendingPathComponent(id + ".json"))
+        }
+        let controller = MonitorWindowController(store: store)
+        var presented: [String] = []
+        let first = controller.prepare(id: "east") { presented.append($0.title) }
+        let second = controller.prepare(id: "west") { presented.append($0.title) }
+        await first.value
+        await second.value
+        XCTAssertEqual(presented, ["west"])
+        let window = try XCTUnwrap(controller.window)
+        let closing = controller.prepare(id: "east") { _ in XCTFail("Closed window reopened") }
+        window.close()
+        await closing.value
+        XCTAssertTrue(closing.isCancelled)
+        XCTAssertFalse(window.isVisible)
+
+        await controller.prepare(id: "east") { presented.append($0.title) }.value
+        let reopened = try XCTUnwrap(controller.window)
+        defer { reopened.close() }
+        XCTAssertEqual(presented, ["west", "east"])
+
+        // Unlike the window's store, this surface starts after the directory exists.
+        let peer = MonitorStore(root: root)
+        await peer.reloadFiles()
+        XCTAssertEqual(peer.dashboards.map(\.id), ["east", "west"])
+
+        // A deletion on another surface invalidates a read even if the
+        // collector keeps its file. Start the read before posting the change.
+        let updated = #"{"id":"east","title":"Changed","widgets":[{"id":"one","kind":"metric","title":"Reading"}]}"#
+        try Data(updated.utf8).write(to: store.dashboardsDirectory.appendingPathComponent("east.json"), options: .atomic)
+        let read: Task<Void, Never>
+        if #available(macOS 26, *) {
+            read = Task.immediate { await store.reloadFiles() }
+        } else {
+            read = Task { await store.reloadFiles() }
+        }
+        try MonitorRemovedDashboards(ids: ["east"]).save(root: root)
+        NotificationCenter.default.post(name: MonitorStore.removedDashboardsChanged, object: peer.root.standardizedFileURL)
+        XCTAssertEqual(reopened.title, "Dash", "Both stores must process the deletion before the read returns")
+        XCTAssertEqual(store.dashboards.map(\.id), ["west"])
+        XCTAssertEqual(peer.dashboards.map(\.id), ["west"])
+        await read.value
+        XCTAssertEqual(reopened.title, "Dash")
+        XCTAssertEqual(store.dashboards.map(\.id), ["west"])
     }
 
     func testOffscreenPicker() async throws {
@@ -114,7 +170,7 @@ final class DashWindowTests: XCTestCase {
             try JSONSerialization.data(withJSONObject: board)
                 .write(to: store.dashboardsDirectory.appendingPathComponent(id + ".json"))
         }
-        store.reloadFiles()
+        await store.reloadFiles()
         let view = NSHostingView(rootView: MonitorHoverPanel(store: store, onBack: {})
             .environment(\.islandEdgeStyle, true).environment(\.colorScheme, .dark)
             .background(Color(white: 0.09)))

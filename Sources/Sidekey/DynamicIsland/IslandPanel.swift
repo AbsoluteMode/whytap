@@ -507,6 +507,10 @@ final class IslandPanel: NSPanel {
     /// `setHovered(_:)` so a stationary hover holds `.active`. Default no-op.
     var onIslandHoverChange: (Bool) -> Void = { _ in }
 
+    /// Recompute idle blockers on the current flow, including the initial
+    /// state of a replacement installed at launch or on full wake.
+    var onAgentFlowChange: () -> Void = {}
+
     /// A keyboard-opened drawer stays up independently of the pointer.
     var onIslandDrawerChange: (Bool) -> Void = { _ in }
 
@@ -779,15 +783,22 @@ final class IslandPanel: NSPanel {
     /// zones via `setAgentSurfaces`. Pushes the current value immediately so
     /// the surfaces reflect any state already present on the store.
     private func subscribeToAgentFlow() {
-        agentFlowCancellable = agentFlow.objectWillChange
+        agentFlowCancellable = Self.observeAgentFlow(agentFlow) { [weak self] in
+            self?.syncAgentSurfaces()
+            self?.onAgentFlowChange()
+        }
+    }
+
+    static func observeAgentFlow(_ flow: IslandAgentFlowStore,
+                                 changed: @escaping @MainActor () -> Void) -> AnyCancellable {
+        let observation = flow.objectWillChange
             .receive(on: RunLoop.main)
-            .sink { [weak self] _ in
-                // `objectWillChange` fires BEFORE the published value
-                // mutates; hop to the next runloop tick so we read the new
-                // `wing` / `answerPanelVisible`.
-                DispatchQueue.main.async { self?.syncAgentSurfaces() }
+            .sink { _ in
+                // Read the settled state after @Published has mutated.
+                DispatchQueue.main.async { changed() }
             }
-        syncAgentSurfaces()
+        changed()
+        return observation
     }
 
     /// Install / remove the local Cmd+C / Cmd+A monitor in lockstep with the
@@ -1721,6 +1732,16 @@ final class IslandPanel: NSPanel {
         .mouseMoved, .leftMouseDragged, .scrollWheel,
         .leftMouseDown, .rightMouseDown, .otherMouseDown
     ]
+
+    /// An unpaired wake can leave a live-looking global monitor that no
+    /// longer receives events. Keep the local monitor and any active drag.
+    func rearmMouseRoutingAfterWake() {
+        guard isShown else { return }
+        if let monitor = globalMouseMonitor { NSEvent.removeMonitor(monitor) }
+        globalMouseMonitor = nil
+        startMouseEventRouting()
+        refreshMouseEventRouting()
+    }
 
     private func startMouseEventRouting() {
         if globalMouseMonitor == nil {

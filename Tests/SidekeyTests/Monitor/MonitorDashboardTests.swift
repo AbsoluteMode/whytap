@@ -1,3 +1,4 @@
+import Combine
 import XCTest
 @testable import Sidekey
 
@@ -103,7 +104,33 @@ final class MonitorDashboardTests: XCTestCase {
 
 @MainActor
 final class MonitorStoreTests: XCTestCase {
-    func testReloadDetectsAtomicUpdatesAndReportsMalformedFiles() throws {
+    func testUnchangedChartPublishesOnceAndAChangedPointPublishesAgain() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let store = MonitorStore(root: root, collector: { _ in throw CancellationError() })
+        try FileManager.default.createDirectory(at: store.dashboardsDirectory, withIntermediateDirectories: true)
+        let path = store.dashboardsDirectory.appendingPathComponent("chart.json")
+        func write(value: Double) throws {
+            let points = (0..<512).map { MonitorDataPoint(label: String($0), value: value) }
+            let chart = MonitorWidget(id: "chart", kind: .chart, title: "Speed", points: points)
+            let board = MonitorDashboard(id: "speed", title: "Speed", widgets: [chart])
+            try JSONEncoder().encode(board).write(to: path, options: .atomic)
+        }
+        var publications = 0
+        let watch = store.$dashboards.dropFirst().sink { _ in publications += 1 }
+        defer { watch.cancel() }
+        try write(value: 1)
+        await store.reloadFiles()
+        try write(value: 1)
+        await store.reloadFiles()
+        XCTAssertEqual(publications, 1)
+        try write(value: 2)
+        await store.reloadFiles()
+        XCTAssertEqual(publications, 2)
+        XCTAssertEqual(store.dashboards.first?.widgets.first?.points?.last?.value, 2)
+    }
+
+    func testReloadDetectsAtomicUpdatesAndReportsMalformedFiles() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("dashboards")
@@ -111,18 +138,18 @@ final class MonitorStoreTests: XCTestCase {
         let file = directory.appendingPathComponent("ops.json")
         let store = MonitorStore(root: root)
         try Data(#"{"id":"ops","title":"First","widgets":[{"id":"one","kind":"metric","title":"Reading"}]}"#.utf8).write(to: file, options: .atomic)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(store.dashboards.map(\.title), ["First"])
         try Data(#"{"id":"ops","title":"Updated","widgets":[{"id":"one","kind":"metric","title":"Reading"}]}"#.utf8).write(to: file, options: .atomic)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(store.dashboards.map(\.title), ["Updated"])
         try Data("{".utf8).write(to: directory.appendingPathComponent("broken.json"))
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertEqual(store.dashboards.count, 1)
         XCTAssertNotNil(store.dashboardError)
     }
 
-    func testSymlinkDashboardIsNotRead() throws {
+    func testSymlinkDashboardIsNotRead() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let directory = root.appendingPathComponent("dashboards")
@@ -131,7 +158,7 @@ final class MonitorStoreTests: XCTestCase {
         try Data(#"{"id":"ops","title":"Outside","widgets":[{"id":"one","kind":"metric","title":"Reading"}]}"#.utf8).write(to: external)
         try FileManager.default.createSymbolicLink(at: directory.appendingPathComponent("link.json"), withDestinationURL: external)
         let store = MonitorStore(root: root)
-        store.reloadFiles()
+        await store.reloadFiles()
         XCTAssertTrue(store.dashboards.isEmpty)
         XCTAssertNotNil(store.dashboardError)
     }
@@ -144,7 +171,7 @@ final class MonitorStoreTests: XCTestCase {
             .write(to: root.appendingPathComponent("servers.json"))
         let collector = MonitorTestCollector()
         let store = MonitorStore(root: root) { _ in try await collector.collect() }
-        store.reloadFiles()
+        await store.reloadFiles()
         await store.refreshServers()
         let original = try XCTUnwrap(store.readings.first)
         XCTAssertEqual(original.metrics, MonitorDashboardTests.metrics)

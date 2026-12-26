@@ -169,9 +169,10 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     /// and a length-monotonic guard would freeze the ticker.
     private var lastEmittedPartial: String = ""
 
-    /// Every chunk of the take, kept by the session itself: the engine's turn
-    /// buffer stops at 20 MB (about 11 minutes), and the pasted text must
-    /// cover a longer take too.
+    /// Reuse the engine's recovery buffer while it contains the whole take.
+    /// Keep our own copy only for sources without that guarantee, or from
+    /// the first packet the bounded recovery buffer could not hold.
+    private var sharedByteCount = 0
     private var streamed = Data()
     private var bytesSinceLastDecode = 0
     private var hasNewSignal = false
@@ -325,15 +326,28 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
         takeAudio()
     }
 
-    /// The whole take: the session's own copy of the stream, or the engine's
-    /// turn buffer when that holds more (a source that tees without streaming).
+    /// The whole take, also available for Retry. A source can capture more
+    /// than it streamed, including audio waiting in the drain queue.
     private func takeAudio() -> Data {
         let captured = audioEngine.capturedPCM16()
         return streamed.count >= captured.count ? streamed : captured
     }
 
     private func ingest(_ chunk: Data) {
-        streamed.append(chunk)
+        if streamed.isEmpty, let buffer = audioEngine.streamedPrefix {
+            let next = sharedByteCount + chunk.count
+            if next <= buffer.byteCount {
+                sharedByteCount = next
+            } else {
+                // A later, smaller residual can fit after a rejected packet.
+                // Copy only the contiguous prefix we consumed, then follow
+                // the stream for the rest of the take, including that residual.
+                streamed = buffer.snapshotPCM16().prefix(sharedByteCount)
+                streamed.append(chunk)
+            }
+        } else {
+            streamed.append(chunk)
+        }
         guard !stopping, !cancelRequested else { return }
         bytesSinceLastDecode += chunk.count
         // Voice isolation can deliver long runs of digital silence. Skip
@@ -371,7 +385,10 @@ final class OnDeviceTranscriptionSession: StreamingSessionRunning {
     }
 
     private func partialWindow() -> (pcm: Data, shifted: Bool) {
-        let audio = streamed
+        // The engine can be ahead of the consumer. Preview exactly the
+        // packets already ingested, without retaining a snapshot across await.
+        let audio = streamed.isEmpty
+            ? audioEngine.capturedPCM16().prefix(sharedByteCount) : streamed
         let start = max(audio.startIndex, audio.endIndex - Self.partialWindowSamples * 2)
         // A slice would retain the entire backing store across an await and
         // make the next append copy the whole take. Copy only the bounded tail.

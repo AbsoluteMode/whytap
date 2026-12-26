@@ -7,12 +7,12 @@ import SwiftUI
 /// enumerate directory paths in Tasks or start a server poll to build a menu.
 @MainActor
 enum DashPresenter {
-    static func choices() -> [(id: String, title: String)] {
-        choices(in: MonitorStore())
+    static func choices() async -> [(id: String, title: String)] {
+        await choices(in: MonitorStore())
     }
 
-    static func choices(in store: MonitorStore) -> [(id: String, title: String)] {
-        store.reloadFiles()
+    static func choices(in store: MonitorStore) async -> [(id: String, title: String)] {
+        await store.reloadFiles()
         var result: [(id: String, title: String)] = []
         if store.serverStatusListed { result.append((MonitorStore.serverStatusID, "Server status")) }
         result += store.dashboards.map { ($0.id, $0.title) }
@@ -47,6 +47,7 @@ enum DashWindowLayout {
 final class MonitorWindowController: NSWindowController, NSWindowDelegate {
     static let shared = MonitorWindowController()
     private let store: MonitorStore
+    private var opening: Task<Void, Never>?
     private var titleUpdates: AnyCancellable?
     private var presentation: UUID?
     private var currentID: String?
@@ -62,20 +63,32 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
     required init?(coder: NSCoder) { nil }
 
     func show(id: String) {
-        let window = prepare(id: id)
-        NSApp.activate(ignoringOtherApps: true)
-        if window.isMiniaturized { window.deminiaturize(nil) }
-        window.makeKeyAndOrderFront(nil)
+        prepare(id: id) { window in
+            NSApp.activate(ignoringOtherApps: true)
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+        }
     }
 
-    func prepare(id: String) -> NSWindow {
-        if currentID == id, let window, window.isVisible {
-            store.reloadFiles()
-            return window
+    /// Keep the current document live until its replacement is ready. Only
+    /// the latest request may configure or bring the window to the front.
+    @discardableResult
+    func prepare(id: String, present: @escaping (NSWindow) -> Void = { _ in }) -> Task<Void, Never> {
+        opening?.cancel()
+        let request = Task { [weak self] in
+            guard let self, !Task.isCancelled else { return }
+            await store.reloadFiles()
+            guard !Task.isCancelled else { return }
+            present(configure(id: id))
         }
+        opening = request
+        return request
+    }
+
+    private func configure(id: String) -> NSWindow {
+        if currentID == id, let window, window.isVisible { return window }
         titleUpdates = nil
         store.stop()
-        store.reloadFiles()
         let board = store.dashboards.first { $0.id == id }
         let server = id == MonitorStore.serverStatusID
         let content = CGSize(width: board?.preferredWidth ?? (server ? 620 : 360),
@@ -149,6 +162,8 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
     }
 
     func windowWillClose(_ notification: Notification) {
+        opening?.cancel()
+        opening = nil
         titleUpdates = nil
         presentation = nil
         currentID = nil

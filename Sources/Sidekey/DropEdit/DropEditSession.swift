@@ -24,6 +24,8 @@ final class DropEditSession {
         var continuationOnly = true
         var liveUnconfirmed: DropEditRequest.Result?
         var blockedEdit: (remaining: String?, cached: Bool)?
+        /// A complete preview can fill an empty audio Retry in History only.
+        var retryPreview = ""
         fileprivate(set) var diagnostics = DropEditDiagnostics()
         var isNewDraft: Bool { target.text.isEmpty }
 
@@ -52,6 +54,17 @@ final class DropEditSession {
             return .init(action: action, text: target.previousDictation, chunk: nil, formatting: .plain)
         }
 
+        /// Acknowledgements consume speech even without a change in the field.
+        /// Never include an already handled command in a known remainder.
+        func markInterrupted(_ transcript: String, cached: Bool = false) {
+            guard !mayHavePosted, !liveSpeech.isEmpty else { return }
+            switch DropEditSpeechProgress.delta(applied: liveSpeech, current: transcript) {
+            case .unchanged: return
+            case .continuation(let words): blockedEdit = (words, cached)
+            case .revised: blockedEdit = (nil, cached)
+            }
+        }
+
         /// Preserve the verified draft and its full transcript as usual.
         /// Link to a separate remainder only when the spoken prefix matches.
         func interruptedNotice(for take: DropProcessingRetry, recorder: DropHistoryRecorder?) -> LocalNotificationEvent? {
@@ -77,8 +90,9 @@ final class DropEditSession {
             // An acknowledgement alone stays silent. A later blocked edit
             // still has its own undelivered speech.
             guard lastLiveAction == nil, liveSpeech.isEmpty || blockedEdit != nil else { return nil }
+            let words = blockedEdit?.remaining ?? take.rawText
             if historyID == nil {
-                historyID = recorder?.recordID(rawTranscript: take.rawText, formattedText: take.rawText,
+                historyID = recorder?.recordID(rawTranscript: words, formattedText: words,
                                                targetApp: take.targetApp)
             }
             return LocalNotificationEvent(
@@ -367,8 +381,15 @@ final class DropEditSession {
     /// already present at Stop and is still verifiable after settling.
     func closeRecording(turnID: String? = nil) async -> Context? {
         markStopped()
-        guard let context = await claim(turnID: turnID), !context.isNewDraft else { return nil }
+        guard let context = await claimRecordedEdit(turnID: turnID) else { return nil }
         context.closed = true
+        return context
+    }
+
+    /// A broken stream must resolve the full recording before sealing this
+    /// draft. An independently verified fresh insertion keeps ordinary Drop.
+    func claimRecordedEdit(turnID: String? = nil) async -> Context? {
+        guard let context = await claim(turnID: turnID), !context.isNewDraft else { return nil }
         if let insertion = insertionAtStop, let stoppedAt {
             insertionAtStop = nil
             try? await Task.sleep(until: stoppedAt.advanced(by: .milliseconds(150)), clock: .continuous)
@@ -377,7 +398,6 @@ final class DropEditSession {
                 watcher?.cancel()
                 glow.hide()
                 context.target = insertion
-                context.closed = false
                 return nil
             }
         }

@@ -88,6 +88,31 @@ boundary. If the prefix changed, link only to the last verified draft.
 An uncertain post still requires inspection and never produces a second
 copy of words that may already have reached the editor.
 
+On 2026-12-26 the release review reproduced two more interruptions.
+A model timeout or wait after an earlier change or acknowledgement left
+the new words unaccounted for. Preserve that outcome through Stop. A final
+request tells the model recording ended. An incomplete last command can
+still receive a wait and a completed acknowledgement can still change
+nothing. Keep unsolicited commands out of the editor. Link the notice
+to the unapplied words using the same rule as a failed field check.
+When that insert fails, Retry only attempts to save those words again.
+
+Closing a broken stream as an empty final also discarded the retained PCM.
+Use the normal speech route and batch deadline before closing the Edit.
+Wait for read-back of an in-flight write. A batch transcript may differ
+from live speech. Only an aligned prefix authorizes the remaining words,
+and the same draft and caret must still verify. If the original model
+is unavailable or batch fails, close the editor and retain the audio for
+Retry. Manual recovery can then save words to History without issuing a
+text request, changing the clipboard or touching the field. A possible
+unconfirmed post still requires inspection and rules out replay.
+
+A batch timeout used to leave the preview behind when the editor closed.
+If Retry then returned silence, the turn ended without saving those words.
+Keep the complete preview in memory with the closed context through
+repeated failures. Use it only for History when recovery returns no words.
+The same applied prefix rules still protect against saving a duplicate.
+
 Renew the ten-second offer only at completion. Run the changed-word
 highlight after confirmation so the animation never delays a live edit.
 
@@ -97,3 +122,8 @@ and target still match. The editor's
 Undo history may include manual work. Replacing our own confirmed range
 keeps that recovery bounded. A cancelled request may already have reached
 the provider. One take can incur charges for several model calls.
+
+Edit and a visible Agent answer share the bare Escape monitor. A phase
+change alone cannot identify the owner while final recognition runs.
+Suspend the answer before arming Edit and rebind the answer immediately
+on release. The shared monitor drains a held cancellation through key-up.

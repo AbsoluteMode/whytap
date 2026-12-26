@@ -2163,8 +2163,11 @@ extension DropEditTests {
         XCTAssertEqual(context.liveSpeech, "Хорошо")
         let take = DropProcessingRetry(rawText: final, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
         let store = try SQLiteHistoryStore(path: ":memory:")
-        XCTAssertNotNil(context.interruptedNotice(for: take, recorder: DropHistoryRecorder(store: store)))
-        XCTAssertEqual(try store.latestDropEntries(limit: 2).map(\.rawTranscript), [final])
+        let notice = try XCTUnwrap(context.interruptedNotice(for: take, recorder: DropHistoryRecorder(store: store)))
+        let rows = try store.latestDropEntries(limit: 2)
+        XCTAssertEqual(rows.map(\.rawTranscript), ["В четверг"])
+        XCTAssertEqual(rows.map(\.formattedText), ["В четверг"])
+        XCTAssertEqual(notice.dropHistoryID, rows.first?.id)
         AppState.shared.screenshotActive = false
         await live.finish(transcript: final)
         XCTAssertEqual(editor.pastes, 0)
@@ -3299,6 +3302,369 @@ extension DropEditTests {
             XCTAssertEqual(editor.pastes, 1, blockedAt)
             XCTAssertEqual(editor.value, "📌 Встреча в пятницу в 15:00.", blockedAt)
             await engine.waitForPendingRestore()
+        }
+    }
+}
+
+extension DropEditTests {
+    func testSecondCommandFailureOrWaitSavesOnlyRemainderAfterChangeOrAcknowledgement() async throws {
+        for acknowledged in [false, true] {
+            for wait in [false, true] {
+                for finalOnly in [false, true] {
+                    let editor = Editor()
+                    let engine = editor.engine()
+                    let session = DropEditSession(enabled: { true })
+                    defer { session.reset() }
+                    var requests = [DropEditLive.Input]()
+                    let first = acknowledged ? "Оставь как есть." : "В четверг."
+                    let rest = "Нет, в пятницу."
+                    let raw = first + " " + rest
+                    let live = try liveTake(editor, session, engine) { input in
+                        requests.append(input)
+                        if requests.count == 1 {
+                            return acknowledged ? #"["none",[],""]"# : #"["edit",[["среду","четверг"]],""]"#
+                        }
+                        if wait { return #"["wait",[],""]"# }
+                        throw URLError(.timedOut)
+                    }
+                    live.receive(first, now: 0)
+                    await live.sample(level: 0, now: 0.4)?.value
+                    if !finalOnly {
+                        live.receive(raw, now: 1)
+                        await live.sample(level: 0, now: 1.4)?.value
+                    }
+                    await live.finish(transcript: raw)
+                    await live.finish(transcript: raw)
+                    let closed = await session.closeRecording()
+                    let context = try XCTUnwrap(closed)
+                    let store = try SQLiteHistoryStore(path: ":memory:")
+                    let recorder = DropHistoryRecorder(store: store)
+                    let take = DropProcessingRetry(rawText: raw, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+                    let unsaved = try XCTUnwrap(context.interruptedNotice(for: take, recorder: nil))
+                    XCTAssertNil(unsaved.dropHistoryID)
+                    XCTAssertFalse(unsaved.body.contains("History"))
+                    let saved = try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder))
+                    XCTAssertEqual(context.interruptedNotice(for: take, recorder: recorder)?.dropHistoryID, saved.dropHistoryID)
+                    let rows = try store.latestDropEntries(limit: 4)
+                    XCTAssertEqual(saved.dropHistoryID, rows.first?.id)
+                    let newer = try store.insertDropEntry(createdAt: .now, rawTranscript: "other",
+                                                          formattedText: "other", targetApp: nil)
+                    let cards = HistoryStripFeed(store: store).dropCards(startingWith: saved.dropHistoryID)
+                    guard case .drop(let row) = cards.first else { return XCTFail("Missing History card") }
+                    XCTAssertNotEqual(row.id, newer)
+                    XCTAssertEqual(row.formattedText, rest)
+                    XCTAssertFalse((saved.title + saved.body).contains(rest))
+                    XCTAssertEqual(rows.map(\.rawTranscript), acknowledged ? [rest] : [rest, raw])
+                    XCTAssertEqual(rows.map(\.formattedText), acknowledged ? [rest] : [rest, "Встреча в четверг в 15:00"])
+                    XCTAssertFalse(session.finishLive(context))
+                    XCTAssertEqual(requests.map(\.speech), [first, rest])
+                    XCTAssertEqual(requests.map(\.recordingEnded), [false, finalOnly])
+                    XCTAssertEqual(editor.pastes, acknowledged ? 0 : 1)
+                    await engine.waitForPendingRestore()
+                }
+            }
+        }
+    }
+
+    func testEditBatchAppliesOnlyNewWordsBeforeClosingAndNeverRebasesOnAmbiguity() async throws {
+        let pcm = Data(repeating: 42, count: 32_000)
+        for result in [StreamingSessionResult.degraded, .failed(.watchdogTimeout)] {
+            XCTAssertTrue(DropEditRecovery.needed(for: result, stopped: true, hasAudio: true, resilient: true))
+            for scenario in ["first", "next", "revised", "unchanged", "focus", "failed", "ack"] {
+                let editor = Editor()
+                let engine = editor.engine()
+                let session = DropEditSession(enabled: { true })
+                defer { session.reset() }
+                let first = "В четверг."
+                let rest = "В пятницу."
+                let raw = scenario == "first" ? rest : scenario == "revised" ? "На субботу. " + rest
+                    : scenario == "unchanged" ? first : first + " " + rest
+                var calls = [String]()
+                let live = try liveTake(editor, session, engine) { input in
+                    calls.append(input.speech)
+                    if input.speech == first {
+                        return scenario == "ack" ? #"["none",[],""]"# : #"["edit",[["среду","четверг"]],""]"#
+                    }
+                    if scenario == "failed" { throw URLError(.timedOut) }
+                    let previous = scenario == "first" || scenario == "ack" ? "среду" : "четверг"
+                    return #"["edit",[["\#(previous)","пятницу"]],""]"#
+                }
+                if scenario != "first" {
+                    live.receive(first, now: 0)
+                    await live.sample(level: 0, now: 0.4)?.value
+                    if scenario == "failed" {
+                        live.receive(raw, now: 1)
+                        await live.sample(level: 0, now: 1.4)?.value
+                    }
+                }
+                live.stop()
+                let claimed = await session.claimRecordedEdit()
+                let context = try XCTUnwrap(claimed)
+                var batches = 0
+                let outcome = await DropEditRecovery.resolve(
+                    result: result, pcm: pcm, partial: "clipped", session: session, context: context,
+                    live: live, account: .soniox, available: true, isCurrent: { true },
+                    noteFailure: { _ in XCTFail("Unexpected batch failure") }
+                ) { audio in
+                    XCTAssertFalse(context.closed)
+                    XCTAssertEqual(audio, pcm)
+                    batches += 1
+                    if scenario == "focus" { editor.focused = false }
+                    return raw
+                }
+                guard case .finished(let full) = outcome else { return XCTFail("Expected full batch") }
+                XCTAssertEqual(full, raw)
+                XCTAssertTrue(context.closed)
+                XCTAssertEqual(batches, 1)
+                let missing = ["revised", "focus", "failed"].contains(scenario)
+                let noSecond = ["revised", "focus", "unchanged"].contains(scenario)
+                let take = DropProcessingRetry(rawText: full, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+                let store = try SQLiteHistoryStore(path: ":memory:")
+                let notice = context.interruptedNotice(for: take, recorder: DropHistoryRecorder(store: store))
+                XCTAssertEqual(notice != nil, missing, scenario)
+                if missing {
+                    let rows = try store.latestDropEntries(limit: 3)
+                    XCTAssertEqual(notice?.dropHistoryID, rows.first?.id)
+                    XCTAssertEqual(rows.map(\.rawTranscript), scenario == "revised" ? [raw] : [rest, raw])
+                }
+                XCTAssertEqual(calls, scenario == "first" ? [rest] : noSecond ? [first] : [first, rest], scenario)
+                XCTAssertEqual(editor.pastes, scenario == "next" ? 2 : 1)
+                XCTAssertTrue(editor.value.contains(missing || noSecond ? "четверг" : "пятницу"), scenario)
+                await engine.waitForPendingRestore()
+            }
+        }
+    }
+
+    func testEditRetryKeepsExactAudioAndCanOnlySaveRecoveredWordsToHistory() async throws {
+        let pcm = Data(repeating: 42, count: 32_000)
+        // A successful nonempty batch supersedes the preview. If the provider
+        // reports silence after several attempts, keep the original words.
+        let scenarios: [(StreamingSessionResult, String?)] = [
+            (.failed(.localModelPreparing), nil), (.degraded, nil), (.failed(.watchdogTimeout), nil),
+            (.degraded, ""), (.degraded, " \n ")
+        ]
+        for applied in [false, true] {
+            for (result, emptyBatch) in scenarios {
+                let editor = Editor()
+                let engine = editor.engine()
+                let session = DropEditSession(enabled: { true })
+                defer { session.reset() }
+                var calls = [String]()
+                let live = try liveTake(editor, session, engine) { input in
+                    calls.append(input.speech)
+                    return #"["edit",[["среду","четверг"]],""]"#
+                }
+                let first = "В четверг."
+                let rest = "В пятницу."
+                if applied {
+                    live.receive(first, now: 0)
+                    await live.sample(level: 0, now: 0.4)?.value
+                }
+                let expected = applied ? first + " " + rest : rest
+                let preview = emptyBatch == nil ? "В субботу." : expected
+                live.receive(preview, now: 1)
+                live.stop()
+                let claimed = await session.claimRecordedEdit()
+                let context = try XCTUnwrap(claimed)
+                var batches = 0
+                var failures = 0
+                let initial = await DropEditRecovery.resolve(
+                    result: result, pcm: pcm, partial: preview, session: session, context: context,
+                    live: live, account: .thisMac, available: true, isCurrent: { true },
+                    noteFailure: { _ in failures += 1 }
+                ) { _ in batches += 1; throw AppDelegate.BatchRecoveryTimeout() }
+                guard case .retry(let retained, _) = initial else { return XCTFail("Expected retained PCM") }
+                XCTAssertTrue(context.closed)
+                XCTAssertEqual(retained, pcm)
+                XCTAssertEqual(batches, result == .failed(.localModelPreparing) ? 0 : 1)
+                XCTAssertEqual(failures, 1)
+                session.reset()
+                editor.paste(" Typed")
+                let before = editor.value
+                let pending = await DropEditRecovery.resolve(
+                    result: .degraded, pcm: retained, partial: "", session: session, context: context,
+                    live: nil, account: .thisMac, available: false, isCurrent: { true },
+                    noteFailure: { _ in failures += 1 }
+                ) { _ in XCTFail("Unavailable"); return "" }
+                guard case .retry(let retried, _) = pending else { return XCTFail("Lost Retry") }
+                let delivered = await DropEditRecovery.resolve(
+                    result: .degraded, pcm: retried, partial: "", session: session, context: context,
+                    live: nil, account: .thisMac, available: true, isCurrent: { true },
+                    noteFailure: { _ in XCTFail("Unexpected batch failure") }
+                ) { audio in
+                    XCTAssertEqual(audio, pcm)
+                    return emptyBatch ?? expected
+                }
+                guard case .finished(let raw) = delivered else { return XCTFail("Expected recovered text") }
+                XCTAssertEqual(raw, expected)
+                let store = try SQLiteHistoryStore(path: ":memory:")
+                let take = DropProcessingRetry(rawText: raw, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+                XCTAssertNil(context.interruptedNotice(for: take, recorder: nil)?.dropHistoryID)
+                let recorder = DropHistoryRecorder(store: store)
+                let notice = try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder))
+                XCTAssertEqual(context.interruptedNotice(for: take, recorder: recorder)?.dropHistoryID, notice.dropHistoryID)
+                let rows = try store.latestDropEntries(limit: 3)
+                XCTAssertEqual(rows.map(\.rawTranscript), applied ? [rest, expected] : [rest])
+                XCTAssertEqual(rows.first?.formattedText, rest)
+                XCTAssertEqual(notice.dropHistoryID, rows.first?.id)
+                XCTAssertEqual(rows.count, applied ? 2 : 1)
+                XCTAssertEqual(editor.value, before)
+                XCTAssertEqual(calls, applied ? [first] : [])
+                XCTAssertEqual(editor.pastes, applied ? 1 : 0)
+                await engine.waitForPendingRestore()
+            }
+        }
+    }
+
+    func testNewTakeSupersedesEmptyEditAudioRetryWithoutSavingOldPreview() async throws {
+        let editor = Editor()
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let live = try liveTake(editor, session, editor.engine()) { _ in XCTFail("Unexpected edit"); return "" }
+        let preview = "В пятницу."
+        live.receive(preview, now: 0)
+        live.stop()
+        let claimed = await session.claimRecordedEdit()
+        let context = try XCTUnwrap(claimed)
+        let initial = await DropEditRecovery.resolve(
+            result: .degraded, pcm: Data([1]), partial: preview, session: session, context: context,
+            live: live, account: .thisMac, available: true, isCurrent: { true }, noteFailure: { _ in }
+        ) { _ in throw AppDelegate.BatchRecoveryTimeout() }
+        guard case .retry(let audio, _) = initial else { return XCTFail("Expected audio Retry") }
+        session.reset()
+        let owner = DropTake()
+        owner.pendingRetry = .editAudio(audio, app: "Test", context: context)
+        XCTAssertEqual(owner.pauseForSleep(phase: .deliveryFailed), .deliveryFailed)
+        guard case .editAudio(let pcm, _, let closed) = owner.pendingRetry else { return XCTFail("Missing Retry") }
+        let generation = owner.generation
+        let outcome = await DropEditRecovery.resolve(
+            result: .degraded, pcm: pcm, partial: "", session: session, context: closed,
+            live: nil, account: .thisMac, available: true, isCurrent: { owner.generation == generation },
+            noteFailure: { _ in XCTFail("Stale failure") }
+        ) { _ in
+            owner.begin(mode: .fast, route: nil)
+            owner.pendingRetry = .audio(Data([2]), app: "New", pid: 2)
+            return ""
+        }
+        owner.finishRetry(generation: generation, phase: .idle)
+        XCTAssertNil(outcome)
+        XCTAssertNil(closed.historyID)
+        XCTAssertEqual(editor.pastes, 0)
+        guard case .audio(let newer, _, _) = owner.pendingRetry else { return XCTFail("Lost new take") }
+        XCTAssertEqual(newer, Data([2]))
+    }
+
+    func testMissingEditAudioAndUnconfirmedWriteNeverReplayOrReportACompletedEdit() async throws {
+        for posted in [false, true] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            var calls = 0
+            let live = try liveTake(editor, session, engine) { _ in
+                calls += 1
+                return #"["edit",[["среду","четверг"]],""]"#
+            }
+            if posted {
+                editor.onCommandDown = { editor.clipboard = "Other" }
+                live.receive("В четверг.", now: 0)
+                await live.sample(level: 0, now: 0.4)?.value
+            }
+            live.stop()
+            let claimed = await session.claimRecordedEdit()
+            let context = try XCTUnwrap(claimed)
+            let result = await DropEditRecovery.resolve(
+                result: .failed(.watchdogTimeout), pcm: posted ? Data([1]) : Data(), partial: "",
+                session: session, context: context, live: live, account: .soniox, available: true,
+                isCurrent: { true }, noteFailure: { _ in XCTFail("No batch attempt expected") }
+            ) { _ in XCTFail("Unexpected transcription"); return "" }
+            if posted {
+                guard case .finished = result else { return XCTFail("Expected inspection") }
+                XCTAssertTrue(context.mayHavePosted)
+                XCTAssertNotNil(context.liveUnconfirmed)
+            } else {
+                guard case .unavailable = result else { return XCTFail("Expected a warning") }
+                XCTAssertFalse(DropEditRecovery.unavailableNotice().canActivate)
+            }
+            XCTAssertTrue(context.closed)
+            XCTAssertEqual(calls, posted ? 1 : 0)
+            XCTAssertEqual(editor.pastes, posted ? 1 : 0)
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testCancelledOrSupersededRecoveryDoesNotStartAnEditOrArmRetry() async throws {
+        XCTAssertFalse(DropEditRecovery.needed(for: .cancelled, stopped: true, hasAudio: true, resilient: true))
+        XCTAssertFalse(DropEditRecovery.needed(for: .failed(.watchdogTimeout), stopped: true, hasAudio: true, resilient: false))
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        let editor = Editor()
+        let live = try liveTake(editor, session, editor.engine()) { _ in XCTFail("Stale edit"); return "" }
+        live.stop()
+        let claimed = await session.claimRecordedEdit()
+        let context = try XCTUnwrap(claimed)
+        var current = true
+        let result = await DropEditRecovery.resolve(
+            result: .degraded, pcm: Data([1, 2]), partial: "stale", session: session, context: context,
+            live: live, account: .soniox, available: true, isCurrent: { current },
+            noteFailure: { _ in XCTFail("Stale failure") }
+        ) { _ in
+            current = false
+            live.cancel()
+            session.reset()
+            return "В пятницу."
+        }
+        XCTAssertNil(result)
+        XCTAssertEqual(editor.pastes, 0)
+    }
+}
+
+extension DropEditTests {
+    func testEditRecoveryPresentation() async throws {
+        let message = DropEditRecovery.historyFailureMessage
+        XCTAssertLessThan(IslandDeliveryFailureView.faceWidth(message: message), IslandFrameLayout.agentWingDeliveryFailedWidth)
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDIT_RENDER"] else { return }
+        let directory = URL(fileURLWithPath: path)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        var notices = [LocalNotificationEvent]()
+        for scenario in ["ack", "applied", "ambiguous"] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { session.reset() }
+            let live = try liveTake(editor, session, engine) { _ in
+                scenario == "ack" ? #"["none",[],""]"# : #"["edit",[["среду","четверг"]],""]"#
+            }
+            live.receive("В четверг.", now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            live.stop()
+            let closed = await session.closeRecording()
+            let context = try XCTUnwrap(closed)
+            let raw = scenario == "ambiguous" ? "Другой день." : "В четверг. В пятницу."
+            context.markInterrupted(raw)
+            let take = DropProcessingRetry(rawText: raw, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+            let recorder = DropHistoryRecorder(store: try SQLiteHistoryStore(path: ":memory:"))
+            notices.append(try XCTUnwrap(context.interruptedNotice(for: take, recorder: recorder)))
+            await engine.waitForPendingRestore()
+        }
+        notices.append(DropEditRecovery.unavailableNotice())
+        for side in [IslandPosition.right, .left, .top, .bottom] {
+            for hovered in [false, true] {
+                let preview = VStack(spacing: 20) {
+                    ForEach(notices.indices, id: \.self) { i in
+                        IslandNotificationPill(event: notices[i], deadline: .now, duration: 8, side: side)
+                            .content(progress: 0.7, hovered: hovered)
+                    }
+                    IslandDeliveryFailureView(message: message, height: 36, onRetry: {}, onDismiss: {})
+                        .background { EdgePanelSurface(capsule: true) }
+                }
+                .environment(\.islandEdgeStyle, true)
+                .frame(width: 356, height: 296)
+                .background(Color(white: 0.21))
+                let name = "edge-\(side.rawValue)" + (hovered ? "-hover" : "")
+                try FeaturesFixture.render(preview, size: CGSize(width: 356, height: 296), dark: true,
+                                           to: directory.appendingPathComponent(name + ".png"), settle: 0.06)
+            }
         }
     }
 }

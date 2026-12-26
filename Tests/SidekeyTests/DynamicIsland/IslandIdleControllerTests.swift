@@ -120,6 +120,23 @@ final class IslandIdleControllerTests: XCTestCase {
         XCTAssertEqual(controller.visibility, .hiddenIdle)
     }
 
+    func testNearbyMotionKeepsOneTimerAndTracksTheLastMovement() {
+        let clock = VirtualClock(epoch)
+        let scheduler = FakeScheduler()
+        let controller = makeController(clock: clock, scheduler: scheduler)
+        clock.advance(15)
+        for _ in 0..<1_000 { controller.registerActivity() }
+        XCTAssertEqual(scheduler.scheduleCount, 1)
+        clock.advance(5)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .active)
+        XCTAssertEqual(scheduler.lastDelay, 15)
+        clock.advance(15)
+        scheduler.fire()
+        XCTAssertEqual(controller.visibility, .hiddenIdle)
+        XCTAssertFalse(scheduler.hasPending)
+    }
+
     // MARK: - Busy forces .active
 
     /// A blocker rising while the timeout has already elapsed forces `.active`

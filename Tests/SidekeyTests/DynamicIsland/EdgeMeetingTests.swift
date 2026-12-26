@@ -63,6 +63,25 @@ final class EdgeMeetingTests: XCTestCase {
         XCTAssertNotNil(stale.emptyResult)
     }
 
+    func testDictationPublishesOneBoundedHistoryPerTickOnlyToItsMeter() {
+        let state = AppState()
+        var changes = 0
+        var snapshots = [[Float]]()
+        let app = state.objectWillChange.sink { changes += 1 }
+        let meter = state.dictationMeter.$levels.sink { snapshots.append($0) }
+        defer { app.cancel(); meter.cancel() }
+        let levels = (1...64).map { Float($0) / 64 }
+        levels.forEach(state.pushAudioLevel)
+        XCTAssertEqual(changes, 0)
+        XCTAssertEqual(snapshots.count, levels.count + 1)
+        for (length, sample) in snapshots.enumerated() {
+            XCTAssertEqual(sample, Array(levels.prefix(length).suffix(AudioMeter.bufferSize)))
+        }
+        state.clearAudioLevels()
+        XCTAssertTrue(state.audioLevels.isEmpty)
+        XCTAssertEqual(snapshots.last, [])
+    }
+
     func testMeterUsesTheRecordersRollingHistoryAndLeavesSilenceFlat() {
         let state = AppState()
         let silence = EdgeMeetingMeter.samples([])

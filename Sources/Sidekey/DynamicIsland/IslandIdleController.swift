@@ -104,7 +104,10 @@ final class IslandIdleController: ObservableObject {
     /// by design (invariant #2).
     func registerActivity() {
         lastActivity = now()
-        reschedule()
+        // An active island either has a tick already or is held. The
+        // scheduled tick reads the latest deadline when it fires. Only a
+        // hidden island needs an immediate wake and a new timer.
+        if visibility != .active { reschedule() }
     }
 
     /// Update the AppState-blocker disjunction (spec §3, wired via Combine in

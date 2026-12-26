@@ -587,13 +587,6 @@ struct IslandView: View {
         )
     }
 
-    /// Drop flow uses the live audio meter buffer; everything else
-    /// shows a quiet orb (`[]` means `audioEnergy = 0` inside
-    /// `VoiceOrbView`).
-    private var orbLevels: [Float] {
-        islandState == .listening ? appState.audioLevels : []
-    }
-
     // WHY: docs/decisions/2026-10-19-case-secrets-broker.md (2026-10-20 simplification)
     static func menuStaysOpen(_ mode: IslandHoverPanelMode, glance: Bool) -> Bool {
         mode != .controls && !glance
@@ -674,7 +667,7 @@ struct IslandView: View {
             indicator: indicator,
             markOnly: agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
-                                   elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
+                                   elapsed: timer ? appState.meetingMeter.elapsed : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
         )
     }
@@ -879,8 +872,7 @@ struct IslandView: View {
             return nil
         }
         return IslandMeetingRecordingSnapshot(
-            duration: appState.meetingRecordingDuration,
-            levels: appState.meetingRecordingLevels,
+            meter: appState.meetingMeter,
             isPaused: appState.meetingRecordingPaused
         )
     }
@@ -982,6 +974,7 @@ struct IslandView: View {
     }
 
     var body: some View {
+        let presentation = edgePresentation
         // Top-trailing ZStack so the island row stays pinned to the notch
         // while the agent answer column hangs below it. When the agent flow
         // is inactive this is a single child (`islandRow`) at the exact
@@ -997,9 +990,9 @@ struct IslandView: View {
         }
         .frame(width: outerWidth, height: outerHeight, alignment: .topTrailing)
         .environment(\.islandEdgeStyle, edge != nil)
-        .allowsHitTesting(edgePresentation?.showsIsland != false)
-        .accessibilityHidden(edgePresentation?.showsIsland == false)
-        .onChange(of: edgePresentation, initial: true) { _, presentation in
+        .allowsHitTesting(presentation?.showsIsland != false)
+        .accessibilityHidden(presentation?.showsIsland == false)
+        .onChange(of: presentation, initial: true) { _, presentation in
             onEdgeChange(presentation)
         }
         .onReceive(hoverHitBridge.edgeActions, perform: openEdgeTarget)
@@ -1220,7 +1213,8 @@ struct IslandView: View {
                     compactHeight: compactHeight,
                     notchWidth: presentation?.wide == false ? 0 : notchWidth,
                     orbMode: orbMode,
-                    orbLevels: orbLevels,
+                    orbLevels: appState.dictationMeter,
+                    showsRow: presentation?.showsRow != false,
                     agentPhase: appState.agentPhase,
                     showsTriggerOrbs: edge == nil ? isHoverExpanded : pillHovering,
                     meetingSuggestionDeadline: edge == nil && appState.meetingSuggestionActive
@@ -1312,7 +1306,7 @@ struct IslandView: View {
                     }
                     pillHovering = next
                 }
-                .frame(width: compactWidth, alignment: edgePresentation?.leading == true ? .leading : .trailing)
+                .frame(width: compactWidth, alignment: presentation?.leading == true ? .leading : .trailing)
                 // Agent phase content (waveform / ticker / pulse / text field)
                 // drawn INSIDE the stretched surface. It BEGINS in the right
                 // band (where the passive hints begin — just past the notch
@@ -1348,7 +1342,7 @@ struct IslandView: View {
                                                   pressed: appState.caseClosePressed)
                                 .offset(x: compactWidth - IslandFrameLayout.rightSideWidth)
                                 .transition(.identity)
-                        } else if visibleWing != .hidden && edgePresentation?.showsRow != false {
+                        } else if visibleWing != .hidden && presentation?.showsRow != false {
                             IslandAgentWingView(
                                 wing: visibleWing,
                                 faceWidth: activeWingFaceWidth,
@@ -1412,9 +1406,9 @@ struct IslandView: View {
                     .allowsHitTesting(isCasePinned || visibleWing != .hidden)
                 }
 
-                .modifier(EdgeCompactReveal(side: edge?.side, visible: edgePresentation?.showsRow != false))
-                .allowsHitTesting(edgePresentation?.showsRow != false)
-                .accessibilityHidden(edgePresentation?.showsRow == false)
+                .modifier(EdgeCompactReveal(side: edge?.side, visible: presentation?.showsRow != false))
+                .allowsHitTesting(presentation?.showsRow != false)
+                .accessibilityHidden(presentation?.showsRow == false)
 
                 if isHoverExpanded {
                     VStack(spacing: 0) {
@@ -2284,7 +2278,8 @@ private struct IslandWrapRow: View {
     let compactHeight: CGFloat
     let notchWidth: CGFloat
     let orbMode: VoiceOrbMode
-    let orbLevels: [Float]
+    let orbLevels: DictationMeter
+    let showsRow: Bool
     let agentPhase: AgentPhase
     let showsTriggerOrbs: Bool
     let meetingSuggestionDeadline: Date?
@@ -2474,7 +2469,7 @@ private struct IslandWrapRow: View {
             if !edge { notchLeadingSlot }
 
             ZStack {
-                if !edge || !hasPriorityRightState {
+                if !edge || (showsRow && !hasPriorityRightState) {
                     IslandPassiveHintsRolling(compactHeight: compactHeight)
                         .opacity(hasPriorityRightState ? 0 : 1)
                         .scaleEffect(hasPriorityRightState ? 0.96 : 1)
@@ -2590,7 +2585,8 @@ private struct IslandCompactRow: View {
     let compactHeight: CGFloat
     let notchWidth: CGFloat
     let orbMode: VoiceOrbMode
-    let orbLevels: [Float]
+    let orbLevels: DictationMeter
+    let showsRow: Bool
     let agentPhase: AgentPhase
     let showsTriggerOrbs: Bool
     let meetingSuggestionDeadline: Date?
@@ -2628,6 +2624,7 @@ private struct IslandCompactRow: View {
             notchWidth: notchWidth,
             orbMode: orbMode,
             orbLevels: orbLevels,
+            showsRow: showsRow,
             agentPhase: agentPhase,
             showsTriggerOrbs: showsTriggerOrbs,
             meetingSuggestionDeadline: meetingSuggestionDeadline,
@@ -2843,7 +2840,7 @@ struct IslandMeetingRecordingSlotView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: IslandMeetingRecordingSlot.verticalSpacing) {
             HStack(spacing: 0) {
-                Text(IslandMeetingRecordingSlot.formattedElapsed(snapshot.duration))
+                Text(snapshot.meter.elapsed)
                     .font(.system(
                         size: IslandMeetingRecordingSlot.timerFontSize,
                         weight: .semibold,
@@ -2864,7 +2861,7 @@ struct IslandMeetingRecordingSlotView: View {
             )
 
             IslandMeetingRecordingWaveform(
-                levels: snapshot.levels,
+                levels: snapshot.meter.levels,
                 isPaused: snapshot.isPaused
             )
             .frame(
@@ -2881,8 +2878,8 @@ struct IslandMeetingRecordingSlotView: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             snapshot.isPaused
-                ? "Meeting recording paused, \(IslandMeetingRecordingSlot.formattedElapsed(snapshot.duration))"
-                : "Meeting recording, \(IslandMeetingRecordingSlot.formattedElapsed(snapshot.duration))"
+                ? "Meeting recording paused, \(snapshot.meter.elapsed)"
+                : "Meeting recording, \(snapshot.meter.elapsed)"
         )
     }
 }
@@ -4646,7 +4643,7 @@ private extension KeycapContent {
 private struct IslandOrbSlot: View {
     let compactHeight: CGFloat
     let orbMode: VoiceOrbMode
-    let orbLevels: [Float]
+    @ObservedObject var orbLevels: DictationMeter
     /// To-do tasks marked for the next Agent request show as a count on the orb.
     @ObservedObject private var todoContext = TodoAgentContext.shared
 
@@ -4665,7 +4662,7 @@ private struct IslandOrbSlot: View {
     var body: some View {
         VoiceOrbView(
             mode: orbMode,
-            levels: orbLevels,
+            levels: orbMode.isVoiceDriven ? orbLevels.levels : [],
             isDarkBackground: true,
             inNotch: true
         )

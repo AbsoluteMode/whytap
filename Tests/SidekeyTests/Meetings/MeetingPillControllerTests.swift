@@ -357,6 +357,38 @@ final class MeetingPillControllerTests: XCTestCase {
         XCTAssertTrue(AppState.shared.meetingRecordingLevels.isEmpty)
     }
 
+    func testMeterTicksKeepEverySampleWithoutInvalidatingTheWholeApp() {
+        let controller = makeController(buffer: StubBuffer())
+        let state = AppState.shared
+        controller.show(.recording(meetingId: UUID(), audioLevel: 0.2, duration: 0))
+        var changes = 0
+        let observer = state.objectWillChange.sink { changes += 1 }
+        defer { observer.cancel(); controller.hide() }
+        var history = state.meetingRecordingLevels
+        for i in 1...64 {
+            let duration = Double(i) / 32
+            let level = Double(i) / 64
+            history = IslandMeetingRecordingSlot.appendingLevel(to: history, level: level)
+            controller.updateLiveState(audioLevel: level, duration: duration)
+            XCTAssertEqual(state.meetingRecordingDuration, duration)
+            XCTAssertEqual(state.meetingRecordingLevels, history)
+            XCTAssertEqual(state.meetingMeter.elapsed, IslandMeetingRecordingSlot.formattedElapsed(duration))
+        }
+        XCTAssertEqual(changes, 0)
+        controller.pause()
+        XCTAssertTrue(state.meetingRecordingPaused)
+        XCTAssertEqual(changes, 1)
+        controller.resume()
+        XCTAssertFalse(state.meetingRecordingPaused)
+        XCTAssertEqual(changes, 2)
+        controller.updateLiveState(audioLevel: 0.5, duration: 3_661.125)
+        XCTAssertEqual(state.meetingRecordingDuration, 3_661.125)
+        XCTAssertEqual(state.meetingMeter.elapsed, "1:01")
+        controller.hide()
+        XCTAssertEqual(state.meetingMeter.elapsed, "00:00")
+        XCTAssertTrue(state.meetingRecordingLevels.isEmpty)
+    }
+
     func test_suggestion_nudge_positions_below_dynamic_island() {
         let frame = NSRect(x: 0, y: 0, width: 1512, height: 982)
         let visible = NSRect(x: 0, y: 76, width: 1512, height: 868)

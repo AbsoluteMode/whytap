@@ -278,8 +278,16 @@ struct EdgeFanLayout: Equatable {
         let extraBelow = CGFloat(missing) * Self.columnStep / 2
         let columnWidth = ceil(largest * Self.magnification) + Self.gap
         let rowWidth = lines == 1 ? longestRow : CGFloat(count) * columnWidth
+        // On a narrow top edge the editor can cover the ring on either
+        // side. Reserve its own row for the whole session, including no hits.
+        let stackedSearch = anchor.side == .top && searchOpen && work.map { area in
+            let center = anchor.orbCenter(in: area).x
+            let space = anchor.opensRight ? area.maxX - center : center - area.minX
+            return space < 36 + searchWidth + Self.margin
+        } == true
+        let rowOffset: CGFloat = stackedSearch ? Self.rowStep : 0
         let needed = horizontal
-            ? CGSize(width: rowWidth + 2 * Self.margin, height: 152 + CGFloat(lines - 1) * Self.rowStep)
+            ? CGSize(width: rowWidth + 2 * Self.margin, height: 152 + rowOffset + CGFloat(lines - 1) * Self.rowStep)
             : CGSize(width: 76 + CGFloat(lines) * columnWidth,
                      height: max(anchor.fanSize.height, CGFloat(count) * Self.columnStep + 16) + extraBelow)
         let size = CGSize(width: min(maxWidth, max(anchor.fanSize.width, needed.width)),
@@ -313,7 +321,7 @@ struct EdgeFanLayout: Equatable {
                 var start = mirrored ? left + span : left
                 for (i, length) in zip(indices, lengths) {
                     let center = start + (mirrored ? -length : length) / 2
-                    let depth = 81 + line * Self.rowStep - min(8, abs(center - axis) / 16).rounded()
+                    let depth = 81 + rowOffset + line * Self.rowStep - min(8, abs(center - axis) / 16).rounded()
                     let y = anchor.side == .top ? size.height - depth : depth
                     frames[cards[i]] = CGRect(x: (center - widths[i] / 2).rounded(), y: y - Self.buttonHeight / 2,
                                               width: widths[i], height: Self.buttonHeight)
@@ -336,9 +344,11 @@ struct EdgeFanLayout: Equatable {
             // Above a top-edge row, share the ring's band and open away
             // from it. At the bottom the field sits above the highest row.
             let top = anchor.side == .top
-            let start = top ? (anchor.opensRight ? axis + 36 : axis - 36 - searchWidth) : axis - searchWidth / 2
+            let start = top && !stackedSearch
+                ? (anchor.opensRight ? axis + 36 : axis - 36 - searchWidth)
+                : axis - searchWidth / 2
             let x = min(size.width - searchWidth - Self.margin, max(Self.margin, start))
-            let y = top ? size.height - 24 : 123 + CGFloat(lines - 1) * Self.rowStep
+            let y = top ? size.height - (stackedSearch ? 74 : 24) : 123 + CGFloat(lines - 1) * Self.rowStep
             frames[.search] = CGRect(x: x.rounded(), y: y - Self.buttonHeight / 2,
                                      width: searchWidth, height: Self.buttonHeight)
             cards.insert(.search, at: 0)
@@ -358,7 +368,7 @@ struct EdgeFanLayout: Equatable {
             let halfHeight = ceil(Self.buttonHeight * Self.magnification / 2)
             if horizontal {
                 let left = max(Self.margin, min(size.width - rowWidth - Self.margin, axis - rowWidth / 2))
-                let depth = 81 + CGFloat(lines - 1) * Self.rowStep + halfHeight
+                let depth = 81 + rowOffset + CGFloat(lines - 1) * Self.rowStep + halfHeight
                 hull = CGRect(x: left, y: anchor.side == .top ? size.height - depth : 0,
                               width: rowWidth, height: depth)
             } else if let field = frames[.search] {

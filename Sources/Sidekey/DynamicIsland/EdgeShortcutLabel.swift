@@ -19,18 +19,29 @@ struct EdgeShortcutLabel: Equatable {
     let width: CGFloat
     let capsWidth: CGFloat
 
+    // Only catalog titles are cached, including both Screenshot labels.
+    // Keep one shortcut per title. Rebinding replaces its measurement.
+    @MainActor private static var measurements: [String: EdgeShortcutLabel] = [:]
+
     @MainActor
     init(tool: HoverTool, mode: TranscriptionMode, shortcut: HotkeyShortcut?, query: String = "") {
-        self.shortcut = shortcut
+        let title: String
         if tool == .screenshot && IslandHoverToolSearch.isCopyTextQuery(query) {
             title = IslandHoverToolSearch.resultLabel(for: tool, query: query).title
         } else {
             title = tool.edgeTitle(mode: mode)
         }
+        if let cached = Self.measurements[title], cached.shortcut == shortcut {
+            self = cached
+            return
+        }
+        self.title = title
+        self.shortcut = shortcut
         let font = NSFont.monospacedDigitSystemFont(ofSize: Self.fontSize, weight: .medium)
         let text = ceil((title as NSString).size(withAttributes: [.font: font]).width)
         capsWidth = shortcut.map { EdgeShortcutKeys.width($0) } ?? 0
         width = 2 * Self.inset + Self.icon + Self.gap + text + (capsWidth > 0 ? Self.gap + capsWidth : 0)
+        Self.measurements[title] = self
     }
 }
 
@@ -51,10 +62,11 @@ struct EdgeShortcutKeys: View {
 
     var body: some View {
         let hint = Self.hint(shortcut)
-        let width = Self.width(shortcut)
+        let intrinsic = hint.graphiteCapsWidth
+        let width = min(82, ceil(intrinsic))
         hint.fixedSize()
             .environment(\.colorScheme, .dark)
-            .scaleEffect(min(1, width / max(1, hint.graphiteCapsWidth)))
+            .scaleEffect(min(1, width / max(1, intrinsic)))
             .frame(width: width, height: 16)
             .allowsHitTesting(false)
     }

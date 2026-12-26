@@ -238,7 +238,7 @@ struct VoiceOrbView: View {
     @State private var timeReference: TimeInterval? = nil
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: reduceMotion ? 1.0 / 20.0 : 1.0 / 60.0, paused: mode == .idle)) { context in
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: mode == .idle || reduceMotion)) { context in
             // Reduced Motion: pin the timeline so the orb stops breathing
             // and rotating. The orb still appears, it just stops animating.
             //

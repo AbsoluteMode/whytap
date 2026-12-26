@@ -243,9 +243,10 @@ struct IslandHoverSearchField: NSViewRepresentable {
     var takeFocusRequest: (() -> Bool)? = nil
     var placeholder = "Search all tools"
     var edgeStyle = false
+    var makeField: @MainActor () -> IslandHoverSearchNativeField = { IslandHoverSearchNativeField(frame: .zero) }
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
-        let field = IslandHoverSearchNativeField(frame: .zero)
+        let field = makeField()
         // Edge needs the transparent interior on pre-Liquid Glass systems too.
         if edgeStyle, !(field.cell is IslandHoverSearchGlassCell) {
             field.cell = IslandHoverSearchGlassCell(textCell: "")

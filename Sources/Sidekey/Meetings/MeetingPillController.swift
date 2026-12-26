@@ -342,23 +342,12 @@ final class MeetingPillController: ObservableObject, MeetingPillDisplaying {
             AppState.shared.meetingSuggestionDeadline = deadline
             AppState.shared.clearMeetingRecordingState()
 
-        case .recording(_, let audioLevel, let duration):
-            AppState.shared.meetingSuggestionActive = false
-            AppState.shared.meetingSuggestionDeadline = nil
-            AppState.shared.updateMeetingRecordingState(
-                audioLevel: audioLevel,
-                duration: duration,
-                paused: false
-            )
-
-        case .paused(_, let audioLevel, let duration):
-            AppState.shared.meetingSuggestionActive = false
-            AppState.shared.meetingSuggestionDeadline = nil
-            AppState.shared.updateMeetingRecordingState(
-                audioLevel: audioLevel,
-                duration: duration,
-                paused: true
-            )
+        case .recording(_, let audioLevel, let duration), .paused(_, let audioLevel, let duration):
+            let app = AppState.shared
+            if app.meetingSuggestionActive { app.meetingSuggestionActive = false }
+            if app.meetingSuggestionDeadline != nil { app.meetingSuggestionDeadline = nil }
+            let paused = if case .paused = newState { true } else { false }
+            app.updateMeetingRecordingState(audioLevel: audioLevel, duration: duration, paused: paused)
 
         case .hidden:
             AppState.shared.meetingSuggestionActive = false

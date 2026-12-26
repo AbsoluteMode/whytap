@@ -53,6 +53,19 @@ final class EdgeFanModel: ObservableObject {
     var editQuery: (String) -> Void = { _ in }
     var searchCommand: (IslandHoverSearchCommand) -> Void = { _ in }
     var takeSearchFocus: (UUID) -> Bool = { _ in false }
+    // Prepare an empty, unattached field during hover dwell. A cancelled
+    // hover can keep it. Each editor session still gets a pristine field.
+    private var preparedField: IslandHoverSearchNativeField?
+
+    func prepareSearchField() {
+        if preparedField == nil { preparedField = IslandHoverSearchNativeField(frame: .zero) }
+    }
+
+    func makeSearchField() -> IslandHoverSearchNativeField {
+        defer { preparedField = nil }
+        return preparedField ?? IslandHoverSearchNativeField(frame: .zero)
+    }
+
     var scrollDirection: CGFloat = 0
     // The true layout stays fixed under a drag. Hit testing against the
     // animated neighbours would send them back as they crossed the cursor.
@@ -278,9 +291,9 @@ final class EdgeFanPanel: NSPanel {
         cancelToolPress()
         wheel = EdgeFanScroll()
         dragging = false
-        model.hovered = nil
+        if model.hovered != nil { model.hovered = nil }
         let changed = model.expanded
-        model.expanded = false
+        if changed { model.expanded = false }
         openedByShortcut = false
         endSearch()
         suppressUntilExit = true
@@ -355,7 +368,7 @@ final class EdgeFanPanel: NSPanel {
         lastSearchPointer = nil
         model.search = nil
         appState.edgeSearchActive = false
-        model.hovered = nil
+        if model.hovered != nil { model.hovered = nil }
         model.scrollDirection = 0
         wheel = EdgeFanScroll()
         if !dragging { cancelToolPress() }
@@ -368,7 +381,7 @@ final class EdgeFanPanel: NSPanel {
         guard var search = model.search, search.query != value else { return }
         cancelToolPress()
         wheel = EdgeFanScroll()
-        model.hovered = nil
+        if model.hovered != nil { model.hovered = nil }
         model.scrollDirection = 0
         keepsSearchOpen = true
         search.setQuery(value, recording: model.status.recording || model.status.working)
@@ -448,7 +461,8 @@ final class EdgeFanPanel: NSPanel {
             lastSearchPointer = model.search == nil ? nil : cursor
             if target != model.hovered {
                 model.hovered = target
-                if case .tool(let tool) = target, model.layout.window.filtering {
+                if case .tool(let tool) = target, model.layout.window.filtering,
+                   model.search?.selected != tool, !tool.isComingSoon {
                     model.search?.select(tool)
                 }
             }
@@ -459,7 +473,9 @@ final class EdgeFanPanel: NSPanel {
             && NSEvent.pressedMouseButtons == 0 {
             if pendingOpen == nil {
                 pendingOpen = Task { @MainActor [weak self] in
-                    do { try await Task.sleep(for: .milliseconds(110)) } catch { return }
+                    let deadline = ContinuousClock.now.advanced(by: .milliseconds(110))
+                    if !Task.isCancelled, self?.model.status.working == false { self?.model.prepareSearchField() }
+                    do { try await Task.sleep(until: deadline, clock: .continuous) } catch { return }
                     guard let self else { return }
                     self.pendingOpen = nil
                     guard self.isVisible, self.start == nil, self.model.status.permitsHover,
@@ -617,9 +633,9 @@ final class EdgeFanPanel: NSPanel {
         pendingLift?.cancel()
         pendingLift = nil
         start = nil
-        model.pressed = nil
+        if model.pressed != nil { model.pressed = nil }
         model.preview = nil
-        model.lift = nil
+        if model.lift != nil { model.lift = nil }
     }
 
     private func finishLift(at point: CGPoint?) {
@@ -734,9 +750,7 @@ struct EdgeFanView: View {
     @ObservedObject var model: EdgeFanModel
     let flow: IslandAgentFlowStore
     var meeting: AppState = .shared
-    @State private var meetingPaused = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     private func reveal(_ target: EdgeFanTarget) -> AnyTransition {
         guard !reduceMotion else { return .identity }
@@ -825,7 +839,6 @@ struct EdgeFanView: View {
             transaction.animation = nil
             transaction.disablesAnimations = true
         }
-        .onReceive(meeting.$meetingRecordingPaused.removeDuplicates()) { meetingPaused = $0 }
         .animation(reduceMotion || model.layout.window.filtering ? nil : .easeInOut(duration: 0.19), value: model.layout.window.offset)
         .animation(reduceMotion ? nil : .smooth(duration: 0.28), value: model.expanded)
         .animation(reduceMotion ? nil : .smooth(duration: 0.26), value: model.status.voice != nil)
@@ -842,36 +855,65 @@ struct EdgeFanView: View {
     }
 
     private func control(_ target: EdgeFanTarget) -> some View {
-        let closing = target == .closeAnswer && model.status.voice == nil
-        let passive = !model.status.acceptsTools
+        EdgeFanControl(target: target, model: model, meeting: meeting, status: model.status,
+                       expanded: model.expanded, layout: model.layout, displayed: model.displayed,
+                       hovered: model.hovered == target, pressed: model.pressed == target,
+                       selected: model.search?.selected.map(EdgeFanTarget.tool) == target,
+                       hasQuery: model.hasQuery, lift: model.lift,
+                       drawerWorking: model.status.drawerOpen && IslandState.from(
+                           phase: meeting.phase, agentPhase: meeting.agentPhase) != .idle)
+    }
+}
+
+/// Read per-button values before the SwiftUI boundary. A move between
+/// two commands leaves the other buttons and their material unchanged.
+/// The model reference is only for dispatching actions.
+private struct EdgeFanControl: View {
+    let target: EdgeFanTarget
+    let model: EdgeFanModel
+    let meeting: AppState
+    let status: EdgeFanStatus
+    let expanded: Bool
+    let layout: EdgeFanLayout
+    let displayed: EdgeFanLayout
+    let hovered: Bool
+    let pressed: Bool
+    let selected: Bool
+    let hasQuery: Bool
+    let lift: EdgeToolDrag?
+    let drawerWorking: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    var body: some View {
+        let closing = target == .closeAnswer && status.voice == nil
+        let passive = !status.acceptsTools
         let center = target == .orb || target == .closeAnswer
-        let side = model.layout.anchor.side
+        let side = layout.anchor.side
         let iconFirst = side != .right
         let tool: HoverTool? = { if case .tool(let value) = target { return value }; return nil }()
-        let voiceControl = center && model.status.voice != nil
-        let title = voiceControl ? (model.expanded ? "Close tools" : "Open tools")
-            : tool.flatMap { model.layout.labels[$0]?.title }
-        let disabled = tool?.isComingSoon == true || (model.status.hasRequest && !closing && !passive)
-            || (tool == .meetingRecord && model.status.working)
-        let active = model.status.command
-        let shortcut = tool.flatMap { model.layout.labels[$0]?.shortcut }
-        let lifted = tool != nil && model.lift?.source == tool
-        let highlighted = !disabled && (model.lift == nil ? model.hovered == target : lifted)
-        let selected = tool != nil && model.search?.selected == tool
-        let closesSearch = center && model.hasQuery
-        let showsClose = center && (closesSearch || model.status.symbol(highlighted: highlighted) == "xmark")
-        let closeOnly = showsClose && model.status.voice == nil && !(model.status.drawerOpen
-            && IslandState.from(phase: meeting.phase, agentPhase: meeting.agentPhase) != .idle)
-        let down = !disabled && model.pressed == target
+        let voiceControl = center && status.voice != nil
+        let title = voiceControl ? (expanded ? "Close tools" : "Open tools")
+            : tool.flatMap { layout.labels[$0]?.title }
+        let disabled = tool?.isComingSoon == true || (status.hasRequest && !closing && !passive)
+            || (tool == .meetingRecord && status.working)
+        let active = status.command
+        let shortcut = tool.flatMap { layout.labels[$0]?.shortcut }
+        let lifted = tool != nil && lift?.source == tool
+        let highlighted = !disabled && (lift == nil ? hovered : lifted)
+        let closesSearch = center && hasQuery
+        let showsClose = center && (closesSearch || status.symbol(highlighted: highlighted) == "xmark")
+        let closeOnly = showsClose && status.voice == nil && !drawerWorking
+        let down = !disabled && pressed
         let large = highlighted && !center && !reduceMotion
         let rect: CGRect
-        if lifted, let lift = model.lift {
-            rect = lift.frame(in: model.displayed, magnified: large)
+        if lifted, let lift {
+            rect = lift.frame(in: displayed, magnified: large)
         } else {
-            rect = voiceControl && !model.expanded ? model.layout.input.ring
-                : model.displayed.rect(target, open: model.expanded || model.status.showsFullRing, magnified: large)
+            rect = voiceControl && !expanded ? layout.input.ring
+                : displayed.rect(target, open: expanded || status.showsFullRing, magnified: large)
         }
-        let showLight = center && !model.expanded && !model.status.showsFullRing
+        let showLight = center && !expanded && !status.showsFullRing
         let size = center ? CGSize(width: EdgeInputLayout.diameter, height: EdgeInputLayout.diameter) : rect.size
         let radius = center ? size.height / 2 : EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
@@ -880,15 +922,15 @@ struct EdgeFanView: View {
         } label: {
             ZStack {
                 if center {
-                    EdgeRing(mode: model.status.voice ?? model.status.drawerActivity ?? .idle, diameter: size.width, state: meeting)
+                    EdgeRing(mode: status.voice ?? status.drawerActivity ?? .idle, diameter: size.width, meter: meeting.dictationMeter)
                         .allowsHitTesting(false)
                         .modifier(EdgeContentVisibility(hidden: closeOnly))
                     if showsClose {
-                        EdgeCloseLabel(showsEscape: !closesSearch && closing && model.status.showsAnswerEscape && !passive,
+                        EdgeCloseLabel(showsEscape: !closesSearch && closing && status.showsAnswerEscape && !passive,
                                        stacked: true, hovered: highlighted, pressed: down)
                         .accessibilityHidden(true)
-                    } else if model.status.drawerActivity == nil || highlighted,
-                              let glyph = model.status.symbol(highlighted: highlighted) {
+                    } else if status.drawerActivity == nil || highlighted,
+                              let glyph = status.symbol(highlighted: highlighted) {
                         Image(systemName: glyph)
                             .font(.system(size: 14, weight: .semibold))
                             .contentTransition(.opacity)
@@ -903,7 +945,7 @@ struct EdgeFanView: View {
                     HStack(spacing: EdgeShortcutLabel.gap + (large ? 1 : 0)) {
                         if !iconFirst, let shortcut { EdgeShortcutKeys(shortcut: shortcut) }
                         if !iconFirst { Text(title ?? "").monospacedDigit() }
-                        Image(systemName: tool.edgeSymbol(mode: model.status.dropMode))
+                        Image(systemName: tool.edgeSymbol(mode: status.dropMode))
                             .frame(width: EdgeShortcutLabel.icon)
                         if iconFirst { Text(title ?? "").monospacedDigit() }
                         if iconFirst, let shortcut { EdgeShortcutKeys(shortcut: shortcut) }
@@ -937,8 +979,8 @@ struct EdgeFanView: View {
                 if lifted {
                     shape.strokeBorder(.white.opacity(0.58), lineWidth: 1)
                 }
-                if target == .add && model.layout.window.maxOffset > 0 {
-                    EdgeFanScrollMark(layout: model.layout)
+                if target == .add && layout.window.maxOffset > 0 {
+                    EdgeFanScrollMark(layout: layout)
                 }
             }
             .contentShape(shape)
@@ -948,55 +990,55 @@ struct EdgeFanView: View {
         .disabled(disabled)
         // The waiting light is a passive indicator. Keep it independent
         // of the disabled button's automatic tint and interaction state.
-        .modifier(EdgeLightReveal(horizontal: side.horizontal, state: model.status.light,
+        .modifier(EdgeLightReveal(horizontal: side.horizontal, state: status.light,
                                   highlighted: highlighted, pressed: down, opaque: reduceTransparency,
                                   progress: showLight ? 0 : 1))
-        .allowsHitTesting(!model.status.indicatorOnly && !passive && !disabled)
-        .accessibilityHidden(model.status.indicatorOnly || passive || (center && model.status.hasRequest && !closing))
+        .allowsHitTesting(!status.indicatorOnly && !passive && !disabled)
+        .accessibilityHidden(status.indicatorOnly || passive || (center && status.hasRequest && !closing))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(closesSearch ? "Close search" : target == .add ? "Edit Edge shortcuts"
-            : (model.status.drawerOpen || model.status.closesTranslation) && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
-            : closing ? "Close answer" : title ?? (model.status.recording ? "Open Settings, meeting recording" : "Open Settings"))
-        .accessibilityHint(closesSearch || (closing && model.status.showsAnswerEscape) ? "Escape"
+            : (status.drawerOpen || status.closesTranslation) && center ? "Close " + (active?.edgeTitle(mode: status.dropMode) ?? "tools")
+            : closing ? "Close answer" : title ?? (status.recording ? "Open Settings, meeting recording" : "Open Settings"))
+        .accessibilityHint(closesSearch || (closing && status.showsAnswerEscape) ? "Escape"
             : shortcut.map { "Hotkey " + HotkeySettingRow.spokenKeys($0.contents) } ?? "")
         .overlay {
-            if showLight && model.status.recording {
-                EdgeMeetingMeter(meeting: meeting, paused: meetingPaused, side: side)
+            if showLight && status.recording {
+                EdgeMeetingMeter(meeting: meeting, paused: status.recordingPaused, side: side)
                     .transition(.opacity)
             }
         }
         .accessibilityActions {
             if let tool {
                 Button("Set Hotkey") { model.customize(.hotkey(tool)) }
-                if model.layout.window.selection.contains(tool) {
+                if layout.window.selection.contains(tool) {
                     Button("Remove from Edge") { model.customize(.remove(tool)) }
                 }
-                if model.layout.window.canMove(tool) {
-                    let movable = model.layout.tools.filter(model.layout.window.canMove)
+                if layout.window.canMove(tool) {
+                    let movable = layout.tools.filter(layout.window.canMove)
                     if let index = movable.firstIndex(of: tool) {
                         if index > 0 {
-                            Button(model.layout.singleColumn ? "Move up" : "Move earlier") { model.moveTool(tool, movable[index - 1]) }
+                            Button(layout.singleColumn ? "Move up" : "Move earlier") { model.moveTool(tool, movable[index - 1]) }
                         }
                         if index + 1 < movable.count {
-                            Button(model.layout.singleColumn ? "Move down" : "Move later") { model.moveTool(tool, movable[index + 1]) }
+                            Button(layout.singleColumn ? "Move down" : "Move later") { model.moveTool(tool, movable[index + 1]) }
                         }
                     }
                 }
             }
             if target == .add {
-                if model.layout.window.offset > 0 { Button("Previous commands") { model.scroll(-1) } }
-                if model.layout.window.offset < model.layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
+                if layout.window.offset > 0 { Button("Previous commands") { model.scroll(-1) } }
+                if layout.window.offset < layout.window.maxOffset { Button("Next commands") { model.scroll(1) } }
             }
         }
-        .opacity(disabled && !showLight ? 0.45 : (!passive && model.status.dimmed && !model.expanded && !highlighted ? 0.54 : 1))
+        .opacity(disabled && !showLight ? 0.45 : (!passive && status.dimmed && !expanded && !highlighted ? 0.54 : 1))
         .scaleEffect(reduceMotion ? 1 : lifted ? 1.035 : center && down ? 0.96 : 1)
         .shadow(color: .black.opacity(showLight ? 0 : lifted ? 0.42 : highlighted ? 0.30 : 0.22),
                 radius: lifted ? 10 : highlighted ? 7 : 5, y: lifted ? 4 : 2)
-        .position(x: rect.midX, y: model.layout.size.height - rect.midY)
+        .position(x: rect.midX, y: layout.size.height - rect.midY)
         .zIndex(lifted ? 2 : 0)
         // Only neighbours slide into place. The lifted card follows the pointer.
-        .animation(reduceMotion || lifted || model.layout.window.filtering ? nil : .easeInOut(duration: 0.16),
-                   value: model.displayed.tools)
+        .animation(reduceMotion || lifted || layout.window.filtering ? nil : .easeInOut(duration: 0.16),
+                   value: displayed.tools)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.14), value: lifted)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: highlighted)
         .animation(reduceMotion ? nil : .easeOut(duration: 0.09), value: down)
@@ -1129,15 +1171,13 @@ private struct EdgeContentVisibility: ViewModifier {
 private struct EdgeRing: View {
     let mode: VoiceOrbMode
     let diameter: CGFloat
-    let state: AppState
-    @State private var levels: [Float] = []
+    @ObservedObject var meter: DictationMeter
 
     var body: some View {
-        VoiceOrbView(mode: mode, levels: mode.isVoiceDriven ? levels : [], isDarkBackground: true)
+        VoiceOrbView(mode: mode, levels: mode.isVoiceDriven ? meter.levels : [], isDarkBackground: true)
             .frame(width: VoiceOrbView.canvasSize, height: VoiceOrbView.canvasSize)
             .scaleEffect((diameter - (mode.isActive ? 14 : 11)) / VoiceOrbView.orbSize)
             .frame(width: diameter, height: diameter)
-            .onReceive(state.$audioLevels) { if mode.isVoiceDriven { levels = $0 } }
     }
 }
 

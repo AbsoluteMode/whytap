@@ -46,6 +46,14 @@ struct TodoTaskPreview {
         return parts.isEmpty ? nil : parts.joined(separator: "   ·   ")
     }
 
+    /// Present review text without changing the status used by filters, the widget or the editor.
+    var reviewCaption: String? {
+        guard let status, TodoCompactStatus.classify(status) == .review else { return nil }
+        guard !task.completed, let instruction = TodoCompactStatus.rowText(status).instruction else { return "Готово" }
+        return "Готово · " + instruction
+    }
+
+    var displayStatus: String? { reviewCaption ?? status }
     var attribution: String? { Self.attribution(for: task) }
     var summary: String? { task.details?.summary }
     var latest: String? {
@@ -54,7 +62,7 @@ struct TodoTaskPreview {
     }
     var original: String? { PlannerTodoFile.safeMeetingURL(task.details?.link)?.host }
     var text: String {
-        [parent, task.title, status, attribution, summary, latest, original]
+        [parent, task.title, displayStatus, attribution, summary, latest, original]
             .compactMap { $0 }.joined(separator: "\n")
     }
 
@@ -130,7 +138,7 @@ struct TodoHoverPreviewBubble: View {
                 .font(.system(size: 12, weight: .medium)).strikethrough(task.completed)
                 .foregroundStyle(.white.opacity(0.92))
                 .fixedSize(horizontal: false, vertical: true)
-            if let status = task.status {
+            if let status = preview.displayStatus {
                 Text(status).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
                     .foregroundStyle(.white.opacity(0.75))
             }

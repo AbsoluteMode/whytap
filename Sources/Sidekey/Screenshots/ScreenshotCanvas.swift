@@ -17,6 +17,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
     var busyMessage = "Processing on this Mac…"
     var message = ""
     var onChange: (() -> Void)?
+    var onSelectionStart: (() -> Void)?
     var onSelection: (() -> Void)?
     var onBlur: ((CGRect, ScreenshotBlurMode) -> Void)?
     var onCommand: ((ScreenshotCommand) -> Void)?
@@ -72,8 +73,9 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         setAccessibilityElement(true)
         setAccessibilityRole(.image)
         setAccessibilityLabel("Screenshot selection and annotations")
-        setAccessibilityHelp("Drag to select an area. Enter copies that area and closes the editor. Tools and export actions are in the floating toolbar.")
+        setAccessibilityHelp(Self.selectionHelp)
     }
+    static let selectionHelp = "Drag to select an area. Enter copies that area and closes the editor. Tools and export actions are in the floating toolbar."
     required init?(coder: NSCoder) { nil }
     override var acceptsFirstResponder: Bool { true }
     override var isOpaque: Bool { true }
@@ -209,7 +211,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
 
     override func mouseDown(with event: NSEvent) {
         guard !busy else { return }
-        if selection.isEmpty { tool = .select }
+        if selection.isEmpty { onSelectionStart?(); tool = .select }
         let point = bounded(convert(event.locationInWindow, from: nil), to: bounds)
         if selection.contains(point), tool == .text || tool == .select,
            let annotation = visibleText(at: point) {

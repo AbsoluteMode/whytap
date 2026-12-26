@@ -540,9 +540,11 @@ This keeps a rebound shortcut in sync across every surface.
 ## Screenshot editor
 
 Screenshot uses the existing optional named tool shortcut in Settings →
-Hotkeys → Tools. A single press starts area selection immediately. Release and
-press again within the system double-click interval to select the display
-under the pointer and open the toolbar. Enter copies it. A held key or
+Hotkeys → Tools. A single press starts area selection immediately. The
+on-screen hint shows the configured keys until you start selecting. Release
+and press again while the hint is visible to select the display under the
+pointer and open the toolbar. A quick second press also works before the
+hint appears. Enter copies the selection. A held key or
 double mouse click leaves the selection unchanged. Choose Scroll before
 annotating to capture a longer page, then Done to edit. Local editor keys
 come from `ScreenshotEditorKeys.tools` and are included in Help.

@@ -1970,7 +1970,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func openScreenshot(fromShortcut: Bool = false) {
         let request = screenshotShortcut.request(
             fromShortcut: fromShortcut, captureActive: screenshotCoordinator?.isActive == true,
-            at: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval
+            at: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval,
+            hintVisible: screenshotCoordinator?.fullDisplayHint != nil
         )
         guard request != .ignore else { return }
         if screenshotCoordinator == nil {
@@ -1986,7 +1987,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
-        screenshotCoordinator?.start(fullDisplay: request == .fullDisplay)
+        let shortcut = fromShortcut ? HotkeyPreferences.shared.configuration.toolShortcuts[.screenshot] : nil
+        screenshotCoordinator?.start(fullDisplay: request == .fullDisplay, shortcut: shortcut)
     }
 
     private func openHelpWindow() {

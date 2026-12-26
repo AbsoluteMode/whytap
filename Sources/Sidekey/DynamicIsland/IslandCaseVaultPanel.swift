@@ -181,7 +181,7 @@ struct IslandCaseVaultPanel: View {
                 Button(action: resetCase) {
                     unlockPill(title: viewModel.isResetArmed ? "Confirm reset" : "Reset Case")
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 15))
+                .buttonStyle(CaseAccessButtonStyle())
                 .disabled(isUnlocking)
 
                 // Armed: describe the new vault and the encrypted file retained by reset().
@@ -218,7 +218,7 @@ struct IslandCaseVaultPanel: View {
                     Button(action: unlock) {
                         unlockPill(title: "Try again")
                     }
-                    .buttonStyle(CaseAccessButtonStyle(cornerRadius: 15))
+                    .buttonStyle(CaseAccessButtonStyle())
                     .disabled(isUnlocking)
                 }
 
@@ -248,7 +248,8 @@ struct IslandCaseVaultPanel: View {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
         }
-        .foregroundStyle(IslandInk.color.opacity(0.94))
+        .foregroundStyle(IslandInk.color)
+        .caseActionInk()
         .padding(.horizontal, 13)
         .frame(height: 30)
         .background(Capsule().fill(IslandInk.color.opacity(0.14)))
@@ -488,6 +489,7 @@ struct IslandCaseVaultPanel: View {
 
             Button(action: startCreatingProject) {
                 Text("+ Project")
+                    .caseActionInk()
                     .font(.system(size: IslandCaseVaultStyle.nameFontSize, weight: .semibold))
                     .foregroundStyle(IslandInk.color.opacity(0.88))
                     .lineLimit(1)
@@ -498,7 +500,7 @@ struct IslandCaseVaultPanel: View {
                     .overlay(inputShape.stroke(IslandInk.color.opacity(0.14), lineWidth: 0.7))
                     .contentShape(inputShape)
             }
-            .buttonStyle(CaseAccessButtonStyle(cornerRadius: edge ? 9 : IslandCaseVaultStyle.inputHeight / 2))
+            .buttonStyle(CaseAccessButtonStyle())
             .accessibilityLabel("Create project")
             .accessibilityIdentifier("case.project.create")
             .disabled(creation != nil)
@@ -567,12 +569,14 @@ struct IslandCaseVaultPanel: View {
             Spacer(minLength: 0)
             Button(action: cancel) {
                 Text("Cancel")
-                    .foregroundStyle(IslandInk.color.opacity(0.94))
+                    .foregroundStyle(IslandInk.color)
+                    .caseActionInk()
                     .padding(.horizontal, 12)
                     .frame(height: 28)
                     .background(Capsule().fill(IslandInk.color.opacity(0.10)))
                     .contentShape(Capsule())
             }
+            .buttonStyle(CaseAccessButtonStyle())
             .accessibilityIdentifier(cancelID)
             .modifier(IslandCasePinAction(action: .cancel(editSecretID), perform: cancel))
 
@@ -587,9 +591,9 @@ struct IslandCaseVaultPanel: View {
             .modifier(IslandCasePinAction(action: .submit(editSecretID), perform: submit))
             .disabled(!enabled)
             .accessibilityIdentifier("case.creation.submit")
+            .buttonStyle(CaseAccessButtonStyle(primary: true))
         }
         .font(.system(size: 12, weight: .semibold))
-        .buttonStyle(CaseAccessButtonStyle(cornerRadius: 14))
     }
 
     private func keyContext(_ projectID: UUID, editing: String? = nil) -> some View {

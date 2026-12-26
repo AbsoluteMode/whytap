@@ -33,19 +33,16 @@ struct IslandCaseProjectRow: View {
     let onEdit: () -> Void
     let onDelete: () -> Void
 
-    @Environment(\.isEnabled) private var isEnabled
-    @State private var hovering = false
-
     var body: some View {
         let actions = Self.actions(isStarred: section.isStarred)
         let shape = RoundedRectangle(cornerRadius: IslandCaseVaultStyle.rowCornerRadius, style: .continuous)
-        let actionsWidth = CGFloat(actions.count) * (IslandCaseVaultStyle.iconButtonSize + 4)
         return HStack(spacing: 4) {
             Button(action: onToggle) {
                 HStack(spacing: 5) {
                     Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
                         .font(.system(size: 8, weight: .bold))
-                        .foregroundStyle(IslandInk.color.opacity(0.52))
+                        .foregroundStyle(IslandInk.color)
+                        .caseActionInk(rest: 0.52)
                         .frame(width: 10)
 
                     Text(section.name)
@@ -66,7 +63,7 @@ struct IslandCaseProjectRow: View {
                 .frame(height: IslandCaseVaultStyle.rowHeight)
                 .contentShape(Rectangle())
             }
-            .buttonStyle(CardPressStyle(trailing: actionsWidth + 6))
+            .buttonStyle(CaseAccessButtonStyle(tracksInactiveWindow: true))
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(section.name)
             .accessibilityValue("\(section.keyCount)")
@@ -87,29 +84,10 @@ struct IslandCaseProjectRow: View {
         }
         .padding(.trailing, 6)
         .frame(height: IslandCaseVaultStyle.rowHeight)
-        .background(shape.fill(IslandInk.color.opacity(isDropTargeted || (hovering && isEnabled) ? 0.19 : 0.10)))
+        .background(shape.fill(IslandInk.color.opacity(isDropTargeted ? 0.19 : 0.10)))
         .overlay(shape.strokeBorder(IslandInk.color.opacity(isDropTargeted ? 0.30 : 0.10), lineWidth: 0.7)
             .allowsHitTesting(false))
         .contentShape(shape)
-        .background(CaseHoverRegion(active: $hovering))
-    }
-
-    /// The press and focus fills span the card without extending the toggle's
-    /// hit target underneath any of the action buttons.
-    private struct CardPressStyle: ButtonStyle {
-        let trailing: CGFloat
-        @Environment(\.isFocused) private var focused
-        @Environment(\.isEnabled) private var enabled
-
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label.background {
-                CaseAccessInteractionOverlay(hovering: false, pressed: configuration.isPressed,
-                                             focused: focused, enabled: enabled,
-                                             cornerRadius: IslandCaseVaultStyle.rowCornerRadius)
-                    .padding(.trailing, -trailing)
-                    .allowsHitTesting(false)
-            }
-        }
     }
 }
 
@@ -134,7 +112,7 @@ struct IslandCaseProjectDeleteConfirmation: View {
                 Button(action: onCancel) {
                     pill(.no, fill: .white.opacity(0.13))
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 13))
+                .buttonStyle(CaseAccessButtonStyle())
                 .accessibilityLabel("Cancel project deletion")
                 .accessibilityHint("Option N")
                 .accessibilityIdentifier("case.project.delete.cancel")
@@ -142,7 +120,7 @@ struct IslandCaseProjectDeleteConfirmation: View {
                 Button(action: onConfirm) {
                     pill(.yes, fill: .red.opacity(0.68))
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 13))
+                .buttonStyle(CaseAccessButtonStyle())
                 .accessibilityLabel("Delete project \(name)")
                 .accessibilityHint("Option Y")
                 .accessibilityIdentifier("case.project.delete.confirm")
@@ -157,6 +135,7 @@ struct IslandCaseProjectDeleteConfirmation: View {
 
     private func pill(_ key: CaseApprovalKey, fill: Color) -> some View {
         HotkeyHintView(contents: key.contents, style: .keycaps, size: .compact)
+            .caseActionInk()
             .padding(.horizontal, 11)
             .frame(height: 26)
             .background(Capsule().fill(fill))

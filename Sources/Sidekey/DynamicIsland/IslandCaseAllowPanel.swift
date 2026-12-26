@@ -102,12 +102,13 @@ struct IslandCaseAllowPanel: View {
                     }
                     .font(.system(size: 10.5, weight: .semibold))
                     .foregroundStyle(accent)
+                    .caseActionInk()
                     .padding(.horizontal, 8)
                     .frame(height: 23)
                     .background(accent.opacity(draft.selectedOnly ? 0.23 : 0.11), in: Capsule())
                     .contentShape(Capsule())
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 12))
+                .buttonStyle(CaseAccessButtonStyle())
                 .accessibilityIdentifier("case.allow.review")
                 .help(draft.selectedOnly ? "Show all keys" : "Review selected keys")
             }
@@ -136,9 +137,10 @@ struct IslandCaseAllowPanel: View {
             if !draft.query.isEmpty {
                 Button { draft.query = "" } label: {
                     Image(systemName: "xmark.circle.fill")
+                        .caseActionInk(rest: 0.75)
                         .frame(width: 21, height: 21).contentShape(Rectangle())
                 }
-                .buttonStyle(CaseAccessButtonStyle(cornerRadius: 10))
+                .buttonStyle(CaseAccessButtonStyle())
                 .accessibilityLabel("Clear search")
             }
         }
@@ -165,6 +167,8 @@ struct IslandCaseAllowPanel: View {
                                 HStack(spacing: 6) {
                                     Image(systemName: "chevron.right").font(.system(size: 8, weight: .bold))
                                         .rotationEffect(.degrees(open ? 90 : 0))
+                                        .foregroundStyle(.white)
+                                        .caseActionInk(rest: 0.7)
                                         .frame(width: 12)
                                     Text(verbatim: group.name).lineLimit(1).truncationMode(.middle)
                                     Spacer(minLength: 4)
@@ -198,7 +202,8 @@ struct IslandCaseAllowPanel: View {
             HStack(spacing: 7) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
                     .font(.system(size: 14, weight: .medium))
-                    .foregroundStyle(selected ? accent : .white.opacity(0.33))
+                    .foregroundStyle(selected ? accent : .white)
+                    .caseActionInk(rest: selected ? 0.82 : 0.48)
                 Text(verbatim: row.displayName)
                     .font(.system(size: 11, weight: .medium, design: .monospaced))
                     .foregroundStyle(.white.opacity(selected ? 1 : 0.86))

@@ -73,7 +73,9 @@ final class DropEditSession {
                     link: nil, timestamp: Date(), dropHistoryID: linkedID
                 )
             }
-            guard lastLiveAction == nil, liveSpeech.isEmpty else { return nil }
+            // An acknowledgement alone stays silent. A later blocked edit
+            // still has its own undelivered speech.
+            guard lastLiveAction == nil, liveSpeech.isEmpty || blockedEdit != nil else { return nil }
             if historyID == nil {
                 historyID = recorder?.recordID(rawTranscript: take.rawText, formattedText: take.rawText,
                                                targetApp: take.targetApp)
@@ -384,7 +386,10 @@ final class DropEditSession {
                              using engine: AutoPasteEngine, isCurrent: @escaping @MainActor () -> Bool) async -> Bool {
         let token = revision
         let current = { [weak self] in
-            guard let self else { return false }
+            // A nonactivating Shot panel can own the keyboard while AX
+            // still reports the original editor as focused. Recheck after
+            // every suspension, including selection and posting.
+            guard let self, !AppState.shared.screenshotActive else { return false }
             return !Task.isCancelled && self.revision == token && self.active === context && !context.closed && self.enabled() && isCurrent()
         }
         guard !context.closed, !context.writing, !context.mayHavePosted, context.pending == nil,

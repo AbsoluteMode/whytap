@@ -431,8 +431,12 @@ final class DropEditLive {
     /// transcript to find the remainder after the last verified change.
     private func captureBlockedEdit(final: String) {
         guard let phrase, isActive(phrase), phrase.matchesSpeech,
-              phrase.nextFieldProbe != nil || phrase.writeRefused, let context = bound,
-              context.lastLiveAction != nil, !context.mayHavePosted else { return }
+              let context = bound, !context.mayHavePosted else { return }
+        // Stop ends the retry window. A ready answer still waiting for Shot
+        // must use the same recovery path as a refused field write.
+        let waitingForShot = phrase.answer != nil && AppState.shared.screenshotActive
+        guard waitingForShot ||
+              (context.lastLiveAction != nil && (phrase.nextFieldProbe != nil || phrase.writeRefused)) else { return }
         let cached = phrase.answer != nil
         switch DropEditSpeechProgress.delta(applied: context.liveSpeech, current: final) {
         case .unchanged: return

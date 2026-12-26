@@ -80,6 +80,36 @@ final class LiveScreenTests: XCTestCase {
         }
     }
 
+    func testFrameComparisonHandlesSmallDisplaysAndRowPadding() throws {
+        func frame(width: Int, height: Int, color: UInt32, padding: UInt8) throws -> LiveScreenFrame {
+            var value: CVPixelBuffer?
+            let attributes = [kCVPixelBufferBytesPerRowAlignmentKey: 64] as CFDictionary
+            XCTAssertEqual(CVPixelBufferCreate(nil, width, height, kCVPixelFormatType_32BGRA, attributes, &value), kCVReturnSuccess)
+            let buffer = try XCTUnwrap(value)
+            do {
+                XCTAssertEqual(CVPixelBufferLockBaseAddress(buffer, []), kCVReturnSuccess)
+                defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
+                let base = try XCTUnwrap(CVPixelBufferGetBaseAddress(buffer))
+                let stride = CVPixelBufferGetBytesPerRow(buffer)
+                XCTAssertGreaterThan(stride, width * 4)
+                for y in 0..<height {
+                    let row = base.advanced(by: y * stride)
+                    memset(row, Int32(padding), stride)
+                    for x in 0..<width { row.storeBytes(of: color, toByteOffset: x * 4, as: UInt32.self) }
+                }
+            }
+            let image = try XCTUnwrap(LiveDisplayStream.Receiver.copyImage(buffer))
+            return LiveScreenFrame(source: .init(image: image, display: 24, scale: 1))
+        }
+        for (width, height) in [(1, 1), (111, 83), (117, 1920)] {
+            let black = try frame(width: width, height: height, color: 0xff000000, padding: 0)
+            let same = try frame(width: width, height: height, color: 0xff000000, padding: 255)
+            let white = try frame(width: width, height: height, color: 0xffffffff, padding: 0)
+            XCTAssertFalse(black.differs(from: same))
+            XCTAssertTrue(white.differs(from: black))
+        }
+    }
+
     func testScreenBufferIsOwnedIdleIsNotAFrameAndBlankRevokes() async throws {
         var pixelBuffer: CVPixelBuffer?
         XCTAssertEqual(CVPixelBufferCreate(nil, 96, 54, kCVPixelFormatType_32BGRA, nil, &pixelBuffer), kCVReturnSuccess)

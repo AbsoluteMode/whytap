@@ -14,12 +14,32 @@ struct LiveScreenFrame {
     init(source: AgentShotSource, time: ContinuousClock.Instant = .now) {
         self.source = source
         self.time = time
-        let size = CGSize(width: 96, height: 54)
-        guard let bitmap = AgentShotRenderer.bitmap(Int(size.width), Int(size.height)),
-              let data = bitmap.data else { thumbnail = Data(); return }
-        bitmap.interpolationQuality = .low
-        bitmap.draw(source.image, in: CGRect(origin: .zero, size: size))
-        thumbnail = Data(bytes: data, count: bitmap.height * bitmap.bytesPerRow)
+        // Sample the stream's BGRA pixels directly. Drawing a second full
+        // desktop image to downscale it adds a large transient allocation.
+        let image = source.image
+        let width = image.width, height = image.height, stride = image.bytesPerRow
+        guard width > 0, height > 0, width <= 1920, height <= 1920,
+              image.bitsPerPixel == 32, stride >= width * 4,
+              let data = image.dataProvider?.data, CFDataGetLength(data) / stride >= height,
+              let raw = CFDataGetBytePtr(data) else {
+            thumbnail = Data()
+            return
+        }
+        defer { withExtendedLifetime(data) {} }
+        let columns = 96, rows = 54
+        var samples = Data(count: columns * rows * 4)
+        samples.withUnsafeMutableBytes { (output: UnsafeMutableRawBufferPointer) in
+            for y in 0..<rows {
+                let rowIndex = (y * 2 + 1) * height / (2 * rows)
+                let row = UnsafeRawPointer(raw.advanced(by: rowIndex * stride))
+                for x in 0..<columns {
+                    let column = (x * 2 + 1) * width / (2 * columns)
+                    let pixel = row.loadUnaligned(fromByteOffset: column * 4, as: UInt32.self)
+                    output.storeBytes(of: pixel, toByteOffset: (y * columns + x) * 4, as: UInt32.self)
+                }
+            }
+        }
+        thumbnail = samples
     }
 
     /// The latest frame is always used, even for a tiny edit. This comparison
@@ -87,8 +107,8 @@ final class LiveDisplayStream: LiveDisplayStreaming {
         let stream = SCStream(filter: filter, configuration: config, delegate: receiver)
         self.receiver = receiver
         self.stream = stream
-        try stream.addStreamOutput(receiver, type: .screen,
-                                   sampleHandlerQueue: DispatchQueue(label: "Agent.Live.screen", qos: .userInitiated))
+        let queue = DispatchQueue(label: "Agent.Live.screen", qos: .userInitiated, autoreleaseFrequency: .workItem)
+        try stream.addStreamOutput(receiver, type: .screen, sampleHandlerQueue: queue)
         try await stream.startCapture()
         guard !closed, !Task.isCancelled else {
             // Stop might have run while ScreenCaptureKit was starting.
@@ -160,9 +180,11 @@ final class LiveDisplayStream: LiveDisplayStreaming {
             let width = CVPixelBufferGetWidth(buffer), height = CVPixelBufferGetHeight(buffer)
             let stride = CVPixelBufferGetBytesPerRow(buffer)
             guard width > 0, height > 0, width <= 1920, height <= 1920, stride >= width * 4,
+                  stride <= CVPixelBufferGetDataSize(buffer) / height,
                   let base = CVPixelBufferGetBaseAddress(buffer),
                   let space = CGColorSpace(name: CGColorSpace.sRGB),
-                  let provider = CGDataProvider(data: Data(bytes: base, count: stride * height) as CFData) else { return nil }
+                  let data = CFDataCreate(nil, base.assumingMemoryBound(to: UInt8.self), stride * height),
+                  let provider = CGDataProvider(data: data) else { return nil }
             let bitmap = CGBitmapInfo.byteOrder32Little.union(.init(rawValue: CGImageAlphaInfo.premultipliedFirst.rawValue))
             return CGImage(width: width, height: height, bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: stride,
                            space: space, bitmapInfo: bitmap, provider: provider, decode: nil, shouldInterpolate: true,

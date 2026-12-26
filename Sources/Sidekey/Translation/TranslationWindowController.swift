@@ -177,6 +177,11 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         case .subtitles:
             // Leave focus on the call, the video or the Translate editor.
             subtitlePanel.orderFrontRegardless()
+            if opening, subtitlePresentation.edge != nil, textPanel.isVisible,
+               !edgePanels.manualText, textPanel.frame.intersects(subtitlePanel.frame) {
+                // A restored subtitle window owns its saved position.
+                fitTextPalette()
+            }
         }
         text.onActivityChange?()
     }
@@ -233,12 +238,12 @@ final class TranslationWindowController: NSObject, NSWindowDelegate {
         setTextAnchor(anchor)
         subtitlePresentation.edge = anchor
         if subtitlePanel.isVisible, !frameTracker.isTracking, !subtitlePanel.inLiveResize {
-            // The editor will be placed next. Do not treat its old frame as occupied.
-            placeSubtitles(avoidingText: textPanel.inLiveResize)
+            // Automatic editors will be repositioned after the captions.
+            placeSubtitles(avoidingText: textPanel.inLiveResize || edgePanels.manualText)
             edgePanels.moved(subtitlePanel, mode: .subtitles)
         }
         if textPanel.isVisible, !textPanel.inLiveResize {
-            applyTextFrame(textFrame(opening: true))
+            applyTextFrame(textFrame(opening: anchor == nil || !edgePanels.manualText))
         }
     }
 

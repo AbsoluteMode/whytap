@@ -115,11 +115,11 @@ final class TranslationPaletteTests: XCTestCase {
         XCTAssertLessThan(initial.width, notch.width)
         XCTAssertLessThan(initial.height, notch.height)
         let ring = anchor.inputLayout(in: controller.islandScreen()).ring
-        XCTAssertEqual(initial.maxY, ring.maxY, accuracy: 1)
+        XCTAssertEqual(initial.midY, ring.midY, accuracy: 1)
         XCTAssertEqual(initial.maxX + EdgeInputLayout.gap, ring.minX, accuracy: 1)
         await replace(paragraph)
         XCTAssertGreaterThan(window.frame.height, initial.height)
-        XCTAssertEqual(window.frame.maxY, initial.maxY, accuracy: 1)
+        XCTAssertEqual(window.frame.midY, initial.midY, accuracy: 1)
         let draftHeight = window.frame.height
         try sendReturn()
         await settle()

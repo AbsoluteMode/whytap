@@ -5,6 +5,122 @@ import XCTest
 
 @MainActor
 final class EdgePopupTests: XCTestCase {
+    func testPanelsCenterOnTheActualEdgeAndClampOnlyAtScreenLimits() {
+        let area = CGRect(x: -1536.5, y: 58.5, width: 1440, height: 900)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            for fraction: CGFloat in [0, 0.03, 0.37, 0.5, 0.73, 0.98, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let center = edge.orbCenter(in: area)
+                let cluster = EdgePopupLayout(anchor: edge)
+                func check(_ rect: CGRect, margin: CGFloat, file: StaticString = #filePath, line: UInt = #line) {
+                    let half = (side.horizontal ? rect.width : rect.height) / 2
+                    let low = (side.horizontal ? area.minX : area.minY) + margin + half
+                    let high = (side.horizontal ? area.maxX : area.maxY) - margin - half
+                    let ideal = side.horizontal ? center.x : center.y
+                    XCTAssertTrue(area.contains(rect), file: file, line: line)
+                    XCTAssertEqual(side.horizontal ? rect.midX : rect.midY, min(high, max(low, ideal)),
+                                   accuracy: 0.5, "\(edge) \(rect)", file: file, line: line)
+                }
+                let card = CGSize(width: 310, height: 173)
+                for request in EdgePopupCoordinator.Request.allCases {
+                    check(cluster.place(card, in: area, kind: request.kind), margin: side.horizontal ? 10 : 3)
+                }
+                check(edge.answerFrame(card, in: area, expanded: false, voice: false), margin: side.horizontal ? 10 : 3)
+                for mode in IslandHoverPanelMode.allCases where mode != .controls {
+                    let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                             drawerOpen: true, command: mode.edgeTool)
+                    let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                        presentation: EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight),
+                        bandHeight: IslandView.hoverPanelHeight(for: mode, edge: true), wingWidth: 0, answerSize: .zero)
+                    check(layout.drawer, margin: 10)
+                }
+            }
+        }
+    }
+
+    func testOnlyAnActualConflictMovesThePanelByTheSmallestDistance() {
+        let area = CGRect(x: -1800, y: -900, width: 1440, height: 900)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let edge = EdgeAnchor(side: side, fraction: 0.47)
+            let size = CGSize(width: 310, height: 172)
+            var cluster = EdgePopupLayout(anchor: edge)
+            let idle = cluster.place(size, in: area, kind: .request)
+            let blocker = idle.offsetBy(dx: side.horizontal ? size.width - 4 : 0,
+                                         dy: side.horizontal ? 0 : size.height - 4)
+            cluster.occupied = [blocker]
+            let free = cluster.place(size, in: area, kind: .request)
+            XCTAssertFalse(blocker.intersects(free))
+            XCTAssertEqual(free, idle.offsetBy(dx: side.horizontal ? -16 : 0, dy: side.horizontal ? 0 : -13))
+            cluster.occupied = [CGRect(x: area.midX - 20, y: area.midY - 20, width: 40, height: 40)]
+            XCTAssertEqual(cluster.place(size, in: area, kind: .request), idle)
+        }
+    }
+
+    func testOpeningToolsAndRepliesAvoidsAnExistingDetachedPanel() {
+        let area = CGRect(x: -1584, y: 58, width: 1440, height: 900)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            let edge = EdgeAnchor(side: side, fraction: 0.41)
+            let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                    drawerOpen: true, command: .caseVault)
+            func command(_ occupied: [CGRect]) -> EdgeCommandLayout {
+                EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                    presentation: EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight),
+                    bandHeight: 208, wingWidth: 0, answerSize: .zero, occupied: occupied)
+            }
+            let centered = command([]).drawer
+            let far = CGRect(x: area.midX - 20, y: area.midY - 20, width: 40, height: 40)
+            XCTAssertEqual(command([far]).drawer, centered)
+            let saved = centered.insetBy(dx: 20, dy: 20)
+            let moved = command([saved])
+            XCTAssertFalse(moved.drawer.intersects(saved))
+            XCTAssertTrue(area.contains(moved.drawer))
+            XCTAssertEqual(moved.drawer, IslandHoverPanelHitZone(compactFrame: moved.compact, bandHeight: 208).drawerFrame)
+            let reply = edge.answerFrame(centered.size, in: area, expanded: false, voice: false, occupied: [saved])
+            XCTAssertFalse(reply.intersects(saved))
+            XCTAssertTrue(area.contains(reply))
+        }
+    }
+
+    func testRenderCenteredCase() throws {
+        guard let directory = FeaturesFixture.renderDirectory else { return }
+        let area = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let request = CaseApprovalRequest(appName: "Codex", projectName: "Demo", keyNames: ["DEMO_KEY"],
+                                          command: "npm test", timedMinutes: 15)
+        let card = CaseApprovalView(request: request, width: 310, pendingCount: 0, isArmed: true,
+                                    onChoose: { _ in XCTFail() }).environment(\.islandEdgeStyle, true)
+        let size = CGSize(width: 310, height: ceil(NSHostingView(rootView: card).fittingSize.height))
+        XCTAssertGreaterThan(size.height, 60)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+        let scenarios: [(IslandPosition, CGFloat, Bool)] = [
+            (.left, 0.47, false), (.right, 0.47, false), (.top, 0.47, false), (.bottom, 0.47, false),
+            (.right, 1, false), (.right, 0.47, true)
+        ]
+        for (side, fraction, speaking) in scenarios {
+            if speaking {
+                flow.agentPhaseChanged(.idle)
+                flow.dropPhaseChanged(.recording)
+                flow.dropTranscriptUpdated("Проверяю расположение панелей")
+            }
+            let edge = EdgeAnchor(side: side, fraction: fraction)
+            let model = EdgeFanModel()
+            model.layout = EdgeFanLayout(anchor: edge, slots: [], in: area)
+            model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                         voice: speaking ? .dropVoice : nil, hasRequest: true)
+            let fan = edge.fanFrame(in: area, size: model.layout.size)
+            let frame = EdgePopupLayout(anchor: edge, voice: speaking).place(size, in: area, kind: .request)
+            let content = ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [Color(white: 0.93), Color(white: 0.68)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                EdgeFanView(model: model, flow: flow, meeting: AppState())
+                    .position(x: fan.midX, y: area.height - fan.midY)
+                card.position(x: frame.midX, y: area.height - frame.midY)
+            }
+            let suffix = speaking ? "-voice" : fraction == 1 ? "-corner" : ""
+            let url = directory.appendingPathComponent("case-\(side.rawValue)\(suffix).png")
+            try FeaturesFixture.render(content, size: area.size, dark: true, to: url, settle: 0.5)
+        }
+    }
+
     func testPopupCoordinatorKeepsNativeRequestsAndRestoresNotchPlacement() {
         let area = CGRect(x: -20000, y: -20000, width: 1200, height: 720)
         var screen = IslandScreenDescriptor(uuid: nil, frame: area, visibleFrame: area,
@@ -29,6 +145,15 @@ final class EdgePopupTests: XCTestCase {
         XCTAssertFalse(approval.frame.intersects(question.frame))
         XCTAssertEqual(next?.occupied, frames)
         coordinator.follow(EdgePopupLayout(anchor: edge, voice: true), feedback: EdgeFeedback(mode: .smart))
+        let input = edge.inputLayout(in: area)
+        let strip = input.strip(width: input.maximumWidth)
+        XCTAssertTrue(frames[0].intersects(strip))
+        XCTAssertEqual(coordinator.commandFrames, [strip])
+        XCTAssertFalse(approval.frame.intersects(strip))
+        XCTAssertFalse(question.frame.intersects(strip))
+        XCTAssertFalse(approval.frame.intersects(question.frame))
+        coordinator.follow(EdgePopupLayout(anchor: edge))
+        XCTAssertTrue(coordinator.commandFrames.isEmpty)
         XCTAssertEqual(frames, [approval.frame, question.frame])
         coordinator.remove(question, for: .replacement)
         XCTAssertEqual(next?.occupied, [approval.frame])
@@ -113,7 +238,7 @@ final class EdgePopupTests: XCTestCase {
                     let edge = EdgeAnchor(side: side, fraction: fraction)
                     for height: CGFloat in [72, 210, 480] {
                         let reply = edge.answerFrame(CGSize(width: EdgeAnchor.answerWidth, height: height),
-                                                     in: area, expanded: false)
+                                                     in: area, expanded: false, voice: true)
                         var layout = EdgePopupLayout(anchor: edge, voice: true, answerRing: true, occupied: [reply])
                         let input = edge.inputLayout(in: area)
                         let voice = [input.ring, input.strip(width: input.maximumWidth)]
@@ -128,11 +253,6 @@ final class EdgePopupTests: XCTestCase {
                         ]
                         for (kind, size) in sizes {
                             let frame = layout.place(size, in: area, kind: kind)
-                            if kind == .request {
-                                var silent = layout
-                                silent.voice = false
-                                XCTAssertEqual(frame, silent.place(size, in: area, kind: kind))
-                            }
                             XCTAssertTrue(area.contains(frame))
                             XCTAssertFalse(layout.occupied.contains(where: frame.intersects),
                                            "\(area.size) \(edge) \(kind) \(frame) \(layout.occupied)")
@@ -196,7 +316,7 @@ final class EdgePopupTests: XCTestCase {
                 flow.dropTranscriptUpdated("Текст диктовки")
             }
             let fan = edge.fanFrame(in: area)
-            let reply = edge.answerFrame(replySize, in: area, expanded: false)
+            let reply = edge.answerFrame(replySize, in: area, expanded: false, voice: speaking)
             var layout = EdgePopupLayout(anchor: edge, voice: speaking, answerRing: true, occupied: [reply])
             let question = layout.place(promptSize, in: area, kind: .request)
             layout.occupied.append(question)

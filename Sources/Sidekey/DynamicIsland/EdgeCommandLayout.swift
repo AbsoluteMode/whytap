@@ -30,7 +30,7 @@ struct EdgeCommandLayout {
     let answer: CGRect
 
     init(anchor: EdgeAnchor, in area: CGRect, compact: CGRect, presentation: EdgePresentation,
-         bandHeight: CGFloat, wingWidth: CGFloat, answerSize: CGSize) {
+         bandHeight: CGFloat, wingWidth: CGFloat, answerSize: CGSize, occupied: [CGRect] = []) {
         let expanded = bandHeight > 0
         let inset = Self.drawerInset(anchor: anchor, bandHeight: bandHeight, answerHeight: answerSize.height)
         let band = IslandHoverPanelHitZone(compactFrame: compact.offsetBy(dx: 0, dy: -inset), bandHeight: bandHeight)
@@ -43,7 +43,7 @@ struct EdgeCommandLayout {
             width: answerSize.width, height: answerSize.height)
         let group = drawer.union(row).union(answer)
         let primary = !drawer.isNull ? drawer : (!row.isNull ? row : answer)
-        let offset: CGPoint
+        var offset: CGPoint
         if group.isNull {
             offset = .zero
         } else {
@@ -72,6 +72,16 @@ struct EdgeCommandLayout {
                 x: max(area.minX + marginX - group.minX, min(x.rounded(), area.maxX - marginX - group.maxX)),
                 y: max(area.minY + marginY - group.minY, min(y.rounded(), area.maxY - marginY - group.maxY))
             )
+            // A detached editor or caption window keeps its chosen position.
+            // Move the entire group together, including its event regions.
+            if !occupied.isEmpty {
+                let proposed = group.offsetBy(dx: offset.x, dy: offset.y)
+                let bounds = area.insetBy(dx: marginX, dy: marginY)
+                let ring = presentation.fan == nil ? nil : anchor.inputLayout(in: area).ring
+                let placed = EdgePopupLayout.nearest(to: proposed, in: bounds, avoiding: occupied, ring: ring)
+                offset.x += placed.minX - proposed.minX
+                offset.y += placed.minY - proposed.minY
+            }
         }
         func place(_ rect: CGRect) -> CGRect {
             rect.isNull ? .null : rect.offsetBy(dx: offset.x, dy: offset.y)

@@ -72,6 +72,43 @@ final class EdgeTranslationTests: XCTestCase {
         XCTAssertFalse(free.intersects(command))
     }
 
+    func testEdgeMovesAroundManualFramesWithoutResettingTheEditor() async throws {
+        let suite = "edge-translation-manual-" + UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        let board = NSPasteboard(name: .init(suite))
+        defer { defaults.removePersistentDomain(forName: suite); board.releaseGlobally() }
+        let controller = TranslationWindowController(defaults: defaults, pasteboard: board,
+                                                      openSettings: { _ in }, activityChanged: { _ in })
+        let area = CGRect(x: -20000, y: -20000, width: 1440, height: 900)
+        var anchor = EdgeAnchor(side: .right, fraction: 0.47)
+        controller.monitorGlobalMouse = { _, _ in nil }
+        controller.edgePanels.anchorOverride = { anchor }
+        controller.displays = { [.init(id: "test", frame: area)] }
+        controller.islandScreen = { area }
+        controller.show(.text)
+        defer { controller.dismiss(.text); controller.dismiss(.subtitles) }
+        let panel = controller.textPanel
+        let overlapping = CGRect(x: area.maxX - 580, y: area.midY - 100, width: 520, height: 160)
+        SubtitleOverlayFrame.save(overlapping, among: controller.displays(), to: defaults)
+        XCTAssertTrue(panel.frame.intersects(overlapping))
+        controller.show(.subtitles)
+        XCTAssertEqual(controller.subtitlePanel.frame, overlapping)
+        XCTAssertFalse(panel.frame.intersects(overlapping))
+        controller.dismiss(.subtitles)
+        panel.setFrameOrigin(CGPoint(x: area.minX + 200, y: area.minY + 140))
+        controller.windowDidMove(Notification(name: NSWindow.didMoveNotification, object: panel))
+        let manual = panel.frame
+        let saved = CGRect(x: area.minX + 680, y: area.minY + 450, width: 520, height: 160)
+        SubtitleOverlayFrame.save(saved, among: controller.displays(), to: defaults)
+        controller.show(.subtitles)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            anchor = EdgeAnchor(side: side, fraction: 0.5)
+            controller.refreshEdgeLayout()
+            XCTAssertEqual(panel.frame, manual)
+            XCTAssertEqual(controller.subtitlePanel.frame, saved)
+        }
+    }
+
     func testTranslateAcceptsTheFirstKeyOnOpenAndReopenWithoutWaitingForAnimation() async throws {
         let suite = "edge-translate-focus-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

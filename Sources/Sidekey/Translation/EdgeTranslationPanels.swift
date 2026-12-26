@@ -22,21 +22,21 @@ enum EdgeTranslationLayout {
 
     static func frame(for mode: Mode, proposed: CGRect, in area: CGRect, anchor: EdgeAnchor,
                       other: CGRect?, restored: Bool = false, occupied: [CGRect] = []) -> CGRect {
+        // The controller already reconciled this manual frame with the
+        // available displays. Attached surfaces move around it.
+        if restored { return proposed }
         let margin = mode == .subtitles ? SubtitleOverlayFrame.margin : 0
         let ring = anchor.inputLayout(in: area).ring
         let gap = EdgeInputLayout.gap
         var bounds = area.insetBy(dx: 10 - margin, dy: 10 - margin)
         let inset = EdgeInputLayout.margin + EdgeInputLayout.diameter + gap - 10
         let vertical = !anchor.side.horizontal
-        // A manually placed overlay keeps the display and position the user chose.
-        if !restored {
-            switch anchor.side {
-            case .left:   bounds.origin.x += inset; bounds.size.width -= inset
-            case .right:  bounds.size.width -= inset
-            case .bottom: bounds.origin.y += inset; bounds.size.height -= inset
-            case .top:    bounds.size.height -= inset
-            case .notch: break
-            }
+        switch anchor.side {
+        case .left:   bounds.origin.x += inset; bounds.size.width -= inset
+        case .right:  bounds.size.width -= inset
+        case .bottom: bounds.origin.y += inset; bounds.size.height -= inset
+        case .top:    bounds.size.height -= inset
+        case .notch: break
         }
         let minimum = mode == .text ? CGSize(width: 360, height: editorSize.height)
             : CGSize(width: SubtitleOverlayFrame.minimumSize.width,
@@ -45,14 +45,11 @@ enum EdgeTranslationLayout {
         let size = CGSize(width: min(proposed.width, bounds.width), height: min(proposed.height, bounds.height))
         var ideal = CGRect(x: ring.midX - size.width / 2, y: ring.midY - size.height / 2,
                            width: size.width, height: size.height)
-        if restored && other == nil && occupied.isEmpty { return proposed }
-        if restored { ideal.origin = proposed.origin }
-        else if vertical {
+        if vertical {
             ideal.origin.x = anchor.side == .left ? bounds.minX : bounds.maxX - size.width
-            // Keep the first line next to the ring while the answer grows below it.
-            if mode == .text { ideal.origin.y = ring.maxY - size.height }
+        } else {
+            ideal.origin.y = anchor.side == .bottom ? bounds.minY : bounds.maxY - size.height
         }
-        else { ideal.origin.y = anchor.side == .bottom ? bounds.minY : bounds.maxY - size.height }
 
         let barriers = occupied.map { $0.insetBy(dx: margin - gap, dy: margin - gap) }
         return fit(ideal, in: bounds, other: other, minimum: minimum, barriers: barriers)
@@ -123,7 +120,7 @@ final class EdgeTranslationPanels {
         if let anchorOverride { return anchorOverride() }
         return IslandScreenResolver.currentDescriptor().edge
     }
-    private var manualText = false
+    private(set) var manualText = false
     private weak var text: NSPanel?
     private weak var captions: NSPanel?
     private let ring: EdgeTranslationRing

@@ -898,6 +898,116 @@ final class CaseHistoryTests: XCTestCase {
         vm.lock()
     }
 
+    #if WHYTAP_OWNER_CASE_JOURNAL
+    @MainActor
+    func testOwnerCaseJournalCopyCatchesUpAndLinksOnlyTheShownBanner() async throws {
+        let home = try temporaryHome(), defaults = try temporaryDefaults()
+        let file = try history(home)
+        let output = home.appendingPathComponent("events.jsonl")
+        XCTAssertEqual(chmod(home.path, 0o700), 0)
+        let log = OwnerCaseLog(directory: home)
+        let check = CaseHistoryCheck(home: home, defaults: defaults,
+                                     launchedAt: Date(timeIntervalSinceNow: -3600), interval: .seconds(3600))
+        XCTAssertNil(check.ownerLog)
+        check.ownerLog = log
+        let stubs = Stubs(payload: payload([literal, literal, "Copy-Another-Fixture"]))
+        stubs.expectedCopy = "Copy-Another-Fixture"
+        stubs.allowChanges = true
+        let vm = stubs.model(CaseVaultService(store: stubs, keyProvider: stubs, historyCheck: check))
+        try record(value: "nothing").write(to: file)
+        try await vm.unlock()
+        defer { vm.lock() }
+        let checkpoint = "case.history.position.codex"
+        try await eventually { defaults.data(forKey: checkpoint) != nil }
+        let baseline = defaults.data(forKey: checkpoint)
+        let copied = stubs.payload.secrets[2].id
+        try append(record(value: "unrelated output"), to: file)
+        try vm.copySecret(copied)
+        try await eventually { defaults.data(forKey: checkpoint) != baseline }
+        let before = defaults.data(forKey: checkpoint)
+        log.flush()
+        XCTAssertFalse(FileManager.default.fileExists(atPath: output.path))
+
+        let written = Date(timeIntervalSinceNow: -1200)
+        let note = #"{"type":"event_msg","payload":{"type":"exec_command_end","stdout":"sensitive-output Fake:7d3a-Z9/Key"}}"#
+        try append(stamped(note, at: written), to: file)
+        try vm.copySecret(copied)
+        try await eventually { check.notice != nil }
+        let banner = try XCTUnwrap(check.notice)
+        XCTAssertNotEqual(banner.keyID, copied)
+        XCTAssertNotEqual(before, defaults.data(forKey: checkpoint))
+        XCTAssertEqual(check.notifications.count, 2)
+        check.bannerPresented(UUID(), waitedForSpace: false)
+        check.bannerPresented(banner.id, waitedForSpace: true)
+        check.finishedPresenting(banner.id)
+        check.bannerPresented(banner.id, waitedForSpace: false)
+        log.flush()
+        let text = try String(contentsOf: output, encoding: .utf8)
+        let rows = try text.split(separator: "\n").map { line in
+            try XCTUnwrap(JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        }
+        XCTAssertEqual(rows.count, 2)
+        let found = try XCTUnwrap(rows.first), shown = try XCTUnwrap(rows.last)
+        XCTAssertEqual(Set(found.keys), ["event", "at", "notice", "trigger", "copiedSameKey",
+                                         "source", "origin", "scanAt", "newKeys", "sameValueKeys"])
+        XCTAssertEqual(Set(shown.keys), ["event", "at", "notice", "waitedForSpace"])
+        let decoded = try JSONSerialization.data(withJSONObject: rows, options: .withoutEscapingSlashes)
+        let metadata = String(decoding: decoded, as: UTF8.self)
+        let forbidden = [literal, "sensitive-output", "Copy-Another-Fixture", "FAKE_KEY", "General", "fixture", home.path]
+            + stubs.payload.secrets.map { $0.id.uuidString }
+        for value in forbidden { XCTAssertFalse(metadata.contains(value)) }
+        XCTAssertEqual(found["event"] as? String, "detected")
+        XCTAssertEqual(found["notice"] as? String, banner.id.uuidString)
+        XCTAssertEqual(found["trigger"] as? String, "copy")
+        XCTAssertEqual(found["copiedSameKey"] as? Bool, false)
+        XCTAssertEqual(found["source"] as? String, "codex")
+        XCTAssertEqual(found["sameValueKeys"] as? Int, 2)
+        XCTAssertEqual(found["newKeys"] as? Int, 2)
+        let origin = try XCTUnwrap(found["origin"] as? [String: Any])
+        XCTAssertEqual(Set(origin.keys), ["at", "clock", "field"])
+        XCTAssertEqual(origin["field"] as? String, "toolOutput")
+        XCTAssertEqual(origin["clock"] as? String, "record")
+        let format = Date.ISO8601FormatStyle(includingFractionalSeconds: true)
+        let original = try format.parse(XCTUnwrap(origin["at"] as? String))
+        XCTAssertEqual(original.timeIntervalSince(written), 0, accuracy: 0.002)
+        let scan = try format.parse(XCTUnwrap(found["scanAt"] as? String))
+        let detected = try format.parse(XCTUnwrap(found["at"] as? String))
+        XCTAssertGreaterThan(scan.timeIntervalSince(original), 1190)
+        XCTAssertGreaterThanOrEqual(detected, scan)
+        XCTAssertEqual(shown["event"] as? String, "shown")
+        XCTAssertEqual(shown["notice"] as? String, banner.id.uuidString)
+        XCTAssertEqual(shown["waitedForSpace"] as? Bool, true)
+        XCTAssertGreaterThanOrEqual(try format.parse(XCTUnwrap(shown["at"] as? String)), detected)
+    }
+
+    @MainActor
+    func testOwnerCaseJournalSeparatesUnlockPollAndCancelledPresentation() async throws {
+        let home = try temporaryHome()
+        let file = try history(home)
+        XCTAssertEqual(chmod(home.path, 0o700), 0)
+        let log = OwnerCaseLog(directory: home)
+        let check = CaseHistoryCheck(home: home, launchedAt: Date(timeIntervalSinceNow: -60), interval: .milliseconds(20))
+        check.ownerLog = log
+        let other = "Second-Fixture-Example"
+        let session = UUID(), vault = payload([literal, other])
+        try record().write(to: file)
+        check.unlocked(session, payload: vault)
+        try await eventually { check.notice != nil }
+        check.finishedPresenting(try XCTUnwrap(check.notice?.id))
+        try append(record(value: other), to: file)
+        try await eventually { check.notice != nil }
+        let second = try XCTUnwrap(check.notice?.id)
+        check.locked(session)
+        check.bannerPresented(second, waitedForSpace: true)
+        log.flush()
+        let rows = try Data(contentsOf: home.appendingPathComponent("events.jsonl")).split(separator: 10).map {
+            try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+        }
+        XCTAssertEqual(rows.map { $0["trigger"] as? String }, ["unlock", "poll"])
+        XCTAssertTrue(rows.allSatisfy { $0["event"] as? String == "detected" && $0["copiedSameKey"] == nil })
+    }
+    #endif
+
     @MainActor
     private func renderNotify(_ hub: LocalNotificationHub, home: URL, defaults: UserDefaults, name: String) throws {
         guard let output = ProcessInfo.processInfo.environment["EXODIA_CASE_PROOF_DIR"] else { return }
@@ -1024,5 +1134,9 @@ private final class Stubs: CaseVaultStoring, CaseVaultKeyProviding, CaseAuthenti
         self.payload = payload
     }
     func reset() throws { XCTFail("Unexpected reset") }
-    func writeString(_ value: String) { XCTFail("Unexpected copy") }
+    var expectedCopy: String?
+    func writeString(_ value: String) {
+        guard let expectedCopy else { return XCTFail("Unexpected copy") }
+        XCTAssertEqual(value, expectedCopy)
+    }
 }

@@ -31,6 +31,24 @@ final class CaseHistoryCheck: ObservableObject {
     private var events: [CaseHistorySource: CaseHistoryEvents] = [:]
     private var positions: [CaseHistorySource: CaseHistoryReader.Positions] = [:]
 
+    private struct Scan {
+        var results: [CaseHistorySource: CaseHistoryReader.Result] = [:]
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        let startedAt = Date()
+        var trigger = OwnerCaseTrigger(.poll)
+        #endif
+    }
+
+    #if WHYTAP_OWNER_CASE_JOURNAL
+    var ownerLog: OwnerCaseLog?
+    private var initialTrigger = OwnerCaseTrigger(.unlock)
+
+    func bannerPresented(_ id: UUID, waitedForSpace: Bool) {
+        guard notice?.id == id else { return }
+        ownerLog?.append(.shown(notice: id, waitedForSpace: waitedForSpace))
+    }
+    #endif
+
     private static func positionsKey(_ source: CaseHistorySource) -> String {
         "case.history.position." + source.rawValue
     }
@@ -42,6 +60,16 @@ final class CaseHistoryCheck: ObservableObject {
         self.home = home
         self.defaults = defaults
         self.interval = interval
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        if defaults === UserDefaults.standard,
+           Bundle.main.object(forInfoDictionaryKey: "ExodiaLocalBuild") as? String == "arm64",
+           Bundle.main.object(forInfoDictionaryKey: "ExodiaBuildComposition") != nil,
+           let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String,
+           let build = Int(version), OwnerCaseLog.shared.isEnabled {
+            ownerLog = .shared
+            ownerLog?.append(.start(build: build))
+        }
+        #endif
         detectedKeyIDs = Set((defaults?.stringArray(forKey: Self.detectedIDsKey) ?? []).compactMap(UUID.init(uuidString:)))
         for source in CaseHistorySource.allCases {
             if let data = defaults?.data(forKey: Self.positionsKey(source)) {
@@ -57,7 +85,11 @@ final class CaseHistoryCheck: ObservableObject {
     // load never counts as an unlocked session, nor does closing a drawer
     // end one. Nothing here resets the idle timer or asks for authentication.
     func unlocked(_ session: UUID, payload: CaseVaultPayload?) {
-        if sessions.insert(session).inserted, sessions.count == 1 { restart(payload) }
+        guard sessions.insert(session).inserted, sessions.count == 1 else { return }
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        initialTrigger = OwnerCaseTrigger(.unlock)
+        #endif
+        restart(payload)
     }
 
     func locked(_ session: UUID) {
@@ -71,7 +103,11 @@ final class CaseHistoryCheck: ObservableObject {
         worker = nil
         notice = nil
         // Previously delivered Notify rows have their own read/clear lifecycle.
-        if settings.isEnabled, !sessions.isEmpty { restart(payload()) }
+        guard settings.isEnabled, !sessions.isEmpty else { return }
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        initialTrigger = OwnerCaseTrigger(.reEnabled)
+        #endif
+        restart(payload())
     }
 
     private func updateDetectedKeys(_ ids: Set<UUID>) {
@@ -111,6 +147,11 @@ final class CaseHistoryCheck: ObservableObject {
             records.removeAll()
             notice = nil
         }
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        if ownerLog != nil, settings.isEnabled, !sessions.isEmpty {
+            initialTrigger = .change(from: old, to: payload)
+        }
+        #endif
         restart(payload)
     }
 
@@ -156,35 +197,45 @@ final class CaseHistoryCheck: ObservableObject {
         publishNotifications()
         guard settings.isEnabled else { return }
         let cutoff = max(launchedAt, settings.enabledSince ?? launchedAt)
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        let firstTrigger = initialTrigger
+        #endif
         worker = Task.detached(priority: .utility) { [weak self, interval, positions, events] in
             let matcher = CaseHistoryMatcher(payload)
             guard !matcher.isEmpty else { return }
             var cursors = positions
             var seen = events
+            #if WHYTAP_OWNER_CASE_JOURNAL
+            var trigger = firstTrigger
+            #endif
             while !Task.isCancelled {
-                var results: [CaseHistorySource: CaseHistoryReader.Result] = [:]
+                var scan = Scan()
+                #if WHYTAP_OWNER_CASE_JOURNAL
+                scan.trigger = trigger
+                trigger = OwnerCaseTrigger(.poll)
+                #endif
                 for source in CaseHistorySource.allCases {
                     guard !Task.isCancelled else { return }
                     let reader = CaseHistoryReader(home: home, source: source, matcher: matcher, launchedAt: cutoff)
-                    results[source] = reader.scan(from: cursors[source] ?? [:], events: seen[source] ?? .init())
+                    scan.results[source] = reader.scan(from: cursors[source] ?? [:], events: seen[source] ?? .init())
                 }
                 guard !Task.isCancelled, self != nil else { return }
-                await self?.receive(results)
-                cursors = results.mapValues(\.positions)
-                seen = results.mapValues(\.events)
+                await self?.receive(scan, payload: payload)
+                cursors = scan.results.mapValues(\.positions)
+                seen = scan.results.mapValues(\.events)
                 try? await Task.sleep(for: interval)
             }
         }
     }
 
-    private func receive(_ results: [CaseHistorySource: CaseHistoryReader.Result]) {
+    private func receive(_ scan: Scan, payload: CaseVaultPayload) {
         // Cancellation is checked again after the hop. Discard both the
         // matches and offsets if Case locked or the vault changed mid-pass.
         guard !Task.isCancelled, settings.isEnabled, !sessions.isEmpty else { return }
         var added: [Record] = []
         var detected = detectedKeyIDs
         for source in CaseHistorySource.allCases {
-            guard let result = results[source] else { continue }
+            guard let result = scan.results[source] else { continue }
             events[source] = result.events
             if result.positions != positions[source] ?? [:] {
                 positions[source] = result.positions
@@ -204,6 +255,19 @@ final class CaseHistoryCheck: ObservableObject {
         records.insert(contentsOf: added, at: 0)
         publishNotifications()
         // One banner per batch. Notify retains the other findings.
-        if notice == nil { notice = notifications.first }
+        guard notice == nil, let first = notifications.first else { return }
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        if let ownerLog, let origin = scan.results[first.source]?.origins[first.keyID],
+           let value = payload.value(for: first.keyID) {
+            let sameValueKeys = payload.values.reduce(0) { count, item in
+                count + (value.utf8.elementsEqual(item.value.utf8) ? 1 : 0)
+            }
+            ownerLog.append(.detected(notice: first.id, at: first.timestamp, source: first.source,
+                                      origin: origin, scanAt: scan.startedAt, trigger: scan.trigger.reason,
+                                      copiedSameKey: scan.trigger.copiedSameKey(as: first.keyID),
+                                      newKeys: added.count, sameValueKeys: sameValueKeys))
+        }
+        #endif
+        notice = first
     }
 }

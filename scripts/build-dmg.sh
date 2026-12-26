@@ -560,6 +560,10 @@ BUILD_COMPOSITION=""
 if [ "${LOCAL_INSTALL}" = "1" ]; then
     # The composition must describe this source: its base and every member head are
     # in the built commit. Checked before compiling.
+    if [ "${FLAVOR}" = "prod" ] && [ -n "${EXODIA_BUILD_COMPOSITION:-}" ] \
+        && [ -d "${HOME}/.whytap-owner-local/case-protect" ]; then
+        SWIFT_FLAGS="${SWIFT_FLAGS} -Xswiftc -DWHYTAP_OWNER_CASE_JOURNAL"
+    fi
     BUILD_COMPOSITION="$(cd "${PROJECT_DIR}" && /usr/bin/python3 - "${BUILD_SOURCE_SHA}" \
             "${EXODIA_BUILD_COMPOSITION:-}" <<'PYCOMPOSITION'
 import json, re, subprocess, sys

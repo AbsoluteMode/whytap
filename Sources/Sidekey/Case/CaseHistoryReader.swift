@@ -25,6 +25,9 @@ struct CaseHistoryReader {
         var events: CaseHistoryEvents
         var matches: Set<UUID> = []
         var status: Status = .watching
+        #if WHYTAP_OWNER_CASE_JOURNAL
+        var origins: [UUID: OwnerCaseOrigin] = [:]
+        #endif
     }
 
     let home: URL
@@ -243,9 +246,14 @@ struct CaseHistoryReader {
     func inspect(_ record: [String: Any], file: String, fallback: Date? = nil, result: inout Result) {
         guard let time = fallback ?? CaseHistoryEvents.time(of: record, source: source),
               time >= launchedAt else { return }
-        matcher.inspect(record, from: source) { key, text in
+        matcher.inspectFields(record, from: source) { key, text, field in
             if result.events.insert(record, at: time, source: source, file: file, key: key, text: text) {
-                result.matches.insert(key)
+                guard result.matches.insert(key).inserted else { return }
+                #if WHYTAP_OWNER_CASE_JOURNAL
+                // The first accepted record for this key, in reader order.
+                let clock: OwnerCaseOrigin.Clock = fallback == nil ? .record : (source == .cursor ? .fileModified : .database)
+                result.origins[key] = OwnerCaseOrigin(at: time, clock: clock, field: field)
+                #endif
             }
         }
     }

@@ -332,6 +332,11 @@ numeric file metadata (identity, size, offset and modification time). These stay
 outside Whytap backup and settings sync. The check never writes names,
 key values, key fingerprints, file paths or matching text to disk.
 
+An opt-in [maintainer build diagnostic](decisions/2026-12-26-owner-case-protect.md)
+can keep a separate local file of banner timing, client and field types,
+the scan trigger, match counts and a random notification ID. This writer
+is excluded from distributed builds.
+
 ## Encrypted recovery copies
 
 Backup is optional. Whytap encrypts the portable workspace before copying or

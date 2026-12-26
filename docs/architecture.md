@@ -1276,6 +1276,9 @@ Case secrets manager:
   No broker, MCP, CLI, input or agent path can request a check or read
   the findings. Coverage and checkpoints are documented in docs/privacy.md.
   WHY: .project-docs/decisions/2026-12-19-case-history-check.md
+  A separately opted-in local owner build can correlate the selected
+  record, scan and banner times by random notification ID. The writer
+  accepts only typed metadata. See docs/decisions/2026-12-26-owner-case-protect.md.
   All explicitly opened hover submenus survive pointer exit until Back, an
   outside click or bare Escape. The root tools grid follows ordinary hover;
   hardware brightness glances still expire. System authentication and native

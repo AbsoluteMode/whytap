@@ -19,7 +19,7 @@ A shorter preview can briefly retract the end of a command. Block the
 write immediately and keep the pending request for a matching return.
 A stable new instruction or an authoritative final replaces that request.
 A comma joining two clauses can also change the meaning of the first.
-Check the words again at the paste boundary. After confirmation, send
+Check the words again at the paste boundary. During recording, send
 only the remaining speech with the updated draft. A brief noise or held
 modifier can delay a ready answer without another model call.
 For a completed phrase the model can edit, append a continuation, combine
@@ -28,8 +28,8 @@ conversation with the editor. It advances the speech cursor without a
 paste. A wait keeps the unfinished words for the next request.
 
 After each replacement, read back the field before advancing the draft
-and the applied speech. Send only the remaining instruction as new
-speech. Earlier commands provide context for follow-ups such as “no,
+and the applied speech. During recording, send only the remaining
+instruction as new speech. Earlier commands provide context for follow-ups such as “no,
 make it Thursday”. If recognition revises the applied prefix or the
 user changes mode, reconsider the entire instruction against the initial
 draft. A revised pure continuation replaces its earlier version. Refuse
@@ -37,15 +37,38 @@ a replay that would append a spoken editing instruction. A rolling local preview
 unambiguous overlap with the previous words. If alignment fails, wait for
 another usable preview. Never recover a clipped preview as a complete take.
 
-The user changed the Stop decision on 2026-12-24 after seeing missed
-edits. Stop ends capture and waits for the last requested correction.
-Keep its answer while final recognition drains. If the speaker stopped
-before the first pause, use the final transcript once. If a confirmed
-phrase has more words after it, send only those words against the updated
-draft. A final revision alone cannot reopen a completed edit. Never
-resubmit the same words after a wait, a failure or an acknowledgement.
-An empty final can settle a pending answer but cannot promote a clipped
-preview to a complete command.
+On 2026-12-26 a complete instruction received two live waits. Stop
+previously asked only about new words, so matching final words never
+received a decision with the knowledge that recording had ended. The user
+requested a full review before giving the field back, including after
+successful changes. Stop ends capture. Settle a matching pending answer
+and read back its write. While Edit is still active, send one final
+request on the same route with the full nonempty transcript, the original
+dictated fragment, the latest verified version and any handled speech.
+A manual separator can narrow the editable range. In that case, use the
+first confirmed version of the new fragment as its original. Never send
+neighboring text or the separator. Repeated terminal callbacks share the
+same completion. An empty final may settle a pending answer but cannot
+promote a partial transcript to a command.
+
+With automatic reasoning, OpenRouter can pause the final Edit to read
+its public model catalog. Before sending the draft, recheck the active
+take, field and Edit destination after that wait. Use the original route
+identity without reading a second key. A failed check keeps the existing
+interrupted Edit path. The command never becomes ordinary dictation.
+
+The model can accept the current draft, honor a later reversal or patch
+only what is missing against that draft. Allow append and combined edits
+only for a verified new suffix. Fast append and Smart pass copy that suffix
+alone. Preserve literal repetitions in this suffix. For an intentional
+nonliteral repetition, ask for an edit anchored to the current draft.
+A generated Smart addition can replay a whole phrase from a prior
+combined edit before its new words. Check that the overlap was in the
+handled speech, was absent from the original and is not spoken again.
+A single matching word is insufficient. Refuse the ambiguous response
+without guessing how much to cut. A failed review preserves
+a confirmed draft and any unprocessed speech through the interrupted Edit
+path. No model request or field write can follow closure.
 
 A field can temporarily stop exposing its selection. Treating that
 failed check as a completed request lost the phrase even when the editor
@@ -127,3 +150,9 @@ Edit and a visible Agent answer share the bare Escape monitor. A phase
 change alone cannot identify the owner while final recognition runs.
 Suspend the answer before arming Edit and rebind the answer immediately
 on release. The shared monitor drains a held cancellation through key-up.
+
+After Hold releases Escape, a previously verified Edit may keep cancellation
+available while the same focused field temporarily omits its selection.
+The exact draft and length must still match. A visible offer alone cannot
+establish that permission. Every request, write and rollback still needs
+the full field check, including the selection.

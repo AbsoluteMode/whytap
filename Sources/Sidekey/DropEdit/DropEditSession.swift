@@ -15,6 +15,9 @@ final class DropEditSession {
         fileprivate(set) var pending: DropEditRequest.Result?
         fileprivate(set) var mayHavePosted = false
         fileprivate(set) var liveOriginal: DropEditTarget?
+        /// First shareable version of this range. A typed separator can
+        /// move Edit to just the new dictated suffix. Keep rollback local.
+        fileprivate(set) var reviewOriginal: String?
         fileprivate var writing = false
         fileprivate var liveRange: DropEditTarget?
         fileprivate(set) var closed = false
@@ -137,6 +140,7 @@ final class DropEditSession {
     private var awaitingFirstCheck = false
     private var stoppedAt: ContinuousClock.Instant?
     private var insertionAtStop: DropEditTarget?
+    private var verifiedDuringRecording = false
 
     init(enabled: @escaping @MainActor () -> Bool = { DropEditPreferences.shared.isEnabled },
          now: @escaping () -> ContinuousClock.Instant = { .now }) {
@@ -146,9 +150,13 @@ final class DropEditSession {
 
     var hasRepeat: Bool { waiting != nil || active != nil }
 
-    var hasVerifiedEdit: Bool {
-        guard let active, !active.isNewDraft, !active.closed else { return false }
-        return active.writing || active.target.matches()
+    /// A visible offer can be claimed after a very short take without any
+    /// check during recording. Only a verified repeat can bridge a missing
+    /// selection when Hold hands Escape over to final processing.
+    var canCancelStoppedEdit: Bool {
+        guard stoppedAt != nil, insertionAtStop == nil, enabled(),
+              let active, !active.isNewDraft, !active.closed else { return false }
+        return active.writing || active.target.canCancel(allowMissingSelection: verifiedDuringRecording)
     }
 
     enum Verification: String { case noRoute, unconfirmed, confirmed }
@@ -243,6 +251,7 @@ final class DropEditSession {
                     // Start the full underline during speech. A very short
                     // take can finish before this asynchronous check does.
                     if let self, self.revision == token, self.enabled() {
+                        self.verifiedDuringRecording = self.stoppedAt == nil
                         self.active = context
                         self.track(context)
                     }
@@ -460,12 +469,18 @@ final class DropEditSession {
             if context.liveOriginal == nil { context.liveOriginal = before }
             context.lastLiveAction = result.action
             let next = before.nextOffer(after: result, updated: updated)
+            if next.range.location != before.range.location {
+                context.reviewOriginal = next.previousDictation
+            } else if context.reviewOriginal == nil {
+                context.reviewOriginal = before.previousDictation
+            }
             let whole = updated.retainingPrefix(from: context.liveRange)
             context.liveRange = next.range == whole.range ? nil : whole
             context.target = next
         } else if let original = context.liveOriginal {
             context.target = original
             context.liveOriginal = nil
+            context.reviewOriginal = nil
             context.liveRange = nil
             context.lastLiveAction = nil
         }
@@ -534,6 +549,7 @@ final class DropEditSession {
     }
 
     func pauseForRetry() {
+        verifiedDuringRecording = false
         awaitingFirstCheck = false
         watcher?.cancel()
         watcher = nil

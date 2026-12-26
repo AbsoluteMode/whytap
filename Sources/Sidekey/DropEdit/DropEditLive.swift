@@ -1,15 +1,15 @@
 import Foundation
 
-/// Stop ends capture. The last phrase still owns its request until the
-/// editor confirms the change, the take is cancelled or the field changes.
+/// Stop ends capture. Settle pending work, then review the complete
+/// instruction against the confirmed draft before closing the editor.
 /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
 @MainActor
 final class DropEditLive {
     typealias Context = DropEditSession.Context
     typealias Result = DropEditRequest.Result
 
-    /// Only a local check before sending a request or posting a change
-    /// may signal this. A provider failure never authorizes another call.
+    /// A failed local check can resume the same operation while recording.
+    /// A provider failure never authorizes replay of that operation.
     struct FieldUnavailable: Error {
         let check: DropEditTarget.Check
     }
@@ -20,7 +20,8 @@ final class DropEditLive {
         let precedingCommand: String?
         let rebased: Bool
         var continuationOnly = false
-        var recordingEnded = false
+        var original: String?
+        var recordingEnded: Bool { original != nil }
 
         func validated(_ answer: Result) throws -> Result {
             // A re-decoded command already changed this field. Treating the
@@ -92,6 +93,7 @@ final class DropEditLive {
         var matchesSpeech = true
         var writeRefused = false
         var unanswered = false
+        var finalReview = false
         // A failed field read consumes neither the request nor a cached
         // answer. Limit subsequent probes to the normal pause cadence.
         var nextFieldProbe: TimeInterval?
@@ -302,9 +304,18 @@ final class DropEditLive {
             let input: Input
             do {
                 try await self.verifyField(for: command, in: context)
-                guard var current = Self.input(for: snapshot, in: context, mode: selected) else { return }
-                current.recordingEnded = self.phase != .recording
-                input = current
+                if command.finalReview {
+                    let previous = context.target.previousDictation
+                    input = Input(previous: previous, speech: snapshot,
+                                  precedingCommand: context.liveSpeech.isEmpty ? nil : context.liveSpeech,
+                                  rebased: false, original: context.reviewOriginal ?? previous)
+                } else {
+                    // Stop can race an unsent preview during the field check.
+                    // Let finish own the only new request after release.
+                    guard command.answer != nil || self.phase == .recording,
+                          let current = Self.input(for: snapshot, in: context, mode: selected) else { return }
+                    input = current
+                }
                 if command.answer == nil {
                     // A correction can arrive during the field check. No
                     // request exists to preserve at this point.
@@ -323,8 +334,8 @@ final class DropEditLive {
                 context.diagnostics.fieldBlocked(failure.check, cached: command.answer != nil)
                 return
             } catch {
-                // Neither wait nor failure consumed these words. Preserve
-                // them at Stop without issuing a second request for them.
+                // A wait or failure consumes no speech. Preserve any
+                // outstanding words if the final review cannot finish.
                 if self.isActive(command) { command.unanswered = true }
                 return
             }
@@ -416,14 +427,6 @@ final class DropEditLive {
         guard phase == .stopped, isCurrent(), !Task.isCancelled else { return }
         let final = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
         if !final.isEmpty {
-            // An already accepted draft stays as shown. A revised final
-            // alone must not reinterpret a completed command.
-            if let applied = appliedSpeech,
-               DropEditSpeechProgress.delta(applied: applied, current: speech) == .unchanged,
-               DropEditSpeechProgress.delta(applied: applied, current: final) == .revised {
-                cancel()
-                return
-            }
             updateSpeech(final)
         }
         if let phrase, phrase.mode != selectedMode || !phrase.matchesSpeech { supersede() }
@@ -439,14 +442,14 @@ final class DropEditLive {
             if let phrase = self.phrase, phrase.answer != nil, self.canWrite(phrase) {
                 await self.start(phrase).value
             }
-            // A matching request, including an explicit wait, failure or
-            // no-change, has had its one attempt. Only new words can follow.
-            guard self.phase == .finishing, self.isCurrent(), !final.isEmpty else { return }
-            if let phrase = self.phrase {
-                // A cached answer still owns the draft until its write.
-                guard phrase.answer == nil, phrase.nextFieldProbe != nil || phrase.hasFollowingWords else { return }
-            }
-            await self.start(Phrase(self.speech, self.selectedMode)).value
+            // A matching live request only knew a preview. Review once,
+            // even for the same words, after any write has been read back.
+            // A cached or refused write still owns the draft.
+            guard self.phase == .finishing, self.isCurrent(), !final.isEmpty,
+                  self.phrase?.answer == nil, self.phrase?.writeRefused != true else { return }
+            let review = Phrase(final, self.selectedMode)
+            review.finalReview = true
+            await self.start(review).value
         }
         completion = task
         await task.value
@@ -463,6 +466,11 @@ final class DropEditLive {
         let words = final.isEmpty ? phrase.words : final
         interruptedSpeech = words
         context.markInterrupted(words, cached: phrase.answer != nil)
+        // Even with no remaining suffix, a failed final review must not
+        // silently report success or throw away the verified live draft.
+        if phrase.finalReview, !context.liveSpeech.isEmpty, context.blockedEdit == nil {
+            context.blockedEdit = (nil, phrase.answer != nil)
+        }
     }
 
     func cancel() {

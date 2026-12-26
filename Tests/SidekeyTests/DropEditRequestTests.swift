@@ -591,3 +591,80 @@ extension DropEditRequestTests {
         }
     }
 }
+
+extension DropEditRequestTests {
+    func testFinalReviewSendsTheOriginalVerifiedDraftAndAllSpeechOnlyOnThePinnedRoute() async throws {
+        let client = Client()
+        let (processor, routing, server) = processor(client)
+        let offer = await processor.repeatRoute()
+        let route = try XCTUnwrap(offer)
+        let original = "В среду в 15:00."
+        let current = "В пятницу в 15:00."
+        let applied = "В пятницу."
+        let full = applied + " И на шесть."
+        client.reply = #"["edit",[["15:00","18:00"]],""]"#
+        func send(_ original: String) async throws -> DropEditRequest.Result {
+            try await processor.processRepeat(
+                full, previous: current, mode: .fast, fillerTerms: [], expectedRoute: route,
+                live: true, recordingEnded: true, precedingCommand: applied, original: original
+            )
+        }
+        let answer = try await send(original)
+        XCTAssertEqual(answer.text, "В пятницу в 18:00.")
+        let prompt = try XCTUnwrap(client.messages.first?.content)
+        XCTAssertTrue(prompt.contains("нужны ли ещё правки"))
+        XCTAssertFalse(prompt.contains(original))
+        XCTAssertFalse(prompt.contains(full))
+        let payload = try XCTUnwrap(client.messages.last?.content)
+        let parts = payload.components(separatedBy: "\n\n").dropFirst()
+        let fields = try parts.map { try JSONDecoder().decode([String: String].self, from: Data($0.utf8)) }
+        XCTAssertEqual(fields, [["precedingCommand": applied], ["original": original, "previous": current, "speech": full]])
+        for invalid in [String(repeating: "a", count: 32_001), "word\0", " "] {
+            do {
+                _ = try await send(invalid)
+                XCTFail("Invalid original escaped validation")
+            } catch DropEditRequest.Failure.invalid {}
+        }
+        routing.setRoute(.init(account: .server(server.id), model: "other"), for: .dropEdit)
+        do {
+            _ = try await send(original)
+            XCTFail("The final review must not switch routes")
+        } catch OpenRouterLLMError.notConfigured {}
+        XCTAssertEqual(client.models, ["edit-model"])
+        XCTAssertEqual(client.features, [.dropEdit])
+    }
+
+    func testFinalAppendNeverCopiesTheHandledCommandOrReplaysAConfirmedSuffix() async throws {
+        for mode in [TranscriptionMode.fast, .smart] {
+            let original = "Opening."
+            let applied = "Extra details."
+            let current = original + " " + applied
+            let reply = mode == .fast ? #"["append",[],""]"# : #"["append",[],"<WHYTAP_PASS>"]"#
+            func decode(_ speech: String, _ answer: String) async throws -> DropEditRequest.Result {
+                let request = DropEditRequest(previous: current, speech: speech, mode: mode,
+                                              outputLanguage: nil, formatting: .plain, live: true,
+                                              recordingEnded: true, precedingCommand: applied, original: original)
+                return try await request.decode(answer, fillerTerms: [])
+            }
+            let full = applied + " New ending."
+            let appended = try await decode(full, reply)
+            XCTAssertEqual(appended.text, current + " New ending.")
+            let both = try await decode(full, #"["both",[["Opening","Start"]],"New ending."]"#)
+            XCTAssertEqual(both.text, "Start. Extra details. New ending.")
+            for (speech, bad) in [
+                (applied, reply), ("Changed preview", reply),
+                (full, #"["append",[],"Extra details. New ending."]"#),
+                (full, #"["append",[],"Extra details. New ending!"]"#),
+                (full, #"["append",[],"extra details. More words."]"#),
+                (full, #"["append",[],"Extra details."]"#),
+                (full, #"["both",[["Opening","Start"]],"Extra details."]"#),
+                (applied, #"["both",[["Opening","Start"]],"New ending."]"#)
+            ] {
+                do {
+                    _ = try await decode(speech, bad)
+                    XCTFail("Cannot replay an already handled command")
+                } catch DropEditRequest.Failure.invalid {}
+            }
+        }
+    }
+}

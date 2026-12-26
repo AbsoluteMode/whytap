@@ -1,5 +1,15 @@
 # Interface decisions
 
+## Voice orb · 2026-12-23
+
+Keep the dark center visible even in the compact island. Three ribbons
+of light share a fixed footprint. Loudness bends the strands and lights
+them up. Recent accents change how fast the wave travels so a quick,
+quiet phrase can still look quick. Pauses soften the light. Drop uses
+silver on black and dark strands on light backgrounds. Agent uses pink,
+violet and blue. Reduce Motion holds the folds still and varies brightness.
+Idle and text entry keep their existing rings.
+
 ## Drop Edit · Silk · 2026-12-21
 
 Use the same Drop gesture for a follow-up. Keep attention in the editor.

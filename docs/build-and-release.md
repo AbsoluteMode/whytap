@@ -40,6 +40,12 @@ bundle identity. It uses an existing local `Sidekey Dev` signing identity or
 falls back to ad-hoc signing. Do not launch the main app with `swift run`.
 Ad-hoc rebuilds may require granting macOS permissions again.
 
+Both packaging scripts call `scripts/build-orb-shader.sh`. With Xcode's
+Metal Toolchain installed, it compiles `Resources/VoiceOrb.metal` for macOS
+14.2 into `Contents/Resources/VoiceOrb.metallib` before signing. If the
+component is absent, source builds use the SwiftUI rings. A shader compile
+error with the component present fails packaging.
+
 Building leaves other running apps alone and does not register build-only
 bundles in LaunchServices. If the usual development bundle is running, the
 script assembles a separate candidate. New builds coordinate one running copy

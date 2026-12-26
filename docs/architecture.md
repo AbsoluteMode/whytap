@@ -2149,6 +2149,25 @@ Two lists on the Switch screen override the models: Always replace
 typed, shown with what it becomes in the other layout. A question left
 unanswered is asked again at the next undo of that word, twice at most;
 Option-N is final until Whytap restarts.
+
+For English and Russian, `LayoutSwitcher` scores the punctuation it will
+actually insert, including paired quotes and repeated marks. It compares
+ambiguous short forms using the two word lists. Other layout pairs keep
+their own scoring and conversion behavior.
+
+The Switch screen has independent **Fix typos** and **Fix punctuation**
+options. Both start on within Switch. Their local preferences follow the
+master switch's backup and sync policy. `LayoutWriting` runs on English
+words in every pair and on Russian words in the Russian pair. It can
+consult the preceding uninterrupted word. `LayoutSpelling` checks common
+slips and a bounded set of single edits against the existing tables.
+Corrections in the same layout preserve the input source. The external
+tap retypes only the changed suffix, while local validation and undo
+retain the full original. Undoing a comma protects that phrase without
+adding its individual words to the exceptions. A layout correction and
+spelling fix on the same word share an undo.
+See [the decision](decisions/2026-12-26-switch-writing.md).
+
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
 on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
 skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the

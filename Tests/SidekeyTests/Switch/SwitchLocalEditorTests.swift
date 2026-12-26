@@ -78,6 +78,13 @@ final class SwitchLocalEditorTests: XCTestCase {
             for (code, ch) in zip([5, 4, 11, 2, 17, 45], "ghbdtn") { key(UInt16(code), String(ch)) }
         }
 
+        func english(_ text: String) throws {
+            for press in try XCTUnwrap(SwitchSessionTests.layouts[0].presses(typing: text)) {
+                let characters = SwitchSessionTests.layouts[0].render([press])
+                key(press.key, characters, press.shift ? [.shift] : [])
+            }
+        }
+
         func verifyCorrectionAndUndo(_ view: NSTextView, binding: @autoclosure () -> String) {
             typeWord()
             XCTAssertEqual(view.string, "ghbdtn")
@@ -104,6 +111,39 @@ final class SwitchLocalEditorTests: XCTestCase {
     func testSharedAgentTextAndGoogleComposerCorrectsAndUndoes() throws {
         let (desk, editor) = try composer()
         desk.verifyCorrectionAndUndo(editor, binding: editor.string)
+    }
+
+    func testWritingInComposerPreservesSurroundingTextCaretAndInputSource() throws {
+        let (desk, editor) = try composer()
+        desk.session.writing = LayoutWriting(typos: true, punctuation: true)
+        let prefix = "✅ "
+        editor.string = prefix + "end"
+        editor.setSelectedRange(NSRange(location: prefix.utf16.count, length: 0))
+        try desk.english("teh ")
+        XCTAssertEqual(editor.string, prefix + "the end")
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "teh end")
+        try desk.english("hello wrold ")
+        XCTAssertEqual(editor.string, prefix + "teh hello, world end")
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + "teh hello, world ").utf16.count, length: 0))
+        desk.key(51, "\u{7f}")
+        XCTAssertEqual(editor.string, prefix + "teh hello wrold end")
+        XCTAssertEqual(editor.selectedRange(), NSRange(location: (prefix + "teh hello wrold ").utf16.count, length: 0))
+        XCTAssertEqual(desk.selections, [])
+    }
+
+    func testEarlierWordIsValidatedEvenWhenOnlyAddingAComma() throws {
+        let (desk, editor) = try composer()
+        desk.session.writing = LayoutWriting(typos: true, punctuation: true)
+        try desk.english("hello world")
+        // A different word with exactly the same caret. The full suffix
+        // check must reject the edit and allow the person's space.
+        editor.string = "other world"
+        editor.setSelectedRange(NSRange(location: 11, length: 0))
+        desk.key(49, " ")
+        XCTAssertEqual(editor.string, "other world ")
+        XCTAssertFalse(desk.session.canTakeBack)
+        XCTAssertEqual(desk.selections, [])
     }
 
     func testEmbeddedTranslateCorrectsAndUndoes() throws {

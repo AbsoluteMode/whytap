@@ -144,6 +144,8 @@ enum SettingsSyncItem {
         // the second language depends on the layouts that Mac has.
         "sidekey.preferences.layoutSwitch",
         "sidekey.preferences.layoutSwitchLanguage",
+        "sidekey.preferences.layoutSwitchTypos",
+        "sidekey.preferences.layoutSwitchPunctuation",
     ]
 
     static func syncsPreference(_ key: String) -> Bool {

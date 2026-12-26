@@ -31,7 +31,7 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
-| Switch (when on): take the last retyped word back, right after | <kbd>⌫</kbd> |
+| Switch (when on) restores the original text and layout immediately after a layout, typo or punctuation correction | <kbd>⌫</kbd> |
 | Switch (when on): turn the last word to the other layout (Backspace right after a change takes it back) | <kbd>⌥</kbd> <kbd>Z</kbd> (change it on Settings → Features → Switch) |
 | Switch question under the island: stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 

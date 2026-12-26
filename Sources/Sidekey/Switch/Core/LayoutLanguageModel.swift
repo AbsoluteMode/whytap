@@ -48,6 +48,15 @@ public struct LayoutLanguageModel: Sendable {
 
     public func knows(_ word: String) -> Bool { words[word] != nil }
 
+    /// Missing from the word list does not mean misspelled. A common
+    /// ending on a rare stem can still consist entirely of familiar grams.
+    func hasUnseenSequence(in word: String) -> Bool {
+        let padded = Array(String(repeating: "^", count: Self.order - 1) + word + "$")
+        return (Self.order...padded.count).contains { end in
+            grams[String(padded[(end - Self.order)..<end])] == nil
+        }
+    }
+
     /// log10 probability of the letter sequence under the n-gram model.
     public func spelling(_ word: String) -> Float {
         let padded = Array(String(repeating: "^", count: Self.order - 1) + word + "$")

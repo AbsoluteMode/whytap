@@ -498,17 +498,15 @@ enum FeatureCatalog {
         case .layoutSwitch:
             return FeatureInfo(
                 feature: feature, name: "Switch", kind: "Keyboard layout, beta",
-                line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
+                line: "Switch keyboard layouts automatically and fix common typos and punctuation as you type.",
                 video: .layoutSwitch, hotkeys: [], activation: .userSwitch, place: .screen,
-                about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
-                    + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
-                    + "and abbreviations are understood too. It works between English and one more language: \(SwitchSystemLayouts.languageNames). "
-                    + "Switch is in beta: it was tuned on Russian, and the other languages are less exact. "
-                    + "What you type is not saved or sent anywhere.",
-                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”; Backspace takes a change back.",
+                about: "When you type a space, Whytap corrects the last word and switches to the right keyboard layout. "
+                    + "Switch works between English and one other language, with the best results in Russian. "
+                    + "Typo and punctuation fixes support English and Russian. Everything runs on this Mac.",
+                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”. Press Backspace to undo.",
                 examples: [
-                    "ghbdtn rfr ltkf → привет как дела",
-                    "туче пут → next gen",
+                    "ghbdtn rfr ltkf → привет, как дела",
+                    "teh → the",
                     "ддь → llm",
                 ])
         case .translateSubtitles:

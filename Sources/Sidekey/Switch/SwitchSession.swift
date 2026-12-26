@@ -11,6 +11,16 @@ struct SwitchEdit: Equatable {
     let layout: Int
     /// Backspace takes this change back for a few seconds.
     let undoable: Bool
+
+    /// The full original is still needed for local validation and undo.
+    /// External editors need only the changed suffix, so adding a comma
+    /// never deletes and retypes the word before it.
+    var changedSuffix: SwitchEdit {
+        let common = zip(original, text).prefix { $0.utf8.elementsEqual($1.utf8) }.count
+        guard common > 0 else { return self }
+        return SwitchEdit(original: String(original.dropFirst(common)), text: String(text.dropFirst(common)),
+                          layout: layout, undoable: undoable)
+    }
 }
 
 /// A replacement the person keeps taking back: what they typed and what
@@ -53,6 +63,7 @@ struct SwitchKeyOutcome: Equatable {
     /// space that the typed `edit` already ends with).
     var swallow = false
     var edit: SwitchEdit?
+    var keepsLayout = false
     /// The same replacement was taken back twice: worth offering an exception.
     var suggestion: SwitchSuggestion?
     /// The person answered the exception question with its keys.
@@ -125,6 +136,11 @@ final class SwitchSession {
     }
 
     var activeLayout: Int { switcher.active }
+
+    var writing: LayoutWriting? {
+        get { switcher.writing }
+        set { switcher.writing = newValue }
+    }
 
     var forced: Set<String> {
         get { switcher.forced }
@@ -265,7 +281,7 @@ final class SwitchSession {
         // person's own space is not let through a second time.
         return SwitchKeyOutcome(swallow: true, edit: SwitchEdit(
             original: replacement.original, text: replacement.insert + " ", layout: replacement.layout,
-            undoable: true))
+            undoable: true), keepsLayout: replacement.staysInLayout)
     }
 
     /// One letter taken back says nothing about the next time: the same key
@@ -299,13 +315,17 @@ final class SwitchSession {
         lastChange = nil
         switcher.didUndo(change.replacement)
         let key = change.replacement.original.lowercased()
-        if Self.remembers(change.replacement.original) { undoCounts[key, default: 0] += 1 }
+        // A comma is a decision about a phrase. Adding both words to
+        // Never replace would disable unrelated layout corrections.
+        let phrase = whole.staysInLayout && whole.original.contains(" ")
+        if !phrase && Self.remembers(whole.original) { undoCounts[key, default: 0] += 1 }
         return SwitchKeyOutcome(
             swallow: true,
             edit: SwitchEdit(original: change.replacement.insert + " ",
                              text: change.replacement.original + " ",
                              layout: change.replacement.previousLayout, undoable: false),
-            suggestion: undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
+            keepsLayout: whole.staysInLayout,
+            suggestion: !phrase && undoCounts[key, default: 0] >= Self.undosBeforeAsking && !declined.contains(key)
                 && unanswered[key, default: 0] < Self.questionsWithoutAnswer
                 ? SwitchSuggestion(typed: change.replacement.original, converted: change.replacement.insert) : nil)
     }

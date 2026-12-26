@@ -56,9 +56,18 @@ struct LayoutSwitchSettings: View {
                     } trailing: { EmptyView() }
                     MacRowSeparator()
                 }
+                MacRow(title: "Fix typos", subtitle: "Correct common mistakes like “teh” → “the” and “првиет” → “привет”.") {
+                    MacSwitch(isOn: Binding(get: { controller.fixesTypos }, set: controller.setFixesTypos),
+                              isEnabled: controller.isEnabled, label: "Fix typos")
+                }
+                MacRowSeparator()
+                MacRow(title: "Fix punctuation", subtitle: "Fix spacing and add commas in phrases like “Привет, как дела?”") {
+                    MacSwitch(isOn: Binding(get: { controller.fixesPunctuation }, set: controller.setFixesPunctuation),
+                              isEnabled: controller.isEnabled, label: "Fix punctuation")
+                }
+                MacRowSeparator()
                 MacRow(title: "Take a change back",
-                       subtitle: "Press Backspace right after a word is retyped, while the island shows the layout. "
-                           + "The word and the layout return as they were.") { EmptyView() } trailing: {
+                       subtitle: "Press Backspace while the island shows the layout to restore the original text and layout.") { EmptyView() } trailing: {
                     LayoutSwitchKeys(keys: ["⌫"])
                 }
                 MacRowSeparator()

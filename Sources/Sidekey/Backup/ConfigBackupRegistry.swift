@@ -50,7 +50,8 @@ enum ConfigBackupRegistry {
         add(.hotkeys, .bool, ["sidekey.preferences.brightnessKeys"])
         // Switch and the words it leaves as typed.
         // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
-        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch"])
+        add(.hotkeys, .bool, ["sidekey.preferences.layoutSwitch", "sidekey.preferences.layoutSwitchTypos",
+                              "sidekey.preferences.layoutSwitchPunctuation"])
         add(.hotkeys, .data, ["sidekey.preferences.layoutSwitchFlipShortcut"])
         add(.hotkeys, .string, ["sidekey.preferences.layoutSwitchLanguage"])
         add(.vocabulary, .strings, ["sidekey.preferences.layoutSwitchExceptions", "sidekey.preferences.layoutSwitchAlways"])

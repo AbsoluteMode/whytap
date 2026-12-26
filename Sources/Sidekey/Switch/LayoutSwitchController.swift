@@ -38,6 +38,8 @@ final class LayoutSwitchController: ObservableObject {
     static let flipShortcutKey = "sidekey.preferences.layoutSwitchFlipShortcut"
     static let alwaysKey = "sidekey.preferences.layoutSwitchAlways"
     static let languageKey = "sidekey.preferences.layoutSwitchLanguage"
+    static let typosKey = "sidekey.preferences.layoutSwitchTypos"
+    static let punctuationKey = "sidekey.preferences.layoutSwitchPunctuation"
 
     /// Apps where a "word" is a command, a path or a password: Switch stays out.
     static let quietApps: Set<String> = [
@@ -59,6 +61,8 @@ final class LayoutSwitchController: ObservableObject {
     ]
 
     @Published private(set) var isEnabled: Bool
+    @Published private(set) var fixesTypos: Bool
+    @Published private(set) var fixesPunctuation: Bool
     @Published private(set) var state: State = .off
     @Published private(set) var exceptions: [String]
     /// The second language of the pair ("ru", "uk"); nil takes the first
@@ -103,6 +107,8 @@ final class LayoutSwitchController: ObservableObject {
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
         language = defaults.string(forKey: Self.languageKey)
         isEnabled = defaults.bool(forKey: Self.defaultsKey)
+        fixesTypos = defaults.object(forKey: Self.typosKey) as? Bool ?? true
+        fixesPunctuation = defaults.object(forKey: Self.punctuationKey) as? Bool ?? true
         exceptions = defaults.stringArray(forKey: Self.exceptionsKey) ?? []
         always = defaults.stringArray(forKey: Self.alwaysKey) ?? []
         flipShortcut = defaults.data(forKey: Self.flipShortcutKey)
@@ -124,6 +130,30 @@ final class LayoutSwitchController: ObservableObject {
         isEnabled = enabled
         defaults.set(enabled, forKey: Self.defaultsKey)
         if enabled { listen() } else { stopListening(); state = .off }
+    }
+
+    func setFixesTypos(_ enabled: Bool) {
+        guard fixesTypos != enabled else { return }
+        fixesTypos = enabled
+        defaults.set(enabled, forKey: Self.typosKey)
+        updateWriting()
+    }
+
+    func setFixesPunctuation(_ enabled: Bool) {
+        guard fixesPunctuation != enabled else { return }
+        fixesPunctuation = enabled
+        defaults.set(enabled, forKey: Self.punctuationKey)
+        updateWriting()
+    }
+
+    private var writing: LayoutWriting? {
+        guard fixesTypos || fixesPunctuation else { return nil }
+        return LayoutWriting(typos: fixesTypos, punctuation: fixesPunctuation)
+    }
+
+    private func updateWriting() {
+        let options = writing
+        tap.withSession { $0.writing = options }
     }
 
     /// Settings shows the switch: a tap macOS refused earlier may be allowed now.
@@ -346,8 +376,10 @@ final class LayoutSwitchController: ObservableObject {
             return
         }
         let active = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
-        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0)
+        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0,
+                                      nativeLanguage: pair[1].language)
         let session = SwitchSession(switcher: switcher)
+        session.writing = writing
         session.exceptions = Set(exceptions)
         session.forced = Set(always)
         session.flipShortcut = flipShortcut

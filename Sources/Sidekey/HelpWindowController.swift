@@ -144,7 +144,7 @@ enum HelpWindowContent {
             // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
             HelpHotkeyRowSpec(
                 title: "Switch — take back",
-                detail: "Right after Switch retypes a word, while the island shows the layout: the word and the layout return.",
+                detail: "Restore the original text and layout immediately after a correction, while the island shows the layout.",
                 iconName: "delete.left",
                 prefix: nil,
                 contents: [.text("\u{232B}")]

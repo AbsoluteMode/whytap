@@ -19,8 +19,8 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |
 | Revise or extend a verified dictation with Edit enabled | start another Drop within 10 seconds using the same shortcut. The island shows the Drop keys beside Edit, with Hold for hold bindings |
-| Apply multiple voice edits during the same repeat | pause briefly after each request. Release Hold or press Toggle again to accept the visible text. Pending changes are discarded |
-| Cancel an active Edit recording | <kbd>Esc</kbd> restores the original when Whytap can still verify the field, draft and caret |
+| Apply multiple voice edits during the same repeat | pause briefly after each request. Release Hold or press Toggle again to end recording. Whytap waits for the last edit |
+| Cancel Edit while recording or waiting for the last answer | <kbd>Esc</kbd> restores the original when Whytap can still verify the field, draft and caret |
 | Ask the agent by text / by voice | tap / hold <kbd>Right ⌘</kbd> |
 | Allow the Agent action on the card, once | <kbd>⌥</kbd> <kbd>Y</kbd> |
 | Refuse the Agent action on the card | <kbd>⌥</kbd> <kbd>N</kbd> |

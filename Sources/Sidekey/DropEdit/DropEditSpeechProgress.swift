@@ -6,6 +6,18 @@ enum DropEditSpeechProgress: Equatable {
 
     private static let sentenceMarks: Set<Character> = [".", ",", "!", "?", "…", ":", ";", "。", "，", "！", "？"]
 
+    /// A sentence followed by more speech can settle before the entire
+    /// transcript. Require a word boundary so "3.14" stays a single token.
+    static func completedPrefix(in text: String) -> String? {
+        let words = text.split(whereSeparator: \.isWhitespace)
+        let ends: Set<Character> = [".", "!", "?", "。", "！", "？"]
+        guard let last = words.dropLast().last(where: { word in
+            guard let end = word.last, ends.contains(end) else { return false }
+            return word.contains(where: { $0.isLetter || $0.isNumber })
+        }) else { return nil }
+        return String(text[..<last.endIndex])
+    }
+
     /// On-device previews eventually lose the beginning of the take. Keep
     /// the prefix only if a unique run of whole words proves the join. The
     /// new window may start halfway through its first word. Never guess by

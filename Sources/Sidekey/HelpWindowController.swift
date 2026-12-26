@@ -38,7 +38,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Edit — cancel",
-                detail: "Pause to see each change. Stopping Edit keeps the text you see. Escape restores the original if the draft still matches.",
+                detail: "Stop waits for the last edit. Escape cancels it and restores the original if the draft still matches.",
                 iconName: "escape",
                 prefix: nil,
                 contents: [.text("Esc")]

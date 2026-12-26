@@ -48,7 +48,7 @@ extension AIUsageEvent {
             basis = .unavailable
         }
         return Self(id: (tier?.eventPrefix ?? "") + UUID().uuidString,
-                    context: .init(feature: context.feature, account: context.account, model: model),
+                    context: context.replacingModel(model),
                     currency: .usd, amount: amount, basis: amount == nil ? .unavailable : basis)
     }
 }

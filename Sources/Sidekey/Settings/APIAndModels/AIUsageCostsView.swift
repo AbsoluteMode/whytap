@@ -83,7 +83,7 @@ struct AIUsageCostRow: Identifiable, Equatable {
     var id: String { title }
     var models: [AIUsageModelRow] {
         Dictionary(grouping: events, by: {
-            [$0.context.account.storageID, $0.llmTier?.rawValue ?? "", $0.context.model].joined(separator: "|")
+            [$0.context.storedAccountID, $0.llmTier?.rawValue ?? "", $0.context.model].joined(separator: "|")
         })
             .map { AIUsageModelRow(id: $0.key, events: $0.value) }
             .sorted {
@@ -112,7 +112,7 @@ struct AIUsageModelRow: Identifiable {
     let events: [AIUsageEvent]
     var model: String { events[0].context.model }
     var provider: String {
-        let name = events[0].context.account.kind.displayName
+        let name = events[0].context.providerName
         return events[0].llmTier.map { "\(name) · \($0.title)" } ?? name
     }
     var currency: AIUsageCurrency { events[0].currency }

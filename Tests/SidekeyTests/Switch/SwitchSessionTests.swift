@@ -1,3 +1,4 @@
+import AppKit
 import XCTest
 @testable import Sidekey
 
@@ -472,6 +473,89 @@ final class SwitchSessionTests: XCTestCase {
         XCTAssertEqual(other.text, "ghbdtn ")
     }
 
+    @MainActor
+    func testBackgroundAppLaunchAndExitKeepTheWordAndItsUndo() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.external, frontPID: 11, for: nil)
+        desk.type("прив", keysOf: 1)
+        let revision = desk.session.focusRevision
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didLaunchApplicationNotification)
+        desk.session.syncSystemLayout(0)
+        desk.type("ет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "привет ")
+        XCTAssertEqual(desk.layout, 1)
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didTerminateApplicationNotification)
+        XCTAssertEqual(desk.session.focusRevision, revision)
+        desk.backspace()
+        XCTAssertEqual(desk.text, "ghbdtn ")
+        XCTAssertEqual(desk.layout, 0)
+    }
+
+    @MainActor
+    func testBackgroundExitCannotRestoreAnUnavailableLayout() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.external, frontPID: 11, for: nil)
+        desk.type("прив", keysOf: 1)
+        desk.session.syncSystemLayout(nil)
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didTerminateApplicationNotification)
+        desk.type("ет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn ")
+        desk.session.syncSystemLayout(0)
+        desk.type("привет ", keysOf: 1)
+        XCTAssertEqual(desk.text, "ghbdtn привет ")
+    }
+
+    @MainActor
+    func testBackgroundSwitcherPausesAndResumesOnlyAfterTheLastOneQuits() {
+        let desk = Desk(layout: 0)
+        let controller = makeController(for: desk)
+        controller.updateDestination(.external, frontPID: 11, for: nil)
+        controller.updateDestination(.paused, frontPID: 11, other: "Punto Switcher",
+                                     for: NSWorkspace.didLaunchApplicationNotification)
+        XCTAssertEqual(controller.state, .pausedBy("Punto Switcher"))
+        XCTAssertEqual(desk.session.destination, .paused)
+        controller.updateDestination(.paused, frontPID: 11, other: "Caramba Switcher",
+                                     for: NSWorkspace.didTerminateApplicationNotification)
+        XCTAssertEqual(controller.state, .pausedBy("Caramba Switcher"))
+        controller.updateDestination(.external, frontPID: 11, for: NSWorkspace.didTerminateApplicationNotification)
+        XCTAssertEqual(controller.state, .working)
+        XCTAssertEqual(desk.session.destination, .external)
+    }
+
+    @MainActor
+    func testAppOrKeyboardFocusChangesStillForgetTheWord() {
+        let changes: [(Notification.Name, pid_t?, SwitchSession.Destination)] = [
+            (NSWorkspace.didActivateApplicationNotification, 12, .external),
+            (NSWorkspace.didActivateApplicationNotification, 11, .external),
+            (NSWorkspace.didLaunchApplicationNotification, 12, .external),
+            (NSWorkspace.didTerminateApplicationNotification, nil, .external),
+            (NSWorkspace.didLaunchApplicationNotification, 11, .paused),
+            (NSWindow.didBecomeKeyNotification, 11, .local),
+            (NSWindow.didResignKeyNotification, 11, .external),
+        ]
+        for (notification, pid, destination) in changes {
+            let desk = Desk(layout: 0)
+            let controller = makeController(for: desk)
+            controller.updateDestination(.external, frontPID: 11, for: nil)
+            desk.type("прив", keysOf: 1)
+            let revision = desk.session.focusRevision
+            controller.updateDestination(destination, frontPID: pid, for: notification)
+            XCTAssertEqual(desk.session.destination, destination)
+            XCTAssertNotEqual(desk.session.focusRevision, revision)
+            desk.type("ет ", keysOf: 1)
+            XCTAssertEqual(desk.text, "ghbdtn ", notification.rawValue)
+        }
+    }
+
+    @MainActor
+    private func makeController(for desk: Desk) -> LayoutSwitchController {
+        let tap = NoTap()
+        tap.session = desk.session
+        return LayoutSwitchController(defaults: UserDefaults(suiteName: "switch-focus-\(UUID().uuidString)")!, tap: tap)
+    }
+
     func testAShortcutOrAnArrowForgetsTheWordInProgress() {
         let desk = Desk(layout: 0)
         desk.type("прив", keysOf: 1)
@@ -524,10 +608,11 @@ final class SwitchSessionTests: XCTestCase {
 
 @MainActor
 private final class NoTap: SwitchKeyTapping {
+    var session: SwitchSession?
     func start(session: SwitchSession, select: @escaping @MainActor (Int) -> Void,
                applied: @escaping @MainActor (SwitchKeyOutcome) -> Void,
                onFailure: @escaping @MainActor () -> Void) -> Bool { false }
     func stop() {}
-    func withSession(_ body: (SwitchSession) -> Void) {}
+    func withSession(_ body: (SwitchSession) -> Void) { if let session { body(session) } }
     var eventCount: Int { -1 }
 }

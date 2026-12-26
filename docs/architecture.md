@@ -142,6 +142,8 @@ Voice flow (Drop / dictation):
             during download and preparation. Ultra becomes active only after
             a successful local Core ML load. If the Mac is offline or the
             update fails, v3 stays available and Whytap retries at next launch.
+            If Remove interrupts preparation, the store discards a late
+            Ultra manager and calls cleanup before the upgrade task ends.
             AIRoutingStore resolves either saved thisMac model ID to the active
             package without rewriting the synced choice or changing providers.
             A first install requires the user to choose On this Mac during
@@ -2818,9 +2820,15 @@ Motion); the pointer on the list stops the drift and lights the row under it
 whytap.ai/?q=<question>, which the page asks on load; then one
 Ask line (OnboardingAskLine) and Finish; there is no separate whytap.ai page.
 Skip / Set up later invalidate a running key or model check of that step (`OnboardingJourneyModel.skip`,
-`selectShared(stillWanted:)`), so no route changes after a skip; On this Mac's download keeps the model alive
-until it lands and then applies its route unless a newer speech choice came first; a permission revoked after
-it was granted clears the step's allowed state. Footer Skip and a key's Submit/Retry use
+`selectShared(stillWanted:)`), so no route changes after a skip.
+An explicit On this Mac choice stores the current speech routes under
+`sidekey.onboarding.pendingLocalSpeech.v1` on this Mac, outside backups and sync.
+On relaunch the journey restores that choice before resolving its saved step,
+keeping Try Drop on the path. A closed or finished tour stays closed while the
+download resumes. A newer speech choice supersedes the pending assignment.
+Once the files arrive, shared Speech is set while Core ML prepares the model.
+A first take can join that preparation. A completed or failed download clears
+the pending marker. A revoked permission clears the step's allowed state. Footer Skip and a key's Submit/Retry use
 OnboardingFeedbackButtonStyle (hover, press, focus, unavailable).
 Tools and the last step have no timer: they wait for Continue or Finish (or
 Return), and their progress segment does not fill by time.
@@ -3915,7 +3923,11 @@ is separate from the removed app-managed speech/LLM models. Guide:
   and for the Backspaces and Unicode key events Type Helper uses for corrections
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC
   bucket from Accessibility since 10.15; Tahoe shows both in one panel).
-- **Input Monitoring** is only a lazy fallback: requested once if the tap
+- **Input Monitoring** on macOS 27.3 and later is part of Keyboard control.
+  Drop checks Accessibility, Post Event and listening both at launch and
+  now. A grant made after launch requires a restart before Drop can start,
+  the shortcut can report Ready or the repair window can close automatically.
+  On earlier systems Input Monitoring is a lazy fallback requested once if the tap
   could not be created while Accessibility is granted. Tap/toggle Drop uses
   Carbon `RegisterEventHotKey`, modifier Drop uses `ModifierOnlyHotkeyMonitor`;
   neither needs it. The tap reads all key events but handles only the trigger

@@ -35,10 +35,11 @@ final class OnDeviceSpeechUpgradeTests: XCTestCase {
 
     private func makeStore(_ root: URL,
                            download: @escaping Store.DownloadFiles = { path, _, _ in try OnDeviceSpeechUpgradeTests.writePackage(path) },
+                           discard: @escaping Store.DiscardModel = Store.defaultDiscard,
                            load: @escaping Store.LoadModel = { _, _ in AsrManager() }) -> Store {
         Store(model: .preferred(in: root), rootDirectory: root,
               history: OnDeviceModelPreparationTests.MemoryHistory(),
-              downloadFiles: download, loadModel: load)
+              downloadFiles: download, discardModel: discard, loadModel: load)
     }
 
     func test_settings_keep_remove_available_while_updating_a_working_v3() {
@@ -137,19 +138,27 @@ final class OnDeviceSpeechUpgradeTests: XCTestCase {
             let dir = try root()
             let gate = Gate()
             let waiting = expectation(description: "upgrade started")
+            let late = AsrManager()
+            let discarded = expectation(description: "only the late Ultra manager is released")
+            discarded.isInverted = duringDownload
             let store = makeStore(dir, download: { path, _, _ in
                 if duringDownload { waiting.fulfill(); await gate.wait() }
                 try Self.writePackage(path)
+            }, discard: { manager in
+                XCTAssertTrue(manager === late)
+                await manager.cleanup()
+                discarded.fulfill()
             }, load: { _, _ in
                 waiting.fulfill()
                 await gate.wait()
-                return AsrManager()
+                return late
             })
             let job = Task { await store.upgradeLegacyModelIfNeeded() }
             await fulfillment(of: [waiting], timeout: 3)
             try await store.delete()
             await gate.open()
             let changed = await job.value
+            await fulfillment(of: [discarded], timeout: duringDownload ? 0.05 : 1)
             XCTAssertFalse(changed)
             let status = await store.status()
             XCTAssertEqual(status, .notDownloaded)

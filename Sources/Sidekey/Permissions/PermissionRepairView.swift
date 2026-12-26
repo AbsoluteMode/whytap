@@ -24,7 +24,7 @@ struct PermissionRepairView: View {
                     MacCard {
                         MacRow(
                             title: "Keyboard control",
-                            subtitle: viewModel.keyboardNeedsRestart && viewModel.restartBlocked != nil ? viewModel.restartBlocked!
+                            subtitle: viewModel.keyboardNeedsRestart ? viewModel.restartBlocked ?? "Restart Whytap to apply your changes."
                                 : viewModel.settingsOnly ? PermissionsSettingsViewModel.keyboardSettingsGuide
                                 : "Required for Drop and the Agent. macOS asks first; after that, turn on Whytap under Accessibility in System Settings.",
                             leading: {
@@ -35,16 +35,18 @@ struct PermissionRepairView: View {
                             },
                             trailing: {
                                 HStack(spacing: 10) {
-                                    let ready = viewModel.keyboardReady && !viewModel.keyboardNeedsRestart
+                                    let ready = viewModel.keyboardUsable
                                     MacPill(
                                         text: ready ? "Allowed" : "Required",
                                         tone: ready ? .green : .orange,
                                         showsDot: true
                                     )
+                                    .fixedSize()
                                     // 27.3: a grant made in System Settings works after a restart.
                                     // WHY: .project-docs/decisions/2026-11-23-keyboard-control-protection-override.md
                                     if viewModel.keyboardNeedsRestart {
                                         MacButton(title: "Restart Whytap", style: .default) { viewModel.restartWhytap() }
+                                            .fixedSize()
                                     } else if !ready {
                                         // The first press asks macOS; later ones (and every press on 27.3) open System Settings.
                                         MacButton(title: viewModel.keyboardOpensSettings ? "Open Settings" : "Allow",

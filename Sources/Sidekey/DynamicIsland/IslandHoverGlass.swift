@@ -90,18 +90,26 @@ struct IslandHoverGlassSurfaceModifier: ViewModifier {
     /// The hover drawer: its glass reports its own frame (`.drawer`), the
     /// frame a dragged tile must leave to be removed.
     var drawerBridge: IslandHoverHitBridge?
+    @Environment(\.brightnessEdgeSide) private var brightnessSide
     @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     @ViewBuilder
     private func backdropView(_ backdrop: IslandHoverBackdrop) -> some View {
+        // Switch only the backdrop. Replacing the drawer would let its delayed
+        // onDisappear disable the shared hit bridge after another command opens.
+        let surface = Group {
+            if brightnessSide == nil {
+                IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
+                    .overlay { edgeTint }
+            } else {
+                Color.clear
+            }
+        }
         if let drawerBridge {
-            IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
-                .overlay { edgeTint }
-                .islandHoverHitRegion(bridge: drawerBridge, surface: .drawer)
+            surface.islandHoverHitRegion(bridge: drawerBridge, surface: .drawer)
         } else {
-            IslandHoverBackdropView(backdrop: backdrop, cornerRadius: cornerRadius)
-                .overlay { edgeTint }
+            surface
         }
     }
 
@@ -119,7 +127,7 @@ struct IslandHoverGlassSurfaceModifier: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: brightnessSide == nil ? cornerRadius : 0, style: .continuous)
         let backdrop = IslandHoverBackdropPolicy.backdrop(
             nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
             reduceTransparency: reduceTransparency
@@ -128,7 +136,7 @@ struct IslandHoverGlassSurfaceModifier: ViewModifier {
             content
                 .background { backdropView(backdrop) }
                 .overlay {
-                    if !edge {
+                    if !edge && brightnessSide == nil {
                         IslandHoverGlassRim(shape: shape)
                             .allowsHitTesting(false)
                     }

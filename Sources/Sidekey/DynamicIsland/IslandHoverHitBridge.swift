@@ -12,7 +12,7 @@ struct IslandHoverHitTargetID: Hashable {
         case drawer, hotkeyEditor
     }
     enum UpdateAction: Hashable { case download, skip, install, later }
-    enum DisplayAction: Hashable { case hold }
+    enum DisplayAction: Hashable { case hold, extra }
     enum DeliveryFailureAction: Hashable { case retry, dismiss }
     /// Buttons of a question shown over a panel (Monitor's delete question).
     enum ModalAction: Hashable { case cancel, confirm }

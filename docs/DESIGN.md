@@ -2278,44 +2278,28 @@ box (15 pt caption) only when there is text. Offscreen renders cover idle,
 result and Toolbox listening; hover and live focus are unverified. WHY:
 `.project-docs/decisions/2026-11-21-compact-subtitle-overlay.md`.
 
-## Display: brightness hold (2026-10-28)
+## Display in Edge · Silk
 
-The user opens Display to keep a chosen brightness steady. The slider remains
-the first control to notice; the adjacent lock shows whether that level is held.
-The next action is to adjust in Whytap or unlock for macOS controls.
+The 48 pt ring carries the only sun. Keep the desktop visible around the
+white 24 pt track. Reserve 248 pt along the track, including Back for menu
+entry. A brightness key opens the full track with focus left in the app.
+The dark 26 pt group above the far end contains the Hold lock and the word
+Extra. On the right edge the group moves to the left end and mirrors its
+two controls. On the top and bottom edges keep the group above the right
+end. The fill always grows from left to right.
 
-This extends the existing compact native strip rather than changing its
-composition: Back, white slider, 24 pt Hold lock, Extra. The strip stays 68 pt
-and the band stays 76/126 pt. Hold and Extra are separate because a fixed
-backlight and an EDR boost have different meanings. Settings names the same
-choice explicitly as Hold brightness, above Extra and Brightness keys, within
-the existing scrollable Toolbox viewport. Contract and rationale:
+An open white lock means Hold is off. A closed blue lock holds the current
+level while Whytap controls remain usable. Extra is a separate boost.
+Enabling it sweeps warm light over the letters once over 0.92 s. Gold text
+and a fine line show the active state. Reopening the panel keeps that state
+still. Reduce Motion shows it immediately. Each button highlights its full
+area on hover, dims on press and shows a focus ring for keyboard use.
+Reduce Transparency makes the surfaces opaque.
+
+A notice adds a single line below the track. Unreadable displays disable
+the track and lock and show an explanation. Extra appears only on supported
+displays. Settings keeps its existing switches. See
 [Brightness hold](../.project-docs/decisions/2026-10-28-brightness-hold.md).
-
-The lock has no background or border. An open white lock means Hold is off.
-A filled blue lock means it is on. Hovering anywhere in the 24 pt target
-brightens the icon. Pressing dims it. Keyboard focus brightens the icon
-without outlining it. Disabled
-uses 42% opacity with no hover response or native first-mouse activation,
-including inherited disabled state. The native Button retains keyboard and
-accessibility semantics with an On/Off value and an explanation. A second
-activation unlocks without moving focus or restoring an older level. Reduced
-motion removes the 0.1 s hover fade. Errors appear in the existing status line.
-
-Verification: 126 focused controller, brightness-key, strip and native hit-bridge
-tests pass. Offscreen native fixtures cover strip widths 310/330/500 pt, the
-268x188 pt Settings viewport with scrolling, and lock idle/hover/pressed/focus/
-disabled states. Reviewed PNGs show no new clipping. A same-engine independent
-review found an inherited-disabled activation bypass; it is fixed and covered
-by actual native bridge dispatch tests. These fixtures do not establish physical
-keyboard/VoiceOver behavior, native glass or a second-Mac brightness result.
-Different-engine review is pending; Claude consultation requires an explicit
-user request in this environment. White icon contrast against the active blue
-and neutral control backgrounds measures at least 4.26:1 across enabled states
-from the rendered sRGB pixels (3:1 non-text control requirement).
-No new screen-level layout or animation is introduced. The remaining assumption
-is that a separate opt-in lock is clearer than changing Extra's existing role.
-
 
 ### Failed dictation: Close and content width (2026-10-29)
 

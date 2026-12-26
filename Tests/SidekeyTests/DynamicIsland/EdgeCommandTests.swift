@@ -178,6 +178,25 @@ final class EdgeCommandTests: XCTestCase {
         }
     }
 
+    func testBrightnessTrackAndRingStayAlignedWhenANoticeAppears() {
+        let area = CGRect(x: 0, y: 0, width: 1440, height: 796)
+        for side in [IslandPosition.left, .right] {
+            let edge = EdgeAnchor(side: side, fraction: 0.47)
+            let fan = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false,
+                                    drawerOpen: true, command: .brightness)
+            let presentation = EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight)
+            for height: CGFloat in [63, 88] {
+                let band = IslandView.hoverPanelHeight(for: .brightness,
+                    measured: EdgeContentHeight(mode: .brightness, height: height))
+                let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
+                    presentation: presentation, bandHeight: band, wingWidth: 0, answerSize: .zero)
+                // 4 pt inset, 26 pt of controls, 5 pt gap and half a 24 pt track.
+                XCTAssertEqual(layout.drawer.maxY - 47, edge.orbCenter(in: area).y, accuracy: 0.5)
+                XCTAssertEqual(layout.drawer.height, height)
+            }
+        }
+    }
+
     func testActualCommandAndCompanionFitAtCornersAndFollowTheHitRegion() {
         let screens = [CGRect(x: -1480, y: -430, width: 1440, height: 812),
                        CGRect(x: 1250.5, y: -112.5, width: 1024, height: 600)]
@@ -273,6 +292,7 @@ final class EdgeCommandTests: XCTestCase {
                 }
                 .frame(width: layout.drawer.width, height: layout.drawer.height)
                 .islandHoverGlassSurface()
+                .environment(\.brightnessEdgeSide, mode == .brightness ? edge.side : nil)
                 .modifier(EdgeCommandPhase(motion: .init(mode), side: edge.side, progress: progress))
                 .opacity(opacity)
                 .position(x: layout.drawer.midX, y: area.height - layout.drawer.midY)

@@ -51,6 +51,11 @@ struct EdgeCommandLayout {
             let inset = presentation.boundaryInset
             var x = orb.x - primary.midX
             var y = orb.y - primary.midY
+            // Align the brightness track with the ring, even when a notice
+            // appears below it. The normal group clamp still protects corners.
+            if !anchor.side.horizontal, !drawer.isNull, presentation.fan?.command == .brightness {
+                y = orb.y - (drawer.maxY - BrightnessStripLayout.trackCenter)
+            }
             switch anchor.side {
             case .left:   x = area.minX + inset - primary.minX
             case .right:  x = area.maxX - inset - primary.maxX

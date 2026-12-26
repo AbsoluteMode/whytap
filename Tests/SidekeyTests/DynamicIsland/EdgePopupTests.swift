@@ -32,7 +32,20 @@ final class EdgePopupTests: XCTestCase {
                     let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                         presentation: EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight),
                         bandHeight: IslandView.hoverPanelHeight(for: mode), wingWidth: 0, answerSize: .zero)
-                    check(layout.drawer, margin: 10)
+                    if mode == .brightness && !side.horizontal {
+                        // The 88 pt Display panel aligns its track with the ring. Measure from
+                        // the top through the inset, action row, gap and half of the 24 pt slider.
+                        let trackFromTop: CGFloat = 4 + 26 + 5 + 12
+                        let drawer = layout.drawer
+                        XCTAssertEqual(drawer.height, 88, accuracy: 0.5)
+                        XCTAssertTrue(area.insetBy(dx: 10, dy: 10).contains(drawer), "\(edge) \(drawer)")
+                        let lower = area.minY + 10 + (88 - trackFromTop)
+                        let upper = area.maxY - 10 - trackFromTop
+                        XCTAssertEqual(drawer.maxY - trackFromTop, min(upper, max(lower, center.y)),
+                                       accuracy: 0.5, "\(edge) \(drawer)")
+                    } else {
+                        check(layout.drawer, margin: 10)
+                    }
                 }
             }
         }

@@ -1651,19 +1651,17 @@ Dash (stored tool identifier monitor):
 
 Display command:
   Open Display from the fan, tool search, Settings or its hotkey.
-  HoverSlotRouter resolves .openPanel(.brightness) to IslandBrightnessStrip:
-  Back, a white capsule backlight slider, a Hold lock and an Extra switch.
-  When a brightness key opens the strip, the slider takes the space of Back.
-  Moving the pointer onto the strip or pressing more brightness keys preserves
-  the layout chosen at opening. A status line
-  appears only for a notice or unavailable brightness. The switch is the Settings MacSwitch
-  at its 30x18 compact size, blue while on: the island is never the active
-  app's key window, where the native switch draws its on state gray. The strip
-  uses the measured IslandBrightnessStrip content height. Explicit opens
-  can take keyboard focus. A hardware-key glance leaves focus in the app.
+  HoverSlotRouter opens IslandBrightnessStrip for Display. Edge keeps the
+  drawer hit region while showing only the track, a small group with Hold
+  and Extra, and a notice when needed. The ring carries the single sun.
+  With hardware-key entry the slider takes the space of Back and the app
+  keeps focus. The entry layout persists while hovering or pressing more
+  brightness keys. Open from the menu for keyboard navigation. A focused
+  slider accepts arrow keys in the same steps as the hardware controls.
+  Both actions retain native buttons and use separate first-mouse targets.
   ScreenBrightnessController follows the island display (IslandScreenResolver)
   and reads/writes its backlight through private DisplayServices (dlopen); an
-  unreadable display gets a disabled slider and no switch. Showing the strip
+  unreadable display disables the slider and lock and hides Extra. Showing the strip
   only reads, polling every 0.5 s while it is visible, Extra is on or Hold
   is awake. Extra requires potential EDR headroom > 1.01 and never writes
   the backlight. As Vivid
@@ -1702,8 +1700,8 @@ Display command:
   key steps; outside changes
   are followed within the 0.5 s poll, after the 0.75 s write-settle window.
   Float readback round-off is ignored. Enabling Extra reads a fresh baseline;
-  increasing brightness never enables it. Its switch (strip or Settings) also
-  ends it, as do serious thermal state, a
+  increasing brightness never enables it. The Extra button and its Settings
+  switch both end it, as do serious thermal state, a
   display change or lost EDR support, another app's table, a boost failure and
   quit. Ending it gives the display its own table back (ColorSync's if Quartz
   refuses it; Quartz also restores it when the process exits) and leaves the
@@ -1711,7 +1709,7 @@ Display command:
   Optional Hold brightness captures this display's current level and restores
   external changes, including native macOS controls. Whytap's slider and optional
   Brightness keys update the target; Extra's first-decrease rule stays unchanged.
-  The lock beside the slider and the Settings switch share session-only state.
+  The lock above the slider and the Settings switch share session-only state.
   Writes settle for 0.75 s, ignore differences within 0.005 and stop after three
   unmatched corrections or one rejected write. Sleep and inactive-session pauses
   are independent; no automatic writes reach an asleep display. Heat ends Hold

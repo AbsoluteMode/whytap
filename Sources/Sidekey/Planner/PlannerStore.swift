@@ -378,3 +378,23 @@ final class PlannerStore: ObservableObject {
 
     private enum StoreError: Error { case invalid }
 }
+
+// Compare inside the same planner lock used by the UI and the task helper,
+// after adopting a more recent archive. Never restore a deleted event.
+// WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+extension PlannerStore {
+    func saveAgentEvent(_ event: PlannerEvent, replacing expected: PlannerEvent?) throws {
+        guard Self.validationMessage(for: event) == nil, expected == nil || expected?.id == event.id else {
+            throw AgentWorkError.invalid
+        }
+        var matched = false
+        let saved = commit { archive in
+            guard archive.events.first(where: { $0.id == event.id }) == expected else { return }
+            matched = true
+            if let index = archive.events.firstIndex(where: { $0.id == event.id }) { archive.events[index] = event }
+            else { archive.events.append(event) }
+        }
+        guard saved else { throw AgentWorkError.issue("save_failed", "Could not save this event to the local Whytap calendar.") }
+        guard matched, archive.events.contains(event) else { throw AgentWorkError.stale }
+    }
+}

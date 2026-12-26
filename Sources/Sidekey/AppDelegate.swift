@@ -2250,6 +2250,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Effectful applier: reads live flags, computes the decision, and applies
     /// it by calling the existing arm/disarm/start/stop entry points.
     @MainActor private func reconcileCapabilities() {
+        if !UserPreferencesCache.shared.currentAgentEnabled {
+            AgentLiveSession.shared.stop()
+            AgentWorkspace.installed?.clear()
+        }
         let d = Self.reconcileDecision(
             agent: UserPreferencesCache.shared.currentAgentEnabled,
             google: UserPreferencesCache.shared.currentGoogleEnabled,
@@ -2309,6 +2313,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             agentLinksSelection: IslandPanel.shared.agentLinksSelection
         )
         self.agentController = agentController
+        AgentLiveSession.shared.install(agentController)
         // To-do's Ask agent opens the same field a Right Command tap opens.
         // WHY: .project-docs/decisions/2026-11-30-smart-todo.md
         TodoAgentContext.shared.openComposer = { [weak agentController] in agentController?.openTextComposer() ?? false }
@@ -4723,6 +4728,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 await harnessGate.handle(request, peerPID: peerPID, perform: perform)
             })
         NativeAgentAppControl.installed = NativeAgentAppControl.pluginHandler(controls: controls, broker: broker)
+        // Only a foreground conversation can own an editable object. Keep
+        // these callbacks out of AppControlController and the broker.
+        // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+        AgentWorkspace.installed = AgentFeatureActions(
+            open: { [weak self] destination in
+                guard let self else { throw AgentWorkError.unavailable }
+                self.registerIslandHotkeyActivity()
+                switch destination {
+                case .panel(let panel):
+                    if panel == .tasks, TodoFloatingController.shared.reveal() { return }
+                    self.hoverPanelRequestToken += 1
+                    AppState.shared.programmaticHoverExpansion = true
+                    AppState.shared.programmaticHoverPanelRequest = HoverPanelRequest(
+                        panel: panel, token: self.hoverPanelRequestToken)
+                case .feature(let feature):
+                    let window = self.ensureSettingsWindowController()
+                    guard !window.isEditingNote else { throw AgentWorkError.busy }
+                    window.show(tab: .features)
+                    window.selection.open(feature)
+                case .settings(let tab):
+                    guard self.settingsWindowController?.isEditingNote != true else { throw AgentWorkError.busy }
+                    self.openSettingsWindow(tab: tab)
+                case .tool(let tool):
+                    let effect = HoverSlotRouter.effect(for: tool)
+                    if [.openSettings, .openHotkeys, .openNotes].contains(effect),
+                       self.settingsWindowController?.isEditingNote == true { throw AgentWorkError.busy }
+                    effect.invoke(on: IslandPanel.shared.actions)
+                }
+            },
+            history: { [weak self] in self?.historyStore },
+            meetings: { [weak self] in self?.meetingsCoordinator },
+            notes: { [weak self] in self?.meetingsStore },
+            subtitles: { [weak self] in self?.ensureTranslationController() }
+        ).workspace()
         let server = CaseBrokerServer(
             socketURL: CaseBrokerPaths.socketURL(bundleID: bundleID),
             broker: broker,
@@ -4969,7 +5008,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let appState = AppState.shared
         return IslandIdleBlockers(
             dropFlowActive: appState.phase != .idle,
-            agentPhaseActive: appState.agentPhase != .idle,
+            agentPhaseActive: appState.agentLiveActive || appState.agentPhase != .idle,
             agentPanelVisible: IslandPanel.shared.agentFlow.isActive,
             meetingSuggestionActive: appState.meetingSuggestionActive,
             meetingRecordingActive: appState.meetingRecordingActive,

@@ -187,6 +187,9 @@ struct OpenAIRealtimeAdapter: BYOKTranscriptionAdapter {
 /// fails the take.
 // WHY: .project-docs/decisions/2026-11-22-openai-speech-provider.md
 final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
+    private let commandInput = BYOKCommandInput()
+    var commandInputConfirmed: Bool { commandInput.confirmed }
+
     private let transport: StreamingTransporting
     private let dialect: OpenAIRealtimeDialect
     private let turns: OpenAIRealtimeTurns
@@ -396,6 +399,7 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
     private func finishIfDoneLocked() {
         guard !finished, endRequested, tailReached, flushed == order.count else { return }
         finished = true
+        commandInput.acknowledged()
         continuation?.yield(.done(finalParts.joined(separator: " ")))
         continuation?.finish()
     }
@@ -443,10 +447,12 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
 
     func sendAudio(_ pcm: Data) async {
         let upsampled = Self.upsample16kTo24k(pcm)
-        try? await send([
-            "type": "input_audio_buffer.append",
-            "audio": upsampled.base64EncodedString(),
-        ])
+        do {
+            try await send([
+                "type": "input_audio_buffer.append",
+                "audio": upsampled.base64EncodedString(),
+            ])
+        } catch { commandInput.lostAudio() }
     }
 
     /// Linear-interpolate mono PCM16 LE from 16 kHz to 24 kHz (3:2 ratio).
@@ -470,6 +476,7 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
     }
 
     func endInput() async {
+        commandInput.endRequested()
         lock.lock()
         endRequested = true
         lock.unlock()
@@ -486,6 +493,7 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
             // Log the event type only (no payload) on a failed commit so a
             // half-open socket is diagnosable; the session's stop watchdog
             // bounds the resulting receive-side wait.
+            commandInput.lostAudio()
             os_log("byok openai realtime endInput send failed", log: Self.log, type: .error)
             fail(BYOKStreamErrorCode.endOfStreamSendFailed)
         }

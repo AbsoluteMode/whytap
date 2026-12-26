@@ -260,6 +260,13 @@ enum ScreenshotTextDetector {
         }
         guard let sample = context.makeImage() else { return }
         _ = try? await text(sample, phase: "warmup")
+        #if canImport(WhytapShotText) // The standalone Shot benchmark compiles without the app.
+        // On some macOS builds the first accurate request succeeds but
+        // the next one fails until the process restarts. Exercise only
+        // generated text; pay for an isolated warmup only on failure.
+        // WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+        await AgentShotRecognition.prepareIfNeeded(sample)
+        #endif
     }
 
     @discardableResult

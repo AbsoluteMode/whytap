@@ -117,6 +117,70 @@ model, without a card. Whytap may ask for **Screen Recording** permission. Scree
 questions work with file edits and commands off. Background To-do checks cannot
 take images.
 
+## Live conversation
+
+Choose the built-in **Whytap Agent** and a Speech model in **Keys & models**.
+You can also choose a separate **Agent voice** model under **Advanced**. Tap **Right Command**, leave the field empty and click
+**Live**. Check for **Listening** at the bottom of the selected screen.
+Ask a question or request an action. Pause to finish your turn. A short
+spoken reply uses a system voice. The complete answer stays in the island.
+If a connection drops before the last part of a spoken request is confirmed,
+Live stops without passing the incomplete text to the agent. Click **Try again**
+and repeat the request.
+
+- Speak again to interrupt a reply, correct a request in progress or
+  withdraw a pending approval. Already completed actions stay in effect.
+- The microphone button releases the input device and discards unfinished
+  speech. Work already submitted can still finish. Use **Stop** to end Live
+  and cancel pending work. Saying “stop” or “стоп” alone also ends Live once
+  recognized. Use the button if recognition or the connection is unreliable.
+- Opening Drop, switching Agent providers, sleeping or locking the Mac ends
+  Live. Use **Try again** after resolving an audio or recognition error.
+- Tap and hold gestures for text and a single voice request still work.
+  Live starts only from the empty Agent field.
+
+Live uses the same voice and Agent providers as a single request. It keeps
+the microphone open during the conversation, including while speaking.
+People nearby or background sound can trigger a turn. There is no continuous
+screen stream. See [Privacy](privacy.md#live-conversations-and-editable-results).
+
+## Keep working on a result
+
+Use the built-in Agent with **Allow file edits and commands** enabled. Ask “Take a screenshot and
+circle the sentence about Opus”, then “Move that circle to the last line”
+and “Save it in Downloads”. The same screenshot stays in use. Click its
+preview to enlarge it. Undo, redo, copy and save are also available on the card.
+
+Ask for “the screenshot on my clipboard” to read what is there now, or “the
+last image in clipboard history” to find a saved image after copying something
+else. These requests have different sources. An image that was never saved
+and is no longer on the clipboard cannot be recovered from a closed window.
+
+You can also revise a draft, translate it, open a meeting note and save its
+revised text back to that meeting. Other actions include local calendar
+edits, inspecting dashboards and opening a Whytap tool or settings page.
+Connected calendar events are read-only here. A catalog entry may only open
+the relevant page. Privacy grants, credentials and quitting stay manual.
+Opening an app, taking a screenshot and working on the in-memory copy can
+happen without an approval card. Check a preview before exporting it.
+
+## Work in an app on the Mac
+
+Ask “Open Notes”, then “Find the New Note button in Notes and press it”.
+The Agent can open an installed app by name. For other steps, it can inspect
+the front window using macOS Accessibility. It can press or focus supported
+controls, change a value or replace the text of an editable field. Check
+the app, window, control and any replacement text on the approval card.
+Each control action requires review, even with Bypass enabled. A spoken
+answer does not approve a card.
+
+If the app or its controls changed, ask the Agent to check again. A control
+may be unavailable to Accessibility. Password entry and changing macOS
+permissions are outside these actions. The Agent can find an embedded app
+and open a privacy pane so you can grant access yourself. Use a connected
+service for sending when available. A button press alone cannot establish
+that a message reached its destination.
+
 ## The Agent asks before it acts
 
 Whytap Agent can read files and web pages without asking. When an action

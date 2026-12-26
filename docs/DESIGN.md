@@ -408,6 +408,21 @@ Only first reveals at the advancing edge use particles. Earlier corrections
 appear legibly in place. In a full wing, any scroll adjustment tapers to zero
 at the current word. Reduce Motion fits each visible transcript update immediately.
 
+## Live and editable screenshots — 2026-12-26
+
+The empty built-in Agent composer offers a mint **Live** button beside
+the placeholder. Typing restores the full text width. The nonactivating
+364 × 62 pt panel sits 20 pt above the bottom of the selected visible frame.
+Keep microphone state, a short transcript or status and Stop visible.
+A recoverable error replaces these controls with Retry and Close.
+The island owns the full answer and all approvals.
+
+A Shot preview fits the answer width. Enlarge opens a popover. Undo and
+Redo sit on the left, Copy and Save on the right. Narrow cards retain
+symbols, accessible names and help. All controls show hover, press,
+keyboard focus and disabled states. Both panels handle the first click
+while another app stays active.
+
 ## Agent voice model mark — 2026-10-22
 
 The user speaks to the agent and wants to recognize the selected model's author.

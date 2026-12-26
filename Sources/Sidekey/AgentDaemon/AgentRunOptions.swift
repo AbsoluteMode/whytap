@@ -89,6 +89,9 @@ struct CodexReadOnlyRun: Equatable {
 /// its model registry; absent capabilities leave controls to Codex.
 /// Provider neutral: Claude ignores `serviceTier`.
 struct AgentRunOptions: Equatable {
+    /// Set only by the interactive Live session. Neither field is persisted.
+    var liveTurn: AgentLiveTurn?
+    var interruptedUtterance: String?
     var model: String?
     var effort: String?
     var serviceTier: String?

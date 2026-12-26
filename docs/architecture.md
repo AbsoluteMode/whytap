@@ -3364,14 +3364,33 @@ paths, then sources.
 Without the field, a closed bash/sh/zsh/shell/fish/console/terminal fence with
 one command line (no script, continuation or heredoc; at most three) is the
 card. WHY: .project-docs/decisions/2026-11-22-agent-insert-card.md
-The native capture_screen tool calls AgentScreenCapture directly, independent
-of Case and the edit/command switch. It uses the app's Screen Recording grant,
-selects the island display, and returns JPEG (long edge <=1920, <=2 MB) within
-10 seconds, with cancellation and a busy guard. No file, clipboard or input tap
-is created. Pixels go to the selected model only within the current tool loop;
-the provider may retain them according to its policy. Never substitute a vision
-model. The separate screen MCP helper remains for compatibility; the settings
-MCP scope does not accept capture. WHY:
+The native capture_screen tool uses the app's Screen Recording grant
+and sends one JPEG from the island display to the selected model.
+For an interactive native turn with actions enabled, AgentWorkTurn keeps
+the original frame in memory so a later request can edit it. Other turns
+use AgentScreenCapture. Neither path creates a file or changes the clipboard.
+The separate screen MCP helper remains for compatibility. The settings MCP
+scope does not accept capture. WHY:
+.project-docs/decisions/2026-12-26-agent-objects.md
+
+AgentWorkspace lives in the app and binds working copies to the conversation,
+model route and working directory. NativeAgentAppControl adds the interactive
+catalog to the existing operation selector. AgentWorkTurn checks its generation,
+cancellation and optional AgentLiveTurn before applying results. AgentShot
+tracks the original pixels and a revisioned list of edits. AgentDraft retains
+text revisions. The card uses the current turn and flattened preview. The
+whytap-shot-ocr helper can repeat local recognition in a fresh process.
+
+AgentLiveSession owns the open conversation. A click in the empty Agent
+composer starts LiveMicrophoneInput. LiveSpeechGate splits 16 kHz mono
+PCM into utterances. TranscriptionSessionFactory.makeLive uses the current
+Agent voice route. Only completed utterances reach AgentController.submitLive.
+Speech onset stops system speech and revokes the preceding job. A Voice
+turn uses the same native provider, history and approval path as text.
+AgentMacAccess resolves installed apps and inspects front-window controls
+using AgentMacWindow. Each control action requires review, fresh state
+and a one-use control reference. WHY:
+.project-docs/decisions/2026-12-26-agent-live.md
 .project-docs/decisions/2026-10-22-native-agent.md
 Whytap controls in the Agent: the native Agent gets the shared plugin
 operations (AppControlMCPServer.nativeTools) through ONE strict tool, whytap, with two
@@ -3410,12 +3429,13 @@ is assigned with typesInTextFields (current layout, UCKeyTranslate). Both need
 the exact current value as expected; lines "Toolbox + Shot", "Toolbox −
 Monitor", "Hotkey: Shot — ⌥S", joined as "Toolbox + Shot · ⌥F (no longer
 types “<character>” in text fields)" in one turn; repeats are quiet. Descriptions call
-them hover tools / quick actions / Toolbox / menu. For a task a Whytap tool
-does, the Agent reads whytap_toolbox_get (HoverToolRegistry descriptions) and
-only suggests the tool with its current hotkey ("Press ⌥S — that's Shot"),
-or the hover/search and an offer to set one; never ⇧⌘3/⇧⌘4 or
-capture_screen for a screenshot; no operation opens or starts a tool. WHY:
+them hover tools / quick actions / Toolbox / menu. For how-to questions the Agent
+can read whytap_toolbox_get and give the current hotkey. For direct requests
+the interactive native Agent uses whytap_features to find the relevant
+operation, including whytap_shot_capture for editable screenshots.
+The external hotkey and Toolbox contracts stay unchanged. WHY:
 .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md
+.project-docs/decisions/2026-12-26-agent-objects.md
 Every hotkey (Agent and `whytap mcp`, AppControlHotkeys): whytap_hotkeys_get
 lists each Settings → Hotkeys row (dropVoice, agentText, agentVoice,
 googleText, googleVoice, meetingRecord, openEdge, linkInsert/Open/Next/Previous,

@@ -29,6 +29,7 @@ struct AgentAnswerBodyView: View {
     /// (compactWidth > 336). Defaults to the legacy 336 for any other host.
     var contentMaxWidth: CGFloat = AgentAnswerBodyView.panelWidth
     let contentMaxHeight: CGFloat
+    @State private var shotHeight: CGFloat = 0
     @State private var headerHeight: CGFloat = 0
     @State private var blocksHeight: CGFloat = 0
 
@@ -61,6 +62,15 @@ struct AgentAnswerBodyView: View {
                     maxBodyHeight: maxAnswerHeight(hasBlocks: !blocks.isEmpty)
                 )
             }
+            if store.displayedPermission == nil, store.streamCompleted, store.status != .failed,
+               let id = store.answerTurnID, let workspace = AgentWorkspace.installed,
+               workspace.preview?.turn == id {
+                AgentShotCard(workspace: workspace, turn: id, width: contentMaxWidth,
+                              maxHeight: min(220, max(80, contentMaxHeight * 0.46)))
+                    .id(id)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { shotHeight = $0 }
+                    .onDisappear { shotHeight = 0 }
+            }
             if store.displayedPermission == nil, !blocks.isEmpty {
                 renderedBlocks(blocks)
                     .fixedSize(horizontal: false, vertical: true)
@@ -84,7 +94,8 @@ struct AgentAnswerBodyView: View {
     private func maxAnswerHeight(hasBlocks: Bool) -> CGFloat {
         let headerSpace = hasHeader ? headerHeight + Self.pillSpacing : 0
         let blockSpace = hasBlocks ? blocksHeight + Self.pillSpacing : 0
-        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding
+        let shotSpace = shotHeight > 0 ? shotHeight + Self.pillSpacing : 0
+        return max(1, contentMaxHeight - Self.topPadding - Self.bottomPadding - shotSpace
                    - headerSpace - blockSpace - 2 * ToolLabelPill.verticalPadding)
     }
 

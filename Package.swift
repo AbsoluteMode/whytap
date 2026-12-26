@@ -23,7 +23,8 @@ let package = Package(
         .executable(name: "Sidekey", targets: ["SidekeyApp"]),
         // Command-line helper for the Case secrets manager. Depends only on
         // WhytapCaseKit (never on Sidekey) so it stays small.
-        .executable(name: "whytap", targets: ["WhytapCLI"])
+        .executable(name: "whytap", targets: ["WhytapCLI"]),
+        .executable(name: "whytap-shot-ocr", targets: ["WhytapShotOCR"])
     ],
     dependencies: [
         // Sparkle 2 — auto-update framework.
@@ -50,6 +51,7 @@ let package = Package(
             name: "Sidekey",
             dependencies: [
                 "WhytapAudioTap",
+                "WhytapShotText",
                 "WhytapCaseKit",
                 .product(name: "Sparkle", package: "Sparkle"),
                 .product(name: "FluidAudio", package: "FluidAudio")
@@ -58,6 +60,8 @@ let package = Package(
         ),
         // Keep AVFAudio's tap-install exception inside Objective-C.
         .target(name: "WhytapAudioTap"),
+        .target(name: "WhytapShotText"),
+        .executableTarget(name: "WhytapShotOCR", dependencies: ["WhytapShotText"]),
         // The binary users install as Whytap.
         .executableTarget(
             name: "SidekeyApp",
@@ -66,7 +70,7 @@ let package = Package(
         ),
         // The onboarding as a standalone window with fake providers and
         // permissions, for review (scripts/onboarding-preview.sh). Never
-        // packaged: build-dmg.sh builds only the Sidekey and whytap products.
+        // packaged: build-dmg.sh builds only the app and its two helpers.
         // Its fake providers, catalogs and permissions, apart from the app's
         // module so they can never reach a Whytap build; @testable for the
         // app's internal protocols (debug builds only, like the tests).

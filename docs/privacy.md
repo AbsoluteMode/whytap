@@ -431,6 +431,31 @@ recording/meeting note. Forty recent lines stay in memory, with no automatic
 history saved. Copy writes translations only after a click. Window close,
 Cancel and sleep stop capture and cancel requests. See [translation](translation.md).
 
+## Live conversations and editable results
+
+Live starts from a click on **Live** in the built-in Agent. While listening,
+Whytap checks microphone levels on the Mac. Detected speech, including a short
+lead-in and the trailing pause, uses the selected Agent voice route. With
+your own key the voice provider receives those segments. Local recognition
+runs on the Mac. The configured Agent provider receives the finished request.
+Nearby speech can also be detected. The microphone stays on during replies.
+System speech reads a short reply aloud. Mute releases the microphone and
+Stop ends the session. Whytap does not save a continuous Live recording.
+Ordinary Agent history, provider retention and charges still apply.
+
+Screen capture is on demand. Asked to work with a screenshot, the Agent
+may send recognized text, selected image previews or both to its model.
+Vision runs on the Mac. Reading clipboard or History items, a meeting,
+a window's labels or a field can put that content into the model request.
+Check the requested source on the approval card. Bypass can skip prompts
+for reads. An Accessibility control action always gets a review card.
+Protect private content before requesting a capture, including before
+asking for redaction. A later edit cannot retract an earlier model request.
+
+Editable working copies live in app memory, scoped to the conversation,
+route and workspace. Lock, sleep and inactivity clear them. Replies, copied
+items, exports, saved notes and existing histories have their own lifetimes.
+
 ## Screenshots
 
 Screenshot capture is explicit. Screen Recording access can be requested from

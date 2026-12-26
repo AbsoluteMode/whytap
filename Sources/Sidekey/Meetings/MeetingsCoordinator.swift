@@ -2443,3 +2443,18 @@ final class MeetingsCoordinator {
         return nil
     }
 }
+
+// WHY: .project-docs/decisions/2026-12-26-agent-objects.md
+extension MeetingsCoordinator {
+    func agentNoteIsBusy(_ id: UUID) -> Bool {
+        let views = [_meetingsWindowController?.contentController, _settingsMeetingsContentController].compactMap { $0 }
+        return views.contains { $0.currentMeetingId == id && $0.isEditingNote }
+            || _editBridges.contains { $0.hasPendingSave(for: id) }
+    }
+
+    func refreshAgentNote(_ id: UUID) {
+        refreshOpenWindowIfNeeded()
+        _meetingsWindowController?.reloadMeeting(id: id)
+        _settingsMeetingsContentController?.reloadMeeting(id: id)
+    }
+}

@@ -61,6 +61,16 @@ from replacing the custom app. Update the checkout with your coding agent,
 preserve local changes, validate and rerun the script. Production users receive
 ready-made updates without rebuilding source.
 
+## Local text recognition helper
+
+Both app build scripts package the sibling executable
+`Contents/Helpers/whytap-shot-ocr` with the app's architecture and signing
+identity. It uses the same Vision recognition code as the built-in Agent.
+It handles one bounded PNG on standard input and writes text and geometry
+on standard output. Validate the nested signature as well as the app.
+Run recognition twice on a generated image in the same app session to
+exercise recovery when a later in-process Vision request fails.
+
 ## Validate locally
 
 ```bash

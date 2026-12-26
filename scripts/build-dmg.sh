@@ -268,6 +268,7 @@ verify_release_signature() {
         exit 1
     fi
     require_signature "${bundle}" "${EXPECTED_DESIGNATED_REQUIREMENT}"
+    require_signature "${bundle}/Contents/Helpers/whytap-shot-ocr" "${SIGNER_REQUIREMENT}"
     local nested
     for nested in \
         "Contents/Frameworks/Sparkle.framework/Versions/B/XPCServices/Installer.xpc" \
@@ -669,9 +670,13 @@ fi
 # Case secrets helper (Contents/Helpers/whytap): same flags and both arches.
 # shellcheck disable=SC2086
 swift build --build-system native -c release --arch arm64 --product whytap ${SWIFT_FLAGS}
+# shellcheck disable=SC2086
+swift build --build-system native -c release --arch arm64 --product whytap-shot-ocr ${SWIFT_FLAGS}
 if [ "${LOCAL_INSTALL}" != "1" ]; then
 # shellcheck disable=SC2086
 swift build --build-system native -c release --arch x86_64 --product whytap ${SWIFT_FLAGS}
+# shellcheck disable=SC2086
+swift build --build-system native -c release --arch x86_64 --product whytap-shot-ocr ${SWIFT_FLAGS}
 fi
 
 echo "▶ Resolving native products dirs..."
@@ -711,7 +716,8 @@ if [ "${LOCAL_INSTALL}" = "1" ]; then
 echo "▶ Local install: arm64 executable and helper, no x86_64 slice..."
 cp "${ARM64_BUILD_DIR}/${EXECUTABLE_NAME}" "${BUILD_DIR}/${EXECUTABLE_NAME}"
 cp "${ARM64_BUILD_DIR}/whytap" "${BUILD_DIR}/whytap"
-for binary in "${BUILD_DIR}/${EXECUTABLE_NAME}" "${BUILD_DIR}/whytap"; do
+cp "${ARM64_BUILD_DIR}/whytap-shot-ocr" "${BUILD_DIR}/whytap-shot-ocr"
+for binary in "${BUILD_DIR}/${EXECUTABLE_NAME}" "${BUILD_DIR}/whytap" "${BUILD_DIR}/whytap-shot-ocr"; do
     if [ "$(lipo -archs "${binary}")" != "arm64" ]; then
         echo "ERROR: local install expects arm64 only: $(lipo -archs "${binary}")" >&2
         exit 1
@@ -732,6 +738,19 @@ case "${HELPER_LIPO_INFO}" in
     *x86_64*arm64*|*arm64*x86_64*) ;;
     *)
         echo "ERROR: whytap helper is not universal (need x86_64 + arm64)." >&2
+        echo "  lipo -info: ${HELPER_LIPO_INFO}" >&2
+        exit 1
+        ;;
+esac
+lipo -create \
+    "${ARM64_BUILD_DIR}/whytap-shot-ocr" \
+    "${X86_64_BUILD_DIR}/whytap-shot-ocr" \
+    -output "${BUILD_DIR}/whytap-shot-ocr"
+HELPER_LIPO_INFO="$(lipo -info "${BUILD_DIR}/whytap-shot-ocr")"
+case "${HELPER_LIPO_INFO}" in
+    *x86_64*arm64*|*arm64*x86_64*) ;;
+    *)
+        echo "ERROR: whytap-shot-ocr helper is not universal (need x86_64 + arm64)." >&2
         echo "  lipo -info: ${HELPER_LIPO_INFO}" >&2
         exit 1
         ;;
@@ -775,6 +794,8 @@ cp "${BUILD_DIR}/${EXECUTABLE_NAME}" "${APP_BUNDLE}/Contents/MacOS/${EXECUTABLE_
 mkdir -p "${APP_BUNDLE}/Contents/Helpers"
 cp "${BUILD_DIR}/whytap" "${APP_BUNDLE}/Contents/Helpers/whytap"
 chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap"
+cp "${BUILD_DIR}/whytap-shot-ocr" "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
+chmod 755 "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 # SwiftPM can carry the active Xcode toolchain's Swift library directory into
 # LC_RPATH. That directory exists only on the build Mac and makes macOS's
@@ -1040,6 +1061,12 @@ codesign --force \
     --options runtime \
     "${SIGNING_TIMESTAMP_ARGS[@]}" \
     "${APP_BUNDLE}/Contents/Helpers/whytap"
+echo "▶ Code signing whytap-shot-ocr helper..."
+codesign --force \
+    "${SIGNING_ARGS[@]}" \
+    --options runtime \
+    "${SIGNING_TIMESTAMP_ARGS[@]}" \
+    "${APP_BUNDLE}/Contents/Helpers/whytap-shot-ocr"
 
 echo "▶ Code signing Sparkle XPC services..."
 if [ -d "${SPARKLE_BUNDLE}/XPCServices/Installer.xpc" ]; then

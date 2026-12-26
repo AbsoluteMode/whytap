@@ -1475,7 +1475,7 @@ final class BackupViewModel: ObservableObject {
 
     static var isIdle: Bool {
         let state = AppState.shared
-        return !state.meetingRecordingActive && !state.isMeetingRecording && state.phase == .idle && state.agentPhase == .idle
+        return !state.meetingRecordingActive && !state.isMeetingRecording && state.phase == .idle && state.agentPhase == .idle && !state.agentLiveActive
     }
     private func fail(_ error: Error) {
         if error is CancellationError || Task.isCancelled { return }

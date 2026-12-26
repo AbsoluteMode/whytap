@@ -174,6 +174,7 @@ final class NativeAgentProvider: CLIProvider {
         let work = appControl == nil ? nil : AgentWorkspace.installed?.begin(
             conversation: conversation, directory: directory, options: options)
         tools.work = work
+        tools.liveTurn = options.liveTurn
         defer { work?.finish() }
         let memoryURL = directory.appendingPathComponent(AgentDaemonWorkingDirectory.memoryFileName)
         let handle = try? FileHandle(forReadingFrom: memoryURL)
@@ -347,6 +348,10 @@ final class NativeAgentProvider: CLIProvider {
                     } else if let draft = work?.preparedText {
                         continuation.yield(.finalAnswer(text: draft))
                         continuation.yield(.blockComplete(.usefulActions(.init(items: [.copy(text: draft, description: nil)]))))
+                    } else if options.liveTurn != nil {
+                        // Only after the same verified receipt as a normal ✓.
+                        let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+                        continuation.yield(.finalAnswer(text: russian ? "Готово." : "Done."))
                     } else {
                         continuation.yield(.actionCompleted)
                     }

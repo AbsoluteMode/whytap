@@ -38,7 +38,7 @@ enum HelpWindowContent {
             ),
             HelpHotkeyRowSpec(
                 title: "Agent — text",
-                detail: "\(configuration.agentTextShortcut.title) — tap to open the input panel and type.",
+                detail: "\(configuration.agentTextShortcut.title) — tap to type. In Live, continue the same conversation.",
                 iconName: "sparkles",
                 prefix: nil,
                 contents: configuration.agentTextShortcut.contents

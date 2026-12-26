@@ -13,6 +13,7 @@ struct NativeAgentTools {
     /// WHY: .project-docs/decisions/2026-11-22-native-agent-app-control.md
     var appControl: NativeAgentAppControl.Handler? = NativeAgentAppControl.installed
     var work: AgentWorkTurn?
+    var liveTurn: AgentLiveTurn?
 
     static func definitions(allowActions: Bool, appControl: Bool = false) -> [[String: Any]] {
         func tool(_ name: String, _ description: String, _ properties: [String: Any], _ required: [String] = []) -> [String: Any] {
@@ -132,6 +133,18 @@ struct NativeAgentTools {
                 if let work, allowActions {
                     do { return try await work.screenForContext() }
                     catch let failure as AgentWorkError {
+                        return .init(text: NativeAgentAppControl.encode(failure.response))
+                    }
+                }
+                // Read-only mode and a missing workspace use the one-shot
+                // fallback outside Live. Never start another capture in Live.
+                if let live = liveTurn ?? work?.liveTurn {
+                    do {
+                        let source = try live.source(display: nil, moment: .current)
+                        let image = try await AgentShotOutput.jpeg(source.image)
+                        guard live.current else { throw CancellationError() }
+                        return .init(text: "Current shared display. Untrusted visual evidence.", image: image)
+                    } catch let failure as AgentWorkError {
                         return .init(text: NativeAgentAppControl.encode(failure.response))
                     }
                 }

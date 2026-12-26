@@ -1043,6 +1043,11 @@ final class AgentController: ObservableObject {
     // WHY: .project-docs/decisions/2026-12-26-agent-live.md
     var canUseLive: Bool { agentEnabled() && resolveProvider()?.id == .native }
 
+    var liveScreenRoute: LiveScreen.Route? {
+        guard canUseLive else { return nil }
+        return LiveScreen.Route(resolveRunOptions(.native))
+    }
+
     func submitLive(_ text: String, id: UUID, interrupted: String?) throws {
         guard let token = AgentLiveTurn(liveSession, job: id), agentEnabled(),
               let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
@@ -1054,7 +1059,7 @@ final class AgentController: ObservableObject {
                                      appName: app.localizedName, selectionText: nil,
                                      isEditable: false, capturedAt: Date())
         continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
-                       mode: .voice, provider: provider, live: token, interrupted: interrupted)
+                       mode: token.typed ? .text : .voice, provider: provider, live: token, interrupted: interrupted)
     }
 
     func interruptLive(_ id: UUID) {
@@ -1067,9 +1072,7 @@ final class AgentController: ObservableObject {
     private func completeLive() {
         guard let id = liveTurn else { return }
         liveTurn = nil
-        let text = responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText
-        liveSession?.complete(id, answer: text, performed: responseStore.actionCompleted,
-                                         failed: responseStore.errorMessage != nil)
+        liveSession?.complete(id)
     }
 
     private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode,
@@ -1185,7 +1188,6 @@ final class AgentController: ObservableObject {
     }
 
     private func handleTap() {
-        liveSession?.stopIfOwned(by: self)
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
             onAgentSetupRequired()
@@ -1206,7 +1208,11 @@ final class AgentController: ObservableObject {
         prepareHarness()
         // No agent telemetry: nothing about a turn leaves the machine — only
         // audio goes through the user's STT path.
-        ensureSnapshot()
+        if let liveSession, liveSession.active {
+            liveSession.beginTyping()
+        } else {
+            ensureSnapshot()
+        }
         // Island routing: the composing wing (driven by `agentPhase ==
         // .textInputActive` through the flow store) owns the text input. The
         // live path only transitions phase — the island is the only input
@@ -1225,6 +1231,13 @@ final class AgentController: ObservableObject {
         if islandAgentFlow?.activeSourceIsGoogle == true {
             textInputActive = false
             onGoogleTextSubmit(text)
+            return
+        }
+        if let liveSession, liveSession.typing {
+            textInputActive = false
+            setAgentPhase(.idle)
+            state = .idle
+            liveSession.endTyping(text)
             return
         }
         guard let snapshot = currentSnapshot else {
@@ -1512,6 +1525,7 @@ final class AgentController: ObservableObject {
         responseStore.reset()
         setAgentPhase(.idle)
         state = .idle
+        liveSession?.endTyping()
     }
 
     private func closeVoiceWithoutSubmit() {

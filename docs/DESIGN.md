@@ -245,10 +245,15 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 The empty built-in Agent composer offers a mint **Live** button beside
 the placeholder. Typing restores the full text width. The nonactivating
-364 × 62 pt panel sits 20 pt above the bottom of the selected visible frame.
-Keep microphone state, a short transcript or status and Stop visible.
-A recoverable error replaces these controls with Retry and Close.
-The island owns the full answer and all approvals.
+486 × 62 pt panel sits 20 pt above the bottom of the selected visible frame.
+Keep mic, transcript or status, keyboard, screen and Stop in fixed locations.
+Typing returns to the existing composer and visibly pauses the mic. The
+keyboard and mic controls dim while typing. A separate Share screen button
+keeps starting the mic independent from sending display frames. Mint Sharing
+and the provider name tell the user when visual context is active. A screen
+failure leaves the other controls usable. A speech failure stops both
+inputs and offers Retry and Close. The Agent panel owns full text answers
+and approvals. No response audio or playback state is shown.
 
 A Shot preview fits the answer width. Enlarge opens a popover. Undo and
 Redo sit on the left, Copy and Save on the right. Narrow cards retain

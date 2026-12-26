@@ -51,7 +51,8 @@ final class AgentSurfaceTests: XCTestCase {
 
     func testLiveStripHandlesFirstClickAndRejectsDragOffWhileInactive() async throws {
         let fixture = LiveFixtures()
-        let live = fixture.session()
+        let display = LocalLiveDisplay()
+        let live = fixture.session(screen: display.screen())
         let panel = AgentLivePanel(session: live)
         defer { live.stop(); panel.orderOut(nil) }
         live.start()
@@ -67,7 +68,7 @@ final class AgentSurfaceTests: XCTestCase {
                 context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
             panel.sendEvent(event)
         }
-        try pointer(.leftMouseDown, x: 320)
+        try pointer(.leftMouseDown, x: AgentLivePanel.contentSize.width - 44)
         try pointer(.leftMouseDragged, x: 140)
         try pointer(.leftMouseUp, x: 140)
         XCTAssertTrue(live.active)
@@ -75,10 +76,57 @@ final class AgentSurfaceTests: XCTestCase {
         try pointer(.leftMouseUp, x: 31)
         XCTAssertTrue(live.muted)
         XCTAssertNil(fixture.output)
-        try pointer(.leftMouseDown, x: 320)
-        try pointer(.leftMouseUp, x: 320)
+        try pointer(.leftMouseDown, x: 332)
+        try pointer(.leftMouseUp, x: 332)
+        for _ in 0..<100 where display.sink == nil { await Task.yield() }
+        await display.send(try display.frame(0.6))
+        for _ in 0..<100 where live.screen.state != .sharing { await Task.yield() }
+        XCTAssertEqual(live.screen.state, .sharing)
+        XCTAssertEqual(display.starts, 1)
+        XCTAssertTrue(live.muted)
+        root.layoutSubtreeIfNeeded()
+        try pointer(.leftMouseDown, x: 332)
+        try pointer(.leftMouseUp, x: 332)
+        XCTAssertEqual(live.screen.state, .off)
+        XCTAssertEqual(display.stops, 1)
+        try pointer(.leftMouseDown, x: AgentLivePanel.contentSize.width - 44)
+        try pointer(.leftMouseUp, x: AgentLivePanel.contentSize.width - 44)
         XCTAssertFalse(live.active)
         XCTAssertEqual(fixture.activity, [true, false])
+    }
+
+    func testLiveControlFullHitAreaFeedbackAndContrast() throws {
+        func luminance(_ image: NSBitmapImageRep, _ x: Int) throws -> CGFloat {
+            let c = try XCTUnwrap(image.colorAt(x: x, y: image.pixelsHigh / 2)?.usingColorSpace(.sRGB))
+            func linear(_ a: CGFloat) -> CGFloat { a <= 0.04045 ? a / 12.92 : pow((a + 0.055) / 1.055, 2.4) }
+            return linear(c.redComponent) * 0.2126 + linear(c.greenComponent) * 0.7152 + linear(c.blueComponent) * 0.0722
+        }
+        for tint in [Color.white, .mint, .red] {
+            func render(enabled: Bool = true, hot: Bool = false, down: Bool = false, focused: Bool = false) throws -> NSBitmapImageRep {
+                let glyph = tint == .mint ? Color.mint : .white
+                let view = glyph.frame(width: 6, height: 6).frame(width: 116, height: 36)
+                    .modifier(LiveControlFeedback(tint: tint, enabled: enabled, focused: focused, hovered: hot, pressed: down))
+                    .background(Color(white: 0.09).opacity(0.97)).background(Color.white).colorScheme(.dark)
+                let renderer = ImageRenderer(content: view)
+                renderer.scale = 2
+                return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            }
+            let base = try render(), hover = try render(hot: true)
+            let pressed = try render(hot: true, down: true), focus = try render(focused: true)
+            let disabled = try render(enabled: false)
+            let inactive = try render(enabled: false, hot: true, down: true, focused: true)
+            for x in [16, 80, 156, 212] {
+                XCTAssertNotEqual(try luminance(base, x), try luminance(hover, x))
+                XCTAssertNotEqual(try luminance(hover, x), try luminance(pressed, x))
+                XCTAssertEqual(try luminance(disabled, x), try luminance(inactive, x))
+            }
+            XCTAssertGreaterThan(try luminance(focus, 1), try luminance(base, 1))
+            for image in [base, hover, pressed, focus] {
+                let label = try luminance(image, 116) + 0.05
+                let bg = try luminance(image, 42) + 0.05
+                XCTAssertGreaterThanOrEqual(label / bg, 4.5, "Live \(tint) control label")
+            }
+        }
     }
 
     func testLiveConversationSurfacesAndSelectedDisplayPlacement() async throws {
@@ -86,10 +134,13 @@ final class AgentSurfaceTests: XCTestCase {
         let frame = AgentLivePanel.placement(in: screen)
         XCTAssertEqual(frame.midX, screen.midX)
         XCTAssertTrue(screen.contains(frame))
-        let states: [AgentLiveSession.Phase] = [.listening, .hearing, .review, .muted, .problem(LiveFailure.recognition.message)]
+        let states: [AgentLiveSession.Phase] = [.listening, .hearing, .review, .muted, .problem(LiveFailure.recognition.message),
+                                                     .typing, .listening, .listening, .muted, .listening]
+        let sharing: [LiveScreen.State] = [.off, .sharing, .starting, .off, .off, .sharing, .permission, .secure, .changed, .unavailable]
         for (i, state) in states.enumerated() {
             let partial = i == 1 ? "Нет, выдели последнюю фразу на первом снимке" : ""
             let body = LiveStrip(phase: state, partial: partial, level: i == 1 ? 0.9 : 0, muted: state == .muted,
+                                 screen: sharing[i], destination: "OpenAI", onKeyboard: {}, onScreen: {},
                                  onMute: {}, onStop: {}, onRetry: {})
             try render(body, "live-\(i)", width: frame.width, height: frame.height)
         }

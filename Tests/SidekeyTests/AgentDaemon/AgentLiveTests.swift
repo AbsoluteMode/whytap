@@ -18,15 +18,6 @@ final class LiveFixtures: LiveMicrophone {
     var badRoute = false
     var micOpens = 0
     var next = "Открой Заметки"
-    let speaker = Speaker()
-
-    @MainActor
-    final class Speaker: LiveSpeechOutput {
-        var speaking = false
-        var spoken: [String] = []
-        func say(_ text: String, language: String?) { spoken.append(text); speaking = true }
-        func stop() { speaking = false }
-    }
 
     func start() throws -> AsyncThrowingStream<Data, Error> {
         micOpens += 1
@@ -36,9 +27,9 @@ final class LiveFixtures: LiveMicrophone {
     }
     func stop() { output?.finish(); output = nil }
 
-    func session() -> AgentLiveSession {
+    func session(screen: LiveScreen? = nil) -> AgentLiveSession {
         AgentLiveSession(ports: .init(
-            microphone: { self }, speaker: { self.speaker },
+            microphone: { self },
             permission: { self.permission },
             build: {
                 guard !self.badRoute else { throw LiveFailure.route }
@@ -53,7 +44,7 @@ final class LiveFixtures: LiveMicrophone {
             cancel: { self.cancelled.append($0) },
             visibility: { self.visibility.append($0) },
             activity: { self.activity.append($0) }
-        ))
+        ), screen: screen)
     }
     func begin() { output?.yield(Self.frames(10, amplitude: 4800)) }
     func end() { output?.yield(Self.frames(40)) }
@@ -99,7 +90,7 @@ final class AgentLiveTests: XCTestCase {
         let upstream = DirectProviderStreamingSessionTests.FakeSession()
         let adapter = DirectProviderStreamingSessionTests.FakeAdapter(session: upstream)
         var response = [String]()
-        let session = AgentLiveSession(ports: .init(microphone: { mic }, speaker: { mic.speaker },
+        let session = AgentLiveSession(ports: .init(microphone: { mic },
             permission: { true },
             build: { DirectProviderStreamingSession(audioEngine: $0, adapter: adapter,
                                                      language: "ru", terms: ["Whytap"], resilient: false) },
@@ -129,7 +120,7 @@ final class AgentLiveTests: XCTestCase {
         var events = [LiveSpeechGate.Event]()
         while !bytes.isEmpty {
             let prefix = Data(bytes.prefix(487))
-            events += gate.accept(prefix, playing: false)
+            events += gate.accept(prefix)
             bytes.removeFirst(prefix.count)
         }
         XCTAssertEqual(events.first, .began)
@@ -137,10 +128,10 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertFalse(events.contains(.end))
         let audio = events.reduce(into: Data()) { if case .audio(let value) = $1 { $0.append(value) } }
         XCTAssertEqual(audio, LiveFixtures.frames(11) + LiveFixtures.frames(8, amplitude: 4000) + LiveFixtures.frames(35))
-        XCTAssertEqual(gate.accept(LiveFixtures.frames(1), playing: false).last, .end)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(1)).last, .end)
         XCTAssertFalse(gate.inSpeech)
-        XCTAssertEqual(gate.accept(LiveFixtures.frames(4, amplitude: 4000), playing: true), [])
-        XCTAssertEqual(gate.accept(LiveFixtures.frames(1, amplitude: 4000), playing: true).first, .began)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(2, amplitude: 4000)), [])
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(1, amplitude: 4000)).first, .began)
         gate.reset()
         XCTAssertFalse(gate.inSpeech)
         XCTAssertEqual(gate.level, 0)
@@ -149,21 +140,21 @@ final class AgentLiveTests: XCTestCase {
     func testBargeInRetainsSoftFirstSyllableWithoutExtendingSilenceOrTriggeringOnNoise() {
         var gate = LiveSpeechGate()
         let silence = LiveFixtures.frames(100)
-        let weak = LiveFixtures.frames(3, amplitude: 240)
+        let weak = LiveFixtures.frames(3, amplitude: 150)
         let consonant = LiveFixtures.frames(2, amplitude: 610)
         let firstWord = weak + consonant + LiveFixtures.frames(8) + weak + LiveFixtures.frames(7)
-        let louder = LiveFixtures.frames(5, amplitude: 760)
-        XCTAssertTrue(gate.accept(silence + firstWord, playing: true).isEmpty)
+        let louder = LiveFixtures.frames(3, amplitude: 760)
+        XCTAssertTrue(gate.accept(silence + firstWord).isEmpty)
         XCTAssertFalse(gate.inSpeech)
-        XCTAssertEqual(gate.accept(louder, playing: true), [.began, .audio(LiveFixtures.frames(2) + firstWord + louder)])
+        XCTAssertEqual(gate.accept(louder), [.began, .audio(LiveFixtures.frames(2) + firstWord + louder)])
 
         gate.reset()
-        XCTAssertTrue(gate.accept(silence, playing: true).isEmpty)
-        XCTAssertEqual(gate.accept(louder, playing: true), [.began, .audio(LiveFixtures.frames(9) + louder)])
+        XCTAssertTrue(gate.accept(silence).isEmpty)
+        XCTAssertEqual(gate.accept(louder), [.began, .audio(LiveFixtures.frames(11) + louder)])
         gate.reset()
-        XCTAssertTrue(gate.accept(weak + silence, playing: true).isEmpty)
-        XCTAssertTrue(gate.accept(silence, playing: false).isEmpty)
-        XCTAssertEqual(gate.accept(LiveFixtures.frames(3, amplitude: 500), playing: false),
+        XCTAssertTrue(gate.accept(weak + silence).isEmpty)
+        XCTAssertTrue(gate.accept(silence).isEmpty)
+        XCTAssertEqual(gate.accept(LiveFixtures.frames(3, amplitude: 500)),
                        [.began, .audio(LiveFixtures.frames(11) + LiveFixtures.frames(3, amplitude: 500))])
     }
 
@@ -188,13 +179,12 @@ final class AgentLiveTests: XCTestCase {
         let id = try XCTUnwrap(session.job)
         XCTAssertEqual(session.phase, .working)
         XCTAssertEqual(fixture.heard.first?.0, "Открой Заметки")
-        session.complete(id, answer: "На экране открыта первая заметка.", performed: false, failed: false)
-        XCTAssertTrue(fixture.speaker.speaking)
-        XCTAssertEqual(session.phase, .replying)
+        session.complete(id)
+        XCTAssertNil(session.job)
+        XCTAssertEqual(session.phase, .listening)
         fixture.next = "Теперь вторую"
         fixture.begin()
         await wait("barge in") { session.phase == .hearing }
-        XCTAssertFalse(fixture.speaker.speaking)
         XCTAssertTrue(fixture.cancelled.isEmpty)
         fixture.end()
         await wait("second request") { fixture.heard.count == 2 }
@@ -211,7 +201,7 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertNil(fixture.output)
     }
 
-    func testCorrectionWithdrawsApprovalPreviousResultCannotSpeak() async throws {
+    func testCorrectionWithdrawsApprovalPreviousResultCannotFinishNewTurn() async throws {
         let fixture = LiveFixtures()
         fixture.next = "Отправь Антону"
         let session = fixture.session()
@@ -229,8 +219,8 @@ final class AgentLiveTests: XCTestCase {
         await wait("interruption") { !fixture.cancelled.isEmpty }
         XCTAssertNil(session.job)
         XCTAssertEqual(fixture.cancelled, [oldID])
-        session.complete(oldID, answer: "Sent", performed: true, failed: false)
-        XCTAssertTrue(fixture.speaker.spoken.isEmpty)
+        session.complete(oldID)
+        XCTAssertEqual(session.phase, .hearing)
         fixture.end()
         await wait("replacement") { fixture.heard.count == 2 }
         XCTAssertEqual(fixture.heard.last?.2, "Отправь Антону")
@@ -238,8 +228,8 @@ final class AgentLiveTests: XCTestCase {
         XCTAssertNotEqual(session.job, oldID)
         session.stop()
         XCTAssertEqual(fixture.cancelled, fixture.heard.map { $0.1 })
-        session.complete(fixture.heard[1].1, answer: "late", performed: false, failed: false)
-        XCTAssertTrue(fixture.speaker.spoken.isEmpty)
+        session.complete(fixture.heard[1].1)
+        XCTAssertEqual(session.phase, .off)
     }
 
     func testMuteDiscardsUnfinishedSpeechAndClosedDeviceCannotProduceNewRequests() async throws {
@@ -305,16 +295,10 @@ final class AgentLiveTests: XCTestCase {
         await wait("lock") { session.phase == .off }
         XCTAssertEqual(fixture.cancelled, [id])
         XCTAssertNil(fixture.output)
-        XCTAssertFalse(fixture.speaker.speaking)
     }
 
-    func testEchoStopAndLongReplies() {
-        XCTAssertTrue(AgentLiveSession.isEcho("На экране открыта", of: "Да, на экране открыта Заметка."))
-        XCTAssertFalse(AgentLiveSession.isEcho("Да", of: "Да, на экране открыта Заметка."))
+    func testOnlyStandaloneStopEndsConversation() {
         XCTAssertFalse(AgentLiveSession.isStop("Стоп, отправь другому"))
         XCTAssertTrue(AgentLiveSession.isStop("Stop listening."))
-        XCTAssertEqual(LiveSystemSpeech.spokenPart("**Готово.** [Письмо](https://example.org/)"), "Готово. Письмо")
-        XCTAssertNil(LiveSystemSpeech.spokenPart("https://example.org/"))
-        XCTAssertEqual(LiveSystemSpeech.spokenPart("Да. " + String(repeating: "X", count: 500)), "Да.")
     }
 }

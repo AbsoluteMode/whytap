@@ -127,6 +127,13 @@ Modifier glyphs and their VoiceOver pronunciations live on
   descriptions never name a remappable key in plain text (it would go stale
   after a rebind); they point to Hotkeys instead.
 
+## Typing during Live
+
+The Agent text shortcut opens the current Live conversation. Return sends
+the text, Escape cancels it, and the previous mic state resumes. The button
+with a keyboard in Live uses the same path. The separate Agent voice shortcut
+still starts a single voice request and ends Live.
+
 ## Conflict model
 
 Conflicts are detected at the level of the **physical key**, not the raw

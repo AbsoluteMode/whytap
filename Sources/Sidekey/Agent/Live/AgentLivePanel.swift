@@ -7,7 +7,7 @@ import SwiftUI
 @MainActor
 final class AgentLivePanel: NSPanel {
     private let pointer = IslandHoverHitBridge()
-    static let contentSize = NSSize(width: 364, height: 62)
+    static let contentSize = NSSize(width: 486, height: 62)
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { false }
 
@@ -74,10 +74,18 @@ final class AgentLivePanel: NSPanel {
 
 struct AgentLiveSurface: View {
     @ObservedObject var session: AgentLiveSession
+    @ObservedObject private var screen: LiveScreen
+
+    init(session: AgentLiveSession) {
+        self.session = session
+        self.screen = session.screen
+    }
 
     var body: some View {
         LiveStrip(phase: session.phase, partial: session.partial, level: session.level,
-                  muted: session.muted, onMute: session.toggleMute, onStop: session.stop, onRetry: session.start)
+                  muted: session.muted, screen: screen.state, destination: screen.destination,
+                  onKeyboard: session.openKeyboard, onScreen: session.toggleScreen,
+                  onMute: session.toggleMute, onStop: session.stop, onRetry: session.start)
     }
 }
 
@@ -86,12 +94,33 @@ struct LiveStrip: View {
     let partial: String
     let level: Double
     let muted: Bool
+    let screen: LiveScreen.State
+    let destination: String?
+    let onKeyboard: () -> Void
+    let onScreen: () -> Void
     let onMute: () -> Void
     let onStop: () -> Void
     let onRetry: () -> Void
 
     private var error: Bool { if case .problem = phase { return true }; return false }
     private var detail: String { partial.isEmpty ? phase.label : partial }
+    private var micOff: Bool { muted || phase == .typing }
+    private var title: String {
+        if error { return "Live paused" }
+        if let problem = screen.problem { return problem }
+        if screen == .sharing, let destination { return "Live · " + destination }
+        return "Live"
+    }
+
+    private var shareLabel: String {
+        switch screen {
+        case .starting: return "Starting…"
+        case .sharing: return "Sharing"
+        case .permission: return "Allow screen"
+        case .off: return "Share screen"
+        default: return "Retry screen"
+        }
+    }
 
     var body: some View {
         HStack(spacing: 8) {
@@ -99,19 +128,21 @@ struct LiveStrip: View {
                 Image(systemName: "exclamationmark.circle.fill").foregroundStyle(.orange)
                     .frame(width: 26)
             } else {
-                LiveControl(title: muted ? "Turn microphone on" : "Mute microphone", action: onMute) {
-                    Image(systemName: muted ? "mic.slash.fill" : "mic.fill")
+                LiveControl(title: phase == .typing ? "Microphone paused while typing" : muted ? "Turn microphone on" : "Mute microphone", action: onMute) {
+                    Image(systemName: micOff ? "mic.slash.fill" : "mic.fill")
                         .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(muted ? Color.orange : Color.white)
+                        .foregroundStyle(micOff ? Color.orange : Color.white)
                         .frame(width: 36, height: 36)
                 }
-                .disabled(phase == .connecting)
+                .disabled(phase == .connecting || phase == .typing)
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(error ? "Live paused" : "Live")
+                    Text(title)
                         .font(.system(size: 13, weight: .semibold))
-                    if !muted && !error {
+                        .foregroundStyle(screen.problem == nil ? Color.white : Color.orange)
+                        .lineLimit(1)
+                    if !micOff && !error && screen.problem == nil {
                         HStack(alignment: .center, spacing: 2) {
                             ForEach(Array([0.45, 0.78, 1.0, 0.67, 0.35].enumerated()), id: \.offset) { _, ratio in
                                 Capsule().fill(Color.mint)
@@ -133,6 +164,24 @@ struct LiveStrip: View {
             if error {
                 LiveControl(title: "Try again", action: onRetry) {
                     Image(systemName: "arrow.clockwise").frame(width: 36, height: 36)
+                }
+            } else {
+                LiveControl(title: "Type in this conversation", action: onKeyboard) {
+                    Image(systemName: "keyboard")
+                        .font(.system(size: 16, weight: .medium))
+                        .frame(width: 36, height: 36)
+                }
+                .disabled(phase == .typing)
+                LiveControl(title: screen.engaged ? "Stop sharing this display"
+                            : "Share this display. Frames go to your Agent model with Live requests.",
+                            tint: screen.engaged ? .mint : .white, action: onScreen) {
+                    HStack(spacing: 5) {
+                        Image(systemName: screen.engaged ? "rectangle.inset.filled" : "display")
+                            .font(.system(size: 13, weight: .semibold))
+                        Text(shareLabel).font(.system(size: 12, weight: .semibold))
+                    }
+                    .foregroundStyle(screen.engaged ? Color.mint : Color.white)
+                    .frame(width: 116, height: 36)
                 }
             }
             LiveControl(title: error ? "Close" : "End conversation", tint: error ? .white : .red, action: onStop) {
@@ -156,7 +205,7 @@ struct LiveStrip: View {
 struct LiveComposerButton: View {
     let action: () -> Void
     var body: some View {
-        LiveControl(title: "Start live conversation", tint: .mint, action: action) {
+        LiveControl(title: "Start Live with microphone. Replies appear as text.", tint: .mint, action: action) {
             HStack(spacing: 4) {
                 Image(systemName: "waveform").font(.system(size: 11, weight: .semibold))
                 Text("Live").font(.system(size: 11, weight: .semibold))
@@ -200,15 +249,31 @@ private struct LiveControlStyle: ButtonStyle {
     @State private var hovered = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let hot = enabled && hovered
-        let down = enabled && (nativePressed || configuration.isPressed)
-        let idle = tint == .red ? 0.72 : 0.12
         configuration.label
-            .background(tint.opacity(down ? 0.48 : hot ? min(idle + 0.19, 1) : idle), in: Capsule())
-            .overlay(Capsule().strokeBorder(Color.white.opacity(enabled && focused ? 0.95 : hot ? 0.55 : 0),
-                                             lineWidth: focused ? 2 : 1))
-            .contentShape(Capsule())
-            .opacity(enabled ? (down ? 0.77 : 1) : 0.38)
+            .modifier(LiveControlFeedback(tint: tint, enabled: enabled, focused: focused, hovered: hovered,
+                                          pressed: nativePressed || configuration.isPressed))
             .onHover { hovered = enabled && $0 }
+    }
+}
+
+/// Keep the text at full contrast while changing the whole hit surface.
+struct LiveControlFeedback: ViewModifier {
+    let tint: Color
+    let enabled: Bool
+    let focused: Bool
+    let hovered: Bool
+    let pressed: Bool
+
+    func body(content: Content) -> some View {
+        let hot = enabled && hovered
+        let down = enabled && pressed
+        let red = tint == .red
+        let fill = red ? (down ? 0.46 : hot ? 0.68 : 0.60) : (down ? 0.16 : hot ? 0.22 : 0.12)
+        let ring = enabled && focused ? 1.0 : down ? 0.82 : hot ? 0.55 : 0.0
+        content
+            .background(tint.opacity(fill), in: Capsule())
+            .overlay(Capsule().strokeBorder(Color.white.opacity(ring), lineWidth: enabled && focused ? 2 : 1))
+            .contentShape(Capsule())
+            .opacity(enabled ? 1 : 0.38)
     }
 }

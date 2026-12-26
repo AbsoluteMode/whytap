@@ -2971,8 +2971,18 @@ AgentLiveSession owns the open conversation. A click in the empty Agent
 composer starts LiveMicrophoneInput. LiveSpeechGate splits 16 kHz mono
 PCM into utterances. TranscriptionSessionFactory.makeLive uses the current
 Agent voice route. Only completed utterances reach AgentController.submitLive.
-Speech onset stops system speech and revokes the preceding job. A Voice
-turn uses the same native provider, history and approval path as text.
+Speech onset or opening the existing Agent text composer revokes the job.
+Typing releases the mic and uses the same live conversation and objects.
+Both inputs use the native provider, answer card, history and approval
+path. Live replies are text only.
+
+Share screen starts LiveDisplayStream, a bounded, video-only SCStream.
+LiveScreen binds a display and provider route to a share and pins the
+command frames before recognition drains. LiveScreenRequest adds image
+blocks to a transient copy of the current request. A later tool step can
+see the latest change. AgentWorkTurn takes Live Shots from that same source.
+Revoking a share clears its frames and cancels an attached job. A request
+started without a share cannot inherit one that starts later.
 AgentMacAccess resolves installed apps and inspects front-window controls
 using AgentMacWindow. Each control action requires review, fresh state
 and a one-use control reference. WHY:

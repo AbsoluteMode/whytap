@@ -371,13 +371,27 @@ Whytap checks microphone levels on the Mac. Detected speech, including a short
 lead-in and the trailing pause, uses the selected Agent voice route. With
 your own key the voice provider receives those segments. Local recognition
 runs on the Mac. The configured Agent provider receives the finished request.
-Nearby speech can also be detected. The microphone stays on during replies.
-System speech reads a short reply aloud. Mute releases the microphone and
-Stop ends the session. Whytap does not save a continuous Live recording.
-Ordinary Agent history, provider retention and charges still apply.
+Nearby speech can trigger a turn. Responses are text only. Typing pauses
+the microphone. Mute releases it until you unmute. Neither action stops a
+screen share. Stop ends both inputs. Whytap saves no continuous Live recording.
 
-Screen capture is on demand. Asked to work with a screenshot, the Agent
-may send recognized text, selected image previews or both to its model.
+**Share screen** is separate and off on entry. ScreenCaptureKit streams
+one display locally, with the pointer. The filter excludes this Whytap
+process. Other apps, their private content and notifications may be visible.
+The stream includes no camera, microphone or system sound. Each Live model
+request while sharing can include up to two time-ordered frames from the
+command and a newer view if the display changed. A tool can also return a
+requested image. Frames are sent to the selected Agent model, including
+on follow-up steps. No model call runs just to watch the idle screen.
+
+Click **Sharing** to stop capture. A display or model change ends the share.
+Screen contents already sent cannot be recalled. Stream frames are held in
+memory and omitted from the saved conversation and logs. A requested Shot
+becomes an editable working copy. Descriptions of what the Agent saw may
+remain in replies and history. Provider retention and charges apply.
+
+Outside Live, screen capture is on demand. A screenshot request can send
+recognized text, selected image previews or both to the model.
 Vision runs on the Mac. Reading clipboard or History items, a meeting,
 a window's labels or a field can put that content into the model request.
 Check the requested source on the approval card. Bypass can skip prompts

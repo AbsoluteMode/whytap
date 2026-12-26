@@ -33,6 +33,7 @@ struct NativeAgentModel {
     let key: String
     var system: String
     var messages: [[String: Any]]
+    private let promptIndex: Int
     /// Adds the route provider's server-side web search to tool requests.
     /// WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
     var builtInSearch = false
@@ -82,6 +83,7 @@ struct NativeAgentModel {
         self.options = options; self.key = key; self.system = system; self.http = http; self.usageSink = usageSink
         self.diagnosticsSink = diagnosticsSink
         messages = history.flatMap { [["role": "user", "content": $0.user], ["role": "assistant", "content": $0.assistant]] }
+        promptIndex = messages.count
         messages.append(["role": "user", "content": prompt])
     }
 
@@ -149,7 +151,10 @@ struct NativeAgentModel {
         // What a cache breakpoint after the system block would cover.
         let prefix = String(decoding: (try? JSONSerialization.data(withJSONObject: ["system": system, "tools": tools, "search": search ? searchTool : [:]],
                                                                     options: [.sortedKeys])) ?? Data(), as: UTF8.self)
+        let requestMessages = try await LiveScreenRequest.make(messages: messages, promptIndex: promptIndex,
+                                                               options: options, continuation: awaitingContinuation)
         func makeRequest(_ effort: [String: Any]?) throws -> URLRequest {
+            let messages = requestMessages
             var request: URLRequest
             switch options.openCodeProvider {
             case .openAI:
@@ -282,6 +287,10 @@ struct NativeAgentModel {
         do {
             let response: [String: Any]
             do {
+                if let turn = options.liveTurn {
+                    try await turn.checkDelivery(route: .init(options))
+                    try Task.checkCancellation()
+                }
                 let result = try await http.response(request)
                 response = result.object; responseStatus = result.status; responseBytes = result.bytes
             } catch {

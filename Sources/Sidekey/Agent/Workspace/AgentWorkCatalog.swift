@@ -127,7 +127,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .features: return "{} Discover every feature, tool and relevant operations."
         case .objects: return "{} List this conversation's live objects and versions. No contents."
         case .show: return "{tool} or {feature} or {settings}. Open the named tool or settings page, never toggle a recording or quit."
-        case .shotCapture: return "{read?:none|text|image,display_id?:int} New editable Shot. For a phrase use text to get numbered OCR lines. Use image only for visual tasks."
+        case .shotCapture: return "{read?:none|text|image,display_id?:int} New editable Shot. Live only: optional frame earlier|command|current. For a phrase use text to get numbered OCR lines. Use image only for visual tasks."
         case .shotRead: return "{id,read?:state|text|image,offset?:int} Inspect existing Shot. Text is local OCR of visible source lines. image previews current pixels."
         case .shotEdit: return "{id,revision,edits:[{op,...}]} One undoable batch. Use edit instructions from capture/read or objects. Undo/redo each alone."
         case .shotExport: return "{id,revision,to:copy|downloads} Flatten current crop. Only on explicit request."

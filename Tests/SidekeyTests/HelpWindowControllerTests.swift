@@ -87,7 +87,7 @@ final class HelpWindowControllerTests: XCTestCase {
         )))
         XCTAssertTrue(rows.contains(HelpHotkeyRowSpec(
             title: "Agent — text",
-            detail: "Right Option — tap to open the input panel and type.",
+            detail: "Right Option — tap to type. In Live, continue the same conversation.",
             iconName: "sparkles",
             prefix: nil,
             contents: [.prefixedGlyph(prefix: "right", glyph: HotkeyGlyph.option, accessibilityLabel: "Right Option key")]

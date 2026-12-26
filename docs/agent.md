@@ -70,30 +70,35 @@ take images.
 
 ## Live conversation
 
-Choose the built-in **Whytap Agent** and a Speech model in **Keys & models**.
-You can also choose a separate **Agent voice** model under **Advanced**. Tap **Right Command**, leave the field empty and click
-**Live**. Check for **Listening** at the bottom of the selected screen.
-Ask a question or request an action. Pause to finish your turn. A short
-spoken reply uses a system voice. The complete answer stays in the island.
-If a connection drops before the last part of a spoken request is confirmed,
-Live stops without passing the incomplete text to the agent. Click **Try again**
-and repeat the request.
+Choose **Whytap Agent** and configure speech recognition in **Keys & models**.
+The optional **Agent voice** choice under **Advanced** controls recognition.
+Tap **Right Command** (the default Agent text shortcut) and click **Live** in
+the empty field. When **Listening** appears, speak and pause. The Agent
+writes its answer in the Agent panel. Live never reads it aloud.
 
-- Speak again to interrupt a reply, correct a request in progress or
-  withdraw a pending approval. Already completed actions stay in effect.
-- The microphone button releases the input device and discards unfinished
-  speech. Work already submitted can still finish. Use **Stop** to end Live
-  and cancel pending work. Saying “stop” or “стоп” alone also ends Live once
-  recognized. Use the button if recognition or the connection is unreliable.
-- Opening Drop, switching Agent providers, sleeping or locking the Mac ends
-  Live. Use **Try again** after resolving an audio or recognition error.
-- Tap and hold gestures for text and a single voice request still work.
-  Live starts only from the empty Agent field.
+- Click the keyboard button or tap your Agent text shortcut to type or paste
+  a command in this conversation. The microphone pauses while you type.
+  Return submits and Escape cancels. If you muted first, the mic stays off.
+- Speaking again or opening the text field interrupts the current request
+  and dismisses its approval. An effect that already happened stays in place.
+- **Share screen** starts a stream of the display where the Live panel sits.
+  Grant Screen Recording access if macOS asks, then choose **Share screen**
+  again. The panel shows **Sharing** and the Agent provider. Protect private
+  windows first. Images count toward your provider's usage.
+- Ask “What changed?” while you switch views. Or say “Take a screenshot”
+  and type “Circle the last line.” The Agent can mark the same Shot after
+  the screen changes. A model with image input is required to see the screen.
+- Click **Sharing** to turn off the stream and cancel a pending request using
+  its frames. Muting the microphone leaves screen sharing available for typing.
+- Click **Stop** to end both inputs and cancel pending work. Saying “stop”
+  or “стоп” alone also ends Live once recognized. Use the button if recognition
+  is unreliable. A lost speech connection stops Live before an unconfirmed
+  fragment can become a command. Use **Try again** to start a new session.
 
-Live uses the same voice and Agent providers as a single request. It keeps
-the microphone open during the conversation, including while speaking.
-People nearby or background sound can trigger a turn. There is no continuous
-screen stream. See [Privacy](privacy.md#live-conversations-and-editable-results).
+Drop, a separate hold-to-talk Agent request, a provider switch, lock and
+sleep end Live. Nearby speech can trigger a request while the mic is on.
+[Privacy](privacy.md#live-conversations-and-editable-results) explains which
+frames leave the Mac and when.
 
 ## Keep working on a result
 

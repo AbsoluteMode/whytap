@@ -686,6 +686,7 @@ final class NativeAgentAppControlTests: XCTestCase {
     // MARK: Interactive native turns
 
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
+                                      screen: LiveScreen? = nil, beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
                                       check: (LiveFixtures, AgentLiveSession, AgentController) async throws -> Void) async throws {
         struct FrontApp: FocusSnapshotApplicationProviding {
             func frontmostApplication() -> FocusSnapshotApplication? {
@@ -718,6 +719,11 @@ final class NativeAgentAppControlTests: XCTestCase {
                let range = text.range(of: #"draft-[a-fA-F0-9]{8}-[a-fA-F0-9]{3}"#, options: .regularExpression) {
                 json = json.replacingOccurrences(of: "__draft__", with: text[range])
             }
+            if json.contains("__shot__"),
+               let data = StubURLProtocol.capturedBodies.last, let text = String(data: data, encoding: .utf8),
+               let range = text.range(of: #"shot-[a-fA-F0-9]{8}-[a-fA-F0-9]{3}"#, options: .regularExpression) {
+                json = json.replacingOccurrences(of: "__shot__", with: text[range])
+            }
             return (200, ["Content-Type": "application/json"], Data(json.utf8))
         }
         let provider = NativeAgentProvider(keys: e.keys, http: e.http, workspace: { e.directory },
@@ -729,23 +735,164 @@ final class NativeAgentAppControlTests: XCTestCase {
             agentEnabled: { true })
         let fixture = LiveFixtures()
         fixture.next = first
-        let live = fixture.session()
+        let live = fixture.session(screen: screen)
         live.install(controller)
         defer { live.stop() }
         live.start()
         await waitFor { live.phase == .listening }
         XCTAssertEqual(live.phase, .listening)
+        try await beforeSpeech(live)
         fixture.begin()
         fixture.end()
         try await check(fixture, live, controller)
     }
 
-    private func waitFor(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
-        for _ in 0..<1500 {
+    private func waitFor(attempts: Int = 1500, _ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<attempts {
             if condition() { return }
             try? await Task.sleep(for: .milliseconds(5))
         }
         XCTFail("Live did not reach the expected state", file: file, line: line)
+    }
+
+    func testLiveConfirmedActionProducesVisibleTextAndAnUnconfirmedOneCannotSayDone() async throws {
+        for confirmed in [true, false] {
+            var attempts = 0
+            let objects = AgentWorkspace(ports: .init(feature: { _, command, _ in
+                XCTAssertEqual(command, .show)
+                attempts += 1
+                return .init(data: ["visible": .bool(confirmed)], performed: confirmed)
+            }))
+            let script: [[String: Any]] = [
+                app("whytap_show", ["feature": "settings"], id: "show"),
+                call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
+            ]
+            try await withLiveConversation("Покажи настройки", objects: objects, script: script) { _, live, controller in
+                let store = controller.responseStore
+                await waitFor { attempts > 0 && live.phase == .listening }
+                XCTAssertEqual(attempts, 1)
+                XCTAssertFalse(store.actionCompleted)
+                XCTAssertEqual(store.streamingText == "Готово.", confirmed)
+                if !confirmed { XCTAssertTrue(store.errorMessage != nil || !store.streamingText.isEmpty) }
+            }
+        }
+    }
+
+    func testLiveSpokenShotTypedCorrectionThenSpeechStayInOneConversation() async throws {
+        let feed = LocalLiveDisplay()
+        let message = try AgentFixture.screen()
+        let original = LiveScreenFrame(source: .init(image: message.image, display: feed.display, scale: message.scale))
+        let later = try feed.frame(0.2)
+        let objects = AgentWorkspace(ports: .init(capture: { _ in XCTFail("No second capture"); return later.source }))
+        let script: [[String: Any]] = [
+            app("whytap_shot_capture", ["read": "none"], id: "take"),
+            final("Снимок готов."),
+            app("whytap_shot_read", ["id": "__shot__", "read": "text"], id: "recognize"),
+            app("whytap_shot_edit", ["id": "__shot__", "revision": 1,
+                "edits": [["op": "highlight", "quote": "Opus 5.6 лучше меня во всём"]]], id: "mark"),
+            final("Выделил фразу."),
+            app("whytap_shot_edit", ["id": "__shot__", "revision": 2,
+                "edits": [["op": "style", "mark": "m1", "color": "green"]]], id: "change"),
+            final("Заменил жёлтый на зелёный.")
+        ]
+        try await withLiveConversation("Сделай снимок", objects: objects, script: script, screen: feed.screen(),
+                                      beforeSpeech: { await feed.start($0, first: original) }) { fixture, live, controller in
+            let session = try XCTUnwrap(live.session)
+            let store = controller.responseStore
+            await waitFor { store.streamingText == "Снимок готов." && live.phase == .listening }
+            let id = try XCTUnwrap(objects.preview?.id)
+            XCTAssertEqual(objects.preview?.revision, 1)
+            XCTAssertTrue(objects.shots.first?.source.image === original.source.image)
+            await feed.send(later)
+            live.openKeyboard()
+            XCTAssertTrue(controller.isTextComposerOpen)
+            XCTAssertTrue(live.typing)
+            XCTAssertNil(fixture.output)
+            XCTAssertEqual(live.screen.state, .sharing)
+            fixture.next = "Теперь сделай выделение зелёным"
+            controller.submitIslandText("Выдели на нём фразу, где он говорит, что Opus 5.6 лучше него во всём")
+            await waitFor(attempts: 8000) { store.streamingText == "Выделил фразу." && live.phase == .listening }
+            XCTAssertEqual(objects.preview?.id, id)
+            XCTAssertEqual(objects.preview?.revision, 2)
+            XCTAssertEqual(objects.shots.count, 1)
+            let shot = try XCTUnwrap(objects.shots.first)
+            XCTAssertTrue(shot.source.image === original.source.image)
+            let mark = try XCTUnwrap(shot.state.marks.first)
+            XCTAssertEqual(mark.kind, "highlight")
+            XCTAssertEqual(mark.color, "yellow")
+            XCTAssertEqual(mark.regions.count, 2)
+            XCTAssertGreaterThan(try XCTUnwrap(mark.regions.first).minX, 245)
+            XCTAssertLessThan(try XCTUnwrap(mark.regions.last).maxX, 300)
+            if let folder = ProcessInfo.processInfo.environment["WHYTAP_AGENT_FIXTURES"] {
+                let bytes = try await AgentShotOutput.png(shot.rendered, scale: shot.source.scale)
+                try bytes.write(to: URL(fileURLWithPath: folder).appendingPathComponent("live-iterative.png"))
+            }
+            XCTAssertEqual(session, live.session)
+            XCTAssertEqual(feed.starts, 1)
+            XCTAssertEqual(fixture.micOpens, 2)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 5)
+            live.toggleScreen()
+            fixture.begin()
+            fixture.end()
+            await waitFor { store.streamingText == "Заменил жёлтый на зелёный." && live.phase == .listening }
+            XCTAssertEqual(objects.preview?.id, id)
+            XCTAssertEqual(objects.preview?.revision, 3)
+            let revised = try XCTUnwrap(objects.shots.first)
+            XCTAssertEqual(revised.state.marks.count, 1)
+            XCTAssertEqual(revised.state.marks.first?.regions, mark.regions)
+            XCTAssertEqual(revised.state.marks.first?.color, "green")
+            if let folder = ProcessInfo.processInfo.environment["WHYTAP_AGENT_FIXTURES"] {
+                let bytes = try await AgentShotOutput.png(revised.rendered, scale: revised.source.scale)
+                try bytes.write(to: URL(fileURLWithPath: folder).appendingPathComponent("live-revised.png"))
+            }
+            XCTAssertEqual(session, live.session)
+            XCTAssertEqual(feed.stops, 1)
+            let bodies = try StubURLProtocol.capturedBodies.map {
+                try XCTUnwrap(JSONSerialization.jsonObject(with: $0) as? [String: Any])
+            }
+            XCTAssertEqual(bodies.count, 7)
+            let messages = try XCTUnwrap(bodies.dropFirst(5).first?["messages"] as? [[String: Any]])
+            for body in StubURLProtocol.capturedBodies.suffix(2) {
+                XCTAssertFalse(String(decoding: body, as: UTF8.self).contains("image_url"))
+            }
+            let history = messages.compactMap { $0["content"] as? String }
+            XCTAssertTrue(history.contains("Выделил фразу."))
+            XCTAssertFalse(history.contains(where: { $0.contains("data:image") }))
+            XCTAssertTrue(messages.allSatisfy { $0["content"] is String })
+        }
+    }
+
+    func testLiveOpeningKeyboardCancelsPendingActionAndEscapeRestoresMicButNotApproval() async throws {
+        var copies = 0
+        let objects = AgentWorkspace(ports: .init(copy: { _ in copies += 1 }))
+        let script: [[String: Any]] = [
+            app("whytap_draft", ["text": "Текст"], id: "draft"),
+            app("whytap_draft_copy", ["id": "__draft__", "revision": 1], id: "copy"),
+            final("Текст остался здесь.")
+        ]
+        try await withLiveConversation("Скопируй", objects: objects, script: script) { fixture, live, controller in
+            let store = controller.responseStore
+            await waitFor { live.phase == .review }
+            let card = try XCTUnwrap(store.pendingPermission)
+            XCTAssertTrue(controller.openTextComposer())
+            XCTAssertEqual(live.phase, .typing)
+            XCTAssertNil(store.pendingPermission)
+            store.respond(to: card, allow: true)
+            fixture.next = "Не копируй"
+            controller.cancelAgentFlowFromIsland()
+            await waitFor { live.phase == .listening }
+            XCTAssertNotNil(fixture.output)
+            fixture.begin()
+            fixture.end()
+            await waitFor { store.streamingText == "Текст остался здесь." && live.phase == .listening }
+            XCTAssertEqual(copies, 0)
+            live.toggleMute()
+            XCTAssertTrue(controller.openTextComposer())
+            live.stop()
+            XCTAssertFalse(controller.isTextComposerOpen)
+            XCTAssertEqual(AppState.shared.agentPhase, .idle)
+            XCTAssertNil(fixture.output)
+        }
     }
 
     func testLiveBargeInRevokesActualNativeCardAndKeepsFirstUnsavedDraft() async throws {
@@ -772,8 +919,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertNil(controller.responseStore.pendingPermission)
             XCTAssertFalse(previousTurn.current)
             fixture.end()
-            await waitFor { live.phase == .replying }
-            XCTAssertEqual(fixture.speaker.spoken, ["Поменял время."])
+            await waitFor { live.phase == .listening && live.job == nil }
             XCTAssertEqual(controller.responseStore.streamingText, "Поменял время.")
             XCTAssertEqual(copies, 0)
             XCTAssertEqual(objects.drafts.count, 1)
@@ -784,7 +930,6 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
             live.stop()
             XCTAssertNil(fixture.output)
-            XCTAssertFalse(fixture.speaker.speaking)
         }
     }
 
@@ -837,11 +982,11 @@ final class NativeAgentAppControlTests: XCTestCase {
             store.respond(to: read, allow: true)
             XCTAssertEqual(store.pendingPermission?.id, write.id, "A stale review cannot approve another step")
             store.respond(to: write, allow: true)
-            await waitFor { live.phase == .replying }
+            await waitFor { live.phase == .listening && live.job == nil }
             let after = await recorder.values
             XCTAssertEqual(after, ["set_text:План"])
             XCTAssertEqual(launches, 1)
-            XCTAssertEqual(fixture.speaker.spoken, ["Изменил заголовок."])
+            XCTAssertEqual(store.streamingText, "Изменил заголовок.")
             XCTAssertEqual(fixture.micOpens, 1)
         }
     }

@@ -26,6 +26,26 @@ final class NotificationQueueTests: XCTestCase {
         XCTAssertEqual(hub.unreadCount, 2)
     }
 
+    func testOutgoingCardCannotActivateOrDismissAReplacementWithTheSameID() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let hub = LocalNotificationHub(directory: root)
+        let first = event("same")
+        await hub.receive(first)
+        let stale = hub.presentationID
+        await hub.clear(source: first.source)
+        let second = LocalNotificationEvent(id: first.id, source: first.source, sourceName: "Test",
+            title: "Replacement", body: "", link: URL(string: "https://example.org/new"), timestamp: Date())
+        await hub.receive(second)
+        var urls: [URL] = []
+        hub.activatePresentation(stale) { urls.append($0) }
+        XCTAssertTrue(urls.isEmpty)
+        XCTAssertEqual(hub.current, second)
+        hub.activatePresentation(hub.presentationID) { urls.append($0) }
+        XCTAssertEqual(urls, [try XCTUnwrap(second.link)])
+        XCTAssertNil(hub.current)
+    }
+
     func testClearAllClearsQueueAndAttentionButKeepsNewDelivery() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }

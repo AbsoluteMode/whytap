@@ -171,8 +171,28 @@ enum HelpWindowContent {
                 contents: [.text("\u{2325}"), .text("N")]
             ),
             HelpHotkeyRowSpec(
+                title: "History — next entry",
+                detail: "Move down to preview the next entry. From the header, start at the first entry.",
+                iconName: "arrow.down", prefix: nil, contents: [.text("↓")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — previous entry",
+                detail: "Move up to preview the previous entry. From the first entry, move to the header.",
+                iconName: "arrow.up", prefix: nil, contents: [.text("↑")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — left",
+                detail: "After opening History or in the header, go to the previous source. On an entry, paste it like Return.",
+                iconName: "arrow.left", prefix: nil, contents: [.text("←")]
+            ),
+            HelpHotkeyRowSpec(
+                title: "History — right",
+                detail: "After opening History or in the header, go to the next source.",
+                iconName: "arrow.right", prefix: nil, contents: [.text("→")]
+            ),
+            HelpHotkeyRowSpec(
                 title: "History — paste",
-                detail: "Hover a card in the island’s History and press Return to paste it into the previously focused app. ⌘-click several cards first to paste them all in that order; a click then copies them all instead.",
+                detail: "Paste the highlighted entry into the previous app. ⌘-click several entries to paste them in order.",
                 iconName: "return",
                 prefix: nil,
                 contents: [.text("\u{21A9}")]

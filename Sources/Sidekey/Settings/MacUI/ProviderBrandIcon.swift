@@ -8,7 +8,6 @@ struct ProviderBrandIcon: View {
     let systemName: String?
     var size: CGFloat
     var color: Color
-    private var usesWhytapRing = false
 
     init(assetName: String, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
         self.assetName = assetName
@@ -25,7 +24,6 @@ struct ProviderBrandIcon: View {
     }
 
     init(brand: TranscriptionProviderBrand, size: CGFloat = 18, color: Color = MacSettingsTheme.text2) {
-        self.usesWhytapRing = brand == .whytapAgent
         self.assetName = brand.assetName
         self.systemName = brand.systemName
         self.size = size
@@ -41,7 +39,7 @@ struct ProviderBrandIcon: View {
 
     @ViewBuilder
     private var icon: some View {
-        if usesWhytapRing {
+        if systemName == TranscriptionProviderBrand.whytapRingSymbol {
             // An 18 pt slot holds a 2 pt stroke, including its outer edge.
             Circle().strokeBorder(lineWidth: size / 9)
         } else if let assetName, let image = ProviderBrandIconAsset.image(named: assetName, pointSize: size) {

@@ -20,7 +20,7 @@ struct ModelMenu: View {
             isPresented.toggle()
         } label: {
             MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300,
-                          leadingBrand: .serverLLM(viewModel.currentRoute(for: feature), for: feature))
+                          leadingBrand: .localModel(viewModel.currentRoute(for: feature), for: feature))
         }
         .buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
         .focused($focused)
@@ -119,7 +119,7 @@ struct SharedModelMenu: View {
             isPresented.toggle()
         } label: {
             MacPopupLabel(title: label, minWidth: width ?? 90, maxWidth: width ?? 300,
-                          leadingBrand: .serverLLM(viewModel.sharedRow(kind)?.choice, for: kind.pickerFeature))
+                          leadingBrand: .localModel(viewModel.sharedRow(kind)?.choice, for: kind.pickerFeature))
         }
         .buttonStyle(APIModelFeedbackStyle(cornerRadius: MacPopupMetrics.radius, focused: focused))
         .focused($focused)

@@ -1,0 +1,327 @@
+import AppKit
+import SwiftUI
+import XCTest
+@testable import Sidekey
+
+@MainActor
+final class EdgeFanSearchTests: XCTestCase {
+    private let saved: [HoverTool] = [.dropMode, .clipboard, .notes, .calendar, .meetingRecord,
+                                      .caseVault, .brightness, .filler, .help, .tasks]
+    private let area = CGRect(x: -30000, y: -30000, width: 1440, height: 900)
+    private let sides: [IslandPosition] = [.right, .left, .top, .bottom]
+
+    func testLoupeAndEditorHaveSeparateTargetsOnEveryEdge() throws {
+        let shortcut = try XCTUnwrap(AppControlHotkeys.shortcut(from: "command+option+shift+d"))
+        let bindings = Dictionary(uniqueKeysWithValues: HoverTool.allCases.map { ($0, shortcut) })
+        for screen in [area, CGRect(x: 1440, y: -100, width: 800, height: 600)] {
+            for side in sides {
+                for fraction: CGFloat in [0, 0.1, 0.47, 0.5, 0.77, 1] {
+                    let anchor = EdgeAnchor(side: side, fraction: fraction)
+                    for pins in [saved, [], [.notes]] {
+                        var editorFrame: CGRect?
+                        var direction: Bool?
+                        var panelSize: CGSize?
+                        var reserved: CGRect?
+                        for query: String? in [nil, "", "перевод", "e", "ocr", "нетсовпадений"] {
+                            var search = EdgeFanSearch(savedOffset: 3)
+                            search.setQuery(query ?? "")
+                            let layout = EdgeFanLayout(anchor: anchor, slots: pins, in: screen, mode: .smart,
+                                bindings: bindings, search: query == nil ? nil : search)
+                            let field = layout.rect(.search, open: true)
+                            if query != nil {
+                                if let editorFrame, let direction, let panelSize, let reserved {
+                                    XCTAssertEqual(editorFrame, field)
+                                    XCTAssertEqual(direction, layout.mirrored)
+                                    XCTAssertEqual(panelSize, layout.size)
+                                    XCTAssertEqual(reserved, layout.menuBounds, "Typing must not move nearby panels")
+                                }
+                                editorFrame = field
+                                direction = layout.mirrored
+                                panelSize = layout.size
+                                reserved = layout.menuBounds
+                            }
+                            XCTAssertEqual(field.width, query == nil ? 40 : EdgeFanLayout.searchWidth)
+                            XCTAssertEqual(layout.buttons.first, .search)
+                            XCTAssertEqual(layout.buttons.contains(.add), search.matches == nil)
+                            XCTAssertEqual(layout.window.selection, pins)
+                            XCTAssertLessThanOrEqual(layout.tools.count, 5)
+                            XCTAssertEqual(layout.emptyResult != nil, search.matches?.isEmpty == true)
+                            if let first = layout.tools.first {
+                                XCTAssertGreaterThan(field.minY, layout.rect(.tool(first), open: true).maxY)
+                            }
+                            var others = [CGRect]()
+                            if let empty = layout.emptyResult {
+                                XCTAssertNil(layout.target(at: CGPoint(x: empty.midX, y: empty.midY), open: true))
+                                others.append(empty)
+                            }
+                            for target in layout.targets {
+                                let rect = layout.rect(target, open: true, magnified: true)
+                                let context = "\(side) \(fraction) \(target) \(query ?? "idle")"
+                                XCTAssertTrue(layout.menuBounds.contains(rect), context)
+                                XCTAssertFalse(others.contains(where: rect.intersects), context)
+                                let center = CGPoint(x: rect.midX, y: rect.midY)
+                                XCTAssertEqual(layout.target(at: center, open: true), target, context)
+                                others.append(rect)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    func testFilteringKeepsTheEditorAndTheFirstVerticalSlotStill() throws {
+        for side in [IslandPosition.right, .left] {
+            for fraction: CGFloat in [0, 0.3, 0.77, 1] {
+                let edge = EdgeAnchor(side: side, fraction: fraction)
+                let base = EdgeFanLayout(anchor: edge, slots: saved, in: area, offset: 3)
+                let y = base.rect(.tool(saved[3]), open: true).midY
+                let loupe = base.rect(.search, open: true)
+                var search = EdgeFanSearch(savedOffset: 3)
+                for q in ["", "п", "пе", "перевод", "язык", "xxyyz", "ocr"] {
+                    search.setQuery(q)
+                    let layout = EdgeFanLayout(anchor: edge, slots: saved, in: area, search: search)
+                    let field = layout.rect(.search, open: true)
+                    XCTAssertEqual(field.midY, loupe.midY)
+                    XCTAssertEqual(side == .right ? field.maxX : field.minX, side == .right ? loupe.maxX : loupe.minX)
+                    if let first = layout.tools.first { XCTAssertEqual(layout.rect(.tool(first), open: true).midY, y) }
+                    if q == "ocr" { XCTAssertTrue(layout.labels[.screenshot]?.title.contains("Copy text") == true) }
+                }
+            }
+        }
+    }
+
+    func testCompactFanKeepsTheLoupeUnderThePointerWhereFiveResultsFit() {
+        for side in [IslandPosition.right, .left] {
+            for count in 0...5 {
+                for recording in [false, true] {
+                    let pins = Array(saved.prefix(count))
+                    let edge = EdgeAnchor(side: side, fraction: 0.5)
+                    let idle = EdgeFanLayout(anchor: edge, slots: pins, recording: recording, in: area)
+                    let idleFrame = edge.fanFrame(in: area, size: idle.size)
+                    let origin = idle.rect(.search, open: true).offsetBy(dx: idleFrame.minX, dy: idleFrame.minY)
+                    var search = EdgeFanSearch(savedOffset: 0)
+                    search.setQuery("e")
+                    let active = EdgeFanLayout(anchor: edge, slots: pins, recording: recording, in: area, search: search)
+                    let frame = edge.fanFrame(in: area, size: active.size)
+                    XCTAssertEqual(idleFrame.maxY, frame.maxY)
+                    XCTAssertEqual(active.input.ring.offsetBy(dx: frame.minX, dy: frame.minY), edge.inputLayout(in: area).ring)
+                    XCTAssertEqual(active.tools.count, 5)
+                    XCTAssertEqual(origin.midY, active.rect(.search, open: true).midY + frame.minY)
+                    let point = CGPoint(x: origin.midX - frame.minX, y: origin.midY - frame.minY)
+                    XCTAssertEqual(active.target(at: point, open: true), .search)
+                }
+            }
+        }
+    }
+
+    func testKeyboardCanReachTheWholeCatalogAndNeverSelectsUnmatchedStop() throws {
+        for recording in [false, true] {
+            var search = EdgeFanSearch(savedOffset: 3)
+            search.setQuery("e")
+            let matches = try XCTUnwrap(search.matches?.filter { !$0.isComingSoon })
+            XCTAssertGreaterThan(matches.count, 5)
+            var offset = 0
+            for direction in [1, -1] {
+                var seen = Set<HoverTool>()
+                for _ in matches.indices {
+                    let window = EdgeFanWindow(selection: saved, recording: recording, offset: offset, matches: matches)
+                    let selected = try XCTUnwrap(search.selected)
+                    XCTAssertTrue(window.tools.contains(selected))
+                    XCTAssertFalse(window.canMove(selected))
+                    XCTAssertLessThanOrEqual(window.tools.count, 5)
+                    if recording { XCTAssertTrue(window.tools.contains(.meetingRecord)) }
+                    seen.insert(selected)
+                    offset = search.step(direction, in: window)
+                }
+                XCTAssertEqual(seen, Set(matches))
+            }
+            let page = EdgeFanWindow(selection: saved, recording: recording, offset: 0, matches: matches)
+            search.select(try XCTUnwrap(matches.first { $0 != .meetingRecord }))
+            search.scrolled(to: page.maxOffset, in: page)
+            XCTAssertTrue(page.tools(at: page.maxOffset).contains(try XCTUnwrap(search.selected)))
+            XCTAssertEqual(search.savedOffset, 3)
+            search.setQuery("перевод")
+            XCTAssertEqual(search.matches, [.outputLang, .translate, .subtitles])
+            search.select(.meetingRecord)
+            XCTAssertEqual(search.selected, .outputLang)
+            search.setQuery("xxyyzz")
+            XCTAssertNil(search.selected)
+            XCTAssertEqual(search.matches, [])
+            search.setQuery("")
+            XCTAssertNil(search.matches)
+            XCTAssertEqual(search.savedOffset, 3)
+        }
+    }
+
+    func testNativeFieldOneClickSelectionCancelAndReturnToSavedPage() async throws {
+        let suite = UUID().uuidString
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = HoverLayoutStore(defaults: defaults)
+        store.replaceEditableSlots(with: saved)
+        let original = store.edgeTools
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        let state = AppState()
+        let panel = EdgeFanPanel(flow: flow, store: store, appState: state)
+        defer { panel.hideFan(); panel.close() }
+        let anchor = EdgeAnchor(side: .right, fraction: 0.77)
+        let status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false)
+        var actions: [EdgeFanTarget] = []
+        panel.onAction = { actions.append($0) }
+        func send(_ type: NSEvent.EventType, _ target: EdgeFanTarget) throws {
+            let rect = panel.currentLayout.rect(target, open: true)
+            XCTAssertFalse(rect.isEmpty)
+            let location = CGPoint(x: rect.midX, y: rect.midY)
+            let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber,
+                context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+            panel.sendEvent(event)
+        }
+        func click(_ target: EdgeFanTarget) throws {
+            try send(.leftMouseDown, target)
+            try send(.leftMouseUp, target)
+        }
+        func find(_ view: NSView) -> IslandHoverSearchNativeField? {
+            if let field = view as? IslandHoverSearchNativeField { return field }
+            for child in view.subviews { if let field = find(child) { return field } }
+            return nil
+        }
+        func open() async throws -> IslandHoverSearchNativeField {
+            panel.present(anchor: anchor, visible: area, status: status)
+            panel.openFan(at: anchor.orbCenter(in: area))
+            let loupe = panel.currentLayout.rect(.search, open: true)
+            _ = panel.route(panel.convertPoint(toScreen: CGPoint(x: loupe.midX, y: loupe.midY)))
+            XCTAssertFalse(panel.canBecomeKey)
+            try click(.search)
+            XCTAssertTrue(panel.canBecomeKey)
+            XCTAssertTrue(state.edgeSearchActive)
+            XCTAssertTrue(panel.isExpanded)
+            let host = try XCTUnwrap(panel.contentView)
+            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+            repeat {
+                host.layoutSubtreeIfNeeded()
+                if let field = find(host), field.currentEditor() != nil { return field }
+                try await Task.sleep(for: .milliseconds(20))
+            } while ContinuousClock.now < deadline
+            let field = try XCTUnwrap(find(host))
+            XCTAssertNotNil(field.currentEditor(), "One click should start the field editor after \(actions.count) actions. Responder \(String(describing: panel.firstResponder))")
+            return field
+        }
+        func type(_ text: String, _ field: IslandHoverSearchNativeField) throws {
+            let handler = try XCTUnwrap(field.delegate as? IslandHoverSearchField.Coordinator)
+            field.stringValue = text
+            handler.controlTextDidChange(Notification(name: NSControl.textDidChangeNotification, object: field))
+        }
+        func command(_ selector: Selector, _ field: IslandHoverSearchNativeField) throws {
+            let handler = try XCTUnwrap(field.delegate as? IslandHoverSearchField.Coordinator)
+            XCTAssertTrue(handler.control(field, textView: NSTextView(), doCommandBy: selector))
+        }
+        func key(_ keyCode: UInt16, _ characters: String, repeated: Bool = false) throws {
+            let event = try XCTUnwrap(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: panel.windowNumber, context: nil,
+                characters: characters, charactersIgnoringModifiers: characters, isARepeat: repeated, keyCode: keyCode))
+            panel.sendEvent(event)
+        }
+        let field = try await open()
+        try command(#selector(NSResponder.moveDown(_:)), field)
+        try command(#selector(NSResponder.moveDown(_:)), field)
+        XCTAssertEqual(panel.currentLayout.window.offset, 2)
+        let before = panel.currentLayout.tools
+        try type("перевод", field)
+        XCTAssertEqual(panel.currentLayout.tools, [.outputLang, .translate, .subtitles])
+        let last = panel.currentLayout.rect(.tool(.subtitles), open: true)
+        let pointer = panel.convertPoint(toScreen: CGPoint(x: last.midX, y: last.midY))
+        _ = panel.route(pointer)
+        XCTAssertEqual(panel.currentSearch?.selected, .subtitles)
+        try key(126, "\u{f700}")
+        _ = panel.route(pointer)
+        XCTAssertEqual(panel.currentSearch?.selected, .translate, "A stationary mouse must not undo arrow selection")
+        _ = panel.route(CGPoint(x: pointer.x + 2, y: pointer.y))
+        XCTAssertEqual(panel.currentSearch?.selected, .subtitles)
+        try key(125, "\u{f701}")
+        _ = panel.route(CGPoint(x: area.maxX + 500, y: area.midY))
+        XCTAssertTrue(panel.isExpanded, "Typing survives pointer exit")
+        try command(#selector(NSResponder.moveDown(_:)), field)
+        XCTAssertEqual(panel.currentSearch?.selected, .translate)
+        try send(.leftMouseDown, .tool(.translate))
+        try type("яркость", field)
+        try send(.leftMouseUp, .tool(.brightness))
+        XCTAssertTrue(actions.isEmpty)
+        try type("nothingmatches84005841", field)
+        try command(#selector(NSResponder.insertNewline(_:)), field)
+        XCTAssertTrue(actions.isEmpty)
+        try key(53, "\u{1b}")
+        try key(53, "\u{1b}", repeated: true)
+        XCTAssertEqual(panel.currentSearch?.query, "")
+        XCTAssertEqual(panel.currentLayout.tools, before)
+        XCTAssertEqual(panel.currentLayout.window.offset, 2)
+        try key(53, "\u{1b}")
+        XCTAssertFalse(panel.canBecomeKey)
+        XCTAssertFalse(state.edgeSearchActive)
+        XCTAssertTrue(panel.isExpanded)
+        XCTAssertEqual(panel.currentLayout.tools, before)
+        XCTAssertTrue(actions.isEmpty)
+        let next = try await open()
+        let editor = try XCTUnwrap(next.currentEditor() as? NSTextView)
+        editor.insertText("перевод", replacementRange: NSRange(location: 0, length: 0))
+        XCTAssertEqual(panel.currentSearch?.query, "перевод")
+        try key(125, "\u{f701}")
+        XCTAssertEqual(panel.currentSearch?.selected, .translate)
+        try key(36, "\r")
+        XCTAssertEqual(actions, [.tool(.translate)])
+        XCTAssertFalse(panel.canBecomeKey || panel.isExpanded)
+        XCTAssertEqual(store.edgeTools, original)
+        XCTAssertNil(store.edgeSelection)
+
+        let third = try await open()
+        try type("язык", third)
+        try click(.orb)
+        XCTAssertNil(panel.currentSearch)
+        XCTAssertTrue(panel.isExpanded)
+        XCTAssertEqual(actions, [.tool(.translate)])
+        try click(.orb)
+        XCTAssertEqual(actions, [.tool(.translate), .orb])
+        let fourth = try await open()
+        try type("яркость", fourth)
+        try click(.tool(.brightness))
+        XCTAssertEqual(actions.last, .tool(.brightness))
+        XCTAssertEqual(store.edgeTools, original)
+        _ = try await open()
+        panel.present(anchor: anchor, visible: area, status: .init(permitsHover: false, recording: false,
+                      dimmed: false, voice: .dropVoice))
+        XCTAssertNil(panel.currentSearch)
+        XCTAssertFalse(panel.canBecomeKey || panel.isExpanded)
+        XCTAssertFalse(state.edgeSearchActive)
+    }
+
+    func testRenderSearchInTheFan() throws {
+        guard let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_SEARCH_RENDER_DIR"] else { return }
+        let directory = URL(fileURLWithPath: output, isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        let state = AppState()
+        for side in sides {
+            let edge = EdgeAnchor(side: side, fraction: 0.77)
+            for (index, query) in [nil, "", "перевод", "e", "xxyyz", "ocr"].enumerated() {
+                let model = EdgeFanModel()
+                model.status = EdgeFanStatus(permitsHover: true, recording: false, dimmed: false, dropMode: .smart)
+                if let query {
+                    var search = EdgeFanSearch(savedOffset: 0)
+                    search.setQuery(query)
+                    model.search = search
+                }
+                model.layout = EdgeFanLayout(anchor: edge, slots: saved, in: area, mode: .smart,
+                    bindings: HotkeyConfiguration.defaults.edgeBindings(), search: model.search)
+                model.expanded = true
+                let view = EdgeFanView(model: model, flow: flow, meeting: state)
+                    .background(LinearGradient(colors: [Color(red: 0.13, green: 0.21, blue: 0.36),
+                        Color(red: 0.36, green: 0.51, blue: 0.70)], startPoint: .topLeading, endPoint: .bottomTrailing))
+                try FeaturesFixture.render(view, size: model.layout.size, dark: true,
+                    to: directory.appendingPathComponent("\(side.rawValue)-\(index).png"), settle: 0.08)
+            }
+        }
+    }
+}

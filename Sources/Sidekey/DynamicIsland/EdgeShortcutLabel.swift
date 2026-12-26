@@ -15,14 +15,19 @@ struct EdgeShortcutLabel: Equatable {
     static let gap: CGFloat = 6
     static let icon: CGFloat = 15
     let shortcut: HotkeyShortcut?
+    let title: String
     let width: CGFloat
     let capsWidth: CGFloat
 
     @MainActor
-    init(tool: HoverTool, mode: TranscriptionMode, recording: Bool, shortcut: HotkeyShortcut?) {
+    init(tool: HoverTool, mode: TranscriptionMode, recording: Bool, shortcut: HotkeyShortcut?, query: String = "") {
         self.shortcut = shortcut
         let stopping = tool == .meetingRecord && recording
-        let title = stopping ? "Stop 00:00" : tool.edgeTitle(mode: mode)
+        if tool == .screenshot && IslandHoverToolSearch.isCopyTextQuery(query) {
+            title = IslandHoverToolSearch.resultLabel(for: tool, query: query).title
+        } else {
+            title = stopping ? "Stop 00:00" : tool.edgeTitle(mode: mode)
+        }
         let font = NSFont.monospacedDigitSystemFont(ofSize: Self.fontSize, weight: .medium)
         let text = ceil((title as NSString).size(withAttributes: [.font: font]).width)
         capsWidth = shortcut.map { EdgeShortcutKeys.width($0) } ?? 0

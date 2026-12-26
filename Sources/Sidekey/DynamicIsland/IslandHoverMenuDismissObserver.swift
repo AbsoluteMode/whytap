@@ -8,6 +8,8 @@ struct IslandHoverMenuDismissObserver: NSViewRepresentable {
     /// False: Escape typed into another Whytap window (Settings) is passed
     /// on to it after dismissing; only Escape aimed at the island is consumed.
     var consumesEscapeElsewhere = true
+    /// The Edge fan fills only part of its transparent nonactivating window.
+    var dismissOnClickThrough = false
     /// Events another owner handles (Escape during a hover drag): neither
     /// dismissed nor consumed, so that owner still receives them.
     var ignores: (NSEvent) -> Bool = { _ in false }
@@ -20,6 +22,7 @@ struct IslandHoverMenuDismissObserver: NSViewRepresentable {
         context.coordinator.view = view
         context.coordinator.onDismiss = onDismiss
         context.coordinator.consumesEscapeElsewhere = consumesEscapeElsewhere
+        context.coordinator.dismissOnClickThrough = dismissOnClickThrough
         context.coordinator.ignores = ignores
         context.coordinator.setEnabled(enabled)
     }
@@ -33,6 +36,7 @@ struct IslandHoverMenuDismissObserver: NSViewRepresentable {
         weak var view: NSView?
         var onDismiss: () -> Void = {}
         var consumesEscapeElsewhere = true
+        var dismissOnClickThrough = false
         var ignores: (NSEvent) -> Bool = { _ in false }
         private var local: Any?
         private var global: Any?
@@ -92,6 +96,7 @@ struct IslandHoverMenuDismissObserver: NSViewRepresentable {
             if event.type == .keyDown {
                 return event.keyCode == 53 && event.modifierFlags.intersection([.command, .control, .option, .shift]).isEmpty
             }
+            if dismissOnClickThrough && event.window !== window { return true }
             let point = view.convert(window.convertPoint(fromScreen: screenPoint ?? NSEvent.mouseLocation), from: nil)
             return !view.bounds.contains(point)
         }

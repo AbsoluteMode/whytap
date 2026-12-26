@@ -10,12 +10,15 @@ struct EdgeFanWindow: Equatable {
     private let stopIndex: Int?
     let offset: Int
     let maxOffset: Int
+    let filtering: Bool
 
-    init(selection: [HoverTool], recording: Bool, offset: Int) {
+    init(selection: [HoverTool], recording: Bool, offset: Int, matches: [HoverTool]? = nil) {
         self.selection = selection
-        let scrolling = recording ? selection.filter { $0 != .meetingRecord } : selection
+        filtering = matches != nil
+        let source = matches ?? selection
+        let scrolling = recording ? source.filter { $0 != .meetingRecord } : source
         self.scrolling = scrolling
-        stopIndex = recording ? min(selection.firstIndex(of: .meetingRecord) ?? selection.count, Self.limit - 1) : nil
+        stopIndex = recording ? min(source.firstIndex(of: .meetingRecord) ?? source.count, Self.limit - 1) : nil
         let last = max(0, scrolling.count - Self.limit + (recording ? 1 : 0))
         maxOffset = last
         self.offset = min(last, max(0, offset))
@@ -34,8 +37,14 @@ struct EdgeFanWindow: Equatable {
         return visible
     }
 
+    func offsetRevealing(_ tool: HoverTool) -> Int {
+        guard let index = scrolling.firstIndex(of: tool) else { return offset }
+        let capacity = Self.limit - (stopIndex == nil ? 0 : 1)
+        return max(index - capacity + 1, min(index, offset))
+    }
+
     func canMove(_ tool: HoverTool) -> Bool {
-        selection.contains(tool) && !tool.isComingSoon && (stopIndex == nil || tool != .meetingRecord)
+        !filtering && selection.contains(tool) && !tool.isComingSoon && (stopIndex == nil || tool != .meetingRecord)
     }
 }
 

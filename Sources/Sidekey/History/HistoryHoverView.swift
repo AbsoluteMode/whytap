@@ -50,8 +50,7 @@ enum HistoryHoverVisualStyle {
     static let rowIdleOpacity = 0.82
     static let rowHoverOpacity = 0.90
     static let hintOpacity = 0.82
-    /// Marked rows use the island's switch blue.
-    static let selectionColor = Color(red: 0.04, green: 0.52, blue: 1.0)
+    static let selectionColor = IslandInk.color.opacity(0.90)
 }
 
 /// Keep the same local monitor for navigation and paste. The non-activating
@@ -72,6 +71,7 @@ final class HistoryHoverKeyMonitor: ObservableObject {
     @Published var canPaste = true {
         didSet { pendingPaste = nil }
     }
+    var onToggleSelection: (HistoryStripCard) -> Void = { _ in }
     var onClearSelection: () -> Void = {}
     var onPaste: ([HistoryStripCard]) -> Void = { _ in }
     private var monitor: Any?
@@ -153,8 +153,10 @@ final class HistoryHoverKeyMonitor: ObservableObject {
             }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             // The local monitor also sees other Whytap windows and modal alerts.
-            guard let self, NSApp.modalWindow == nil, acceptsWindow(event.window ?? NSApp.keyWindow)
-            else { return event }
+            guard let self, NSApp.modalWindow == nil, let window = event.window ?? NSApp.keyWindow,
+                  acceptsWindow(window), window.attachedSheet == nil,
+                  !(window.firstResponder is NSText), !(window.firstResponder is NSTextField),
+                  !(window is IslandPanel) || HistoryHotkeyRouting.isKey else { return event }
             return self.handle(keyCode: event.keyCode, modifiers: event.modifierFlags,
                                isRepeat: event.isARepeat) ? nil : event
         }
@@ -178,6 +180,11 @@ final class HistoryHoverKeyMonitor: ObservableObject {
             }
         case .switchSource(let step):
             moveSource(step)
+        case .toggleSelection:
+            // Consume repeats and empty/loading feeds without falling through to Return.
+            guard !isRepeat, let active, cards.contains(active) else { return true }
+            pendingPaste = nil
+            onToggleSelection(active)
         case .paste(let cards):
             guard !isRepeat, pendingPaste == nil else { return true }
             let request = UUID()
@@ -258,13 +265,13 @@ struct HistoryHoverView: View {
     let cards: [HistoryStripCard]
     let targetAppName: String?
     let onSelectMode: (HistoryStripMode) -> Void
-    /// Copies the clicked row, or every ⌘-click-marked row in mark order.
+    /// Copies the clicked row, or every marked row in mark order.
     let onCopy: ([HistoryStripCard]) -> Void
     /// Reports the hovered row (and its frame in the island hover-zone
     /// space) when that row's content deserves a preview bubble; reports a
     /// `nil` frame on hover exit so the owner can clear matching state.
     let onPreviewAnchorChange: (HistoryStripCard, CGRect?) -> Void
-    /// Pastes the hovered row, or every ⌘-click-marked row in mark order.
+    /// Pastes the active row, or every marked row in mark order.
     let onPaste: ([HistoryStripCard]) -> Void
     var onEdgeBack: (() -> Void)? = nil
     /// Keep the previous footprint while the new tab loads, never its clickable rows.
@@ -373,6 +380,7 @@ struct HistoryHoverView: View {
             }
             keyMonitor.onPaste = onPaste
             keyMonitor.selectedCards = { [selection] in selection.cards }
+            keyMonitor.onToggleSelection = { [selection] in selection.toggle($0) }
             keyMonitor.onClearSelection = { [selection] in selection.clear() }
             initialSelection.forEach(selection.toggle)
             if allowsKeyboardPaste { keyMonitor.start() }
@@ -579,7 +587,7 @@ struct HistoryHoverView: View {
                 HStack {
                     Text(count == 0 ? "Click to copy" : "Click to copy \(count)")
                     Spacer(minLength: 6)
-                    Text(count == 0 ? "⌘-click to select" : "Esc to clear")
+                    Text(count == 0 ? "⌘-click or ⌘Enter to select" : "Esc to clear")
                 }
                 if canPaste, let targetAppName {
                     HStack(spacing: 4) {
@@ -752,7 +760,7 @@ private struct HistoryHoverRow: View {
     let pressed: KeycapContent?
     let showsArrows: Bool
     let viewport: CGRect
-    /// 1-based paste order when the row is marked with ⌘-click.
+    /// 1-based paste order when the row is marked.
     let selectionPosition: Int?
     let onCopy: () -> Void
     let onAnchorChange: (CGRect?) -> Void
@@ -827,7 +835,9 @@ private struct HistoryHoverRow: View {
         Button(action: onCopy) { label }
         .buttonStyle(HistoryButtonStyle())
         .focusEffectDisabled()
-        .accessibilityHint("Click to copy. Command-click to mark several items.")
+        .accessibilityHint(showsArrows
+            ? "Click to copy. Command-click or press Command-Return to mark or unmark this entry."
+            : "Click to copy. Command-click to mark several items.")
         .accessibilityValue(keyboardFocus ? "Current entry" : "")
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .named(HistoryHoverView.hoverZoneSpaceName))
@@ -897,15 +907,14 @@ private struct EdgeHistoryThumbnail: View {
     }
 }
 
-/// Paste order of a marked row: a small blue disk with its number.
+/// Paste order, distinct from the leading keyboard focus bar.
 private struct HistorySelectionBadge: View {
     let position: Int
 
     var body: some View {
         Text("\(position)")
             .font(.system(size: 10, weight: .bold).monospacedDigit())
-            // The system's text colour on a selected (accent) fill.
-            .foregroundStyle(Color(nsColor: .alternateSelectedControlTextColor))
+            .foregroundStyle(IslandInk.row)
             .frame(minWidth: 18, minHeight: 18)
             .padding(.horizontal, position > 9 ? 3 : 0)
             .background(Capsule().fill(HistoryHoverVisualStyle.selectionColor))

@@ -6,10 +6,10 @@ import os.log
 //
 // History used to paste one row per opening: Enter pasted the hovered row and
 // closed the panel, so attaching several copied files meant reopening History
-// for each one. ⌘-click now marks rows in click order and Enter pastes all of
-// them with as few Cmd+V presses as their kinds allow.
+// for each one. ⌘-click and ⌘Return mark rows in order. Enter pastes all
+// of them with as few Cmd+V presses as their kinds allow.
 
-/// The rows marked with ⌘-click in the island's History, in click order.
+/// Rows marked by mouse or keyboard, in the order they were marked.
 /// Lives only while the History panel is on screen.
 @MainActor
 final class HistoryPasteSelection: ObservableObject {
@@ -240,6 +240,7 @@ enum HistoryPasteboardWriter {
 enum HistoryKeyAction: Equatable {
     case move(Int)
     case switchSource(Int)
+    case toggleSelection
     case paste([HistoryStripCard])
     case clearSelection
     /// Not History's key: hand it on.
@@ -253,9 +254,15 @@ enum HistoryKeyDecision {
 
     /// AppKit adds function/numericPad to arrows. Only the four shortcut
     /// modifiers count, minus the ones already held for the active Drop.
+    private static func effectiveModifiers(_ modifiers: NSEvent.ModifierFlags,
+                                           heldDropModifiers: CGEventFlags) -> CGEventFlags {
+        CGEventFlags(rawValue: UInt64(modifiers.rawValue))
+            .intersection(SpaceHoldMonitor.functionalModifierMask)
+            .subtracting(heldDropModifiers)
+    }
+
     static func unmodified(_ modifiers: NSEvent.ModifierFlags, heldDropModifiers: CGEventFlags) -> Bool {
-        modifiers.subtracting(.init(rawValue: UInt(heldDropModifiers.rawValue)))
-            .isDisjoint(with: [.command, .option, .control, .shift])
+        effectiveModifiers(modifiers, heldDropModifiers: heldDropModifiers).isEmpty
     }
 
     /// Horizontal arrows always choose sources. Only bare Return or keypad
@@ -268,8 +275,9 @@ enum HistoryKeyDecision {
         modifiers: NSEvent.ModifierFlags = [],
         heldDropModifiers: CGEventFlags = []
     ) -> HistoryKeyAction {
-        if (123...126).contains(keyCode) || keyCode == returnKeyCode || keyCode == keypadEnterKeyCode,
-           !unmodified(modifiers, heldDropModifiers: heldDropModifiers) { return .pass }
+        let effective = effectiveModifiers(modifiers, heldDropModifiers: heldDropModifiers)
+        if HistoryHotkeyRouting.togglesSelection(keyCode, modifiers: effective) { return .toggleSelection }
+        guard effective.isEmpty else { return .pass }
         switch keyCode {
         case 125: return .move(1)
         case 126: return .move(-1)

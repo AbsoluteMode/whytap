@@ -86,7 +86,8 @@ struct AgentLiveSurface: View {
                   muted: session.muted, screen: screen.state, destination: screen.destination,
                   onKeyboard: session.openKeyboard, onScreen: session.toggleScreen,
                   onMute: session.toggleMute, onStop: session.stop, onRetry: session.retry,
-                  usingMac: session.usingMac, workingWhileListening: session.workingWhileListening)
+                  usingMac: session.usingMac, workingWhileListening: session.workingWhileListening,
+                  macStep: session.macStep)
     }
 }
 
@@ -104,10 +105,12 @@ struct LiveStrip: View {
     let onRetry: () -> Void
     var usingMac = false
     var workingWhileListening = false
+    var macStep: String?
 
     private var error: Bool { if case .problem = phase { return true }; return false }
     private var detail: String {
         if !partial.isEmpty { return partial }
+        if usingMac, phase == .working, let macStep { return macStep }
         if workingWhileListening { return "Working · Listening…" }
         if phase == .working && !muted { return "Working · Listening" }
         return phase.label

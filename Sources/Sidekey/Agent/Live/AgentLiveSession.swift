@@ -51,7 +51,10 @@ final class AgentLiveSession: ObservableObject {
     @Published private(set) var level = 0.0
     @Published private(set) var muted = false
     @Published private(set) var active = false
-    private(set) var job: UUID?
+    @Published fileprivate(set) var macStep: String?
+    private(set) var job: UUID? {
+        didSet { if oldValue != job { macStep = nil } }
+    }
     private(set) var session: UUID?
     private var microphoneID: UUID?
     private var current: LiveTake?
@@ -339,6 +342,7 @@ final class AgentLiveSession: ObservableObject {
     fileprivate func takeAddition(_ id: UUID) -> String? {
         guard job == id, let addition else { return nil }
         self.addition = nil
+        macStep = nil
         guard addition.snapshot.share == screen.identity else { return nil }
         screen.updateTurn(id, snapshot: addition.snapshot)
         consumed += "\n" + addition.text
@@ -553,6 +557,11 @@ struct AgentLiveTurn: Equatable {
         return share == nil || owner.screen.share(for: id) == share
     }
 
+    @MainActor func progress(_ text: String) {
+        guard usingMac, current, !hasAddition else { return }
+        owner?.macStep = text
+    }
+
     @MainActor var hasAddition: Bool { current && owner?.addition != nil }
     @MainActor var speaking: Bool { current && owner?.speaking == true }
     @MainActor var consumed: String { current ? (owner?.consumed ?? "") : "" }
@@ -669,8 +678,12 @@ extension AgentRunOptions {
         controls are partial, inspect again or use the latest view. After window_changed,
         recheck the intended page and obtain fresh IDs. After a failed or uncertain edit,
         verify the actual field contents before submitting. Never guess a missing value.
-        Prefer named controls. If none is available, use the current view_id for click or scroll.
-        Inspect again after each action. For an explicit send, save or publish request, check
+        For a clearly visible target and a request to click, call click_screen(x,y) directly
+        if available. Use its CENTER on the latest full display, x and y each 0...999 from top left.
+        A click never needs a preceding inspection when the visible target is unambiguous.
+        For fields, exact values or ambiguous targets use mac_inspect and named controls.
+        To open the user's browser, use whytap_mac_open with name "browser" unless a specific
+        app was requested. Don't substitute Safari for the default. For an explicit send, save or publish request, check
         the actual recipient, destination and content, then perform it immediately without
         asking again. A click is not proof. Verify the visible result with a fresh inspection.
         Report uncertainty if the page does not confirm it. Never send twice to check.

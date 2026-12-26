@@ -1,0 +1,164 @@
+import AppKit
+import WhytapCaseKit
+
+// WHY: .project-docs/decisions/2026-12-26-live-mac.md
+/// A complete, single app-opening request from the user. The local route
+/// never parses history, a model reply, a window title or an image.
+struct LiveMacLaunch {
+    let name: String
+    let russian: Bool
+
+    static func browser(_ name: String) -> Bool {
+        switch name.lowercased() {
+        case "browser", "web browser", "default browser", "default web browser",
+             "браузер", "веб-браузер", "браузер по умолчанию": true
+        default: false
+        }
+    }
+
+    static func application(_ name: String) -> String {
+        switch name.lowercased() {
+        case "сафари", "safari", "сафари браузер", "браузер сафари", "браузер safari": "Safari"
+        case "хром", "гугл хром", "chrome", "google chrome", "браузер хром": "Google Chrome"
+        case "фаерфокс", "файрфокс", "firefox": "Firefox"
+        default: name
+        }
+    }
+
+    // In ordinary Live, take the shortcut only for an already permitted
+    // local app launch. Leave any review decision to the normal tool flow.
+    func permitted(in directory: URL) -> Bool {
+        let command = AgentWorkCommand.macOpen
+        guard command.policy == .local,
+              case .allow = AgentActionPolicy.claude(tool: "mcp__whytap__" + command.name,
+                                                     input: ["name": name], workspace: directory)
+        else { return false }
+        return true
+    }
+
+    init?(_ prompt: String) {
+        let prefix = "User request:\n"
+        guard prompt.hasPrefix(prefix), prompt.utf8.count <= 384 else { return nil }
+        let request = String(prompt.dropFirst(prefix.count)).trimmingCharacters(in: .whitespaces)
+        guard !request.isEmpty, request.rangeOfCharacter(from: .newlines) == nil else { return nil }
+        // No substring matching. Questions about how to launch, negative
+        // commands and multi-step instructions go to the full Agent.
+        let pattern = [
+            #"^(?:(?:привет|здравствуй|здравствуйте|hi|hello|hey)[,.!? ]+)?"#,
+            #"(?:(?:пожалуйста|please)[, ]+)?"#,
+            #"(?:(?:(?:ты )?(?:можешь|можете|мог бы ты)|(?:can|could|would) you)(?:,? (?:пожалуйста|please))?[, ]+)?"#,
+            #"(?:открой(?:те)?|открыть|запусти(?:те)?|запустить|open|launch|start)"#,
+            #"(?:[, ]+(?:мне|пожалуйста|please|the|my|a)){0,2}[, ]+"#,
+            #"([\p{L}\p{N}][\p{L}\p{N} -]{0,100}?)(?:[, ]+(?:пожалуйста|please|for me))?[!.? ]*$"#
+        ].joined()
+        guard let re = try? NSRegularExpression(pattern: pattern, options: .caseInsensitive),
+              let m = re.firstMatch(in: request, range: NSRange(request.startIndex..., in: request)),
+              let range = Range(m.range(at: 1), in: request) else { return nil }
+        let target = request[range].split(separator: " ").joined(separator: " ")
+        guard !target.isEmpty, !target.split(separator: " ").contains(where: {
+            ["и", "или", "если", "не", "and", "or", "if", "not", "then"].contains($0.lowercased())
+        }) else { return nil }
+        name = Self.application(target)
+        russian = request.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+    }
+}
+
+extension AgentMacAccess {
+    /// Resolve a default browser without picking a brand. The handler is
+    /// re-read for each command so a change in System Settings takes effect.
+    func application(named raw: String) async throws -> AgentPermissionAccess.Candidate {
+        let running = locations.running()
+        let apps: [AgentPermissionAccess.Candidate]
+        if LiveMacLaunch.browser(raw) {
+            guard let url = locations.browser()?.resolvingSymlinksInPath(), url.isFileURL,
+                  url.pathExtension.lowercased() == "app" else {
+                throw AgentWorkError.issue("default_browser", "macOS has no available HTTPS browser. Check Default web browser in System Settings.")
+            }
+            apps = await AgentPermissionAccess.candidates(name: url.lastPathComponent, host: nil,
+                roots: [url.deletingLastPathComponent()], running: running.filter { $0.resolvingSymlinksInPath().path == url.path })
+                .filter { $0.url.path == url.path }
+        } else {
+            let name = try AgentPermissionAccess.name(LiveMacLaunch.application(raw))
+            let roots = locations.roots + ["/System/Applications", "/System/Applications/Utilities",
+                "/Applications/Utilities", "/System/Library/CoreServices"].map { URL(fileURLWithPath: $0, isDirectory: true) }
+            apps = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots, running: running)
+        }
+        guard !apps.isEmpty else {
+            throw AgentWorkError.issue("app_match", "No installed application matched that name. For an unspecified browser use name:browser. Never substitute another application.")
+        }
+        guard apps.count == 1, let candidate = apps.first else {
+            throw AgentWorkError.issue("ambiguous_app", "More than one application matches this name. Ask which one.")
+        }
+        guard candidate.identifier != Bundle.main.bundleIdentifier else {
+            throw AgentWorkError.issue("whytap", "Use whytap_show to open Whytap.")
+        }
+        return candidate
+    }
+
+    func open(_ candidate: AgentPermissionAccess.Candidate, turn: AgentWorkTurn, standalone: Bool) async throws -> (App, Bool) {
+        try turn.validate()
+        guard turn.allowActions else { throw AgentWorkError.unavailable }
+        try await turn.liveTurn?.beforeEffect(waitForSpeech: false)
+        try turn.validate()
+        let title = candidate.url.deletingPathExtension().lastPathComponent
+        turn.liveTurn?.progress("Opening \(title)…")
+        let issuedAt = ContinuousClock.now
+        let app = try await launch(candidate)
+        if let live = turn.liveTurn, live.usingMac {
+            turn.macSubject = app
+            if !standalone { try await live.settle(after: issuedAt) }
+        }
+        try turn.validate()
+        // The launch completion and foreground transition are independent.
+        // Never report a background process as the new front window.
+        let limit = ContinuousClock.now.advanced(by: .milliseconds(750))
+        while front() != app, .now < limit, standalone || turn.liveTurn?.usingMac == true {
+            try await Task.sleep(for: .milliseconds(30))
+            try turn.validate()
+        }
+        let active = front() == app
+        turn.liveTurn?.progress(active ? "Opened \(app.name)" : "\(app.name) in background")
+        return (app, active)
+    }
+
+    func openLocally(_ request: LiveMacLaunch, turn: AgentWorkTurn,
+                     options: AgentRunOptions, progress: (String) -> Void) async throws -> String? {
+        guard let live = turn.liveTurn, live == options.liveTurn, !live.usingMac || live.computer != nil,
+              options.allowActions, turn.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
+              options.interruptedUtterance == nil, !live.hasAddition else { return nil }
+        try await live.waitForScreen()
+        try live.checkDelivery(route: .init(options))
+        let ru = request.russian
+        let browser = LiveMacLaunch.browser(request.name)
+        let candidate: AgentPermissionAccess.Candidate
+        do {
+            candidate = try await application(named: request.name)
+        } catch AgentWorkError.issue(let code, _) {
+            // “Open the form” and other page instructions are not launch failures.
+            if code == "app_match" && !browser && request.name != "Safari" { return nil }
+            if browser {
+                return ru ? "Не нашёл браузер по умолчанию. Проверь выбор браузера в настройках macOS."
+                          : "No default browser found. Check your default browser in System Settings."
+            }
+            if code == "ambiguous_app" {
+                return ru ? "Нашёл несколько приложений с этим именем. Какое открыть?" : "Several apps have this name. Which one should I open?"
+            }
+            if code != "app_match" { return nil }
+            return ru ? "Не нашёл Safari в приложениях macOS." : "Safari was not found on this Mac."
+        }
+        try live.checkDelivery(route: .init(options))
+        guard !live.hasAddition else { return nil }
+        let title = candidate.url.deletingPathExtension().lastPathComponent
+        progress(ru ? "Открываю \(title)" : "Opening \(title)")
+        do {
+            let (app, active) = try await open(candidate, turn: turn, standalone: true)
+            if active { return ru ? "Открыл \(app.name)." : "Opened \(app.name)." }
+            return ru ? "\(app.name) запущен, но его окно не вышло на передний план."
+                      : "\(app.name) is running, but its window did not come to the front."
+        } catch is CancellationError { throw CancellationError() }
+        catch {
+            try turn.validate()
+            return ru ? "macOS не подтвердила открытие \(title)." : "macOS did not confirm opening \(title)."
+        }
+    }
+}

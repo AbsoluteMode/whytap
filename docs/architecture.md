@@ -2985,12 +2985,21 @@ the next job after the session ID has been saved. LiveDisplayStream owns
 the video-only SCStream. LiveScreenRequest attaches the command views and
 up to one recent update to a transient copy of the current model request.
 
+LiveMacLaunch recognizes a single app-opening command in a current Live
+request. NativeAgentProvider checks the action policy before taking this
+local path. It records the reply in the same conversation. Both this path
+and the model's app tool use AgentMacAccess to resolve a browser through
+Launch Services and check the running application's identity.
+
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
 one-use controls. Use Mac focuses a web input, checks the live request
 and the field again, then writes once. Only the readback can repeat.
 Outside Use Mac, acting on a control requires review.
 Only an explicit Use Mac share owns LiveMacContext. The context retains
-exact field values and the last frame sent to the model. LiveMacPointer
+exact field values and the last frame sent to the model. For a direct
+`click_screen(x,y)` request, Whytap prepares a one-use window reference
+while the model processes the image. The click goes through the same
+authorization and result checks as an inspected control. LiveMacPointer
 checks a proposed point against that image and the current shared display
 before a system-wide hit test. Revoking the share clears the context and
 cancels the attached job. Connector permissions are independent.

@@ -385,6 +385,11 @@ command and a newer view if the display changed. A tool can also return a
 requested image. Frames are sent to the selected Agent model, including
 on follow-up steps. No model call runs just to watch the idle screen.
 
+The built-in Agent can handle a simple Live request to open an app
+locally without sending an Agent model request. The selected speech
+recognizer still processes spoken input. The command and reply can appear
+in history and in model context on later turns.
+
 **Use Mac** grants direct control of the front window on that display for
 this share. Requested clicks, including Send, Save or Publish, run without
 a second confirmation. The Agent provider can receive the window title,

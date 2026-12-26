@@ -77,6 +77,14 @@ to use. In the empty field choose **Live** for conversation or **Use Mac**
 to speak, share the selected display and give the Agent direct control.
 In either mode, the Agent listens while it works and replies only in text.
 
+With actions enabled, try “Open my browser” or “Открой браузер”. The built-in
+Agent can open the default browser directly. Say “Open Safari” to request
+Safari specifically. Whytap checks which app came to the front. If you also
+need a click, start with **Use Mac**. Point out the target by name, for
+example “Click the Form tab”. For a clear target the Agent can click from
+the first screen view. The panel shows the action, the click coordinates
+in points from the top left of that display, or why a step was skipped.
+
 **Use Mac can press Send, Save or Publish without a second prompt.** Stay
 at your Mac. Nearby speech or a recognition error could cause an unintended
 action. Close private windows on that display before starting.

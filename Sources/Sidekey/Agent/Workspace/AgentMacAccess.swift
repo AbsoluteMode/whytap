@@ -95,6 +95,7 @@ struct AgentMacAccess {
         try await AgentMacWindow.inspect(app, match: match, text: text)
     }
 
+    var bindPointer: (@Sendable (App, CGRect) async throws -> Window)?
     var displayBounds: (CGDirectDisplayID) -> CGRect = { CGDisplayBounds($0) }
     var inspectLive: @Sendable (App, String?, Bool, CGRect) async throws -> Window = { app, match, text, bounds in
         try await AgentMacWindow.inspect(app, match: match, text: text, display: bounds)
@@ -104,32 +105,17 @@ struct AgentMacAccess {
         try turn.validate()
         let prior = turn.window
         turn.window = nil
+        let binding = turn.pointerBinding
+        if command != .macInspect { turn.pointerBinding = nil }
+        defer { if command != .macInspect { binding?.cancel() } }
         let expected = turn.pendingMac
         turn.pendingMac = nil
         if command == .macOpen {
             try args.check(["name"])
-            let name = try AgentPermissionAccess.name(args.string("name", max: 160))
-            let roots = locations.roots + ["/System/Applications", "/System/Applications/Utilities",
-                "/Applications/Utilities", "/System/Library/CoreServices"].map { URL(fileURLWithPath: $0, isDirectory: true) }
-            let apps = await AgentPermissionAccess.candidates(name: name, host: nil, roots: roots,
-                                                             running: locations.running())
-            try turn.validate()
-            guard apps.count == 1, let candidate = apps.first else {
-                throw AgentWorkError.issue("app_match", "No unique installed app by this exact name. Verify the application name. Never guess a path.")
-            }
-            guard candidate.identifier != Bundle.main.bundleIdentifier else {
-                throw AgentWorkError.issue("whytap", "Use whytap_show to open Whytap.")
-            }
-            try await turn.liveTurn?.beforeEffect(waitForSpeech: false)
-            let issuedAt = ContinuousClock.now
-            let app = try await launch(candidate)
-            if let live = turn.liveTurn, live.usingMac {
-                turn.macSubject = app
-                try await live.settle(after: issuedAt)
-            }
-            try turn.validate()
+            let candidate = try await application(named: args.string("name", max: 160))
+            let (app, active) = try await open(candidate, turn: turn, standalone: false)
             return .init(data: ["opened": .string(app.name), "bundleID": .string(app.bundle),
-                                "frontmost": .bool(front() == app)], performed: true)
+                                "frontmost": .bool(active)], performed: true)
         }
         guard let app = expected, app == front() else { throw Self.changed }
         if turn.liveTurn?.usingMac == true, turn.macSubject != app {
@@ -141,6 +127,7 @@ struct AgentMacAccess {
         guard app.pid != getpid(), !Self.sensitive(app.bundle) else { throw Self.protected }
         switch command {
         case .macInspect:
+            turn.liveTurn?.progress(turn.macNeedsObservation ? "Checking result…" : "Reading \(app.name)…")
             try args.check(["app", "match", "text"])
             if args["app"] != nil, !app.matches(try args.string("app")) { throw Self.changed }
             let match = try args["match"].map { _ in try args.string("match", max: 128) }
@@ -179,11 +166,22 @@ struct AgentMacAccess {
             }
             return .init(data: result)
         case .macAction:
-            let id = try args.string("id", max: 60)
-            guard let window = prior, window.app == app, window.created.duration(to: .now) < .seconds(90)
-            else { throw Self.changed }
             let name = try args.string("action")
             let live = turn.liveTurn
+            let window: Window
+            let id: String
+            if args["id"] == nil, LiveMacPointer.Kind(rawValue: name) != nil {
+                guard let binding, let live, live.usingMac else { throw Self.changed }
+                window = try await binding.value
+                try turn.validate()
+                guard let view = window.view, front() == app, available() else { throw Self.changed }
+                id = view.id
+            } else {
+                id = try args.string("id", max: 60)
+                guard let prior else { throw Self.changed }
+                window = prior
+            }
+            guard window.app == app, window.created.duration(to: .now) < .seconds(90) else { throw Self.changed }
             guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
             let label: String
             let issuedAt: ContinuousClock.Instant
@@ -196,7 +194,10 @@ struct AgentMacAccess {
                 guard app == front(), available(), pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds)
                 else { throw Self.changed }
                 issuedAt = .now
+                let x = Int((pointer.point.x - view.bounds.minX).rounded(.down))
+                let y = Int((pointer.point.y - view.bounds.minY).rounded(.down))
                 try await view.perform(pointer)
+                live.progress(kind == .click ? "Clicked · \(x), \(y) pt" : "Scrolled \(app.name)")
                 label = window.title
             } else {
                 try args.check(["id", "action", "text", "from_id"])
@@ -224,6 +225,12 @@ struct AgentMacAccess {
                 }
                 issuedAt = .now
                 try await target.perform(action, text)
+                switch action {
+                case .press, .enter: live?.progress("Pressed · \(app.name)")
+                case .setText, .insert: live?.progress("Text entered · \(app.name)")
+                case .focus: live?.progress("Focused · \(app.name)")
+                case .increment, .decrement: live?.progress("Adjusted · \(app.name)")
+                }
                 label = target.label
             }
             if let live, live.usingMac {

@@ -45,6 +45,10 @@ final class LiveMacPage {
             XCTAssertEqual(id, self.display.display)
             return self.bounds
         }
+        access.bindPointer = { [self] app, bounds in
+            let view = LiveMacView(bounds: bounds, id: "first") { [self] event in await pointer(event) }
+            return .init(app: app, title: "Bound window", controls: [], view: view)
+        }
         access.inspect = { [self] app, _, _ in await legacy(app) }
         access.inspectLive = { [self] app, _, text, bounds in try await read(app, text, bounds) }
         return AgentWorkspace(ports: .init(mac: access))
@@ -174,6 +178,55 @@ final class LiveMacTests: XCTestCase {
         live.toggleScreen()
         XCTAssertEqual(feed.controlSettings, 2)
         XCTAssertEqual(feed.starts, 1)
+    }
+
+    func testVisualClickCanUseTheFirstFrameOnceWithoutReadingThePage() async throws {
+        let page = LiveMacPage()
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        let frame = try XCTUnwrap(work.liveTurn?.latestFrame())
+        let args: AgentFields = ["action": .string("click"), "x": .int(500), "y": .int(250)]
+        let missing = await act(page, work, args)
+        XCTAssertFalse(missing.actionSucceeded)
+        let share = try XCTUnwrap(live.screen.computer)
+        share.present(frame)
+        let result = await act(page, work, args)
+        XCTAssertTrue(result.actionSucceeded, result.text)
+        XCTAssertTrue(work.macNeedsObservation)
+        XCTAssertEqual(page.pointers.map(\.point), [CGPoint(x: -720, y: 545)])
+        XCTAssertEqual(live.macStep, "Clicked · 720, 225 pt")
+        XCTAssertEqual(page.reads, 0)
+        XCTAssertNil(work.pointerBinding)
+        let repeated = await act(page, work, args)
+        XCTAssertFalse(repeated.actionSucceeded)
+        XCTAssertEqual(page.pointers.count, 1)
+        live.stop()
+        XCTAssertNil(live.macStep)
+        XCTAssertNil(share.work)
+    }
+
+    func testFirstFrameRefusesPixelChangeAppSwitchMalformedCoordinatesAndStaleAccess() async throws {
+        for change in ["pixel", "app", "permission", "display", "argument", "other-action", "stop"] {
+            let page = LiveMacPage()
+            let (live, work) = try await open(page)
+            defer { live.stop() }
+            let frame = try XCTUnwrap(work.liveTurn?.latestFrame())
+            let share = try XCTUnwrap(live.screen.computer)
+            share.present(frame)
+            var args: AgentFields = ["action": .string("click"), "x": .int(500), "y": .int(250)]
+            switch change {
+            case "pixel": await page.display.send(try page.display.frame(0.9))
+            case "app": page.front = .init(pid: 1011, bundle: "test.other", name: "Other")
+            case "permission": page.permission = false
+            case "display": page.bounds.origin.x = 1
+            case "argument": args["x"] = .int(1000)
+            case "other-action": args["action"] = .string("press")
+            default: live.stop()
+            }
+            let result = await act(page, work, args)
+            XCTAssertFalse(result.actionSucceeded, change)
+            XCTAssertTrue(page.pointers.isEmpty, change)
+        }
     }
 
     func testClickOnSecondaryDisplayHasOneUseAndChecksPixelsAndGeometry() async throws {

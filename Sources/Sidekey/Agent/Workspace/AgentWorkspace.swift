@@ -158,6 +158,7 @@ final class AgentWorkTurn {
     let liveTurn: AgentLiveTurn?
     var pendingClipboard: AgentClipboardAccess?
     var pendingMac: AgentMacAccess.App?
+    var pointerBinding: Task<AgentMacAccess.Window, Error>?
     var macSubject: AgentMacAccess.App?
     var macNeedsObservation = false
     var macReminded = false
@@ -171,7 +172,10 @@ final class AgentWorkTurn {
         self.generation = generation
         self.allowActions = allowActions
         self.liveTurn = liveTurn
-        if liveTurn?.usingMac == true { macSubject = liveTurn?.commandApp ?? store.ports.mac?.front() }
+        if liveTurn?.usingMac == true {
+            macSubject = liveTurn?.commandApp ?? store.ports.mac?.front()
+            if allowActions { liveTurn?.computer?.work = self }
+        }
     }
 
     /// A user follow-up may refer to a newly selected app. A model request
@@ -189,6 +193,10 @@ final class AgentWorkTurn {
         return "\n" + AgentWorkCommand.instructions + review + "\nLive object references (metadata only): \(summary)"
     }
 
+    var offersScreenClick: Bool {
+        allowActions && liveTurn?.computer != nil && store.ports.mac?.bindPointer != nil
+    }
+
     var hasPreview: Bool { store.preview?.turn == turnID && store.generation == generation }
     func validate() throws {
         if let liveTurn, !liveTurn.current { throw AgentWorkError.cancelled }
@@ -196,6 +204,8 @@ final class AgentWorkTurn {
     }
 
     func finish() {
+        pointerBinding?.cancel()
+        pointerBinding = nil
         if store.generation == generation { store.refresh() }
     }
 
@@ -259,6 +269,25 @@ final class AgentWorkTurn {
             return result.modelResult
         } catch {
             let failure = (error as? AgentWorkError) ?? (Task.isCancelled ? .cancelled : .unavailable)
+            if command == .macAction || command == .macInspect || command == .macOpen,
+               case .issue(let code, _) = failure {
+                let message: String
+                switch code {
+                case "no_window": message = "No accessible window"
+                case "default_browser": message = "No default browser"
+                case "app_match": message = "App not found"
+                case "ambiguous_app": message = "Several matching apps"
+                case "protected": message = "Protected field"
+                case "accessibility": message = "Check Accessibility"
+                case "wrong_display": message = "Window on another display"
+                case "app_changed": message = "App changed · skipped"
+                case "window_changed": message = "Target changed · skipped"
+                case "unconfirmed": message = "Result not confirmed"
+                case "updated_instruction", "cancelled": message = "Interrupted"
+                default: message = "Couldn’t complete step"
+                }
+                liveTurn?.progress(message)
+            }
             return .init(text: NativeAgentAppControl.encode(failure.response))
         }
     }

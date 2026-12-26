@@ -14,10 +14,29 @@ final class LiveMacContext {
     private var order: [String] = []
     private(set) var shown: LiveScreenFrame?
     private var recent = [AgentFields]()
+    weak var work: AgentWorkTurn?
 
     /// Only record a frame that became part of the outbound model request.
     func present(_ frame: LiveScreenFrame) {
-        if !closed, frame.source.display == display { shown = frame }
+        guard !closed, frame.source.display == display else { return }
+        shown = frame
+        // Reserve one visual action on the exact window being presented.
+        // The AX header lookup overlaps inference. No tree scan or second
+        // provider request is needed before clicking a clear visual target.
+        guard let work else { return }
+        work.pointerBinding?.cancel()
+        work.pointerBinding = nil
+        guard work.liveTurn?.computer === self, work.allowActions,
+              (try? work.validate()) != nil, let mac = work.store.ports.mac,
+              let bind = mac.bindPointer, mac.available(),
+              let app = work.macSubject, app == mac.front(), app.pid != getpid(),
+              !AgentMacAccess.sensitive(app.bundle), app.bundle != "com.apple.systempreferences" else { return }
+        let bounds = mac.displayBounds(display)
+        guard !bounds.isEmpty, !bounds.isInfinite else { return }
+        work.pointerBinding = Task {
+            try Task.checkCancellation()
+            return try await bind(app, bounds)
+        }
     }
 
     /// Labels and values originate in another app. Return hints only as
@@ -49,6 +68,9 @@ final class LiveMacContext {
 
     func close() {
         closed = true
+        work?.pointerBinding?.cancel()
+        work?.pointerBinding = nil
+        work = nil
         shown = nil
         recent.removeAll()
         values.removeAll()

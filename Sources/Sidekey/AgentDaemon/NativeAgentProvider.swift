@@ -250,6 +250,7 @@ final class NativeAgentProvider: CLIProvider {
                 var definition = NativeAgentAppControl.definition(work: work)
                 definition["strict"] = true
                 tools[index] = definition
+                if work.offersScreenClick { tools.insert(LiveMacPointer.definition, at: index) }
             }
             return tools
         }
@@ -259,6 +260,23 @@ final class NativeAgentProvider: CLIProvider {
         // Confirmed Whytap changes, shown by the app above the model's answer.
         var changes: [String] = []
         let receipt = AgentActionReceipt()
+        // Resolve a standalone launch before the first visual model request.
+        // Keep the same answer, history and follow-up lifecycle.
+        // WHY: .project-docs/decisions/2026-12-26-live-mac.md
+        if !tainted, let work, let mac = work.store.ports.mac, let live = options.liveTurn,
+           let launch = LiveMacLaunch(prompt), live.usingMac || launch.permitted(in: directory) {
+            let answer = try await mac.openLocally(launch, turn: work, options: options) { label in
+                continuation.yield(.toolExecuting(tool: NativeAgentAppControl.toolName, label: label))
+            }
+            if let answer {
+                try work.validate()
+                try? conversation.append(user: prompt, assistant: answer, directory: directory)
+                lock.withLock { sessionID = conversation.id }
+                continuation.yield(.finalAnswer(text: NativeAgentAppControl.markdownLiteral(answer)))
+                continuation.yield(.done(sources: []))
+                return
+            }
+        }
         var toolCount = 0, searchCount = 0, screenCount = 0
         // Reading the page again after a click takes a step too.
         let stepLimit = options.liveTurn?.usingMac == true ? 32 : 12
@@ -308,6 +326,11 @@ final class NativeAgentProvider: CLIProvider {
             if model.searchesInLastResponse > 0 {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
+            }
+            // Keep the provider call ID while normalizing the visual shortcut
+            // before policy, source isolation, execution and action receipts.
+            if !tainted, work?.offersScreenClick == true {
+                calls = calls.map { LiveMacPointer.action($0) ?? $0 }
             }
             // If the user continued while inference was running, close all
             // outstanding tool IDs without firing any stale proposals. Keep

@@ -957,6 +957,134 @@ final class NativeAgentAppControlTests: XCTestCase {
         }
     }
 
+    private func withDefaultBrowser(activate: Bool = true, _ check: (LiveMacPage, AgentWorkspace) async throws -> Void) async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let contents = root.appendingPathComponent("Chosen Browser.app/Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let browser = AgentMacAccess.App(pid: 313, bundle: "fixture.chosen.browser", name: "Chosen Browser")
+        let plist = ["CFBundleIdentifier": browser.bundle, "CFBundlePackageType": "APPL"]
+        try PropertyListEncoder().encode(plist).write(to: contents.appendingPathComponent("Info.plist"))
+        let page = LiveMacPage()
+        var mac = try XCTUnwrap(page.workspace().ports.mac)
+        mac.locations.roots = []
+        mac.locations.running = { [] }
+        mac.locations.browser = { contents.deletingLastPathComponent() }
+        var launches = 0
+        mac.launch = { candidate in
+            XCTAssertEqual(candidate.identifier, browser.bundle)
+            launches += 1
+            if activate { page.front = browser }
+            return browser
+        }
+        try await check(page, AgentWorkspace(ports: .init(mac: mac)))
+        XCTAssertEqual(launches, 1)
+    }
+
+    func testLiveMacDefaultBrowserOpensOnceLocallyAndKeepsTheConversation() async throws {
+        try await withDefaultBrowser { page, workspace in
+            try await withLiveConversation("Привет! Можешь открыть браузер?", objects: workspace,
+                script: [final("На экране браузер.")], screen: page.display.screen(),
+                usingMac: true, beforeSpeech: page.open) { mic, live, controller in
+                await waitFor { live.job == nil && live.phase == .listening && !controller.responseStore.streamingText.isEmpty }
+                XCTAssertEqual(controller.responseStore.streamingText, "Открыл Chosen Browser.")
+                XCTAssertNil(controller.responseStore.pendingPermission)
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+                XCTAssertEqual(page.reads, 0)
+                mic.next = "А что на экране?"
+                mic.begin()
+                mic.end()
+                await waitFor { controller.responseStore.streamingText == "На экране браузер." && live.job == nil }
+                XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
+                let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+                XCTAssertTrue(body.contains("Chosen Browser"))
+                XCTAssertEqual(mic.micOpens, 1)
+            }
+        }
+    }
+
+    func testOrdinaryLiveCanOpenTheDefaultBrowserWithoutAScreenGrant() async throws {
+        try await withDefaultBrowser { page, workspace in
+            try await withLiveConversation("Open the browser.", objects: workspace,
+                script: [final("Unexpected")]) { _, live, controller in
+                await waitFor { live.job == nil && live.phase == .listening && !controller.responseStore.streamingText.isEmpty }
+                XCTAssertEqual(controller.responseStore.streamingText, "Opened Chosen Browser.")
+                XCTAssertNil(live.screen.computer)
+                XCTAssertTrue(page.pointers.isEmpty)
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+            }
+        }
+    }
+
+    func testLiveMacBrowserRunningInBackgroundDoesNotClaimItIsVisible() async throws {
+        try await withDefaultBrowser(activate: false) { page, workspace in
+            try await withLiveConversation("Открой браузер", objects: workspace, script: [final("Unexpected")],
+                screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+                await waitFor { live.job == nil && live.phase == .listening && !controller.responseStore.streamingText.isEmpty }
+                XCTAssertTrue(controller.responseStore.streamingText.contains("не вышло на передний план"))
+                XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+            }
+        }
+    }
+
+    func testLiveMacUnconfiguredBrowserReportsTheProblemWithoutGuessingAnApp() async throws {
+        let page = LiveMacPage()
+        var mac = try XCTUnwrap(page.workspace().ports.mac)
+        mac.locations.browser = { nil }
+        mac.locations.running = { [] }
+        mac.launch = { _ in XCTFail("No substitution"); throw AgentWorkError.unavailable }
+        try await withLiveConversation("Please open my browser.", objects: AgentWorkspace(ports: .init(mac: mac)),
+            script: [final("Wrong")], screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            await waitFor { live.job == nil && live.phase == .listening && !controller.responseStore.streamingText.isEmpty }
+            XCTAssertTrue(controller.responseStore.streamingText.contains("default browser"))
+            XCTAssertFalse(controller.responseStore.streamingText.contains("Safari"))
+            XCTAssertTrue(StubURLProtocol.capturedBodies.isEmpty)
+        }
+    }
+
+    func testLiveMacFirstModelResultCanClickWithNoInspectAndGetsOneReceipt() async throws {
+        let page = LiveMacPage()
+        page.holds = [1]
+        defer { page.holds.removeAll() }
+        let plan = [
+            call("click_screen", ["x":500, "y":250], id:"direct"),
+            app("whytap_mac_inspect", ["text":true], id:"verify"),
+            call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
+        ]
+        try await withLiveConversation("Нажми на кнопку формы", objects: page.workspace(), script: plan,
+            screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            await waitFor { !page.pointers.isEmpty || live.phase == .review || page.reads > 0 }
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 1)
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertEqual(page.pointers.map(\.point), [CGPoint(x: -720, y: 545)])
+            XCTAssertEqual(live.macStep, "Clicked · 720, 225 pt")
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+            XCTAssertTrue(body.contains("\"name\":\"click_screen\""))
+            await waitFor { page.reads == 1 }
+            XCTAssertEqual(live.macStep, "Checking result…")
+            page.holds.removeAll()
+            await waitFor { live.phase == .listening && live.job == nil }
+            XCTAssertNil(live.macStep)
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertEqual(page.pointers.count, 1)
+            XCTAssertEqual(controller.responseStore.streamingText, "Готово.")
+        }
+    }
+
+    func testForgedQuickClickCannotDriveOrdinarySharing() async throws {
+        let page = LiveMacPage()
+        let frame = try page.display.frame(0.1)
+        let plan = [call("click_screen", ["x":500, "y":250], id:"forged"),final("Не нажал.")]
+        try await withLiveConversation("Покажи кнопку", objects: page.workspace(), script: plan, screen: page.display.screen(),
+                                       beforeSpeech: { await page.display.start($0, first:frame) }) { _,live,controller in
+            await waitFor { live.job == nil && controller.responseStore.streamingText == "Не нажал." }
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.first), as: UTF8.self)
+            XCTAssertFalse(body.contains("click_screen"))
+            XCTAssertTrue(page.pointers.isEmpty)
+            XCTAssertEqual(page.reads,0)
+        }
+    }
+
     func testLiveMacSpokenWaitCancelsAProposedSendAndKeepsTheMic() async throws {
         let page = LiveMacPage()
         page.destination = true

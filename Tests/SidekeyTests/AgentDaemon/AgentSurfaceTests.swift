@@ -156,6 +156,12 @@ final class AgentSurfaceTests: XCTestCase {
                                   onStop: {}, onRetry: {}, usingMac: true, workingWhileListening: i == 1)
             try render(strip, "mac-\(i)", width: frame.width, height: frame.height)
         }
+        for (index, step) in ["Opening Example Browser…", "Clicked · 720, 225 pt", "Checking result…", "No accessible window"].enumerated() {
+            let strip = LiveStrip(phase: .working, partial: "", level: 0.12, muted: false,
+                                  screen: .sharing, destination: "OpenAI", onKeyboard: {}, onScreen: {},
+                                  onMute: {}, onStop: {}, onRetry: {}, usingMac: true, macStep: step)
+            try render(strip, "mac-step-\(index)", width: frame.width, height: frame.height)
+        }
         try render(LiveComposerButton(action: {}, macAction: {}).background(Color.black), "mac-trigger",
                    width: LiveComposerButton.width, height: 22)
     }

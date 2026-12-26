@@ -21,6 +21,26 @@ struct LiveMacView: Sendable {
 
 struct LiveMacPointer: Sendable {
     enum Kind: String, Sendable { case click, scroll }
+
+    /// Only advertised during an explicit Use Mac share. Route it through
+    /// the same policy, target validation and receipt as other Mac actions.
+    static let toolName = "click_screen"
+    static var definition: [String: Any] {
+        let axis: [String: Any] = ["type": "integer", "minimum": 0, "maximum": 999]
+        return ["name": toolName, "strict": true,
+                "description": "Click a clear user-requested target on the latest FULL displayed image now, without a prior inspect call. x, y are thousandths from the top-left, 0...999. Only one click per new view. Verify the visible result.",
+                "parameters": ["type": "object", "additionalProperties": false, "required": ["x", "y"],
+                               "properties": ["x": axis, "y": axis]]]
+    }
+
+    static func action(_ call: NativeAgentToolCall) -> NativeAgentToolCall? {
+        guard call.name == toolName, Set(call.arguments.keys) == ["x", "y"] else { return nil }
+        var arguments = call.arguments
+        arguments["action"] = Kind.click.rawValue
+        return .init(id: call.id, name: NativeAgentAppControl.toolName,
+                     arguments: ["operation": AgentWorkCommand.macAction.name, "arguments": arguments])
+    }
+
     let kind: Kind
     let point: CGPoint
     let delta: Int32

@@ -58,7 +58,13 @@ actor AgentMacWindow {
         return view
     }
 
-    private func scan(match: String?, text: Bool, display: CGRect?) throws -> AgentMacAccess.Window {
+    /// Bind the window and focus to the outgoing view. This deliberately
+    /// stops before walking the controls on the page.
+    static func pointerWindow(_ app: AgentMacAccess.App, display: CGRect) async throws -> AgentMacAccess.Window {
+        try await AgentMacWindow(app: app).scan(match: nil, text: false, display: display, pointerOnly: true)
+    }
+
+    private func scan(match: String?, text: Bool, display: CGRect?, pointerOnly: Bool = false) throws -> AgentMacAccess.Window {
         try Task.checkCancellation()
         AXUIElementSetMessagingTimeout(root, 0.18)
         guard let window = focusedWindow() else {
@@ -84,6 +90,7 @@ actor AgentMacWindow {
             focusedValue = value
             selection = selectedRange(focus)
         }
+        if pointerOnly { return try result([], partial: false) }
         var results: [AgentMacAccess.Control] = []
         var nodes = [(window, false)]
         if let observedFocus { nodes.append((observedFocus, false)) }

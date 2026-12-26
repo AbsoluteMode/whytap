@@ -206,6 +206,39 @@ final class TodoTreeTests: XCTestCase {
         XCTAssertFalse(rows.contains { $0["title"] == .string("Level 6") || $0["title"] == .string("Under closed") })
     }
 
+    func testDashHandoffSurvivesOtherEditsAndDoesNotSpreadToSubtasks() throws {
+        run(["add", "--project", "Sales", "--json", meeting])
+        let root = String(id("Исследовать клин").prefix(8))
+        let board = "sales.Q2_2026-weekly"
+        let handoff = run(["set", root, "--dash", board, "--status", "Review"])
+        XCTAssertEqual(handoff.0, 0)
+        XCTAssertEqual(handoff.1["task"]?.object?["dashID"], .string(board))
+        XCTAssertEqual(handoff.1["task"]?.object?["status"], .string("Review"))
+        XCTAssertEqual(run(["set", root, "--project", "Team", "--title", "Report"]).0, 0)
+        XCTAssertEqual(run(["log", root, "Updated totals"]).0, 0)
+        XCTAssertEqual(run(["done", root]).0, 0)
+        let closed = list(all: true)
+        XCTAssertEqual(closed.compactMap { $0["dashID"]?.string }, [board])
+        XCTAssertEqual(closed.first?["project"], .string("Team"))
+        XCTAssertEqual(run(["reopen", root]).0, 0)
+        XCTAssertEqual(run(["set", root, "--dash", "server-status"]).0, 0)
+        XCTAssertEqual(list().first?["dashID"], .string("server-status"))
+        for _ in 1...2 { XCTAssertEqual(run(["set", root, "--no-dash"]).0, 0) }
+        XCTAssertNil(list().first?["dashID"])
+        XCTAssertEqual(list().first?["details"]?.object?["log"]?.array?.count, 1)
+    }
+
+    func testInvalidDashIDRejectsWholeEditBeforeDelivery() throws {
+        let client = Closed()
+        for id in ["", ".", "../outside", "file:///tmp", "x\n", "x/board", "test 2", "⚡️", String(repeating: "a", count: 121)] {
+            XCTAssertEqual(run(["set", "abcdefgh", "--title", "A", "--dash", id], client: client).0, 2, id)
+        }
+        XCTAssertTrue(DashIdentifier.isValid(String(repeating: "a", count: 120)))
+        XCTAssertEqual(run(["set", "abcdefgh", "--dash", "a", "--no-dash"], client: client).0, 2)
+        XCTAssertTrue(client.requests.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: url.path))
+    }
+
     func testInvalidRequestsTouchNeitherAppNorFile() throws {
         let client = Closed()
         client.reply = .appControl(.success(.null))

@@ -125,7 +125,7 @@ enum FeatureHotkey: Hashable {
         case .tool(.subtitles): return "Start Subtitles"
         case .tool(.screenshot): return "Capture an area or press twice for the full screen"
         case .tool(.notifs): return "Open Notify"
-        case .tool(.monitor): return "Open Monitor"
+        case .tool(.monitor): return "Open Dash"
         case .tool(.tasks): return "Open Tasks"
         case .tool(.caseVault): return "Open Case"
         case .tool(.clipboard): return "Open History"
@@ -604,10 +604,10 @@ enum FeatureCatalog {
                 clipCaption: "A build finishes and its notification appears beside the island.")
         case .monitor:
             return FeatureInfo(
-                feature: feature, name: "Monitor", kind: "Dashboards in the island",
-                line: "Numbers from your servers or anything you watch, kept up to date by your coding agent's collector.",
+                feature: feature, name: "Dash", kind: "Custom boards and reports",
+                line: "See a task result, explore a report or check live readings on a board your agent designs.",
                 video: .monitor, hotkeys: [.tool(.monitor)], activation: .islandTools([.monitor]), place: .screen,
-                clipCaption: "Open Monitor in the island and pick a dashboard to see its numbers.")
+                clipCaption: "Open Dash in the island and pick a board.")
         }
     }
 

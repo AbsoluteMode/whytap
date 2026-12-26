@@ -13,15 +13,18 @@ public struct TodoNode: Equatable, Sendable {
     public var completedAt: Date?
     public var parentID: UUID?
     public var project: String?
+    /// Local board identity only. The content stays in the Dash folder.
+    public var dashID: String?
     public var status: String?
     /// What a connector or an agent recorded about the task; nil for a plain task.
     public var details: TodoDetails?
 
     public init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
                 completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil,
-                project: String? = nil) {
+                project: String? = nil, dashID: String? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
         self.project = project
+        self.dashID = dashID
         self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 }
@@ -150,6 +153,7 @@ public enum TodoTree {
             if let status = node.status,
                normalizedStatus(status) != status || status.isEmpty || status.count > maxStatusLength { return false }
             if let details = node.details, !details.isValid { return false }
+            if let id = node.dashID, !DashIdentifier.isValid(id) { return false }
             var depth = 1
             var seen: Set<UUID> = [node.id]
             var cursor = node.parentID
@@ -384,7 +388,7 @@ public enum TodoTree {
     /// cascades to open descendants.
     public static func update(_ id: UUID, title: String? = nil, status: TodoChange<String?> = .keep,
                               parent: TodoChange<UUID?> = .keep, completed: Bool? = nil,
-                              project: TodoChange<String?> = .keep,
+                              project: TodoChange<String?> = .keep, dashID: TodoChange<String?> = .keep,
                               in nodes: inout [TodoNode], now: Date) throws {
         var working = nodes
         guard let index = working.firstIndex(where: { $0.id == id }) else {
@@ -392,6 +396,7 @@ public enum TodoTree {
         }
         if let title { working[index].title = try PlannerTodoFile.validatedTitles([title])[0] }
         if case .set(let value) = status { working[index].status = try validatedStatus(value) }
+        if case .set(let id) = dashID { working[index].dashID = try id.map(DashIdentifier.validated) }
         if case .set(let newParent) = parent, newParent != working[index].parentID {
             if let newParent {
                 guard newParent != id, !descendants(of: id, in: working).contains(newParent) else {
@@ -478,7 +483,7 @@ public enum TodoTree {
 public enum TodoRequest: Equatable, Sendable {
     case add(items: [TodoItem], parent: String?, project: String? = nil)
     case update(id: String, title: String?, status: TodoChange<String?>, parent: TodoChange<String?>, completed: Bool?,
-                project: TodoChange<String?> = .keep)
+                project: TodoChange<String?> = .keep, dashID: TodoChange<String?> = .keep)
     case list(includeCompleted: Bool)
     case log(id: String, text: String, source: String?, from: String?)
 
@@ -507,12 +512,13 @@ public enum TodoRequest: Equatable, Sendable {
             if let parent { result["parentID"] = .string(parent) }
             if let project { result["project"] = .string(project) }
             return result
-        case .update(let id, let title, let status, let parent, let completed, let project):
+        case .update(let id, let title, let status, let parent, let completed, let project, let dashID):
             var result: [String: AppControlValue] = ["id": .string(id)]
             if let title { result["title"] = .string(title) }
             if case .set(let value) = status { result["status"] = value.map(AppControlValue.string) ?? .null }
             if case .set(let value) = parent { result["parentID"] = value.map(AppControlValue.string) ?? .null }
             if case .set(let value) = project { result["project"] = value.map(AppControlValue.string) ?? .null }
+            if case .set(let id) = dashID { result["dashID"] = id.map(AppControlValue.string) ?? .null }
             if let completed { result["completed"] = .bool(completed) }
             return result
         case .list(let includeCompleted):
@@ -613,9 +619,9 @@ public enum TodoRequest: Equatable, Sendable {
             self = .add(items: items, parent: try reference("parentID"),
                         project: arguments["project"] == nil ? nil : try projectName())
         case "todo_update":
-            guard Set(arguments.keys).isSubset(of: ["id", "title", "status", "parentID", "completed", "project"]),
+            guard Set(arguments.keys).isSubset(of: ["id", "title", "status", "parentID", "completed", "project", "dashID"]),
                   let id = try reference("id"), arguments.count > 1 else {
-                throw invalid("Pass id and at least one of title, status (null clears), parentID (null moves to the top), project (null removes the project) or completed.")
+                throw invalid("Pass id and at least one of title, status (null clears), parentID (null moves to the top), project (null removes the project), dashID (null detaches) or completed.")
             }
             var title: String?
             if let value = arguments["title"] {
@@ -639,7 +645,13 @@ public enum TodoRequest: Equatable, Sendable {
             }
             var project: TodoChange<String?> = .keep
             if let value = arguments["project"] { project = .set(value == .null ? nil : try projectName()) }
-            self = .update(id: id, title: title, status: status, parent: parent, completed: completed, project: project)
+            var dashID: TodoChange<String?> = .keep
+            if let value = arguments["dashID"] {
+                guard value == .null || value.string != nil else { throw invalid("dashID must be a board id or null.") }
+                dashID = .set(try value.string.map(DashIdentifier.validated))
+            }
+            self = .update(id: id, title: title, status: status, parent: parent, completed: completed,
+                           project: project, dashID: dashID)
         case "todo_list":
             guard Set(arguments.keys).isSubset(of: ["includeCompleted"]),
                   arguments["includeCompleted"] == nil || arguments["includeCompleted"]?.bool != nil else {
@@ -674,7 +686,7 @@ public enum TodoRequest: Equatable, Sendable {
             let planned = try TodoTree.add(items, under: parentID, to: &nodes, now: now, project: project.map(canonical))
             let final = nodes
             return { PlannerTodoFile.result(planned, delivery: $0, nodes: final) }
-        case .update(let id, let title, let status, let parent, let completed, let project):
+        case .update(let id, let title, let status, let parent, let completed, let project, let dashID):
             let target = try TodoTree.resolve(id, in: nodes)
             let parentChange: TodoChange<UUID?>
             switch parent {
@@ -683,8 +695,8 @@ public enum TodoRequest: Equatable, Sendable {
             }
             var projectChange = project
             if case .set(let name) = project { projectChange = .set(try name.map(canonical)) }
-            try TodoTree.update(target, title: title, status: status, parent: parentChange, completed: completed, project: projectChange,
-                                in: &nodes, now: now)
+            try TodoTree.update(target, title: title, status: status, parent: parentChange, completed: completed,
+                                project: projectChange, dashID: dashID, in: &nodes, now: now)
             let final = nodes
             return { PlannerTodoFile.updated(target, delivery: $0, nodes: final) }
         case .list(let includeCompleted):

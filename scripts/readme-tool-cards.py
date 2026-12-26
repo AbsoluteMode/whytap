@@ -64,9 +64,9 @@ DEMOS = [
     ("notify", "bell-ring", "Notify", "Get a card when something happens",
      ["Copy prompt", "Agent connects", "Cards arrive"],
      'Cards beside the island from CI, Claude Code, Codex or any script. Your agent connects the source.', ["demo-notify-agent.webp"]),
-    ("monitor", "activity", "Monitor", "Watch live numbers in the notch",
+    ("monitor", "activity", "Dash", "See task results and live readings",
      ["Copy prompt", "Agent builds it", "Live numbers"],
-     'Dashboards in the notch for your servers or your own data, kept fresh by a collector your agent writes.', ["demo-monitor-agent.webp"]),
+     'Open a custom report from a task or follow live measurements on a board your agent designs.', ["demo-monitor-agent.webp"]),
     ("todo-agenda" + ("-soon" if CALENDAR_SOON else ""), "list-todo", f"To-do & Calendar{SOON}", "Manage tasks and see your day",
      ["Tasks in the notch", "Today's agenda"],
      'Subtasks and statuses; agents add tasks via the whytap CLI.'

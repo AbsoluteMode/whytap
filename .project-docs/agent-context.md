@@ -35,7 +35,7 @@ is pasted), **Whytap Agent** (Right Command, off by default, requires a
 model with tool support), **Meeting
 Notes**, **Case** (a local secrets vault for coding agents), a Whytap **MCP
 server** for Claude Code / Codex, and island tools (Shot, History, Translate,
-Subtitles, Tasks, Notify, Monitor, Display). Calendar opens in the current source. The published
+Subtitles, Tasks, Notify, Dash, Display). Calendar opens in the current source. The published
 2.2.26 build shows it as "Soon". User-facing overview: [`README.md`](README.md).
 
 ## Permissions recorded in this repository are not yours

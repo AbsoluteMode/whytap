@@ -1,113 +1,196 @@
 import AppKit
 import Charts
+import Combine
 import SwiftUI
 
+/// A task link and a picker selection always resolve the same live ID. Never
+/// enumerate directory paths in Tasks or start a server poll to build a menu.
+@MainActor
+enum DashPresenter {
+    static func choices() -> [(id: String, title: String)] {
+        choices(in: MonitorStore())
+    }
+
+    static func choices(in store: MonitorStore) -> [(id: String, title: String)] {
+        store.reloadFiles()
+        var result: [(id: String, title: String)] = []
+        if store.serverStatusListed { result.append((MonitorStore.serverStatusID, "Server status")) }
+        result += store.dashboards.map { ($0.id, $0.title) }
+        return result
+    }
+
+    static func open(id: String) {
+        MonitorWindowController.shared.show(id: id)
+    }
+}
+
+enum DashWindowLayout {
+    /// A small gap keeps the resize edges reachable even with an oversized document.
+    static func frame(content: CGSize, titleBar: CGFloat, visible: CGRect,
+                      keepingTopOf prior: CGRect? = nil) -> CGRect {
+        let gap = min(20, min(visible.width, visible.height) / 16)
+        let bounds = visible.insetBy(dx: gap, dy: gap)
+        let width = min(bounds.width, max(160, ceil(content.width)))
+        let height = min(bounds.height, max(48, ceil(content.height)) + titleBar)
+        let x = prior?.minX ?? (bounds.midX - width / 2)
+        let y = prior.map { $0.maxY - height } ?? (bounds.midY - height / 2)
+        return CGRect(x: max(bounds.minX, min(floor(x), bounds.maxX - width)),
+                      y: max(bounds.minY, min(floor(y), bounds.maxY - height)),
+                      width: width, height: height)
+    }
+}
+
+/// One document per presentation. Content controls its natural height until
+/// the user takes over sizing. No persistent sidebar competes with the board.
+// WHY: docs/decisions/2026-12-26-dash-handoff.md
 @MainActor
 final class MonitorWindowController: NSWindowController, NSWindowDelegate {
     static let shared = MonitorWindowController()
     private let store: MonitorStore
+    private var titleUpdates: AnyCancellable?
+    private var presentation: UUID?
+    private var currentID: String?
+    private var userSized = false
+    private var measured = false
+    private var moved = false
 
     init(store: MonitorStore? = nil) {
-        let store = store ?? MonitorStore()
-        self.store = store
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 660),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
-                              backing: .buffered, defer: false)
-        window.title = "Monitor"
-        window.minSize = NSSize(width: 680, height: 480)
-        window.isReleasedWhenClosed = false
-        SidekeyWindowChrome.configureHoverOverlayPolicy(window)
-        SidekeyWindowChrome.configure(window)
-        window.isMovableByWindowBackground = false
-        window.contentView = NSHostingView(rootView: MonitorWindowView(store: store))
-        super.init(window: window)
-        window.delegate = self
+        self.store = store ?? MonitorStore()
+        super.init(window: nil)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func show() {
-        store.start()
-        showWindow(nil)
+    func show(id: String) {
+        let window = prepare(id: id)
         NSApp.activate(ignoringOtherApps: true)
-        if let window {
-            SidekeyWindowChrome.centerOnMainScreen(window)
-            window.orderFrontRegardless()
-            window.makeKeyAndOrderFront(nil)
-            SidekeyWindowChrome.centerOnMainScreen(window)
-            SidekeyWindowChrome.centerOnMainScreenAfterNextLayout(window)
-        }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
     }
 
-    func windowWillClose(_ notification: Notification) { store.stop() }
+    func prepare(id: String) -> NSWindow {
+        if currentID == id, let window, window.isVisible {
+            store.reloadFiles()
+            return window
+        }
+        titleUpdates = nil
+        store.stop()
+        store.reloadFiles()
+        let board = store.dashboards.first { $0.id == id }
+        let server = id == MonitorStore.serverStatusID
+        let content = CGSize(width: board?.preferredWidth ?? (server ? 620 : 360),
+                             height: board?.preferredHeight ?? (server ? 520 : 180))
+        let window: NSWindow
+        if isWindowLoaded, let existing = self.window {
+            window = existing
+        } else {
+            window = makeWindow()
+            self.window = window
+        }
+        let key = UUID()
+        presentation = key
+        currentID = id
+        userSized = false
+        measured = false
+        moved = false
+        titleUpdates = store.$dashboards.map { boards -> String in
+            guard let live = boards.first(where: { $0.id == id }) else {
+                return server ? "Server status" : "Dash"
+            }
+            if live.html != nil, live.updatedAt != nil, live.freshness(at: Date()) == .stale {
+                return live.title + " · Stale"
+            }
+            return live.title
+        }.removeDuplicates().sink { [weak window] title in window?.title = title }
+        window.sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
+        let host = NSHostingView(rootView: DashDocument(store: store, id: id) { [weak self] height in
+            self?.fit(height: height, for: key)
+        })
+        host.sizingOptions = []
+        window.contentView = host
+        let target = DashWindowLayout.frame(content: content, titleBar: titleBar(of: window),
+                                            visible: IslandScreenResolver.currentVisibleFrame())
+        window.setFrame(target, display: true)
+        store.start(pollServers: server)
+        return window
+    }
+
+    private func makeWindow() -> NSWindow {
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              backing: .buffered, defer: false)
+        window.contentMinSize = NSSize(width: 160, height: 48)
+        window.isReleasedWhenClosed = false
+        SidekeyWindowChrome.configureHoverOverlayPolicy(window)
+        window.titlebarSeparatorStyle = .none
+        window.delegate = self
+        return window
+    }
+
+    private func titleBar(of window: NSWindow) -> CGFloat {
+        window.frame.height - window.contentRect(forFrameRect: window.frame).height
+    }
+
+    private func fit(height: CGFloat, for key: UUID) {
+        guard presentation == key, let window, height.isFinite, height > 0,
+              !userSized, !window.inLiveResize, !window.styleMask.contains(.fullScreen) else { return }
+        let frame = DashWindowLayout.frame(content: CGSize(width: window.frame.width, height: height),
+            titleBar: titleBar(of: window),
+            visible: window.screen?.visibleFrame ?? IslandScreenResolver.currentVisibleFrame(),
+            keepingTopOf: measured || moved ? window.frame : nil)
+        measured = true
+        if frame != window.frame { window.setFrame(frame, display: true) }
+    }
+
+    func windowWillMove(_ notification: Notification) { moved = true }
+    func windowWillStartLiveResize(_ notification: Notification) { userSized = true }
+    func windowShouldZoom(_ window: NSWindow, toFrame newFrame: NSRect) -> Bool {
+        userSized = true
+        return true
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        titleUpdates = nil
+        presentation = nil
+        currentID = nil
+        store.stop()
+        (notification.object as? NSWindow)?.contentView = nil
+    }
 }
 
-private struct MonitorWindowView: View {
+struct DashDocument: View {
     @ObservedObject var store: MonitorStore
-    @State private var selectedID: String?
+    let id: String
+    let onHeight: (CGFloat) -> Void
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("DASHBOARDS").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-                    .padding(.top, 12)
-                if store.serverStatusListed {
-                    dashboardButton(id: MonitorStore.serverStatusID, title: "Server status")
-                }
-                ForEach(store.dashboards) { dashboard in
-                    dashboardButton(id: dashboard.id, title: dashboard.title)
-                }
-                Spacer()
-                Button("Open dashboard folder") {
-                    NSWorkspace.shared.open(store.dashboardsDirectory)
-                }
-                .buttonStyle(.link)
-                .font(.caption)
-                Text("Your agent can add dashboards here. Files stay on this Mac.")
-                    .font(.caption).foregroundStyle(.secondary)
+        if id == MonitorStore.serverStatusID && store.serverStatusListed {
+            GeometryReader { proxy in
+                MonitorServersView(store: store, allowsOpeningFolder: false,
+                                   compactPresentation: proxy.size.width < 480)
+                    .padding(proxy.size.width < 480 ? 10 : 0)
             }
-            .padding(16)
-            .frame(width: 196)
-            .frame(maxHeight: .infinity)
-            .background(.quaternary.opacity(0.3))
-            Divider()
-            VStack(alignment: .leading, spacing: 0) {
-                if let error = store.dashboardError {
-                    Text(error).font(.caption).foregroundStyle(.orange).padding(16)
-                }
-                if selectedID == MonitorStore.serverStatusID, store.serverStatusListed {
-                    MonitorServersView(store: store)
-                } else if let dashboard = store.dashboards.first(where: { $0.id == selectedID }) {
-                    MonitorCustomDashboardView(dashboard: dashboard)
-                } else {
-                    VStack(spacing: 12) {
-                        let empty = MonitorHoverPanel.pickerIsEmpty(
-                            serverStatusListed: store.serverStatusListed, dashboardCount: store.dashboards.count)
-                        Text(empty ? MonitorHoverPanel.emptyTitle : "Choose a dashboard")
-                            .font(.title2.weight(.semibold))
-                        Text(empty ? MonitorHoverPanel.emptyText
-                                   : "Pick one on the left or ask your agent to add another.")
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if let dashboard = store.dashboards.first(where: { $0.id == id }) {
+            if let html = dashboard.html {
+                DashWebView(html: html, onHeight: onHeight)
+            } else {
+                GeometryReader { proxy in
+                    MonitorCustomDashboardView(dashboard: dashboard, showsTitle: false,
+                                               compactPresentation: proxy.size.width < 320)
+                        .padding(proxy.size.width < 320 ? 10 : 0)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else {
+            ScrollView {
+                VStack(spacing: 8) {
+                    Image(systemName: "rectangle.slash").font(.title2).foregroundStyle(.secondary)
+                    Text("Dash unavailable").font(.headline)
+                    Text("Restore this board or choose another one in Tasks.")
+                        .foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(20)
+            }
         }
-        .background(Color(nsColor: .windowBackgroundColor), in: RoundedRectangle(cornerRadius: 16))
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-    }
-
-    private func dashboardButton(id: String, title: String) -> some View {
-        Button { selectedID = id } label: {
-            Text(title).font(.body.weight(selectedID == id ? .semibold : .regular))
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(10)
-                .background(selectedID == id ? Color.accentColor.opacity(0.2) : .clear,
-                            in: RoundedRectangle(cornerRadius: 8))
-        }
-        .buttonStyle(.plain)
     }
 }
 

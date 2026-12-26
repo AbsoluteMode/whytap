@@ -123,6 +123,7 @@ struct PlannerTasksView: View {
                                 .accessibilityLabel(task.completed ? "Reopen task: \(task.title)" : "Complete task: \(task.title)")
                                 Text(task.title).strikethrough(task.completed).frame(maxWidth: .infinity, alignment: .leading)
                                     .textSelection(.enabled)
+                                TodoDashControl(task: task, store: store, ink: .primary)
                                 Button { editing = task } label: { Image(systemName: "pencil") }
                                     .buttonStyle(.borderless).help("Edit task").accessibilityLabel("Edit task: \(task.title)")
                                 Button { deleting = task } label: { Image(systemName: "trash") }

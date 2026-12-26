@@ -157,6 +157,34 @@ final class PlannerExternalChangesTests: XCTestCase {
         wait(for: [seen], timeout: 3)
     }
 
+    func testDashHandoffAcrossAppHelperAndStaleTaskEditor() async throws {
+        let store = PlannerStore(url: url)
+        var task = PlannerTask(title: "Review")
+        XCTAssertTrue(store.saveTask(task))
+        let controller = AppControlController(planner: { store })
+        let id = AppControlValue.string(task.id.uuidString)
+        let handoff = await controller.handle(AppControlRequest("todo_update", arguments: [
+            "id": id, "dashID": .string("weekly")]))
+        XCTAssertTrue(handoff.ok)
+        XCTAssertEqual(handoff.data.object?["task"]?.object?["dashID"], .string("weekly"))
+        XCTAssertEqual(store.archive.tasks.first?.dashID, "weekly")
+        XCTAssertFalse(store.setDash("../outside", for: task.id, replacing: "weekly"))
+        XCTAssertFalse(store.setDash("other", for: UUID(), replacing: nil))
+        XCTAssertEqual(PlannerStore(url: url).archive.tasks.first?.dashID, "weekly")
+
+        let update = try TodoRequest("todo_update", ["id": id, "dashID": .string("monthly")])
+        _ = try PlannerTodoFile.applyOffline(update, at: url)
+        task.title = "Renamed"
+        XCTAssertTrue(store.saveTask(task))
+        XCTAssertEqual(store.archive.tasks.first?.dashID, "monthly")
+        let listed = await controller.handle(AppControlRequest("todo_list"))
+        XCTAssertEqual(listed.data.object?["tasks"]?.array?.first?.object?["dashID"], .string("monthly"))
+        let stale = try XCTUnwrap(store.archive.tasks.first)
+        XCTAssertTrue(store.setDash(nil, for: task.id, replacing: "monthly"))
+        XCTAssertTrue(store.saveTask(stale))
+        XCTAssertNil(PlannerStore(url: url).archive.tasks.first?.dashID)
+    }
+
     func testAppControlAddAndListConfirmFromSavedState() async throws {
         let store = PlannerStore(url: url)
         XCTAssertTrue(store.saveTask(PlannerTask(title: "Earlier")))

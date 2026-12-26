@@ -181,9 +181,12 @@ You must confirm the recipient and text or file for each send, even in
 Bypass mode. After reading from Telegram the Agent can send only through
 that same connector. It cannot send after reading another source.
 
-Monitor dashboard snapshots and server connection references also stay locally.
-The app runs a fixed read-only Linux metrics collector through SSH; dashboards
-cannot embed commands or executable HTML. UT/Sferyx configuration belongs to
+Dash uses the existing local Monitor folder for snapshots and server references.
+The network table calls the built-in server collector Monitor.
+The app renders board HTML and CSS in a nonpersistent view with page scripts
+and external resources disabled. A task link shares the board ID with task
+tools. Opening a custom report from Tasks does not poll SSH. Server status
+uses the existing fixed read-only Linux metrics collector. UT/Sferyx configuration belongs to
 the user’s local files and is absent from the source repository.
 
 The Display tool reads and sets the display backlight through macOS DisplayServices

@@ -1,9 +1,8 @@
 import Foundation
 
 /// The two shared rows at the top of Models: one speech model for every
-/// speech feature, one LLM for every text feature. A shared row is not a
-/// stored setting: it is read from the per-feature routes, and picking in it
-/// writes those routes. Advanced keeps the per-feature menus.
+/// speech feature, one LLM for every text feature. Picking writes the
+/// per-feature routes. Advanced can keep independent exceptions.
 // WHY: .project-docs/decisions/2026-11-22-shared-model-rows.md
 enum SharedModelKind: String, CaseIterable, Identifiable, Sendable {
     case speech
@@ -52,8 +51,7 @@ struct SharedPlanItem: Equatable {
 /// A shared row as the Models card shows it.
 struct SharedModelRow: Equatable, Identifiable {
     let kind: SharedModelKind
-    /// The model most features follow; `nil` when nothing is set or the
-    /// features disagree (`isMixed`).
+    /// The chosen default, or the model most features already follow.
     let choice: FeatureRoute?
     let choiceTitle: String?
     let isMixed: Bool
@@ -98,6 +96,7 @@ struct SharedModelPlanner {
     /// What `feature`'s picker does with `model` of `account` (memoized by the caller).
     let reach: (String, ProviderAccount, AIFeature) -> PickerReach
     let route: (AIFeature) -> FeatureRoute?
+    var preferredLLM: FeatureRoute? = nil
 
     /// The route a shared `choice` gives `feature`: the chosen model where the
     /// feature's picker offers it; for recorded speech (Meetings) the
@@ -154,7 +153,13 @@ struct SharedModelPlanner {
     /// Whether `feature`'s saved route is what `choice` gives it. A pinned
     /// OpenRouter provider is a detail of the same model, not a custom choice.
     func follows(_ feature: AIFeature, _ choice: FeatureRoute) -> Bool {
-        guard let current = route(feature), let planned = plan(choice, for: feature).route else { return false }
+        guard let current = route(feature) else { return false }
+        // A failed probe changes availability, never the saved text model.
+        // Only speech can use a different model as a recorded counterpart.
+        if feature.mode == .llm {
+            return current.account == choice.account && current.model == choice.model
+        }
+        guard let planned = plan(choice, for: feature).route else { return false }
         return current.account == planned.account && current.model == planned.model
     }
 
@@ -183,15 +188,24 @@ struct SharedModelPlanner {
             return SharedModelRow(kind: kind, choice: nil, choiceTitle: nil, isMixed: false,
                                   custom: [], unset: unset, uncovered: [])
         }
+        // An Advanced change must never promote an exception to the default.
+        if kind == .llm, let preferredLLM {
+            return row(for: preferredLLM, kind: kind, title: title, unset: unset)
+        }
         guard let best, best.followers * 2 > routed else {
             let custom = features.filter { route($0) != nil }
             return SharedModelRow(kind: kind, choice: nil, choiceTitle: nil, isMixed: true,
                                   custom: custom, unset: unset, uncovered: [])
         }
-        let plan = self.plan(best.choice, kind: kind)
-        let custom = features.filter { route($0) != nil && !follows($0, best.choice) }
+        return row(for: best.choice, kind: kind, title: title, unset: unset)
+    }
+
+    private func row(for choice: FeatureRoute, kind: SharedModelKind, title: (ProviderAccount) -> String,
+                     unset: [AIFeature]) -> SharedModelRow {
+        let plan = self.plan(choice, kind: kind)
+        let custom = kind.features.filter { route($0) != nil && !follows($0, choice) }
         let uncovered = plan.filter { $0.route == nil && route($0.feature) == nil }
-        return SharedModelRow(kind: kind, choice: best.choice, choiceTitle: title(best.choice.account), isMixed: false,
+        return SharedModelRow(kind: kind, choice: choice, choiceTitle: title(choice.account), isMixed: false,
                               custom: custom, unset: unset, uncovered: uncovered)
     }
 }

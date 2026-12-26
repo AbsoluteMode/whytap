@@ -36,6 +36,8 @@ struct OpenAICompatibleLLMEndpoint: Equatable {
     var textAPI: TextAPI = .chatCompletions
     /// Captured with the selected model so a retry keeps the original tier.
     var requestsPriority = false
+    /// Validated for this feature and model. Auto keeps the profile's policy.
+    var reasoningEffort: String? = nil
 
     static func openAI(apiKey: String?, priority: Bool = false) -> OpenAICompatibleLLMEndpoint {
         .init(baseURL: URL(string: "https://api.openai.com/v1")!, apiKey: apiKey,
@@ -234,7 +236,9 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
 
         let discoveryStarted = ProcessInfo.processInfo.systemUptime
         let reasoning: OpenRouterReasoningSetting?
-        if isDictation, endpoint.sendsOpenRouterHeaders {
+        if endpoint.sendsOpenRouterHeaders, let level = endpoint.reasoningEffort {
+            reasoning = level == "none" ? .init(enabled: false, effort: nil) : .init(enabled: nil, effort: level)
+        } else if isDictation, endpoint.sendsOpenRouterHeaders {
             reasoning = await reasoningCatalog.setting(model: trimmedModel, baseURL: endpoint.baseURL, session: session)
         } else {
             reasoning = nil
@@ -243,8 +247,9 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         let discoveryMs = Int((ProcessInfo.processInfo.systemUptime - discoveryStarted) * 1000)
         let provider = providerPreferences(for: endpoint)
         // WHY: .project-docs/decisions/2026-11-24-smart-minimal-reasoning.md
-        var directEffort: String? = nil
-        if profile == .smart, endpoint.textAPI == .openAI, !reasoningRefusals.contains(.openAI, model: trimmedModel) {
+        var directEffort = endpoint.textAPI == .openAI ? endpoint.reasoningEffort : nil
+        if directEffort == nil, profile == .smart, endpoint.textAPI == .openAI,
+           !reasoningRefusals.contains(.openAI, model: trimmedModel) {
             directEffort = SmartDirectReasoning.openAIEffort(model: trimmedModel)
         }
         struct ChatRequest: Encodable {
@@ -280,7 +285,7 @@ struct OpenRouterLLMClient: OpenRouterLLMClienting {
         let requestStarted = ProcessInfo.processInfo.systemUptime
         var (data, response) = try await send()
         var refusedEffort = false
-        if directEffort != nil, (response as? HTTPURLResponse)?.statusCode == 400 {
+        if endpoint.reasoningEffort == nil, directEffort != nil, (response as? HTTPURLResponse)?.statusCode == 400 {
             // The request goes once more exactly as before this policy. The
             // model is marked below, only once that repeat returns an answer;
             // a request refused both ways (too long an input, a model that is

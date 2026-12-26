@@ -75,13 +75,13 @@ final class DirectLLMRouteResolverTests: XCTestCase {
             let resolver = DirectLLMRouteResolver(feature: feature, routing: routing, keys: keys)
             let automatic = try await resolver.routeIfEnabled()
             XCTAssertEqual(automatic?.endpoint.requestsPriority, false)
-            routing.llmPriority.setEnabled(true, for: selected)
+            routing.llmSettings.setEnabled(true, for: feature, route: selected)
             let optedIn = try await resolver.routeIfEnabled()
             XCTAssertEqual(optedIn?.endpoint.requestsPriority, feature != .agent, feature.rawValue)
             routing.setRoute(.init(account: .openAI, model: "gpt-5.5"), for: feature)
             let changed = try await resolver.routeIfEnabled()
             XCTAssertEqual(changed?.endpoint.requestsPriority, false)
-            routing.llmPriority.setEnabled(false, for: selected)
+            routing.llmSettings.setEnabled(false, for: feature, route: selected)
         }
     }
 
@@ -91,11 +91,11 @@ final class DirectLLMRouteResolverTests: XCTestCase {
         try keys.save("or-key", account: OpenRouterLLMKeyStore.account)
         let selected = FeatureRoute(account: .openRouter, model: "vendor/model")
         routing.setRoute(selected, for: .meetingNotes)
-        routing.llmPriority.updateEndpoints([
+        routing.llmSettings.updateEndpoints([
             .init(tag: "vendor/fast", providerName: "Vendor", quantization: nil, latencyMs: nil,
                   tokensPerSecond: nil, isUp: true, serviceTier: "priority")
         ], for: selected.model)
-        routing.llmPriority.setEnabled(true, for: selected)
+        routing.llmSettings.setEnabled(true, for: .meetingNotes, route: selected)
         let resolver = DirectLLMRouteResolver(feature: .meetingNotes, routing: routing, keys: keys)
         let automatic = try await resolver.routeIfEnabled()
         XCTAssertEqual(automatic?.endpoint.requestsPriority, true)

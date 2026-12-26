@@ -34,6 +34,7 @@ final class SQLiteHistoryStore: HistoryStore, @unchecked Sendable {
     private var handle: OpaquePointer?
     private let path: String
     private let queue = DispatchQueue(label: "com.rootwise.sidekey.history")
+    private let pendingDropWrites = DispatchGroup()
 
     init(path: String) throws {
         var db: OpaquePointer?
@@ -202,25 +203,47 @@ final class SQLiteHistoryStore: HistoryStore, @unchecked Sendable {
         targetApp: String?
     ) throws -> Int64 {
         try queue.sync {
-            let stmt = try prepare("""
-                INSERT INTO drop_entries
-                    (created_at, raw_transcript, formatted_text, target_app)
-                VALUES (?, ?, ?, ?);
-            """)
-            defer { sqlite3_finalize(stmt) }
-
-            sqlite3_bind_double(stmt, 1, createdAt.timeIntervalSince1970)
-            try bindText(stmt, index: 2, value: rawTranscript)
-            try bindText(stmt, index: 3, value: formattedText)
-            if let targetApp {
-                try bindText(stmt, index: 4, value: targetApp)
-            } else {
-                sqlite3_bind_null(stmt, 4)
-            }
-
-            try step(stmt)
-            return sqlite3_last_insert_rowid(handle)
+            try writeDropEntry(createdAt: createdAt, rawTranscript: rawTranscript,
+                               formattedText: formattedText, targetApp: targetApp)
         }
+    }
+
+    /// Submit directly to the store queue. A subsequent read, Edit insert or
+    /// cap enforcement cannot pass this write, even while VACUUM owns SQLite.
+    func enqueueDropEntry(createdAt: Date, rawTranscript: String, formattedText: String, targetApp: String?) {
+        queue.async(group: pendingDropWrites) { [self] in
+            _ = try? writeDropEntry(createdAt: createdAt, rawTranscript: rawTranscript,
+                                    formattedText: formattedText, targetApp: targetApp)
+        }
+    }
+
+    /// Called on ordinary quit once producers have stopped. No pending write
+    /// needs the main actor to complete. An unrelated scrub alone never delays quit.
+    func waitForPendingDropWrites() {
+        pendingDropWrites.wait()
+    }
+
+    private func writeDropEntry(createdAt: Date, rawTranscript: String,
+                                formattedText: String, targetApp: String?) throws -> Int64 {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let stmt = try prepare("""
+            INSERT INTO drop_entries
+                (created_at, raw_transcript, formatted_text, target_app)
+            VALUES (?, ?, ?, ?);
+        """)
+        defer { sqlite3_finalize(stmt) }
+
+        sqlite3_bind_double(stmt, 1, createdAt.timeIntervalSince1970)
+        try bindText(stmt, index: 2, value: rawTranscript)
+        try bindText(stmt, index: 3, value: formattedText)
+        if let targetApp {
+            try bindText(stmt, index: 4, value: targetApp)
+        } else {
+            sqlite3_bind_null(stmt, 4)
+        }
+
+        try step(stmt)
+        return sqlite3_last_insert_rowid(handle)
     }
 
     // MARK: - Reads

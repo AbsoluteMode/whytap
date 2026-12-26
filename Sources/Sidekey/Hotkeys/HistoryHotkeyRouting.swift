@@ -19,12 +19,22 @@ enum HistoryHotkeyRouting {
 
     static var isKey: Bool { key.withLock { $0 } }
 
-    static func ownsPress(_ code: CGKeyCode, flags: CGEventFlags, isRepeat: Bool) -> Bool {
+    /// Only the modifiers of the active Hold gesture belong to Drop.
+    /// Carbon still matches the registered shortcut against the actual flags.
+    @MainActor static var heldDropModifiers: CGEventFlags {
+        guard isKey, AppState.shared.phase == .recording else { return [] }
+        let config = HotkeyPreferences.shared.configuration
+        guard config.normalizedDropGesture == .hold, case .combo(let combo) = config.dropVoiceShortcut else { return [] }
+        return combo.cgEventFlags.intersection(SpaceHoldMonitor.functionalModifierMask)
+    }
+
+    static func ownsPress(_ code: CGKeyCode, flags: CGEventFlags, isRepeat: Bool,
+                          heldDropModifiers: CGEventFlags = []) -> Bool {
         let modifiers = flags.intersection(SpaceHoldMonitor.functionalModifierMask)
         if let combo = registered.withLock({ $0 }), combo.keyCode == code, combo.cgEventFlags == modifiers {
             return !isRepeat
         }
-        guard modifiers.isEmpty, isKey else { return false }
+        guard modifiers.subtracting(heldDropModifiers).isEmpty, isKey else { return false }
         switch Int(code) {
         case kVK_LeftArrow, kVK_RightArrow, kVK_DownArrow, kVK_UpArrow: return true
         case kVK_Return, kVK_ANSI_KeypadEnter, kVK_Escape: return !isRepeat

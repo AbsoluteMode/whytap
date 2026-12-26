@@ -74,8 +74,8 @@ final class AutoPasteEngine {
         var returnedField: ReturnedField?
     }
 
-    /// Only a take that returned the keyboard from an idle Tasks panel
-    /// requires this exact external window and field through delivery and Retry.
+    /// A Drop returning from Tasks and a History selection can bind
+    /// delivery to the original external window and field.
     /// Keep the check on the take, independent of later foreground captures.
     final class ReturnedField: Equatable {
         let focused: @MainActor () -> Bool
@@ -273,6 +273,7 @@ final class AutoPasteEngine {
         var ownedChangeCount: Int
         /// The last change count found to hold foreign content.
         var foreignChangeCount: Int?
+        var restoredChangeCount: Int?
         /// The restore after Cmd+V; nil before Cmd+V.
         var task: Task<Void, Never>?
         /// A newer take waits to write: end at the restore point without
@@ -292,7 +293,7 @@ final class AutoPasteEngine {
     /// Bumped by `flushPendingRestore` (quit): every Drop paste that began
     /// before it stops before its clipboard write or key events.
     private var flushGeneration = 0
-    /// Drop pastes run one at a time; a newer take waits for its turn.
+    /// Drop and History serialize writes through delivery and handoff.
     private var pasteTurnBusy = false
     private var pasteTurnWaiters: [CheckedContinuation<Void, Never>] = []
 
@@ -738,10 +739,9 @@ final class AutoPasteEngine {
         let frontmostBeforeSettle = frontmostAppInfo()
 
         // Step 7: only skip the focus delay when both samples agree on a
-        // live target and no activation was needed. Keep the original delay
-        // for cancelled tasks since Task.sleep can return immediately.
+        // live target and no activation was needed.
         if !alreadyFrontmost || frontmostBeforeSettle?.pid != target?.pid || Task.isCancelled {
-            sleepUs(Self.postFocusSettleMs * 1000)
+            await asyncSleepMs(UInt64(Self.postFocusSettleMs))
         }
 
         // Step 8: yield the main thread so clipboard managers requesting
@@ -816,7 +816,7 @@ final class AutoPasteEngine {
             guard !Task.isCancelled, flushGeneration == generation, self.claim === claim,
                   currentChangeCount() == claim.ownedChangeCount,
                   flagsState().intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty,
-                  postCmdV(to: liveTarget, expectedChangeCount: claim.ownedChangeCount, editSelection: editSelection)
+                  await postCmdV(to: liveTarget, expectedChangeCount: claim.ownedChangeCount, editSelection: editSelection)
             else {
                 giveBack(claim, after: "failure")
                 return false
@@ -1148,7 +1148,7 @@ final class AutoPasteEngine {
             logEmit(.info, "autopaste_pasteboard_restore_skipped reason=replaced after=\(reason)")
             return
         }
-        restoreClipboard(claim.snapshot, after: reason, detail: detail)
+        claim.restoredChangeCount = restoreClipboard(claim.snapshot, after: reason, detail: detail)
     }
 
     /// Waits for the target to read the dictation, then restores the
@@ -1201,7 +1201,8 @@ final class AutoPasteEngine {
     /// BEFORE clearing the flag: the watcher's next 500 ms poll may come
     /// after the flag is cleared, and must not record the restored
     /// clipboard as a fresh "user copy".
-    private func restoreClipboard(_ snapshot: PasteboardSnapshot, after reason: String, detail: String = "") {
+    @discardableResult
+    private func restoreClipboard(_ snapshot: PasteboardSnapshot, after reason: String, detail: String = "") -> Int {
         setClipboardSuppression(true)
         pasteboardRestore(snapshot)
         logEmit(.info, "autopaste_pasteboard_restored after=\(reason)\(detail)")
@@ -1209,63 +1210,33 @@ final class AutoPasteEngine {
         suppressClipboardThrough(postRestoreCount)
         logEmit(.info, "autopaste_clipboard_suppress_through=\(postRestoreCount)")
         setClipboardSuppression(false)
+        return postRestoreCount
     }
 
-    /// Variant of `paste(_:)` that ASSUMES the caller has already
-    /// written the desired payload to `NSPasteboard.general`. Used by
-    /// the history strip's "Paste to <App> ↵" hover-Enter flow — the
-    /// strip writes the card's payload (text / image / fileURLs) to the
-    /// pasteboard via the existing copy helper, then asks the engine to
-    /// post Cmd+V to the remembered target.
-    ///
-    /// Differences from `paste(_:)`:
-    ///   * No pasteboard string-write (caller handles arbitrary payload
-    ///     types — `pb.writeObjects([NSImage])`, fileURLs, etc).
-    ///   * No snapshot / restore. When the user explicitly selects a
-    ///     history card to paste, the expectation is that the card
-    ///     remains on the system pasteboard afterward — matches the
-    ///     mental model of "I picked this clipboard entry, it should
-    ///     now BE the clipboard".
-    ///   * No suppression flag / threshold. The caller-driven copy
-    ///     helper already coordinates with `ClipboardSuppression` for
-    ///     its own bounce-protect window; the engine doesn't need to
-    ///     touch the flag because there's no engine-owned mutation to
-    ///     hide.
-    ///
-    /// Returns `true` when the modifier-wait succeeded and Cmd+V was
-    /// posted; `false` only on modifier-wait timeout. Focus-restore
-    /// failure is non-fatal (Cmd+V still posts wherever focus
-    /// currently sits — acceptable degradation, same contract as
-    /// `paste(_:)`).
-    func pasteAlreadyOnPasteboard() async -> Bool {
-        // Step 1: Post Event permission status, advisory only. Same
-        // rationale as `paste(_:)` — Tahoe adhoc builds report false
-        // even when post works in practice.
-        if !permissionGranted(false) {
-            logEmit(.info, "autopaste_post_event_preflight_false advisory=true")
+    /// A History action owns the same turn as Drop through its final read
+    /// and optional restore. Let a previous Drop return the clipboard first.
+    /// Do not replace a user copy made during the wait.
+    func withHistoryPasteTurn(
+        into target: RememberedTarget,
+        perform: @MainActor (_ canWrite: @escaping @MainActor () -> Bool) async -> Void
+    ) async {
+        let generation = flushGeneration
+        let initialCount = currentChangeCount()
+        let previous = claim
+        await acquirePasteTurn()
+        defer { releasePasteTurn() }
+        let pending = claim ?? previous
+        await waitForPendingRestore()
+        guard !Task.isCancelled, flushGeneration == generation, claim == nil,
+              currentChangeCount() == (pending?.restoredChangeCount ?? initialCount),
+              isSeriesTargetCurrent(target, requireFrontmost: true) else { return }
+        // Recheck after snapshotting and between groups. A flush while a
+        // reader is consuming the previous group retires the whole series.
+        await perform {
+            !Task.isCancelled && self.flushGeneration == generation
+                && self.isSeriesTargetCurrent(target, requireFrontmost: true)
+                && target.returnedField?.focused() != false
         }
-
-        // Step 2: wait for modifiers to release. The user just pressed
-        // Enter inside the strip, so modifiers should already be clear,
-        // but we run the same wait for parity with the drop pipeline.
-        guard let modifierWaitMs = await waitUntilModifiersReleased() else {
-            logEmit(.error, "autopaste_failed step=modifiers reason=timeout context=paste_already_on_pb")
-            return false
-        }
-        logEmit(.info, "autopaste_modifiers_released wait_ms=\(Int(modifierWaitMs)) context=paste_already_on_pb")
-
-        // Step 3: restore focus to the remembered target (if any).
-        await restoreTargetFocusIfNeeded()
-
-        // Step 4: settle.
-        sleepUs(Self.postFocusSettleMs * 1000)
-        sleepUs(Self.postWriteSettleMs * 1000)
-
-        // Step 5: post Cmd+V — same 4-event sequence as `paste(_:)`.
-        postCmdV()
-        logEmit(.info, "autopaste_posted_cmdv context=paste_already_on_pb")
-
-        return true
     }
 
     // MARK: - Series bound to one target
@@ -1282,9 +1253,7 @@ final class AutoPasteEngine {
         return !requireFrontmost || frontmostAppInfo()?.pid == target.pid
     }
 
-    /// One paste of a series that must land only in `target`. Unlike
-    /// `pasteAlreadyOnPasteboard()`, which degrades to "wherever focus is",
-    /// this posts no Cmd+V unless the target is still current and frontmost
+    /// One History paste. Posts no Cmd+V unless the target is current and frontmost
     /// after the focus restore. Returns `false` without any key event then,
     /// so the caller stops the rest of the series. Only the series' first
     /// paste restores focus to the target (`restoringFocus`); later ones need
@@ -1297,45 +1266,51 @@ final class AutoPasteEngine {
     func pasteAlreadyOnPasteboard(
         into target: RememberedTarget,
         restoringFocus: Bool,
-        expectedChangeCount: Int? = nil
+        expectedChangeCount: Int,
+        heldDropModifiers: CGEventFlags = []
     ) async -> Bool {
+        let generation = flushGeneration
         if !permissionGranted(false) {
             logEmit(.info, "autopaste_post_event_preflight_false advisory=true")
         }
-        guard await waitUntilModifiersReleased() != nil else {
+        guard await waitUntilModifiersReleased(ignoring: heldDropModifiers) != nil else {
             logEmit(.error, "autopaste_failed step=modifiers reason=timeout context=series")
             return false
         }
-        guard isSeriesTargetCurrent(target) else {
+        guard !Task.isCancelled, generation == flushGeneration, isSeriesTargetCurrent(target) else {
             logEmit(.info, "autopaste_series_stopped reason=target_changed")
             return false
         }
-        if restoringFocus { await restoreTargetFocusIfNeeded() }
+        if restoringFocus { await restoreTargetFocusIfNeeded(target) }
         guard frontmostAppInfo()?.pid == target.pid else {
             logEmit(.info, "autopaste_series_stopped reason=focus_not_restored")
             return false
         }
-        sleepUs(Self.postFocusSettleMs * 1000)
-        sleepUs(Self.postWriteSettleMs * 1000)
-        guard postCmdV(to: target, expectedChangeCount: expectedChangeCount) else { return false }
+        await asyncSleepMs(UInt64(Self.postFocusSettleMs))
+        await asyncSleepMs(UInt64(Self.postWriteSettleMs))
+        guard !Task.isCancelled, generation == flushGeneration,
+              await postCmdV(to: target, expectedChangeCount: expectedChangeCount,
+                             heldDropModifiers: heldDropModifiers) else { return false }
         logEmit(.info, "autopaste_posted_cmdv context=series")
         return true
     }
 
     /// Whether the series' target can take the next key event right now.
     private func seriesRecipientReady(_ target: RememberedTarget) -> Bool {
-        isSeriesTargetCurrent(target) && frontmostAppInfo()?.pid == target.pid
+        isSeriesTargetCurrent(target, requireFrontmost: true) && canReceiveDropKeys(target.pid)
     }
 
-    /// The same four-event Cmd+V as `postCmdV()`, but addressed to the
+    /// Four-event Cmd+V addressed to the
     /// target process instead of the global HID stream, with the recipient
     /// checked before every event. Focus moving to another app between two
     /// events (the 12 ms gaps) can then never route a V-down there. A check
     /// that fails before V-down releases Command in the target and stops; a
     /// target that quit by the end does not count as delivered.
     /// WHY: .project-docs/decisions/2026-11-22-history-multi-paste.md
-    private func postCmdV(to target: RememberedTarget, expectedChangeCount: Int? = nil,
-                          editSelection: EditSelection? = nil) -> Bool {
+    private func postCmdV(to target: RememberedTarget, expectedChangeCount: Int,
+                          editSelection: EditSelection? = nil,
+                          heldDropModifiers: CGEventFlags = []) async -> Bool {
+        let generation = flushGeneration
         let steps: [(CGKeyCode, Bool, CGEventFlags)] = [
             (Self.commandKeyCode, true, []),
             (Self.vKeyCode, true, .maskCommand),
@@ -1343,14 +1318,26 @@ final class AutoPasteEngine {
             (Self.commandKeyCode, false, []),
         ]
         for (index, step) in steps.enumerated() {
-            if index > 0 { sleepUs(Self.keyEventGapUs) }
+            if index > 0 {
+                if editSelection == nil { await asyncSleepMs(UInt64(Self.keyEventGapUs / 1000)) }
+                else { sleepUs(Self.keyEventGapUs) }
+            }
+            // History may yield during the gaps. Check field identity first,
+            // then sample ownership and foreground immediately before V-down.
+            if index <= 1, editSelection == nil,
+               Task.isCancelled || generation != flushGeneration
+                || !flagsState().intersection(SpaceHoldMonitor.functionalModifierMask).subtracting(heldDropModifiers).isEmpty
+                || (index == 1 && target.returnedField?.focused() == false) {
+                if index == 1 { postEventToPid(Self.commandKeyCode, false, [], target.pid) }
+                return false
+            }
             if index == 1, let editSelection, Task.isCancelled || !editSelection.isCurrent() {
                 logEmit(.info, "autopaste_edit_stopped step=selection_changed")
                 postEventToPid(Self.commandKeyCode, false, [], target.pid)
                 return false
             }
             // Up to V-down the pasteboard must still hold the series' write.
-            if index <= 1, let expectedChangeCount, currentChangeCount() != expectedChangeCount {
+            if index <= 1, currentChangeCount() != expectedChangeCount {
                 if index == 1 { postEventToPid(Self.commandKeyCode, false, [], target.pid) }
                 logEmit(.info, "autopaste_series_stopped reason=pasteboard_replaced step=\(index)")
                 return false
@@ -1365,6 +1352,13 @@ final class AutoPasteEngine {
                 logEmit(.info, "autopaste_series_stopped reason=recipient_lost_during_cmdv step=\(index)")
                 // A V-down already went to the target; anything else is undelivered.
                 return pasted && !isTerminated(target.pid)
+            }
+            // A clipboard change during the last foreground / keyboard
+            // check must not make History paste another owner's data.
+            if index == 1, editSelection == nil,
+               currentChangeCount() != expectedChangeCount || frontmostAppInfo()?.pid != target.pid {
+                postEventToPid(Self.commandKeyCode, false, [], target.pid)
+                return false
             }
             if index == 1 { editSelection?.willPost?() }
             postEventToPid(step.0, step.1, step.2, target.pid)
@@ -1381,28 +1375,24 @@ final class AutoPasteEngine {
     /// Polls modifier flags every `modifierPollIntervalMs` up to
     /// `modifierWaitBudgetMs`. Returns the elapsed wait in ms on success,
     /// or `nil` on timeout.
-    private func waitUntilModifiersReleased() async -> UInt64? {
+    private func waitUntilModifiersReleased(ignoring held: CGEventFlags = []) async -> UInt64? {
         let watched: CGEventFlags = [.maskCommand, .maskAlternate, .maskControl, .maskShift]
         let start = nowMs()
         let deadline = start + Self.modifierWaitBudgetMs
+        var polls = Self.modifierWaitBudgetMs / Self.modifierPollIntervalMs
 
         while true {
             let flags = flagsState()
-            if flags.intersection(watched).isEmpty {
+            if flags.intersection(watched).subtracting(held).isEmpty {
                 return nowMs() - start
             }
             let nowValue = nowMs()
-            if nowValue >= deadline {
+            if nowValue >= deadline || polls == 0 || Task.isCancelled {
                 return nil
             }
-            sleepUs(UInt32(Self.modifierPollIntervalMs) * 1000)
+            await asyncSleepMs(Self.modifierPollIntervalMs)
+            polls -= 1
         }
-    }
-
-    /// Activates the remembered target and polls until the frontmost app
-    /// matches. No-op if no remembered target or if it has terminated.
-    private func restoreTargetFocusIfNeeded() async {
-        await restoreTargetFocusIfNeeded(remembered)
     }
 
     /// Returns true only if the live target was already in front.
@@ -1431,26 +1421,17 @@ final class AutoPasteEngine {
         if target.returnedField == nil {
             _ = activate(target.pid)
             let deadline = nowMs() + Self.focusRestoreBudgetMs
-            while frontmostAppInfo()?.pid != target.pid && nowMs() < deadline {
-                sleepUs(UInt32(Self.focusRestorePollIntervalMs) * 1000)
+            var polls = Self.focusRestoreBudgetMs / Self.focusRestorePollIntervalMs
+            while frontmostAppInfo()?.pid != target.pid && nowMs() < deadline,
+                  polls > 0, !Task.isCancelled, !isTerminated(target.pid) {
+                await asyncSleepMs(Self.focusRestorePollIntervalMs)
+                polls -= 1
             }
         }
 
         let to = frontmostAppInfo()
         logEmit(.info, "autopaste_focus_restored from=\(fromName) to=\(to?.name ?? "(unknown)")")
         return false
-    }
-
-    /// Friend's section 7: explicit Command-down / V-down / V-up / Command-up
-    /// sequence with `keyEventGapUs` between events.
-    private func postCmdV() {
-        postEvent(Self.commandKeyCode, true, [])
-        sleepUs(Self.keyEventGapUs)
-        postEvent(Self.vKeyCode, true, .maskCommand)
-        sleepUs(Self.keyEventGapUs)
-        postEvent(Self.vKeyCode, false, .maskCommand)
-        sleepUs(Self.keyEventGapUs)
-        postEvent(Self.commandKeyCode, false, [])
     }
 
     // MARK: - Production defaults
@@ -1553,15 +1534,20 @@ final class AutoPasteEngine {
 
     private static func defaultPostEventToPid(_ keyCode: CGKeyCode, _ down: Bool, _ flags: CGEventFlags, _ pid: pid_t) {
         let source = CGEventSource(stateID: .hidSystemState)
+        targetedKeyEvent(keyCode, down, flags, source: source)?.postToPid(pid)
+    }
+
+    /// Build separately so tests can check tagging and flags without posting.
+    static func targetedKeyEvent(_ keyCode: CGKeyCode, _ down: Bool, _ flags: CGEventFlags,
+                                 source: CGEventSource?) -> CGEvent? {
         guard let event = CGEvent(keyboardEventSource: source, virtualKey: keyCode, keyDown: down) else {
-            return
+            return nil
         }
-        if !flags.isEmpty {
-            event.flags = flags
-        }
-        // The Drop monitor is still armed for an in-place voice edit.
+        // A held Drop combination must not leak Option/Control into Cmd+V.
+        event.flags = flags
+        // The Drop monitor can still be armed for History or a voice edit.
         event.setIntegerValueField(.eventSourceUserData, value: SpaceHoldMonitor.syntheticEventTag)
-        event.postToPid(pid)
+        return event
     }
 
     private static func defaultPostEvent(_ keyCode: CGKeyCode, _ down: Bool, _ flags: CGEventFlags) {

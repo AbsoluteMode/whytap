@@ -60,7 +60,10 @@ Voice flow (Drop / dictation):
         and cancel run on the main queue in detector order. During a hold,
         SpaceHoldMonitor lets the registered History shortcut reach Carbon.
         HistoryHotkeyRouting enables navigation only while History is key.
-        The panel yields the keyboard before Drop processes the take.)
+        Both the keyboard tap and AppKit ignore modifiers of the held Drop
+        combo for History navigation. Before delivery the panel yields the
+        keyboard. Only the same mounted History drawer can regain it after
+        delivery, with the original field still focused.)
        -> AutoPasteEngine.rememberTargetBeforeRecording (pid + name)
        -> DropTake.begin fixes the speech feature (dropFast or dropSmart)
             and route for the take, including recovery and Retry. It also
@@ -3507,15 +3510,17 @@ pastes are promised data (PromisedPasteboardPayload): HistoryPasteReadWaiter
 replaces the pasteboard only 150 ms after the target's last read of it (2 s
 fallback; files, without a read signal, wait 400 ms). After the last paste
 was read the user's clipboard from before the series comes back, unless a
-newer copy replaced the series' content, which also stops the rest. The whole series is bound to
-the app Enter was pressed for: before each pasteboard write the target must
-still run, be the remembered target and (after the first paste, which alone
-may restore focus) still be frontmost. Its Cmd+V
-(AutoPasteEngine.pasteAlreadyOnPasteboard(into:restoringFocus:)) is posted to
-the target's process (CGEvent.postToPid), never the global HID stream, with the
-recipient checked before each of the four events; a lost recipient releases
-Command in the target and stops the rest. Single-row Enter keeps the global
-Cmd+V. Marks live only while the panel
+newer copy replaced the series' content, which also stops the rest.
+A single selection stays on the clipboard. Both single and multiple
+selections share the Drop paste queue and wait for any previous restore.
+History binds the destination shown on opening, including any focused window
+and field the app exposes through Accessibility. The process must still be
+running and in front. Every successful write returns its own generation
+for suppression and delivery. AutoPasteEngine checks the recipient and
+generation through V-down, posts tagged events only to that PID, and
+releases any pressed keys there if focus moves. Focus, modifier and
+publication waits yield the main thread, as do the 12 ms gaps for History.
+Marks live only while the panel
 is open and survive the Agent/Drop/Clipboard tabs. Marks work everywhere
 (island with or without a paste target): a plain click while rows
 are marked copies all of them in mark order as one pasteboard
@@ -3543,8 +3548,14 @@ scrubFreePagesInBackground VACUUMs each database file once off main (version in
 its own history_maintenance table, so a restored older copy is scrubbed again),
 keeping every row and id, then truncates the WAL. Too little space (2x live rows
 + 64 MB) or an incomplete checkpoint records nothing and retries next launch.
-WHY: .project-docs/decisions/2026-10-22-history-free-page-scrub.md Startup seeds only the current
-pasteboard change counter; dictation write/restore suppression remains. Before
+WHY: .project-docs/decisions/2026-10-22-history-free-page-scrub.md
+After a successful ordinary paste, Drop submits its history row directly to
+the serial SQLite queue. The next Edit offer can proceed during the scrub.
+Later reads, edits and trimming follow the insert. Ordinary quit drains
+submitted Drop writes. Failed deliveries, abandoned Edit retries and paths
+requiring a confirmed row ID still use synchronous inserts.
+Startup seeds only the current pasteboard change counter. Dictation
+write/restore suppression remains. Before
 replacing a running older binary with the old quit purge, preserve local
 clipboard data privately and restore only clipboard rows/assets after quit.
 WHY: .project-docs/decisions/2026-10-18-clipboard-retention.md
@@ -3557,8 +3568,15 @@ only marker names. WHY:
 A copy made on another Mac (Universal Clipboard, com.apple.is-remote-clipboard)
 is skipped the same way, so the watcher never starts its transfer; the user's
 paste still does. Every other copy's content is read on a background queue, one
-read at a time, and handled back on main; Whytap's own writes are skipped on the
-tick that sees them, without a read. WHY:
+read at a time. Main checks suppression and admits only settled snapshots.
+A separate serial queue classifies admitted copies in order and handles
+thumbnail creation, sidecar writes, SQLite inserts and eviction. The poller
+defers further reads while a write is pending. Shutdown drains accepted
+writes independently of outstanding reads.
+A nonempty PNG takes precedence without fetching TIFF. ImageIO creates a
+PNG thumbnail up to 128 pixels on the long side. A failed decode leaves the
+thumbnail empty. Only the sidecar stores the original bytes. Whytap's own
+writes are skipped on the tick that sees them, without a read. WHY:
 .project-docs/decisions/2026-12-10-clipboard-remote-copies.md
 
 Installation: SidekeyAppMain checks InstallationGuard before constructing the

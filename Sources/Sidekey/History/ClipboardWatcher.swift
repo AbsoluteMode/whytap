@@ -188,19 +188,24 @@ final class ClipboardWatcher {
         pollTimer?.invalidate()
         pollTimer = nil
         discardPendingRead = true
-        waitForPendingWrites()
+        // App termination is synchronous. Only admitted writes need to
+        // finish. A pasteboard owner may never finish answering a read.
+        pendingWrites.wait()
         os_log("clipboard_watcher_stopped", log: Self.log, type: .info)
     }
 
-    /// Shutdown and test barrier. No writes depend on the main thread.
-    func waitForPendingWrites() {
-        pendingWrites.wait()
+    /// Drain accepted changes without blocking the main actor or waiting
+    /// for a possibly stalled pasteboard read.
+    func waitForPendingWrites() async {
+        await withCheckedContinuation { done in
+            writeQueue.async { done.resume() }
+        }
     }
 
     // MARK: - Polling
 
     /// One timer tick. Returns at once: the content is read on `readQueue`
-    /// and handled back on the main thread. Internal for tests.
+    /// and only admission and suppression decisions run on the main thread.
     func poll() {
         let pb = pasteboard
         let current = pb.changeCount
@@ -384,6 +389,13 @@ final class ClipboardWatcher {
             )
             return
         }
+        let now = clock()
+        writeQueue.async(group: pendingWrites) {
+            self.persist(snapshot, at: now)
+        }
+    }
+
+    private nonisolated func persist(_ snapshot: PasteboardSnapshotInput, at now: Date) {
         guard let kind = Self.classify(snapshot) else {
             os_log(
                 "clipboard_watcher_classify_nil text_len=%{public}d png_bytes=%{public}d tiff_bytes=%{public}d urls=%{public}d",
@@ -409,13 +421,6 @@ final class ClipboardWatcher {
             kindLabel
         )
 
-        let now = clock()
-        writeQueue.async(group: pendingWrites) {
-            self.persist(kind, at: now)
-        }
-    }
-
-    private nonisolated func persist(_ kind: Kind, at now: Date) {
         do {
             switch kind {
             case .text(let s):
@@ -484,6 +489,7 @@ final class ClipboardWatcher {
         guard
             let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
             let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary),
+            image.width <= thumbnailMaxPixels, image.height <= thumbnailMaxPixels,
             let destination = CGImageDestinationCreateWithData(output, UTType.png.identifier as CFString, 1, nil)
         else { return nil }
         CGImageDestinationAddImage(destination, image, nil)

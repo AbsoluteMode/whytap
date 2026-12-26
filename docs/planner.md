@@ -77,10 +77,11 @@ the list. The panel remembers its width, height limit and location on this Mac.
 
 ### Collapse Tasks
 
-Click the minus beside the new task field in the floating window. The
+In the floating window, click − beside × in the header. The
 yellow bubble counts tasks that need your action, the mint checkmark
 counts tasks ready for review, and the blue indicator counts work in
-progress. A white dot marks a change since you collapsed the list.
+progress. Drag anywhere on the strip to move it. The list opens there at its
+previous size and stays within the screen.
 
 When an active task changes status, a card shows its name and the previous
 and new status for three seconds. It sits below the counters or above them

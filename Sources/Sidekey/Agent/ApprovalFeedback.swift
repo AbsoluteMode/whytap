@@ -73,10 +73,28 @@ struct ApprovalFeedback {
     }
 }
 
-struct ApprovalMark: View {
-    let frame: ApprovalFeedback.Frame
-    var showsRing = true
+/// Case and Agent share one result glyph. The caller owns the slot and
+/// lifetime, and supplies the event so VoiceOver can distinguish the two.
+struct ActionResultMark: View {
+    enum Event {
+        case decision(ApprovalFeedback.Frame)
+        case completed
+    }
+
+    private let frame: ApprovalFeedback.Frame
+    private let label: LocalizedStringKey
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    init(_ event: Event) {
+        switch event {
+        case .decision(let frame):
+            self.frame = frame
+            label = frame.allow ? "You allowed this action" : "You declined this action"
+        case .completed:
+            frame = .init(allow: true, elapsed: ApprovalFeedback.drawn)
+            label = "Action completed"
+        }
+    }
 
     var body: some View {
         Canvas { context, size in
@@ -86,7 +104,7 @@ struct ApprovalMark: View {
             let ink = frame.allow
                 ? Color(.sRGB, red: 96/255, green: 188/255, blue: 98/255)
                 : Color(.sRGB, red: 226/255, green: 91/255, blue: 81/255)
-            if showsRing {
+            if !frame.allow {
                 let ring = Path(ellipseIn: CGRect(x: 7, y: 7, width: 86, height: 86))
                 context.stroke(ring, with: .color(ink), lineWidth: 6.8)
             }
@@ -94,7 +112,7 @@ struct ApprovalMark: View {
         }
         .opacity(frame.opacity(reduceMotion: reduceMotion))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(frame.allow ? "You allowed this action" : "You declined this action")
+        .accessibilityLabel(label)
     }
 
     private func drawSymbol(in context: inout GraphicsContext, ink: Color) {

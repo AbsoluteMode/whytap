@@ -607,6 +607,10 @@ struct IslandView: View {
         agentFlow.showsAgentSurface(edge: edge != nil)
     }
 
+    private var agentResultOnly: Bool {
+        !isCasePinned && agentFlow.showsPassiveResult
+    }
+
     private var visibleCaseDecision: ApprovalFeedback? {
         // A meeting's live waveform is on the resting Edge, outside the compact row.
         if edge != nil && appState.meetingRecordingActive { return nil }
@@ -662,7 +666,7 @@ struct IslandView: View {
             showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
-            markOnly: !isCasePinned && (agentFlow.showsEdgeCheck || (!busy && visibleCaseDecision != nil)),
+            markOnly: agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
                                    paused: timer && appState.meetingRecordingPaused, smartOnly: edgeLaunch == .outputLang)
@@ -1227,6 +1231,7 @@ struct IslandView: View {
                     dropModeStatus: edge == nil ? dropModeStatus : nil,
                     layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentSurfaceActive || isCasePinned,
+                    agentResultOnly: agentResultOnly,
                     caseDecision: visibleCaseDecision,
                     markOnly: presentation?.markOnly == true,
                     showsHideButton: edge == nil && isHovering && !isCasePinned,
@@ -1346,7 +1351,7 @@ struct IslandView: View {
                                 height: compactHeight,
                                 onComposingFocusChange: onAgentKeyboardFocusChange,
                                 feedback: agentFlow.responseStoreForViews.approvalFeedback,
-                                compactCheck: presentation?.markOnly == true,
+                                resultOnly: agentResultOnly,
                                 showsEscape: appState.canCloseAnswerWithEscape,
                                 onCloseAnswer: cancelAgentFlow,
                                 isGoogle: agentFlow.activeSourceIsGoogle,
@@ -2277,6 +2282,7 @@ private struct IslandWrapRow: View {
     /// window extension — every right-band slot and the passive hints
     /// yield to it.
     let agentFlowActive: Bool
+    let agentResultOnly: Bool
     let caseDecision: ApprovalFeedback?
     /// Shows the eye toggle in the left side while the cursor is over the
     /// island. The button replaces the decorative orb only for hover.
@@ -2418,7 +2424,7 @@ private struct IslandWrapRow: View {
                         action: onToggleIslandHoverWidgets
                     )
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                } else {
+                } else if orbMode.isActive || !(showsCaseDecision || agentResultOnly) {
                     IslandOrbSlot(
                         compactHeight: compactHeight,
                         orbMode: orbMode,
@@ -2536,11 +2542,10 @@ private struct IslandWrapRow: View {
 private struct CaseDecisionMark: View {
     let decision: ApprovalFeedback
     let compactHeight: CGFloat
-    var showsRing = true
 
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 60, paused: decision.holding)) { _ in
-            ApprovalMark(frame: decision.frame(), showsRing: showsRing)
+            ActionResultMark(.decision(decision.frame()))
         }
         .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
         .allowsHitTesting(false)
@@ -2565,6 +2570,7 @@ private struct IslandCompactRow: View {
     let dropModeStatus: TranscriptionMode?
     let layoutSwitchStatus: LayoutSwitchIslandStatus?
     let agentFlowActive: Bool
+    let agentResultOnly: Bool
     let caseDecision: ApprovalFeedback?
     let markOnly: Bool
     let showsHideButton: Bool
@@ -2573,11 +2579,11 @@ private struct IslandCompactRow: View {
     let actions: IslandActions
 
     var body: some View {
-        if markOnly && agentFlowActive {
-            // The agent wing draws the check over this slot.
+        if markOnly && agentResultOnly {
+            // The agent wing draws the result over this slot.
             Color.clear
         } else if markOnly, let decision = caseDecision {
-            CaseDecisionMark(decision: decision, compactHeight: compactHeight, showsRing: !decision.allow)
+            CaseDecisionMark(decision: decision, compactHeight: compactHeight)
         } else {
             fullRow
         }
@@ -2601,6 +2607,7 @@ private struct IslandCompactRow: View {
             dropModeStatus: dropModeStatus,
             layoutSwitchStatus: layoutSwitchStatus,
             agentFlowActive: agentFlowActive,
+            agentResultOnly: agentResultOnly,
             caseDecision: caseDecision,
             showsHideButton: showsHideButton,
             islandHoverWidgetsHidden: islandHoverWidgetsHidden,

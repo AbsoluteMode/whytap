@@ -54,9 +54,18 @@ struct EdgeToolDrag: Equatable {
     }
     private(set) var edge: ScrollEdge?
 
-    /// Track the first and last command slots, not the panel edges. Search,
-    /// the ring and Add never scroll the list. An incoming label can be
-    /// shorter, so keep the original grip valid while the list slides.
+    /// The side of a vertical fan facing the display edge is still part of
+    /// the drag lane, even where an individual title curves away from it.
+    /// The actual ring, search and add controls retain their own hit tests.
+    private func followsColumn(in layout: EdgeFanLayout) -> Bool {
+        guard layout.singleColumn else { return false }
+        let inward = layout.anchor.side == .right ? start.x - cursor.x : cursor.x - start.x
+        return inward <= EdgeFanLayout.buttonHeight / 2
+    }
+
+    /// The lifted card stops at the last slot, but the pointer can continue
+    /// into the gap above Add or below Search. Give the grip another half
+    /// row of travel there. A wrapped fan must respect adjacent columns.
     private mutating func trackEdge(in layout: EdgeFanLayout, hit: EdgeFanTarget?) -> Bool {
         let previous = edge
         edge = nil
@@ -67,12 +76,12 @@ struct EdgeToolDrag: Equatable {
             let slot = layout.rect(.tool(tool), open: true)
             let depth = CGFloat(step) * (slot.midY - cursor.y)
             let half = slot.height / 2
-            guard (-half / 2 ... half + 4).contains(depth) else { continue }
+            let limit = layout.singleColumn ? slot.height : half + 4
+            guard (-half ... limit).contains(depth) else { continue }
             let grip = previous?.step == step ? previous?.entryX : nil
-            let straight = layout.singleColumn && abs(cursor.x - start.x) <= half
-            guard straight || (slot.minX...slot.maxX).contains(cursor.x)
+            guard followsColumn(in: layout) || (slot.minX...slot.maxX).contains(cursor.x)
                     || grip.map({ abs(cursor.x - $0) <= half }) == true else { continue }
-            let fraction = min(1, (depth + half / 2) / (1.5 * half))
+            let fraction = min(1, (depth + half) / slot.height)
             // Let the previous row finish its 230 ms entrance even at full speed.
             edge = ScrollEdge(step: step, entryX: grip ?? cursor.x,
                               interval: .milliseconds(450 - 210 * fraction))
@@ -118,7 +127,7 @@ struct EdgeToolDrag: Equatable {
         return frame
     }
 
-    mutating func move(to point: CGPoint, in layout: EdgeFanLayout) {
+    mutating func move(to point: CGPoint, in layout: EdgeFanLayout, preview: Bool = false) {
         cursor = point
         destination = nil
         guard layout.window.canMove(source), (0...layout.size.width).contains(point.x),
@@ -128,12 +137,14 @@ struct EdgeToolDrag: Equatable {
         }
         let hit = layout.target(at: point, open: true)
         if trackEdge(in: layout, hit: hit) { return }
-        if let hit {
+        // Crossing the ring on a diagonal should not send every neighbour
+        // back to its starting point. Releasing on it still cancels.
+        if let hit, !(preview && layout.singleColumn && hit == .orb) {
             if case .tool(let tool) = hit, source != tool, layout.window.canMove(tool) { destination = tool }
             return
         }
         // The arc puts shorter commands away from a straight vertical drag.
-        let straight = layout.singleColumn && abs(point.x - start.x) <= EdgeFanLayout.buttonHeight / 2
+        let straight = followsColumn(in: layout)
         if straight, let row = layout.tools.first(where: { tool in
             let rect = layout.rect(.tool(tool), open: true)
             return (rect.minY...rect.maxY).contains(point.y)

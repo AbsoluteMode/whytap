@@ -407,6 +407,112 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
 
     // MARK: Scrolling
 
+    func testSubtitleReturnNeedsTheWholeHitAreaOnItsDisplayAwayFromEachEdge() throws {
+        let screen = CGRect(x: 0, y: 0, width: 1_440, height: 900)
+        for room in 0...100 {
+            let panel = CGRect(x: 960 - room, y: 70, width: 480, height: 150)
+            let outside = SubtitleReturnLayout.outside(panel: panel, visible: screen, occupied: [])
+            XCTAssertEqual(outside == nil, room < 39)
+        }
+        for side in [IslandPosition.left, .top, .right, .bottom] {
+            let edge = EdgeAnchor(side: side, fraction: 0.5)
+            let ring = edge.inputLayout(in: screen).ring
+            let panel = EdgeTranslationLayout.frame(for: .subtitles,
+                proposed: CGRect(origin: .zero, size: EdgeTranslationLayout.captionSize(setup: false)),
+                in: screen, anchor: edge, other: nil)
+            if let outside = SubtitleReturnLayout.outside(panel: panel, visible: screen, occupied: [ring]) {
+                XCTAssertFalse(outside.intersects(ring))
+                XCTAssertFalse(outside.intersects(panel))
+                XCTAssertTrue(screen.contains(outside))
+                XCTAssertNil(SubtitleReturnLayout.outside(panel: panel, visible: screen, occupied: [outside]))
+            } else {
+                XCTAssertEqual(side, .right)
+            }
+        }
+    }
+
+    func testSubtitleReturnFirstClickOutsideFollowsWithoutFocusOrMovingThePanel() async throws {
+        let (controller, _, defaults) = try await overlay()
+        self.controller = controller
+        let panel = controller.subtitleWindow
+        SubtitleOverlayFrame.save(start, among: controller.displays(), to: defaults)
+        controller.show(.subtitles)
+        defer { controller.dismiss(.subtitles) }
+        settle()
+        XCTAssertNil(controller.returnPanel)
+        let width = try XCTUnwrap(controller.scroll.geometry.viewport).width
+        controller.scroll.scroll(by: 80)
+        settle()
+        XCTAssertEqual(try XCTUnwrap(controller.scroll.geometry.viewport).width, width)
+        let button = try XCTUnwrap(controller.returnPanel)
+        XCTAssertTrue(button.parent === panel)
+        XCTAssertTrue(button.isVisible && button.styleMask.contains(.nonactivatingPanel))
+        XCTAssertFalse(button.canBecomeKey || button.canBecomeMain)
+        XCTAssertTrue(button.contentView?.acceptsFirstMouse(for: nil) == true)
+        XCTAssertEqual(button.frame, NSRect(x: start.maxX + 2, y: start.minY + 24, width: 32, height: 32))
+        XCTAssertEqual(button.targets.frame(of: .latest, in: button), NSRect(x: 0, y: 0, width: 32, height: 32))
+        XCTAssertNil(controller.subtitleHitTargets.frame(of: .latest, in: panel))
+        let point = NSPoint(x: button.frame.maxX - 1, y: button.frame.minY + 1)
+        let controlClick = mouse(.leftMouseDown, button, screen: point, flags: .control)
+        XCTAssertFalse(button.targets.handle(controlClick, in: button))
+        button.sendEvent(mouse(.leftMouseDown, button, screen: point))
+        XCTAssertEqual(button.targets.pressed, .latest)
+        button.sendEvent(mouse(.leftMouseDragged, button, screen: start.origin))
+        button.sendEvent(mouse(.leftMouseUp, button, screen: point))
+        XCTAssertFalse(controller.scroll.isFollowing)
+        button.sendEvent(mouse(.leftMouseDown, button, screen: point))
+        button.sendEvent(mouse(.leftMouseUp, button, screen: point))
+        XCTAssertTrue(controller.scroll.isFollowing)
+        XCTAssertFalse(button.isVisible || button.isKeyWindow || panel.isKeyWindow)
+        XCTAssertNil(button.parent)
+        XCTAssertEqual(panel.frame, start)
+    }
+
+    func testSubtitleReturnTracksDragResizeAndDisplayAndCancelsAStalePress() async throws {
+        let (controller, _, _) = try await overlay()
+        self.controller = controller
+        let panel = controller.subtitleWindow
+        controller.scroll.scroll(by: 80)
+        settle()
+        let button = try XCTUnwrap(controller.returnPanel)
+        drag(panel, from: NSPoint(x: start.midX, y: start.minY + 50), by: CGVector(dx: 100, dy: 60))
+        XCTAssertEqual(panel.frame, start.offsetBy(dx: 100, dy: 60))
+        XCTAssertEqual(button.frame.origin, NSPoint(x: panel.frame.maxX + 2, y: panel.frame.minY + 24))
+        drag(panel, from: NSPoint(x: panel.frame.maxX - 3, y: panel.frame.midY), by: CGVector(dx: 100, dy: 0))
+        XCTAssertEqual(panel.frame.width, start.width + 100)
+        XCTAssertEqual(button.frame.minX, panel.frame.maxX + 2)
+
+        let original = button.frame
+        let point = NSPoint(x: original.midX, y: original.midY)
+        button.sendEvent(mouse(.leftMouseDown, button, screen: point))
+        XCTAssertEqual(button.targets.pressed, .latest)
+        let moved = display.offsetBy(dx: 4_000, dy: 600)
+        controller.displays = { [.init(id: "test-display", frame: moved)] }
+        controller.refreshEdgeLayout()
+        settle()
+        XCTAssertEqual(button.frame, original.offsetBy(dx: 4_000, dy: 600))
+        XCTAssertNil(button.targets.pressed)
+        button.sendEvent(mouse(.leftMouseUp, button, screen: NSPoint(x: button.frame.midX, y: button.frame.midY)))
+        XCTAssertFalse(controller.scroll.isFollowing)
+
+        let narrow = NSRect(x: moved.minX, y: moved.minY, width: panel.frame.maxX - moved.minX + 10, height: moved.height)
+        controller.displays = { [.init(id: "test-display", frame: narrow)] }
+        controller.refreshEdgeLayout()
+        settle()
+        XCTAssertFalse(button.isVisible)
+        XCTAssertNil(button.parent)
+        let inside = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .latest, in: panel))
+        XCTAssertEqual(inside, NSRect(x: panel.frame.width - 56, y: 24, width: 32, height: 32))
+        XCTAssertGreaterThanOrEqual(inside.minX - (try XCTUnwrap(controller.scroll.geometry.viewport).width + 22), 8)
+        controller.displays = { [.init(id: "test-display", frame: moved)] }
+        controller.refreshEdgeLayout()
+        settle()
+        XCTAssertTrue(button.isVisible)
+        controller.dismiss(.subtitles)
+        XCTAssertFalse(button.isVisible)
+        XCTAssertNil(button.parent)
+    }
+
     func testScrollingBackHoldsThePairsWhileNewOnesArriveAndLatestFollowsAgain() async throws {
         let speech = FakeSpeechTranslation()
         let model = LiveSubtitleModel(flushInterval: .milliseconds(5), makeAudio: { FixtureSubtitleAudio() },
@@ -421,7 +527,10 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
         controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         self.controller = controller
-        let display = display
+        // Leave no room outside, exercising the in-panel control and its context menu.
+        var clipped = self.display
+        clipped.size.width = start.maxX - clipped.minX + 10
+        let display = clipped
         controller.displays = { [.init(id: "test-display", frame: display)] }
         controller.islandScreen = { display }
         // A manual frame survives the setup-to-listening transition. Setting

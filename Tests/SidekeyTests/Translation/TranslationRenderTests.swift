@@ -243,7 +243,7 @@ final class SubtitlePairRenderTests: XCTestCase {
         stopped.model.stop()
         for _ in 0..<400 where stopped.model.phase != .idle { try await Task.sleep(for: .milliseconds(5)) }
         try renderOverlay(stopped, name: "subtitles-pairs-stopped-min.png", width: minimum.width, height: minimum.height)
-        // Scrolled back: older pairs, a bottom fade and Latest.
+        // Scrolled back: older pairs, a bottom fade and the return arrow.
         let scroll = SubtitleCaptionScroll()
         try renderOverlay(stopped, name: "subtitles-pairs-following.png", scroll: scroll)
         scroll.scroll(by: 90)

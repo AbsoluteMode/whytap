@@ -149,64 +149,6 @@ final class IslandWrapRowPriorityTests: XCTestCase {
         )
     }
 
-    // MARK: - showsUpdateActions
-
-    func test_showsUpdateActions_visibleOnHover_forReadyToInstall_orAvailableToDownload() {
-        // MARK: readyToInstall branch
-        XCTAssertTrue(
-            IslandRightBandPriority.showsUpdateActions(
-                hoverExpanded: true,
-                showsUpdateAvailable: true,
-                isReadyToInstall: true
-            ),
-            "Restart/Later icons should appear on island hover once the update is downloaded."
-        )
-        XCTAssertFalse(
-            IslandRightBandPriority.showsUpdateActions(
-                hoverExpanded: false,
-                showsUpdateAvailable: true,
-                isReadyToInstall: true
-            ),
-            "Compact ready state must not expose actions until the user hovers the island."
-        )
-        XCTAssertFalse(
-            IslandRightBandPriority.showsUpdateActions(
-                hoverExpanded: true,
-                showsUpdateAvailable: false,
-                isReadyToInstall: true
-            ),
-            "No pending update means no actions, even while hover is open."
-        )
-        XCTAssertFalse(
-            IslandRightBandPriority.showsUpdateActions(
-                hoverExpanded: true,
-                showsUpdateAvailable: true,
-                isReadyToInstall: false
-            ),
-            "Downloading stage (neither flag set) must never expose actions — there is nothing to act on yet."
-        )
-
-        // MARK: isAvailableToDownload branch
-        XCTAssertTrue(
-            IslandRightBandPriority.showsUpdateActions(
-                hoverExpanded: true,
-                showsUpdateAvailable: true,
-                isReadyToInstall: false,
-                isAvailableToDownload: true
-            ),
-            "The download ↓ button must be reachable when the pill is in .available stage and hover is open."
-        )
-        XCTAssertFalse(
-            IslandRightBandPriority.showsUpdateActions(
-                hoverExpanded: false,
-                showsUpdateAvailable: true,
-                isReadyToInstall: false,
-                isAvailableToDownload: true
-            ),
-            "Compact .available state must not expose the download action until the user hovers the island."
-        )
-    }
-
     // MARK: - Agent flow is top priority
 
     /// The agent surfaces (wing capsule + answer column) own the right band

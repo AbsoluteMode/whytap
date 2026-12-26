@@ -2042,7 +2042,7 @@ Idle dimming:
 Update flow (download-on-action):
   SPUUpdater (hourly, automaticallyDownloadsUpdates = FALSE) + custom
   IslandUpdateUserDriver: no Sparkle windows, everything in the island.
-  Scheduled check -> "Update" pill -> hover: Download | ✕ Not now -> download
+  Scheduled check -> Update chip with ✕ (Not now) -> download on click
   with a CALayer spinner (IslandUpdateSpinner; SwiftUI .repeatForever would
   freeze during main-thread stalls) -> requested install + relaunch while idle
   -> "Updated" indicator for 5s on the next launch (JustUpdatedIndicator,
@@ -2075,12 +2075,13 @@ Update flow (download-on-action):
   the Settings footer reopens the list. The release script refuses a prod
   version without its entry (`scripts/whats-new.py check`). WHY:
   .project-docs/decisions/2026-11-24-whats-new-window.md
-  Update/Not now and Restart/Later use measured NSWindow down/up dispatch for
-  first mouse. Hovering the compact update row reveals its actions even
-  when Show tools on hover is off. EdgeMeetingControlPanel handles Stop
-  independently of the update row and the failed Drop's Retry control.
-  Native buttons
-  retain keyboard/accessibility activation and hover/pressed/focus feedback.
+  The Edge capsule and corner ✕ are independent native buttons. They use
+  measured NSWindow down/up dispatch for first mouse with the drawer open
+  or closed. The disc takes precedence in the overlap. Both actions have
+  independent keyboard, accessibility, hover, press and focus feedback.
+  Restart uses the controller's current activity check. Later stays available
+  while Restart is disabled. EdgeMeetingControlPanel handles Stop separately
+  from both this row and the Retry action for a failed Drop.
   A download click publishes the spinner immediately, before Sparkle reports
   its first bytes; repeated or stale clicks do not repeat the action. Moving
   off the button or changing its stage/build cancels the captured press.

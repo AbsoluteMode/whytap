@@ -55,36 +55,37 @@ final class IslandCompactControlsTests: XCTestCase {
 
     private func checkUpdateControls(on side: IslandPosition) throws {
         let anchor = EdgeAnchor(side: side, fraction: 0.47)
-        let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
-                                            leading: anchor.opensRight)
-        let row = presentation.row(in: CGRect(x: 0, y: 0, width: 328, height: 24))
         for stage in [IslandUpdateAvailablePillStage.available, .readyToInstall] {
             let bridge = IslandHoverHitBridge()
             bridge.setEnabled(false)
             bridge.setContext("fixture")
             var calls = [IslandHoverHitTargetID.UpdateAction]()
-            let pill = IslandUpdateAvailablePill(displayVersion: "1", stage: stage, hoverExpanded: true,
+            let geometry = IslandUpdateGeometry(stage: stage, mirrored: side == .left)
+            let presentation = EdgePresentation(fan: nil, showsIsland: true, wide: false,
+                                                leading: anchor.opensRight, update: geometry)
+            let row = presentation.row(in: CGRect(x: 50, y: 42, width: 328, height: 38))
+            let pill = IslandUpdateAvailablePill(displayVersion: "1", geometry: geometry,
                 onDownload: { calls.append(.download) }, onSkip: { calls.append(.skip) },
-                onInstall: { calls.append(.install) }, onLater: { calls.append(.later) }, hitBridge: bridge)
+                onInstall: { calls.append(.install) }, onLater: { calls.append(.later) },
+                restartDeferralReason: nil, hitBridge: bridge)
             let window = panel(pill.environment(\.islandEdgeStyle, true)
-                .frame(width: row.width, height: row.height)
-                .position(x: row.midX, y: row.midY), width: 328, height: 24)
+                .frame(width: row.width, height: 38, alignment: .top)
+                .position(x: row.midX, y: 19), width: 428, height: 80)
             defer { window.close() }
             let first: IslandHoverHitTargetID.UpdateAction = stage == .available ? .download : .install
             let second: IslandHoverHitTargetID.UpdateAction = stage == .available ? .skip : .later
             let a = try XCTUnwrap(bridge.targetFrame(.init(update: first), in: window))
             let b = try XCTUnwrap(bridge.targetFrame(.init(update: second), in: window))
-            XCTAssertTrue(row.contains(a) && row.contains(b), "\(side)")
-            XCTAssertEqual(a.width, 24)
-            XCTAssertLessThan(a.maxX, b.minX)
-            let primary = CGPoint(x: a.minX + 1, y: a.midY)
-            let secondary = CGPoint(x: b.maxX - 1, y: b.midY)
-            let gap = CGPoint(x: (a.maxX + b.minX) / 2, y: b.midY)
+            XCTAssertEqual(row, a)
+            XCTAssertEqual(geometry.close(in: a), b)
+            let primary = CGPoint(x: a.midX, y: a.midY)
+            let secondary = CGPoint(x: b.midX + (side == .left ? 5 : -5), y: b.midY - 3)
+            let gap = CGPoint(x: b.minX + 1, y: b.maxY - 1)
             XCTAssertFalse(bridge.mouseDown(at: gap, in: window, allowed: false, compact: .update))
             XCTAssertFalse(bridge.mouseDown(at: primary, in: window, allowed: false, compact: nil))
             XCTAssertTrue(bridge.mouseDown(at: primary, in: window, allowed: false, compact: .update))
             XCTAssertEqual(bridge.pressedID, .init(update: first))
-            bridge.mouseDragged(at: gap, in: window, allowed: false, compact: .update)
+            bridge.mouseDragged(at: secondary, in: window, allowed: false, compact: .update)
             bridge.mouseUp(at: primary, in: window, allowed: false, compact: .update)
             XCTAssertTrue(bridge.mouseDown(at: secondary, in: window, allowed: false, compact: .update))
             bridge.mouseUp(at: secondary, in: window, allowed: false)
@@ -102,10 +103,11 @@ final class IslandCompactControlsTests: XCTestCase {
         let bridge = IslandHoverHitBridge()
         bridge.setEnabled(false)
         let row = HStack(spacing: 0) {
-            IslandUpdateAvailablePill(displayVersion: "1", stage: .available, hoverExpanded: true,
-                                      onDownload: { XCTFail() }, onSkip: { XCTFail() }, hitBridge: bridge)
+            IslandUpdateAvailablePill(displayVersion: "1", geometry: .init(stage: .available, mirrored: false),
+                onDownload: { XCTFail() }, onSkip: { XCTFail() }, onInstall: {}, onLater: {},
+                restartDeferralReason: nil, hitBridge: bridge)
         }
-        let window = panel(row.disabled(true), width: 100, height: 24)
+        let window = panel(row.disabled(true), width: 100, height: 43)
         defer { window.close() }
         for id in [IslandHoverHitTargetID(update: .download), .init(update: .skip)] {
             XCTAssertNil(bridge.targetFrame(id, in: window))

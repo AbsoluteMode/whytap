@@ -1,10 +1,10 @@
 # Whytap Planner
 
-**Settings → Features → Tasks** shows its shortcut and opens it in the island.
+**Settings → Features → Tasks** shows its shortcut and opens it in Edge.
 
-Open **Search all tools → Tasks** for a compact list inside hover.
+Find **Tasks** in Edge search to open a compact list.
 Your projects, history and shortcuts stay in place. The command line still uses `whytap todo`, and the MCP tools keep their `whytap_todo_*` names.
-**Calendar** opens today inside Hover as an hour grid. After you connect, a calendar icon replaces **Connect**.
+**Calendar** opens today's hourly schedule in Edge. After you connect, a calendar icon replaces **Connect**.
 Calendar shows the calendars of this Mac: allow access once, and every account
 in **System Settings → Internet Accounts** (iCloud, Google, Outlook/Exchange and
 others) appears, with a tick per calendar.
@@ -57,16 +57,15 @@ A title brightens under the pointer. A solid underline marks keyboard
 focus when the pointer is elsewhere.
 The draft survives closing the panel. Whitespace-only input does not block restore
 or update restart. Escape or a click outside dismisses it;
-Back returns to tools. Like other inline tools, Tasks follows Hover visibility and
-meeting/agent priority: temporarily unavailable Hover does not open a second window,
-and interrupted input is retained for the next opening. Existing local tasks and
+Back returns to the tools. If Edge cannot show Tasks immediately, it keeps
+the draft for the next opening without creating a second window. Existing local tasks and
 Whytap events retain their archive format. This change does not delete local
 content or existing calendar connections. The former Planner editor remains an
 internal compatibility surface; normal Calendar entry points no longer open it.
 
 ## Keep Tasks above windows
 
-Drag the title or any empty space to pull the list out of the island.
+Drag the title or any empty space to pull the list out of Edge.
 The same areas move the detached panel.
 With Keyboard Navigation enabled, focus the title and press Return or Space.
 Drag the title again to move the panel between displays. Move the pointer
@@ -81,9 +80,9 @@ use Tab and collapse the list from the keyboard while working in Tasks.
 The list stays on that display across desktops and ordinary full-screen apps.
 Opening Tasks again brings the same panel forward.
 
-Pulling out the list closes Hover. Hover over the island again to use another
-tool. Click × to close the panel without opening the island or dismissing a
-different tool. Next time you open Tasks, it resumes inside the island.
+Pulling out the list closes the inline view. Edge stays available for other
+tools. Click × to close the panel without dismissing another tool. Next
+time you open Tasks, it resumes in Edge.
 The draft, expanded task, edits and History view stay with
 the list. The panel remembers its width, height limit and location on this Mac.
 
@@ -98,8 +97,8 @@ Orange means action, green means review and blue means work.
 Drag anywhere on the strip to move it. The list opens there at its
 previous size and stays within the screen.
 
-While Tasks is collapsed, a status change shows one Notify banner at
-the island or Edge for three seconds. The new status appears above the
+While Tasks is collapsed, a status change shows one Notify banner
+beside Edge for three seconds. The new status appears above the
 task title. Changes appear in order while the counts update immediately.
 Click the banner to open Tasks with the new group first. Notify → History
 keeps the original and new statuses.
@@ -301,7 +300,7 @@ Planner support preserve connections already configured on the target Mac.
 
 ## Unified calendar
 
-Calendar opens on **today** inside Hover. Use **Connect** or, once connected,
+Calendar opens on **today** in Edge. Use **Connect** or, once connected,
 the calendar icon at the top right to open the Calendars page. The same choice is in
 Settings → Features → Calendar → Calendars. It does not create a Whytap account. Previous/next day and Today stay in the panel;
 opening Calendar again always returns to today. Hover an event whose block cuts
@@ -320,20 +319,20 @@ external iCalendar UIDs with identical occurrence bounds collapse into one agend
 item; unrelated events are never merged by title. Events spanning midnight and
 all-day events appear on each applicable day with an exclusive end boundary.
 
-Events are read-only in Hover. Whytap fetches the selected day on opening, day
+Events are read-only in Edge. Whytap fetches the selected day on opening, day
 changes, account changes and every minute while visible; there is no Refresh
 button. Native calendar-change notifications update EventKit feeds at once.
 How fast Google or Outlook events reach this Mac is up to macOS (iCloud and
 Exchange push changes; Google over CalDAV is fetched every few minutes). Accounts
-connected directly by an earlier build are polled every minute. Errors retain the last loaded data and are listed on Connect. Closing Hover stops
+connected directly by an earlier build are polled every minute. Errors retain the last loaded data and are listed on Connect. Closing Calendar stops
 polling; there is no background sync or persistent external-event cache.
 
 The explicitly opened panel survives pointer exit; Escape/outside click closes
 it. During provider authorization the panel stays open so clicking the browser
 or macOS prompt does not cancel the connection. Meeting/agent priority may
-hide Hover, while the connection continues. Opening Calendar again resumes the
-active connection; completion activates Hover only if it is visible. Failures
-retain a retry path. Connections begun in Settings do not pin Hover.
+hide the inline panel while the connection continues. Opening Calendar again resumes the
+active connection. Completion activates the panel only if it is visible. Failures
+retain a retry path. Connections begun in Settings do not pin the panel.
 Explicit Cancel/Back cancels the operation.
 A visible Calendar defers restore and update restart; ordinary backups still run.
 Disconnect removes local credentials/events, keeping the original provider data.

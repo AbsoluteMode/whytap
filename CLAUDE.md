@@ -19,7 +19,8 @@ this file and the documents it links.
 ## What Whytap is
 
 A native macOS 14.2+ app (Swift, SwiftUI, AppKit, SwiftPM; Apple Silicon and
-Intel) that lives in the notch. The open-source core is free under Apache-2.0
+Intel). The development version uses Edge on any of the four sides of the
+selected display. The open-source core is free under Apache-2.0
 from version 2.3.1. Keep `NOTICE` and the original terms for earlier material
 in `docs/licenses/Whytap-through-2.3.0.txt`.
 Whytap requires no account and uses no Whytap servers or telemetry.
@@ -34,7 +35,7 @@ Main features: **Drop** (hold Space in a text field, speak, release: the text
 is pasted), **Whytap Agent** (Right Command, off by default, requires a
 model with tool support), **Meeting
 Notes**, **Case** (a local secrets vault for coding agents), a Whytap **MCP
-server** for Claude Code / Codex, and island tools (Shot, History, Translate,
+server** for Claude Code / Codex, and Edge tools (Shot, History, Translate,
 Subtitles, Tasks, Notify, Dash, Display). Calendar opens in the current source. The published
 2.2.26 build shows it as "Soon". User-facing overview: [`README.md`](README.md).
 

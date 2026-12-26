@@ -261,8 +261,8 @@ Voice flow (Drop / dictation):
             discarded.
             A new take discards the old retry. The island observes persisted
             mode changes from every control. The cleanup provider mark appears
-            only during Smart processing. Insertion hides the Drop wing in the
-            notch and Edge. The take keeps hover priority until delivery ends. WHY:
+            only during Smart processing. Insertion hides the Drop readout.
+            The take keeps hover priority until delivery ends. WHY:
             .project-docs/decisions/2026-10-19-strict-drop-modes.md
        Smart's editor returns a ready text: it removes fillers, stumbles and
        repeats, keeps the final version of a self-correction, rewrites heavy
@@ -450,22 +450,52 @@ Edit after Drop:
   DropEditPreferences is opt-in. AppDelegate captures a DropEditTarget
   before paste. DropEditSession verifies the focused external field, UTF-16
   range, length and caret. A second Drop starting within ten seconds claims
-  that insertion for the duration of recording.
+  that insertion through recording and final review.
   DropEditLive can use a partial after 350 ms of stable words and quiet
   audio, or a sentence that has stayed complete for 350 ms while its
   successor changes. With sustained noise, unchanged words qualify after
   700 ms. Case, spacing and trailing punctuation do not restart the timer.
   Recording continues during inference. A temporary retraction blocks the
   write but retains the request if those words return. A stable correction
-  supersedes it. Only a confirmed change advances the draft. A failed
-  first command with a nonempty transcript produces a local notice.
+  supersedes it. Only a confirmed change advances the draft. If the first
+  command still fails at completion, a nonempty transcript gets a local notice.
   The model can edit, append, do both or leave the draft alone. A completed
   acknowledgement advances the speech cursor. A wait retains the unfinished
   phrase. DropEditSpeechProgress checks overlaps in rolling local previews.
-  Stop waits for the matching request. Unprocessed words in the final
-  transcript can start one last decision. When a local field check blocks
-  the request or its answer, keep the unsent words or the received answer
-  until the same field, draft and caret verify during recording or at Stop.
+  A failed local field check can hold the unsent words or an existing
+  answer until the same target, draft and caret verify again.
+
+  Ending capture (including releasing Space) keeps Edit active.
+  AppDelegate.finishLiveEdit awaits DropEditLive.finish. Repeated stops
+  and provider callbacks share one completion. First settle a matching
+  live request and verify any write by reading the field back. An empty
+  final can settle that request but cannot promote a preview to a command.
+  A cached answer awaiting delivery or a refused write blocks a new request.
+
+  On normal completion with a usable nonempty final and a verified target,
+  the selected Edit model gets exactly one final review, even after a
+  successful live edit, an acknowledgement, a wait or a failed live call.
+  DropEditRequest sets recordingEnded and supplies the complete instruction
+  (speech), the original dictated fragment (original), its latest verified
+  text (previous) and any handled speech (precedingCommand). If a typed
+  separator narrowed the range, DropEditSession.Context.reviewOriginal
+  starts with the first verified version of that fragment. The separator
+  and adjacent text stay local.
+
+  The model can accept the draft, defer an ambiguous change or patch
+  only what remains in previous, including a later reversal. After earlier
+  commands, append and both require a verified new suffix. Fast append and
+  Smart pass copy only that suffix, preserving literal repetition.
+  An explicit request to repeat a phrase uses an edit anchored in previous.
+  For generated Smart text, DropEditRequest.replaysHandledSpeech checks
+  for a replay of the full command or of an already applied phrase.
+  DropEditSpeechProgress.overlap compares the end of previous with the
+  start of the proposal. A phrase match needs at least two words from
+  handled speech, absent from the original and not spoken again. Reject
+  the ambiguous answer in full. Never trim a guessed overlap.
+  Await the decision and any write before closing Edit. Cancellation or a
+  new turn invalidates pending work. Never replay an uncertain delivery.
+  After closure, no further Edit request or field write is allowed.
   A field refusal, unanswered request or final wait leaves the last
   verified draft in History. Save the remaining speech separately when its
   prefix matches, including after an acknowledgement. Link the notice to
@@ -477,13 +507,15 @@ Edit after Drop:
   into History. The closed context keeps a complete preview through failed
   attempts. An empty batch uses it only for History. A nonempty batch
   takes precedence. Only a verified new insertion can use ordinary delivery.
-  Escape cancels the pending answer and restores the verified original.
+  Escape cancels a pending decision, including during final review.
+  Restore the original only if the target, range, latest confirmed text
+  and caret still match.
   Edit and Agent share one monitor. The visible answer regains the next
   press when Edit releases it, including during a cancellation key-up.
   WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
   The same Drop speech route handles both takes. PostProcessor.processRepeat
-  sends the verified draft and new speech once to dropEdit, including
-  in Fast. Choose Edit under Keys & models → Models → Advanced. Migration
+  uses the bound dropEdit route for live decisions and final review,
+  including in Fast. Choose Edit under Keys & models → Models → Advanced. Migration
   version 5 copies the former Smart destination once, including any pinned
   provider. After that, changing Smart or clearing Edit cannot redirect
   a repeat. Usage, errors and model refusals belong to Edit.
@@ -493,25 +525,25 @@ Edit after Drop:
   hesitation sounds in the new speech before the request. Fast append,
   Fast both validation and Smart pass use the same repaired words. The
   take keeps the unmodified transcript for History and Retry. A standalone
-  Russian request to correct the message limits the reply to edit patches.
+  Russian request to correct the message allows only edit patches as changes.
   Politeness and comma placement do not change this policy. The local
   drop-edit log joins model decisions and delivery outcomes by turn UUID.
-  The following Retry behavior applies to the earlier final-only workflow.
-  Live recording supersedes it and never retries a closed edit.
-  It records the action even if validation rejects it. A new draft or a
-  cached result can go straight to delivery without another decision.
+  It records the action even if validation rejects it. The earlier
+  final-only flow could retry a cached answer. A closed live Edit
+  permits only recovery to History.
   Edit asks for a single JSON array after the destination formatting rules.
   It accepts one enclosing JSON or unlabelled Markdown fence and escapes
   literal line breaks and tabs inside JSON strings locally. The complete
   array still has to pass every action and patch check. A JSON parse error
   counts as an unclear reply and leaves the draft unchanged.
-  An incompatible answer takes the existing Retry path. Other repeats
-  let the model distinguish a spoken reversal from a request to the
-  recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
+  In a live turn, an incompatible final answer follows the interrupted
+  Edit path. The model distinguishes a spoken reversal from a request to
+  the recipient. WHY: docs/decisions/2026-12-19-drop-edit.md
   Append pastes only the suffix. Edit and both use a single native paste
   over the verified range. AutoPasteEngine checks the selection at
   PID-targeted V-down and never restores focus for a repeat. Confirmation
-  rebinds the updated draft for ten seconds. Agent shortcuts stay independent.
+  Completion renews the ten-second offer for a confirmed draft.
+  Agent shortcuts stay independent.
   DropEditTarget rechecks an ambiguous trailing blank paragraph on the
   next AX poll before pinning the length for Edit. DropEditSession
   publishes eligibility while the verified draft matches.
@@ -530,10 +562,11 @@ Edit after Drop:
   typed tail, focus, window when available, and caret again at delivery.
   Never rebind a pending answer or Retry to text typed later.
   WHY: docs/decisions/2026-12-22-drop-manual-continuation.md
-  Retry retains the transcript and any prepared result until the first
-  possible write. An unconfirmed write is never replayed. A protected
-  clipboard can use direct insertion in the bound field. The Codex composer
-  and Dia use targeted Unicode events with a verified prefix between append chunks.
+  An ordinary Drop can retain a transcript and prepared result for
+  Retry before the first possible write. An unconfirmed write is never
+  replayed. A protected clipboard can use direct insertion in the bound
+  field. The Codex composer and Dia use targeted Unicode events with a
+  verified prefix between append chunks.
   For the first Drop, log the Edit verification result separately from
   posting the input. A confirmed insertion can offer Edit. A missing target,
   unavailable route or unconfirmed insertion cannot.
@@ -932,7 +965,7 @@ Agent flow (native Whytap runtime):
   PermissionPromptView fades out and IslandAgentWingView draws the decision
   in place of its close controls. The answer remains logically open for Escape.
   ActionResultMark in Agent/ApprovalFeedback.swift defines the glyph for Case
-  and Agent decisions and completed Agent actions across Edge and the notch.
+  and Agent decisions and completed Agent actions on Edge.
   Each caller owns its timing and placement. VoiceOver distinguishes a user's
   permission from an action the Agent has completed.
   Only a visible, unanswered request enables decision keys. New requests and
@@ -944,21 +977,21 @@ Translation tools:
   Translate uses TextTranslationModel and Subtitles uses LiveSubtitleModel.
   Each panel has its own presentation and hit targets. dismiss(_:) cancels
   only the selected tool. Context menus can open the other panel alongside it.
-  EdgeTranslationPanels places new panels near the ring in Edge and respects
-  saved subtitle positions. In Notch the defaults are centre for text and
-  bottom centre for subtitles. Both layouts try to fit the second panel beside
-  the first. EdgeTranslationRing shows Translate before Subtitles when both
-  are visible. A click dismisses the tool shown. Other Edge commands take priority.
-  In Edge, the idle language chips sit under the input on transparent space
-  in the same window. EdgeTranslationLayout centers the full panel on the
-  ring axis. Moving Edge leaves a manually placed editor where it is.
-  An explicit Edge resize uses sidekey.translation.edgePaletteWidth, leaving
-  the Notch palette width intact. The subtitle setup expands on Start once,
-  then live phrases leave its frame unchanged.
-  The two-row text palette submits on Return/Command-Return and shows loading
-  and errors. In Edge each row clips its own glass. The transparent 8 pt gap
-  and rounded corners are outside the copy target. Notch keeps
-  the two bands flush. TranslationInputEditor measures its wrapped
+  EdgeTranslationPanels uses EdgeTranslationLayout to fit the second panel
+  beside the first. New panels open near the ring. A dragged text editor
+  stays put as the ring moves until the editor closes. Subtitles
+  restore their saved frame on an available display. With no saved frame,
+  the compact setup expands once on Start and keeps its size as lines arrive.
+  EdgeTranslationRing shows Translate before Subtitles when both are open.
+  Clicking the ring closes the tool shown. Other Edge commands take priority.
+  Explicit text resizes save sidekey.translation.edgePaletteWidth. The
+  minimum is 360 pt. Without a valid saved width, the controller reuses
+  a custom legacy textPaletteWidth. The old 560 pt default maps to
+  EdgeTranslationLayout.editorSize.width.
+  The two-row text palette submits on Return or Command-Return and shows
+  loading and errors. The idle language chips sit below the input. Each row
+  clips its own glass. The transparent 8 pt gap and rounded corners stay
+  outside the copy target. TranslationInputEditor measures its wrapped
   TextKit lines. TranslationPaletteLayout shares the visible height between
   the two independent scrollers. The floating panel follows both measurements
   within the display's visible frame, leaving live resizing to AppKit.
@@ -1280,42 +1313,36 @@ Meeting Notes:
   Speaker labels stay scoped to each
   part. Manual Stop is final; timeout/Skip never resume recording. WHY:
   .project-docs/decisions/2026-10-20-meeting-continuations.md
-  A meeting from an audio file: dragging an audio file from Finder onto the
-  island makes a meeting of it. MeetingFileDropZone shows a drop area under
-  the island as soon as an audio or video file starts being dragged
-  anywhere, with two boxes (MeetingFileImportMode): Transcribe on the left
-  (transcript only: FinalizedEvent.transcriptOnly, also kept in the staged
-  manifest, makes MeetingBYOKProcessor skip the Meeting notes route and
-  store the transcript-only meeting under the file's name; Make notes works
-  on it as on any transcript-only meeting) and Note on the right
-  (transcript and notes). The box under the file lifts and a ring breathes
-  out of it, so "you can let go now" reads apart from the area merely being
-  shown. A drop is answered: a file chip travels from the pointer up into
-  the island, a check mark ("Added") shows in that box for 1.3 s, and the
-  area is drawn up into the island (with Reduce Motion: the check mark and a fade, nothing
-  travels). The area is a separate panel at the pop-up-menu level, below the
-  level macOS drags at (a window above that level is never offered a drag,
-  so a drop on it is lost) and below the island, on screen only during
-  such a drag, and never while the island's eye is closed
-  (DisplayPreferences.hideIslandHoverWidgets: no area, no drop taken); it also covers the compact island, so a drop on the island
-  itself is taken for the box below that half. A drag is noticed from a global mouse-down: while the
-  button stays down a 0.08 s timer watches the drag pasteboard's change
-  count (mouse-dragged events are not relied on during another app's drag
-  session), then reads the dragged file URLs once to tell a recording
-  from anything else; nothing shows for other drags. IslandPanel's own
+  MeetingFileDropZone detects audio and video file drags and shows a
+  separate nonactivating panel beside Edge. Its pop-up-menu window level
+  lets macOS deliver the drag. Only the 340 × 84 pt content area accepts
+  files. Its left half selects Transcribe and its right half selects Note.
+  The transparent 12 pt animation margin and the orb reject drops. The
+  same hit test applies after the coordinator moves the panel.
+  Transcribe stores FinalizedEvent.transcriptOnly in the staged manifest.
+  MeetingBYOKProcessor skips the notes route and saves the transcript under
+  the file name. Make notes stays available. Note requests both outputs.
+  The destination lifts and shows a ring. On acceptance, a chip moves
+  toward the live orb within the panel bounds and Added appears for 1.3 s.
+  Reduce Motion keeps the confirmation and fade. Turning off Show tools
+  on hover disables file drops (DisplayPreferences.hideIslandHoverWidgets).
+  A global mouse-down starts a timer that checks the drag pasteboard's
+  change count every 0.08 s while the button stays down
+  because another app's drag session may suppress drag events. A change
+  triggers one file URL check. Other drags show no panel. IslandPanel's own
   mouse routing is untouched and the panel can never take
-  a click. The area says "Added" only after the files' headers were
-  read (MeetingsCoordinator.audioFilesRefusal); otherwise the box says
+  a click. The area says "Added" only after the files pass the header
+  check (MeetingsCoordinator.audioFilesRefusal). Otherwise the box says
   "Not added" and why. MeetingFileImportController stages every dropped
   file at once (stageAudioFile: decoded, manifest written, so a quit or a
   restart leaves it to launch recovery; AppState.meetingImportStaging
   defers an automatic restart meanwhile), sends them to the provider one at
-  a time (processStagedAudioFile) and publishes AppState.meetingImportStatus for the right-band slot
-  IslandMeetingImportPill: nothing while a file is in work (the owner
-  found a spinner there distracting), then a check mark and Ready, or
-  Failed / No audio, for 5 s; a click on a result opens that meeting. The
-  slot yields to the agent flow, the Take notes countdown and a recording,
-  and is an idle blocker (B15). MeetingsCoordinator.importAudioFile lets
+  a time (processStagedAudioFile) and publishes AppState.meetingImportStatus.
+  IslandMeetingImportPill stays hidden during processing. It shows Ready,
+  Failed or No audio for 5 s. Clicking a result opens that meeting.
+  The Agent has priority in this row. The meeting prompt and live timer
+  have their own surfaces. Import status blocks idle dimming.
+  MeetingsCoordinator.importAudioFile lets
   MeetingAudioFileImporter decode the file on this Mac (AVAssetReader) into
   the recorder's own format, 16 kHz mono PCM16 chunk-NNN.wav files of 30 s
   in meetings-staging/<new id>/, and then enqueues it exactly like a
@@ -1362,8 +1389,8 @@ Meeting Notes:
   WHY: .project-docs/decisions/2026-10-20-meeting-source-noise-floor.md
 
 Case secrets manager:
-  The Case drawer has a 320 pt content viewport (the outer hit band includes
-  its gap) and retains the notch-derived width. Connected clients
+  The Case command fits the 310 pt Edge host. The panel reports its
+  content height to EdgeCommandSurface. Connected clients
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
@@ -1414,7 +1441,7 @@ Case secrets manager:
   until deletion or a committed value change. CaseViewModel updates the
   glass highlight on IslandCaseSecretRow only for an unlocked session.
   IslandPanel presents at most one five-second CaseHistoryAlertPanel per
-  batch below the island. The matched file determines the brand. Each
+  batch beside Edge. The matched file determines the brand. Each
   presentation and live Screenshot Protection change copies the island's
   sharing type. Shot explicitly excludes visible protected Case banners
   by window ID.
@@ -1424,7 +1451,7 @@ Case secrets manager:
   the findings. Coverage and checkpoints are documented in docs/privacy.md.
   WHY: .project-docs/decisions/2026-12-19-case-history-check.md
   All explicitly opened hover submenus survive pointer exit until Back, an
-  outside click or bare Escape. The root tools grid follows ordinary hover;
+  outside click or bare Escape. The fan follows ordinary hover and
   hardware brightness glances still expire. System authentication and native
   menu/file-picker interaction suspend outside dismissal. Activity/preemption
   policy remains authoritative. UI design: docs/DESIGN.md.
@@ -1520,38 +1547,15 @@ Case secrets manager:
   The broker's decrypted vault cache outlives the panel's idle lock. WHY:
   docs/decisions/2026-10-19-case-secrets-broker.md
 
-Hover capsules and materials:
-  The 2026-10-17 user correction requires hover and the compact island to have
-  exactly the same width, with three smaller capsules per row. Follow the actual
-  notch-derived compactWidth (310/312 pt examples), not a fixed 457 pt drawer.
-  IslandHoverPanelControl.swift defaults to a 90x52 foreground capsule with a
-  30 pt white icon disk with 17 pt blue symbols and a normal-case 11 pt title.
-  Single words such as Calendar and Settings tighten and scale to fit one
-  line. Multiword titles such as Drop Mode can still use two lines.
-  No small status captions are drawn; current values remain in VoiceOver.
-  Record lights its icon red with a soft glow while recording, alongside the
-  existing right-wing indicator. A Smart/Fast switch (click or hotkey) animates
-  only the views that change: the tile symbol replaces itself
-  (`.contentTransition(.symbolEffect(.replace))`) and the right-band ON
-  Smart/Fast status enters, both with `IslandDropModeControl.switchAnimation`
-  (0.3 s smooth, none with Reduce Motion), never a transaction over the whole
-  island (.project-docs/decisions/2026-11-28-drop-mode-switch-motion.md).
-  The grid supplies each instance's exact width through
-  IslandHoverControlsLayout.tileWidth(panelWidth:): (panelWidth - 24 - 16) / 3.
-  User feedback on 2026-10-18 called the 24 pt disks and 12 pt symbols too small;
-  larger icons retain the same capsule and text sizes.
-  Historical 2.2.5 icon-refinement proof covers 101 focused tests and 18
-  source-matched offscreen renders with no visible/key windows (layout/text only).
-  Bundled icon assets retain their own presentation. HoverToolPresentation
-  resolves state purely from mode, languages, recording and brightness:
-  Fast/Smart, input Auto/language, output Smart only/Off/language,
-  Recording/Not recording, and NN%/Extra (none for an unreadable display).
-  Stateless navigation tools have no invented status.
-  HoverLayoutStore.columns=3. Shared geometry uses 68 pt rows, a 76 pt row
-  stride, 8 pt row/column gaps, 12 pt horizontal and 8 pt vertical insets.
-  Default six tools occupy two rows and a 243 pt host band. At most four rows
-  are visible (312 pt grid viewport); 13 tools retain 388 pt of scroll content.
-  Settings stays last; persistence remains. Feature hotkeys use stable tool IDs.
+Edge tools and command surfaces:
+  EdgeFanWindow exposes a moving window of up to five tool identities.
+  EdgeFanLayout measures labels and shortcuts and keeps the add control
+  available even with no tools. The compact command host is 310 pt wide.
+  IslandView gives it the Edge style and routes each tool to a command,
+  navigation destination or immediate action through HoverSlotRouter.
+  The fan and the active command have separate layouts. Neither the
+  number of saved tools nor the physical camera width sizes a command.
+  Hotkeys belong to stable tool IDs.
   Only the assigned shortcut sets HoverPanelRequest.togglesIfOpen. IslandView
   dismisses the matching interactive panel through dismissHoverMenu, keeping
   its pin and system interaction guards. A brightness glance still opens the
@@ -1564,16 +1568,14 @@ Hover capsules and materials:
   HotkeyPreferences.assignToolShortcut and the same recording session
   as Settings -> Hotkeys.
   WHY: .project-docs/decisions/2026-11-22-toolbox-tool-hotkey.md
-  Drawer, compact pill, detached inline panels and native hit zones all
-  use the actual compactWidth. Hints overlay stable targets without moving them.
-  History needs no drawer overhang: its 300 pt left reservation still fits a
-  280 pt preview and 8 pt gap without moving the island's right/top anchors.
-  Each card has one native .regular backdrop in an independent background shape
-  on macOS 26+, with passive rims and foreground lenses, never child glassEffect.
-  Explicit hover/press/magnetic feedback respects Reduce Motion. Older material
-  fallback is unchanged. Do not show test windows over the user's work; use
-  offscreen checks and state compositor limits. Historical 2.2.4 compact
-  candidate passed 69 focused tests and the full 2,947-test suite (8 skipped,
+  EdgeCommandLayout reserves room for row previews on the side with space.
+  EdgePanelSurface provides the command backdrop. Hover and press feedback
+  stays on the active control. Preserve keyboard focus and VoiceOver labels
+  when a command changes height. Respect Reduce Motion.
+  For layout verification, use offscreen checks without displaying windows.
+
+  The historical 2.2.4 compact candidate passed 69 focused tests and
+  the full 2,947-test suite (8 skipped,
   0 failures, 45.315 seconds). Eighteen actual capsule/search-layout renders cover
   310/312 pt layouts with source-hash match and no visible/key windows.
   Dark text-audit backing is test-only. These checks do not prove native glass,
@@ -1592,25 +1594,20 @@ Dash (stored tool identifier monitor):
   and Server status keep inline access and gain the window action.
   WHY: docs/decisions/2026-12-26-dash-handoff.md
 
-  Dash registry kind is inlinePanel and HoverSlotRouter resolves
-  .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open
-  MonitorHoverPanel in the same compact-width drawer: dashboard picker -> Server
-  status or custom dashboard -> Back to picker -> Tools. The 2026-10-18 user
-  clarification keeps the Dash heading and centers it precisely, using equal
-  88 pt navigation/refresh slots. Do not remove the heading or grow the drawer
-  with dashboard count. IslandView .controls/.monitor share
-  controlsHoverPanelHeight(toolCount:): six tools give a 243 pt host band/235 pt
-  content. Three tools give 167/159 pt. The picker scrolls vertically in a
-  bounded LazyVStack. Long dashboard lists stay within the normal controls
-  height. Keep user-facing
-  dashboard choices here; setup instructions and local paths belong in the guide.
+  Dash is an inlinePanel. HoverSlotRouter resolves .openPanel(.monitor)
+  from the fan, catalog search or an assigned hotkey. MonitorHoverPanel
+  opens the dashboard picker under the Dash heading.
+  Back from a native dashboard returns to the picker. Back at the top closes the
+  command. EdgeCommandSurface clamps measured Dash height to 156–352 pt
+  with a 320 pt initial estimate. The bounded picker scrolls vertically.
+  Setup instructions and local paths belong in the guide.
   Its compactPresentation uses vertical CPU/RAM/load/GPU metrics and one flexible
-  column of custom widgets; the legacy window keeps its existing presentation.
+  column of custom widgets. The window adapts the layout to its width.
   In both layouts, a custom snapshot with presentation "valueOnly" and one
   metric shows just its value. MonitorCustomDashboardView leaves the parent
   navigation in place. Settings still uses the snapshot's freshness.
   The view starts MonitorStore when shown and stops it on disappearance.
-  Monitor and Settings decode dashboard snapshots off the main actor.
+  Dash and Settings decode dashboard snapshots off the main actor.
   Unchanged charts skip publication. A close, deletion or newer completed
   read invalidates older results. Deletion immediately updates the other
   stores for that folder so pending server polls can be cancelled.
@@ -1652,10 +1649,8 @@ Dash (stored tool identifier monitor):
   collectors/user data; native glass, real pointer/focus and installed-app
   acceptance remain separate. Guide: docs/customization/dashboards.md.
 
-Brightness inside hover:
-  Brightness is an inlinePanel tool offered only from the Hover catalog and
-  search; its capsule title is Display, which fits one line of the narrowest
-  capsule. HoverLayoutStore.defaultSlots and saved layouts are unchanged.
+Display command:
+  Open Display from the fan, tool search, Settings or its hotkey.
   HoverSlotRouter resolves .openPanel(.brightness) to IslandBrightnessStrip:
   Back, a white capsule backlight slider, a Hold lock and an Extra switch.
   When a brightness key opens the strip, the slider takes the space of Back.
@@ -1664,19 +1659,14 @@ Brightness inside hover:
   appears only for a notice or unavailable brightness. The switch is the Settings MacSwitch
   at its 30x18 compact size, blue while on: the island is never the active
   app's key window, where the native switch draws its on state gray. The strip
-  is 68 pt (76 pt band) and needsKeyboardFocus for its
-  controls. Opened from a lower tile, the band keeps the previous height as
-  transparent hover space under the top-aligned drawer until the pointer is
-  over the drawer's final frame (onContinuousHover with
-  IslandView.releasesHeldHoverZone): the shrinking drawer's animated frame
-  still covers the held zone, and releasing there closed the drawer under a
-  quick move up from the third row.
+  uses the measured IslandBrightnessStrip content height. Explicit opens
+  can take keyboard focus. A hardware-key glance leaves focus in the app.
   ScreenBrightnessController follows the island display (IslandScreenResolver)
   and reads/writes its backlight through private DisplayServices (dlopen); an
   unreadable display gets a disabled slider and no switch. Showing the strip
-  only reads, polling every 0.5 s while it is visible, Extra is on or Hold is awake; a pinned capsule
-  refreshes its NN%/Extra VoiceOver status when hover opens. Extra exists only
-  for potential EDR headroom > 1.01 and never writes the backlight. As Vivid
+  only reads, polling every 0.5 s while it is visible, Extra is on or Hold
+  is awake. Extra requires potential EDR headroom > 1.01 and never writes
+  the backlight. As Vivid
   does it, GammaBrightnessBoost scales the display's own transfer table by
   min(1.45, the sRGB-encoded current headroom), Vivid's measured factor on the
   same panel (white about 2.35x SDR), and BrightnessHeadroomTrigger keeps that
@@ -1740,8 +1730,8 @@ Brightness inside hover:
   strip as a glance (2 s, no keyboard focus, never over another panel under
   the pointer or a focused search; a pointer reaching it holds the drawer).
   Other modifier combinations and an unadjustable display leave the keys
-  with macOS; the island's eye does not (WHY:
-  .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md). A press stays with whoever got its first
+  with macOS. Show tools on hover has no effect on these keys. WHY:
+  .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md. A press stays with whoever got its first
   event, also across the hotkeys' rebuild; after a gap over 0.1 s or a tap
   macOS disabled, the presses in progress finish with macOS. The tap needs
   Accessibility, is reinstalled with the hotkeys and retried when the Settings
@@ -1752,11 +1742,12 @@ Brightness inside hover:
   Brightness key events are never written to disk, logged or sent. WHY:
   .project-docs/decisions/2026-10-18-brightness-tool.md
 
-Hover tool search and pointer routing:
-  Search all tools searches the full catalog (titles, descriptions and aliases),
-  including tools not pinned in Hover. Activation shares HoverSlotRouter and
-  never changes the saved layout. Only clicking the field acquires keyboard
-  focus; ordinary hover and active visual treatment leave the user's app focused.
+Edge search and pointer routing:
+  EdgeFanSearch uses the full catalog, including tools outside the fan.
+  HoverSlotRouter runs a selection without changing the saved order.
+  See Edge placement below for keyboard focus and dismissal.
+
+  Historical search-field investigation (2.2.6–2.2.7)
   On macOS 26+, NSSearchField uses a custom cell drawInterior without the black
   bezel, keeping native text/search/cancel geometry; its field editor is clear.
   Its NSViewRepresentable.sizeThatFits explicitly returns the declared 30 pt
@@ -1782,47 +1773,21 @@ Hover tool search and pointer routing:
   Tools. Public 2.2.7 build 1459 was published from sealed a35ca9d5778c65e9dbb861535178696c887293ee;
   independent public source/feed, both DMG hashes/signatures and read-only app
   checks passed. Do not claim a proved compositor cause.
-  A translucent input lens/rim supplies the foreground surface without child
-  native glass. History shares the drawer's Regular backdrop, uses translucent
-  rows/hints. Its preview bubble left of the drawer is a solid dark plate with
-  a hairline rim on every system (HoverPreviewPlate, the To-do and Calendar
-  preview look): it lies over other apps' windows, and Regular glass turned a
-  card that small light over a bright one, hiding its white text. WHY:
-  .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
-  On macOS 14/15 History uses the drawer's legacy material like every other
-  panel (History
-  used to opt out and showed other windows between its rows); Reduce
-  transparency gives every drawer card an opaque dark backdrop
-  (IslandHoverBackdropPolicy); the macOS 14/15 backdrop has an 80% dark
-  layer over its material (legacyDarkLayerOpacity). WHY:
-  .project-docs/decisions/2026-11-21-history-backdrop-always.md
-  Case/Vocab/Filler retain their existing transparent panels.
-  Internal endEditing does not resign the key window between button down/up;
-  captured activation or actual window resignation releases text-entry focus.
-  Up/Down select, Return activates, Escape clears the query then releases focus.
-  Result rows (IslandHoverSearchResultsList) are identified by their tool, never
-  by position: a position id froze the visible rows at the first letter typed.
-  While searching, the footer reads the same selected index as the one row
-  highlight (hover moves it; an arrow key clears hover), the selected row has
-  the VoiceOver selected trait, and an arrow key scrolls it into view. WHY:
-  .project-docs/decisions/2026-11-25-hover-search-row-identity.md
+  Current command previews use HoverPreviewPlate for History, Tasks and
+  Calendar. The solid dark plate keeps text legible over other windows.
+  WHY: .project-docs/decisions/2026-11-30-history-preview-solid-plate.md
   IslandHoverHitBridge measures target NSView frames at event time and clips
   results to their visible scroll viewport. NSWindow down/up must target the
   same unchanged control; drag-out, context/layout change, Escape and panel
   closure cancel activation. Drag/context/Escape cancellation keeps ownership
   of the eventual mouse-up; hiding the panel discards the sequence.
   Geometry reporters and decorative overlays never catch clicks themselves.
-  The 42 pt search band and fixed overlaid shortcut hints participate in shared
-  layout; hints do not shift buttons. Output language retains its Smart-mode
-  requirement. In either Notch language picker the search field accepts
-  Up/Down and Return. Escape clears search, leaves a group or closes the
-  picker. A focused language field in the key window handles Escape before
-  an open Agent answer. Leaving the field or its window returns Escape to
-  the answer. Pinned approvals retain priority.
-  The current language has the selected trait, separate from the
-  keyboard highlight. Reduce Motion keeps a static hint and flag size. WHY:
-  .project-docs/decisions/2026-10-17-hover-tool-search.md,
-  .project-docs/decisions/2026-10-17-native-hover-glass.md
+  Output language requires Smart mode. EdgeLanguagePicker shares the
+  native search field with the Edge tools. Both language pickers accept
+  Up/Down and Return. Escape clears a query first, then dismisses the
+  picker. The current language and keyboard highlight are distinct.
+  A focused language field handles Escape before an Agent answer.
+  Pinned approvals retain priority.
 
 whytap:// links:
   CFBundleURLTypes registers the whytap scheme; AppDelegate handles kAEGetURL
@@ -1874,49 +1839,42 @@ Shelved data (ShelvedDropLearningData): the Vocabulary backup section still
   .project-docs/decisions/2026-11-23-drop-learning-shelved.md
 
 Island display selection (multi-monitor):
-  IslandScreenResolver.selectDescriptor is a pure function: user preference
-  (Settings -> General -> "Show island on") -> screen with a real notch ->
-  primary display -> first. NSScreen.main is NEVER used (it is the key
-  window's screen and moves with every click). All overlay panels position
-  through currentDescriptor()/currentVisibleFrame() and follow
-  selectionDidChangeNotification. WHY:
-  docs/decisions/2026-07-07-island-display-selection-not-nsscreen-main.md
-  The plate's top is the screen top and its height the camera band, which can
-  be fractional (27.5 pt). AppKit snaps the island window outward to whole
-  points, so IslandPanelFramePolicy.hostFrame sizes the hosting view to the
-  actual window height (width stays as requested); a host of the requested
-  height left a one-pixel line above the island. WHY:
-  .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
+  IslandScreenResolver.selectDescriptor prefers the UUID in Settings →
+  General → Show edge light on. Automatic selection looks for a real camera
+  cutout using the safe area and auxiliary top regions, then the primary
+  display, then the first display. With no screens it returns the fallback
+  descriptor. NSScreen.main follows the key window and cannot reliably
+  represent this choice. The screen cache stores display geometry.
+  currentDescriptor() applies the current EdgeAnchor on every read.
+  A camera cutout affects automatic display selection only. Top Edge
+  follows the selected display's visibleFrame like the other three sides.
+  WHY: docs/decisions/2026-07-07-island-display-selection-not-nsscreen-main.md
 
-Edge placement (Settings → General → Island position)
-  EdgeFanPreferences starts a new Mac on the right edge, with or without
-  a camera notch. Before onboarding marks the first launch, it saves the
-  initial position so a relaunch keeps Edge. An existing installation with
-  no saved position keeps Notch. A saved position always wins. Switching
-  to Notch remembers the last edge and its position on this Mac.
-  The onboarding Tools step follows that position and points to the
-  Edge light and + button, or to Hover settings in Notch mode.
-  SettingsOtherView labels idle fading and display selection for the edge light.
-  Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
-  as the Notch eye, with positive wording. The idle light and ring route
-  a click to the Settings action. An open drawer still owns dismissal.
-  The Notch catalog is never mounted in Edge. There, .controls is a closed
-  state with zero height. A shortcut checks the expansion policy before
+Edge placement:
+  EdgeFanPreferences resolves a side on every launch. A valid
+  sidekey.dynamicIsland.position (right, left, top or bottom) wins.
+  Missing, unknown and legacy "notch" values fall back to a valid
+  sidekey.dynamicIsland.lastEdge, then right. A finite edgeFraction is
+  clamped to 0…1. Missing or nonfinite values use 0.47. Loading leaves
+  the stored values intact. A drag that changes placement saves both
+  side keys and the fraction on this Mac, then announces the change.
+  Onboarding's Tools step refers to the actual side and the + control.
+  Clicking the idle light or free ring opens Settings. An open command
+  owns dismissal. IslandHoverPanelMode.controls is the closed state with
+  zero height. A shortcut checks the expansion policy before
   presenting its command, so no intermediate grid can appear. An outgoing
   command retains its own contents while fading out. EdgeFanStatus exposes
   the answer's Close action before hover. Its Esc hint uses the same
-  AppState.canCloseAnswerWithEscape decision as the Notch wing and the
-  keyboard handler. Voice activity owns the ring during dictation.
+  AppState.canCloseAnswerWithEscape decision as the keyboard handler.
+  Voice activity owns the ring during dictation.
   EdgeCloseLabel draws the close glyph and optional Esc key for the Edge
   fan, Case, Agent and failed Drop. Each controller keeps its own action.
   EdgePresentation.displayedFan can supply a passive boundary indicator
-  while an auxiliary row owns input. That row uses only the right band.
+  while an auxiliary row owns input.
   EdgeCommandLayout reserves the voice footprint through recording and
-  processing so the pinned editor stays under the pointer. The Notch keeps
-  both bands and its original close controls.
+  processing so the pinned editor stays under the pointer.
   UsefulActionRow keeps typed actions and legacy links aligned while
   UsefulLinksRollingHintView cycles the selected item's shortcuts.
-  IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
   EdgeShortcutLabel keeps the latest measurement for each catalog title
   and remeasures a changed binding. EdgeFanControl receives per-button
   hover and press state. Pointer routing uses the layout applied to the
@@ -1924,10 +1882,15 @@ Edge placement (Settings → General → Island position)
   resting light keeps a 17 pt hit radius at the boundary.
   EdgeLightReveal opens its stroke into the existing ring. The voice input
   and drag position use the same boundary point independently of the light.
-  HoverLayoutStore.edgeSelection follows the Hover layout until the owner
-  edits the Edge list. Restoring the same order reconnects them. EdgeFanWindow
-  exposes at most five commands and keeps Stop available during recording.
-  The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
+  HoverLayoutStore.edgeTools is the order used by the fan, Settings →
+  Features → Hover and the Toolbox API. If sidekey.dynamicIsland.edgeShortcuts
+  is absent, the older sidekey.b2b.hover.layout supplies that order.
+  An explicit empty array keeps the fan empty. Matching the legacy order
+  removes the override. Backup and Sync carry the tool order. A restore
+  from a version unaware of edgeShortcuts preserves the local selection.
+  EdgeFanScroll handles wheel and trackpad input. During a meeting,
+  EdgeFanWindow filters out Record. EdgeMeetingControlPanel owns the
+  separate timer and Stop button regardless of the scroll offset.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
   An idle hover prepares an empty native field during the 110 ms dwell.
   It stays detached until the fan opens. On a narrow top edge the editor
@@ -1935,8 +1898,7 @@ Edge placement (Settings → General → Island position)
   Open Edge focuses the native search field. Pointer dwell does that while
   idle. During Drop or agent work, dwell opens tools without taking focus.
   The live ring stays visible while the fan or a command uses the readout
-  area. A Notch reply waits for an open editor to close before using the
-  same column. WHY: docs/decisions/2026-12-25-tools-during-voice.md
+  area. WHY: docs/decisions/2026-12-25-tools-during-voice.md
   Edge backs its transparent native cell with an opaque command surface.
   The editor uses dark Aqua and a white insertion point.
   A passing hover releases focus on exit. Shortcut, typing, arrow selection
@@ -1987,26 +1949,25 @@ Edge placement (Settings → General → Island position)
   EdgePopupLayout centers measured cards on the light or ring and chooses
   the nearest free position around the fan, active answer and drawer. Only
   active input reserves the transcript strip. EdgeCommandLayout and replies
-  avoid detached translation panels. EdgePopupCoordinator positions meeting, Case,
-  Switch, secure input, file drop and History's Copied panels. It passes their visible frames
-  to Notify and the passive EdgeFeedbackPanel. Each controller owns its
-  lifetime and input. On a translation resize, the coordinator places
-  companions itself only if the host did not already call follow().
-  In Notch, the coordinator uses the Agent answer's
-  live hit rectangle and places Meeting, Case and Switch in that order.
-  Each panel retains its original frame for when the panels above it
-  close. Cards touching the island keep the straight seam. Detached
-  prompts round their upper corners without creating new views.
-  The screen cache rebuilds its descriptors before announcing a change.
-  For both hardware changes and manual placement, the host moves first
-  and synchronously publishes the Agent hit zones. Open companion panels
-  then use the new screen and its updated occupied areas together.
-  When audio import boxes move below a request, the compact island
-  and both boxes still accept files. The space between them rejects
-  drops at every stage. The usual full drop area returns when the
-  intervening request closes. PrivacyPreferences updates auxiliary
-  window sharing modes for both local and synced changes, including
-  deletion of the synced preference and approvals awaiting a decision.
+  avoid detached translation panels. EdgePopupCoordinator first reserves
+  the host's occupied frames and visible translation windows. In order,
+  it places Case approval, meeting prompt, Type Helper, file import, Case
+  history, Secure Input and Copied. It finds room using each measured
+  size, allowing for expansion where requested. Only the visible frame
+  joins the occupied set. Window padding stays outside that frame.
+  Each controller retains its own deadline, focus, input and lifetime.
+  follow(nil) detaches the host and clears its feedback. Open panels
+  still occupy space for Notify. Before the first host frame or after a
+  display change, the coordinator uses the current anchor and ignores
+  stale host geometry. It publishes an empty layout only once the host,
+  registered panels and translation frames are all absent. A translation
+  resize arranges companions only if the host did not already call follow.
+  IslandScreenCache rebuilds its descriptors before announcing a change.
+  On hardware or placement changes the host publishes fresh hit zones
+  synchronously before companion observers reposition their windows.
+  PrivacyPreferences updates existing and new auxiliary windows on local
+  or synced changes, including deletion of the synced preference and
+  approvals awaiting a decision.
   EdgeMeetingPrompt uses the deadline of the current suggestion.
   EdgeMeetingRibbon measures the choices for the selected screen, including
   a second row on narrow displays. The view, nonactivating panel and popup
@@ -2016,25 +1977,22 @@ Edge placement (Settings → General → Island position)
   EdgePanelSurface draws the card rim and the speech and editor capsules.
   IslandNotificationPill shares one hover anchor between its native insets,
   visible bounds and hit testing. Notify measures replacement cards before
-  layout. On a narrow display, the Notch card fits the remaining space
-  including hover overflow. Built-in cards can supply a shorter second
-  line while History and VoiceOver retain the original body.
+  layout. The selected side determines hover overflow and the hit region.
+  Built-in cards can supply a shorter second line while History and
+  VoiceOver retain the original body.
   EdgeWindowArrival animates the presentation
   layer of a newly opened window. It leaves dragging, the native editor,
   focus and window placement under AppKit's control.
   EdgeInputLayout places the ring, speech viewport and the separate
-  IslandAgentComposerPanel. On short Notch displays the field reduces vertical
-  insets to fit the text line and placeholder. The native editor exposes the
-  current Agent or Google prompt to accessibility clients.
+  IslandAgentComposerPanel. The native editor exposes the current Agent
+  or Google prompt to accessibility clients.
   The visible Edge ticker owns its measurement.
   The hidden row no longer mounts a second ticker or controls input focus.
   IslandAgentFlowStore.dropFace carries the current take independently
   of the answer wing. The original host moves with the measured answer
   and only visible surfaces participate in pointer routing.
-  IslandPlacementControl and the islandEdgeStyle environment value keep
-  placement and Edge-specific presentation separate from Notch.
   EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
-  It adds no pointer target and never mounts the Notch wing. EdgeModeReadout
+  It adds no pointer target. EdgeModeReadout
   and its highlight slide together from the active side. EdgeFeedbackPanel
   prepares the hidden host when Edge becomes active and reuses it across
   switches. Only the selected symbol plays a short accent. Reduce Motion
@@ -2045,44 +2003,40 @@ Edge placement (Settings → General → Island position)
   See docs/DESIGN.md and docs/SPEC.md for interaction and geometry.
 
 Playback and dictation:
-  Whytap does not read player metadata or control playback in either placement.
+  Whytap does not read player metadata or control playback.
   AppDelegate.installVolumeDuck still observes the dictation state and uses
   the system output volume. ConfigBackupRegistry.archiveEntry accepts the
   retired player Boolean in an older archive. It is excluded from capture,
   restore and sync. See docs/decisions/2026-12-23-edge-commands.md.
 
-Hover eye ("Hide Hover"):
-  DisplayPreferences.hideIslandHoverWidgets hides the automatic drawer. An
-  explicit request still opens its panel. Settings -> Features Open/Edit, a
-  tool's hotkey and a whytap link all set programmaticHoverPanelRequest, and a
-  non-glance request with the eye on sets IslandView.explicitlyOpened. Until
-  that drawer closes (Escape, outside click, the usual collapse), the pointer
-  and keyboard keep it as usual (IslandView.hoverDrawerShown). The eye itself
-  is unchanged; closing it again closes the panel. A brightness key's glance
-  is explicit too: the keys stay intercepted with the eye on and the strip
-  shows for 2 s without keyboard focus. WHY:
+Show tools on hover:
+  Settings → General maps the positive switch to the inverse of
+  DisplayPreferences.hideIslandHoverWidgets. Turning it off disables
+  automatic fan opening and audio or video file drops. Open Edge, feature hotkeys,
+  Settings Open/Edit and whytap links stay available. An explicit inline
+  request sets programmaticHoverPanelRequest. IslandView.explicitlyOpened
+  keeps the command interactive until dismissal. A brightness-key glance
+  shows the strip for two seconds without requesting keyboard focus. WHY:
   .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md,
   .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
 
-Island idle-hide:
+Idle dimming:
   IslandPanel connects its current agent flow to both surface sizing and
   idle blockers. Replacing the store immediately refreshes both. The app
   keeps one capability observer across full wakes. An unpaired wake renews
-  the visible island's global pointer monitor. MeetingFileDropZone renews
+  the Edge host's global pointer monitor. MeetingFileDropZone renews
   its global monitor on either kind of wake without interrupting a drag.
-  An expanded drawer holds the island awake until dismissal. Opening History
+  An expanded drawer keeps Edge awake until dismissal. Opening History
   by shortcut clears the temporary expansion flag as soon as the drawer takes
   over, even when the pointer stays in another app. Closing the drawer starts
   a fresh idle interval once other activity ends. Pointer motion in the
   wake margin updates the last activity time. The existing timer checks
   that time and schedules only the remaining interval.
-  ~20s without activity -> the compact pill fades to the bare notch (opacity
-  0 + click-through; the window never moves or resizes). IslandIdleController
-  with injectable clock; blockers keep it active (meeting recording, nudge,
-  agent flow, drop, update pill, hover, held modifiers, programmatic
-  expansion, "Updated" indicator). Wake = cursor in the pill rect + 24px, any
-  of our hotkeys, or a blocker rising. Toggle "Auto-hide island" in
-  Settings -> General. WHY:
+  With Dim edge light when idle enabled in Settings → General, about
+  20 s of inactivity dims the light. The boundary still accepts pointer
+  input. Hover, a hotkey or activity restores brightness. IslandIdleController
+  keeps the light awake during recording, a prompt, Agent or Drop activity,
+  an update, a held modifier or an explicit expansion. WHY:
   docs/decisions/2026-07-09-island-idle-hide-settings-toggle.md
 
 Update flow (download-on-action):
@@ -2122,11 +2076,9 @@ Update flow (download-on-action):
   version without its entry (`scripts/whats-new.py check`). WHY:
   .project-docs/decisions/2026-11-24-whats-new-window.md
   Update/Not now and Restart/Later use measured NSWindow down/up dispatch for
-  first mouse, including alongside a different open hover tool. Hovering
-  the compact row reveals the actions in Edge and Notch even with hover
-  widgets hidden. The row can dispatch its own measured Update or meeting
-  Stop clicks while the drawer is closed. During a failed Drop in Notch,
-  Stop moves next to the orb while Retry and Close keep the right band.
+  first mouse. Hovering the compact update row reveals its actions even
+  when Show tools on hover is off. EdgeMeetingControlPanel handles Stop
+  independently of the update row and the failed Drop's Retry control.
   Native buttons
   retain keyboard/accessibility activation and hover/pressed/focus feedback.
   A download click publishes the spinner immediately, before Sparkle reports
@@ -2383,20 +2335,19 @@ remappable key, plus, where an accepted clip exists, a ▶ FeatureVideoButton:
 a popover with the bundled silent clip (Resources/FeatureVideos, copied by
 dev-run.sh and build-dmg.sh, never fetched) looping muted after the click, and
 "Your shortcut:" with the live keys from HotkeyConfiguration, since the clips
-show default or example keys. Edit and Stop Drop automatically use these
-buttons on the Drop screen, as do Screenshot protection and Auto-hide island
-in General. The Agent, Meeting Notes and Google search clips play on their
-feature screens (FeatureVideoStrip). Plain options have no clip. Settings ->
-General (raw id still other, whytap://settings/other) keeps only the island
-(auto-hide, display) and screenshot protection; Other's Drop, Meeting Notes,
-Google search and Agent rows moved to their feature screens, and
-AgentOtherSection is only the shared switch logic and words. WHY:
+show default or example keys. FeatureVideoButton and HoverFeatureView
+suppress clips marked showsRetiredControls. Bundled resource identifiers
+remain readable for older release notes. Settings → General (raw id other,
+whytap://settings/other) groups idle dimming, tool hover and display
+selection under Edge, with screenshot protection under Privacy. Drop,
+Meeting Notes, Google search and Agent use their own feature screens.
+AgentOtherSection supplies shared switch logic and wording. WHY:
 .project-docs/decisions/2026-11-20-other-feature-videos.md
 
 Settings is being rebuilt around features, in steps. FeatureCatalog
 (Settings/Features) is the list of features as data: for each AppFeature (Drop,
 Agent, Meeting Notes, Google search, Translate & Subtitles, Screenshots,
-History, Display, Tasks, Calendar, Case, Hover, Notify, Monitor) its
+History, Display, Tasks, Calendar, Case, Hover, Notify, Dash) its
 name, one phrase, bundled clip if any, shortcuts (FeatureHotkey, keys read live
 from HotkeyConfiguration), how it is turned on, where its settings are shown
 today, and its requirements (a model route, a macOS permission, the OpenAI key
@@ -2427,9 +2378,9 @@ ProviderKeyStore.withLookupPass, which reads each key from the Keychain at
 most once per build (before: about 150 main-thread reads and a 243 ms block
 per Drop Mode switch with Features open,
 .project-docs/decisions/2026-11-28-drop-mode-switch-motion.md). Its other
-refresh triggers are kept to values it shows: Notify and Monitor reach it through
+refresh triggers are kept to values it shows: Notify and Dash reach it through
 FeaturesEnvironment.snapshotCountChanges (their counts, including a usable
-Server status after the Monitor reload completes), and
+Server status after the Dash reload completes), and
 NotifyScriptSupervisor publishes its 2 s registry reread only when it differs
 (.project-docs/decisions/2026-11-25-settings-features-refresh.md).
 When Settings closes with only passive panels left, SettingsWindowController
@@ -2552,29 +2503,30 @@ neither the tracked layout nor the text.
 any other key and for up to ten seconds. `LayoutReplacement.corrections`
 records which actions actually contributed to a replacement. `SwitchKeyOutcome`
 distinguishes those actions from undo. `TypeHelperFeedback` passes only the
-action, optional destination language and undo state to the island. It
+action, optional destination language and undo state to Edge. Edge shows
+Backspace while the correction can be undone and
 keeps the same marks when the Backspace hint ends. The settings rows use
 the same marks. When earlier words only followed the last one, the first
 Backspace restores those words and the next restores the rest. Option-Z
 (`SwitchShortcut`, configurable in Type Helper) manually turns the last
 word even with automatic switching off. The optional diagnostics switch
 (`LayoutSwitchController.diagnosticsKey`) reports counts and rule names.
-The island tool (`IslandSwitchWordsPanel`) edits the word lists.
+The Type Helper command (`IslandSwitchWordsPanel`) edits the word lists.
 
 A word taken back stays as typed until the cursor moves. After a second
-undo of the same word, `SwitchExceptionPanel` asks under the island.
+undo of the same word, `SwitchExceptionPanel` asks beside Edge.
 Option-Y saves an exception. Option-N or seven seconds of silence keeps
 replacing the word. These keys are taken only while the question is visible.
-The panel leaves focus alone and yields to Case prompts. While it shows,
-`AppState.layoutSwitchCardAttached` keeps the island visible, its drawer
-closed and its bottom edge square. The question also stays in Type Helper.
+The panel leaves focus alone and yields to Agent and Case approvals.
+While visible, `AppState.layoutSwitchCardAttached` blocks idle dimming
+and automatic fan opening. The same question stays in Type Helper.
 The active layout comes from macOS only: its change notification plus a
 0.2 s main-thread poll (`SwitchSession.syncSystemLayout`). The character
 inside a key event is counted for diagnostics and never trusted: in the
 owner's trial it sometimes came from the layout before the switch.
 Two lists on the Switch screen override the models: Always replace
-(`LayoutSwitcher.forced`) and Never replace (`exceptions`). Both moved to
-Type Helper with their saved entries intact. Only automatic switching uses
+(`LayoutSwitcher.forced`) and Never replace (`exceptions`). Both are now
+in Type Helper and keep their saved entries. Only automatic switching uses
 the first list. The second protects both layout and writing choices.
 Both lists show each word with its counterpart in the other layout. A question left
 unanswered is asked again at the next undo of that word, twice at most;
@@ -2615,10 +2567,9 @@ consumes the space or mark already included in the edit.
 enabled layouts (`SwitchSystemLayouts`, TIS and `UCKeyTranslate`), follows
 input-source changes, pauses while Punto Switcher or Caramba runs and in
 terminals, code editors, password managers and remote desktops
-(`quietApps`). After an automatic layout switch, the island shows the
-new keyboard language in the Drop
-Mode status slot. Replacement happens only at a space, never on Return.
-When another app launches or quits in the background, Switch rechecks
+(`quietApps`). After an automatic layout switch, EdgeFeedback shows
+the new keyboard language beside Edge. A space triggers word replacement.
+Return passes through. When another app launches or quits, Type Helper rechecks
 competing switchers. It keeps the word and its undo only if the same known
 process remains in front and keyboard routing is unchanged. Activation
 and key-window changes still clear the word.
@@ -2651,16 +2602,16 @@ row chevron leads a tool to its feature's screen (HoverFeatureView.feature(for:)
 Drop's tiles to Drop, Record and Notes to Meeting Notes). WHY:
 .project-docs/decisions/2026-11-26-every-feature-in-features.md
 
-Hover, Notify and Dash are features with their own screens too. Hover
-(HoverFeatureView) lists the island's tools in HoverLayoutStore order with
-Settings pinned last, then the tools that are off. The list is not dragged:
-tools are reordered in the island (below). A tool's switch removes it or puts
-it back before Settings; Move Up/Down/to Top are in its menu and VoiceOver
-actions. The island observes the same store, so it changes at once. The
-chevron shows the tool's ToolboxHotkeyBlock and the way to its settings; a
-tool that is off keeps its shortcut and stays in island search. Notify and
-Dash are Not set up until an agent connected a source or a dashboard.
-Their screens show the shortcut, an Open button for the island panel, the
+Hover, Notify and Dash have their own feature screens. HoverFeatureView
+lists tools in edgeTools order, then the remaining tools. A switch removes
+a tool or appends it. Users can also move the Settings shortcut or hide
+it. The light still opens Settings. Reorder commands by dragging in the
+fan or using Move Up, Move Down or Move to Top from the Settings row menu
+or VoiceOver actions. The chevron opens ToolboxHotkeyBlock and the route
+to the tool's settings. A hidden tool keeps its shortcut and remains in
+search. Notify and Dash show Not set up until an agent connects a
+source or a dashboard. Their screens show a shortcut, an Open button for
+the Edge panel, the
 sources (NotificationSourcesGroups: Meeting notes and the connected ones, each with its switch and sound) or the
 dashboards with freshness (a MonitorStore that is only read, never started,
 so Settings never polls servers), and CodingAgentPromptCard: the marks of
@@ -2669,96 +2620,18 @@ CodingAgentPrompt builds the text from NotifyPaths / the Monitor root and the
 enforced contracts. Copying goes through FeaturesEnvironment.copyText. WHY:
 .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
 
-Island tool reorder: in the hover drawer's tool grid, a tile pressed and moved
-IslandHoverHitBridge.dragThreshold (4 pt) lifts at once, with no hold delay
-(liftPressedTool; Settings and coming-soon tools never lift). The bridge
-measures the grid's cells once (IslandHoverReorder.cells); while the button is
-held, the pointer over a cell calls HoverLayoutStore.placeTool for that slot,
-so the island and Settings -> Features -> Hover change at once and a tile
-sliding under the pointer cannot send the tool back. A lifted tool is drawn
-larger with a shadow, holds the drawer open (IslandView interactionHeld and
-isHoverExpanded), and its release never activates it. Since 2026-11-28 a
-release with the whole tile outside the drawer's frame removes the tool: the
-tile's picture (IslandHoverReorder.tileFrame, its cell at the lifted 1.1 scale
-following the pointer) must not overlap the glass panel (IslandHoverReorder.panel,
-measured at the lift from the .drawer region the glass backdrop reports, by
-its bounds; 24 pt around the tools when unknown) on any side (removeLiftedTool -> HoverLayoutStore.unpin): outside, the
-floating tile shrinks, dims and shows a red minus and the cursor becomes the
-system disappearing-item cursor; the release plays the system poof
-(NSAnimationEffect, skipped under Reduce Motion) and the picture fades in
-place (ReorderPhase .removed). Releasing with any part of the tile over the
-drawer keeps the tool. Pin and unpin change the layout, the edit hold and the
-press in one animated transaction (editLayout), so SwiftUI does not update the
-island inside the click; an added tile fades in within 0.12 s. Escape,
-watched by key monitors only for the drag, restores the order before the lift.
-A layout change the drag did not
-write (Settings Sync) ends it without undoing that change; hide, drawer close
-or the next press end the drag with the order reached. A shorter press stays
-an ordinary click. Motion: the lifted tool is drawn by IslandHoverFloatingTile
-above the grid (outside the glass container), starting over its cell
-(IslandHoverTileFramesKey frames) and following the pointer through
-IslandHoverReorderMotion, which only it observes; the layer
-(IslandHoverFloatingLayer, fed by IslandHoverReorderStage) is an overlay of the
-whole island in hoverZoneSpace, outside the drawer's glass clip. Its cell stays
-as an empty place sliding with the neighbours; release lands it, cancel flies
-it back from the release point, with damped springs
-(IslandHoverReorderMotionCurve); the drawer is held until it has landed
-(settlingTool / holdsDrawer). Moves are unsaved (placeTool persist: false)
-until release (saveLayout); a cancel restores the screen only; any Settings
-Sync reload (externalReloads) ends the drag. WHY:
-.project-docs/decisions/2026-11-25-island-hover-reorder.md
-
-Set Hotkey on a pinned tile and Bind Hotkey in More tools share
-IslandHoverHotkeyCell through the native menu and VoiceOver actions.
-IslandHoverHitBridge checks that the tool still belongs to the original
-grid and clips review buttons to that grid's viewport. A long shortcut in
-More tools can cover a disabled neighbour without moving its frame.
-IslandHoverHitBridge defers recording
-until menu tracking ends and the panel can take keyboard focus. It routes
-only the review buttons while the editor holds the drawer. The shared
-HotkeyRecordingSession handles local events and Carbon edges redirected by
-HotkeyRecordingCapture. Drop, modifier actions and Type Helper leave these keys
-to the editor. The checkmark verifies the current binding and calls
-HotkeyPreferences.assignToolShortcut. Resigning key, losing the grid or
-cancelling releases capture. Help, saved keycaps and MCP read the same
-named tool map. The drawer tracks one hovered capsule and clears it on
-exit, closing, navigation, reordering or editing. An exit from a previous
-capsule cannot clear the new one. VoiceOver reads the shortcut independently.
-WHY: docs/decisions/2026-12-15-hover-set-hotkey.md
-
-Island pin/unpin and More tools: throwing a tile out of the drawer (above)
-is the primary way to remove it; a right-click or Control-click on a tile is
-found geometrically in IslandPanel.sendEvent (IslandHoverHitBridge
-.contextMenuTarget) and pops a native NSMenu (IslandHoverToolMenu): Remove from
-Hover, or a disabled "Settings always stays in Hover"; VoiceOver has the same
-action on the tile. With tools to add, the whole footer strip is one button
-(IslandHoverMoreToolsStrip): the hovered tool's description or "More tools"
-on the left, the chevron on the right. It opens IslandHoverMoreToolsSection
-below the strip, mounted 0.45 s after the drawer appears and opened by height
-and opacity in the same transaction as the drawer's height: HoverLayoutStore
-.unpinnedTools in catalog order, three per row, three visible rows then
-scrolling. Each row has two native buttons. The symbol and title use
-activateTool just like a pinned tile. The trailing plus and the Add to Hover
-menu command call HoverLayoutStore.pin before Settings, and the grid scrolls
-to the new tile. Each button has its own measured target, so dragging
-between the two cancels the click. The rows and chevron are
-hit surfaces .moreTools/.moreToggle, accepted together with .tile; the band
-grows with the section (controlsHoverPanelHeight moreTools). The chevron is
-hidden when every tool is in the island; search and drawer close collapse the
-section. After a removal, an addition and while the menu is open the drawer is
-held (IslandHoverEditHold in IslandHoverHitBridge.holdsDrawer: held with the
-pointer inside, away, reentered, free) until a click outside or Escape (IslandHoverMenuDismissObserver -> dismissAfterEdit ->
-dismissals -> dismissHoverMenu, which closes it even with the pointer over it;
-Escape in another Whytap window passes on), or until the pointer has left,
-come back and left again; a hover edge the edit itself causes never counts as
-the return. Grid motion: IslandHoverTileGridLayout (a plain Layout, scrolling
-only past four rows) places the tiles; added and removed tiles scale and fade
-(tileTransition) while the others slide; tile frames for the floating layer
-live in IslandHoverTileFrameBox, outside SwiftUI state. WHY:
-.project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md, Disabled hit targets
-(a Soon tool) still register as inactive: clicks skip them, the context menu
-finds them, so such a tool can be removed but not opened. WHY:
-.project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
+Edge shortcut editing:
+Choose Set Hotkey from a command's context menu or use the shortcut
+control in EdgeShortcutPicker. Both routes open IslandHoverHotkeyEditor
+on the edgeShortcuts surface. The editor holds the panel and takes
+keyboard focus after menu tracking ends. IslandHoverHitBridge accepts
+only review controls during capture. HotkeyRecordingSession handles
+local events and Carbon edges redirected by HotkeyRecordingCapture.
+Drop, modifier actions and Type Helper leave these keys to the editor.
+The checkmark validates the binding through
+HotkeyPreferences.assignToolShortcut. A conflict keeps the editor open. Cancelling,
+leaving the panel or resigning key releases capture. Help, the Edge
+labels and application controls read the same named tool map.
 
 Settings follows macOS light/dark appearance while open. MacSettingsTheme owns
 dynamic SwiftUI/AppKit colors; the shell uses inset groups and text-only sidebar
@@ -2968,20 +2841,20 @@ waits for its predecessor's group cleanup and output drain, then uses the
 latest enabled manifest. The guard sends back the script's exit code over the
 same socket and ends any remaining helpers even after a natural script exit.
 Wake requires a fresh registry scan. WHY:
-.project-docs/decisions/2026-10-19-notify-parent-death-guard.md. No backend or built-in provider connectors are restored. The original
-IslandNotificationPill / nonactivating panel sits left of the island, using the
-selected screen and screenshot-protection preference. Cards and Notify history
+.project-docs/decisions/2026-10-19-notify-parent-death-guard.md.
+No backend or built-in provider connectors are restored.
+The nonactivating IslandNotificationPanel follows EdgePopupCoordinator
+on the selected display and honours screenshot protection. Cards and Notify history
 use the Whytap app icon for built-in events without an explicit logo, including
 older entries already on disk. All notifications use
 cards (8 seconds by default), queued in arrival order with at most 33 presented
-or queued events. Hover pauses dismissal, brightens and enlarges the card by 3% from its
-top-trailing corner (except with Reduce Motion). Transparent panel overflow
-fits the transformed card on notched and unnotched displays, and the hosting
-hit region follows its visible size. The 8 pt island gap stays fixed. Small notification
-rendering, stacks and type controls are removed. Legacy presentation fields are
+or queued events. Hover pauses dismissal and brightens the card.
+Unless Reduce Motion is enabled, it grows 3% inward from the active
+edge. Transparent insets accommodate the transformed bounds. Hit testing
+uses the visible card at its current scale. Legacy presentation fields are
 ignored; missing titles use the source name, preserving former icon-only sources.
 Notify retains 500 history events. NotifyHistoryGroup groups the newest-first
-archive by source ID for display in the island. First occurrence
+archive by source ID for display in Edge. First occurrence
 sets group order and the displayed name. NotifyHistorySection initially shows
 the newest event and expands older events in archive order. Case notices use
 a separate section above the archive and stay in memory. Expansion is local
@@ -2989,9 +2862,9 @@ to the view and leaves the queue and archive unchanged.
 Clear on a group removes that source ID from NotifyArchive and from the
 current and queued cards. Other sources keep their history and queue order.
 Case has a separate Clear action that discards its in-memory notices only.
-Unseen events show a red dot only on Notify in
-hover/search until history is opened, including after a restart. Clear All is
-text-only and immediately clears history and current events, preserving sources.
+LocalNotificationHub tracks read state in history. Opening Notify marks
+the history as read. Clear All immediately clears the history and current
+events, preserving the connected sources.
 NotificationSoundSettings persists Off (default), Glass, Ping or Pop per source;
 Settings selection previews the sound. LocalNotificationHub signals fresh accepted
 arrivals within the presentation limit. Duplicates, restored history and suspended
@@ -3032,7 +2905,7 @@ The title and free space around controls share one drag through IslandHoverHitBr
 so detaching retains the pointer sequence after the inline view disappears.
 TodoDragSurface measures controls and scroll content in both hosts. TodoFloatingController hosts TodoHoverView in one
 nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
-the drag to finish and the cursor to leave the pill. Closing the panel parks
+the drag to finish and the cursor to leave Edge. Closing the panel parks
 the existing model until an explicit Tasks request. Unsaved input continues
 to defer updates. The panel follows screenshot protection and rechecks
 screen bounds when displays change. TodoPanelMeasurement combines the intrinsic
@@ -3325,8 +3198,8 @@ check is unchanged. WHY: .project-docs/decisions/2026-11-25-helper-follows-new-b
 The app-control server reads
 live build/activity/route metadata and changes allowlisted models, provider pins,
 Drop mode, languages and idle
-auto-hide through existing app stores. Every write requires the current value;
-async model checks recheck the route and cancellation before assignment. It
+dimming through existing app stores. Every write requires the current value.
+Async model checks recheck the route and cancellation before assignment. It
 shares Case's authenticated bundled-helper transport but never loads its vault
 or uses its registrations/grants. Any local process running that helper as the
 user can access these non-secret settings; no arbitrary defaults, keys,
@@ -3342,12 +3215,11 @@ HarnessAccessGate asks through the Case approval card and queue (one line,
 "Give Claude Code access to Whytap?", No / Yes, Y after 0.3 s of a quiet
 keyboard, 60 s timeout, then for 1.9 s the same marks with the dots between
 them turning green one by one and "Claude Code connected" with a checkmark;
-Reduce Motion shows the finished state). The card and its confirmation
-overlap the island's bottom edge by CaseApprovalView.islandSeam (1 pt) and
-AppState.caseCardAttached stays true through the confirmation, so the island
-keeps its square bottom edge and no line or corner shows between them.
-caseCardAttached is geometry only: caseApprovalActive still ends with the
-answer, so a visible Agent answer owns Escape again at once. The prompt is shared by sessions that
+Reduce Motion shows the finished state). The Case approval panel and its
+confirmation use the same Edge anchor. AppState.caseCardAttached remains
+true throughout confirmation. caseApprovalActive ends with the answer,
+so a visible Agent answer owns Escape again at once. The prompt is shared
+by sessions that
 start together and outlives the request that caused it. The MCP server answers
 initialize at once and sends request_access afterwards through the client that
 never launches Whytap. Yes and No are remembered per Mac in one Keychain item
@@ -3447,7 +3319,7 @@ Structural checks do not prove factual correctness.
 Recent context includes returned card descriptions/destinations, and History
 persists visible text together with cards in both blocks and Markdown.
 
-An action-only turn may end with a compact check in the right wing.
+An action-only turn may end with a compact check on Edge.
 An unconfirmed action or Telegram delivery gets its own non-retryable
 notice. A connector error is reported separately. An approved send needs a
 valid tool result under the same lease and pin. Missing or malformed replies
@@ -3540,10 +3412,12 @@ is added only with the tool and never mentions the reply language. Offered
 only when the app installed the controller (packaged app), never in tests or
 swift run. External coding tools connect via the Whytap plugin. WHY:
 .project-docs/decisions/2026-11-22-native-agent-app-control.md
-Island tools and hotkeys (Agent and `whytap mcp`): whytap_toolbox_get lists
-the pinned order and every tool with its hotkey; whytap_toolbox_set pins
-(optionally at a place) or removes a tool through HoverLayoutStore
-placeTool/removeTool (Settings stays last, a removed tool keeps its hotkey);
+Edge tools and hotkeys (Agent and `whytap mcp`):
+whytap_toolbox_get reports the current Edge order, excluding Settings
+from pinned positions. The Settings entry still reports actual visibility.
+whytap_toolbox_set uses HoverLayoutStore.placeToolboxTool or removeEdgeTool
+and preserves the Settings shortcut's visibility and position. Removing
+a shortcut from the fan preserves the assigned hotkey.
 whytap_hotkey_set assigns or clears a tool's hotkey through
 HotkeyPreferences.assignToolShortcut (Hotkeys Save, shared with the Hover
 Hotkey block). Keys follow the whytap://hotkey rule (⌃ or ⌥, no Quit, no Soon
@@ -3551,7 +3425,7 @@ tool); another action's keys are refused as hotkey_conflict, never taken over.
 Refusals name the nearest free keys; an Option combo that types a character
 is assigned with typesInTextFields (current layout, UCKeyTranslate). Both need
 the exact current value as expected; lines "Toolbox + Shot", "Toolbox −
-Monitor", "Hotkey: Shot — ⌥S", joined as "Toolbox + Shot · ⌥F (no longer
+Dash", "Hotkey: Shot — ⌥S", joined as "Toolbox + Shot · ⌥F (no longer
 types “<character>” in text fields)" in one turn; repeats are quiet. Descriptions call
 them hover tools / quick actions / Toolbox / menu. For how-to questions the Agent
 can read whytap_toolbox_get and give the current hotkey. For direct requests
@@ -3610,20 +3484,26 @@ HistoryHoverKeyMonitor selects the first available entry in a fresh feed.
 The feed is newest-first, except when opening a saved Drop by its explicit ID.
 Left and Right switch tabs, stopping at the ends of HistoryHoverView.modeOrder.
 Up and Down move within the current feed and scroll the preview into view.
-The pointer takes over after it moves. Return or keypad Enter requests one
-paste to the captured target. A change of source or focus invalidates a
-queued request before dispatch. Marks retain their order across tabs.
+The pointer takes over after it moves. In Edge, Command-Return or
+Command with keypad Enter toggles the focused entry in the same ordered
+selection as Command-click. Marking leaves History open and needs no
+paste target. Removing and re-adding a mark moves it to the end.
+HistoryKeyDecision and HistoryHotkeyRouting ignore the modifiers already
+held for Drop when testing the selection chord. Only Command must remain.
+A selection chord during key repeat or while the feed is empty cannot
+fall through to paste. The monitor leaves text editors, attached sheets
+and modal dialogs alone. Marks survive tab changes. Escape clears them. ToolboxMiniApps embeds
+History with allowsKeyboardPaste = false and does not start the key monitor.
 The eager scroll stack retains hidden rows. Only the part of each row inside
 the results viewport accepts pointer hover or anchors a preview, including
 while scrolling to the keyboard selection.
 
-Island History pastes several rows in one opening: with a paste target,
-⌘-click marks rows in click order (a blue numbered badge; ⌘-click again
-unmarks), Enter pastes the marked rows instead of the hovered one and closes
-History, and Escape clears the marks. Plain click (copy) and plain Enter on
-one row are unchanged; the footer teaches ⌘-click (Select), then with marks
-Paste N to <app> and Esc Clear. HistoryPastePlan keeps mark order and merges
-neighbouring rows of a kind: files go out as one multi-item paste (one Cmd+V),
+Plain Return or keypad Enter requests a paste of the marked entries
+in order, falling back to the focused entry. A source or focus change
+invalidates a queued request before dispatch. History uses the captured
+target and never synthesizes Enter to submit a message there.
+HistoryPastePlan preserves the order of adjacent groups. Files go out
+as one multi-item paste (one Cmd+V),
 texts as one paste a line each, and every image is a paste of its own (a
 pasteboard with several images gives Chromium/Electron only the first); text,
 image, image is three pastes, stopping at the first that fails. Text and image
@@ -3641,24 +3521,14 @@ for suppression and delivery. AutoPasteEngine checks the recipient and
 generation through V-down, posts tagged events only to that PID, and
 releases any pressed keys there if focus moves. Focus, modifier and
 publication waits yield the main thread, as do the 12 ms gaps for History.
-Marks live only while the panel
-is open and survive the Agent/Drop/Clipboard tabs. Marks work everywhere
-(island with or without a paste target): a plain click while rows
-are marked copies all of them in mark order as one pasteboard
-(HistoryPasteboardWriter.writeAll: texts one string a line each, files and
-images one item each, mixed rows one item per group in order) and clears the
-marks; without a target Enter leaves the marks alone. Whether Enter may paste
-marks follows the target name live: the island sets it in the same panelMode
-change that shows History, after the panel appeared. The drawer keeps click actions
-and the paste destination on separate lines. The target line includes
-Enter and appears only when a target is available.
-The older one-line formatter still builds a row of
-plain-text HistoryHint blocks (HistoryHoverView.hints) with hairlines between
-them, no icons or keycaps: "Click to copy | ⌘-click for several | Enter to
-paste to <app>"; with marks "Click to copy N | Enter to paste N to <app> | Esc
-to clear". The row steps
-from 9.5 pt to 8 pt (ViewThatFits); only then the app name truncates. Multi-row pastes and copies
-stay out of clipboard history. WHY:
+Marks live only while the panel is open. With or without a paste
+destination, a plain click copies all marks in order and clears them.
+Without marks, it copies the clicked row. HistoryPasteboardWriter.writeAll
+puts text on separate lines in one string, files and images in individual
+items and mixed groups in order. Multi-row pastes and copies stay out of
+clipboard history. HistoryHoverView observes targetAppName because it can
+arrive after presentation. With no destination, plain Enter leaves marks
+alone and the footer omits the paste line. WHY:
 .project-docs/decisions/2026-11-22-history-multi-paste.md,
 .project-docs/decisions/2026-11-28-history-multi-paste-every-image.md,
 .project-docs/decisions/2026-11-22-history-multi-copy.md,
@@ -3838,9 +3708,10 @@ cache is bound to the key ID; flipping the switch or a pending restore stops a
 round before it writes. An unreadable Keychain item or defaults value stops the
 round, never reads as a removal. Another recovery code is reported and never overwritten; values this
 build rejects and items from a newer app are left alone. Stores that keep their
-own copy reload (SettingsSyncLiveReload: routes, hotkeys, Hover layout,
-notification sounds, Brightness keys, island helpers, Drop mode, capability
-flags, idle hide). WHY: .project-docs/decisions/2026-11-20-settings-sync.md
+own copy reload (SettingsSyncLiveReload includes routes, hotkeys, Edge
+and legacy tool layouts, notification sounds, Brightness keys, island
+helpers, Drop mode, capability flags and idle dimming). WHY:
+.project-docs/decisions/2026-11-20-settings-sync.md
 
 ArtifactBackupEngine receives the actual live MeetingsStore/AIUsageStore
 instances, whose export methods freeze database/sidecar generations. Restore
@@ -4177,11 +4048,17 @@ available. Type Helper passes through the shortcut when there is no word to turn
 and yields to an Agent or Case prompt without counting the interruption
 toward the limit on unanswered questions.
 
-Open Edge is an optional tap shortcut. AppDelegate observes the saved
-binding and island position together, releasing the monitor in Notch.
-IslandPanel sends the action to the existing EdgeFanPanel. An explicit
-shortcut works independently of the hover preference while voice input,
-pending requests and open drawers keep their existing controls.
+Open Edge is an optional tap shortcut. AppDelegate observes the binding
+and hotkeyRecordingActive. It releases the monitor while recording a
+shortcut and ignores hold Space. A saved binding becomes active on launch,
+including after migration. Changing sides keeps the same registration.
+A registration failure sets openEdgeShortcutUnavailable. IslandPanel
+forwards explicit opens to EdgeFanPanel even with Show tools on hover
+off. An active request, command editor or passive indicator can prevent
+the fan from opening. The first press can take over a hover. The next
+press dismisses the fan and clears search without running the selected tool.
+CarbonHotkeyMonitor ignores repeated Open Edge presses until release or
+monitor teardown. A rapid release and press still toggles the fan.
 
 New hotkeys follow `docs/hotkey.md`: `HotkeyHintView` is the only entry
 point (`KeycapView` is internal), labels are capitalised, keycaps stand side
@@ -4192,11 +4069,12 @@ derive from `HotkeyConfiguration` (single source of truth for every surface).
 input layout, including live recording and previously saved non-English titles.
 
 While another app holds Secure Event Input, macOS drops event-tap keys and
-Option/Shift-only Carbon combos. `SecureInputGuard` (Hotkeys/) notices a
-blocked chord from `flagsChanged` and shakes the holder's logo in
-`SecureInputHolderPanel` to the right of the island; it reads only modifier
-state and the frontmost app's focused-element role, never keys, and never
-works around the protection. Details: `docs/hotkey.md` (Secure Input) and
+Option/Shift-only Carbon combos. `SecureInputGuard` (Hotkeys/) detects a
+blocked chord from `flagsChanged`. `SecureInputHolderPanel` shows the holder
+beside Edge. Only the icon shakes. The hit area stays in place and Reduce
+Motion suppresses the shake. The guard reads modifier state and the
+frontmost app's focused-element role without reading keys or bypassing
+the protection. See `docs/hotkey.md` (Secure Input) and
 `.project-docs/decisions/2026-11-26-secure-input-holder.md`.
 
 An app whose own event tap swallows a modifier shortcut (Punto Switcher on
@@ -4280,8 +4158,9 @@ Details: `docs/hotkey.md` and
    right modifiers' tap/hold split (Right Command = agent text / voice).
    Every HoverTool can have an optional named shortcut in Settings -> Hotkeys ->
    Tools, including unpinned tools. `toolShortcuts` binds stable tool IDs, so
-   reordering/removing tiles never reassigns keys. New installs reserve no digit
-   shortcuts; explicitly saved old slot keys migrate once to their current tools.
+   reordering or removing tools keeps their bindings. New installs reserve
+   no digit shortcuts. Legacy numbered keys migrate once against the old
+   Hover slots, independent of a customized Edge order.
    Hints and Help read the same config; clearing/reset persists an empty map.
    WHY: docs/decisions/2026-10-19-feature-hotkeys.md
 6. **Case authorizes secret use at the broker boundary.** Only the bundled

@@ -10,7 +10,7 @@ workflow below works locally.
 **Settings → Features → Screenshots** shows Shot's shortcut, Screen Recording
 and a Capture button.
 
-Find **Screenshot** in the island's **Search all tools**, or add it from
+Find **Screenshot** in Edge search, or add it from
 Settings → Features → Hover. Settings → Hotkeys → Tools can assign its optional named
 shortcut. Existing layouts and shortcuts are preserved.
 
@@ -26,9 +26,8 @@ System Settings. A later press without access shows Whytap's own explanation wit
 Open System Settings. It is optional for other features. Follow macOS's reopen instruction after finishing
 current work.
 
-The visible screen freezes before the editor opens, including Whytap's current
-Hover. Hover keeps its current open/closed state during capture; capture does not
-wake, close or exclude the island first. Press the Shot shortcut once and drag
+The screen freezes before the editor opens. Edge keeps its current state
+during capture, including any visible tool. Press the Shot shortcut once and drag
 to select a region. A hint at the bottom shows the shortcut. Press it again
 to select the entire display under the pointer. You can take time to read
 the hint. It disappears when you start dragging or select the display.
@@ -56,10 +55,9 @@ close (OCR on this Mac)**. The first hint appears after about half a second;
 moving to the next button shows its hint at once. A click, a key press or
 leaving the button hides it. The same text is the control's VoiceOver help.
 
-Copy text can also be found from the island: type **OCR**, **распознать**,
-**copy text**, **recognize text** or **text from screen** in **Search all
-tools**. The result reads **Shot — Copy text**: it opens Shot; select an area,
-then click Copy text.
+To find Copy text in Edge search, type **OCR**, **распознать**,
+**copy text**, **recognize text** or **text from screen**. Choose
+**Shot — Copy text**, select an area and click Copy text.
 
 Hold Shift while drawing with Pen to draw one straight line from the point
 where the drag started. It snaps to the nearest 45 degrees (horizontal,

@@ -40,9 +40,10 @@ in the existing fan. Leave the Notch drawer and the saved list alone.
 
 ## Rationale
 
-The loupe and fading underline distinguish editable text from the command
-buttons. Use the system appearance and a contrasting shadow so the line
-can stay transparent without reading screen contents.
+A transparent search line can intersect text in the window underneath,
+even when both apps use the same appearance. Give the field its own dark
+command surface so the loupe, placeholder and insertion point stay legible
+without reading screen contents.
 Reusing the catalog and command router keeps aliases and actions consistent.
 Give each opening a fresh editor identity so rapid reopening can take
 focus again without resetting the editor on each keystroke.

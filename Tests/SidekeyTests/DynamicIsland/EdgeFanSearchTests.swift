@@ -287,6 +287,9 @@ final class EdgeFanSearchTests: XCTestCase {
         let field = try await open()
         XCTAssertTrue(field.cell is IslandHoverSearchGlassCell)
         XCTAssertFalse(field.drawsBackground)
+        XCTAssertEqual(field.appearance?.name, .darkAqua)
+        XCTAssertEqual(field.textColor, .white)
+        XCTAssertEqual(field.placeholderAttributedString?.string, "Search tools")
         let focusedEditor = try XCTUnwrap(field.currentEditor() as? NSTextView)
         XCTAssertFalse(focusedEditor.drawsBackground)
         XCTAssertEqual(focusedEditor.insertionPointColor, field.textColor)
@@ -387,6 +390,34 @@ final class EdgeFanSearchTests: XCTestCase {
         }
     }
 
+    func testOpenFieldKeepsADarkSurfaceOverLightAndDarkContent() throws {
+        let model = EdgeFanModel()
+        model.search = EdgeFanSearch(savedOffset: 0)
+        model.layout = EdgeFanLayout(anchor: EdgeAnchor(side: .right, fraction: 0.5),
+                                     slots: saved, in: area, search: model.search)
+        let size = model.layout.size
+        let rect = model.layout.rect(.search, open: true)
+        func brightness(over page: Color) throws -> CGFloat {
+            let view = EdgeFanSearchBar(model: model)
+                .frame(width: size.width, height: size.height)
+                .background(page)
+            let image = try FeaturesFixture.render(view, size: size, dark: true, settle: 0.08)
+            let scale = CGFloat(image.pixelsWide) / size.width
+            // Sample the empty space after the placeholder.
+            let fill = try XCTUnwrap(image.colorAt(x: Int((rect.maxX - 24) * scale),
+                                                   y: Int((size.height - rect.midY) * scale))?
+                .usingColorSpace(.sRGB))
+            return fill.brightnessComponent
+        }
+        let resting = try brightness(over: .white)
+        XCTAssertLessThan(resting, 0.45)
+        XCTAssertEqual(resting, try brightness(over: .black), accuracy: 0.01)
+        model.hovered = .search
+        let hovered = try brightness(over: .white)
+        XCTAssertGreaterThan(hovered, resting)
+        XCTAssertEqual(hovered, try brightness(over: .black), accuracy: 0.01)
+    }
+
     func testRenderSearchInTheFan() throws {
         guard let output = ProcessInfo.processInfo.environment["WHYTAP_EDGE_SEARCH_RENDER_DIR"] else { return }
         let directory = URL(fileURLWithPath: output, isDirectory: true)
@@ -407,15 +438,29 @@ final class EdgeFanSearchTests: XCTestCase {
                 model.layout = EdgeFanLayout(anchor: edge, slots: saved, in: area, mode: .smart,
                     bindings: HotkeyConfiguration.defaults.edgeBindings(), search: model.search)
                 model.expanded = true
-                let dark = side == .right || side == .bottom
-                model.searchScheme = dark ? .dark : .light
                 if query == "e" { model.hovered = .search }
-                // Include an opposite-theme window under the transparent line.
-                let darkWindow = query == "ocr" ? !dark : dark
-                let colors = darkWindow ? [Color(red: 0.13, green: 0.21, blue: 0.36), Color(red: 0.36, green: 0.51, blue: 0.70)]
-                    : [.white, Color(red: 0.81, green: 0.88, blue: 0.96)]
+                // Place dense text behind the entire fan, including the search field.
+                let darkPage = (side == .left || side == .bottom) != (query == "ocr")
                 let view = EdgeFanView(model: model, flow: flow, meeting: state)
-                    .background(LinearGradient(colors: colors, startPoint: .topLeading, endPoint: .bottomTrailing))
+                    .background {
+                        Text("""
+                        На краю экрана откройте меню и начните вводить название инструмента. Поиск работает и с теми командами, которые вы ещё не добавили в меню.
+
+                        **Выбор команды**
+
+                        Перемещайтесь по списку стрелками. Когда нужная команда окажется выделена, нажмите Return для запуска.
+
+                        **Возврат к списку**
+
+                        Нажмите Escape, чтобы очистить запрос. Вы увидите сохранённые команды в прежнем порядке. Ещё одно нажатие закроет поиск.
+                        """)
+                        .font(.system(size: 12, weight: .regular))
+                        .lineSpacing(2)
+                        .foregroundStyle(darkPage ? Color(white: 0.93) : Color(white: 0.12))
+                        .padding(12)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                        .background(darkPage ? Color(white: 0.12) : .white)
+                    }
                 try FeaturesFixture.render(view, size: model.layout.size, dark: true,
                     to: directory.appendingPathComponent("\(side.rawValue)-\(index).png"), settle: 0.08)
             }

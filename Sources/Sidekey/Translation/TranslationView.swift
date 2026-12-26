@@ -26,7 +26,6 @@ struct TranslationView: View {
         return layout
     }
     @State private var closeHovered = false
-    @State private var latestHovered = false
     @FocusState private var inputFocused: Bool
     @FocusState private var resultFocused: Bool
     /// The result took focus from the keyboard (Tab), not from the click that copies it.
@@ -451,6 +450,8 @@ struct TranslationView: View {
             VStack(alignment: .leading, spacing: 6) {
                 if !subtitles.phase.isRunning { subtitleControls }
                 overlayCaption(rows)
+                    .padding(.trailing, presentation.subtitleReturnInside && !rows.isEmpty && subtitles.issue == nil
+                             ? SubtitleReturnLayout.rail : 0)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
                     .layoutPriority(-1)
                 if let feature = subtitles.issue?.feature {
@@ -481,10 +482,19 @@ struct TranslationView: View {
                         .transition(.opacity)
                 }
             }
+            .overlay(alignment: .bottomTrailing) {
+                if presentation.subtitleReturnInside && !scroll.isFollowing && !rows.isEmpty && subtitles.issue == nil {
+                    SubtitleReturnArrow(scroll: scroll, targets: hitTargets, inside: true)
+                        .padding([.trailing, .bottom], SubtitleReturnLayout.inset - SubtitleOverlayFrame.margin)
+                }
+            }
             .contentShape(RoundedRectangle(cornerRadius: 14))
             .onHover(perform: overlayHover)
             .accessibilityElement(children: .contain)
             .accessibilityActions {
+                if !scroll.isFollowing && !rows.isEmpty && subtitles.issue == nil {
+                    Button("Show latest subtitles") { scroll.follow() }
+                }
                 // Assistive clients can also stop the session from the
                 // caption without first moving the pointer over the box.
                 let action = subtitles.sessionAction
@@ -508,6 +518,7 @@ struct TranslationView: View {
             // clear pixels would let that press through to the app below.
             .background(Color.black.opacity(Self.marginOpacity))
             .onChange(of: subtitles.phase) { _, phase in if phase == .connecting { scroll.reset() } }
+            .onChange(of: subtitles.issue != nil) { _, failed in if failed { scroll.reset() } }
             .onChange(of: subtitles.lines.isEmpty) { _, empty in if empty { scroll.reset() } }
         }
     }
@@ -540,7 +551,6 @@ struct TranslationView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge ? .leading : .bottomLeading)
         } else {
             caption(rows)
-                .overlay(alignment: .bottomTrailing) { if !scroll.isFollowing { latestButton } }
                 // The size a scroll works with is the caption's on screen,
                 // not a measurement pass's (`SubtitleCaptionGeometry`).
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { [scroll] size in scroll.setViewport(size) }
@@ -551,29 +561,6 @@ struct TranslationView: View {
     static let idleHint = "Start translates what this Mac plays."
     /// Dim, but at least 4.5:1 against the box over a bright picture.
     static let idleHintOpacity = 0.68
-
-    /// Back to the newest pairs after scrolling back.
-    private var latestButton: some View {
-        HStack(spacing: 4) {
-            Image(systemName: "arrow.down").font(.system(size: 10, weight: .bold))
-            Text("Latest")
-        }
-        .font(.system(size: 12, weight: .semibold))
-        .foregroundStyle(.white)
-        .padding(.horizontal, 10)
-        .padding(.vertical, 5)
-        .background(Capsule().fill(latestFill))
-        .overlay(Capsule().strokeBorder(.white.opacity(latestHovered ? 0.45 : 0.18)))
-        .onHover { latestHovered = $0 }
-        .background(SubtitleOverlayHitReporter(control: .latest, targets: hitTargets, action: "latest",
-                                               activate: { [scroll] in scroll.follow() }))
-        .padding(4)
-        .transition(.opacity)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Show latest subtitles")
-        .accessibilityAddTraits(.isButton)
-        .accessibilityAction { scroll.follow() }
-    }
 
     /// How long the running overlay keeps its controls after hover ends.
     static let controlsLinger: Duration = .seconds(1)
@@ -860,12 +847,6 @@ struct TranslationView: View {
         .focused($closeFocused)
         .background(SubtitleOverlayHitReporter(control: .close, targets: hitTargets, action: "close", activate: close))
         .accessibilityLabel("Close subtitles")
-    }
-
-    /// Latest lightens under the pointer and darkens while pressed.
-    private var latestFill: Color {
-        if hitTargets.pressed == .latest { return Color.black.opacity(0.55) }
-        return latestHovered ? Color(white: 0.24).opacity(0.92) : Color.black.opacity(0.78)
     }
 
     /// System Settings → Privacy & Security → Screen & System Audio Recording.

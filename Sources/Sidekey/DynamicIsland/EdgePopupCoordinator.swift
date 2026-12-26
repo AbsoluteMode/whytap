@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 
 /// Geometry only. The meeting, Switch and Case controllers continue to own
 /// their deadlines, keyboard handling and decisions. No prompt is completed,
@@ -29,6 +30,9 @@ final class EdgePopupCoordinator {
     private var followRevision: UInt = 0
     private var hostScreen: IslandScreenDescriptor?
     private(set) var translationFrames: [CGRect] = []
+    /// Captions can sit anywhere. Let their return button yield to an
+    /// expanded menu, voice strip or prompt without moving those surfaces.
+    @Published private(set) var subtitleObstacles: [CGRect] = []
     var onTranslationChange: (() -> Void)?
     var commandFrames: [CGRect] {
         guard let layout, screen() == hostScreen else { return [] }
@@ -89,11 +93,21 @@ final class EdgePopupCoordinator {
         // host. Use the current display, keeping only live reservations.
         let host = hostScreen == display ? layout : nil
         guard host != nil || !entries.isEmpty || !translationFrames.isEmpty else {
+            if !subtitleObstacles.isEmpty { subtitleObstacles = [] }
             publish(nil, EdgeFeedback())
             return
         }
         var layout = host ?? EdgePopupLayout(anchor: display.edge)
         let area = display.visibleFrame
+        var obstacles: [CGRect] = []
+        if !translationFrames.isEmpty {
+            obstacles = layout.occupied
+            if let menu = layout.expandedBounds { obstacles.append(menu) }
+            if layout.voice && !layout.expanded {
+                let input = layout.anchor.inputLayout(in: area)
+                obstacles.append(input.strip(width: input.maximumWidth))
+            }
+        }
         layout.occupied += translationFrames
         for request in Request.allCases {
             guard let entry = entries[request], let panel = entry.panel else { continue }
@@ -105,8 +119,11 @@ final class EdgePopupCoordinator {
             if panel.frame != frame { panel.setFrame(frame, display: true, animate: false) }
             // AppKit may snap a fractional slot to the window's backing grid.
             // The next panel must avoid the actual surface, excluding shadows.
-            layout.occupied.append(panel.frame.insetBy(dx: entry.padding, dy: entry.padding))
+            let surface = panel.frame.insetBy(dx: entry.padding, dy: entry.padding)
+            layout.occupied.append(surface)
+            if !translationFrames.isEmpty { obstacles.append(surface) }
         }
+        if subtitleObstacles != obstacles { subtitleObstacles = obstacles }
         publish(layout, host == nil ? EdgeFeedback() : feedback)
     }
 }

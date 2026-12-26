@@ -9,6 +9,7 @@ enum FeatureVideo: String, CaseIterable {
     case agent
     case meetings
     case googleSearch = "google-search"
+    case edit
     case dropAutoStop = "drop-auto-stop"
     case screenshotProtection = "screen-protect"
     case autoHide = "auto-hide"
@@ -42,6 +43,7 @@ enum FeatureVideo: String, CaseIterable {
         case .agent: return "Agent"
         case .meetings: return "Meeting Notes"
         case .googleSearch: return "Google search"
+        case .edit: return "Edit"
         case .dropAutoStop: return "Stop Drop automatically"
         case .screenshotProtection: return "Screenshot protection"
         case .autoHide: return "Auto-hide island"
@@ -69,6 +71,7 @@ enum FeatureVideo: String, CaseIterable {
         case .agent: return 10
         case .meetings: return 10
         case .googleSearch: return 6
+        case .edit: return 15.58
         case .dropAutoStop: return 6
         case .screenshotProtection: return 6
         case .autoHide: return 4

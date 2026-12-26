@@ -60,6 +60,8 @@ final class AgentOtherSectionTests: XCTestCase {
             .map { try String(contentsOf: root.appendingPathComponent($0), encoding: .utf8) }
             .joined()
         let onScreens = Set(FeatureCatalog.all.flatMap(\.clips).compactMap(\.video))
+        XCTAssertEqual(FeatureCatalog.info(for: .drop).clips.compactMap(\.video), [.dropFast],
+                       "Edit has a row button and keeps the original Drop overview in place")
         for video in FeatureVideo.allCases {
             XCTAssertTrue(onScreens.contains(video) || sources.contains("FeatureVideoButton(video: .\(video)"),
                           "\(video) is shown nowhere")
@@ -71,7 +73,7 @@ final class AgentOtherSectionTests: XCTestCase {
         configuration.dropVoiceShortcut = .combo(.optionPeriod)
         configuration.googleSearchTextShortcut = .modifier(.rightOption)
         configuration.googleSearchVoiceShortcut = .combo(.optionPeriod)
-        let drop = SettingsOtherView.dropAutoStopVideoShortcuts(configuration)
+        let drop = SettingsOtherView.dropVideoShortcuts(configuration)
         XCTAssertEqual(drop.map(\.label), ["Drop"])
         XCTAssertEqual(drop[0].contents, [.text(HotkeyGlyph.option), .text(".")])
         let google = SettingsOtherView.googleSearchVideoShortcuts(configuration)

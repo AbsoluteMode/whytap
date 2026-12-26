@@ -215,7 +215,7 @@ struct DropFeatureView: View {
                            ? "Press once, speak, and dictation ends when you stop. Press again to stop sooner."
                            : "Works when the shortcut above is set to Toggle. With Hold, letting go already stops it.") {
                     FeatureVideoButton(video: .dropAutoStop, shortcuts: {
-                        SettingsOtherView.dropAutoStopVideoShortcuts(hotkeys.configuration)
+                        SettingsOtherView.dropVideoShortcuts(hotkeys.configuration)
                     })
                 } trailing: {
                     MacSwitch(isOn: Binding(get: { gesture == .tap && autoStop }, set: {
@@ -233,6 +233,10 @@ struct DropFeatureView: View {
             ? "Repeat Drop within 10 seconds to revise or add text. Whytap sends both dictations to Smart’s text model, even in Fast."
             : "To revise or add text with a second Drop, set up Smart’s text model in Keys & models."
         return MacRow(title: "Edit", subtitle: detail) {
+            FeatureVideoButton(video: .edit, shortcuts: {
+                SettingsOtherView.dropVideoShortcuts(hotkeys.configuration)
+            })
+        } trailing: {
             // A disconnected model never prevents revoking a previous opt-in.
             MacSwitch(isOn: Binding(get: { edit }, set: {
                 edit = $0

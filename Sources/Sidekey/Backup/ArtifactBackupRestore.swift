@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import WhytapCaseKit
 
 // MARK: - Seams
 
@@ -600,8 +601,14 @@ struct ArtifactRestoreTransaction {
                 warnings: []))
             throw ArtifactBackupError.keyUnavailable
         }
+        let digest = try ArtifactBackupDigest.ofFile(archiveURL)
+        guard digest.digest == plan.archiveSHA256, digest.bytes == plan.archiveBytes else {
+            throw ArtifactBackupError.damaged
+        }
         do {
-            let outcome = try apply(plan: plan, key: key, willApplySyncItems: willApplySyncItems)
+            let outcome = try withPlannerLock(for: plan) {
+                try apply(plan: plan, key: key, willApplySyncItems: willApplySyncItems)
+            }
             write(outcome)
             return outcome
         } catch let interruption as ArtifactRestoreInterruption {
@@ -614,12 +621,15 @@ struct ArtifactRestoreTransaction {
         }
     }
 
+    /// Before the helper socket starts, offline Tasks commands can still write.
+    /// Hold their lock across the entire checkpoint, replacement and rollback.
+    private func withPlannerLock<T>(for plan: ArtifactRestorePlan, _ operation: () throws -> T) throws -> T {
+        guard plan.sections.contains(.planner) else { return try operation() }
+        return try PlannerTodoFile.withLock(for: locations.plannerArchive, timeout: 2, operation)
+    }
+
     private func apply(plan: ArtifactRestorePlan, key: Data,
                        willApplySyncItems: (Set<String>) throws -> Void) throws -> ArtifactRestoreOutcome {
-        let digest = try ArtifactBackupDigest.ofFile(archiveURL)
-        guard digest.digest == plan.archiveSHA256, digest.bytes == plan.archiveBytes else {
-            throw ArtifactBackupError.damaged
-        }
         let sections = Set(plan.sections)
 
         // 1. Everything that is applied through memory is decoded and
@@ -891,7 +901,7 @@ struct ArtifactRestoreTransaction {
                                    failures: ["The encrypted before-state is missing. No recovery records were removed."]))
             throw ArtifactBackupError.restoreNeedsRecovery(root.path)
         }
-        let fileFailures = rollback(journal)
+        let fileFailures = try withPlannerLock(for: plan) { rollback(journal) }
         let metadataFailures = beforeState.map { rollbackMetadata($0) } ?? []
         guard fileFailures.isEmpty, metadataFailures.isEmpty else {
             write(preservedOutcome(plan: plan, reason: ArtifactBackupError.restoreFailed,

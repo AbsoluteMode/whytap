@@ -42,6 +42,10 @@ struct AIUsageContext: Equatable, Sendable {
 }
 
 struct AIUsageEvent: Equatable, Sendable {
+    static let maximumIDBytes = 1024
+    static let maximumModelBytes = 2048
+    static let maximumModelCharacters = 512
+
     var id: String = UUID().uuidString
     var createdAt = Date()
     let context: AIUsageContext
@@ -197,6 +201,9 @@ actor AIUsageStore {
 
     func record(_ event: AIUsageEvent) async {
         do { try insert(event) }
+        // A malformed event can never pass validation on retry. Keeping it
+        // here would block every later Costs query and backup in this process.
+        catch AIUsageStoreError.invalidEvent { return }
         catch { if !pending.contains(where: { $0.id == event.id }) { pending.append(event) } }
         await MainActor.run { NotificationCenter.default.post(name: Self.changed, object: nil) }
     }
@@ -208,7 +215,9 @@ actor AIUsageStore {
               event.amount.map({ $0.isFinite && $0 >= 0 }) ?? (event.basis == .unavailable),
               (event.amount == nil) == (event.basis == .unavailable),
               event.currency == event.context.currency,
-              !event.context.model.isEmpty, event.context.model.count <= 512 else {
+              !event.id.isEmpty, event.id.utf8.count <= AIUsageEvent.maximumIDBytes, !event.id.contains("\0"),
+              !event.context.model.isEmpty, event.context.model.utf8.count <= AIUsageEvent.maximumModelBytes,
+              event.context.model.count <= AIUsageEvent.maximumModelCharacters, !event.context.model.contains("\0") else {
             throw AIUsageStoreError.invalidEvent
         }
         let db = try open()

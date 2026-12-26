@@ -7,7 +7,8 @@ import Foundation
 // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
 @MainActor
 enum SettingsSyncLiveReload {
-    static func reload(items: Set<String>, defaults: UserDefaults = .standard) {
+    static func reload(items: Set<String>, defaults: UserDefaults = .standard,
+                       layoutSwitch: LayoutSwitchController? = nil, vocabulary: VocabularyCache = .shared) {
         // The Tavily key decides the Agent's search and the Models → Search row.
         if items.compactMap(SettingsSyncItem.secretAccount).contains(TavilySearch.keychainAccount) {
             NotificationCenter.default.post(name: .whytapTavilyKeyChanged, object: nil)
@@ -19,6 +20,11 @@ enum SettingsSyncLiveReload {
         if keys.contains(AgentProviderStore.key) { AgentProviderStore.shared.reload() }
         if keys.contains(ConfigBackupRegistry.aiRoutingKey) { AIRoutingStore.shared.reloadFromDefaults() }
         if keys.contains(where: { $0.hasPrefix("hotkeys.") }) { HotkeyPreferences.shared.reloadFromDefaults() }
+        if !keys.isDisjoint(with: [LayoutSwitchController.exceptionsKey, LayoutSwitchController.alwaysKey,
+                                   LayoutSwitchController.flipShortcutKey]) {
+            (layoutSwitch ?? .shared).reloadSyncedPreferences()
+        }
+        if keys.contains(VocabularyCache.defaultsKey) { vocabulary.notifyChange() }
         if keys.contains(HoverLayoutStore.defaultsKey) { HoverLayoutStore.shared.reloadFromDefaults() }
         if keys.contains(TaskStatusNotifications.enabledKey) { TaskStatusNotifications.shared.reloadFromDefaults() }
         if keys.contains("notifications.sourceSounds") { NotificationSoundSettings.shared.reloadFromDefaults() }

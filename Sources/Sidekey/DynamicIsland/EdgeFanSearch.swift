@@ -54,20 +54,34 @@ struct EdgeFanSearch: Equatable {
 /// Keep the same dark surface behind the loupe and the native editor as results change.
 struct EdgeFanSearchBar: View {
     @ObservedObject var model: EdgeFanModel
+
+    var body: some View {
+        EdgeFanSearchContent(model: model, search: model.search, layout: model.layout,
+                            hover: model.hovered == .search && model.lift == nil,
+                            pressed: model.pressed == .search)
+    }
+}
+
+/// Moving across other buttons leaves the native field and its binding alone.
+private struct EdgeFanSearchContent: View {
+    let model: EdgeFanModel
+    let search: EdgeFanSearch?
+    let layout: EdgeFanLayout
+    let hover: Bool
+    let pressed: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
 
     var body: some View {
-        let open = model.search != nil
-        let hover = model.hovered == .search && model.lift == nil
+        let open = search != nil
         let large = hover && !open && !reduceMotion
-        let rect = model.layout.rect(.search, open: true, magnified: large)
+        let rect = layout.rect(.search, open: true, magnified: large)
         let radius = EdgeFanLayout.toolRadius + (large ? 1 : 0)
         let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
-        let window = model.layout.window
+        let window = layout.window
         let showMeter = window.filtering && window.maxOffset > 0
         ZStack {
-            if let search = model.search {
+            if let search {
                 IslandHoverSearchField(
                     text: Binding(get: { model.search?.query ?? "" }, set: { value in
                         if model.search?.id == search.id { model.editQuery(value) }
@@ -76,7 +90,7 @@ struct EdgeFanSearchBar: View {
                         if model.search?.id == search.id { model.searchCommand(command) }
                     },
                     takeFocusRequest: { model.takeSearchFocus(search.id) }, placeholder: "Search tools",
-                    edgeStyle: true)
+                    edgeStyle: true, makeField: model.makeSearchField)
                     .switchLayoutOnTyping()
                     .id(search.id)
                     .frame(height: IslandHoverToolSearch.fieldHeight)
@@ -84,7 +98,7 @@ struct EdgeFanSearchBar: View {
                     .padding(.trailing, showMeter ? 11 : 5)
                     .transition(.identity)
                 if showMeter {
-                    EdgeFanScrollMark(layout: model.layout, inSearch: true)
+                    EdgeFanScrollMark(layout: layout, inSearch: true)
                 }
             } else {
                 Button {
@@ -112,13 +126,13 @@ struct EdgeFanSearchBar: View {
                 }
                 // An editor can sit directly over text from the underlying app.
                 shape.fill(EdgeControlSurface.tint(opaque: open || reduceTransparency))
-                EdgeControlSurface(radius: radius, highlighted: hover, pressed: model.pressed == .search)
+                EdgeControlSurface(radius: radius, highlighted: hover, pressed: pressed)
             }
             .clipShape(shape)
             .allowsHitTesting(false)
         }
         .shadow(color: .black.opacity(hover ? 0.30 : 0.22), radius: hover ? 7 : 5, y: 2)
-        .position(x: rect.midX, y: model.layout.size.height - rect.midY)
+        .position(x: rect.midX, y: layout.size.height - rect.midY)
         .animation(reduceMotion ? nil : .smooth(duration: 0.18), value: hover)
         .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: open)
     }

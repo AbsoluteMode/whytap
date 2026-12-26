@@ -42,7 +42,12 @@ integrates the phase from recent level rises with a bounded step after a
 stall. Each view keeps its own history. Processing uses elapsed time alone.
 `Resources/VoiceOrb.metal` draws a SwiftUI shape on the existing transparent
 canvas. Google and builds without the shader keep the SwiftUI stroke stack.
-The live dictation feed retains its original energy scale.
+The live dictation feed retains its original energy scale. DictationMeter
+publishes one bounded history for each sample to the orb and onboarding.
+MeetingRecordingMeter tracks the waveform, full duration and displayed
+timer separately. Only transitions such as pause and resume invalidate
+AppState observers. Reduce Motion pauses the orb timeline while live levels
+still update the shader. Edge mounts only its boundary orb.
 
 ```
 Voice flow (Drop / dictation):
@@ -1860,9 +1865,11 @@ Edge placement (Settings → General → Island position)
   UsefulActionRow keeps typed actions and legacy links aligned while
   UsefulLinksRollingHintView cycles the selected item's shortcuts.
   IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
-  EdgeFanLayout measures the selected commands and their hotkeys once per
-  layout change. Pointer routing uses the same frames, including hovered
-  extents. The 4 pt resting light keeps a 17 pt hit radius at the boundary.
+  EdgeShortcutLabel keeps the latest measurement for each catalog title
+  and remeasures a changed binding. EdgeFanControl receives per-button
+  hover and press state. Pointer routing uses the layout applied to the
+  host and the fan's measured frames, including hovered extents. The 4 pt
+  resting light keeps a 17 pt hit radius at the boundary.
   EdgeLightReveal opens its stroke into the existing ring. The voice input
   and drag position use the same boundary point independently of the light.
   HoverLayoutStore.edgeSelection follows the Hover layout until the owner
@@ -1870,6 +1877,9 @@ Edge placement (Settings → General → Island position)
   exposes at most five commands and keeps Stop available during recording.
   The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
   EdgeFanSearch stores the query, selected tool and saved offset in memory.
+  An idle hover prepares an empty native field during the 110 ms dwell.
+  It stays detached until the fan opens. On a narrow top edge the editor
+  gets its own row below the ring if the side margins would not fit.
   Open Edge focuses the native search field. Pointer dwell does that while
   idle. During Drop or agent work, dwell opens tools without taking focus.
   The live ring stays visible while the fan or a command uses the readout
@@ -1928,7 +1938,8 @@ Edge placement (Settings → General → Island position)
   avoid detached translation panels. EdgePopupCoordinator positions meeting, Case,
   Switch, secure input, file drop and History's Copied panels. It passes their visible frames
   to Notify and the passive EdgeFeedbackPanel. Each controller owns its
-  lifetime and input.
+  lifetime and input. On a translation resize, the coordinator places
+  companions itself only if the host did not already call follow().
   EdgeMeetingPrompt uses the deadline of the current suggestion.
   EdgeMeetingRibbon measures the choices for the selected screen, including
   a second row on narrow displays. The view, nonactivating panel and popup
@@ -1983,7 +1994,9 @@ Island idle-hide:
   An expanded drawer holds the island awake until dismissal. Opening History
   by shortcut clears the temporary expansion flag as soon as the drawer takes
   over, even when the pointer stays in another app. Closing the drawer starts
-  a fresh idle interval once other activity ends.
+  a fresh idle interval once other activity ends. Pointer motion in the
+  wake margin updates the last activity time. The existing timer checks
+  that time and schedules only the remaining interval.
   ~20s without activity -> the compact pill fades to the bare notch (opacity
   0 + click-through; the window never moves or resizes). IslandIdleController
   with injectable clock; blockers keep it active (meeting recording, nudge,

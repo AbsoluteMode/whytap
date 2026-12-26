@@ -1,4 +1,5 @@
 import Foundation
+import Observation
 
 enum AppPhase: Equatable {
     case idle
@@ -27,6 +28,32 @@ enum AgentPhase: Equatable {
     case voiceRecording
     case transcribing
     case executing
+}
+
+/// The microphone updates only the active orb and the onboarding preview.
+/// Views observing AppState should not invalidate on every sample.
+@MainActor
+final class DictationMeter: ObservableObject {
+    @Published fileprivate(set) var levels: [Float] = []
+}
+
+/// Track each property separately. The Toolbox reads the full duration, the
+/// island reads its formatted timer, and only a mounted meter reads levels.
+@Observable @MainActor
+final class MeetingRecordingMeter {
+    fileprivate(set) var levels: [Double] = []
+    fileprivate(set) var duration: TimeInterval = 0
+    private(set) var elapsed = IslandMeetingRecordingSlot.formattedElapsed(0)
+
+    fileprivate func setDuration(_ value: TimeInterval) {
+        guard value != duration else { return }
+        let nextSecond = value.rounded(.down) != duration.rounded(.down)
+        duration = value
+        if nextSecond {
+            let next = IslandMeetingRecordingSlot.formattedElapsed(value)
+            if elapsed != next { elapsed = next }
+        }
+    }
 }
 
 @MainActor
@@ -75,7 +102,8 @@ final class AppState: ObservableObject {
         idleVisibility = visibility
     }
 
-    @Published private(set) var audioLevels: [Float] = []
+    let dictationMeter = DictationMeter()
+    var audioLevels: [Float] { dictationMeter.levels }
     @Published var hotkeyFlash: Bool = false
     @Published var rightCommandHeld: Bool = false
     @Published var rightOptionHeld: Bool = false
@@ -148,8 +176,9 @@ final class AppState: ObservableObject {
 
     @Published private(set) var meetingRecordingActive: Bool = false
     @Published private(set) var meetingRecordingPaused: Bool = false
-    @Published private(set) var meetingRecordingDuration: TimeInterval = 0
-    @Published private(set) var meetingRecordingLevels: [Double] = []
+    let meetingMeter = MeetingRecordingMeter()
+    var meetingRecordingDuration: TimeInterval { meetingMeter.duration }
+    var meetingRecordingLevels: [Double] { meetingMeter.levels }
 
     /// Active scheduled-update prompt, owned by `UpdateController`. The
     /// Dynamic Island right band (Stage 2 of ROO-186) observes this via
@@ -244,15 +273,15 @@ final class AppState: ObservableObject {
     /// Also feeds the global `NoiseFloorEstimator` so the orb's voice
     /// gate adapts to the user's ambient room tone.
     func pushAudioLevel(_ level: Float) {
-        audioLevels.append(level)
-        if audioLevels.count > AudioMeter.bufferSize {
-            audioLevels.removeFirst()
-        }
+        var next = audioLevels
+        if next.count == AudioMeter.bufferSize { next.removeFirst() }
+        next.append(level)
+        dictationMeter.levels = next
         NoiseFloorEstimator.shared.record(level)
     }
 
     func clearAudioLevels() {
-        audioLevels = []
+        if !audioLevels.isEmpty { dictationMeter.levels = [] }
     }
 
     func updateMeetingRecordingState(
@@ -260,20 +289,21 @@ final class AppState: ObservableObject {
         duration: TimeInterval,
         paused: Bool
     ) {
-        meetingRecordingActive = true
-        meetingRecordingPaused = paused
-        meetingRecordingDuration = max(0, duration)
-        meetingRecordingLevels = IslandMeetingRecordingSlot.appendingLevel(
+        if !meetingRecordingActive { meetingRecordingActive = true }
+        if meetingRecordingPaused != paused { meetingRecordingPaused = paused }
+        meetingMeter.setDuration(max(0, duration))
+        let next = IslandMeetingRecordingSlot.appendingLevel(
             to: meetingRecordingLevels,
             level: paused ? 0 : audioLevel
         )
+        if meetingMeter.levels != next { meetingMeter.levels = next }
     }
 
     func clearMeetingRecordingState() {
-        meetingRecordingActive = false
-        meetingRecordingPaused = false
-        meetingRecordingDuration = 0
-        meetingRecordingLevels = []
+        if meetingRecordingActive { meetingRecordingActive = false }
+        if meetingRecordingPaused { meetingRecordingPaused = false }
+        meetingMeter.setDuration(0)
+        if !meetingMeter.levels.isEmpty { meetingMeter.levels = [] }
     }
 
     /// Production uses `shared`; isolated controllers/tests may inject a

@@ -9,14 +9,17 @@ struct ScreenshotShortcutGesture {
     private var held = false
 
     mutating func request(fromShortcut: Bool, captureActive: Bool, at time: TimeInterval,
-                          interval: TimeInterval) -> Request {
+                          interval: TimeInterval, hintVisible: Bool = false) -> Request {
         guard fromShortcut else {
             firstPress = nil
             return .area
         }
         guard !held else { return .ignore }
         held = true
-        if let firstPress, captureActive, time >= firstPress, time - firstPress <= interval {
+        // The prompt must still work after the user takes time to read it.
+        // WHY: docs/decisions/2026-12-26-shot-scroll-redact.md
+        let rapidPair = firstPress.map { time >= $0 && time - $0 <= interval } ?? false
+        if captureActive && (hintVisible || rapidPair) {
             self.firstPress = nil
             return .fullDisplay
         }

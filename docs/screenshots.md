@@ -22,8 +22,10 @@ current work.
 The visible screen freezes before the editor opens, including Whytap's current
 Hover. Hover keeps its current open/closed state during capture; capture does not
 wake, close or exclude the island first. Press the Shot shortcut once and drag
-to select a region. Press it twice quickly to select the entire display under
-the pointer. The first press freezes the pixels immediately. Holding the keys
+to select a region. A hint at the bottom shows the shortcut. Press it again
+to select the entire display under the pointer. You can take time to read
+the hint. It disappears when you start dragging or select the display.
+The first press freezes the pixels immediately. Holding the keys
 or double-clicking the mouse does not select a display. The toolbar opens
 with the selection. Edit first or press **Enter** to copy and close.
 A second press cannot replace a gesture or existing edit.

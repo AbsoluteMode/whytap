@@ -2,7 +2,11 @@
 
 A first press needs an immediate still. A second distinct press within
 the system double-click interval promotes that still to a selection on the
-display under the pointer. The release edge excludes held-key repeats.
+display under the pointer. The same action remains available while the
+shortcut hint is visible because the double-click interval is too short
+to read it. Show the hint on the frozen canvas only for shortcut launches.
+Remove it on mouse-down before a crop can begin on any display.
+The release edge excludes held-key repeats.
 An in-flight capture remembers the display point. A drag or existing
 selection takes priority. Full display starts in the normal editor, so
 only an explicit command can copy or save it.

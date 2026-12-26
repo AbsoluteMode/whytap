@@ -36,7 +36,19 @@ final class ScreenshotShortcutGestureTests: XCTestCase {
         XCTAssertEqual(requests, [.area, .fullDisplay, .area])
     }
 
-    func testSlowSecondPressStartsANewPairWithinTheSameSession() {
+    func testVisiblePromptAcceptsALateSecondPressButNeverAHeldKey() {
+        var gesture = ScreenshotShortcutGesture()
+        XCTAssertEqual(gesture.request(fromShortcut: true, captureActive: false, at: 1, interval: 0.25), .area)
+        XCTAssertEqual(gesture.request(fromShortcut: true, captureActive: true, at: 4, interval: 0.25,
+                                       hintVisible: true), .ignore)
+        gesture.release()
+        XCTAssertEqual(gesture.request(fromShortcut: true, captureActive: true, at: 8, interval: 0.25,
+                                       hintVisible: true), .fullDisplay)
+        gesture.release()
+        XCTAssertEqual(gesture.request(fromShortcut: true, captureActive: false, at: 8.1, interval: 0.25), .area)
+    }
+
+    func testSlowSecondPressWithoutAPromptStartsANewPairWithinTheSameSession() {
         var gesture = ScreenshotShortcutGesture()
         XCTAssertEqual(gesture.request(fromShortcut: true, captureActive: false, at: 10, interval: 0.25), .area)
         gesture.release()

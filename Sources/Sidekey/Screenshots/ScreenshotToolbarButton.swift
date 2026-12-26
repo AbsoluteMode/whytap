@@ -242,9 +242,9 @@ final class ScreenshotToolbarButton: NSButton, NSDraggingSource {
 }
 
 
-/// The keycap is a hint within the button's single hit/focus area.
+/// Passive shortcut hints never take clicks or keyboard focus from their parent.
 @MainActor
-private final class ScreenshotKeycapHostingView<Content: View>: NSHostingView<Content> {
+final class ScreenshotKeycapHostingView<Content: View>: NSHostingView<Content> {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
     override var acceptsFirstResponder: Bool { false }
 }

@@ -4,6 +4,9 @@ import XCTest
 
 @MainActor
 final class ScreenshotFullDisplayTests: XCTestCase {
+    private let shortcut = HotkeyShortcut.combo(HotkeyTapCombo(keyCode: 3,
+        modifiers: CarbonHotkeyMonitor.optionModifier, keyTitle: "F"))
+
     private func image() throws -> CGImage {
         let context = try XCTUnwrap(CGContext(data: nil, width: 640, height: 416, bitsPerComponent: 8,
             bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
@@ -29,7 +32,7 @@ final class ScreenshotFullDisplayTests: XCTestCase {
                 captureOverride: { captures += 1; return [(screen, source)] },
                 captureFailure: { XCTFail($0) }, environment: environment)
             defer { coordinator.cancel(restoreFocus: false) }
-            coordinator.start()
+            coordinator.start(shortcut: shortcut)
             if early { coordinator.start(fullDisplay: true) }
             await fulfillment(of: [ready], timeout: 3)
             let panel = try XCTUnwrap(NSApp.windows.compactMap { $0 as? ScreenshotCapturePanel }
@@ -37,8 +40,15 @@ final class ScreenshotFullDisplayTests: XCTestCase {
             let canvas = try XCTUnwrap(panel.keyboardCanvas)
             if !early {
                 XCTAssertTrue(canvas.selection.isEmpty)
+                let hint = try XCTUnwrap(coordinator.fullDisplayHint)
+                XCTAssertTrue(hint.superview === canvas)
+                XCTAssertEqual(hint.rootView.shortcut, shortcut)
+                XCTAssertEqual(hint.rootView.spokenHint, "Press Option key, F key again for full screen")
+                XCTAssertTrue(canvas.accessibilityHelp()?.contains(hint.rootView.spokenHint) == true)
                 coordinator.start(fullDisplay: true)
             }
+            XCTAssertNil(coordinator.fullDisplayHint)
+            XCTAssertEqual(canvas.accessibilityHelp(), ScreenshotCanvas.selectionHelp)
             XCTAssertEqual(captures, 1)
             XCTAssertEqual(canvas.selection, canvas.bounds)
             XCTAssertTrue(panel.childWindows?.contains(where: { $0.contentView is ScreenshotToolbar && $0.isVisible }) == true)
@@ -61,6 +71,60 @@ final class ScreenshotFullDisplayTests: XCTestCase {
             XCTAssertEqual(bitmap.colorAt(x: 320, y: 208)?.usingColorSpace(.deviceRGB)?.redComponent, 0)
             XCTAssertEqual(bitmap.colorAt(x: 1, y: 1)?.usingColorSpace(.deviceRGB)?.redComponent, 1)
             XCTAssertFalse(coordinator.isActive)
+        }
+    }
+
+    func testHintIsShortcutOnlyClickThroughAndDismissedAsSoonAsADragStarts() async throws {
+        _ = NSApplication.shared
+        let screen = try XCTUnwrap(NSScreen.screens.first)
+        let source = try image()
+        let environment = ScreenshotCaptureEnvironment(applicationNotifications: NotificationCenter(),
+            workspaceNotifications: NotificationCenter(), frontmostApplication: { nil },
+            publishPNG: { _ in XCTFail("A hint must never publish an image"); return false })
+        for binding in [shortcut, nil] {
+            let ready = expectation(description: "Capture ready")
+            let coordinator = ScreenshotCoordinator(activityChanged: { _ in },
+                preparationChanged: { if !$0 { ready.fulfill() } },
+                captureOverride: { [(screen, source)] }, captureFailure: { XCTFail($0) }, environment: environment)
+            defer { coordinator.cancel(restoreFocus: false) }
+            coordinator.start(shortcut: binding)
+            await fulfillment(of: [ready], timeout: 3)
+            guard binding != nil else {
+                XCTAssertNil(coordinator.fullDisplayHint)
+                continue
+            }
+            let hint = try XCTUnwrap(coordinator.fullDisplayHint)
+            let canvas = try XCTUnwrap(hint.superview as? ScreenshotCanvas)
+            XCTAssertTrue(canvas.bounds.contains(hint.frame))
+            XCTAssertEqual(canvas.bounds.midX, hint.frame.midX, accuracy: 1)
+            XCTAssertFalse(hint.acceptsFirstResponder)
+            let point = CGPoint(x: hint.frame.midX, y: hint.frame.midY)
+            XCTAssertTrue(canvas.hitTest(point) === canvas)
+            if let output = ProcessInfo.processInfo.environment["WHYTAP_SHOT_HINT_RENDER_DIR"] {
+                let directory = URL(fileURLWithPath: output)
+                try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                for (name, appearance) in [("light", NSAppearance.Name.aqua), ("dark", .darkAqua)] {
+                    hint.appearance = NSAppearance(named: appearance)
+                    canvas.layoutSubtreeIfNeeded()
+                    let crop = try XCTUnwrap(hint.bitmapImageRepForCachingDisplay(in: hint.bounds))
+                    hint.cacheDisplay(in: hint.bounds, to: crop)
+                    let data = try XCTUnwrap(crop.representation(using: .png, properties: [:]))
+                    try data.write(to: directory.appendingPathComponent("shot-full-display-\(name).png"))
+                }
+                let image = try XCTUnwrap(canvas.bitmapImageRepForCachingDisplay(in: canvas.bounds))
+                canvas.cacheDisplay(in: canvas.bounds, to: image)
+                let png = try XCTUnwrap(image.representation(using: .png, properties: [:]))
+                try png.write(to: directory.appendingPathComponent("shot-full-display-hint.png"))
+            }
+            let down = try XCTUnwrap(NSEvent.mouseEvent(with: .leftMouseDown, location: point,
+                modifierFlags: [], timestamp: 0, windowNumber: try XCTUnwrap(canvas.window).windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+            canvas.mouseDown(with: down)
+            XCTAssertNil(coordinator.fullDisplayHint)
+            XCTAssertNil(hint.superview)
+            XCTAssertEqual(canvas.accessibilityHelp(), ScreenshotCanvas.selectionHelp)
+            coordinator.start(fullDisplay: true)
+            XCTAssertTrue(canvas.selection.isEmpty)
         }
     }
 

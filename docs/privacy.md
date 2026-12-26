@@ -260,6 +260,15 @@ still read it, so register only assistants you trust. Case **Accept** mode asks 
 temporary grant is active for this app and project. Case **Bypass** skips
 that prompt. Both are separate from Agent Bypass mode.
 
+**Case → Allow** lets you pick keys from several projects and give
+connected agents Bypass for those keys. Agents can request access through
+the plugin. Whytap shows the requesting agent and lets you add others.
+**Allow Bypass** lets each selected agent use all listed keys in future
+commands without asking. A key granted separately does not expose its
+siblings. The encrypted vault and its backups include these permissions.
+To remove one, open the agent in Case and choose **Allowed keys → Remove →
+Save**. Project-wide Bypass may still apply.
+
 A connected client with access to all projects can create an empty project.
 To add a key, the client can open a form with its public name and description.
 You enter the secret in Case. The plugin can delete selected local projects

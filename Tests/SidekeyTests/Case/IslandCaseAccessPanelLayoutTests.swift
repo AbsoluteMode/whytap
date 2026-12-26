@@ -31,6 +31,11 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
             CaseAppRegistration(id: cursorID, displayName: "Cursor", identity: CaseKnownClient.cursor.identity,
                                 defaultMode: .bypass, projectModes: [:], createdAt: date),
         ]
+        let granted = CaseSecret(id: UUID(), name: String(repeating: "W", count: 64), projectID: terraID,
+                                 description: "", copyCount: 0, lastCopiedAt: nil, createdAt: date, updatedAt: date)
+        payload.secrets = [granted]
+        payload.values = [CaseSecretValue(secretID: granted.id, value: "fixture")]
+        payload.apps[0].allowlistedKeys = [CaseKeyGrant(projectID: terraID, secretID: granted.id)]
         payload.apps[0].allowedProjectIDs = [serversID]
         payload.timedApprovalMinutes = 25
 
@@ -64,6 +69,72 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
                 }
             }
         }
+    }
+
+    func test_allow_picker_across_projects_shows_exact_recipients_and_saves_once_unlocked() async throws {
+        let now = Date()
+        let projects = [CaseProject.general(now: now),
+                        CaseProject(id: serversID, name: "Analytics", description: "", createdAt: now, updatedAt: now),
+                        CaseProject(id: terraID, name: "Reports", description: "", createdAt: now, updatedAt: now)]
+        var data = CaseVaultPayload(projects: projects)
+        data.apps = [CaseKnownClient.codex, .claudeCode, .cursor, .builtInOpenCode].map { client in
+            CaseAppRegistration(id: UUID(), displayName: client.displayName, identity: client.identity,
+                                defaultMode: .approve, projectModes: [:], createdAt: now)
+        }
+        let names = ["API_TOKEN", "REGION", "DATABASE_URL", "REPORT_TOKEN", String(repeating: "W", count: 64)]
+        for (i, name) in names.enumerated() {
+            let item = CaseSecret(id: UUID(), name: name, projectID: i < 2 ? serversID : terraID, description: "",
+                                  copyCount: 0, lastCopiedAt: nil, createdAt: now, updatedAt: now)
+            data.secrets.append(item)
+            data.values.append(CaseSecretValue(secretID: item.id, value: "placeholder"))
+        }
+        let store = AccessStubStore(payload: data)
+        let service = CaseVaultService(store: store, keyProvider: AccessStubKeys())
+        let model = CaseViewModel(service: service, authenticator: AccessStubAuthenticator(),
+                                  pasteboard: AccessStubPasteboard(), scheduleIdleLock: { _, _ in AccessStubCancellable() },
+                                  clients: FakeClientSetup())
+        try await model.unlock()
+        let revision = model.allowlistRevision
+        model.query = "API_TOKEN"
+        var selection = CaseBypassDraft()
+        XCTAssertFalse(selection.canSave)
+        for app in data.apps.prefix(2) { selection.toggleAgent(app.id) }
+        XCTAssertFalse(selection.canSave)
+        let chosen = [data.secrets[0], data.secrets[3]].map { CaseKeyGrant(projectID: $0.projectID, secretID: $0.id) }
+        selection.toggle(chosen[0])
+        selection.query = "Reports"
+        XCTAssertEqual(selection.sections(in: model.allowlistSections, pinned: nil).map(\.id), [terraID])
+        selection.toggle(chosen[1])
+        selection.query = ""
+        selection.selectedOnly = true
+        XCTAssertTrue(selection.canSave)
+        XCTAssertEqual(selection.sections(in: model.allowlistSections, pinned: nil).flatMap(\.secrets).map(\.displayName),
+                       ["API_TOKEN", "REPORT_TOKEN"])
+        try withBrandAssets {
+            for width in [CGFloat(276), 324] {
+                for (state, draft) in [("selected", selection), ("empty", CaseBypassDraft())] {
+                    let panel = IslandCaseAllowPanel(viewModel: model, projectID: nil, onBack: {}, onSaved: {}, draft: draft)
+                    try renderPanel(panel, width: width, name: "case-allow-\(state)-\(Int(width))")
+                }
+                try renderPanel(IslandCaseConnectedApps(registrations: data.apps, onOpenAccess: { _ in },
+                                                        onConnect: {}, onAllow: {}).padding(.horizontal, 10),
+                                width: width, name: "case-allow-toolbar-\(Int(width))", height: 44)
+            }
+        }
+        XCTAssertEqual(store.payload, data)
+        try model.allowBypass(keys: selection.keys, agents: selection.agents, revision: revision)
+        for app in store.payload.apps {
+            XCTAssertEqual(app.allowlistedKeys ?? [], selection.agents.contains(app.id) ? selection.keys : [])
+        }
+        XCTAssertEqual(model.query, "API_TOKEN")
+        XCTAssertThrowsError(try model.allowBypass(keys: selection.keys, agents: selection.agents, revision: revision))
+        selection.toggle(chosen[0])
+        selection.toggle(chosen[1])
+        XCTAssertFalse(selection.selectedOnly)
+        XCTAssertFalse(selection.canSave)
+        model.lock()
+        XCTAssertTrue(model.allowlistSections.isEmpty)
+        XCTAssertThrowsError(try model.allowBypass(keys: Set(chosen), agents: selection.agents, revision: model.allowlistRevision))
     }
 
     private func renderPanel<V: View>(_ panel: V, width: CGFloat, name: String,
@@ -275,39 +346,6 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
             }
         }.padding(12)
         try renderPanel(panel, width: 310, name: "case-interaction-states-310")
-    }
-
-    private func withBrandAssets(_ body: () throws -> Void) throws {
-        var root = URL(fileURLWithPath: #filePath)
-        while root.path != "/", !FileManager.default.fileExists(atPath: root.appendingPathComponent("Package.swift").path) {
-            root.deleteLastPathComponent()
-        }
-        ProviderBrandIconAsset.setResourceDirectoryForTesting(root.appendingPathComponent("Resources/UsefulLinkIcons"))
-        defer {
-            ProviderBrandIconAsset.setResourceDirectoryForTesting(nil)
-            ProviderBrandIconAsset.clearCacheForTesting()
-        }
-        XCTAssertTrue(IslandCaseConnectedApps.usesAgentRing(CaseKnownClient.builtInOpenCode.identity))
-        XCTAssertNil(IslandCaseConnectedApps.brandAsset(for: CaseKnownClient.builtInOpenCode.identity))
-        // Every other Connect row draws a bundled brand mark, never the generic fallback.
-        let outside = CaseKnownClient.connectableClients.filter { !IslandCaseConnectedApps.usesAgentRing($0.identity) }
-        XCTAssertEqual(outside, [.claudeCode, .codex, .cursor])
-        let assets = outside.compactMap { IslandCaseConnectedApps.brandAsset(for: $0.identity) }
-        XCTAssertEqual(assets, ["claude-code", "codex", "cursor"])
-        for asset in assets {
-            let image = try XCTUnwrap(ProviderBrandIconAsset.image(named: asset, pointSize: 22))
-            XCTAssertEqual(image.size, NSSize(width: 22, height: 22))
-            let cgImage = try XCTUnwrap(image.cgImage(forProposedRect: nil, context: nil, hints: nil))
-            let bitmap = NSBitmapImageRep(cgImage: cgImage)
-            let inkPixels = (0..<bitmap.pixelsHigh).reduce(0) { count, y in
-                count + (0..<bitmap.pixelsWide).filter {
-                    (bitmap.colorAt(x: $0, y: y)?.alphaComponent ?? 0) > 0.1
-                }.count
-            }
-            XCTAssertGreaterThan(inkPixels, bitmap.pixelsWide * bitmap.pixelsHigh / 10,
-                                 "\(asset) must contain visible artwork, not an empty PDF mask")
-        }
-        try body()
     }
 
     func test_error_messages_are_user_facing() {

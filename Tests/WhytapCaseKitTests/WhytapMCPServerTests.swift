@@ -44,7 +44,7 @@ final class WhytapMCPServerTests: XCTestCase {
     private func assertNoCommandExecution(_ requests: [CaseBrokerRequest], file: StaticString = #filePath, line: UInt = #line) {
         for request in requests {
             switch request {
-            case .appControl, .listKeys, .listProjects, .openKeyForm, .createProject, .deleteProjects: break
+            case .appControl, .listKeys, .listProjects, .openKeyForm, .createProject, .deleteProjects, .requestAllowlist: break
             case .resolveRun: XCTFail("The MCP server must never resolve a run", file: file, line: line)
             }
         }
@@ -57,18 +57,18 @@ final class WhytapMCPServerTests: XCTestCase {
         let names = try toolNames(server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
         let appOnly = try toolNames(AppControlMCPServer { _ in .success(.null) }
             .handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
-        XCTAssertEqual(names, appOnly + ["case_list_projects", "case_list_keys", "case_create_project", "case_open_key_form", "case_delete_projects"])
+        XCTAssertEqual(names, appOnly + ["case_list_projects", "case_list_keys", "case_create_project", "case_open_key_form", "case_request_allowlist", "case_delete_projects"])
         XCTAssertEqual(Set(names).count, names.count, "no tool name twice")
         XCTAssertTrue(names.contains("whytap_meetings_search"))
         XCTAssertTrue(names.contains("whytap_todo_add"))
         XCTAssertFalse(names.contains("whytap_capture_screen"), "screen capture stays in the agent's own server")
         XCTAssertFalse(names.contains { $0.contains("run") || $0.contains("value") || $0.contains("secret") })
 
-        // The four shared tools are unchanged. Only the cancellable transport can delete.
+        // Allowlist review and deletion are exclusive to the cancellable server.
         let caseServer = CaseMCPServer(client: nil, executablePath: helperPath)
         let caseListing = try decode(caseServer.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
         let unifiedListing = try decode(server.handle(line: #"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#))
-        XCTAssertEqual(Array(unifiedListing.object?["result"]?.object?["tools"]?.array?.dropLast().suffix(4) ?? []),
+        XCTAssertEqual(Array(unifiedListing.object?["result"]?.object?["tools"]?.array?.dropLast(2).suffix(CaseMCPServer.tools.count) ?? []),
                        caseListing.object?["result"]?.object?["tools"]?.array)
     }
 
@@ -109,12 +109,60 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertTrue(instructions.prefix(512).contains("\(helperPath) case run --only KEY_NAME"))
         XCTAssertTrue(instructions.prefix(512).contains("case_list_keys"))
         XCTAssertTrue(instructions.contains(CaseMCPServer.keyFormInstructions))
+        XCTAssertTrue(instructions.contains(CaseMCPServer.allowlistInstructions))
         XCTAssertTrue(AppControlMCPServer.agentGuide.contains(CaseMCPServer.keyFormInstructions))
         XCTAssertTrue(instructions.contains("whytap_meetings_search"))
         XCTAssertTrue(instructions.contains("Whytap Case keeps secrets on this Mac. You can see project and key names, never values."))
         XCTAssertTrue(instructions.contains("\(helperPath) case run --only KEY_NAME"))
         XCTAssertTrue(instructions.contains("No key values, clipboard, shell commands or app installation here."))
         XCTAssertFalse(instructions.contains("No keys,"), "key names are offered here, values are not")
+    }
+
+    func testUnifiedAllowlistReviewWithdrawsOnCancellationAndEOF() {
+        final class WaitingBroker: CancellableCaseBrokerCalling {
+            let started = DispatchSemaphore(value: 0)
+            let stopped = DispatchSemaphore(value: 0)
+            func send(_ request: CaseBrokerRequest) throws -> CaseBrokerResponse {
+                XCTFail("Review requires the cancellable transport")
+                return .denied(reason: .userDeclined)
+            }
+            func send(_ request: CaseBrokerRequest, cancellation: AppControlCancellation?) throws -> CaseBrokerResponse {
+                XCTAssertEqual(request, .requestAllowlist([.init(project: "Example", name: "TOKEN")]))
+                started.signal()
+                let token = try XCTUnwrap(cancellation)
+                let deadline = Date().addingTimeInterval(3)
+                while !token.isCancelled && Date() < deadline { Thread.sleep(forTimeInterval: 0.001) }
+                XCTAssertTrue(token.isCancelled)
+                stopped.signal()
+                // Even a late acknowledgement must not reach a cancelled host.
+                return .allowlistSaved
+            }
+        }
+        let request = #"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"case_request_allowlist","arguments":{"keys":[{"project":"Example","name":"TOKEN"}]}}}"#
+        for explicitCancellation in [true, false] {
+            let broker = WaitingBroker()
+            let server = AppControlMCPServer(caseServer: CaseMCPServer(client: broker, executablePath: helperPath),
+                                             call: AppControlCommand(client: broker).call)
+            var index = 0
+            var replies: [String] = []
+            server.run(readLine: {
+                defer { index += 1 }
+                switch index {
+                case 0:
+                    return request
+                case 1:
+                    XCTAssertEqual(broker.started.wait(timeout: .now() + 2), .success)
+                    guard explicitCancellation else { return nil }
+                    return #"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}"#
+                default:
+                    // Keep the connection open until the cancellation has been observed.
+                    XCTAssertEqual(broker.stopped.wait(timeout: .now() + 2), .success)
+                    return nil
+                }
+            }, write: { replies.append($0) })
+            if !explicitCancellation { XCTAssertEqual(broker.stopped.wait(timeout: .now()), .success) }
+            XCTAssertTrue(replies.isEmpty)
+        }
     }
 
     func test_deletion_requires_exact_counted_selection_and_never_uses_legacy_transport() throws {
@@ -315,6 +363,7 @@ final class WhytapMCPServerTests: XCTestCase {
         XCTAssertTrue(replies[1].contains("whytap_get_state"))
         XCTAssertFalse(replies[1].contains("case_list_keys"))
         XCTAssertFalse(replies[1].contains("case_open_key_form"))
+        XCTAssertFalse(replies[1].contains("case_request_allowlist"))
         XCTAssertFalse(replies[1].contains("case_create_project"))
         XCTAssertTrue(replies[2].contains("Unknown tool"))
         XCTAssertTrue(broker.requests.isEmpty)

@@ -32,6 +32,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// Changes with every prompt shown, so the view starts each one fresh.
     @Published private(set) var promptSerial = 0
     @Published private(set) var isEditingMinutes = false
+    @Published private(set) var selectedAgentIDs: Set<UUID> = []
     @Published private(set) var selectedTimedMinutes = CaseVaultPayload.defaultTimedApprovalMinutes
     /// The harness the user just allowed, shown for `connectedDuration` when
     /// no other prompt is waiting.
@@ -73,7 +74,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     var queuedCount: Int { (active == nil ? 0 : 1) + queue.count }
 
     var offersTimed: Bool {
-        guard let current, current.harness == nil, current.projectsToDelete == nil else { return false }
+        guard let current, current.harness == nil, current.projectsToDelete == nil, current.allowlist == nil else { return false }
         return CaseViewModel.timedApprovalRange.contains(current.timedMinutes)
     }
 
@@ -117,6 +118,14 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         }
     }
 
+    /// The requester stays selected. Late actions from an earlier card cannot
+    /// alter the next one, even if the same agent appears in both.
+    func toggleAllowlistAgent(_ id: UUID, serial: Int) {
+        guard acceptsAnswer, serial == promptSerial, let review = current?.allowlist,
+              id != review.requesterID, review.agents.contains(where: { $0.id == id }) else { return }
+        if !selectedAgentIDs.insert(id).inserted { selectedAgentIDs.remove(id) }
+    }
+
     /// A click on one of the prompt's buttons. Ignored until the prompt is armed.
     func choose(_ outcome: CaseApprovalOutcome) {
         guard acceptsAnswer else { return }
@@ -130,9 +139,15 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         guard isKeyRequest, active == nil else { return }
         switch outcome {
         case .allow, .allowTimed: showDecision(allow: true)
+        case .allowlist: break // The broker still needs to recheck scope and save.
         case .deny: showDecision(allow: false)
         case .timedOut: break
         }
+    }
+
+    func allowlistFinished(saved: Bool) {
+        guard active == nil, connected == nil else { return }
+        showDecision(allow: saved)
     }
 
     private func showDecision(allow: Bool) {
@@ -169,6 +184,14 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     /// Answers the visible prompt and shows the next one.
     func resolve(_ outcome: CaseApprovalOutcome) {
         guard let entry = active else { return }
+        switch outcome {
+        case .allowlist(let ids):
+            guard let review = entry.request.allowlist, ids == selectedAgentIDs,
+                  ids.contains(review.requesterID), ids.isSubset(of: Set(review.agents.map(\.id))) else { return }
+        case .allow, .allowTimed:
+            guard entry.request.allowlist == nil else { return }
+        case .deny, .timedOut: break
+        }
         clearTimers()
         active = nil
         isEditingMinutes = false
@@ -177,6 +200,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
             allowWaiting(coveredBy: entry.request)
         }
         if queue.isEmpty {
+            selectedAgentIDs = []
             if outcome == .allow, let harness = entry.request.harness { showConnected(harness) }
             current = nil
             isArmed = false
@@ -231,7 +255,8 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private func allowWaiting(coveredBy granted: CaseApprovalRequest) {
         guard let appID = granted.appID, let projectID = granted.projectID else { return }
         func isCovered(_ entry: Entry) -> Bool {
-            entry.request.projectsToDelete == nil && entry.request.appID == appID && entry.request.projectID == projectID
+            entry.request.projectsToDelete == nil && entry.request.allowlist == nil
+                && entry.request.appID == appID && entry.request.projectID == projectID
         }
         let covered = queue.filter(isCovered)
         guard !covered.isEmpty else { return }
@@ -246,7 +271,7 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
     private func handleKey(_ key: CaseApprovalKey) {
         guard keysArmed else { return }
         switch key {
-        case .yes: choose(.allow)
+        case .yes: choose(current?.allowlist == nil ? .allow : .allowlist(selectedAgentIDs))
         case .no, .escape: choose(.deny)
         case .timed: choose(.allowTimed(minutes: selectedTimedMinutes))
         }
@@ -265,9 +290,11 @@ final class CaseApprovalController: ObservableObject, CaseApprovalPresenting {
         isArmed = false
         isEditingMinutes = false
         pendingCount = queue.count
-        let duration = entry.request.projectsToDelete == nil ? Self.timeout : Self.deletionTimeout
+        let longReview = entry.request.projectsToDelete != nil || entry.request.allowlist != nil
+        let duration = longReview ? Self.deletionTimeout : Self.timeout
         deadline = shown.addingTimeInterval(duration)
         promptSerial += 1
+        selectedAgentIDs = entry.request.allowlist.map { [$0.requesterID] } ?? []
         current = entry.request
         selectedTimedMinutes = entry.request.timedMinutes
         startTapIfNeeded()
@@ -330,7 +357,7 @@ extension CaseApprovalController: HarnessAccessPresenting {
         request.harness = client
         switch await requestApproval(request) {
         case .allow, .allowTimed: return .allow
-        case .deny: return .deny
+        case .deny, .allowlist: return .deny
         case .timedOut: return .timedOut
         }
     }

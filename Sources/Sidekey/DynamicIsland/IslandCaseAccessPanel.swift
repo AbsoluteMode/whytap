@@ -79,7 +79,7 @@ struct IslandCaseAccessPanel: View {
                       draft.externalClient != nil || !viewModel.clientSetupProblems.isEmpty,
                       let saved = viewModel.registrations.first(where: { $0.id == id }) {
                 let unchanged = draft.mode == saved.defaultMode && draft.scope == saved.allowedProjectIDs
-                    && draft.projectModes == saved.projectModes
+                    && draft.projectModes == saved.projectModes && draft.removingKeys.isEmpty
                 Button {
                     perform {
                         let report = try await viewModel.retryClientSetup(for: id)
@@ -181,6 +181,7 @@ struct IslandCaseAccessPanel: View {
                                 .fixedSize(horizontal: false, vertical: true)
                         }
                     }
+                    if let id = draft?.appID { allowedKeys(for: id) }
                     CaseAccessSection(title: "Projects", showsDivider: true) {
                         HStack(spacing: 5) {
                             scopeButton("All projects", all: true)
@@ -254,6 +255,56 @@ struct IslandCaseAccessPanel: View {
         }
     }
 
+    @ViewBuilder private func allowedKeys(for appID: UUID) -> some View {
+        let groups = viewModel.accessKeyGroups(for: appID)
+        if !groups.isEmpty {
+            CaseAccessSection(title: "Allowed keys", showsDivider: true) {
+                ForEach(groups, id: \.project.id) { group in
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(group.project.name)
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(.white.opacity(0.7))
+                            .lineLimit(1).truncationMode(.middle)
+                            .help(group.project.name)
+                        ForEach(group.keys) { key in
+                            allowedKey(key, project: group.project.name)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func allowedKey(_ key: CaseSecret, project: String) -> some View {
+        let grant = CaseKeyGrant(projectID: key.projectID, secretID: key.id)
+        let removed = draft?.removingKeys.contains(grant) == true
+        let action = removed ? "Undo removal of \(key.name) in \(project)" : "Remove \(key.name) in \(project) from allowed keys"
+        return Button {
+            if removed { draft?.removingKeys.remove(grant) }
+            else { draft?.removingKeys.insert(grant) }
+        } label: {
+            HStack(spacing: 6) {
+                Text(key.name)
+                    .lineLimit(1).truncationMode(.middle)
+                    .strikethrough(removed)
+                    .opacity(removed ? 0.6 : 1)
+                Spacer(minLength: 0)
+                Text(removed ? "Undo" : "Remove")
+                    .fixedSize()
+                    .foregroundStyle(.white.opacity(0.8))
+            }
+            .font(.system(size: 10.5, weight: .medium))
+            .padding(.horizontal, 4)
+            .frame(height: 26)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(CaseAccessButtonStyle())
+        .help(action)
+        .accessibilityLabel(action)
+        .accessibilityHint("Changes take effect when you save")
+        .accessibilityIdentifier("case.access.allowedKey.\(key.id)")
+    }
+
     private func modeButton(_ title: String, detail: String, mode: CaseAccessMode) -> some View {
         let selected = draft?.mode == mode
         let tint = mode == .bypass ? Color(red: 1, green: 0.81, blue: 0.48) : .white
@@ -310,7 +361,8 @@ struct IslandCaseAccessPanel: View {
         guard let draft else { return }
         perform {
             if let id = draft.appID {
-                try await viewModel.setAccess(for: id, mode: draft.mode, projects: draft.scope, projectModes: draft.projectModes)
+                try await viewModel.setAccess(for: id, mode: draft.mode, projects: draft.scope,
+                                              projectModes: draft.projectModes, removingKeys: draft.removingKeys)
                 onBack()
             } else {
                 let result = try await viewModel.registerApp(draft.identity, name: draft.name, mode: draft.mode, projects: draft.scope)
@@ -559,6 +611,7 @@ private struct CaseAccessDraft {
     var allProjects = true
     var projectIDs: Set<UUID> = []
     var projectModes: [UUID: CaseAccessMode] = [:]
+    var removingKeys: Set<CaseKeyGrant> = []
 
     var externalClient: CaseKnownClient? {
         guard let client = CaseKnownClient(identity: identity), client != .builtInOpenCode else { return nil }

@@ -11,7 +11,47 @@ public enum CaseBrokerRequest: Codable, Equatable {
     case openKeyForm(CaseKeyDraft)
     case createProject(name: String)
     case deleteProjects([CaseProjectRemoval])
+    case requestAllowlist([CaseAllowlistKey])
     case resolveRun(project: String?, only: [String]?, command: String, cwd: String)
+}
+
+/// A request contains public key references only. The owner selects the
+/// recipients in Whytap. The broker revalidates the complete selection.
+public struct CaseAllowlistKey: Codable, Equatable, Hashable {
+    public static let maxKeys = 128
+    public let project: String
+    public let name: String
+
+    public init(project: String, name: String) {
+        self.project = project
+        self.name = name
+    }
+
+    // Synthesized decoding would silently discard a nested recipient or value.
+    public init(from decoder: Decoder) throws {
+        let fields = try decoder.singleValueContainer().decode([String: String].self)
+        guard fields.count == 2, let project = fields["project"], let name = fields["name"] else {
+            throw DecodingError.dataCorrupted(.init(codingPath: decoder.codingPath,
+                                                   debugDescription: "Expected exactly project and name."))
+        }
+        self.init(project: project, name: name)
+    }
+
+    public static func isValid(_ keys: [Self]) -> Bool {
+        guard (1...maxKeys).contains(keys.count) else { return false }
+        let forbidden = CharacterSet(charactersIn: "*?[]{}=").union(.illegalCharacters)
+        for (index, key) in keys.enumerated() {
+            guard key.project.utf8.count <= 256,
+                  key.project.rangeOfCharacter(from: forbidden) == nil,
+                  !key.project.unicodeScalars.contains(where: { $0.properties.generalCategory == .format }),
+                  CaseKeyDraft(project: key.project, name: key.name).isValid,
+                  !keys[..<index].contains(where: {
+                      $0.name == key.name && $0.project.caseInsensitiveCompare(key.project) == .orderedSame
+                  })
+            else { return false }
+        }
+        return true
+    }
 }
 
 /// One explicit selection from case_list_projects. The helper and the app
@@ -127,6 +167,7 @@ public enum CaseBrokerResponse: Codable, Equatable {
     case keyFormAccepted
     case projectCreated
     case projectsDeleted
+    case allowlistSaved
     /// Only for `resolveRun`.
     case runEnvironment([String: String])
     case ambiguous(key: String, projects: [CaseProjectInfo])

@@ -248,6 +248,163 @@ final class CaseBrokerTests: XCTestCase {
         return text
     }
 
+    // MARK: Owner-approved Bypass for individual keys
+
+    private let requestedKeys = [
+        CaseAllowlistKey(project: "alpha", name: "DB_URL"),
+        CaseAllowlistKey(project: "beta", name: "STRIPE_KEY")
+    ]
+
+    private func expectRefusal(_ response: CaseBrokerResponse, line: UInt = #line) {
+        guard case .denied = response else { return XCTFail("Expected a refusal", line: line) }
+    }
+
+    func test_allowlist_plugin_reviews_once_even_for_bypass_and_saves_only_chosen_recipients() async throws {
+        let caller = registration(.bypass)
+        var recipient = registration(.approve, name: "Additional agent")
+        recipient.identity = .executablePath("/fixture/second")
+        recipient.allowedProjectIDs = []
+        var unselected = registration(.approve, name: "Third agent")
+        unselected.identity = .executablePath("/fixture/third")
+        let initial = fixturePayload(apps: [recipient, unselected, caller])
+        makeBroker(caller: .registered(caller), payload: initial)
+        approvals.outcome = .allowlist([caller.id, recipient.id])
+        let dir = try tempSocketDir()
+        let server = makeServer(dir: dir, inspector: ServerInspector())
+        try server.start()
+        defer { server.stop() }
+        let args = try JSONEncoder().encode(["keys": requestedKeys])
+        // The socket helper also checks that no value reached the MCP response.
+        let result = try await Self.mcp(dir.appendingPathComponent("b.sock"), tool: "case_request_allowlist",
+                                        String(decoding: args, as: UTF8.self), unified: true)
+        XCTAssertTrue(result.contains(#""isError":false"#))
+        for app in initial.apps {
+            XCTAssertFalse(result.contains(app.displayName))
+            XCTAssertFalse(result.contains(app.id.uuidString))
+        }
+        XCTAssertEqual(approvals.requests.count, 1)
+        let review = try XCTUnwrap(approvals.requests.first?.allowlist)
+        XCTAssertEqual(review.requesterID, caller.id)
+        XCTAssertEqual(Set(review.agents.map(\.id)), Set(initial.apps.map(\.id)))
+        XCTAssertEqual(review.keys, requestedKeys)
+        XCTAssertTrue(auth.reasons.isEmpty)
+        XCTAssertEqual(store.saveCount, 1)
+        var expected = initial
+        let grants: Set<CaseKeyGrant> = [
+            .init(projectID: alphaID, secretID: initial.secrets[1].id),
+            .init(projectID: betaID, secretID: initial.secrets[3].id)
+        ]
+        expected.apps[0].allowlistedKeys = grants
+        expected.apps[2].allowlistedKeys = grants
+        XCTAssertEqual(store.payload, expected)
+        XCTAssertEqual(service.payload, expected)
+        XCTAssertEqual(broker.grants, CaseTimedGrants())
+    }
+
+    func test_allowlist_recipient_can_use_named_keys_across_projects_without_full_project_access() async throws {
+        var app = registration(.approve)
+        app.allowedProjectIDs = []
+        var payload = fixturePayload(apps: [app])
+        app.allowlistedKeys = [
+            .init(projectID: alphaID, secretID: payload.secrets[1].id),
+            .init(projectID: betaID, secretID: payload.secrets[3].id)
+        ]
+        payload.apps = [app]
+        makeBroker(caller: .registered(app), payload: payload)
+        let listing = await broker.handle(.listKeys(project: nil), peerPID: 900)
+        guard case .keys(let keys) = listing else { return XCTFail("Missing allowlisted keys") }
+        XCTAssertEqual(keys.map { CaseAllowlistKey(project: $0.project, name: $0.name) }, requestedKeys)
+        let both = await run(only: ["STRIPE_KEY", "DB_URL"])
+        XCTAssertEqual(both, .runEnvironment(["DB_URL": allFakeValues[1], "STRIPE_KEY": allFakeValues[3]]))
+        let one = await run(project: "alpha", only: ["DB_URL"])
+        XCTAssertEqual(one, .runEnvironment(["DB_URL": allFakeValues[1]]))
+        expectRefusal(await run(project: "alpha", only: ["DB_URL", "OPENAI_API_KEY"]))
+        drafts.onPresent = { _ in XCTFail("Key access cannot authorize project edits"); return false }
+        expectRefusal(await broker.handle(.openKeyForm(.init(project: "alpha")), peerPID: 900))
+        for count in [1, 2] {
+            expectRefusal(await broker.handle(.deleteProjects([.init(name: "beta", keyCount: count)]), peerPID: 900))
+        }
+        XCTAssertTrue(approvals.requests.isEmpty)
+        XCTAssertTrue(auth.reasons.isEmpty)
+        XCTAssertEqual(store.saveCount, 0)
+    }
+
+    func test_allowlist_uses_key_identity_and_preserves_approval_for_unselected_keys() async throws {
+        let app = registration(.approve)
+        makeBroker(caller: .registered(app))
+        approvals.outcome = .allowlist([app.id])
+        let result = await broker.handle(.requestAllowlist([.init(project: "alpha", name: "OPENAI_API_KEY")]), peerPID: 900)
+        XCTAssertEqual(result, .allowlistSaved)
+        let saved = store.payload
+        makeBroker(caller: .registered(saved.apps[0]), payload: saved)
+        approvals.outcome = .deny
+        let allowed = await run(project: "alpha", only: ["OPENAI_API_KEY"])
+        XCTAssertEqual(allowed, .runEnvironment(["OPENAI_API_KEY": allFakeValues[0]]))
+        XCTAssertTrue(approvals.requests.isEmpty)
+        expectRefusal(await run(project: "beta", only: ["OPENAI_API_KEY"]))
+        expectRefusal(await run(project: "alpha", only: ["OPENAI_API_KEY", "DB_URL"]))
+        XCTAssertEqual(approvals.requests.count, 2)
+        try service.mutate { $0.apps[0].allowlistedKeys = nil }
+        resolver.caller = .registered(store.payload.apps[0])
+        expectRefusal(await run(project: "alpha", only: ["OPENAI_API_KEY"]))
+        XCTAssertEqual(approvals.requests.count, 3)
+    }
+
+    func test_allowlist_rejects_missing_identity_or_stale_invalid_and_hidden_names_before_review() async {
+        var app = registration(.approve)
+        app.allowedProjectIDs = [alphaID]
+        let key = requestedKeys[0]
+        makeBroker(caller: .registered(app))
+        approvals.outcome = .allowlist([app.id])
+        for bad: [CaseAllowlistKey] in [
+            [], [key, key], requestedKeys, [.init(project: "Alpha", name: "DB_URL")],
+            [key, .init(project: "alpha", name: "ABSENT")], [.init(project: "alpha", name: "*")]
+        ] {
+            expectRefusal(await broker.handle(.requestAllowlist(bad), peerPID: 900))
+        }
+        for caller: CaseCaller in [.human, .knownUnregisteredAI(name: "Unknown"), .registered(registration(.bypass))] {
+            resolver.caller = caller
+            expectRefusal(await broker.handle(.requestAllowlist([key]), peerPID: 900))
+        }
+        XCTAssertTrue(approvals.requests.isEmpty)
+        XCTAssertTrue(auth.reasons.isEmpty)
+        XCTAssertEqual(store.saveCount, 0)
+    }
+
+    func test_allowlist_rejects_invalid_answers_cancellation_and_changed_authority_atomically() async throws {
+        let app = registration(.approve)
+        var other = registration(.approve)
+        other.identity = .executablePath("/fixture/second")
+        let initial = fixturePayload(apps: [app, other])
+        makeBroker(caller: .registered(app), payload: initial)
+        let request = CaseBrokerRequest.requestAllowlist(requestedKeys)
+        for choice: CaseApprovalOutcome in [
+            .deny, .timedOut, .allow, .allowTimed(minutes: 15), .allowlist([]),
+            .allowlist([other.id]), .allowlist([app.id, UUID()])
+        ] {
+            approvals.outcome = choice
+            expectRefusal(await broker.handle(request, peerPID: 900))
+        }
+        let decision = CaseApprovalOutcome.allowlist([app.id, other.id])
+        approvals.outcome = decision
+        store.saveError = CaseVaultServiceError.invalidPayload
+        expectRefusal(await broker.handle(request, peerPID: 900))
+        store.saveError = nil
+        useMutatingApprovals(decision) { withUnsafeCurrentTask { $0?.cancel() } }
+        let task = Task { await self.broker.handle(request, peerPID: 900) }
+        expectRefusal(await task.value)
+        useMutatingApprovals(decision) { self.resolver.caller = .registered(other) }
+        expectRefusal(await broker.handle(request, peerPID: 900))
+        XCTAssertEqual(store.saveCount, 0)
+        XCTAssertEqual(service.payload, initial)
+        resolver.caller = .registered(app)
+        useMutatingApprovals(decision) { try self.service.mutate { $0.apps[1].identity = .executablePath("/fixture/rebound") } }
+        expectRefusal(await broker.handle(request, peerPID: 900))
+        XCTAssertEqual(store.saveCount, 1)
+        XCTAssertTrue(store.payload.apps.allSatisfy { $0.allowlistedKeys == nil })
+        XCTAssertEqual(service.payload, store.payload)
+    }
+
     func test_delete_projects_reviews_all_94_once_and_retains_encrypted_data_outside_the_selection() async throws {
         var caller = registration(.bypass, name: "Example")
         var restricted = registration(.approve)

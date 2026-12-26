@@ -18,6 +18,8 @@ struct CaseApprovalView: View {
     var onMinutesEditingChange: (Bool) -> Void = { _ in }
     /// Whytap's own icon on the harness card; the running app's by default.
     var appIcon: NSImage? = nil
+    var selectedAgentIDs: Set<UUID>? = nil
+    var onToggleAgent: (UUID) -> Void = { _ in }
 
     @State private var validTimedInput = true
     @State private var editingMinutes = false
@@ -100,6 +102,14 @@ struct CaseApprovalView: View {
                 .environment(\.colorScheme, .dark)
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("\(Self.harnessTitle(harness)) \(Self.harnessDetail(for: harness))")
+        } else if let review = request.allowlist {
+            CaseAllowlistView(review: review, selectedIDs: selectedAgentIDs ?? [review.requesterID],
+                              onToggle: onToggleAgent, onChoose: onChoose, isArmed: isArmed,
+                              optionHeld: optionHeld, pendingCount: pendingCount, reviewLimit: reviewLimit)
+                .frame(width: width)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityElement(children: .contain)
+                .accessibilityIdentifier("case.allowlist")
         } else if let projects = request.projectsToDelete {
             deletionContent(projects)
                 .frame(width: width)
@@ -648,7 +658,9 @@ struct CaseApprovalHostView: View {
                 optionHeld: heldFor == serial && !controller.isEditingMinutes,
                 timedMinutes: controller.selectedTimedMinutes,
                 onTimedMinutesChange: { if controller.promptSerial == serial { controller.setTimedMinutes($0) } },
-                onMinutesEditingChange: { if controller.promptSerial == serial { controller.setEditingMinutes($0) } }
+                onMinutesEditingChange: { if controller.promptSerial == serial { controller.setEditingMinutes($0) } },
+                selectedAgentIDs: controller.selectedAgentIDs,
+                onToggleAgent: { controller.toggleAllowlistAgent($0, serial: serial) }
             )
             // A new prompt is a new card (resets hover and the countdown).
             .id(serial)

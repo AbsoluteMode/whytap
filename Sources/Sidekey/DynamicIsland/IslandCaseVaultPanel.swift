@@ -64,6 +64,8 @@ struct IslandCaseVaultPanel: View {
     @State private var lastError: String?
     @StateObject private var copyFeedback = CaseCopyFeedback()
     @State private var showingAccess = false
+    @State private var showingAllow = false
+    @State private var allowedFeedback: UUID?
     @State private var accessAppID: UUID?
     private enum InputFocus: Hashable { case search, projectName, projectDescription, keyName, keyValue, keyDescription }
     @FocusState private var inputFocused: InputFocus?
@@ -76,7 +78,14 @@ struct IslandCaseVaultPanel: View {
     var body: some View {
         Group {
             if viewModel.isUnlocked {
-                if showingAccess {
+                if showingAllow {
+                    IslandCaseAllowPanel(viewModel: viewModel, projectID: casePin?.projectID, onBack: {
+                        showingAllow = false
+                    }, onSaved: {
+                        showingAllow = false
+                        allowedFeedback = UUID()
+                    })
+                } else if showingAccess {
                     IslandCaseAccessPanel(viewModel: viewModel, onBack: {
                         viewModel.dismissClientSetupProblems()
                         showingAccess = false
@@ -91,8 +100,14 @@ struct IslandCaseVaultPanel: View {
             }
         }
         .onExitCommand {
-            if casePin != nil { casePin = nil }
+            if showingAllow { showingAllow = false }
+            else if casePin != nil { casePin = nil }
             else if !viewModel.isSystemInteractionActive { onDismiss() }
+        }
+        .task(id: allowedFeedback) {
+            guard allowedFeedback != nil else { return }
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            allowedFeedback = nil
         }
         .onChange(of: viewModel.query) { _, _ in pendingDeletion = nil }
         .onChange(of: showingAccess) { _, active in
@@ -204,12 +219,14 @@ struct IslandCaseVaultPanel: View {
     }
 
     private var busy: Bool {
-        isCreatingOrEditing || editProjectID != nil || showingAccess || isUnlocking || pendingDeletion != nil
+        isCreatingOrEditing || editProjectID != nil || showingAccess || showingAllow || isUnlocking || pendingDeletion != nil
     }
 
     private var isCreatingOrEditing: Bool { creation != nil || editSecretID != nil }
 
     private func clearPin() {
+        showingAllow = false
+        allowedFeedback = nil
         showingAccess = false
         accessAppID = nil
         pendingDeletion = nil
@@ -231,6 +248,7 @@ struct IslandCaseVaultPanel: View {
     private func openRequestedDraft() {
         guard viewModel.isUnlocked, let pin = casePin, let intent = pin.pending, !isCreatingOrEditing else { return }
         casePin?.pending = nil
+        showingAllow = false
         guard viewModel.accessProjects.contains(where: { $0.id == pin.projectID }) else { return }
         if case let .edit(id) = intent {
             if let row = viewModel.secretRows(inProject: pin.projectID).first(where: { $0.id == id }) {
@@ -808,7 +826,14 @@ struct IslandCaseVaultPanel: View {
             accessAppID = nil
             showingAccess = true
             onOpenAccessScreen?()
-        })
+        }, onAllow: {
+            inputFocused = nil
+            pendingDeletion = nil
+            allowedFeedback = nil
+            casePin?.panelHeight = IslandCaseVaultStyle.panelHeight
+            showingAllow = true
+            onOpenAccessScreen?()
+        }, justAllowed: allowedFeedback != nil)
         .padding(.top, 6)
         .overlay(alignment: .top) {
             Rectangle().fill(IslandInk.color.opacity(0.10)).frame(height: 0.5)

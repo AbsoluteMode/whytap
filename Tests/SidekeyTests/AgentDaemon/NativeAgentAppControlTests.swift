@@ -211,13 +211,50 @@ final class NativeAgentAppControlTests: XCTestCase {
         let refused = try await turn(e, "Open form", [
             app("case_open_key_form", ["project": "Demo"], id: "draft"),
             app("case_create_project", ["project": "New"], id: "create"),
+            app("case_request_allowlist", ["keys": [["project": "alpha", "name": "DB_URL"]]], id: "access"),
             app("case_list_projects", [:], id: "list"),
             final("Read only.")
         ], broker: fixture.broker, options: .init(model: "vendor/agent-model", allowActions: false, bypassMode: true))
-        XCTAssertEqual(refused.toolResults().filter { $0.contains("declined or disabled") }.count, 2)
+        XCTAssertEqual(refused.toolResults().filter { $0.contains("declined or disabled") }.count, 3)
+        XCTAssertTrue(refused.labels.contains("Reviewing Case key access"))
         XCTAssertTrue(refused.toolResults().last?.contains("Demo") == true)
         XCTAssertNil(state.casePin)
         XCTAssertEqual(fixture.saves, 0)
+    }
+
+    func testCaseBypassPassesOnlyExactPairsAndReportsOnlyConfirmedChanges() async throws {
+        let operation = "case_request_allowlist"
+        XCTAssertTrue(NativeAgentAppControl.instructions.contains(operation))
+        XCTAssertTrue(try XCTUnwrap(NativeAgentAppControl.tool(named: operation)).writes)
+        let keys = [["project": "Demo / dev", "name": "API_KEY"], ["project": "Demo / prd", "name": "API_KEY"]]
+        let call = dispatch(operation, ["keys": keys])
+        var requests: [CaseBrokerRequest] = []
+        let handler: NativeAgentAppControl.Handler = { input in
+            await CaseMCPServer.callFromAgent(input) { request in
+                requests.append(request)
+                return .allowlistSaved
+            }
+        }
+        let saved = await NativeAgentAppControl.execute(call, handler: handler)
+        XCTAssertEqual(requests, [.requestAllowlist([
+            CaseAllowlistKey(project: "Demo / dev", name: "API_KEY"),
+            CaseAllowlistKey(project: "Demo / prd", name: "API_KEY")
+        ])])
+        XCTAssertTrue(saved.actionSucceeded)
+        XCTAssertEqual(saved.change, "Case Bypass saved")
+        XCTAssertFalse(saved.text.contains("API_KEY"))
+
+        let invalid = await NativeAgentAppControl.execute(
+            dispatch(operation, ["keys": keys, "recipients": ["Codex"]]), handler: handler)
+        XCTAssertFalse(invalid.actionSucceeded)
+        XCTAssertNil(invalid.change)
+        XCTAssertEqual(requests.count, 1)
+        let declined = await NativeAgentAppControl.execute(call) { input in
+            await CaseMCPServer.callFromAgent(input) { _ in .denied(reason: .userDeclined) }
+        }
+        XCTAssertFalse(declined.actionSucceeded)
+        XCTAssertNil(declined.change)
+        XCTAssertNil(NativeAgentAppControl.changeLine(operation, .object(["status": .string("pending")])))
     }
 
     func testNativeListRemovalUsesTheSameStoresAndReportsOnlyConfirmedChanges() async throws {
@@ -405,7 +442,7 @@ final class NativeAgentAppControlTests: XCTestCase {
     func testKeyRequestHasNoToolAndReadsNeverContainKeys() async throws {
         let e = try env()
         let names = NativeAgentAppControl.tools.map(\.name)
-        // Only Case metadata and a public draft can name keys.
+        // Case operations use public key names. None can read their values.
         XCTAssertFalse(names.filter { !["case_list_keys", "case_open_key_form"].contains($0) }.contains { $0.replacingOccurrences(of: "hotkey", with: "").localizedCaseInsensitiveContains("key")
             || $0.contains("clipboard") })
         let result = try await turn(e, "покажи мой ключ OpenRouter", [

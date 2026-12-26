@@ -461,10 +461,41 @@ final class CaseViewModel: ObservableObject {
         payload?.timedApprovalMinutes ?? CaseVaultPayload.defaultTimedApprovalMinutes
     }
 
+    /// Individual grants can include a key outside the agent's project scope.
+    /// Use the full vault metadata, independent of the current search or pin.
+    func accessKeyGroups(for appID: UUID) -> [(project: CaseProject, keys: [CaseSecret])] {
+        guard isUnlocked, let payload,
+              let grants = payload.apps.first(where: { $0.id == appID })?.allowlistedKeys,
+              !grants.isEmpty else { return [] }
+        let granted = payload.secrets.filter {
+            grants.contains(CaseKeyGrant(projectID: $0.projectID, secretID: $0.id))
+        }
+        let groups = Dictionary(grouping: granted, by: \.projectID)
+        return accessProjects.compactMap { project in
+            guard let keys = groups[project.id] else { return nil }
+            return (project, keys.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending })
+        }
+    }
+
     /// Keep the project picker in the same order as the vault.
     var accessProjects: [CaseProject] {
         guard unlockState == .unlocked, let payload else { return [] }
         return payload.projects.sorted(by: CaseProject.displayOrder)
+    }
+
+    // The picker has its own search. Changing it must leave the vault's
+    // filter, expanded projects and currently pinned project intact.
+    var allowlistSections: [CaseProjectSection] { isUnlocked ? allSections : [] }
+    var allowlistRevision: UInt64 { service.revision }
+
+    func allowlistInteraction() {
+        if isUnlocked { scheduleIdleLock() }
+    }
+
+    func allowBypass(keys: Set<CaseKeyGrant>, agents: Set<UUID>, revision: UInt64) throws {
+        _ = try unlockedPayload()
+        try service.grantKeyBypass(keys, to: agents, at: revision)
+        scheduleIdleLock()
     }
 
     /// Known clients found on this Mac that are not registered yet.
@@ -516,7 +547,7 @@ final class CaseViewModel: ObservableObject {
     /// Save the selected app's policy as one transaction. Broadening scope or
     /// enabling Bypass requires presence; restricting access does not.
     func setAccess(for appID: UUID, mode: CaseAccessMode, projects: Set<UUID>?,
-                   projectModes: [UUID: CaseAccessMode]) async throws {
+                   projectModes: [UUID: CaseAccessMode], removingKeys: Set<CaseKeyGrant> = []) async throws {
         let current = try unlockedPayload()
         try Self.validateScope(projects, in: current)
         guard let app = current.apps.first(where: { $0.id == appID }) else {
@@ -545,6 +576,12 @@ final class CaseViewModel: ObservableObject {
             payload.apps[index].defaultMode = mode
             payload.apps[index].allowedProjectIDs = projects
             payload.apps[index].projectModes = projectModes
+            // Apply only explicit removals to the live registration. Replacing a
+            // snapshot here could silently restore access revoked in another panel.
+            if !removingKeys.isEmpty, let grants = payload.apps[index].allowlistedKeys {
+                let kept = grants.subtracting(removingKeys)
+                payload.apps[index].allowlistedKeys = kept.isEmpty ? nil : kept
+            }
         }
         refreshRows()
         scheduleIdleLock()

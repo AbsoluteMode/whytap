@@ -106,8 +106,28 @@ public enum PlannerTodoFile {
         ]
         // Only tasks that have details carry the key, so plain tasks read as before.
         if let details = node.details { row["details"] = detailsValue(details) }
-        if let id = node.dashID { row["dashID"] = .string(id) }
+        if let id = node.dashID {
+            row["dashID"] = .string(id)
+            row["dashLink"] = .string(DashLink.board(id, taskID: node.id).string)
+        }
+        if node.handoff != nil { row["handoffLink"] = .string(DashLink.task(node.id).string) }
         return row
+    }
+
+    /// An exact link can address a completed task too. Never fall back to
+    /// listing other tasks, or cross from a personal board to a model report.
+    static func linkedTask(_ link: DashLink, in nodes: [TodoNode]) throws -> AppControlValue {
+        let missing = Failure("not_found", "This task link is no longer available.")
+        switch link {
+        case .task(let key):
+            guard let task = nodes.first(where: { $0.id == key }), let handoff = task.handoff else { throw missing }
+            return .object(["id": .string(key.uuidString), "title": .string(task.title),
+                            "handoffLink": .string(link.string), "handoff": handoff.value])
+        case .board(let id, let key):
+            guard let key, let task = nodes.first(where: { $0.id == key }), task.dashID == id else { throw missing }
+            return .object(["id": .string(key.uuidString), "title": .string(task.title),
+                            "dashLink": .string(link.string), "dashID": .string(id)])
+        }
     }
 
     private static func detailsValue(_ details: TodoDetails) -> AppControlValue {
@@ -180,12 +200,12 @@ public enum PlannerTodoFile {
             let reply = try request.apply(to: &after, now: now, projects: projects ?? [])
             guard after != before else { return reply("file") }
             let byID = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-            rows = rows.compactMap { row in
+            rows = try rows.compactMap { row in
                 guard let id = (row["id"] as? String).flatMap(UUID.init(uuidString:)), let node = byID[id] else { return nil }
-                return merged(row, node)
+                return try merged(row, node)
             }
             let known = Set(before.map(\.id))
-            rows += after.filter { !known.contains($0.id) }.map { merged([:], $0) }
+            rows += try after.filter { !known.contains($0.id) }.map { try merged([:], $0) }
             archive["tasks"] = rows
             archive["projects"] = TodoTree.projects(projects, including: after)
             let data = try JSONSerialization.data(withJSONObject: archive)
@@ -220,16 +240,20 @@ public enum PlannerTodoFile {
                             completedAt: (row["completedAt"] as? Double).map(Date.init(timeIntervalSinceReferenceDate:)),
                             parentID: (row["parentID"] as? String).flatMap(UUID.init(uuidString:)),
                             status: row["status"] as? String,
-                            details: (row["details"] as? [String: Any]).flatMap { object in
-                                (try? JSONSerialization.data(withJSONObject: object)).flatMap {
-                                    try? JSONDecoder().decode(TodoDetails.self, from: $0)
-                                }
-                            }, project: row["project"] as? String, dashID: row["dashID"] as? String)
+                            details: decodedObject(row["details"]), project: row["project"] as? String,
+                            dashID: row["dashID"] as? String, handoff: decodedObject(row["handoff"]))
         }
     }
 
+    /// The object types have already been validated when reading the archive.
+    private static func decodedObject<T: Decodable>(_ value: Any?) -> T? {
+        guard let object = value as? [String: Any],
+              let data = try? JSONSerialization.data(withJSONObject: object) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
     /// Writes the node's fields into its JSON object, leaving other keys as they were.
-    private static func merged(_ row: [String: Any], _ node: TodoNode) -> [String: Any] {
+    private static func merged(_ row: [String: Any], _ node: TodoNode) throws -> [String: Any] {
         var row = row
         let previous = nodes([row]).first
         row["id"] = node.id.uuidString
@@ -242,6 +266,11 @@ public enum PlannerTodoFile {
         if let parent = node.parentID { row["parentID"] = parent.uuidString } else { row.removeValue(forKey: "parentID") }
         row["project"] = node.project
         row["dashID"] = node.dashID
+        if previous?.handoff != node.handoff {
+            row["handoff"] = try node.handoff.map {
+                try JSONSerialization.jsonObject(with: JSONEncoder().encode($0))
+            }
+        }
         if let status = node.status { row["status"] = status } else { row.removeValue(forKey: "status") }
         // Unchanged details keep their stored object, with its exact numbers.
         if previous?.details != node.details {
@@ -285,6 +314,7 @@ public enum PlannerTodoFile {
             var parentID: UUID?
             var project: String?
             var dashID: String?
+            var handoff: TodoHandoff?
             var status: String?
             var details: TodoDetails?
         }
@@ -318,7 +348,7 @@ public enum PlannerTodoFile {
         let nodes = archive.tasks.map {
             TodoNode(id: $0.id, title: $0.title, completed: $0.completed, createdAt: $0.createdAt,
                      completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details,
-                     project: $0.project, dashID: $0.dashID)
+                     project: $0.project, dashID: $0.dashID, handoff: $0.handoff)
         }
         guard TodoTree.isValid(nodes) else { return false }
         return archive.tasks.allSatisfy {

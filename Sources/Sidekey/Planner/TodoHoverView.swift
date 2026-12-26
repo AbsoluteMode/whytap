@@ -799,6 +799,7 @@ private struct TodoHoverRow: View {
     @Environment(\.islandEdgeStyle) private var edge
     @FocusState private var addFocused: Bool
     @FocusState private var titleFocused: Bool
+    @State private var pendingHandoffRemoval: TodoHandoff?
     @State private var hoveringTitle = false
     @State private var hoveringCheck = false
     @FocusState private var checkFocused: Bool
@@ -896,8 +897,8 @@ private struct TodoHoverRow: View {
                         .foregroundStyle(.white.opacity(task.completed ? 0.55 : awaitsReview ? 0.78 : 0.68))
                         .accessibilityLabel(task.status == nil ? caption : "Status: \(caption)")
                 }
-                if task.dashID != nil {
-                    TodoDashControl(task: task, store: model.store)
+                if task.handoff != nil || task.dashID != nil {
+                    TodoDashLinks(task: task, store: model.store)
                 }
                 if isOpen {
                     TodoDetailsBlock(task: task, instruction: editingStatus ? nil : status?.instruction,
@@ -969,6 +970,22 @@ private struct TodoHoverRow: View {
                 Button("Move to Project…") { model.showProjects(.move(task.id)) }
             }
             Button(task.completed ? "Reopen" : "Complete", action: toggle)
+            if let handoff = task.handoff {
+                Button("Remove Handoff…", role: .destructive) {
+                    TodoHoverPreviewState.shared.anchor = nil
+                    pendingHandoffRemoval = handoff
+                }
+            }
+        }
+        .confirmationDialog("Remove this handoff?", isPresented: Binding(
+            get: { pendingHandoffRemoval != nil }, set: { if !$0 { pendingHandoffRemoval = nil } }
+        ), titleVisibility: .visible, presenting: pendingHandoffRemoval) { snapshot in
+            Button("Remove Handoff", role: .destructive) {
+                _ = model.store.removeHandoff(for: task.id, replacing: snapshot)
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: { _ in
+            Text("This permanently removes the handoff from “\(task.title)”. The task and any attached Dash will stay.")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)

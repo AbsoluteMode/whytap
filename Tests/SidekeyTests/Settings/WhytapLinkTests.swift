@@ -93,6 +93,8 @@ final class WhytapLinkTests: XCTestCase {
             return [.dropMode, .meetingRecord, .screenshot, .help].contains(tool)
         case .settings, .translation, .island:
             return true
+        case .dash:
+            return true // Local content only, no actions or remote refresh.
         case .meeting:
             // Opens Settings -> Meetings on one note the user already has.
             return true

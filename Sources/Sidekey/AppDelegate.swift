@@ -2004,6 +2004,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.selection.focus(tool)
         case .translation(let mode):
             openTranslation(mode)
+        case .dash(let link):
+            DashPresenter.follow(link)
         case .meeting(let id):
             _ = showMeetingNote(id: id)
         case .island:

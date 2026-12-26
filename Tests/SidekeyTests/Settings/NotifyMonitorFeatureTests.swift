@@ -130,6 +130,9 @@ final class NotifyMonitorFeatureTests: XCTestCase {
         XCTAssertTrue(prompt.contains("open Dash"))
         XCTAssertTrue(prompt.contains("html"))
         XCTAssertTrue(prompt.contains("dashID"))
+        XCTAssertTrue(prompt.contains("handoffLink"))
+        XCTAssertTrue(prompt.contains("Do not create a personal snapshot"))
+        XCTAssertTrue(prompt.contains("whytap todo list --dash-link"))
         XCTAssertTrue(CodingAgentPrompt.monitor(root: MonitorPaths.root).contains(BuildConfig.bundleID + "/Monitor/dashboards"))
     }
 

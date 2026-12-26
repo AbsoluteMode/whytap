@@ -105,7 +105,10 @@ enum CodingAgentPrompt {
         return """
         Create a Dash in Whytap for the result I describe.
 
-        How Dash works
+        \(WhytapCustomizationContext.taskHandoff)
+        The MCP tools are whytap_todo_update and whytap_todo_list.
+
+        For personal Dash boards only
         - Save a passive JSON snapshot with id, title and html. Whytap rereads it automatically.
         - For html, design one self-contained responsive page using inline CSS and SVG. Lead with the most useful finding. Choose the typography, spacing, colors and layout for this result. Use details/summary for optional detail. Support keyboard focus, hover and reduced motion. No scripts, navigation or external resources.
         - Set preferredWidth for the composition (160–10000 points). Height follows the content. Check narrow and wide views. For a native board use widgets in place of html.
@@ -120,7 +123,7 @@ enum CodingAgentPrompt {
         1. Use the sources I specify. Ask for missing information if needed.
         2. Write the snapshot privately to a temporary file in the same folder, then rename it atomically. Only live boards need a separate collector. Set updatedAt to the measurement time.
         3. Show missing or failed values as unavailable, never as zero, and never present old numbers as fresh.
-        4. If I name a task, attach the saved board with whytap_todo_update (id, dashID) or whytap todo set TASK_ID --dash BOARD_ID. Verify the link with whytap_todo_list. Keep the same board id on follow-ups.
+        4. Keep the same board id on follow-ups. If I ask to attach this personal board, use whytap todo set TASK_ID --dash BOARD_ID.
         5. Tell me what you verified and how to stop any collector. To check the result, hover over the edge light, open Dash and select the board.
 
         Use my existing SSH and credential configuration. Do not restart services or change anything on my servers, and keep keys and passwords out of the snapshot, the collector's arguments and any repository.

@@ -161,7 +161,7 @@ struct MonitorHoverPanel: View {
 
     /// Nothing to choose: no custom board and no servers set up.
     static let emptyTitle = "No dashboards yet"
-    static let emptyText = "Ask your coding agent to create a report, a task handoff or a live dashboard."
+    static let emptyText = "Ask your coding agent to create a personal report or a live dashboard."
 
     static func pickerIsEmpty(serverStatusListed: Bool, dashboardCount: Int) -> Bool {
         !serverStatusListed && dashboardCount == 0

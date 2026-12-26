@@ -389,6 +389,35 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(result.finalText, "Tasks + 1 added, 1 updated\n\nDone.")
     }
 
+    func testHandoffByLinkReturnsOnlyThisTaskAndIntactContentAfterLongHTML() async throws {
+        let e = try env()
+        let task = PlannerTask(title: "Export")
+        XCTAssertTrue(e.planner.saveTask(task))
+        XCTAssertTrue(e.planner.saveTask(PlannerTask(title: "Unrelated")))
+        let handler: NativeAgentAppControl.Handler = { await e.controller.handle($0) }
+        let html = "<p>" + String(repeating: "report ", count: 6000) + "</p>"
+        let input: [String: Any] = ["result": "Ready", "check": ["Open"], "skip": ["Sign in"], "html": html]
+        let write = await NativeAgentAppControl.execute(
+            dispatch("whytap_todo_update", ["id": task.id.uuidString, "handoff": input]), handler: handler)
+        XCTAssertTrue(write.actionSucceeded)
+        let saved = try JSONDecoder().decode(AppControlResponse.self, from: Data(write.text.utf8))
+        let link = try XCTUnwrap(saved.data.object?["task"]?.object?["handoffLink"]?.string)
+        let read = await NativeAgentAppControl.execute(dispatch("whytap_todo_list", ["dashLink": link]), handler: handler)
+        let reply = try JSONDecoder().decode(AppControlResponse.self, from: Data(read.text.utf8))
+        let rows = try XCTUnwrap(reply.data.object?["tasks"]?.array)
+        XCTAssertEqual(rows.count, 1)
+        XCTAssertEqual(rows.first?.object?["handoff"]?.object?["result"], .string("Ready"))
+        XCTAssertEqual(rows.first?.object?["handoff"]?.object?["html"]?.string?.count, html.count)
+        let bad = await NativeAgentAppControl.execute(
+            dispatch("whytap_todo_list", ["dashLink": NSNull()]), handler: handler)
+        let rewrite = await NativeAgentAppControl.execute(dispatch("whytap_todo_update",
+            ["id": task.id.uuidString, "handoff": ["result": "Short", "html": NSNull()] as [String: Any]]), handler: handler)
+        XCTAssertTrue(rewrite.actionSucceeded)
+        XCTAssertEqual(e.planner.archive.tasks.first(where: { $0.id == task.id })?.handoff, TodoHandoff(result: "Short"))
+        XCTAssertFalse(bad.text.contains("Unrelated"))
+        XCTAssertTrue(bad.text.contains("invalid_arguments"))
+    }
+
     func testDashHandoffThroughNativeAgentSupportsListEditAndExplicitDetach() async throws {
         let e = try env()
         let task = PlannerTask(title: "Review")

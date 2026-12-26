@@ -1,6 +1,7 @@
 import AppKit
 import SwiftUI
 import XCTest
+import WhytapCaseKit
 @testable import Sidekey
 
 @MainActor
@@ -59,7 +60,7 @@ final class TodoDashControlTests: XCTestCase {
         let store = PlannerStore(url: url)
         let task = PlannerTask(title: "Review", dashID: "report")
         XCTAssertTrue(store.saveTask(task))
-        var opened: [String] = []
+        var opened: [DashLink] = []
         var reads = 0
         let control = TodoDashControl(task: task, store: store, open: { opened.append($0) },
                                       choices: { reads += 1; return [("report", "Quarterly report")] })
@@ -92,7 +93,7 @@ final class TodoDashControlTests: XCTestCase {
             try await Task.sleep(for: .milliseconds(50))
         }
         try await click(rect.minX - 24)
-        XCTAssertEqual(opened, ["report"])
+        XCTAssertEqual(opened, [.board("report", taskID: task.id)])
         XCTAssertEqual(reads, 0)
         try await click(rect.midX)
         XCTAssertEqual(seen?.items.first?.title, "Quarterly report")
@@ -101,7 +102,7 @@ final class TodoDashControlTests: XCTestCase {
         try await Task.sleep(for: .milliseconds(60))
         try await click(rect.minX - 24)
         try await click(rect.midX)
-        XCTAssertEqual(opened, ["report"])
+        XCTAssertEqual(opened, [.board("report", taskID: task.id)])
         XCTAssertEqual(reads, 1)
         XCTAssertEqual(store.archive.tasks, [task])
     }

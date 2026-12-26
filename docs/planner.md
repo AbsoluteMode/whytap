@@ -159,12 +159,16 @@ $W todo set 1A2B3C4D --no-project
 
 ### Dash handoff
 
-Expand a task and choose **Attach Dash…**. **Open Dash** goes straight to
-the current board, including from History. The menu beside it lets you
-replace or detach it. An agent can [create a board](customization/dashboards.md)
-and link its ID with `whytap todo set TASK_ID --dash BOARD_ID`. Detach with
-`--no-dash`. Neither operation changes the task status or deletes a board.
-Older builds can discard the optional attachment if they resave the task.
+An agent can [send a report](customization/dashboards.md) straight to
+a task. **Handoff** opens the result, what to verify and what to skip.
+A custom layout appears under **Report**. The handoff stays with its task
+in History. Use **Remove Handoff…** from the task menu to clear it.
+
+Separately, expand a task and choose **Attach Dash…** to select a personal
+board. **Open Dash** goes to that board. The adjacent menu changes or
+detaches the link. Both attachments can coexist. Each has its own chain
+icon to drag the local link into a chat or click to copy. Add feedback
+before sending. Neither action sends a message automatically.
 
 ### Subtasks and statuses
 

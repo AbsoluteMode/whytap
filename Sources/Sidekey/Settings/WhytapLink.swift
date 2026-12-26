@@ -1,6 +1,7 @@
 // Sources/Sidekey/Settings/WhytapLink.swift
 import Carbon.HIToolbox
 import Foundation
+import WhytapCaseKit
 
 /// The place a `whytap://` link shows. Any web page can open a link, so a
 /// link only shows where a feature lives: it never records, captures,
@@ -18,6 +19,7 @@ enum WhytapLinkDestination: Equatable {
     case translation(TranslationWindowController.Mode)
     /// Open Settings -> Meetings on this note. An unknown id shows the list.
     case meeting(UUID)
+    case dash(DashLink)
     /// A well-formed link to something this version does not have (a newer
     /// tile, tab or link kind): only show the island.
     case island
@@ -66,6 +68,11 @@ enum WhytapLink {
               components.user == nil, components.password == nil, components.port == nil,
               let kind = components.host?.lowercased(), !kind.isEmpty
         else { return nil }
+
+        if kind == "dash" {
+            guard let link = DashLink(string: url.absoluteString) else { return nil }
+            return .show(.dash(link))
+        }
 
         let segments = components.percentEncodedPath.split(separator: "/", omittingEmptySubsequences: false)
         guard segments.count == 2, segments[0].isEmpty else { return nil }

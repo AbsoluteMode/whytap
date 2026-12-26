@@ -2,8 +2,9 @@ import AppKit
 import Charts
 import Combine
 import SwiftUI
+import WhytapCaseKit
 
-/// A task link and a picker selection always resolve the same live ID. Never
+/// Only personal boards appear among manual attachment choices. Never
 /// enumerate directory paths in Tasks or start a server poll to build a menu.
 @MainActor
 enum DashPresenter {
@@ -20,7 +21,15 @@ enum DashPresenter {
     }
 
     static func open(id: String) {
-        MonitorWindowController.shared.show(id: id)
+        open(.board(id, taskID: nil))
+    }
+
+    static func open(_ link: DashLink) {
+        MonitorWindowController.shared.show(link)
+    }
+
+    static func follow(_ link: DashLink) {
+        MonitorWindowController.shared.show(link, fromChat: true)
     }
 }
 
@@ -50,20 +59,26 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
     private var opening: Task<Void, Never>?
     private var titleUpdates: AnyCancellable?
     private var presentation: UUID?
-    private var currentID: String?
+    private var currentLink: DashLink?
+    private var confirmingServer = false
+    private var attachmentUpdates: AnyCancellable?
+    private var pollingUpdates: AnyCancellable?
+    private let planner: PlannerStore?
+    private(set) var shareButton = DashLinkButton(frame: NSRect(x: 0, y: 0, width: 32, height: 22))
     private var userSized = false
     private var measured = false
     private var moved = false
 
-    init(store: MonitorStore? = nil) {
+    init(store: MonitorStore? = nil, planner: PlannerStore? = nil) {
+        self.planner = planner
         self.store = store ?? MonitorStore()
         super.init(window: nil)
     }
 
     required init?(coder: NSCoder) { nil }
 
-    func show(id: String) {
-        prepare(id: id) { window in
+    func show(_ link: DashLink, fromChat: Bool = false) {
+        prepare(link, fromChat: fromChat) { window in
             NSApp.activate(ignoringOtherApps: true)
             if window.isMiniaturized { window.deminiaturize(nil) }
             window.makeKeyAndOrderFront(nil)
@@ -74,25 +89,52 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
     /// the latest request may configure or bring the window to the front.
     @discardableResult
     func prepare(id: String, present: @escaping (NSWindow) -> Void = { _ in }) -> Task<Void, Never> {
+        prepare(.board(id, taskID: nil), present: present)
+    }
+
+    @discardableResult
+    func prepare(_ link: DashLink, fromChat: Bool = false,
+                 present: @escaping (NSWindow) -> Void = { _ in }) -> Task<Void, Never> {
         opening?.cancel()
         let request = Task { [weak self] in
             guard let self, !Task.isCancelled else { return }
-            await store.reloadFiles()
+            // Task reports are owned by Planner. No picker scan, no server poll.
+            if link.boardID != nil { await store.reloadFiles() }
             guard !Task.isCancelled else { return }
-            present(configure(id: id))
+            present(configure(link, fromChat: fromChat))
         }
         opening = request
         return request
     }
 
-    private func configure(id: String) -> NSWindow {
-        if currentID == id, let window, window.isVisible { return window }
+    private func configure(_ link: DashLink, fromChat: Bool) -> NSWindow {
+        let server = link.boardID == MonitorStore.serverStatusID
+        let confirm = fromChat && server
+        if currentLink == link, confirmingServer == confirm, let window, window.isVisible { return window }
         titleUpdates = nil
+        attachmentUpdates = nil
+        pollingUpdates = nil
         store.stop()
-        let board = store.dashboards.first { $0.id == id }
-        let server = id == MonitorStore.serverStatusID
-        let content = CGSize(width: board?.preferredWidth ?? (server ? 620 : 360),
-                             height: board?.preferredHeight ?? (server ? 520 : 180))
+        let selection = DashSelection()
+        if let taskID = link.taskID {
+            let planner = planner ?? .shared
+            attachmentUpdates = planner.$archive.map { archive in
+                DashContent.resolve(link, task: archive.tasks.first { $0.id == taskID })
+            }.removeDuplicates().sink { [weak selection] in selection?.content = $0 }
+        } else {
+            selection.content = DashContent.resolve(link, task: nil)
+        }
+        let content: CGSize
+        switch selection.content {
+        case .handoff:
+            content = CGSize(width: 760, height: 360)
+        case .board(let id):
+            let board = store.dashboards.first { $0.id == id }
+            content = CGSize(width: board?.preferredWidth ?? (server ? 620 : 360),
+                             height: board?.preferredHeight ?? (server && !confirm ? 520 : 180))
+        case .unavailable:
+            content = CGSize(width: 360, height: 180)
+        }
         let window: NSWindow
         if isWindowLoaded, let existing = self.window {
             window = existing
@@ -102,21 +144,37 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
         }
         let key = UUID()
         presentation = key
-        currentID = id
+        currentLink = link
+        confirmingServer = confirm
         userSized = false
         measured = false
         moved = false
-        titleUpdates = store.$dashboards.map { boards -> String in
-            guard let live = boards.first(where: { $0.id == id }) else {
-                return server ? "Server status" : "Dash"
+        titleUpdates = selection.$content.combineLatest(store.$dashboards, store.$serverStatusListed)
+            .sink { [weak window, weak shareButton] selected, boards, listed in
+                var title = "Dash"
+                var available = false
+                switch selected {
+                case .handoff(let task, _):
+                    title = task
+                    available = true
+                case .board(let id):
+                    if let live = boards.first(where: { $0.id == id }) {
+                        let stale = live.html != nil && live.updatedAt != nil && live.freshness(at: Date()) == .stale
+                        title = live.title + (stale ? " · Stale" : "")
+                        available = true
+                    } else if server && listed {
+                        title = "Server status"
+                        available = true
+                    }
+                case .unavailable:
+                    break
+                }
+                window?.title = title
+                shareButton?.configure(link: available ? link : nil, label: title)
             }
-            if live.html != nil, live.updatedAt != nil, live.freshness(at: Date()) == .stale {
-                return live.title + " · Stale"
-            }
-            return live.title
-        }.removeDuplicates().sink { [weak window] title in window?.title = title }
         window.sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
-        let host = NSHostingView(rootView: DashDocument(store: store, id: id) { [weak self] height in
+        let host = NSHostingView(rootView: LinkedDashDocument(selection: selection, store: store, confirmServer: confirm,
+            openServer: { [weak self] in self?.show(link) }) { [weak self] height in
             self?.fit(height: height, for: key)
         })
         host.sizingOptions = []
@@ -124,7 +182,14 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
         let target = DashWindowLayout.frame(content: content, titleBar: titleBar(of: window),
                                             visible: IslandScreenResolver.currentVisibleFrame())
         window.setFrame(target, display: true)
-        store.start(pollServers: server)
+        if link.boardID != nil && !confirm {
+            // Revoke a detached server's polling even while the window stays
+            // open. A later reattachment starts a fresh read of the same ID.
+            pollingUpdates = selection.$content.sink { [weak store] selected in
+                if case .board = selected { store?.start(pollServers: server) }
+                else { store?.stop() }
+            }
+        }
         return window
     }
 
@@ -135,6 +200,10 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         SidekeyWindowChrome.configureHoverOverlayPolicy(window)
         window.titlebarSeparatorStyle = .none
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.layoutAttribute = .right
+        accessory.view = shareButton
+        window.addTitlebarAccessoryViewController(accessory)
         window.delegate = self
         return window
     }
@@ -166,7 +235,10 @@ final class MonitorWindowController: NSWindowController, NSWindowDelegate {
         opening = nil
         titleUpdates = nil
         presentation = nil
-        currentID = nil
+        currentLink = nil
+        attachmentUpdates = nil
+        pollingUpdates = nil
+        shareButton.configure(link: nil, label: "")
         store.stop()
         (notification.object as? NSWindow)?.contentView = nil
     }

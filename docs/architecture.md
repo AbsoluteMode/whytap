@@ -1587,10 +1587,13 @@ Dash (stored tool identifier monitor):
   Tasks and the picker use MonitorWindowController for one resizable document.
   DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
   WebKit with page scripts off. Its isolated height observer sizes the window
-  until a manual resize. Task data contains the ID only. The saved JSON is
-  reread while open, without starting SSH for a custom report. Existing widgets
-  and Server status keep inline access and gain the window action.
-  WHY: docs/decisions/2026-12-26-dash-handoff.md
+  until a manual resize. Personal boards use dashID and reload the saved
+  JSON while open. A separate TodoHandoff belongs to the Planner task.
+  DashContent resolves its UUID against the current archive without reading
+  the personal directory. The task summary and optional HTML use separate
+  documents. Task lists expose links. An exact dashLink selects just one
+  attachment, including in History. A removed attachment stays unavailable.
+  WHY: docs/decisions/2026-12-26-task-dash-links.md
 
   Dash registry kind is inlinePanel and HoverSlotRouter resolves
   .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open
@@ -1827,9 +1830,12 @@ Hover tool search and pointer routing:
 whytap:// links:
   CFBundleURLTypes registers the whytap scheme; AppDelegate handles kAEGetURL
   (registered in applicationWillFinishLaunching, queued until launch ends).
-  WhytapLink parses only whytap://tool/<HoverTool rawValue>,
-  whytap://settings/<SettingsWindowTab rawValue> and
-  whytap://meeting/<meeting id without dashes> (shows that note); its switches over both enums
+  DashLink handles whytap://dash/task/<UUID> for a task report and
+  whytap://dash/board/<id> for a personal board. A ?task=<UUID> query requires
+  that board to be attached to that task. External links to Server status
+  require explicit confirmation before connecting. WhytapLink also handles
+  whytap://tool/<HoverTool rawValue>, whytap://settings/<SettingsWindowTab rawValue>
+  and whytap://meeting/<meeting id without dashes>. Its switches over both enums
   are exhaustive, so a new tile or tab needs a destination to compile. The enums
   are the public registry of linkable places: never rename raw values. A link
   only shows a place: inline tools open their HoverPanelRequest, navigate tools

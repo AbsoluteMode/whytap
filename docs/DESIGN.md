@@ -2384,9 +2384,11 @@ width and fit the measured height on the selected display. Keep the top
 edge steady when details open and respect manual resizing. The compact
 picker retains the muted island surface, 12 pt titles, 10 pt context and a
 small outward arrow for documents. Keep the remove target separate.
-In Tasks the open action sits directly under the status and stays available
-in History. The neighboring menu changes the link. Keep the attach action
-inside the expanded row for tasks without a board.
+In Tasks keep Handoff and Open Dash under the status, also in History.
+Each has a separate chain for dragging or copying the local link. Stack the
+groups on narrow rows. Repeat the chain in the document title bar. Only the
+personal board has a chooser. Keep the task result and the two review lists
+readable independently of any custom Report tab.
 
 ## First-launch onboarding — 2026-11-21, redesigned 2026-11-22
 

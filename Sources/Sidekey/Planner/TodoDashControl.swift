@@ -1,13 +1,43 @@
 import AppKit
 import SwiftUI
+import WhytapCaseKit
+
+/// Keep each document beside its own share target, even on a deeply indented step.
+struct TodoDashLinks: View {
+    let task: PlannerTask
+    let store: PlannerStore
+    var open: @MainActor (DashLink) -> Void = { DashPresenter.open($0) }
+
+    var body: some View {
+        if task.handoff != nil, task.dashID != nil {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 14) { links }.fixedSize(horizontal: true, vertical: false)
+                VStack(alignment: .leading, spacing: 2) { links }
+            }
+        } else {
+            links
+        }
+    }
+
+    @ViewBuilder private var links: some View {
+        if task.handoff != nil {
+            TodoDashControl(task: task, store: store, kind: .handoff, open: open)
+        }
+        if task.dashID != nil {
+            TodoDashControl(task: task, store: store, open: open)
+        }
+    }
+}
 
 /// A handoff remains one click away when its task is collapsed or in History.
 /// Read the board directory only when someone requests the chooser.
 struct TodoDashControl: View {
     let task: PlannerTask
     let store: PlannerStore
+    enum Kind { case personal, handoff }
+    var kind: Kind = .personal
     var ink: Color = .white
-    var open: (String) -> Void = { DashPresenter.open(id: $0) }
+    var open: @MainActor (DashLink) -> Void = { DashPresenter.open($0) }
     var choices: @MainActor () async -> [(id: String, title: String)] = { await DashPresenter.choices() }
     private static var pendingMenu: Task<Void, Never>?
     @Environment(\.isEnabled) private var enabled
@@ -17,48 +47,63 @@ struct TodoDashControl: View {
     @State private var anchor = TodoFilterAnchor()
     private enum Action { case open, choose }
 
+    private var link: DashLink? {
+        switch kind {
+        case .handoff: task.handoff == nil ? nil : .task(task.id)
+        case .personal: task.dashID.map { .board($0, taskID: task.id) }
+        }
+    }
+
     var body: some View {
         HStack(spacing: 2) {
-            if let id = task.dashID {
-                Button { show(id) } label: {
+            if let link {
+                Button { show(link) } label: {
                     HStack(spacing: 5) {
                         Image(systemName: "arrow.up.right.square")
-                        Text("Open Dash")
+                        Text(kind == .handoff ? "Handoff" : "Open Dash")
                     }
                 }
                 .buttonStyle(TodoDashButtonStyle(ink: ink, hovered: hoveringOpen, focused: focus == .open))
                 .onHover { hoveringOpen = enabled && $0 }
                 .focused($focus, equals: .open)
-                .onKeyPress(.return) { show(id); return .handled }
-                .accessibilityLabel("Open Dash for \(task.title)")
-                .accessibilityIdentifier("todo.dash.open")
+                .focusEffectDisabled()
+                .onKeyPress(.return) { show(link); return .handled }
+                .accessibilityLabel(kind == .handoff ? "Open handoff for \(task.title)" : "Open Dash for \(task.title)")
+                .accessibilityIdentifier(kind == .handoff ? "todo.handoff.open" : "todo.dash.open")
             }
-            Button(action: present) {
-                if task.dashID == nil {
-                    Text("Attach Dash…")
-                } else {
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 10, weight: .semibold))
-                        .frame(width: 22)
-                }
+            if kind == .personal { chooser }
+            if let link {
+                DashShareButton(link: link, title: task.title, ink: ink)
             }
-            .buttonStyle(TodoDashButtonStyle(ink: ink, hovered: hoveringChooser, focused: focus == .choose))
-            .onHover { hoveringChooser = enabled && $0 }
-            .background(TodoMenuAnchor(view: anchor).allowsHitTesting(false).accessibilityHidden(true))
-            .focused($focus, equals: .choose)
-            .onKeyPress(keys: [.return, .downArrow]) { _ in present(); return .handled }
-            .accessibilityLabel(task.dashID == nil ? "Attach Dash to \(task.title)" : "Change or detach Dash for \(task.title)")
-            .accessibilityIdentifier("todo.dash.choose")
-            .help(task.dashID == nil ? "Attach Dash" : "Change or detach Dash")
         }
-        .focusEffectDisabled()
     }
 
-    private func show(_ id: String) {
+    private var chooser: some View {
+        Button(action: present) {
+            if task.dashID == nil {
+                Text("Attach Dash…")
+            } else {
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .frame(width: 22)
+            }
+        }
+        .buttonStyle(TodoDashButtonStyle(ink: ink, hovered: hoveringChooser, focused: focus == .choose))
+        .onHover { hoveringChooser = enabled && $0 }
+        .background(TodoMenuAnchor(view: anchor).allowsHitTesting(false).accessibilityHidden(true))
+        .focused($focus, equals: .choose)
+        .focusEffectDisabled()
+        .onKeyPress(keys: [.return, .downArrow]) { _ in present(); return .handled }
+        .accessibilityLabel(task.dashID == nil ? "Attach Dash to \(task.title)" : "Change or detach Dash for \(task.title)")
+        .accessibilityIdentifier("todo.dash.choose")
+        .help(task.dashID == nil ? "Attach Dash" : "Change or detach Dash")
+    }
+
+    private func show(_ link: DashLink) {
         guard enabled else { return }
         TodoHoverPreviewState.shared.anchor = nil
         Self.pendingMenu?.cancel()
-        open(id)
+        open(link)
     }
 
     private func present() {
@@ -86,7 +131,7 @@ struct TodoDashControl: View {
         let menu = NSMenu(title: "Attach Dash")
         menu.autoenablesItems = false
         func choose(_ id: String?) {
-            // A handoff may have replaced this result while the menu was tracking.
+            // Another edit may have replaced this link while the menu was tracking.
             store.setDash(id, for: task.id, replacing: task.dashID)
         }
         let names = Dictionary(grouping: choices, by: \.title)

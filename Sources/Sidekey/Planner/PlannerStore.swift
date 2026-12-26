@@ -13,6 +13,7 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
     var parentID: UUID?
     var project: String?
     var dashID: String?
+    var handoff: TodoHandoff?
     var status: String?
     /// Source, sender, link, summary and history from connectors and agents.
     /// Absent for plain tasks; older builds ignore it and drop it when they save.
@@ -22,22 +23,23 @@ struct PlannerTask: Codable, Identifiable, Equatable, Sendable {
     var node: TodoNode {
         TodoNode(id: id, title: title, completed: completed, createdAt: createdAt,
                  completedAt: completedAt, parentID: parentID, status: status, details: details,
-                 project: project, dashID: dashID)
+                 project: project, dashID: dashID, handoff: handoff)
     }
 
     init(id: UUID = UUID(), title: String, completed: Bool = false, createdAt: Date = Date(),
          completedAt: Date? = nil, parentID: UUID? = nil, status: String? = nil, details: TodoDetails? = nil,
-         project: String? = nil, dashID: String? = nil) {
+         project: String? = nil, dashID: String? = nil, handoff: TodoHandoff? = nil) {
         self.id = id; self.title = title; self.completed = completed; self.createdAt = createdAt
         self.project = project
         self.dashID = dashID
+        self.handoff = handoff
         self.completedAt = completedAt; self.parentID = parentID; self.status = status; self.details = details
     }
 
     init(_ node: TodoNode) {
         self.init(id: node.id, title: node.title, completed: node.completed, createdAt: node.createdAt,
                   completedAt: node.completedAt, parentID: node.parentID, status: node.status, details: node.details,
-                  project: node.project, dashID: node.dashID)
+                  project: node.project, dashID: node.dashID, handoff: node.handoff)
     }
 }
 
@@ -241,6 +243,16 @@ final class PlannerStore: ObservableObject {
         }) ?? false
     }
 
+    /// Keep a newer report if the agent replaced it while the user was reviewing the old one.
+    @discardableResult
+    func removeHandoff(for taskID: UUID, replacing expected: TodoHandoff) -> Bool {
+        (try? editTasks { nodes in
+            guard let task = nodes.first(where: { $0.id == taskID }), task.handoff == expected else { return false }
+            try TodoTree.update(taskID, handoff: .set(nil), in: &nodes, now: Date())
+            return true
+        }) ?? false
+    }
+
     @discardableResult
     func saveTask(_ task: PlannerTask, now: Date = Date()) -> Bool {
         var task = task
@@ -248,9 +260,11 @@ final class PlannerStore: ObservableObject {
         guard Self.validationMessage(for: task) == nil else { return false }
         return commit { value in
             let previous = value.tasks.first { $0.id == task.id }
-            // A task editor can predate an agent handoff. Only setDash or an
-            // explicit tree update should replace the current attachment.
-            if let previous { task.dashID = previous.dashID }
+            // The editor can predate a new report or attachment.
+            if let previous {
+                task.dashID = previous.dashID
+                task.handoff = previous.handoff
+            }
             if !task.completed { task.completedAt = nil }
             else if previous?.completed == false || previous == nil { task.completedAt = now }
             else { task.completedAt = previous?.completedAt }

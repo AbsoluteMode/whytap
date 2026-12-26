@@ -40,7 +40,7 @@ enum NativeAgentAppControl {
 
     nonisolated static let toolName = "whytap"
     nonisolated static let prefix = "whytap_"
-    static let resultLimit = 32_000
+    nonisolated static let resultLimit = 32_000
 
     nonisolated static func operationName(_ name: String) -> String {
         name.hasPrefix(prefix) ? String(name.dropFirst(prefix.count)) : name
@@ -180,6 +180,11 @@ enum NativeAgentAppControl {
             return .init(text: encode(.failure("invalid_arguments", "arguments must be a JSON object string.")))
         }
         let defs = tool.schema.object?["$defs"]?.object ?? [:]
+        // A malformed scoped request must never become an unrestricted list
+        // when the optional-field normalizer drops a null.
+        if tool.operation == "todo_list", raw.object?["dashLink"] == .null {
+            return .init(text: encode(.failure("invalid_arguments", "Pass a complete task Dash link.")))
+        }
         let arguments = normalize(raw, schema: tool.schema, defs: defs).object ?? [:]
         if let command = AgentWorkCommand.named(tool.name) {
             guard let work else { return .init(text: encode(.failure("unavailable", "This requires an interactive Agent conversation."))) }
@@ -195,6 +200,11 @@ enum NativeAgentAppControl {
         }
         let response = await handler(AppControlRequest(tool.operation, arguments: arguments))
         work?.remember(tool.operation, response: response)
+        // The task link selects one bounded report. Cutting it mid-HTML can
+        // lose the title, result and checks that follow in the encoded object.
+        if tool.operation == "todo_list", arguments["dashLink"] != nil {
+            return .init(text: encode(response, limit: nil))
+        }
         let change = response.ok && tool.writes ? changeLine(tool.operation, response.data, before: before) : nil
         // Case accepts a draft for presentation. Only the user can save the
         // key. Showing a meeting also succeeds without a saved change.
@@ -203,12 +213,12 @@ enum NativeAgentAppControl {
         return .init(text: encode(response), change: change, actionSucceeded: presented || change != nil)
     }
 
-    static func encode(_ response: AppControlResponse) -> String {
+    static func encode(_ response: AppControlResponse, limit: Int? = resultLimit) -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
         let text = (try? encoder.encode(response)).map { String(decoding: $0, as: UTF8.self) } ?? "{\"ok\":false}"
-        guard text.count > resultLimit else { return text }
-        return String(text.prefix(resultLimit)) + "\n[Result shortened; narrow the request]"
+        guard let limit, text.count > limit else { return text }
+        return String(text.prefix(limit)) + "\n[Result shortened; narrow the request]"
     }
 
     // MARK: Presentation

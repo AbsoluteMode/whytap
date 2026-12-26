@@ -1,6 +1,6 @@
 import Foundation
 
-/// `whytap todo add | log | set | done | reopen | list`. Delivers to the running app over the helper socket
+/// `whytap todo add | log | set | handoff | done | reopen | list`. Delivers to the running app over the helper socket
 /// without launching it; when nothing listens there, edits the planner file
 /// under the shared lock instead. Prints one JSON object.
 // WHY: .project-docs/decisions/2026-11-03-todo-helper.md
@@ -27,12 +27,18 @@ public final class TodoCommand {
                whytap todo log ID "<what came in or was done>" [--source NAME] [--from WHO]
                whytap todo set ID [--project NAME | --no-project] [--title TEXT] [--status TEXT | --no-status] [--parent ID | --top]
                                   [--dash BOARD_ID | --no-dash]
+               whytap todo handoff ID --json '<JSON>'   (or --json - for stdin)
+                   JSON: {"result":"What changed","check":["What to verify"],"skip":["What to skip"]}
+                   Only result is required. Optional html accepts self-contained HTML with inline CSS and SVG.
+                   This replaces the task's report. Use --json null to clear it.
                whytap todo done ID      (closes the task and all its open subtasks)
                whytap todo reopen ID
                whytap todo list [--all]
+               whytap todo list --dash-link LINK   (one task, including History, by handoffLink or dashLink)
         A new project name creates the project. Subtasks inherit their parent’s project.
         Task IDs are full task ids or a unique prefix of at least 8 characters.
-        --dash attaches a local Dash by its full id. --no-dash detaches it and keeps the board.
+        --dash attaches an existing personal Dash by its full id. --no-dash keeps the board and removes the link.
+        A handoff stays with its task and leaves personal boards unchanged.
         """
 
     public func run(args: [String], readLine: () -> String? = { Swift.readLine() },
@@ -54,6 +60,8 @@ public final class TodoCommand {
 
     private static let oversized = PlannerTodoFile.Failure(
         "batch_too_large", "This batch is too large for one request. Split it into smaller batches; nothing was changed.")
+    private static let oversizedHandoff = PlannerTodoFile.Failure(
+        "batch_too_large", "Shorten the report or its HTML to fit a \(maxRequestBytes / 1024) KiB request. Nothing was changed.")
 
     private func parse(_ args: [String], readLine: () -> String?) throws -> (String, [String: AppControlValue])? {
         guard let command = args.first else { return nil }
@@ -130,6 +138,13 @@ public final class TodoCommand {
             if let dash { arguments["dashID"] = .string(dash) }
             if clearDash { arguments["dashID"] = .null }
             return ("todo_update", arguments)
+        case "handoff":
+            guard rest.count == 3, !rest[0].hasPrefix("--"), rest[1] == "--json" else { return nil }
+            guard let text = rest[2] == "-" ? stdinDocument() : rest[2] else { throw Self.oversizedHandoff }
+            guard let handoff = try? JSONDecoder().decode(AppControlValue.self, from: Data(text.utf8)) else {
+                throw PlannerTodoFile.Failure("invalid_arguments", "Pass a JSON handoff object or null to clear it.")
+            }
+            return ("todo_update", ["id": .string(rest[0]), "handoff": handoff])
         case "log":
             guard let id = rest.first, !id.hasPrefix("--") else { return nil }
             rest.removeFirst()
@@ -143,6 +158,9 @@ public final class TodoCommand {
             guard rest.count == 1 else { return nil }
             return ("todo_update", ["id": .string(rest[0]), "completed": .bool(command == "done")])
         case "list":
+            if rest.count == 2, rest[0] == "--dash-link" {
+                return ("todo_list", ["dashLink": .string(rest[1])])
+            }
             guard rest.isEmpty || rest == ["--all"] else { return nil }
             return ("todo_list", rest.isEmpty ? [:] : ["includeCompleted": .bool(true)])
         default:
@@ -166,7 +184,7 @@ public final class TodoCommand {
             // The app's socket reads at most 64 KiB per request; say so instead of failing unconfirmed.
             let line = try? CaseBrokerCodec.encodeLine(CaseBrokerRequest.appControl(AppControlRequest(operation, arguments: request.arguments)))
             guard let line, line.count <= Self.maxRequestBytes else {
-                return Self.oversized.response
+                return (arguments["handoff"] == nil ? Self.oversized : Self.oversizedHandoff).response
             }
         }
         guard let client else { return .failure("unavailable", "This whytap command is outside the Whytap app. Use Whytap.app/Contents/Helpers/whytap of the installed app; an MCP entry must point there.") }

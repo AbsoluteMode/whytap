@@ -184,8 +184,11 @@ that same connector. It cannot send after reading another source.
 Dash uses the existing local Monitor folder for snapshots and server references.
 The network table calls the built-in server collector Monitor.
 The app renders board HTML and CSS in a nonpersistent view with page scripts
-and external resources disabled. A task link shares the board ID with task
-tools. Opening a custom report from Tasks does not poll SSH. Server status
+and external resources disabled. Planner stores task handoffs in the local
+task archive. Dragging or copying a Dash link shares only the relevant IDs.
+A local agent with task access can request the linked report, including its
+HTML, and may send its contents to its model provider. Opening a task report
+does not poll SSH. A link to Server status requires a click to connect and
 uses the existing fixed read-only Linux metrics collector. UT/Sferyx configuration belongs to
 the user’s local files and is absent from the source repository.
 

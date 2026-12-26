@@ -12,6 +12,7 @@ struct EdgeFanStatus: Equatable {
     var closesAnswer = false
     var showsAnswerEscape = false
     var hasRequest = false
+    var indicatorOnly = false
     var recordingPaused = false
     var drawerOpen = false
     var command: HoverTool?
@@ -203,6 +204,7 @@ final class EdgeFanPanel: NSPanel {
     }
 
     func present(anchor: EdgeAnchor, visible: CGRect, status: EdgeFanStatus) {
+        if status.indicatorOnly != model.status.indicatorOnly { collapse() }
         if self.anchor != anchor || workArea != visible || model.status.recording != status.recording {
             collapse()
             self.anchor = anchor
@@ -260,6 +262,7 @@ final class EdgeFanPanel: NSPanel {
     private func activate(_ target: EdgeFanTarget) {
         guard isVisible, model.status.acceptsTools, !model.status.hasRequest || target == .closeAnswer else { return }
         guard target == .closeAnswer ? model.status.closesAnswer : model.layout.targets.contains(target) else { return }
+        guard !model.status.indicatorOnly else { return }
         // A meeting can start between mouse-down and the next presentation
         // update. The separate Stop control owns the recording now.
         if target == .tool(.meetingRecord), appState.meetingRecordingActive || model.status.working { return }
@@ -388,6 +391,10 @@ final class EdgeFanPanel: NSPanel {
             if !ignoresMouseEvents { ignoresMouseEvents = true }
             return false
         }
+        if model.status.indicatorOnly {
+            if !ignoresMouseEvents { ignoresMouseEvents = true }
+            return false
+        }
         if start != nil || trackingMenu { return true }
         if model.expanded && !keepsSearchOpen {
             let cards = companionFrames()
@@ -433,6 +440,7 @@ final class EdgeFanPanel: NSPanel {
     }
 
     func openFan(at point: NSPoint, fromShortcut: Bool = false) {
+        guard !model.status.indicatorOnly else { return }
         // "Show tools on hover" only controls the pointer trigger. A
         // shortcut must still respect the ring's current owner.
         guard isVisible, start == nil, !trackingMenu, !appState.hotkeyRecordingActive,
@@ -744,6 +752,7 @@ struct EdgeFanView: View {
             if let mode = model.status.voice, !model.expanded, !model.status.drawerOpen,
                mode != .agentTextInputActive, mode != .googleTextInputActive {
                 EdgeVoiceActivity(flow: flow, mode: mode, layout: model.layout)
+                    .modifier(EdgeContentVisibility(hidden: model.status.indicatorOnly))
                     .transition(reduceMotion ? .identity : .opacity)
             }
             if let legend = model.editLegend {
@@ -804,6 +813,9 @@ struct EdgeFanView: View {
         let highlighted = !disabled && (model.lift == nil ? model.hovered == target : lifted)
         let selected = tool != nil && model.search?.selected == tool
         let closesSearch = center && model.hasQuery
+        let showsClose = center && (closesSearch || model.status.symbol(highlighted: highlighted) == "xmark")
+        let closeOnly = showsClose && model.status.voice == nil && !(model.status.drawerOpen
+            && IslandState.from(phase: meeting.phase, agentPhase: meeting.agentPhase) != .idle)
         let down = !disabled && model.pressed == target
         let large = highlighted && !center && !reduceMotion
         let rect: CGRect
@@ -824,19 +836,10 @@ struct EdgeFanView: View {
                 if center {
                     EdgeRing(mode: model.status.voice ?? model.status.drawerActivity ?? .idle, diameter: size.width, state: meeting)
                         .allowsHitTesting(false)
-                    if closesSearch {
-                        Image(systemName: "xmark")
-                            .font(.system(size: 14, weight: .semibold))
-                            .accessibilityHidden(true)
-                    } else if closing && model.status.showsAnswerEscape && !passive {
-                        VStack(spacing: 0) {
-                            Image(systemName: "xmark")
-                                .font(.system(size: 11, weight: .bold))
-                            Text("Esc")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(.white.opacity(highlighted ? 1 : 0.82))
-                        }
-                        .fixedSize()
+                        .modifier(EdgeContentVisibility(hidden: closeOnly))
+                    if showsClose {
+                        EdgeCloseLabel(showsEscape: !closesSearch && closing && model.status.showsAnswerEscape && !passive,
+                                       stacked: true, hovered: highlighted, pressed: down)
                         .accessibilityHidden(true)
                     } else if model.status.drawerActivity == nil || highlighted,
                               let glyph = model.status.symbol(highlighted: highlighted) {
@@ -867,15 +870,21 @@ struct EdgeFanView: View {
             .frame(width: size.width, height: size.height)
             .foregroundStyle(.white)
             .background {
-                IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
-                    nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
-                    reduceTransparency: reduceTransparency), cornerRadius: radius)
-                if center {
-                    shape.fill(.black.opacity(0.93))
+                if closeOnly {
+                    // Fit the chip inside the original 48 pt pointer and drag target.
+                    EdgePanelSurface(radius: 13)
+                        .frame(width: 38, height: 44)
                 } else {
-                    shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency || lifted))
+                    IslandHoverBackdropView(backdrop: IslandHoverBackdropPolicy.backdrop(
+                        nativeGlassAvailable: IslandHoverGlass.usesNativeLiquidGlass,
+                        reduceTransparency: reduceTransparency), cornerRadius: radius)
+                    if center {
+                        shape.fill(.black.opacity(0.93))
+                    } else {
+                        shape.fill(EdgeControlSurface.tint(opaque: reduceTransparency || lifted))
+                    }
+                    EdgeControlSurface(radius: radius, highlighted: highlighted, pressed: down, focused: selected)
                 }
-                EdgeControlSurface(radius: radius, highlighted: highlighted, pressed: down, focused: selected)
             }
             .clipShape(shape)
             .overlay {
@@ -889,14 +898,15 @@ struct EdgeFanView: View {
             .contentShape(shape)
         }
         .buttonStyle(.plain)
+        .focusEffectDisabled(closeOnly)
         .disabled(disabled)
         // The waiting light is a passive indicator. Keep it independent
         // of the disabled button's automatic tint and interaction state.
         .modifier(EdgeLightReveal(horizontal: side.horizontal, state: model.status.light,
                                   highlighted: highlighted, pressed: down, opaque: reduceTransparency,
                                   progress: showLight ? 0 : 1))
-        .allowsHitTesting(!passive && !disabled)
-        .accessibilityHidden(passive || (center && model.status.hasRequest && !closing))
+        .allowsHitTesting(!model.status.indicatorOnly && !passive && !disabled)
+        .accessibilityHidden(model.status.indicatorOnly || passive || (center && model.status.hasRequest && !closing))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityLabel(closesSearch ? "Close search" : target == .add ? "Edit Edge shortcuts"
             : (model.status.drawerOpen || model.status.closesTranslation) && center ? "Close " + (active?.edgeTitle(mode: model.status.dropMode) ?? "tools")
@@ -1057,6 +1067,14 @@ private struct EdgeLightReveal: ViewModifier, Animatable {
             CubicKeyframe(1, duration: 0.14)
             CubicKeyframe(0, duration: 0.36)
         }
+    }
+}
+
+private struct EdgeContentVisibility: ViewModifier {
+    let hidden: Bool
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if !hidden { content }
     }
 }
 

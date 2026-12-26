@@ -652,6 +652,9 @@ struct IslandView: View {
             && appState.meetingImportStatus == nil && appState.updateAvailable == nil && visibleCaseDecision == nil
         let canOpen = !isHoverExpanded && (!active || standaloneAnswer || inputMode != nil)
         let timer = appState.meetingRecordingActive
+        let indicator = canOpen || tools ? nil : EdgeFanStatus(
+            permitsHover: false, recording: timer, dimmed: false, voice: orbMode.isActive ? orbMode : nil,
+            hasRequest: request, indicatorOnly: true, recordingPaused: appState.meetingRecordingPaused)
         return EdgePresentation(
             fan: canOpen || tools ? EdgeFanStatus(permitsHover: !tools && !request && !displayPreferences.hideIslandHoverWidgets,
                                          recording: appState.meetingRecordingActive, dimmed: isIdleHidden && !request,
@@ -666,6 +669,7 @@ struct IslandView: View {
             showsIsland: isHoverExpanded || agentFlow.answerPanelVisible || (active && inputMode == nil),
             wide: false,
             leading: edge.opensRight && !agentSurfaceActive && !isCasePinned,
+            indicator: indicator,
             markOnly: agentResultOnly || (!isCasePinned && !busy && visibleCaseDecision != nil),
             feedback: EdgeFeedback(mode: dropModeStatus, keyboard: layoutSwitchStatus,
                                    elapsed: timer ? IslandMeetingRecordingSlot.formattedElapsed(appState.meetingRecordingDuration) : nil,
@@ -2414,7 +2418,9 @@ private struct IslandWrapRow: View {
         }
     }
 
-    var body: some View {
+    // Edge owns a single activity indicator at the screen boundary.
+    // Its auxiliary surfaces never mount or reserve the Notch leading slot.
+    private var notchLeadingSlot: some View {
         HStack(spacing: 0) {
             ZStack {
                 if showsHideButton {
@@ -2439,6 +2445,12 @@ private struct IslandWrapRow: View {
 
             Spacer()
                 .frame(width: notchWidth)
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 0) {
+            if !edge { notchLeadingSlot }
 
             ZStack {
                 if !edge || !hasPriorityRightState {

@@ -56,7 +56,21 @@ struct IslandCaseCloseButton: View {
     let close: () -> Void
     var pressed = false
 
+    @Environment(\.islandEdgeStyle) private var edge
+
     var body: some View {
+        if edge {
+            EdgeCloseButton(width: IslandFrameLayout.rightSideWidth, height: height, showsEscape: true,
+                            label: "Close pinned project", pressed: pressed, action: close)
+                .accessibilityIdentifier("case.pin.close")
+                .accessibilityAction(.escape, close)
+                .help("Close pinned project (Esc)")
+        } else {
+            notchButton
+        }
+    }
+
+    private var notchButton: some View {
         Button(action: close) {
             HStack(spacing: 7) {
                 Text("Esc").font(.system(size: 11, weight: .medium)).foregroundStyle(.white.opacity(0.75))

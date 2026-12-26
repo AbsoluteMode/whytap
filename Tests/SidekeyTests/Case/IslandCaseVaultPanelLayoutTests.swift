@@ -604,6 +604,44 @@ final class IslandCaseVaultPanelLayoutTests: XCTestCase {
         XCTAssertFalse(window.isKeyWindow)
     }
 
+    func testEdgePinKeepsOneCloseTargetWhileOnlyTheBoundaryShowsVoice() async throws {
+        let state = AppState()
+        let anchor = EdgeAnchor(side: .right, fraction: 0.5)
+        let fixture = try await PanelFixture(payload: bigProjectPayload(keyCount: 1), width: 910, height: 360,
+                                             island: state, edge: anchor)
+        defer { fixture.close() }
+        guard OnScreenWindowGuard.orderInBeyondEveryDisplay(fixture.window) else {
+            return XCTFail("No isolated window")
+        }
+        let compact = CGRect(x: 300, y: 0, width: 310, height: 38)
+        let close = IslandCasePin.closeFrame(in: compact)
+        // Open a fresh pin for each side of the same button.
+        for x in [close.midX - 10, close.midX + 16] {
+            XCTAssertTrue(state.acceptCaseDraft(.init(projectID: serversID, name: "TEST_KEY", description: nil)))
+            fixture.settle(0.50)
+            let pin = try XCTUnwrap(state.casePin?.id)
+            // The former left orb slot must stay dark both at rest and during dictation.
+            let formerOrb = Int(close.minX - IslandFrameLayout.leftSideWidth / 2)
+            for offset in [-8, 8] {
+                XCTAssertLessThan(try fixture.background(x: formerOrb + offset, y: Int(close.midY)), 0.25)
+            }
+            try fixture.hover(true, x: x, y: close.midY, regions: 1)
+            state.phase = .recording
+            fixture.settle(0.25)
+            for offset in [-8, 8] {
+                XCTAssertLessThan(try fixture.background(x: formerOrb + offset, y: Int(close.midY)), 0.25)
+            }
+            XCTAssertEqual(state.casePin?.id, pin)
+            state.phase = .idle
+            fixture.settle(0.25)
+            try fixture.hover(false, x: x, y: close.midY, regions: 1)
+            try fixture.click(x: x, y: close.midY)
+            fixture.settle(0.40)
+            XCTAssertNil(state.casePin)
+            XCTAssertFalse(fixture.window.isKeyWindow)
+        }
+    }
+
     func test_pinned_case_cancel_add_again_and_explicit_close() async throws {
         let state = AppState()
         let fixture = try await PanelFixture(payload: samplePayload(), height: 360, island: state)

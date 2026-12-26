@@ -425,7 +425,7 @@ final class IslandPanel: NSPanel {
     private func syncEdgeFan() {
         let screen = IslandScreenResolver.currentDescriptor()
         defer { syncCompanions() }
-        guard isShown, let edge = screen.edge, let status = edgePresentation?.fan else {
+        guard isShown, let edge = screen.edge, let status = edgePresentation?.displayedFan else {
             if edgeFan?.isVisible == true { edgeFan?.hideFan() }
             return
         }
@@ -457,7 +457,7 @@ final class IslandPanel: NSPanel {
         let fan = edgeFan?.isVisible == true ? edgeFan : nil
         var cluster = EdgePopupLayout(anchor: fan?.currentAnchor ?? edge, expanded: fan?.isExpanded == true,
                                      voice: presentation.fan?.voice != nil,
-                                     answerRing: presentation.fan?.showsFullRing == true,
+                                     answerRing: presentation.displayedFan?.showsFullRing == true,
                                       expandedBounds: fan?.isExpanded == true ? fan?.menuBounds : nil)
         if presentation.showsIsland {
             let layout = currentLayout()
@@ -951,7 +951,8 @@ final class IslandPanel: NSPanel {
             return true
         }
         let compact = convertFromScreen(currentLayout().compactFrame)
-        let inside = IslandCasePin.closeFrame(in: compact).contains(event.locationInWindow)
+        let inside = edgePresentation?.showsRow != false
+            && IslandCasePin.closeFrame(in: compact).contains(event.locationInWindow)
         switch event.type {
         case .leftMouseDown where inside:
             caseClosePress = casePinID
@@ -1060,6 +1061,7 @@ final class IslandPanel: NSPanel {
         if event.type == .leftMouseDown,
            let host, host.agentActive, agentFlow.answerPanelVisible, !host.agentRetryActive,
            edgePresentation?.showsRow != false,
+           edgePresentation == nil || agentFlow.visibleWing(edge: true) == .answerControls,
            agentFlow.responseStoreForViews.approvalFeedback == nil {
             let zones = IslandAgentHitZones(
                 boundsSize: frame.size,
@@ -1447,7 +1449,7 @@ final class IslandPanel: NSPanel {
                 guard let self, self.edgePresentation != presentation else { return }
                 let moved = self.edgePresentation?.separateAnswer != presentation?.separateAnswer
                     || self.edgePresentation?.showsRow != presentation?.showsRow
-                    || self.edgePresentation?.markOnly != presentation?.markOnly
+                    || self.edgePresentation?.boundaryInset != presentation?.boundaryInset
                     || self.edgePresentation?.fan?.command != presentation?.fan?.command
                     || (self.edgePresentation?.fan?.voice != nil) != (presentation?.fan?.voice != nil)
                     || self.edgePresentation?.leading != presentation?.leading

@@ -78,7 +78,7 @@ set up with them. Other clients can invoke the CLI directly:
 | `whytap_hotkeys_get` | — | Every hotkey: Drop (dictation), Agent, Google search, meeting recording, link keys, Agent close, each tool, fixed keys; keys, mode, allowed modes, default |
 | `whytap_hotkey_set` | — | Change one hotkey's keys and/or Hold or Toggle mode, or reset it; assign or clear a tool's hotkey; as Settings → Hotkeys |
 | `whytap_todo_add` | `whytap todo add` | Add a batch or a tree of To-do tasks (statuses, parentID; for a task from a service: source, from, link, ref, summary, note); confirms what was saved, retry-safe |
-| `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent or completion of one task (closing cascades to subtasks) |
+| `whytap_todo_update` | `whytap todo set/done/reopen` | Edit title, status, parent, Dash attachment or completion of one task (closing cascades to subtasks) |
 | `whytap_todo_list` | `whytap todo list` | List tasks (active unless `includeCompleted`), with `details` where recorded |
 | `whytap_todo_log` | `whytap todo log` | Add one line to a task's short history (at most 12 lines; not retry-safe) |
 
@@ -285,6 +285,11 @@ instructions.
 name. A new name creates a Tasks project. To unassign an existing task,
 pass `project: null` to update. The whole branch moves together.
 `whytap_todo_list` includes the `projects` array and each task's `project`.
+
+For a [Dash handoff](dashboards.md), save the board first. Pass its ID as
+`dashID` in `whytap_todo_update`. Null detaches, omission keeps the current
+link. `whytap_todo_list` returns the ID when linked. The update stores only
+a reference and does not check the file or send HTML through the task tools.
 
 The Tasks tools carry task titles and project names (user content) through the same path as
 `whytap todo`: the running app over the authenticated socket, or the planner

@@ -135,10 +135,12 @@ enum CodingAgentPrompt {
     static func monitor(root: URL) -> String {
         let dashboards = root.appendingPathComponent("dashboards", isDirectory: true).path
         return """
-        I use Whytap, a macOS app that lives in the notch. Help me build a dashboard for its Monitor tool.
+        Create a Dash in Whytap for the result I describe.
 
-        How Monitor works
-        - A dashboard is a passive JSON snapshot that a collector you write keeps replacing. Whytap rereads it and only displays it: a snapshot cannot run commands or grant access, and nothing has to be rebuilt.
+        How Dash works
+        - Save a passive JSON snapshot with id, title and html. Whytap rereads it automatically.
+        - For html, design one self-contained responsive page using inline CSS and SVG. Lead with the most useful finding. Choose the typography, spacing, colors and layout for this result. Use details/summary for optional detail. Support keyboard focus, hover and reduced motion. No scripts, navigation or external resources.
+        - Set preferredWidth for the composition (160–10000 points). Height follows the content. Check narrow and wide views. For a native board use widgets in place of html.
         - Snapshots go to \(dashboards)/<id>.json. The id has letters, digits, dot, underscore or hyphen and starts with a letter or digit; "server-status" is reserved.
         - Root fields: id, title, and optional subtitle, systemImage (an SF Symbol), accentHex, updatedAt (ISO 8601 with seconds and time zone), staleAfterSeconds (5–86400, default 60) and widgets.
         - A widget has id, kind (metric, progress, status, text or chart) and title, and optional value (a string), unit, detail, progress (0–1), trendPercent, status, accentHex and points ([{"label": "...", "value": 0}], up to 512 finite numbers).
@@ -146,10 +148,11 @@ enum CodingAgentPrompt {
         - Server status (CPU, RAM, load and GPU of Linux servers) is built in and set up in \(root.appendingPathComponent("servers.json").path) with existing SSH aliases. Create that file only if I ask to watch servers, and never put passwords in it.
 
         What I want from you
-        1. Ask me what I want to watch and where the numbers come from.
-        2. Write a collector that fetches them with a timeout, writes the snapshot to a temporary file in the same folder with private permissions, then renames it, so Whytap never reads half a file. Set updatedAt to when the numbers were measured.
+        1. Use the sources I specify. Ask for missing information if needed.
+        2. Write the snapshot privately to a temporary file in the same folder, then rename it atomically. Only live boards need a separate collector. Set updatedAt to the measurement time.
         3. Show missing or failed values as unavailable, never as zero, and never present old numbers as fresh.
-        4. Tell me how the collector keeps running and how to stop it. Then tell me how to check: hover the notch → Monitor → pick the dashboard.
+        4. If I name a task, attach the saved board with whytap_todo_update (id, dashID) or whytap todo set TASK_ID --dash BOARD_ID. Verify the link with whytap_todo_list. Keep the same board id on follow-ups.
+        5. Tell me what you verified and how to stop any collector. To check the result, open Dash and select the board.
 
         Use my existing SSH and credential configuration. Do not restart services or change anything on my servers, and keep keys and passwords out of the snapshot, the collector's arguments and any repository.
         """

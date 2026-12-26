@@ -110,7 +110,7 @@ final class WhytapLinkHotkeyTests: XCTestCase {
         var configuration = HotkeyConfiguration.defaults
         configuration.toolShortcuts[.monitor] = .combo(screenshotKeys)
         XCTAssertEqual(WhytapLinkChange.toolHotkey(.screenshot, screenshotKeys).plan(for: configuration),
-                       .conflict(actionTitles: ["Monitor"]))
+                       .conflict(actionTitles: ["Dash"]))
     }
 
     func test_applying_changes_only_that_tool_hotkey() {

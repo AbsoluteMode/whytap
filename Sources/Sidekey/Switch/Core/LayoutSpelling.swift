@@ -1,0 +1,193 @@
+import Foundation
+
+/// One bounded edit in a finished word. The tap never waits for a spell
+/// service, calls AppKit or scans the dictionary.
+// WHY: docs/decisions/2026-12-26-switch-writing.md
+enum LayoutSpelling {
+    /// Some common mistakes are frequent enough to be in the corpus.
+    /// Never override a real word just because its neighbour is more common.
+    private static let slips = [
+        "teh": "the", "hte": "the", "adn": "and", "taht": "that", "thier": "their",
+        "recieve": "receive", "becuase": "because", "beacuse": "because", "tahnks": "thanks",
+        "thnak": "thank", "woudl": "would", "shoudl": "should", "coudl": "could",
+        "plese": "please", "helllo": "hello", "yuo": "you", "tihs": "this", "tge": "the",
+        "wrod": "word", "wrok": "work", "iwll": "will", "plaese": "please", "plase": "please",
+        "writting": "writing", "comunication": "communication", "adress": "address",
+        "tommorow": "tomorrow", "tomorow": "tomorrow", "definately": "definitely",
+        "пожалуста": "пожалуйста", "пожалуйсто": "пожалуйста", "спосибо": "спасибо",
+        "превет": "привет", "привнт": "привет", "првет": "привет", "приветт": "привет",
+        "приет": "привет", "пивет": "привет", "пршу": "прошу",
+        "здарвствуйте": "здравствуйте", "здраствуйте": "здравствуйте",
+        "сейчяс": "сейчас", "потмоу": "потому", "чтбы": "чтобы", "кка": "как",
+        "слушайно": "случайно", "здраствуй": "здравствуй", "чуствую": "чувствую",
+        "сегодян": "сегодня", "севодня": "сегодня", "проблемма": "проблема", "правельно": "правильно",
+        "пожалуйтса": "пожалуйста", "пердложение": "предложение", "опечтка": "опечатка", "опечатак": "опечатка",
+    ]
+
+    static func isCommonSlip(_ token: String) -> Bool {
+        slips[String(token.prefix(while: \.isLetter)).lowercased()] != nil
+    }
+
+    /// Inserting one space must explain the entire token. A valid word
+    /// always wins. Don't guess between similarly frequent readings such
+    /// as "number seven" and "numbers even".
+    /// WHY: docs/decisions/2026-12-26-switch-writing.md
+    static func missingSpace(_ word: String, model: LayoutLanguageModel) -> (String, String)? {
+        let n = word.count
+        let limit = LayoutLanguageModel.maxFragmentLength
+        guard (5...2 * limit).contains(n), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
+        let lower = word.lowercased()
+        guard !model.knows(lower) else { return nil }
+        let firstPerson = lower.first == "я" && (lower.last == "у" || lower.last == "ю")
+        guard n >= 6 || firstPerson else { return nil }
+        var best: (left: String, right: String, a: Float, b: Float)?
+        var top = -Float.infinity, next = -Float.infinity
+        for i in max(firstPerson ? 1 : 2, n - limit)...min(limit, n - 2) {
+            let left = String(lower.prefix(i))
+            guard let a = model.words[left] else { continue }
+            let right = String(lower.dropFirst(i))
+            guard let b = model.words[right] else { continue }
+            if a + b > top {
+                next = top
+                top = a + b
+                best = (left, right, a, b)
+            } else {
+                next = max(next, a + b)
+            }
+        }
+        guard let (left, right, a, b) = best, top - next >= 1, left != right,
+              min(a, b) >= -5.9, max(a, b) >= -4.35, right.count >= 3,
+              !hasLongRepeat(Array(lower)) else { return nil }
+        // A pair of known words can also be a name or an inflected
+        // compound. Require independent word use and a better explanation
+        // of the letters at the boundary. English compounds need stronger
+        // evidence than ordinary Russian question and pronoun phrases.
+        let start = model.standaloneScore(left, frequency: a, prefix: true)
+        let end = model.standaloneScore(right, frequency: b, prefix: false)
+        let gain = model.spelling(left) + model.spelling(right) - model.spelling(lower)
+        if model.script == .latin {
+            guard left.count >= 3, min(a, b) >= -4.6, max(a, b) >= -3.8,
+                  max(a, b) >= -3.35 || gain >= 1, !model.knows(lower + "s") else { return nil }
+            if ["hello", "thank", "thanks"].contains(left) {
+                guard b >= -3.5, end >= 0.5, gain >= -1 else { return nil }
+            } else {
+                guard min(start, end) >= 0.3, word.first?.isUppercase != true || start + end >= 3.5,
+                      start + end >= 3.5 || (max(a, b) >= -2.75 && start + end >= 1.5),
+                      gain >= 0.25 || (n > 6 && top >= -6.8 && gain >= -1) else { return nil }
+            }
+        } else if left == "я" {
+            // For a rarer form, look for its matching second person
+            // ("пишу" / "пишешь"). Leave names like "Язону" intact.
+            guard firstPerson, b >= -5, end >= -0.25, gain >= -1,
+                  b >= -4.6 || model.knows(String(right.dropLast()) + "ешь") else { return nil }
+        } else if left == "не" {
+            // Negation often belongs to the word. Only separate it before
+            // common finite verb forms, never by the prefix alone.
+            guard right.count >= 5, b >= -4.6, gain >= -2,
+                  ["ет", "ёт", "ит", "ешь", "ишь", "ется", "ётся", "ится", "ают", "уют",
+                   "аю", "ешься", "ишься"].contains(where: right.hasSuffix) else { return nil }
+        } else if ["ты", "мы", "он", "она", "они", "ну", "это", "как", "что", "где", "почему", "когда",
+                   "если", "привет", "мне", "всем", "очень", "будет", "может", "нужно",
+                   "можно", "сложно", "надо"].contains(left) {
+            guard b >= -4.6, end >= -0.25, gain >= -1.3 else { return nil }
+        } else {
+            // A thousandfold improvement across the boundary can also
+            // explain a rarer second word after a common first word.
+            let strong = gain >= 3 && a >= -4.35 && min(start, end) >= 0 && start + end >= 0.8
+            let independent = min(start, end) >= 0.3 && start + end >= 2.8 && (max(a, b) >= -3.8 || start >= 2)
+            let clearer = gain >= 0.5 || (top >= -8.6 && gain >= 0.2) || (top >= -7.5 && gain >= -0.45)
+            guard left.count >= 3, strong || (independent && clearer) else { return nil }
+        }
+        return (String(word.prefix(left.count)), right)
+    }
+
+    /// Longer runs of one letter are usually intentional emphasis.
+    private static func hasLongRepeat(_ letters: [Character]) -> Bool {
+        for i in letters.indices.dropFirst(2) {
+            if letters[i] == letters[i - 1] && letters[i] == letters[i - 2] { return true }
+        }
+        return false
+    }
+
+    static func corrected(_ word: String, model: LayoutLanguageModel) -> String? {
+        guard (3...16).contains(word.count), word.dropFirst().allSatisfy(\.isLowercase) else { return nil }
+        let lower = word.lowercased()
+        let fix: String
+        if let known = slips[lower] {
+            fix = known
+        } else {
+            guard !model.knows(lower), lower.count >= 5, model.hasUnseenSequence(in: lower),
+                  let match = match(lower, model: model) else { return nil }
+            // A unit or acronym such as kbps is weak evidence of a typo.
+            if model.script == .latin, !match.contains(where: { "aeiouy".contains($0) }) { return nil }
+            fix = match
+        }
+        return word.first?.isUppercase == true ? fix.prefix(1).uppercased() + fix.dropFirst() : fix
+    }
+
+    private static func match(_ word: String, model: LayoutLanguageModel) -> String? {
+        var letters = Array(word)
+        let n = letters.count
+        guard !hasLongRepeat(letters) else { return nil }
+        var best: (word: String, score: Float)?
+        var runnerUp = -Float.infinity
+        func consider(_ candidate: String, bonus: Float) {
+            guard let frequency = model.words[candidate] else { return }
+            let score = frequency + bonus
+            if let winner = best, candidate == winner.word {
+                if score > winner.score { best = (candidate, score) }
+            } else if score > (best?.score ?? -Float.infinity) {
+                runnerUp = best?.score ?? -Float.infinity
+                best = (candidate, score)
+            } else {
+                runnerUp = max(runnerUp, score)
+            }
+        }
+
+        // Swaps keep every character. Prefer that evidence over guessing
+        // a missing letter, especially for shorter words.
+        for i in 1..<n {
+            if letters[i] == letters[i - 1] {
+                let removed = letters.remove(at: i)
+                consider(String(letters), bonus: 0.85)
+                letters.insert(removed, at: i)
+            } else {
+                letters.swapAt(i - 1, i)
+                consider(String(letters), bonus: 1.1)
+                letters.swapAt(i - 1, i)
+            }
+        }
+        // Guess only inside a word. Dropping or adding an ending silently
+        // changes inflection. A short unknown is often a name or acronym.
+        let alphabet = model.script == .latin ? "abcdefghijklmnopqrstuvwxyz" : "абвгдеёжзийклмнопрстуфхцчшщъыьэюя"
+        for i in 1..<n {
+            let original = letters[i]
+            for letter in alphabet {
+                if n >= 7, i < n - 2, letter != original {
+                    letters[i] = letter
+                    consider(String(letters), bonus: 0)
+                    letters[i] = original
+                }
+                letters.insert(letter, at: i)
+                consider(String(letters), bonus: -0.15)
+                letters.remove(at: i)
+            }
+        }
+        guard let best, best.score >= -4.5, best.score - runnerUp >= 1.0 else { return nil }
+        // A missing dictionary entry is weak evidence in inflected text.
+        // A rare adjective can be one vowel away from a common one. Demand
+        // a large improvement in the letter sequences outside familiar slips.
+        let gain = model.spelling(best.word) - model.spelling(word)
+        // A candidate with a missing letter restored has one additional
+        // log probability in the sum. Account for that extra term.
+        let clear = best.score >= -4 && best.score - runnerUp >= 2
+        let threshold: Float
+        if best.word.count > n {
+            threshold = clear ? 0.75 : 1
+        } else {
+            threshold = clear ? 2.2 : (n == 5 ? 2.7 : 2.4)
+        }
+        guard gain >= threshold else { return nil }
+        return best.word
+    }
+}

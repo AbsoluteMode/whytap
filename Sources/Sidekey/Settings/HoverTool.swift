@@ -93,8 +93,8 @@ enum HoverToolRegistry {
             return HoverToolInfo(title: "Record", sfSymbol: "record.circle", kind: .action,
                                  description: "Start or stop a meeting recording")
         case .monitor:
-            return HoverToolInfo(title: "Monitor", sfSymbol: "waveform.path.ecg", kind: .inlinePanel,
-                                 description: "Open server status and custom dashboards")
+            return HoverToolInfo(title: "Dash", sfSymbol: "rectangle.3.group", kind: .inlinePanel,
+                                 description: "View custom boards, reports and server status")
         case .brightness:
             return HoverToolInfo(title: "Display", sfSymbol: "sun.max", kind: .inlinePanel,
                                  description: "Screen brightness and Extra boost")
@@ -121,8 +121,8 @@ enum HoverToolRegistry {
             return HoverToolInfo(title: "Help", sfSymbol: "questionmark.circle", kind: .action,
                                  description: "Ask a question in the Whytap Help Center")
         case .layoutSwitch:
-            return HoverToolInfo(title: "Switch", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
-                                 description: "Words Switch always or never replaces")
+            return HoverToolInfo(title: "Type Helper", sfSymbol: "arrow.left.arrow.right", kind: .inlinePanel,
+                                 description: "Choose words to always or never replace")
         case .settings:
             return HoverToolInfo(title: "Settings", sfSymbol: "slider.horizontal.3",
                                  kind: .action,

@@ -340,6 +340,28 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(result.finalText, "Tasks + 1 added, 1 updated\n\nDone.")
     }
 
+    func testDashHandoffThroughNativeAgentSupportsListEditAndExplicitDetach() async throws {
+        let e = try env()
+        let task = PlannerTask(title: "Review")
+        XCTAssertTrue(e.planner.saveTask(task))
+        let id = task.id.uuidString
+        let handler: NativeAgentAppControl.Handler = { await e.controller.handle($0) }
+        let attached = await NativeAgentAppControl.execute(
+            dispatch("whytap_todo_update", ["id": id, "dashID": "sales"]), handler: handler)
+        XCTAssertTrue(attached.actionSucceeded)
+        let edited = await NativeAgentAppControl.execute(
+            dispatch("whytap_todo_update", ["id": id, "status": "ready"]), handler: handler)
+        XCTAssertTrue(edited.actionSucceeded)
+        let listed = await NativeAgentAppControl.execute(dispatch("whytap_todo_list", [:]), handler: handler)
+        let response = try JSONDecoder().decode(AppControlResponse.self, from: Data(listed.text.utf8))
+        XCTAssertEqual(response.data.object?["tasks"]?.array?.first?.object?["dashID"], .string("sales"))
+        let detached = await NativeAgentAppControl.execute(
+            dispatch("whytap_todo_update", ["id": id, "dashID": NSNull()]), handler: handler)
+        XCTAssertTrue(detached.actionSucceeded)
+        XCTAssertNil(e.planner.archive.tasks.first?.dashID)
+        XCTAssertEqual(e.planner.archive.tasks.first?.status, "ready")
+    }
+
     func testClearingStatusAndKeepingParentUseEmptyStringAndNull() async throws {
         let e = try env()
         let added = await e.controller.handle(AppControlRequest("todo_add", arguments: ["tasks": .array([
@@ -574,7 +596,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         ])
         XCTAssertEqual(e.layout.slots, [.inputLang, .notes, .meetingRecord, .hotkeys, .settings])
         XCTAssertEqual(e.hotkeys.toolShortcuts[.monitor], combo("option+d"))
-        XCTAssertEqual(result.finalText, "Toolbox − Monitor\n\nУбрал.")
+        XCTAssertEqual(result.finalText, "Toolbox − Dash\n\nУбрал.")
     }
 
     func testMovePinnedToolShowsItsNewPlace() async throws {
@@ -584,7 +606,7 @@ final class NativeAgentAppControlTests: XCTestCase {
             final("Готово.")
         ])
         XCTAssertEqual(e.layout.slots, [.monitor, .inputLang, .notes, .meetingRecord, .hotkeys, .settings])
-        XCTAssertEqual(result.finalText, "Toolbox: Monitor → place 1\n\nГотово.")
+        XCTAssertEqual(result.finalText, "Toolbox: Dash → place 1\n\nГотово.")
     }
 
     /// Keys another action owns are refused, never taken over.

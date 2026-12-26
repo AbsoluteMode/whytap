@@ -50,8 +50,8 @@ enum FeatureVideo: String, CaseIterable {
         case .translate: return "Translate"
         case .subtitles: return "Subtitles"
         case .notify: return "Notify"
-        case .monitor: return "Monitor"
-        case .layoutSwitch: return "Switch"
+        case .monitor: return "Dash"
+        case .layoutSwitch: return "Type Helper"
         case .history: return "History"
         case .display: return "Display"
         case .todo: return HoverToolRegistry.info(for: .tasks).title

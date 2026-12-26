@@ -376,6 +376,9 @@ final class IslandPanel: NSPanel {
         shared.sharingType = enabled ? .none : .readOnly
         shared.edgeFan?.sharingType = shared.sharingType
         TodoFloatingController.shared.panel?.sharingType = enabled ? .none : .readOnly
+        if MonitorWindowController.shared.isWindowLoaded {
+            MonitorWindowController.shared.window?.sharingType = enabled ? .none : .readOnly
+        }
         shared.caseAlert?.matchScreenshotProtection(of: shared)
     }
 

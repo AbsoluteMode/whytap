@@ -29,7 +29,7 @@ struct SwitchExceptionView: View {
                 Image(systemName: AppFeature.layoutSwitch.symbol)
                     .font(.system(size: 10, weight: .semibold))
                     .foregroundStyle(Color.white.opacity(0.55))
-                Text("Switch")
+                Text("Type Helper")
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(Color.white)
                 Text("you took this back twice")

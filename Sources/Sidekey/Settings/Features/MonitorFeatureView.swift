@@ -23,12 +23,11 @@ struct MonitorFeatureView: View {
                                                                     preferences: environment.hotkeys))
     }
 
-    static let about = "Dashboards in the island: numbers from your servers or anything else you want to watch. "
-        + "Your coding agent writes a collector that keeps a dashboard file up to date; "
-        + "Whytap only shows it and never runs anything from it."
+    static let about = "Open a report from a task or keep an eye on live numbers. "
+        + "Each board can have its own layout and size."
 
-    static let promptText = "Copy the prompt, paste it into your coding agent and say what you want to watch. "
-        + "It writes a collector that keeps a dashboard file up to date, and the dashboard appears in the list."
+    static let promptText = "Give this prompt to your coding agent. Describe what you want to see "
+        + "and name a task if you want the board attached to it."
 
     private var isEmpty: Bool { store.dashboards.isEmpty && !store.serverStatusListed }
 
@@ -47,7 +46,7 @@ struct MonitorFeatureView: View {
                 dashboards
                 promptCard
             }
-            Text("To delete a dashboard, open Monitor in the island and click × on its row. "
+            Text("To delete a dashboard, open Dash and click × on its row. "
                  + "Whytap never stops or deletes a collector: turn it off yourself if it should stop running.")
                 .font(.system(size: 11.5))
                 .foregroundStyle(MacSettingsTheme.text2)
@@ -67,12 +66,12 @@ struct MonitorFeatureView: View {
         VStack(alignment: .leading, spacing: 0) {
             MacGroupTitle(title: "Shortcut")
             MacCard {
-                FeatureShortcutRow(editor: shortcut, detail: "Opens Monitor in the island with your dashboards.")
+                FeatureShortcutRow(editor: shortcut, detail: "Opens your board list.")
                 MacRowSeparator()
-                MacRow(title: "Monitor in the island", subtitle: "Pick a dashboard to see its numbers.") {
+                MacRow(title: "Dash", subtitle: "Choose a board to open.") {
                     MacButton(title: "Open") { environment.openHoverPanel(.monitor) }
                         .fixedSize()
-                        .accessibilityLabel("Open Monitor in the island")
+                        .accessibilityLabel("Open Dash")
                 }
             }
         }
@@ -88,7 +87,7 @@ struct MonitorFeatureView: View {
                 MacCard {
                     if isEmpty {
                         MacRow(title: "No dashboards yet",
-                               subtitle: "Custom dashboards appear when a collector writes them. Server status "
+                               subtitle: "Ask a coding agent for a report or live readings. Server status "
                                    + "(CPU, RAM, load and GPU) appears once your servers are set up.") { EmptyView() }
                     } else {
                         ForEach(Array(rows.enumerated()), id: \.element.id) { index, row in
@@ -112,7 +111,7 @@ struct MonitorFeatureView: View {
     }
 
     private var promptCard: some View {
-        CodingAgentPromptCard(title: "Build a dashboard", text: Self.promptText,
+        CodingAgentPromptCard(title: "Create a Dash", text: Self.promptText,
                               prompt: CodingAgentPrompt.monitor(root: store.root),
                               copy: environment.copyText)
     }
@@ -143,7 +142,8 @@ struct MonitorFeatureView: View {
         rows += dashboards.map { dashboard in
             Row(id: dashboard.id, title: dashboard.title,
                 subtitle: dashboard.subtitle.isEmpty ? nil : dashboard.subtitle,
-                systemImage: dashboard.systemImage, state: stateText(dashboard.freshness(at: now)))
+                systemImage: dashboard.systemImage, state: dashboard.html != nil && dashboard.updatedAt == nil
+                    ? "Report" : stateText(dashboard.freshness(at: now)))
         }
         return rows
     }

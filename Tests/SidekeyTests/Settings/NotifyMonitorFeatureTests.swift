@@ -126,7 +126,9 @@ final class NotifyMonitorFeatureTests: XCTestCase {
             XCTAssertTrue(prompt.contains(kind))
         }
         XCTAssertTrue(prompt.contains("never as zero"))
-        XCTAssertTrue(prompt.contains("hover the notch → Monitor"))
+        XCTAssertTrue(prompt.contains("open Dash"))
+        XCTAssertTrue(prompt.contains("html"))
+        XCTAssertTrue(prompt.contains("dashID"))
         XCTAssertTrue(CodingAgentPrompt.monitor(root: MonitorPaths.root).contains(BuildConfig.bundleID + "/Monitor/dashboards"))
     }
 

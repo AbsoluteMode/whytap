@@ -1427,12 +1427,21 @@ Hover capsules and materials:
   0 failures; 21 renders) covers the earlier 139x64/457 pt layout. WHY:
   .project-docs/decisions/2026-10-17-native-hover-glass.md
 
-Monitor inside hover:
-  Monitor registry kind is inlinePanel and HoverSlotRouter resolves
+Dash (stored tool identifier monitor):
+  DashPresenter resolves a task's optional dashID against MonitorStore. Both
+  Tasks and the picker use MonitorWindowController for one resizable document.
+  DashWebView renders self-contained HTML, CSS and SVG using nonpersistent
+  WebKit with page scripts off. Its isolated height observer sizes the window
+  until a manual resize. Task data contains the ID only. The saved JSON is
+  reread while open, without starting SSH for a custom report. Existing widgets
+  and Server status keep inline access and gain the window action.
+  WHY: docs/decisions/2026-12-26-dash-handoff.md
+
+  Dash registry kind is inlinePanel and HoverSlotRouter resolves
   .openPanel(.monitor). Capsule, catalog search and feature hotkeys all open
   MonitorHoverPanel in the same compact-width drawer: dashboard picker -> Server
   status or custom dashboard -> Back to picker -> Tools. The 2026-10-18 user
-  clarification keeps the Monitor heading and centers it precisely, using equal
+  clarification keeps the Dash heading and centers it precisely, using equal
   88 pt navigation/refresh slots. Do not remove the heading or grow the drawer
   with dashboard count. IslandView .controls/.monitor share
   controlsHoverPanelHeight(toolCount:): six tools give a 243 pt host band/235 pt
@@ -1445,8 +1454,8 @@ Monitor inside hover:
   The view starts MonitorStore when shown and stops it on disappearance;
   Refresh calls requestRefresh and reuses existing collectors/snapshot rendering.
   Hover launch and the legacy openMonitor callback both request inline .monitor
-  with programmatic expansion; neither opens a window. The legacy window class
-  is retained for compatibility only. Every picker row, Server status included,
+  with programmatic expansion. Selecting a document opens its own window.
+  Every picker row, Server status included,
   has an ×. The picker rows have no context menu or chevron. The scroller sits
   in the right margin beside the cards. The row and × show hover, press and focus
   only while enabled. The × asks first
@@ -2174,43 +2183,93 @@ Translate and Subtitles in their Toolbox panes, Shot's capture
 Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
 
-Switch (AppFeature.layoutSwitch, Settings -> Features -> Switch, off by
-default; English and one more language at a time, chosen on its screen from
-the enabled layouts: `SwitchSystemLayouts.languages`, thirteen languages from Russian to Georgian; in beta, tuned on Russian) retypes a word typed in the wrong keyboard
-layout and switches the layout. `Sources/Sidekey/Switch/Core` is the decision
-core with no AppKit (`LayoutSwitcher`: at each space it renders the pressed
-keys in both layouts and compares them with a word-frequency list and a
-character 4-gram model per language, from `Resources/Switch/*.tsv.deflate`;
-`tools/layout-switcher` builds those tables and measures the core on corpora,
-and links the same core by symlink). `SwitchSession` turns key presses into
-decisions: Backspace right after a replacement, before any other key and within 10 s, takes it back (text and
-layout; the island's Backspace mark is shown exactly that long; when earlier words only came along with the last one, the first Backspace returns those and the next one the rest), Option-Z (`SwitchShortcut`, recorded on the Switch screen) turns the last word by hand (taking a change back is Backspace only), a debug switch in the defaults (`LayoutSwitchController.diagnosticsKey`, off) shows counts of key presses by step and the names of the last rules applied, never a key or a word, the island hover tool Switch (`IslandSwitchWordsPanel`) edits the Always replace and Never replace lists, the first word after a manual layout change is replaced only when it reads as
-nothing in the chosen layout, a word taken back stays as typed until the cursor moves, and a second
-undo of the same word asks under the island, in the look of the Case prompt
-(`SwitchExceptionPanel`): Option-Y saves the word as an exception, Option-N
-or 7 s of silence keeps replacing it; the keys are taken only while the
-question shows, the panel never takes focus, and it does not show over a Case
-prompt. While it shows, `AppState.layoutSwitchCardAttached` keeps the island
-out of idle-hide, its drawer closed and its bottom edge square, so the card
-hangs from the island. The same question stays on the Switch screen.
+Type Helper (Settings → Features → Type Helper, formerly Switch) keeps the
+`AppFeature.layoutSwitch` identifier and existing preferences. It is off by
+default. **Turn on all** enables automatic keyboard layout switching, typo
+correction and punctuation together. Each option can start independently.
+The main switch pauses and resumes the selection. Disabling the last option
+stops the keyboard listener. These preferences are included in backup and
+excluded from settings sync. A single English or Russian keyboard is
+enough for writing corrections. In that case the two readings are identical,
+layout changes are disabled and the manual shortcut passes through.
+
+Automatic layout switching works with English and one other enabled
+layout at a time. `SwitchSystemLayouts.languages` lists thirteen languages
+from Russian to Georgian. At a space, `LayoutSwitcher` renders the physical
+keys in both layouts. It compares the words using frequency lists and
+character 4-grams from `Resources/Switch/*.tsv.deflate`. The research tool
+`tools/layout-switcher` builds the tables and links the same Foundation-only
+code from `Sources/Sidekey/Switch/Core`. The first word after a manual
+layout change needs stronger evidence. With typo correction enabled, a
+confident spelling repair in the other layout can supply that evidence
+for English and Russian. If a later word confirms a layout change, the
+entire run can change together. A system layout poll that agrees while
+typing confirms the keys already entered. A later manual switch leaves
+them alone, even in the first word after a focus change.
+
+`SwitchSession` handles Backspace immediately after a replacement, before
+any other key and for up to ten seconds. The island shows Backspace for
+that window. When earlier words only followed the last one, the first
+Backspace restores those words and the next restores the rest. Option-Z
+(`SwitchShortcut`, configurable in Type Helper) manually turns the last
+word even with automatic switching off. The optional diagnostics switch
+(`LayoutSwitchController.diagnosticsKey`) reports counts and rule names.
+The island tool (`IslandSwitchWordsPanel`) edits the word lists.
+
+A word taken back stays as typed until the cursor moves. After a second
+undo of the same word, `SwitchExceptionPanel` asks under the island.
+Option-Y saves an exception. Option-N or seven seconds of silence keeps
+replacing the word. These keys are taken only while the question is visible.
+The panel leaves focus alone and yields to Case prompts. While it shows,
+`AppState.layoutSwitchCardAttached` keeps the island visible, its drawer
+closed and its bottom edge square. The question also stays in Type Helper.
 The active layout comes from macOS only: its change notification plus a
 0.2 s main-thread poll (`SwitchSession.syncSystemLayout`). The character
 inside a key event is counted for diagnostics and never trusted: in the
 owner's trial it sometimes came from the layout before the switch.
 Two lists on the Switch screen override the models: Always replace
-(`LayoutSwitcher.forced`) and Never replace (`exceptions`), each word as
-typed, shown with what it becomes in the other layout. A question left
+(`LayoutSwitcher.forced`) and Never replace (`exceptions`). Both moved to
+Type Helper with their saved entries intact. Only automatic switching uses
+the first list. The second protects both layout and writing choices.
+Both lists show each word with its counterpart in the other layout. A question left
 unanswered is asked again at the next undo of that word, twice at most;
 Option-N is final until Whytap restarts.
+
+For English and Russian, `LayoutSwitcher` scores the punctuation it will
+actually insert, including paired quotes and repeated marks. It compares
+ambiguous short forms using the two word lists. Other layout pairs keep
+their own scoring and conversion behavior.
+
+`LayoutWriting` can preview a correction without modifying the text.
+After choosing a layout, the switcher reuses a single preview or checks
+each word in a group with its preceding word. This works on English words
+in every pair and Russian words in the Russian pair. `LayoutSpelling`
+checks common slips, a bounded set of single edits and a missing space
+between two words. When loading the model off the keyboard thread,
+`LayoutLanguageModel` counts how often words also occur as prefixes and
+suffixes to help distinguish compounds from two separate words. Word
+checks run at a space. When punctuation follows a single observed space,
+`SwitchSession` removes that space as the mark is typed. Undo keeps the
+mark. The physical key remains available for the next layout decision
+because an English comma can also be the first letter of a Russian word.
+Corrections in the same layout preserve the input source. The external
+tap retypes only the changed suffix, while local validation and undo
+retain the full original. Undoing a comma protects that phrase without
+adding its individual words to the exceptions. A layout correction and
+spelling fix on the same word share an undo.
+See [the decision](decisions/2026-12-26-switch-writing.md).
+
 `SwitchKeyTap` is an active session tap at the tail (after Drop's and Case's)
 on a `SpaceHoldMonitor.TapThread`, installed only while the switch is on; it
 skips events tagged `SpaceHoldMonitor.syntheticEventTag`, types the
 replacement as tagged Backspaces and Unicode key events (no clipboard) and
-swallows the space that ended the word. `LayoutSwitchController` reads the
+consumes the space or mark already included in the edit.
+`LayoutSwitchController` reads the
 enabled layouts (`SwitchSystemLayouts`, TIS and `UCKeyTranslate`), follows
 input-source changes, pauses while Punto Switcher or Caramba runs and in
 terminals, code editors, password managers and remote desktops
-(`quietApps`), and publishes the layout code the island shows in the Drop
+(`quietApps`). After an automatic layout switch, the island shows the
+new keyboard language in the Drop
 Mode status slot. Replacement happens only at a space, never on Return.
 When a Whytap window has the keyboard, including a nonactivating island
 panel above another app, the tap leaves all typing to AppKit. Only ordinary
@@ -2219,7 +2278,7 @@ feed the same session through `SwitchLocalEditor`. Agent Text and Google
 share the native composer. A replacement or undo requires the same editor,
 field owner, caret and exact typed suffix. It uses one synchronous
 `insertText` with a UTF-16 range and never posts keys. Secure Input, marked
-text, shortcut recording, Case, credentials and Switch word lists stay out.
+text, shortcut recording, Case, credentials and Type Helper word lists stay out.
 WHY: .project-docs/decisions/2026-11-29-layout-switch.md
 
 History (AppFeature.history, tool clipboard), Display (display, tool
@@ -2242,7 +2301,7 @@ row chevron leads a tool to its feature's screen (HoverFeatureView.feature(for:)
 Drop's tiles to Drop, Record and Notes to Meeting Notes), else to Toolbox. WHY:
 .project-docs/decisions/2026-11-26-every-feature-in-features.md
 
-Hover, Notify and Monitor are features with their own screens too. Hover
+Hover, Notify and Dash are features with their own screens too. Hover
 (HoverFeatureView) lists the island's tools in HoverLayoutStore order with
 Settings pinned last, then the tools that are off. The list is not dragged:
 tools are reordered in the island (below). A tool's switch removes it or puts
@@ -2250,7 +2309,7 @@ it back before Settings; Move Up/Down/to Top are in its menu and VoiceOver
 actions. The island observes the same store, so it changes at once. The
 chevron shows the tool's ToolboxHotkeyBlock and the way to its settings; a
 tool that is off keeps its shortcut and stays in island search. Notify and
-Monitor are Not set up until an agent connected a source or a dashboard.
+Dash are Not set up until an agent connected a source or a dashboard.
 Their screens show the shortcut, an Open button for the island panel, the
 sources (NotificationSourcesGroups: Meeting notes and the connected ones, each with its switch and sound) or the
 dashboards with freshness (a MonitorStore that is only read, never started,
@@ -2308,7 +2367,7 @@ IslandHoverHitBridge defers recording
 until menu tracking ends and the panel can take keyboard focus. It routes
 only the review buttons while the editor holds the drawer. The shared
 HotkeyRecordingSession handles local events and Carbon edges redirected by
-HotkeyRecordingCapture. Drop, modifier actions and Switch leave these keys
+HotkeyRecordingCapture. Drop, modifier actions and Type Helper leave these keys
 to the editor. The checkmark verifies the current binding and calls
 HotkeyPreferences.assignToolShortcut. Resigning key, losing the grid or
 cancelling releases capture. Help, saved keycaps and MCP read the same
@@ -3482,10 +3541,10 @@ is separate from the removed app-managed speech/LLM models. Guide:
   docs/decisions/2026-10-23-agent-answer-escape-consumption.md), the AX check
   of the focused field (`PasteTargetValidator`) and, empirically, the active
   `CGEventTap` in `SpaceHoldMonitor` and the optional Brightness keys tap
-  (`BrightnessKeyEventTap`), the optional Switch tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
+  (`BrightnessKeyEventTap`), the optional Type Helper tap (`SwitchKeyTap`) and the Case approval tap (`CaseApprovalKeyTap`,
   only while a prompt is queued; clicking remains available without the tap).
 - **Post Event** gates `CGEvent.post` for the synthetic Cmd+V and Backspace,
-  and for the Backspaces and Unicode key events Switch retypes a word with
+  and for the Backspaces and Unicode key events Type Helper uses for corrections
   (`CGPreflightPostEventAccess` / `CGRequestPostEventAccess`, a separate TCC
   bucket from Accessibility since 10.15; Tahoe shows both in one panel).
 - **Input Monitoring** is only a lazy fallback: requested once if the tap
@@ -3693,8 +3752,8 @@ Details: `docs/hotkey.md` and
    independently saved recovery credential. `os_log` never receives
    transcripts, prompts, replies or keys (`LocalPathLoggingInvariantTests`).
    Key contents read by the hotkey tap or the Brightness keys tap are never
-   logged or persisted. Switch (off by default) follows the keys of the last
-   few words in memory only, to retype a word typed in the wrong layout; it
+   logged or persisted. Type Helper (off by default) follows the keys of the last
+   few words in memory to correct layouts, typos and punctuation. It
    writes them to no log, file or network, and forgets them on a click, a
    shortcut or another app. Only the exceptions the person saves are stored. Agent source secrets live in Keychain under
    integration.<source>.<NAME> and reach only that server's process

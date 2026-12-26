@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The hover hosts the same dashboard/server content and polling store as the
-/// standalone Monitor. No window activation or collector implementation here.
+/// Custom documents open at their own size. Native readings remain available
+/// for a quick glance in the island, with the same window available on demand.
 @MainActor
 struct MonitorHoverPanel: View {
     @Environment(\.islandEdgeStyle) private var edge
@@ -41,7 +41,7 @@ struct MonitorHoverPanel: View {
 
     private var title: String {
         if selectedID == MonitorStore.serverStatusID, store.serverStatusListed { return "Server status" }
-        return selectedDashboard?.title ?? "Monitor"
+        return selectedDashboard?.title ?? "Dash"
     }
 
     var body: some View {
@@ -59,22 +59,18 @@ struct MonitorHoverPanel: View {
                     .lineLimit(1)
                     .truncationMode(.tail)
                     .frame(maxWidth: .infinity, alignment: edge ? .leading : .center)
-                Group {
-                    if selectedID != nil {
-                        Button { store.requestRefresh() } label: {
-                            Image(systemName: "arrow.clockwise")
-                                .font(.system(size: 12, weight: .medium))
-                                .frame(width: 24, height: 24)
-                                .contentShape(Rectangle())
+                HStack(spacing: 4) {
+                    if let selectedID {
+                        headerButton("arrow.up.left.and.arrow.down.right", "Open Dash in a window") {
+                            DashPresenter.open(id: selectedID)
                         }
-                        .modifier(EdgeButton())
-                        .accessibilityLabel("Refresh dashboard")
-                    } else {
-                        Color.clear.frame(width: 24, height: 24)
-                            .accessibilityHidden(true)
+                        headerButton("arrow.clockwise", "Refresh dashboard") {
+                            store.reloadFiles()
+                            store.requestRefresh()
+                        }
                     }
                 }
-                .frame(width: edge ? 28 : 88, alignment: .trailing)
+                .frame(width: edge ? (selectedID == nil ? 0 : 52) : 88, alignment: .trailing)
             }
             .frame(height: 26)
             .padding(.horizontal, edge ? 2 : 0)
@@ -95,8 +91,15 @@ struct MonitorHoverPanel: View {
                     MonitorServersView(store: store, allowsOpeningFolder: false, showsHeader: false,
                                        compactPresentation: true)
                 } else if let dashboard = selectedDashboard {
-                    MonitorCustomDashboardView(dashboard: dashboard, showsTitle: false,
-                                               compactPresentation: true)
+                    if dashboard.html != nil {
+                        // A collector may replace an open native board with a document.
+                        MonitorDashboardRowButton(title: "Open Dash", action: { DashPresenter.open(id: dashboard.id) }) {
+                            Label("Open Dash", systemImage: "arrow.up.right.square").padding(10)
+                        }
+                    } else {
+                        MonitorCustomDashboardView(dashboard: dashboard, showsTitle: false,
+                                                   compactPresentation: true)
+                    }
                 } else {
                     Text("This dashboard is no longer available. Choose another dashboard.")
                         .font(.system(size: 12))
@@ -115,6 +118,18 @@ struct MonitorHoverPanel: View {
             confirmation.dismissFailure()
             store.stop()
         }
+    }
+
+    private func headerButton(_ image: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: image)
+                .font(.system(size: 12, weight: .medium))
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(IslandActionButtonStyle(radius: 7))
+        .accessibilityLabel(label)
+        .help(label)
     }
 
     /// The delete question, or a failed delete, over the whole panel so
@@ -140,7 +155,7 @@ struct MonitorHoverPanel: View {
 
     /// Nothing to choose: no custom board and no servers set up.
     static let emptyTitle = "No dashboards yet"
-    static let emptyText = "Ask your coding agent to add one: a custom dashboard, or your servers’ CPU, memory and GPU readings."
+    static let emptyText = "Ask your coding agent to create a report, a task handoff or a live dashboard."
 
     static func pickerIsEmpty(serverStatusListed: Bool, dashboardCount: Int) -> Bool {
         !serverStatusListed && dashboardCount == 0
@@ -150,12 +165,12 @@ struct MonitorHoverPanel: View {
         if Self.pickerIsEmpty(serverStatusListed: store.serverStatusListed,
                               dashboardCount: store.dashboards.count) {
             VStack(spacing: 6) {
-                Image(systemName: "waveform.path.ecg")
+                Image(systemName: "rectangle.3.group")
                     .font(.system(size: 20))
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(Self.emptyTitle).font(.system(size: 12, weight: .semibold))
-                Text(edge ? "Ask your coding agent to add a dashboard for CPU, memory or GPU usage." : Self.emptyText)
+                Text(Self.emptyText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -185,6 +200,7 @@ struct MonitorHoverPanel: View {
                 ForEach(store.dashboards) { dashboard in
                     dashboardRow(id: dashboard.id, title: dashboard.title,
                                  image: dashboard.systemImage, subtitle: dashboard.subtitle,
+                                 document: dashboard.html != nil, accent: dashboard.accentHex,
                                  onDelete: { delete(id: dashboard.id, title: dashboard.title) })
                 }
             }
@@ -200,12 +216,20 @@ struct MonitorHoverPanel: View {
     /// asks before deleting. No context menu: the island has no right-click
     /// interactions. WHY: .project-docs/decisions/2026-11-21-monitor-dashboard-delete.md
     private func dashboardRow(id: String, title: String, image: String, subtitle: String,
+                              document: Bool = false, accent: String? = nil,
                               onDelete: @escaping () -> Void) -> some View {
-        MonitorDashboardRowButton(title: title, action: { selectedID = id }) {
+        MonitorDashboardRowButton(title: title, action: {
+            if document { DashPresenter.open(id: id) }
+            else { selectedID = id }
+        }) {
             HStack(spacing: 8) {
                 Image(systemName: image)
-                    .font(.system(size: 18))
-                    .frame(width: 24)
+                    .font(.system(size: 16, weight: .medium))
+                    .symbolRenderingMode(.hierarchical)
+                    .frame(width: 30, height: 30)
+                    .background((accent.map { Color(hexCSS: $0) } ?? IslandInk.color)
+                        .opacity(accent == nil ? 0.08 : 0.28), in: RoundedRectangle(cornerRadius: 8))
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
                     Text(title).font(.system(size: 12, weight: .semibold)).lineLimit(2)
                     if !subtitle.isEmpty {
@@ -213,6 +237,12 @@ struct MonitorHoverPanel: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if document {
+                    Image(systemName: "arrow.up.right")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
+                }
             }
             .padding(10)
             // Room for the × so long titles never run under it.

@@ -84,14 +84,14 @@ enum IslandHoverToolSearch {
         case .vocab: return "vocabulary dictionary словарь"
         case .caseVault: return "secrets keys api tokens credentials snippets vault фразы кейс"
         case .filler: return "phrases snippets филлер"
-        case .layoutSwitch: return "layout keyboard switcher words exceptions раскладка переключатель слова исключения"
+        case .layoutSwitch: return "layout keyboard switch switcher words exceptions typos punctuation раскладка переключатель слова исключения опечатки пунктуация"
         case .inputLang: return "input language source язык ввода"
         case .outputLang: return "output language translation translate target язык вывода перевод"
         case .hotkeys: return "keyboard shortcuts горячие клавиши"
         case .notes: return "meetings meeting notes встречи заметки"
         case .meetingRecord: return "meeting recording record запись встречи"
         case .notifs: return "notify notification notifications alerts уведомления оповещения"
-        case .monitor: return "dashboard server status монитор серверы"
+        case .monitor: return "dashboard monitor monitoring server status мониторинг серверы даш дэш борд отчёт"
         case .tasks: return "todo to-do tasks checklist task list задачи список дел туду"
         case .calendar: return "calendar schedule events agenda google outlook apple teams zoom календарь расписание события встречи"
         case .brightness: return "screen brightness sun hdr xdr vivid extra boost яркость экран солнце"
@@ -132,7 +132,7 @@ struct IslandHoverSearchResultsList: View {
                         Text("No tools found")
                             .font(.system(size: 12, weight: .medium))
                             .foregroundStyle(.white.opacity(0.85))
-                        Text("Try “language” or “monitor”.")
+                        Text("Try “language” or “dash”.")
                             .font(.system(size: 11))
                             .foregroundStyle(.white.opacity(0.5))
                     }

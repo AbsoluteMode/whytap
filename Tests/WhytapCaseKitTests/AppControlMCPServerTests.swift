@@ -351,6 +351,31 @@ final class AppControlMCPServerTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
+    func testDashMCPWirePreservesOmittedVersusExplicitDetach() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let file = directory.appendingPathComponent("planner-v1.json")
+        let client = TodoClient(running: true)
+        let server = todoServer(client, file: file)
+        let tool = try XCTUnwrap(AppControlMCPServer.tools.compactMap(\.object).first {
+            $0["name"] == .string("whytap_todo_update")
+        })
+        let field = try XCTUnwrap(tool["inputSchema"]?.object?["properties"]?.object?["dashID"]?.object)
+        XCTAssertEqual(field["type"], .array([.string("string"), .string("null")]))
+        let updates: [[String: AppControlValue]] = [
+            ["id": .string("abcdefgh"), "dashID": .string("weekly"), "status": .string("Ready")],
+            ["id": .string("abcdefgh"), "status": .null],
+            ["id": .string("abcdefgh"), "dashID": .null]
+        ]
+        for update in updates {
+            let result = try toolCall(server, "whytap_todo_update", .object(update))
+            XCTAssertEqual(result["isError"], .bool(false))
+        }
+        let rejected = try toolCall(server, "whytap_todo_update", .object(["id": .string("abcdefgh"), "dashID": .bool(true)]))
+        XCTAssertEqual(rejected["isError"], .bool(true))
+        XCTAssertEqual(client.requests, updates.map { .appControl(AppControlRequest("todo_update", arguments: $0)) })
+    }
+
     func test_todo_project_creation_retries_and_moves_through_mcp() throws {
         let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: directory) }

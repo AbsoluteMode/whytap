@@ -10,7 +10,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
     case agent
     case meetings
     case googleSearch
-    /// Switch: retypes a word typed in the wrong keyboard layout.
+    /// Type Helper retains the layoutSwitch identifier for saved links.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     case layoutSwitch
     case translateSubtitles
@@ -123,7 +123,7 @@ enum FeatureHotkey: Hashable {
         case .tool(.subtitles): return "Start Subtitles"
         case .tool(.screenshot): return "Capture an area"
         case .tool(.notifs): return "Open Notify"
-        case .tool(.monitor): return "Open Monitor"
+        case .tool(.monitor): return "Open Dash"
         case .tool(.tasks): return "Open Tasks"
         case .tool(.caseVault): return "Open Case"
         case .tool(.clipboard): return "Open History"
@@ -497,19 +497,17 @@ enum FeatureCatalog {
                 clipCaption: "The voice shortcut, “weather in Lisbon tomorrow”, and Google opens.")
         case .layoutSwitch:
             return FeatureInfo(
-                feature: feature, name: "Switch", kind: "Keyboard layout, beta",
-                line: "Typed in the wrong layout? The word is retyped in the right one and the layout switches.",
+                feature: feature, name: "Type Helper", kind: "Typing, beta",
+                line: "Switch keyboard layouts automatically and fix common typos and punctuation as you type.",
                 video: .layoutSwitch, hotkeys: [], activation: .userSwitch, place: .screen,
-                about: "When you type a word in the wrong keyboard layout, Whytap retypes it in the right one "
-                    + "and switches the layout, so you keep typing. It looks at the words around it, so short words "
-                    + "and abbreviations are understood too. It works between English and one more language: \(SwitchSystemLayouts.languageNames). "
-                    + "Switch is in beta: it was tuned on Russian, and the other languages are less exact. "
-                    + "What you type is not saved or sent anywhere.",
-                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”; Backspace takes a change back.",
+                about: "Whytap checks words when you type a space and removes extra spaces as you type punctuation. "
+                    + "Spelling and punctuation work in English and Russian. Everything runs on this Mac.",
+                clipCaption: "The keys of “sounds” typed in the Russian layout become “sounds”. Press Backspace to undo.",
                 examples: [
-                    "ghbdtn rfr ltkf → привет как дела",
-                    "туче пут → next gen",
-                    "ддь → llm",
+                    "ghbdtn → привет",
+                    "teh → the",
+                    "Првет как дела → Привет, как дела",
+                    "Hello ? → Hello?",
                 ])
         case .translateSubtitles:
             return FeatureInfo(
@@ -605,10 +603,10 @@ enum FeatureCatalog {
                 clipCaption: "A build finishes and its notification appears beside the island.")
         case .monitor:
             return FeatureInfo(
-                feature: feature, name: "Monitor", kind: "Dashboards in the island",
-                line: "Numbers from your servers or anything you watch, kept up to date by your coding agent's collector.",
+                feature: feature, name: "Dash", kind: "Custom boards and reports",
+                line: "See a task result, explore a report or check live readings on a board your agent designs.",
                 video: .monitor, hotkeys: [.tool(.monitor)], activation: .islandTools([.monitor]), place: .screen,
-                clipCaption: "Open Monitor in the island and pick a dashboard to see its numbers.")
+                clipCaption: "Open Dash in the island and pick a board.")
         }
     }
 

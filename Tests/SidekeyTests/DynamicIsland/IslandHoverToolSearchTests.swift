@@ -301,7 +301,7 @@ private struct SearchReturnFixture: View {
                 }
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             } else {
-                Text("Monitor")
+                Text("Dash")
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
         }

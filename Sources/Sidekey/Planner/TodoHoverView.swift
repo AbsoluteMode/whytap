@@ -848,6 +848,9 @@ private struct TodoHoverRow: View {
                         .foregroundStyle(.white.opacity(task.completed ? 0.55 : awaitsReview ? 0.78 : 0.68))
                         .accessibilityLabel(task.status == nil ? caption : "Status: \(caption)")
                 }
+                if task.dashID != nil {
+                    TodoDashControl(task: task, store: model.store)
+                }
                 if isOpen {
                     TodoDetailsBlock(task: task, instruction: editingStatus ? nil : status?.instruction,
                                      instructionInCaption: awaitsReview)
@@ -909,6 +912,9 @@ private struct TodoHoverRow: View {
                     model.beginEditing(.status(task.id)); editorFocused.wrappedValue = true
                 }
                 Button("Rename") { model.beginEditing(.title(task.id)); editorFocused.wrappedValue = true }
+            }
+            Button(task.dashID == nil ? "Attach Dash…" : "Change Dash…") {
+                TodoDashControl.fromContextMenu(task: task, store: model.store)
             }
             if task.parentID == nil {
                 Button("Move to Project…") { model.showProjects(.move(task.id)) }
@@ -1054,6 +1060,9 @@ private struct TodoTaskActions: View {
             .opacity(task.completed ? 0 : 1)
         }
         Button("Move to project") { model.showProjects(.move(task.id)) }
+        if task.dashID == nil {
+            TodoDashControl(task: task, store: model.store)
+        }
         if let link = PlannerTodoFile.safeMeetingURL(task.details?.link) {
             Button(task.details?.source.map { "Open in \($0)" } ?? "Open") { NSWorkspace.shared.open(link) }
                 .help(link.absoluteString)

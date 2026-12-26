@@ -67,7 +67,7 @@ final class MonitorStore: ObservableObject {
 
     var dashboardsDirectory: URL { root.appendingPathComponent("dashboards", isDirectory: true) }
 
-    func start() {
+    func start(pollServers: Bool = true) {
         guard task == nil else { return }
         try? FileManager.default.createDirectory(at: dashboardsDirectory, withIntermediateDirectories: true)
         try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: root.path)
@@ -78,7 +78,7 @@ final class MonitorStore: ObservableObject {
                 guard let self, self.generation == runGeneration else { break }
                 self.reloadFiles()
                 let due = self.lastServerRefresh.map { Date().timeIntervalSince($0) >= self.refreshSeconds } ?? true
-                if due || self.refreshRequested {
+                if pollServers && (due || self.refreshRequested) {
                     self.refreshRequested = false
                     let finished = await self.refreshServers(generation: runGeneration)
                     guard !Task.isCancelled, self.generation == runGeneration else { break }

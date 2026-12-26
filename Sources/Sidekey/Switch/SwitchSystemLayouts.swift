@@ -32,8 +32,8 @@ enum SwitchSystemLayouts {
     /// The English layout and the layout of `language` (or of the first
     /// supported language the person has enabled), in that order; nil unless
     /// both are there.
-    static func pair(language: String? = nil) -> [SwitchInputSource]? {
-        let sources = enabled()
+    static func pair(language: String? = nil, in sources: [SwitchInputSource]? = nil) -> [SwitchInputSource]? {
+        let sources = sources ?? enabled()
         guard let english = sources.first(where: { $0.language == "en" }) else { return nil }
         let native = language.flatMap { wanted in sources.first { $0.language == wanted && offers($0) } }
             ?? sources.first(where: offers)

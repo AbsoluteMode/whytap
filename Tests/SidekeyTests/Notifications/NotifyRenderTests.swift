@@ -65,8 +65,8 @@ final class NotifyRenderTests: XCTestCase {
         let tools = HStack {
             IslandHoverPanelControl(title: "Notify", systemImage: "bell", pdfResource: nil, label: nil,
                 circleSize: 30, accessibilityLabel: "Notify", showsDot: true, action: {})
-            IslandHoverPanelControl(title: "Monitor", systemImage: "chart.xyaxis.line", pdfResource: nil, label: nil,
-                circleSize: 30, accessibilityLabel: "Monitor", action: {})
+            IslandHoverPanelControl(title: "Dash", systemImage: "chart.xyaxis.line", pdfResource: nil, label: nil,
+                circleSize: 30, accessibilityLabel: "Dash", action: {})
         }.padding(8).background(Color(white: 0.08))
         try render(tools, size: NSSize(width: 210, height: 70),
             to: directory.appendingPathComponent("notify-attention-monitor-quiet.png"))

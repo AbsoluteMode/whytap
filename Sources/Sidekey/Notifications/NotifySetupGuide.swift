@@ -16,7 +16,7 @@ enum NotifySetupGuide {
         Notify. Find Notify with Search all tools or add it through Settings > Toolbox.
         History keeps the newest 500 events. Unseen events leave a red dot on
         Notify in hover/search until history is opened, including after a restart;
-        Monitor is not highlighted. Clear All clears history and current events
+        Dash is not highlighted. Clear All clears history and current events
         immediately, without confirmation, and keeps connected sources enabled.
         Settings > Features > Notify lists all sources with individual on/off switches
         and a speaker icon for the notification sound: Off (default, crossed out),

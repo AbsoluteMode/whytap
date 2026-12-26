@@ -14,6 +14,7 @@ final class DropEditGlow {
         let paragraph: CGRect?
         let last: CGRect?
         let displayTop: CGFloat?
+        let scroll: UInt64
 
         @MainActor init(_ source: DropEditTarget) {
             bounds = source.trackingBounds
@@ -22,6 +23,8 @@ final class DropEditGlow {
             let tail = (source.text as NSString).rangeOfComposedCharacterSequence(at: source.range.length - 1)
             last = source.field.bounds(NSRange(location: source.range.location + tail.location, length: tail.length))
             displayTop = NSScreen.screens.first?.frame.maxY
+            source.scroll.frame = field
+            scroll = last?.isEmpty != false ? source.scroll.revision : 0
         }
     }
 
@@ -39,6 +42,7 @@ final class DropEditGlow {
     private var finishing = false
     private var retryAfter: CFTimeInterval = 0
     private var started: CFTimeInterval?
+    private var loggedScroll = false
     private var cycle: CFTimeInterval = 0
     private var fadeStart: CFTimeInterval?
     private var fadeDuration = DropEditGlow.inkFadeDuration
@@ -51,8 +55,17 @@ final class DropEditGlow {
             return
         }
         if let placement {
-            guard Anchor(placement.source) != placement.anchor else { return }
-        } else if now < retryAfter {
+            let next = Anchor(placement.source)
+            guard next != placement.anchor else { return }
+            if followScroll(placement, to: next) {
+                if placement.lines.first?.windowed == true {
+                    // The translated rows stay visible while new rows are
+                    // measured at the other edge of the viewport.
+                    measure(target, initial: false, fillingViewport: true)
+                }
+                return
+            }
+        } else if now < retryAfter && !target.scroll.moving {
             return
         }
         measure(target, initial: false)
@@ -67,6 +80,7 @@ final class DropEditGlow {
         panel?.orderOut(nil)
         panel = nil
         started = nil
+        loggedScroll = false
         fadeStart = nil
         isTracking = false
     }
@@ -149,9 +163,38 @@ final class DropEditGlow {
 
     /// Keep a translated underline intact. A reflow needs fresh bounds, but never
     /// starts a new animation or extends the completion glint.
+    private func followScroll(_ placement: Placement, to next: Anchor) -> Bool {
+        let old = placement.anchor
+        guard let field = next.field, !field.isEmpty, old.field == field,
+              old.displayTop == next.displayTop, let before = old.bounds, let after = next.bounds,
+              before.minX == after.minX, before.width == after.width,
+              old.paragraph?.width == next.paragraph?.width else { return false }
+        let source = placement.source
+        let rows: [DropEditTarget.Line]
+        if let last = old.last, !last.isEmpty, let tail = next.last,
+           last.size == tail.size, last.minX == tail.minX, before.height == after.height,
+           last.minY - tail.minY == before.minY - after.minY, last.minY != tail.minY {
+            rows = placement.lines.map { line in
+                var moved = line
+                moved.rect.origin.y += tail.minY - last.minY
+                return moved
+            }
+        } else if old.last?.isEmpty != false, next.last?.isEmpty != false,
+                  let block = source.textBlock?(), let first = placement.lines.first,
+                  first.resolvedFont != nil, let end = placement.lines.last,
+                  CGFloat(end.paragraphRow + 1) * end.lineAdvance > block.paragraph.height,
+                  old.paragraph == block.paragraph, block.paragraph == next.paragraph {
+            rows = source.scroll.position(placement.lines, in: block)
+        } else {
+            return false
+        }
+        return present(source, anchor: next, lines: rows)
+    }
+
     private func translate(_ source: DropEditTarget, to next: Anchor) -> Bool {
         guard let placement, let panel, let before = placement.anchor.bounds,
               let after = next.bounds, !before.isEmpty, before.size == after.size,
+              placement.anchor.scroll == next.scroll,
               placement.anchor.displayTop == next.displayTop else { return false }
         let dx = after.minX - before.minX, dy = after.minY - before.minY
         func movesWithText(_ old: CGRect?, _ new: CGRect?) -> Bool {
@@ -174,7 +217,7 @@ final class DropEditGlow {
         return true
     }
 
-    private func measure(_ target: DropEditTarget, initial: Bool) {
+    private func measure(_ target: DropEditTarget, initial: Bool, fillingViewport: Bool = false) {
         layout = Task { [weak self] in
             defer { if !Task.isCancelled { self?.layout = nil } }
             // Web editors can publish text before their layout. Retry the
@@ -187,16 +230,22 @@ final class DropEditGlow {
                 guard target.matches() else { self.hide(); return }
                 let source = target.forDisplay()
                 let anchor = Anchor(source)
-                if self.translate(source, to: anchor) { return }
-                // Hide the old underline until the new rows are ready.
-                self.panel?.orderOut(nil)
-                self.placement = nil
+                if !fillingViewport {
+                    if self.translate(source, to: anchor) { return }
+                    // Reflow invalidates the old rows.
+                    self.panel?.orderOut(nil)
+                    self.placement = nil
+                }
                 let lines = await source.lineRects()
                 guard !Task.isCancelled else { return }
                 guard !lines.isEmpty, anchor == Anchor(source) else { continue }
                 if self.present(source, anchor: anchor, lines: lines) { return }
             }
-            self?.retryAfter = CACurrentMediaTime() + (initial ? 0.05 : 0.3)
+            if fillingViewport, let placement = self?.placement, placement.anchor == Anchor(placement.source) {
+                self?.panel?.orderOut(nil)
+                self?.placement = nil
+            }
+            self?.retryAfter = CACurrentMediaTime() + (initial || target.scroll.moving ? 0.05 : 0.3)
             if initial { Self.log.info("No stable row geometry") }
         }
     }
@@ -207,22 +256,27 @@ final class DropEditGlow {
 
     private func present(_ target: DropEditTarget, anchor: Anchor, lines: [DropEditTarget.Line]) -> Bool {
         let rects = lines.map(\.inkRect)
+        guard let primary = NSScreen.screens.first else { return false }
         var box = rects.reduce(CGRect.null) { $0.union($1) }.insetBy(dx: -1, dy: -2).integral
-        if let frame = target.field.frame?(), !frame.isEmpty {
+        if target.field.frame != nil {
+            guard let frame = anchor.field, !frame.isEmpty, !frame.isInfinite else { return false }
             box = box.intersection(frame.integral)
         }
-        guard !box.isEmpty, box.width * box.height <= 1_000_000,
-              let primary = NSScreen.screens.first else {
+        // A large visible editor can exceed one million points. Restrict
+        // the allocation to actual displays, never the entire document.
+        box = NSScreen.screens.reduce(CGRect.null) { visible, screen in
+            let display = CGRect(x: screen.frame.minX, y: primary.frame.maxY - screen.frame.maxY,
+                                 width: screen.frame.width, height: screen.frame.height)
+            return visible.union(box.intersection(display))
+        }
+        guard !box.isEmpty, !box.isInfinite, box.width * box.height <= 8_388_608 else {
             Self.log.info("Edit has no usable visible bounds")
             return false
         }
         let strokes = opening.map { target.silkStrokes(in: lines, changes: $0) }
         guard strokes?.isEmpty != true, target.matches() else { return false }
         let rect = CGRect(x: box.minX, y: primary.frame.maxY - box.maxY, width: box.width, height: box.height)
-        guard NSScreen.screens.contains(where: { $0.frame.intersects(rect) }) else {
-            Self.log.info("Edit outside visible displays")
-            return false
-        }
+        let firstFrame = started == nil
         let overlay = panel ?? Self.makePanel(rect)
         guard let host = overlay.contentView else { return false }
         let reduced = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
@@ -233,7 +287,10 @@ final class DropEditGlow {
         root.frame = CGRect(origin: .zero, size: box.size)
         root.masksToBounds = true
         if strokes == nil {
-            let underline = Self.underlineLayer(box: box, lines: rects, reduced: reduced,
+            // Retain all measured rows for a return scroll, but allocate
+            // layers only for strokes that can reach the clipped panel.
+            let paint = box.insetBy(dx: 0, dy: -2)
+            let underline = Self.underlineLayer(box: box, lines: rects.filter { $0.intersects(paint) }, reduced: reduced,
                                                 finishing: finishing, scale: overlay.backingScaleFactor)
             root.addSublayer(underline)
         }
@@ -249,7 +306,13 @@ final class DropEditGlow {
         CATransaction.commit()
         overlay.orderFrontRegardless()
         overlay.displayIfNeeded()
-        Self.log.info("Edit overlay visible=\(overlay.isVisible)")
+        if firstFrame || (target.scroll.moving && !loggedScroll) {
+            let codex = NSRunningApplication(processIdentifier: target.recipient.pid)?.bundleIdentifier == "com.openai.codex"
+            let visible = rects.filter { $0.intersects(box) }.count
+            let fitted = lines.first?.resolvedFont != nil
+            loggedScroll = target.scroll.moving
+            Self.log.info("Edit overlay visible=\(overlay.isVisible) codex=\(codex) rows=\(visible) fitted=\(fitted) scroll=\(self.loggedScroll)")
+        }
         return true
     }
 

@@ -126,7 +126,8 @@ final class DropEditLive {
         monitor = Task { [weak self] in
             guard let context = await self?.session.claim(turnID: self?.turnID),
                   self?.phase == .recording, self?.isCurrent() == true, !Task.isCancelled,
-                  !context.isNewDraft, context.target.matches() || context.target.withVerifiedSeparator() != nil
+                  !context.isNewDraft, await context.target.readyForMonitoring(),
+                  self?.phase == .recording, self?.isCurrent() == true, !Task.isCancelled
             else { return }
             do { try onVerified() } catch {
                 // Without a cancel gesture, leave the original draft alone.

@@ -1,3 +1,4 @@
+import AppKit
 import Combine
 import Foundation
 
@@ -168,6 +169,8 @@ final class DropEditSession {
                 return
             }
             guard !Task.isCancelled else { return }
+            let wheel = context.target.scroll.observe(context.target)
+            defer { if let wheel { NSEvent.removeMonitor(wheel) } }
             let retryUntil = ContinuousClock.now.advanced(by: .milliseconds(700))
             while !Task.isCancelled {
                 guard let self, self.now() <= deadline, self.enabled() else {
@@ -184,12 +187,16 @@ final class DropEditSession {
                 let display = check == .ready ? context.target
                     : check == .length ? context.target.withVerifiedSeparator() : nil
                 if self.offersEdit != (display != nil) { self.offersEdit = display != nil }
-                if check == .ready, ContinuousClock.now < retryUntil { context.target.rememberContinuation() }
+                if check == .ready, ContinuousClock.now < retryUntil {
+                    await context.target.prepareContinuation()
+                    guard !Task.isCancelled else { return }
+                }
                 if self.glow.isTracking {
                     if let display { self.glow.refreshIfMoved(display) }
                     else { self.glow.hide() }
                 }
-                do { try await Task.sleep(for: .milliseconds(120)) } catch { return }
+                let delay = self.glow.isTracking && context.target.scroll.moving ? 20 : 120
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
             }
         }
     }
@@ -205,15 +212,20 @@ final class DropEditSession {
         waiting = Task { [weak self] in
             guard let context = await candidate.confirmation.value, !Task.isCancelled else { return nil }
             if self?.stoppedAt != nil && visibleWhenPressed { return context }
-            guard context.target.field.focused() else { return nil }
             // Backspace for hold-Space has been posted, but some editors
-            // publish their restored caret on the next run loop.
-            for delay in [0, 20, 40, 60] {
+            // publish their restored caret on the next run loop. Spend the
+            // extra 180 ms only on a missing read, never on a changed field.
+            var check = DropEditTarget.Check.unreadable
+            for delay in [0, 20, 40, 60, 80, 100] {
+                if delay > 60, check != .unreadable { break }
                 if delay > 0 {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return nil }
                 }
+                guard !Task.isCancelled, self?.revision == token, self?.enabled() == true else { return nil }
                 if self?.stoppedAt != nil && visibleWhenPressed { return context }
-                if context.target.matches() {
+                check = context.target.check()
+                guard check != .focus else { return nil }
+                if check == .ready {
                     // Start the full underline during speech. A very short
                     // take can finish before this asynchronous check does.
                     if let self, self.revision == token, self.enabled() {
@@ -298,17 +310,27 @@ final class DropEditSession {
         else { glow.show(initial) }
         watcher = Task { [weak self] in
             var displayed = initial
+            var wheel = displayed.scroll.observe(displayed)
+            defer { if let wheel { NSEvent.removeMonitor(wheel) } }
             while !Task.isCancelled {
-                do { try await Task.sleep(for: .milliseconds(110)) } catch { return }
+                let delay = displayed.scroll.moving ? 20 : 80
+                do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                 guard let self, !Task.isCancelled else { return }
                 guard self.enabled() else { self.glow.hide(); return }
-                if displayed.matches() {
+                let check = displayed.check()
+                if check == .ready {
                     self.glow.refreshIfMoved(displayed)
                     // After a live change's glint fades, the user can still
                     // dictate another change to this entire verified range.
                     if !self.glow.isTracking { self.glow.show(displayed) }
-                } else if self.awaitingFirstCheck, let expanded = context.target.withVerifiedSeparator() {
+                } else if check == .unreadable {
+                    // Retire unverified ink, but keep watching this exact
+                    // draft so a dropped AX reply cannot end tracking.
+                    self.glow.hide()
+                } else if check == .length, self.awaitingFirstCheck, let expanded = context.target.withVerifiedSeparator() {
+                    if let wheel { NSEvent.removeMonitor(wheel) }
                     displayed = expanded
+                    wheel = displayed.scroll.observe(displayed)
                     self.glow.show(displayed)
                 } else {
                     self.glow.hide()

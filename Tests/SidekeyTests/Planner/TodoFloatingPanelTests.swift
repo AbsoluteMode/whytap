@@ -133,6 +133,7 @@ final class TodoFloatingPanelTests: XCTestCase {
         controller.detach(from: source.frame, moving: false, leaveIsland: { model.end() })
         source.contentView = nil
         let panel = try XCTUnwrap(controller.panel)
+        XCTAssertEqual(panel.title, "Tasks")
         try await render(panel, "projects-detached-one")
         let one = panel.frame
         model.showProjects(.filter)

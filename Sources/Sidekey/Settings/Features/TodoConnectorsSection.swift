@@ -125,9 +125,9 @@ struct TodoConnectorsSection: View {
     @State private var showsOthers = false
 
     static let switchTitle = "Check my services"
-    static let switchSubtitle = "Your Claude Code or Codex reads the services you switch on and adds what needs you to To-do. It can only read them."
+    static let switchSubtitle = "Claude Code or Codex checks the services you enable and adds items that need your attention to Tasks. It only reads those services."
     static func footnote(_ name: String) -> String {
-        "Where Whytap can reach a service the way \(name) does, it asks the service itself for new items, with one read-only tool and no model, and \(name) is called only when something new came in. For that it reads how \(name) starts the server (its command, environment and headers) and keeps that in memory only. A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only, and To-do’s own. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
+        "Where Whytap can reach a service the way \(name) does, it asks the service itself for new items, with one read-only tool and no model, and \(name) is called only when something new came in. For that it reads how \(name) starts the server (its command, environment and headers) and keeps that in memory only. A check is one \(name) request on your own plan: the text it reads goes to \(name) and nowhere else. It may use only the tools a service marks as read-only and the four Tasks tools. It never sends, answers, changes or deletes anything, and it never closes a task. To add a service or sign in to one, use \(name)."
     }
     static let ownText = "Describe the service. Your coding agent connects it to your harness, so it appears in the list above, or writes a script that adds tasks on its own schedule."
     static let codexNote = "Codex runs a check without its plugins and apps: only servers from your Codex configuration can be read."

@@ -155,7 +155,7 @@ public final class TodoCommand {
         let request: TodoRequest
         do { request = try TodoRequest(operation, arguments) } catch let failure as PlannerTodoFile.Failure {
             return failure.response
-        } catch { return .failure("invalid_arguments", "Invalid to-do request.") }
+        } catch { return .failure("invalid_arguments", "Invalid task request.") }
         if request.mutates {
             // The app's socket reads at most 64 KiB per request; say so instead of failing unconfirmed.
             let line = try? CaseBrokerCodec.encodeLine(CaseBrokerRequest.appControl(AppControlRequest(operation, arguments: request.arguments)))
@@ -180,7 +180,7 @@ public final class TodoCommand {
     private func offline(_ request: TodoRequest) -> AppControlResponse {
         do { return .success(try PlannerTodoFile.applyOffline(request, at: fileURL)) }
         catch let failure as PlannerTodoFile.Failure { return failure.response }
-        catch { return .failure("save_failed", "Couldn’t write the to-do file. Check available storage and folder access.") }
+        catch { return .failure("save_failed", "Couldn’t write the task file. Check available storage and folder access.") }
     }
 
     private func emit(_ response: AppControlResponse, _ write: (String) -> Void) {

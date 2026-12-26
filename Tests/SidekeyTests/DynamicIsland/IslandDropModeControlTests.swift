@@ -288,7 +288,7 @@ final class IslandDropModeControlTests: XCTestCase {
             (.meetingRecord, "Record", .toggleMeetingRecord),
             (.monitor, "Monitor", .openPanel(.monitor)),
             (.brightness, "Display", .openPanel(.brightness)),
-            (.tasks, "To-do", .openPanel(.tasks)),
+            (.tasks, "Tasks", .openPanel(.tasks)),
             (.calendar, "Calendar", .openPanel(.calendar)),
             (.translate, "Translate", .openTranslate),
             (.subtitles, "Subtitles", .openSubtitles),

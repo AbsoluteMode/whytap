@@ -1,39 +1,56 @@
 import Foundation
 
-/// A task owns the model's report. Its optional HTML stays in the same
-/// private archive as the text and never becomes a personal Dash snapshot.
+/// A task owns its document, whether it contains only HTML or also has a
+/// structured report. Both forms stay in the private task archive.
 public struct TodoHandoff: Codable, Equatable, Sendable {
     public let result: String
     public let check: [String]
     public let skip: [String]
     public let html: String?
 
-    public init(result: String, check: [String] = [], skip: [String] = [], html: String? = nil) {
-        self.result = result
+    public init(result: String = "", check: [String] = [], skip: [String] = [], html: String? = nil) {
+        self.result = result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : result
         self.check = check
         self.skip = skip
         self.html = html
     }
 
+    // Earlier builds reject the entire Planner archive if even one report
+    // lacks a nonempty result. Keep the fallback in the archive only.
+    // WHY: docs/decisions/2026-12-26-task-dash-links.md
+    private enum CodingKeys: String, CodingKey { case result, check, skip, html, generatedResult }
+    private static let fallback = "Interactive file"
+
+    public func encode(to encoder: Encoder) throws {
+        var fields = encoder.container(keyedBy: CodingKeys.self)
+        let generated = html != nil && result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        try fields.encode(generated ? Self.fallback : result, forKey: .result)
+        if generated { try fields.encode(true, forKey: .generatedResult) }
+        try fields.encode(check, forKey: .check)
+        try fields.encode(skip, forKey: .skip)
+        try fields.encodeIfPresent(html, forKey: .html)
+    }
+
     public init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        result = try values.decode(String.self, forKey: .result)
+        let saved = values.contains(.result) ? try values.decode(String.self, forKey: .result) : ""
+        let generated = try values.decodeIfPresent(Bool.self, forKey: .generatedResult) == true
+        result = generated && saved == Self.fallback ? "" : saved
         check = try values.decodeIfPresent([String].self, forKey: .check) ?? []
         skip = try values.decodeIfPresent([String].self, forKey: .skip) ?? []
         html = try values.decodeIfPresent(String.self, forKey: .html)
     }
 
     var isValid: Bool {
-        !result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-            && html?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != true
+        !(html ?? result).trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     static let invalid = PlannerTodoFile.Failure("invalid_arguments",
-        "Provide a handoff with a nonempty result, optional check and skip arrays of strings and optional nonempty HTML. Use null to remove the report.")
+        "Provide nonempty html or a text result. Optional check and skip must be arrays of strings. Use null to remove the report.")
 
     init(argument: AppControlValue) throws {
         guard let fields = argument.object, Set(fields.keys).isSubset(of: ["result", "check", "skip", "html"]),
-              let result = fields["result"]?.string,
+              fields["result"] == nil || fields["result"]?.string != nil,
               fields["html"] == nil || fields["html"]?.string != nil else { throw Self.invalid }
         func strings(_ field: String) throws -> [String] {
             guard let value = fields[field] else { return [] }
@@ -43,7 +60,8 @@ public struct TodoHandoff: Codable, Equatable, Sendable {
                 return text
             }
         }
-        self.init(result: result, check: try strings("check"), skip: try strings("skip"), html: fields["html"]?.string)
+        self.init(result: fields["result"]?.string ?? "", check: try strings("check"),
+                  skip: try strings("skip"), html: fields["html"]?.string)
         guard isValid else { throw Self.invalid }
     }
 

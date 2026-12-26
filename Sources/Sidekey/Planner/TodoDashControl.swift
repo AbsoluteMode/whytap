@@ -59,8 +59,8 @@ struct TodoDashControl: View {
             if let link {
                 Button { show(link) } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "arrow.up.right.square")
-                        Text(kind == .handoff ? "Handoff" : "Open Dash")
+                        Image(systemName: kind == .handoff ? "doc.richtext" : "arrow.up.right.square")
+                        Text(kind == .handoff ? "Open file" : "Open Dash")
                     }
                 }
                 .buttonStyle(TodoDashButtonStyle(ink: ink, hovered: hoveringOpen, focused: focus == .open))
@@ -68,7 +68,7 @@ struct TodoDashControl: View {
                 .focused($focus, equals: .open)
                 .focusEffectDisabled()
                 .onKeyPress(.return) { show(link); return .handled }
-                .accessibilityLabel(kind == .handoff ? "Open handoff for \(task.title)" : "Open Dash for \(task.title)")
+                .accessibilityLabel(kind == .handoff ? "Open file for \(task.title)" : "Open Dash for \(task.title)")
                 .accessibilityIdentifier(kind == .handoff ? "todo.handoff.open" : "todo.dash.open")
             }
             if kind == .personal { chooser }

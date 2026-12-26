@@ -66,7 +66,7 @@ struct LinkedDashDocument: View {
             ScrollView {
                 VStack(spacing: 8) {
                     Image(systemName: "rectangle.slash").font(.title2)
-                    Text("Task Dash unavailable").font(.headline)
+                    Text("File unavailable").font(.headline)
                     Text("This task or attachment is no longer available on this Mac.")
                         .foregroundStyle(.secondary)
                 }
@@ -79,36 +79,19 @@ struct LinkedDashDocument: View {
     }
 }
 
-/// Keep the plain-text instructions outside the author's HTML. The two
-/// surfaces use separate documents with the same offline WebKit policy.
+/// A file and its review notes share one scroll surface. An author can
+/// supply the entire file without any generated header or extra chrome.
 struct TaskDashPage: View {
     let title: String
     let handoff: TodoHandoff
     let onHeight: (CGFloat) -> Void
-    @State private var report = false
 
     var body: some View {
-        let hasReport = handoff.html != nil
-        let showingReport = hasReport && report
-        VStack(spacing: 0) {
-            if hasReport {
-                Picker("Task Dash", selection: $report) {
-                    Text("Handoff").tag(false)
-                    Text("Report").tag(true)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .controlSize(.small)
-                .fixedSize()
-                .frame(height: 34)
-            }
-            DashWebView(html: showingReport ? handoff.html ?? "" : DashHandoffDocument.render(title: title, handoff: handoff)) {
-                onHeight($0 + (hasReport ? 34 : 0))
-            }
-            .id(showingReport)
-        }
-        .onChange(of: hasReport) { _, available in
-            if !available { report = false }
+        if let html = handoff.html, !DashHandoffDocument.hasNotes(handoff) {
+            DashWebView(html: html, onHeight: onHeight)
+        } else {
+            DashWebView(html: DashHandoffDocument.render(title: title, handoff: handoff),
+                        leadingDocument: handoff.html, onHeight: onHeight)
         }
     }
 }

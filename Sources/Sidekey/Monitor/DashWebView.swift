@@ -5,6 +5,7 @@ import WebKit
 /// directory, a network origin or access to Whytap's other web views.
 struct DashWebView: NSViewRepresentable {
     let html: String
+    var leadingDocument: String? = nil
     var onHeight: (CGFloat) -> Void = { _ in }
 
     func makeCoordinator() -> Coordinator { Coordinator() }
@@ -14,7 +15,7 @@ struct DashWebView: NSViewRepresentable {
     }
 
     func updateNSView(_ webView: WKWebView, context: Context) {
-        context.coordinator.update(html: html, onHeight: onHeight, webView: webView)
+        context.coordinator.update(html: html, leadingDocument: leadingDocument, onHeight: onHeight, webView: webView)
     }
 
     static func dismantleNSView(_ webView: WKWebView, coordinator: Coordinator) {
@@ -28,6 +29,7 @@ struct DashWebView: NSViewRepresentable {
     final class Coordinator: NSObject, WKNavigationDelegate, WKScriptMessageHandler {
         fileprivate var onHeight: ((CGFloat) -> Void)?
         private var html: String?
+        private var leadingDocument: String?
         private var revision = 0
         private var ready = false
         private var loadingShell = false
@@ -46,10 +48,11 @@ struct DashWebView: NSViewRepresentable {
             return webView
         }
 
-        func update(html: String, onHeight: @escaping (CGFloat) -> Void, webView: WKWebView) {
+        func update(html: String, leadingDocument: String? = nil, onHeight: @escaping (CGFloat) -> Void, webView: WKWebView) {
             self.onHeight = onHeight
-            guard self.html != html else { return }
+            guard self.html != html || self.leadingDocument != leadingDocument else { return }
             self.html = html
+            self.leadingDocument = leadingDocument
             revision += 1
             if ready {
                 render(webView)
@@ -73,7 +76,8 @@ struct DashWebView: NSViewRepresentable {
 
         private func render(_ webView: WKWebView) {
             guard let html else { return }
-            webView.callAsyncJavaScript(Self.display, arguments: ["source": html, "revision": revision],
+            let arguments: [String: Any] = ["source": html, "leading": leadingDocument ?? "", "revision": revision]
+            webView.callAsyncJavaScript(Self.display, arguments: arguments,
                                         in: nil, in: .defaultClient) { [weak self, weak webView, revision] result in
                 guard let self, let webView, self.revision == revision else { return }
                 if case .failure = result { self.fail(webView) }
@@ -122,24 +126,33 @@ struct DashWebView: NSViewRepresentable {
         // resource hints and file controls in an inert document before adoption.
         // Stylesheets, inline SVG and native details/checkbox state stay local.
         private static let display = """
-        const page = new DOMParser().parseFromString(source, "text/html");
-        page.querySelectorAll("script,link,meta,base,iframe,frame,frameset,object,embed,audio,video,input[type=file]")
-            .forEach(node => node.remove());
-        page.querySelectorAll("a,area").forEach(node => {
-            for (const key of ["href", "xlink:href", "ping", "target", "download"]) node.removeAttribute(key);
-        });
-        page.querySelectorAll("[contenteditable],[autofocus]").forEach(node => {
-            node.removeAttribute("contenteditable");
-            node.removeAttribute("autofocus");
-        });
+        function parse(markup) {
+            const page = new DOMParser().parseFromString(markup, "text/html");
+            page.querySelectorAll("script,link,meta,base,iframe,frame,frameset,object,embed,audio,video,input[type=file]")
+                .forEach(node => node.remove());
+            page.querySelectorAll("a,area").forEach(node => {
+                for (const key of ["href", "xlink:href", "ping", "target", "download"]) node.removeAttribute(key);
+            });
+            page.querySelectorAll("[contenteditable],[autofocus]").forEach(node => {
+                node.removeAttribute("contenteditable");
+                node.removeAttribute("autofocus");
+            });
+            return page;
+        }
+        const page = parse(source);
+        // Older files may include both a complete layout and structured notes.
+        // Place the layout first in an isolated style scope, with one scrollbar
+        // and the same offline policy for both parts.
+        const artwork = leading ? parse(leading) : null;
+        const previous = artwork ? document.body.firstElementChild?.shadowRoot : document;
         // A live refresh can reorder sections. Only the same disclosure ID
         // in this board carries the reader's choice into the next document.
         let focusedSummary;
-        for (const details of page.querySelectorAll("details[id]")) {
-            const prior = document.getElementById(details.id);
+        for (const details of (artwork || page).querySelectorAll("details[id]")) {
+            const prior = previous?.getElementById(details.id);
             if (!(prior instanceof HTMLDetailsElement)) continue;
             details.open = prior.open;
-            if (document.activeElement === prior.querySelector(":scope > summary")) {
+            if (previous.activeElement === prior.querySelector(":scope > summary")) {
                 focusedSummary = details.querySelector(":scope > summary");
             }
         }
@@ -152,6 +165,31 @@ struct DashWebView: NSViewRepresentable {
         document.head.querySelectorAll("style:not(:first-of-type)").forEach(node => node.remove());
         for (const style of page.head.querySelectorAll("style")) document.head.append(style);
         document.body.replaceWith(page.body || document.createElement("body"));
+        if (artwork) {
+            const host = document.createElement("article");
+            host.style.contain = "layout paint style";
+            document.body.prepend(host);
+            const shadow = host.attachShadow({mode: "open"});
+            const defaults = document.createElement("style");
+            defaults.textContent = ":where(body) { margin: 0; font-family: system-ui }";
+            shadow.append(defaults, artwork.documentElement);
+            // The imported html element is no longer the document root.
+            function scope(rules) {
+                for (const rule of rules) {
+                    if (rule.selectorText?.includes(":root")) {
+                        rule.selectorText = rule.selectorText.replaceAll(":root", "html");
+                    }
+                    if (rule.cssRules) scope(rule.cssRules);
+                }
+            }
+            for (const sheet of shadow.styleSheets) scope(sheet.cssRules);
+            // Out-of-flow artwork can have no intrinsic height. Give it a
+            // responsive viewport so it cannot disappear behind the notes.
+            if (!host.offsetHeight) {
+                host.style.aspectRatio = "16 / 9";
+                host.style.overflow = "auto";
+            }
+        }
         focusedSummary?.focus({preventScroll: true});
         let lastHeight, lastWidth, lastViewport;
         function measure() {

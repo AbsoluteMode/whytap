@@ -352,11 +352,12 @@ name. A new name creates a Tasks project. To unassign an existing task,
 pass `project: null` to update. The whole branch moves together.
 `whytap_todo_list` includes the `projects` array and each task's `project`.
 
-For a [Dash handoff](dashboards.md), pass the task ID and `handoff` to
-`whytap_todo_update`. Include a text `result`, optional lists of strings
-`check` and `skip`, and optional offline `html`. Keep the encoded request
+To [attach a task file](dashboards.md), pass the task ID and `handoff` to
+`whytap_todo_update`. Supply a self-contained `html` document or a text
+`result`. If you supply both, the result follows the HTML on the same page.
+Optional `check` and `skip` take lists of strings. Keep the encoded request
 within 60 KiB. Return `handoffLink` for the user to share with feedback.
-The report stays in Tasks. Use `dashID` only to attach an existing personal
+The file stays in Tasks. Use `dashID` only to attach an existing personal
 board when requested. Null clears the corresponding field. Omission preserves it.
 
 A regular listing returns links without the report body. Pass a complete

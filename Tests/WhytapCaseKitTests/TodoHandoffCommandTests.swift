@@ -75,6 +75,22 @@ final class TodoHandoffCommandTests: XCTestCase {
         XCTAssertNil(board?["handoff"])
     }
 
+    func testHTMLOnlyHandoffRoundTripsThroughCLIAndMCP() throws {
+        let id = try XCTUnwrap(cli(["add", "Report"])["tasks"]?.array?.first?.object?["id"]?.string)
+        let html = "<details><summary>Report</summary>Ready</details>"
+        let written = try cli(["handoff", id, "--json", "-"], stdin: [#"{"html":"\#(html)"}"#])
+        let link = try XCTUnwrap(written["task"]?.object?["handoffLink"]?.string)
+        let read = try mcp("whytap_todo_list", ["dashLink": .string(link)])
+        let report = try XCTUnwrap(read["tasks"]?.array?.first?.object?["handoff"]?.object)
+        XCTAssertEqual(report["html"], .string(html))
+        XCTAssertEqual(report["result"], .string(""))
+        let revision = "<style>input:checked + span{opacity:.6}</style><input type=checkbox><span>Done</span>"
+        let edited = try mcp("whytap_todo_update", ["id": .string(id), "handoff": .object(["html": .string(revision)])])
+        XCTAssertEqual(edited["task"]?.object?["handoffLink"], .string(link))
+        let task = try cli(["list", "--dash-link", link])["tasks"]?.array?.first?.object
+        XCTAssertEqual(task?["handoff"]?.object?["html"], .string(revision))
+    }
+
     func testBadJSONAndOversizedPayloadNeverClearExistingHandoff() throws {
         let id = try XCTUnwrap(cli(["add", "Report"])["tasks"]?.array?.first?.object?["id"]?.string)
         let handoff = ["handoff", id, "--json"]
@@ -84,7 +100,7 @@ final class TodoHandoffCommandTests: XCTestCase {
             XCTAssertEqual(try cli(handoff + [invalid], exit: 2)["code"], .string("invalid_arguments"))
         }
         let large = String(repeating: "x", count: TodoCommand.maxRequestBytes)
-        let input = #"{"result":"Large","html":"\#(large)"}"#
+        let input = #"{"html":"\#(large)"}"#
         XCTAssertEqual(try cli(handoff + ["-"], stdin: [input], exit: 2)["code"], .string("batch_too_large"))
         XCTAssertEqual(try cli(["list", "--dash-link", "bad-link"], exit: 2)["code"], .string("invalid_arguments"))
         let read = try cli(["list", "--dash-link", link])["tasks"]?.array?.first?.object
@@ -100,7 +116,12 @@ final class TodoHandoffCommandTests: XCTestCase {
         let update = try properties("whytap_todo_update")
         let report = try XCTUnwrap(update["handoff"]?.object)
         XCTAssertEqual(report["type"], .array([.string("object"), .string("null")]))
-        XCTAssertEqual(report["required"], .array([.string("result")]))
+        XCTAssertNil(report["required"])
+        let variants = try XCTUnwrap(report["anyOf"]?.array)
+        let choices = variants.compactMap { $0.object?["required"] }
+        XCTAssertTrue(choices.contains(.array([.string("html")])))
+        XCTAssertTrue(choices.contains(.array([.string("result")])))
+        XCTAssertTrue(variants.contains(.object(["type": .string("null")])))
         let fields = try XCTUnwrap(report["properties"]?.object)
         XCTAssertEqual(Set(fields.keys), Set(["result", "check", "skip", "html"]))
         XCTAssertEqual(try properties("whytap_todo_list")["dashLink"]?.object?["type"], .string("string"))

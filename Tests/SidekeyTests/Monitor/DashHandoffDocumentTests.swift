@@ -3,7 +3,7 @@ import XCTest
 @testable import Sidekey
 
 final class DashHandoffDocumentTests: XCTestCase {
-    func testReportUsesPlainTextAndNeverEmbedsCustomDocument() {
+    func testNotesStayEscapedAndSeparateFromCustomMarkup() {
         let report = TodoHandoff(
             result: "One & two\n<img src=x>",
             check: ["<b>Inspect</b>"],
@@ -41,6 +41,7 @@ final class DashHandoffDocumentTests: XCTestCase {
         let locations = try expected.map { try XCTUnwrap(html.range(of: $0)).lowerBound }
         XCTAssertEqual(locations, locations.sorted())
         XCTAssertEqual(html.components(separatedBy: "<li>").count - 1, 3)
+        XCTAssertEqual(html.components(separatedBy: #"<input type="checkbox">"#).count - 1, 2)
     }
 
     func testSkipCanStandAlone() {

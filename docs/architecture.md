@@ -1590,8 +1590,10 @@ Dash (stored tool identifier monitor):
   until a manual resize. Personal boards use dashID and reload the saved
   JSON while open. A separate TodoHandoff belongs to the Planner task.
   DashContent resolves its UUID against the current archive without reading
-  the personal directory. The task summary and optional HTML use separate
-  documents. Task lists expose links. An exact dashLink selects just one
+  the personal directory. An HTML-only file fills the web view.
+  For mixed files a shadow root isolates the authored layout above the
+  escaped summary and optional checks in a single offline document.
+  Task lists expose links. An exact dashLink selects just one
   attachment, including in History. A removed attachment stays unavailable.
   WHY: docs/decisions/2026-12-26-task-dash-links.md
 

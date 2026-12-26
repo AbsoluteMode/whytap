@@ -1010,21 +1010,21 @@ private struct TodoHoverRow: View {
             }
             Button(task.completed ? "Reopen" : "Complete", action: toggle)
             if let handoff = task.handoff {
-                Button("Remove Handoff…", role: .destructive) {
+                Button("Remove File…", role: .destructive) {
                     TodoHoverPreviewState.shared.anchor = nil
                     pendingHandoffRemoval = handoff
                 }
             }
         }
-        .confirmationDialog("Remove this handoff?", isPresented: Binding(
+        .confirmationDialog("Remove this file?", isPresented: Binding(
             get: { pendingHandoffRemoval != nil }, set: { if !$0 { pendingHandoffRemoval = nil } }
         ), titleVisibility: .visible, presenting: pendingHandoffRemoval) { snapshot in
-            Button("Remove Handoff", role: .destructive) {
+            Button("Remove File", role: .destructive) {
                 _ = model.store.removeHandoff(for: task.id, replacing: snapshot)
             }
             Button("Cancel", role: .cancel) {}
         } message: { _ in
-            Text("This permanently removes the handoff from “\(task.title)”. The task and any attached Dash will stay.")
+            Text("This permanently removes the file from “\(task.title)”. The task and any attached Dash will stay.")
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(task.title)

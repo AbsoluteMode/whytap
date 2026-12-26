@@ -12,5 +12,10 @@ targeted task read returns the report body. The drag carries the URL as
 plain text and a URL so the user can add feedback before sending.
 
 Any website can open a custom URL. These routes only display local content.
-Server status needs a separate gesture to connect. Keep the plain text
-checks separate from optional HTML so custom styles cannot hide them.
+Server status needs a separate gesture to connect. The task opens as one
+interactive file so the reader sees the result and can check it in place.
+Use one offline view and isolate the layout styles from any supplied notes.
+
+Older builds reject the whole Planner archive if a handoff lacks a nonempty
+result. Encode a fallback with a generatedResult flag for HTML-only files.
+Hide that fallback on read and retain text that the author supplied.

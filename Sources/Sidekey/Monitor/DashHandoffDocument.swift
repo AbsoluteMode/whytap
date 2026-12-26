@@ -1,17 +1,31 @@
 import Foundation
 import WhytapCaseKit
 
-/// The task summary is plain text. A custom Dash has its own document and
-/// cannot change the reading order or styling of the handoff.
+/// Text-only files use the full layout. When the task also has authored HTML,
+/// its notes follow the interactive content on the same page.
 enum DashHandoffDocument {
+    static func hasNotes(_ handoff: TodoHandoff) -> Bool {
+        nonempty(handoff.result) || handoff.check.contains(where: nonempty)
+            || handoff.skip.contains(where: nonempty)
+    }
+
+    private static func nonempty(_ line: String) -> Bool {
+        !line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
     static func render(title: String, handoff: TodoHandoff) -> String {
         let russian = ([title, handoff.result] + handoff.check + handoff.skip).contains { text in
             text.unicodeScalars.contains { (0x0400...0x04ff).contains($0.value) }
         }
 
         func section(_ heading: String, items: [String], ordered: Bool) -> String {
-            let rows = items.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
-                .map { "<li><span dir=\"auto\">\(escape($0))</span></li>" }
+            let rows = items.filter(nonempty).map { item in
+                let text = "<span dir=\"auto\">\(escape(item))</span>"
+                if ordered {
+                    return "<li><label><input type=\"checkbox\">\(text)</label></li>"
+                }
+                return "<li>\(text)</li>"
+            }
             guard !rows.isEmpty else { return "" }
             let tag = ordered ? "ol" : "ul"
             return """
@@ -22,6 +36,9 @@ enum DashHandoffDocument {
             """
         }
 
+        let standalone = handoff.html == nil
+        let heading = standalone ? "<h1 dir=\"auto\">\(escape(title))</h1>" : ""
+        let summary = nonempty(handoff.result) ? "<p dir=\"auto\">\(escape(handoff.result))</p>" : ""
         return """
         <!doctype html>
         <html lang="\(russian ? "ru" : "en")">
@@ -40,8 +57,8 @@ enum DashHandoffDocument {
         </svg>
         \(russian ? "Результат" : "Result")
         </div>
-        <h1 dir="auto">\(escape(title))</h1>
-        <p dir="auto">\(escape(handoff.result))</p>
+        \(heading)
+        \(summary)
         </header>
         \(section(russian ? "Что проверить" : "What to check", items: handoff.check, ordered: true))
         \(section(russian ? "Можно пропустить" : "You can skip", items: handoff.skip, ordered: false))
@@ -90,20 +107,28 @@ enum DashHandoffDocument {
       text-wrap: balance;
     }
     p { font-size: clamp(15px, 2.7vw, 17px); max-width: 75ch }
+    .label + p { margin-top: 10px }
     p, li span { text-wrap: pretty }
     section { border-top: 1px solid var(--rule); padding-top: calc(.75 * var(--space)); margin-top: var(--space) }
     h2 { font-size: 15px; font-weight: 620; letter-spacing: -.012em; margin-bottom: 11px }
     .check h2 { color: var(--ink) }
     .skip { color: var(--muted) }
-    ol { counter-reset: step }
-    ol li { counter-increment: step }
-    li { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 11px; list-style: none }
-    li + li { margin-top: 9px }
-    ol li::before {
-      content: counter(step, decimal-leading-zero);
-      color: var(--accent); font: 550 12px/1.8125 ui-monospace, monospace;
+    li { list-style: none }
+    ul li, label {
+      display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 10px;
     }
+    ul li + li { margin-top: 9px }
     ul li::before { content: "—" }
+    label {
+      align-items: start; margin-inline: -6px; padding: 6px; border-radius: 8px;
+      cursor: pointer; color: var(--body);
+    }
+    input { width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); cursor: pointer }
+    label:hover { background: color-mix(in srgb, var(--accent) 10%, transparent) }
+    label:active { background: color-mix(in srgb, var(--accent) 20%, transparent) }
+    label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px }
+    input:checked + span { text-decoration: line-through; color: var(--muted) }
+    .check h2 { margin-bottom: 5px }
     @media (min-width: 660px) {
       main { display: grid; grid-template-columns: 1.35fr 1fr; column-gap: 5% }
       header, section:only-of-type { grid-column: 1 / -1 }
@@ -111,13 +136,12 @@ enum DashHandoffDocument {
     }
     @media (max-width: 220px) {
       p, li span { -webkit-hyphens: auto; hyphens: auto }
-      li { display: block }
-      li::before { margin-right: 6px }
+      ul li { display: block }
+      ul li::before { margin-right: 6px }
     }
     @media (max-width: 359px) {
       body, p, h2 { font-size: 14px }
-      li { column-gap: 8px }
-      ol li::before { font-size: 11px }
+      label, ul li { column-gap: 8px }
     }
     """
 }

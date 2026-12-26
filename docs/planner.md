@@ -164,12 +164,13 @@ $W todo set 1A2B3C4D --project Whytap --status "Testing"
 $W todo set 1A2B3C4D --no-project
 ```
 
-### Dash handoff
+### Task files
 
-An agent can [send a report](customization/dashboards.md) straight to
-a task. **Handoff** opens the result, what to verify and what to skip.
-A custom layout appears under **Report**. The handoff stays with its task
-in History. Use **Remove Handoff…** from the task menu to clear it.
+An agent can [attach a file](customization/dashboards.md) straight to a
+task. **Open file** opens the interactive document and any review notes
+on one page. Tick checks as you go. They reset when you reopen the file.
+The file stays with the task in History. Use **Remove File…** from the
+task menu to clear it.
 
 Separately, expand a task and choose **Attach Dash…** to select a personal
 board. **Open Dash** goes to that board. The adjacent menu changes or

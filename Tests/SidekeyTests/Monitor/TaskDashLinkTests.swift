@@ -97,35 +97,89 @@ final class TaskDashLinkTests: XCTestCase {
         XCTAssertTrue(FileManager.default.fileExists(atPath: personal.path))
     }
 
-    func testHandoffSwitchesToCustomReportAndBack() async throws {
+    func testTaskFileOpensInOnePageWithOptionalReviewNotes() async throws {
         _ = NSApplication.shared
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: root) }
         let planner = PlannerStore(url: root.appendingPathComponent("tasks.json"))
-        let report = TodoHandoff(result: "Summary", html: "<main>Graph</main>")
+        let layout = """
+        <style>:root { --tone: rgb(40, 50, 60) } body { color: var(--tone) }
+        .check, .skip, h2 { display:none !important } main { height: 180px }</style>
+        <main><label><input type="checkbox">Graph</label></main>
+        <iframe srcdoc="foreign"></iframe><input type="file"><a href="about:blank">Link</a>
+        <script>document.body.remove()</script>
+        """
+        let report = TodoHandoff(result: "Summary", check: ["Try it"], skip: ["Recording"], html: layout)
         let task = PlannerTask(title: "Export", handoff: report)
         XCTAssertTrue(planner.saveTask(task))
         let controller = MonitorWindowController(store: MonitorStore(root: root), planner: planner)
         await controller.prepare(.task(task.id), fromChat: true).value
         let window = try XCTUnwrap(controller.window)
         defer { window.close() }
-        let initial = try await webView(in: window)
-        try await waitFor("Summary", in: initial)
-        func picker(_ view: NSView) -> NSSegmentedControl? {
-            if let control = view as? NSSegmentedControl { return control }
-            for child in view.subviews { if let control = picker(child) { return control } }
-            return nil
-        }
-        let control = try XCTUnwrap(picker(try XCTUnwrap(window.contentView)))
-        for (segment, expected) in [(1, "Graph"), (0, "Summary")] {
-            control.selectedSegment = segment
-            XCTAssertTrue(control.sendAction(control.action, to: control.target))
-            window.contentView?.layoutSubtreeIfNeeded()
-            let page = try await webView(in: window)
-            try await waitFor(expected, in: page)
-            XCTAssertEqual(controller.shareButton.link, .task(task.id))
-        }
+        let web = try await webView(in: window)
+        try await waitFor("Try it", in: web)
+        let state = try await web.callAsyncJavaScript("""
+            const art = document.querySelector("article").shadowRoot;
+            const graph = art.querySelector("main");
+            graph.querySelector("label").click();
+            document.querySelector(".check label").click();
+            return [getComputedStyle(graph).color, graph.textContent, graph.querySelector("input").checked,
+                    document.querySelector(".check input").checked, document.querySelector(".skip").offsetHeight > 0,
+                    document.querySelector("header").getBoundingClientRect().top >= graph.getBoundingClientRect().bottom,
+                    art.querySelectorAll("iframe,script,a[href],input[type=file]").length].join("|");
+            """, arguments: [:], in: nil, contentWorld: .defaultClient)
+        XCTAssertEqual(state as? String, "rgb(40, 50, 60)|Graph|true|true|true|true|0")
+        XCTAssertEqual(controller.shareButton.link, .task(task.id))
+        XCTAssertFalse(window.isVisible)
         XCTAssertFalse(FileManager.default.fileExists(atPath: root.appendingPathComponent("dashboards").path))
+
+        // A change to only the custom layout still invalidates the page.
+        var revised = task.node
+        revised.handoff = TodoHandoff(result: "Summary", check: ["Try it"], skip: ["Recording"],
+                                      html: "<style>main{position:absolute;inset:0}</style><main>Updated</main>")
+        try planner.editTasks { $0[0] = revised }
+        let deadline = ContinuousClock.now + .seconds(4)
+        var content: String?
+        repeat {
+            try await Task.sleep(for: .milliseconds(30))
+            content = try await web.evaluateJavaScript("document.querySelector('article')?.shadowRoot?.textContent") as? String
+        } while content?.contains("Updated") != true && ContinuousClock.now < deadline
+        XCTAssertTrue(content?.contains("Updated") == true)
+        let fits = try await web.evaluateJavaScript("""
+            (() => {
+                const artwork = document.querySelector('article').shadowRoot.querySelector('main').getBoundingClientRect();
+                return artwork.height > 0 && artwork.bottom <= document.querySelector('p').getBoundingClientRect().top;
+            })()
+            """)
+        XCTAssertEqual(fits as? Bool, true)
+    }
+
+    func testHTMLAloneIsTheWholeFileWithNoTabs() async throws {
+        _ = NSApplication.shared
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let planner = PlannerStore(url: root.appendingPathComponent("tasks.json"))
+        let report = TodoHandoff(html: "<main><details><summary>Inspect</summary>Ready</details></main>")
+        let task = PlannerTask(title: "Example", handoff: report)
+        XCTAssertTrue(planner.saveTask(task))
+        let controller = MonitorWindowController(store: MonitorStore(root: root), planner: planner)
+        await controller.prepare(.task(task.id)).value
+        let window = try XCTUnwrap(controller.window)
+        defer { window.close() }
+        let web = try await webView(in: window)
+        try await waitFor("Inspect", in: web)
+        func hasTabs(_ view: NSView) -> Bool {
+            if view is NSSegmentedControl { return true }
+            for child in view.subviews where hasTabs(child) { return true }
+            return false
+        }
+        XCTAssertFalse(hasTabs(try XCTUnwrap(window.contentView)))
+        let state = try await web.evaluateJavaScript("""
+           document.querySelector("summary").click();
+           [document.body.childElementCount, document.body.firstElementChild.tagName, document.querySelector("details").open].join("|")
+           """)
+        XCTAssertEqual(state as? String, "1|MAIN|true")
+        XCTAssertEqual(controller.shareButton.link, .task(task.id))
     }
 
     func testServerLinkNeedsExplicitOpenAndDetachingStopsPoll() async throws {

@@ -386,15 +386,23 @@ public final class AppControlMCPServer {
     }()
 
     private static let handoffSchema: AppControlValue = {
-        let text: AppControlValue = .object(["type": .string("string"), "minLength": .int(1)])
+        let text: AppControlValue = .object(["type": .string("string")])
+        let nonblank: AppControlValue = .object(["type": .string("string"), "pattern": .string(#"\S"#)])
         let lines: AppControlValue = .object(["type": .string("array"), "items": .object(["type": .string("string")])])
         return .object([
             "type": .array([.string("object"), .string("null")]),
-            "properties": .object(["result": text, "check": lines, "skip": lines, "html": text]),
-            "required": .array([.string("result")]), "additionalProperties": .bool(false),
+            "properties": .object(["result": text, "check": lines, "skip": lines, "html": nonblank]),
+            "additionalProperties": .bool(false),
+            "anyOf": .array([
+                .object(["type": .string("object"), "required": .array([.string("html")])]),
+                .object(["type": .string("object"), "required": .array([.string("result")]),
+                         "properties": .object(["result": nonblank])]),
+                .object(["type": .string("null")])
+            ]),
             "description": .string("""
-            Replace this task's report. Give the result in plain text, plus optional check and skip lists of what to verify and what to skip.
-            For a custom Dash include responsive self-contained HTML with inline CSS and SVG. Keep scripts, external resources and secrets out.
+            Replace the task's document. Send html alone for a self-contained, responsive HTML file with inline CSS and SVG.
+            Use details, checkboxes, radio buttons and :checked for interaction. No scripts, form submissions, external resources or secrets.
+            Without html, supply a nonempty text result. You can also include result with html. Optional check and skip lists describe what to verify and what to skip.
             For MCP or CLI, keep the encoded request within \(TodoCommand.maxRequestBytes / 1024) KiB. Give the user the returned handoffLink. Use null to clear or omit to keep the current report.
             """)
         ])

@@ -68,6 +68,40 @@ final class TaskHandoffStorageTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: directory.appendingPathComponent("Monitor").path))
     }
 
+    func testHTMLOnlyKeepsTheNonemptyResultRequiredByEarlierArchiveReaders() throws {
+        struct PreviousFile: Decodable {
+            let result: String
+            let html: String
+        }
+        let file = TodoHandoff(html: "<p>Meeting</p>")
+        let bytes = try JSONEncoder().encode(file)
+        let old = try JSONDecoder().decode(PreviousFile.self, from: bytes)
+        XCTAssertFalse(old.result.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        XCTAssertEqual(old.html, file.html)
+        XCTAssertEqual(try JSONDecoder().decode(TodoHandoff.self, from: bytes), file)
+        let explicit = TodoHandoff(result: old.result, html: old.html)
+        XCTAssertEqual(try JSONDecoder().decode(TodoHandoff.self, from: JSONEncoder().encode(explicit)), explicit)
+    }
+
+    func testHTMLOnlyArchiveSurvivesAnUnrelatedEditAndKeepsItsTaskLink() throws {
+        let key = UUID()
+        let link = DashLink.task(key).string
+        let html = "<label><input type=checkbox>Verify the export</label>"
+        let row: [String: Any] = ["id": key.uuidString, "title": "Review", "completed": false,
+                                  "createdAt": 100, "handoff": ["html": html]]
+        let data = try JSONSerialization.data(withJSONObject: ["version": 1, "tasks": [row], "events": []])
+        XCTAssertTrue(PlannerTodoFile.isValidArchive(data))
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try data.write(to: file)
+        let update = try send("todo_update", ["id": .string(key.uuidString), "completed": .bool(true)])
+        XCTAssertEqual(update["task"]?.object?["handoffLink"], .string(link))
+        let read = try send("todo_list", ["dashLink": .string(link)])
+        let content = try XCTUnwrap(read["tasks"]?.array?.first?.object?["handoff"])
+        XCTAssertEqual(try TodoHandoff(argument: content), TodoHandoff(html: html))
+        XCTAssertEqual(content.object?["result"], .string(""))
+        XCTAssertTrue(PlannerTodoFile.isValidArchive(try Data(contentsOf: file)))
+    }
+
     func testInvalidReportsAndUnboundOrMismatchedLinksFailWithoutChangingTasks() throws {
         let batch = try send("todo_add", ["titles": .array([.string("Review")])])
         let id = try XCTUnwrap(batch["tasks"]?.array?.first?.object?["id"])
@@ -76,6 +110,10 @@ final class TaskHandoffStorageTests: XCTestCase {
         let original = try Data(contentsOf: file)
         let invalid: [AppControlValue] = [
             .string("text"), .object([:]), .object(["result": .string(" \n ")]),
+            .object(["html": .string(" \n ")]), .object(["check": .array([.string("Only")])]),
+            .object(["result": .null, "html": .string("<p>Export</p>")]),
+            .object(["result": .bool(false), "html": .string("<p>Export</p>")]),
+            .object(["result": .string("a"), "html": .string("")]),
             .object(["result": .string("a"), "check": .array([.int(1)])]),
             .object(["result": .string("a"), "skip": .string("skip")]),
             .object(["result": .string("a"), "html": .bool(true)]),

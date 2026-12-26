@@ -28,9 +28,11 @@ public final class TodoCommand {
                whytap todo set ID [--project NAME | --no-project] [--title TEXT] [--status TEXT | --no-status] [--parent ID | --top]
                                   [--dash BOARD_ID | --no-dash]
                whytap todo handoff ID --json '<JSON>'   (or --json - for stdin)
-                   JSON: {"result":"What changed","check":["What to verify"],"skip":["What to skip"]}
-                   Only result is required. Optional html accepts self-contained HTML with inline CSS and SVG.
-                   This replaces the task's report. Use --json null to clear it.
+                   {"html":"<details><summary>Review</summary>Export ready</details>"} is enough.
+                   Use self-contained HTML with inline CSS and SVG, no scripts or external resources.
+                   Without html, provide a text result. Both formats accept optional check and skip lists.
+                   {"result":"What changed","check":["What to verify"],"skip":["What to skip"]}
+                   This replaces the task's document. Use --json null to clear it.
                whytap todo done ID      (closes the task and all its open subtasks)
                whytap todo reopen ID
                whytap todo list [--all]

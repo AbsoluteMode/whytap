@@ -84,7 +84,7 @@ final class DashLinkButton: NSButton, NSDraggingSource {
         self.link = link
         self.ink = ink
         isEnabled = enabled && link != nil
-        let name = link?.boardID == nil ? "handoff" : "Dash"
+        let name = link?.boardID == nil ? "file" : "Dash"
         toolTip = "Drag the \(name) link to a chat or click to copy"
         setAccessibilityLabel("Copy \(name) link for \(label)")
         setAccessibilityHelp(toolTip)

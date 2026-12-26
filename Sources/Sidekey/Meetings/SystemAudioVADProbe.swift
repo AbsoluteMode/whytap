@@ -36,6 +36,8 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
     private let vad: SileroVoiceActivityDetecting
     private let audioSource: SystemAudioSourceStreaming?
     private let initialTapRefreshDelaySeconds: TimeInterval
+    private let onUnavailable: @MainActor @Sendable () -> Void
+    private let retryDelays: [UInt64]
     private var sourceTask: Task<Void, Never>?
     private var initialTapRefreshTask: Task<Void, Never>?
     private var didScheduleInitialTapRefresh = false
@@ -97,9 +99,13 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
     init(
         vad: SileroVoiceActivityDetecting,
         audioSource: SystemAudioSourceStreaming? = nil,
-        initialTapRefreshDelaySeconds: TimeInterval = 2
+        initialTapRefreshDelaySeconds: TimeInterval = 2,
+        retryDelays: [UInt64] = MicCaptureSource.restartRetryDelaysNanoseconds,
+        onUnavailable: @escaping @MainActor @Sendable () -> Void = {}
     ) {
         self.vad = vad
+        self.retryDelays = retryDelays
+        self.onUnavailable = onUnavailable
         self.audioSource = audioSource
         self.initialTapRefreshDelaySeconds = initialTapRefreshDelaySeconds
     }
@@ -124,10 +130,10 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
     /// rather than ripped out, pending a decision on whether VAD detection
     /// returns. WHY: docs/decisions/2026-06-16-system-audio-tap-on-record-only.md
     func subscribe() -> AsyncStream<Bool> {
-        continuation?.finish()
         let (stream, continuation) = AsyncStream<Bool>.makeStream()
-        self.continuation = continuation
         processingQueue.sync {
+            self.continuation?.finish()
+            self.continuation = continuation
             pendingSamples.removeAll(keepingCapacity: true)
         }
         return stream
@@ -159,20 +165,23 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
         let (stream, continuation) = AsyncStream<[Float]>.makeStream()
         self.samplesContinuation = continuation
 
-        if sourceTask != nil {
-            // Source is already running — rebuild the tap so the new
-            // recorder subscription gets a fresh, uncorrupted stream.
-            let audioSource = self.audioSource
-            Task { [weak self] in
-                guard let self, let audioSource else { return }
+        if let previous = sourceTask, let audioSource {
+            // Stop must also own a queued rebuild. Otherwise a replacement
+            // subscription can reopen the tap after the recording ends.
+            previous.cancel()
+            initialTapRefreshTask?.cancel()
+            initialTapRefreshTask = nil
+            sourceTask = Task { [weak self] in
+                await previous.value
+                guard let self, !Task.isCancelled else { return }
                 self.tapRebuildCount += 1
                 os_log(
                     "rebuilding system audio source on recorder subscribe",
                     log: Self.log, type: .info
                 )
-                self.sourceTask?.cancel()
-                self.sourceTask = nil
                 await audioSource.stop()
+                guard !Task.isCancelled, self.samplesContinuation != nil else { return }
+                self.sourceTask = nil
                 self.ensureAudioSourceStarted()
             }
         } else {
@@ -187,14 +196,16 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
     func stop() async {
         initialTapRefreshTask?.cancel()
         initialTapRefreshTask = nil
-        sourceTask?.cancel()
+        let draining = sourceTask
         sourceTask = nil
+        draining?.cancel()
+        await draining?.value
         await audioSource?.stop()
-        continuation?.finish()
-        continuation = nil
         samplesContinuation?.finish()
         samplesContinuation = nil
         processingQueue.sync {
+            continuation?.finish()
+            continuation = nil
             pendingSamples.removeAll(keepingCapacity: false)
         }
     }
@@ -234,17 +245,21 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
     private func ensureAudioSourceStarted() {
         guard sourceTask == nil, let audioSource else { return }
         let sourceStream = audioSource.audioBufferStream()
+        let retrier = AudioCaptureRestartRetrier(delaysNanoseconds: retryDelays)
         sourceTask = Task { [weak self, audioSource] in
             do {
-                try await audioSource.start()
+                try await retrier.run(operation: { _ in
+                    try Task.checkCancellation()
+                    try await audioSource.start()
+                }, onFailure: { _, _ in })
+                guard !Task.isCancelled else { return }
                 self?.scheduleInitialTapRefreshIfNeeded(audioSource: audioSource)
             } catch {
-                os_log(
-                    "system audio source start failed: %{public}@",
-                    log: Self.log, type: .error,
-                    String(describing: error)
-                )
-                return
+                guard !Task.isCancelled else { return }
+                os_log("system audio startup retries exhausted", log: Self.log, type: .error)
+                await (audioSource as? CoreAudioSystemAudioSource)?.watchForOutputChange()
+                guard !Task.isCancelled else { return }
+                self?.onUnavailable()
             }
             for await samples in sourceStream {
                 guard let self else { return }
@@ -412,6 +427,7 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
     /// the output stream. Any tail shorter than a full chunk is preserved
     /// for the next ingest.
     nonisolated private func processSamples(_ incoming: [Float]) {
+        guard let continuation else { return }
         pendingSamples.append(contentsOf: incoming)
 
         let chunkSize = SileroVADAdapter.chunkSize
@@ -436,7 +452,6 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
             // a Task is fine here because the chunk is owned by this
             // closure and the continuation is documented thread-safe.
             let vad = self.vad
-            let continuation = self.continuation
             let chunkIdx = counter
             Task.detached(priority: .utility) {
                 let isActive = await vad.detect(samples: chunk)
@@ -450,7 +465,7 @@ final class SystemAudioVADProbe: SystemAudioVADProbing, SystemAudioBufferStreami
                         chunkIdx, isActive ? 1 : 0
                     )
                 }
-                continuation?.yield(isActive)
+                continuation.yield(isActive)
             }
         }
         if idx > 0 {

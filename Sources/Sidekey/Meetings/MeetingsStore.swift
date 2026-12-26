@@ -353,34 +353,67 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
     /// WHY: .project-docs/decisions/2026-10-18-delete-meeting-and-staged-audio.md
     func delete(id: UUID) throws {
         try flushPendingContent(id: id)
-        try execute("BEGIN IMMEDIATE")
-        do {
+        try withSidecarTransaction([transcriptURL(for: id), markdownURL(for: id)]) {
             try removeProcessingReceipts(id: id)
             try deleteRow(id: id)
             try removeSidecars(of: id)
+        }
+    }
+
+    /// Acquire the writer lock before touching files. A concurrent SQLite
+    /// reader may let BEGIN IMMEDIATE succeed but refuse the later COMMIT.
+    /// Keep the old bytes until both the file change and COMMIT succeed.
+    private func withSidecarTransaction<T>(_ files: [URL], _ body: () throws -> T) throws -> T {
+        try execute("BEGIN EXCLUSIVE")
+        var originals: [(URL, Data?)] = []
+        do {
+            for url in files {
+                let bytes = FileManager.default.fileExists(atPath: url.path) ? try Data(contentsOf: url) : nil
+                originals.append((url, bytes))
+            }
+            let result = try body()
             try execute("COMMIT")
+            return result
         } catch {
-            try? execute("ROLLBACK")
+            defer { try? execute("ROLLBACK") }
+            for (url, old) in originals {
+                if let old {
+                    if (try? Data(contentsOf: url)) != old { try old.write(to: url, options: .atomic) }
+                } else if FileManager.default.fileExists(atPath: url.path) {
+                    try FileManager.default.removeItem(at: url)
+                }
+            }
             throw error
         }
     }
 
-    /// Replaces an existing meeting's markdown body and bumps its
-    /// `server_version`. Used by the note editor's save path. `false` when the
-    /// meeting is no longer stored (a save that lands after Delete): the row
-    /// is checked first, so nothing is written and the deleted note does not
-    /// come back.
+    /// A task correction keeps the existing title. Whole-note saves update the
+    /// body, title and version together and reject another editor's stale base.
     @discardableResult
     func update(id: UUID, markdown: String, version: Int) throws -> Bool {
+        try saveEdit(id: id, markdown: markdown, version: version, updateHeading: false) != nil
+    }
+
+    func saveEdit(id: UUID, markdown: String, version: Int, updateHeading: Bool = true) throws -> Int? {
         try flushPendingContent(id: id)
-        guard let current = try list().first(where: { $0.id == id }) else { return false }
-        var merged = markdown
-        for addition in try noteAdditions(id: id, after: version - 1) {
-            merged = MeetingContinuationMarkdown.appending(addition, to: merged)
+        return try withSidecarTransaction([markdownURL(for: id)]) {
+            guard version > 0, let current = try list().first(where: { $0.id == id }) else { return nil }
+            let additions = try noteAdditions(id: id, after: version - 1)
+            // Only automatic Reconnect additions may be merged onto a draft.
+            // A gap in these versions is a manual edit, which must survive.
+            let base = version - 1
+            if updateHeading && base > current.serverVersion { return nil }
+            guard base >= current.serverVersion || additions.count == current.serverVersion - base else { return nil }
+            var merged = markdown
+            for addition in additions where !addition.isEmpty {
+                merged = MeetingContinuationMarkdown.appending(addition, to: merged)
+            }
+            let next = max(version, current.serverVersion + 1)
+            guard try updateRow(id: id, version: next) else { return nil }
+            if updateHeading { try updateTitle(id: id, title: MeetingsCoordinator.extractH1Title(from: merged)) }
+            try writeMarkdown(id, markdown: merged)
+            return next
         }
-        guard try updateRow(id: id, version: max(version, current.serverVersion + 1)) else { return false }
-        try writeMarkdown(id, markdown: merged)
-        return true
     }
 
     /// Persists `title` for the matching row. Called by the manual
@@ -603,6 +636,18 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
         return step == SQLITE_ROW
     }
 
+    /// Older recorders could offer Reconnect even when the first part
+    /// produced no frames. No recording receipt can ever arrive for it.
+    func hasEmptyFirstPart(_ continuation: MeetingContinuation) throws -> Bool {
+        let id = continuation.meetingId
+        guard continuation.partNumber == 2, continuation.precedingRecordingId == id,
+              continuation.audioOffsetSeconds == 0, try !hasProcessedRecording(id),
+              try list().first(where: { $0.id == id })?.durationSeconds == 0,
+              try markdown(id: id) == nil, try transcript(id: id) == nil,
+              try pendingTranscript(recordingId: id) == nil else { return false }
+        return true
+    }
+
     /// Atomically commit the new content and the recording receipt in SQLite.
     /// Sidecars are materialized afterward; until then reads use the committed
     /// snapshot. A crash between the two sidecar writes cannot duplicate a part
@@ -620,6 +665,9 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
             return id
         }
         let previous = try list().first { $0.id == id }
+        // Keep the logical meeting and the new recording's own receipt,
+        // but omit a reconnect marker before the first actual audio.
+        let continuation = try continuation.flatMap { try hasEmptyFirstPart($0) ? nil : $0 }
         let oldMarkdown = continuation == nil ? nil : try markdown(id: id)
         let oldTranscript = continuation == nil ? [] : try transcript(id: id) ?? []
         if continuation != nil, previous == nil || oldMarkdown == nil {
@@ -671,7 +719,10 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
             // The note now carries the transcript; the kept copy has done its job.
             try executeBound("DELETE FROM meeting_pending_transcripts WHERE recording_id = ?",
                 values: [recordingId.uuidString])
-            if continuation != nil, !newTranscript.isEmpty, !transcriptOnlyPart {
+            if continuation != nil {
+                // Even a silent part advances the version. Record its empty
+                // change so an already-open draft remains safe to merge.
+                let addition = newTranscript.isEmpty || transcriptOnlyPart ? "" : addition
                 try executeBound("INSERT INTO meeting_note_additions(meeting_id, version, content) VALUES (?, ?, ?)",
                     values: [id.uuidString, String(meta.serverVersion), addition])
             }
@@ -706,15 +757,17 @@ actor MeetingsStore: MeetingsStoring, ArtifactMeetingsExporting {
     /// gave the meeting stays.
     func replaceTranscriptOnlyNote(id: UUID, markdown newMarkdown: String, title: String?) throws -> Bool {
         try flushPendingContent(id: id)
-        guard let row = try list().first(where: { $0.id == id }),
-              try markdown(id: id) == MeetingBYOKProcessor.transcriptOnlyMarkdown,
-              try updateRow(id: id, version: row.serverVersion + 1) else { return false }
-        try writeMarkdown(id, markdown: newMarkdown)
-        let stored = row.title?.trimmingCharacters(in: .whitespacesAndNewlines)
-        if stored == nil || stored?.isEmpty == true || stored == MeetingBYOKProcessor.transcriptOnlyTitle {
-            try updateTitle(id: id, title: title)
+        return try withSidecarTransaction([markdownURL(for: id)]) {
+            guard let row = try list().first(where: { $0.id == id }),
+                  try markdown(id: id) == MeetingBYOKProcessor.transcriptOnlyMarkdown,
+                  try updateRow(id: id, version: row.serverVersion + 1) else { return false }
+            let stored = row.title?.trimmingCharacters(in: .whitespacesAndNewlines)
+            if stored == nil || stored?.isEmpty == true || stored == MeetingBYOKProcessor.transcriptOnlyTitle {
+                try updateTitle(id: id, title: title)
+            }
+            try writeMarkdown(id, markdown: newMarkdown)
+            return true
         }
-        return true
     }
 
     private struct PendingContent: Codable {

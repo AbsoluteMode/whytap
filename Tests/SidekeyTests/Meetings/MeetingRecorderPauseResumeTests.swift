@@ -169,6 +169,29 @@ final class MeetingRecorderPauseResumeTests: XCTestCase {
         sys.finishStream()
     }
 
+    func testSoloTailSurvivesPauseAndImmediateStopDrainsBothInputs() async throws {
+        for pause in [true, false] {
+            let mic = PauseResumeStubMicSource()
+            let sys = PauseResumeStubSystemSource()
+            let recorder = MeetingRecorder(micSource: mic, systemSource: sys,
+                micInUseProbe: PauseResumeStubMicInUse(), stagingRoot: stagingRoot)
+            try await recorder.start(prerecordSnapshot: Data(), meetingId: UUID())
+            for _ in 0..<200 {
+                sys.feed(Array(repeating: 0.2, count: 320))
+                if !pause { mic.feed(Array(repeating: 0.4, count: 320)) }
+            }
+            if pause {
+                try await Task.sleep(for: .milliseconds(250))
+                await recorder.pause()
+                try await recorder.resume()
+            }
+            let event = await recorder.stop(reason: .user)
+            XCTAssertEqual(event.totalDurationSeconds, 4)
+            let chunk = try XCTUnwrap(event.chunkURLs.first)
+            XCTAssertEqual(try Self.pcmSampleCount(in: chunk), 64000)
+        }
+    }
+
     // MARK: - (3) Privacy: system audio captured WHILE PAUSED must not be written
 
     /// PRIVACY contract: the user presses Pause precisely to stop capture.

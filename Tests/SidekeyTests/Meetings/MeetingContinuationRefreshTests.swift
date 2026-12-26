@@ -177,6 +177,40 @@ final class MeetingContinuationRefreshTests: XCTestCase {
         try await waitUntil { model.noteMarkdown == backend.markdown }
     }
 
+    func testFailedDoneShowsDraftAcrossSelectionAndCancelReloadsTheSavedNote() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let suite = "meeting.edits." + UUID().uuidString
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite); try? FileManager.default.removeItem(at: root) }
+        let store = try MeetingsStore(rootDirectory: root)
+        let id = UUID(), other = UUID()
+        for meeting in [id, other] {
+            _ = try await store.storeProcessedRecording(recordingId: meeting, startedAt: Date(), endedAt: Date(),
+                duration: 1, title: "Saved", markdown: "# Saved", transcript: [], continuation: nil)
+        }
+        let coordinator = MeetingsCoordinator(config: MeetingsConfig(defaults: defaults),
+            detector: StubbedMeetingDetector(), meetingsStore: store, meetingsEnabled: { true })
+        let settings = try XCTUnwrap(coordinator.settingsMeetingsContentController)
+        let (_, model) = try detail(settings)
+        settings.selectMeeting(id: id)
+        try await waitUntil { model.noteMarkdown == "# Saved" }
+        model.isEditing = true
+        _ = try await store.update(id: id, markdown: "# Other editor", version: 2)
+        model.commitEdit("# Draft")
+        let accepted = await coordinator.finishRecordingForQuit()
+        XCTAssertFalse(accepted)
+        XCTAssertNotNil(model.saveIssue)
+        settings.selectMeeting(id: other)
+        try await waitUntil { model.currentMeetingId == other && model.noteMarkdown == "# Saved" }
+        XCTAssertNil(model.saveIssue)
+        settings.selectMeeting(id: id)
+        try await waitUntil { model.noteMarkdown == "# Draft" && model.saveIssue != nil }
+        model.isEditing = true
+        model.cancelFromEditor()
+        try await waitUntil { model.noteMarkdown == "# Other editor" && model.saveIssue == nil }
+        XCTAssertFalse(coordinator.needsSaveBeforeQuit)
+    }
+
     func testProductionCoordinatorRefreshesBothHostsAfterContinuationAndDebouncedSave() async throws {
         let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let suite = "meeting.refresh." + UUID().uuidString

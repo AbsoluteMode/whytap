@@ -313,8 +313,20 @@ final class OpenAIRealtimeSession: BYOKUpstreamSession, @unchecked Sendable {
             if let delta = obj["delta"] as? String { deltas[item, default: ""] += delta }
             emitPartialLocked()
         case "conversation.item.input_audio_transcription.completed":
+            // A successful empty take releases the meeting's staged WAV.
+            // Require actual text or an explicit silence result. A server
+            // has one turn, so empty completion after words is ambiguous.
+            guard let transcript = obj["transcript"] as? String else {
+                failLocked(refusalCode)
+                return true
+            }
+            if dialect == .server, transcript.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+               !transcript.isEmpty || deltas.values.contains(where: { !$0.isEmpty }) {
+                failLocked(refusalCode)
+                return true
+            }
             place(item, after: nil)
-            completed[item] = (obj["transcript"] as? String) ?? ""
+            completed[item] = transcript
             // Push-to-talk has one turn: its completion is the take's end.
             if turns == .oneCommit { tailReached = true; endRequested = true }
             flushLocked()

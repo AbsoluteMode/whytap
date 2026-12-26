@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 extension ProviderAccount {
     /// Separate from the retired OpenAI speech credential; adding an LLM
@@ -73,15 +74,27 @@ struct ProviderKeyStore {
     /// an item that is not there as `nil`, and every other failure by throwing.
     func lookup(account: String) -> KeyLookup {
         if let remembered = pass.answer(for: account) { return remembered }
-        let answer = readLookup(account: account)
+        let answer = (try? readLookup(account: account)) ?? .unreadable
         pass.remember(answer, for: account)
         return answer
     }
 
-    private func readLookup(account: String) -> KeyLookup {
+    /// Meeting recovery must distinguish an unavailable Keychain prompt
+    /// from an unconfigured model. Other features keep their normal lookup.
+    func lookup(account: String, for feature: AIFeature) throws -> KeyLookup {
+        guard feature == .meetings || feature == .meetingNotes else { return lookup(account: account) }
+        if let remembered = pass.answer(for: account), remembered != .unreadable { return remembered }
+        let answer = try readLookup(account: account)
+        pass.remember(answer, for: account)
+        return answer
+    }
+
+    private func readLookup(account: String) throws -> KeyLookup {
         let stored: String?
         do {
             stored = try makeStore(account).read()
+        } catch KeychainError.unhandledError(errSecInDarkWake) {
+            throw KeychainError.unhandledError(errSecInDarkWake)
         } catch {
             return .unreadable
         }

@@ -204,6 +204,16 @@ final class MeetingsCoordinator {
     /// guard in that window.
     private var recorderStartInFlight = false
     private var preparingToQuit = false
+    private struct PendingSave {
+        let recorder: MeetingRecorder
+        let event: MeetingRecorder.FinalizedEvent
+        let startedAt: Date
+        let endedAt: Date
+        let language: String?
+        let continuation: MeetingContinuation?
+    }
+    private var pendingSaves: [UUID: PendingSave] = [:]
+    var onRecordingProblem: (String) -> Void = { _ in }
     /// The recording whose recorder is still starting. Its staging directory
     /// exists before `activeRecorder` is set, while the microphone start may
     /// wait for the user's permission answer.
@@ -297,10 +307,9 @@ final class MeetingsCoordinator {
     private var _settingsMeetingsContentController: MeetingsContentController?
 
     /// Bridge that surfaces note edits into `saveNoteEdit`. There are two
-    /// notes surfaces (standalone window and Settings > Notes), so each
-    /// content controller owns a bridge and cancellable.
+    /// notes surfaces (standalone window and Settings > Notes). Keep both
+    /// bridges alive so closing a window cannot cancel an outstanding edit.
     private var _editBridges: [MeetingsEditBridge] = []
-    private var _editBridgeCancellables: [AnyCancellable] = []
 
     var meetingsWindowController: MeetingsWindowController? {
         if let cached = _meetingsWindowController { return cached }
@@ -364,26 +373,31 @@ final class MeetingsCoordinator {
             guard let self, let store = self.meetingsStore else { return nil }
             // A whole-note save is still debouncing. Let it finish before
             // patching its file so it cannot overwrite the task correction.
-            guard !self._editBridges.contains(where: { $0.hasPendingSave(for: id) }) else {
+            guard !self._editBridges.contains(where: { $0.blocksRefresh(for: id) }) else {
                 throw CocoaError(.fileWriteUnknown)
             }
             let saved = try await store.updateTask(id: id, original: original, updated: updated)
             self.refreshOpenWindowIfNeeded()
             return saved
         }
+        registerEdits(bridge) { [weak controller] event, result in
+            controller?.detailPane.didSaveEdit(event, result: result)
+        }
+    }
+
+    func registerEdits(_ bridge: MeetingsEditBridge,
+                       didSave: @escaping (MeetingsEditBridge.EditEvent, MeetingsEditBridge.SaveResult) -> Void) {
         _editBridges.append(bridge)
-        _editBridgeCancellables.append(bridge.editEvents.sink { [weak self, weak bridge] event in
-            Task { @MainActor in
-                guard let self, let bridge else { return }
-                let saved = await self.saveNoteEdit(
-                    id: event.meetingId,
-                    markdown: event.markdown,
-                    clientVersion: event.clientVersion
-                )
-                bridge.finishSave(event, succeeded: saved)
-                if saved { self.refreshOpenWindowIfNeeded() }
-            }
-        })
+        bridge.save = { [weak self] event in
+            guard let self else { return .failed("Couldn’t save this note.") }
+            return await self.persistEdit(event)
+        }
+        bridge.didSave = { [weak self] event, result in
+            didSave(event, result)
+            // A failed draft may have been reselected during its write.
+            // Reload it from the bridge even if the file became unreadable.
+            self?.refreshOpenWindowIfNeeded()
+        }
     }
 
     /// AppDelegate hook — invoked when a new meeting lands so the sidebar
@@ -439,6 +453,9 @@ final class MeetingsCoordinator {
     var isRecording: Bool { activeRecorder != nil }
 
     var hasRecordingInProgress: Bool { isRecording || recorderStartInFlight }
+    var needsSaveBeforeQuit: Bool {
+        hasRecordingInProgress || !pendingSaves.isEmpty || _editBridges.contains { $0.hasOutstandingEdits }
+    }
 
     /// The recorder rotates chunks independently of the coordinator. A crash
     /// between rotations must leave a durable identity for the finished WAVs.
@@ -457,6 +474,20 @@ final class MeetingsCoordinator {
     /// Refresh the checkpoint with the latest language before stopping.
     /// A recorder still acquiring the microphone cannot hold up Quit.
     func finishRecordingForQuit() async -> Bool {
+        for (id, pending) in pendingSaves {
+            let event = await pending.recorder.retryFinalization(pending.event)
+            guard !event.writeFailed,
+                  persistFinalizeManifest(event: event, startedAt: pending.startedAt, endedAt: pending.endedAt,
+                      language: pending.language, reconnectMarkers: [], continuation: pending.continuation,
+                      awaitingFirstAttempt: true) else { return false }
+            pendingSaves[id] = nil
+        }
+        for bridge in _editBridges {
+            guard await bridge.flushForQuit() else { return false }
+        }
+        // A stop that finished during an edit write may have added another
+        // failed recording, even if there is no longer an active recorder.
+        guard pendingSaves.isEmpty, !_editBridges.contains(where: { $0.hasOutstandingEdits }) else { return false }
         let recorder = activeRecorder
         guard let id = recorder?.meetingId ?? startingRecorderId else { return true }
         guard let root = recorderStagingRoot else { return false }
@@ -473,6 +504,10 @@ final class MeetingsCoordinator {
             // Stop can return an empty event when an earlier Stop already
             // owns finalization. Either way, wait for the real event handler.
             await recorderFinalizedTask?.value
+        }
+        if !pendingSaves.isEmpty || _editBridges.contains(where: { $0.hasOutstandingEdits }) {
+            preparingToQuit = false
+            return false
         }
         return true
     }
@@ -500,7 +535,6 @@ final class MeetingsCoordinator {
         // can be safely finished off the MainActor.
         acceptEventsContinuation.finish()
         eventsContinuation.finish()
-        _editBridgeCancellables.forEach { $0.cancel() }
         launchRecoveryTask?.cancel()
         detectorEventConsumer?.cancel()
         pillEventConsumer?.cancel()
@@ -751,6 +785,7 @@ final class MeetingsCoordinator {
             await handleStop(meetingId: meetingId, reason: .user)
 
         case .pause(let meetingId):
+            guard activeRecorder?.meetingId == meetingId else { return }
             os_log(
                 "coordinator received pill pause (meetingId: %{public}@)",
                 log: Self.log, type: .info,
@@ -764,6 +799,7 @@ final class MeetingsCoordinator {
             await activeRecorder?.pause()
 
         case .resume(let meetingId):
+            guard activeRecorder?.meetingId == meetingId else { return }
             os_log(
                 "coordinator received pill resume (meetingId: %{public}@)",
                 log: Self.log, type: .info,
@@ -775,6 +811,10 @@ final class MeetingsCoordinator {
             do {
                 try await activeRecorder?.resume()
             } catch {
+                guard let activeRecorder, activeRecorder.meetingId == meetingId, activeRecorder.isRunning else { return }
+                pauseProvenance = .user
+                pill?.show(.paused(meetingId: meetingId, audioLevel: 0, duration: currentRecorderDuration()))
+                onRecordingProblem("Recording is paused. Check the microphone and try resuming.")
                 os_log(
                     "recorder resume failed (meetingId: %{public}@): %{public}@",
                     log: Self.log, type: .error,
@@ -825,12 +865,16 @@ final class MeetingsCoordinator {
                 try checkpointRecording(meetingId, in: root)
             } catch {
                 os_log("cannot checkpoint the meeting before capture", log: Self.log, type: .error)
+                onRecordingProblem("Recording couldn’t start. Check the available disk space and try again.")
                 return false
             }
         }
         do {
             try await recorder.start(prerecordSnapshot: prerecordSnapshot, meetingId: meetingId)
         } catch {
+            if !preparingToQuit, !(error is CancellationError) {
+                onRecordingProblem("Recording couldn’t start. Check the microphone and Whytap’s microphone access.")
+            }
             // A refused microphone or a cancelled start is not a recording.
             if let root {
                 manifestStore.delete(in: root.appendingPathComponent(meetingId.uuidString))
@@ -937,7 +981,7 @@ final class MeetingsCoordinator {
     /// finalize handler will fire via the subscribed stream and clean
     /// up shared state.
     func handleStop(meetingId: UUID, reason: MeetingRecorderStopReason) async {
-        guard let recorder = activeRecorder else { return }
+        guard let recorder = activeRecorder, recorder.meetingId == meetingId else { return }
         _ = await recorder.stop(reason: reason)
     }
 
@@ -1041,11 +1085,12 @@ final class MeetingsCoordinator {
             event.interruptedBySleep ? "true" : "false"
         )
 
+        if let current = activeRecorder?.meetingId, current != event.meetingId { return }
         let startedAt = self.activeRecorderStartedAt ?? Date(
             timeIntervalSinceNow: -event.totalDurationSeconds
         )
         let continuation = activeReconnect?.continuation
-        let combinedEvent = event
+        let recorder = activeRecorder
         let endedAt = now()
         let language = config.preferredLanguage
 
@@ -1071,23 +1116,28 @@ final class MeetingsCoordinator {
         // stream lifecycle.
         pill?.hide()
 
-        if combinedEvent.reason == .autoEnd {
-            stagePendingReconnect(PendingReconnect(
-                event: combinedEvent,
-                startedAt: startedAt,
-                endedAt: endedAt,
-                continuation: continuation
-            ))
+        // A zero-frame part has no WAV and can never earn a processing
+        // receipt. Never make the next recording depend on such a part.
+        // A silent WAV has samples and remains a valid predecessor.
+        if event.reason == .autoEnd, !event.chunkURLs.isEmpty, !event.writeFailed, config.isEnabled {
+            stagePendingReconnect(PendingReconnect(event: event, startedAt: startedAt, endedAt: endedAt,
+                                                   continuation: continuation))
         }
-
-        if let root = recorderStagingRoot, combinedEvent.chunkURLs.isEmpty || !config.isEnabled {
+        if let root = recorderStagingRoot, !event.writeFailed && (event.chunkURLs.isEmpty || !config.isEnabled) {
             manifestStore.delete(in: root.appendingPathComponent(event.meetingId.uuidString))
         }
-        if preparingToQuit && config.isEnabled {
-            persistFinalizeManifest(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
+        if config.isEnabled && (preparingToQuit || event.writeFailed) {
+            let saved = persistFinalizeManifest(event: event, startedAt: startedAt, endedAt: endedAt,
                 language: language, reconnectMarkers: [], continuation: continuation, awaitingFirstAttempt: true)
-        } else if config.isEnabled {
-            _ = enqueueFinalizedRecording(event: combinedEvent, startedAt: startedAt, endedAt: endedAt,
+            if let recorder, !saved || event.writeFailed {
+                pendingSaves[event.meetingId] = PendingSave(recorder: recorder, event: event,
+                    startedAt: startedAt, endedAt: endedAt, language: language, continuation: continuation)
+                if !preparingToQuit {
+                    onRecordingProblem("The recording couldn’t be saved completely. Check disk space and quit Whytap to retry.")
+                }
+            }
+        } else if config.isEnabled && !event.chunkURLs.isEmpty {
+            _ = enqueueFinalizedRecording(event: event, startedAt: startedAt, endedAt: endedAt,
                 reconnectMarkers: [], language: language, continuation: continuation)
         }
         // Publish the completed part and reconnect candidate before yielding.
@@ -1261,11 +1311,10 @@ final class MeetingsCoordinator {
                     type: .default,
                     event.meetingId.uuidString
                 )
-                if progressBeforeAttempt?.status == .failed {
-                    try? await meetingsStore?.updateProgress(
-                        id: targetMeetingId,
-                        status: .failed,
-                        failureReason: progressBeforeAttempt?.failureReason
+                if let prior = progressBeforeAttempt,
+                   prior.status == .failed || (continuation != nil && prior.status == .ready) {
+                    _ = try? await meetingsStore?.updateProgress(
+                        id: targetMeetingId, status: prior.status, failureReason: prior.failureReason
                     )
                 }
                 refreshOpenWindowIfNeeded()
@@ -1309,6 +1358,7 @@ final class MeetingsCoordinator {
     /// Write the recovery manifest next to the chunks. A manifest we could
     /// not persist is not fatal — processing still runs — but it means this
     /// meeting is NOT crash-safe, so log it loudly.
+    @discardableResult
     private func persistFinalizeManifest(
         event: MeetingRecorder.FinalizedEvent,
         startedAt: Date,
@@ -1317,8 +1367,8 @@ final class MeetingsCoordinator {
         reconnectMarkers: [TranscriptReconnectMarker],
         continuation: MeetingContinuation? = nil,
         awaitingFirstAttempt: Bool = false
-    ) {
-        guard let firstChunkURL = event.chunkURLs.first else { return }
+    ) -> Bool {
+        guard let firstChunkURL = event.chunkURLs.first else { return !event.writeFailed }
         let recorderDir = firstChunkURL.deletingLastPathComponent()
         var manifest = MeetingFinalizeManifest(
             recorderMeetingId: event.meetingId,
@@ -1336,12 +1386,14 @@ final class MeetingsCoordinator {
         manifest.transcriptOnly = event.transcriptOnly ? true : nil
         do {
             try manifestStore.write(manifest, to: recorderDir)
+            return true
         } catch {
             os_log(
                 "manifest write failed (recorderId: %{public}@, error: %{public}@) — meeting not crash-safe",
                 log: Self.log, type: .error,
                 event.meetingId.uuidString, String(describing: error)
             )
+            return false
         }
     }
 
@@ -1700,6 +1752,7 @@ final class MeetingsCoordinator {
         // is consistent with the recorder's state the instant pause() returns.
         pauseProvenance = .system
         await recorder.pause()
+        guard activeRecorder === recorder, recorder.isRunning, recorder.isPaused else { return }
         // Transition the pill directly via `show(.paused(...))` so the
         // pill does NOT emit a `.pause` event (those are reserved for
         // the user-initiated path through the Pause button — calling
@@ -1777,6 +1830,7 @@ final class MeetingsCoordinator {
         )
         do {
             try await recorder.resume()
+            guard activeRecorder === recorder, recorder.isRunning, !recorder.isPaused else { return nil }
             // Resume succeeded: the recorder is active again, no current
             // pause. Clear provenance so the coordinator is back to a
             // clean running state.
@@ -1998,7 +2052,7 @@ final class MeetingsCoordinator {
     private func isStagedRecordingInUse(_ id: UUID) -> Bool {
         id == activeRecorder?.meetingId || id == startingRecorderId
             || id == activeReconnect?.recordingId || processingTasks[id] != nil
-            || importingRecordingIds.contains(id)
+            || pendingSaves[id] != nil || importingRecordingIds.contains(id)
     }
 
     /// UUID-named directories nothing can process any more (no decodable
@@ -2094,37 +2148,27 @@ final class MeetingsCoordinator {
     /// written and no alert is shown.
     @discardableResult
     func saveNoteEdit(id: UUID, markdown: String, clientVersion: Int) async -> Bool {
-        guard let store = meetingsStore else {
-            os_log(
-                "saveNoteEdit no-op (meetingsStore nil)",
-                log: Self.log, type: .info
-            )
-            return false
+        let result = await persistEdit(.init(meetingId: id, markdown: markdown, clientVersion: clientVersion))
+        if case .saved = result { return true }
+        return false
+    }
+
+    private func persistEdit(_ event: MeetingsEditBridge.EditEvent) async -> MeetingsEditBridge.SaveResult {
+        let failure = MeetingsEditBridge.SaveResult.failed(
+            "Couldn’t save the note. Check disk space, then choose Edit and Done to retry or Cancel to discard.")
+        guard let store = meetingsStore, event.clientVersion >= 0, event.clientVersion < Int.max else {
+            return failure
         }
-        let version = clientVersion + 1
         do {
-            guard try await store.update(id: id, markdown: markdown, version: version) else {
-                os_log(
-                    "save skipped: meeting no longer stored (meetingId: %{public}@)",
-                    log: Self.log, type: .info,
-                    id.uuidString
-                )
-                return false
+            if let version = try await store.saveEdit(id: event.meetingId, markdown: event.markdown,
+                                                      version: event.clientVersion + 1) {
+                return .saved(version)
             }
-            try await store.updateTitle(id: id, title: Self.extractH1Title(from: markdown))
-            os_log(
-                "save persisted (meetingId: %{public}@, version: %{public}d)",
-                log: Self.log, type: .info,
-                id.uuidString, version
-            )
-            return true
+            if try await store.progressStatus(id: event.meetingId) == nil { return .deleted }
+            return .failed("The note changed elsewhere. Copy your changes, then choose Edit and Cancel to reload.")
         } catch {
-            os_log(
-                "saveNoteEdit store update failed (meetingId: %{public}@, error: %{public}@)",
-                log: Self.log, type: .error,
-                id.uuidString, String(describing: error)
-            )
-            return false
+            os_log("could not persist meeting edit", log: Self.log, type: .error)
+            return failure
         }
     }
 
@@ -2202,6 +2246,8 @@ final class MeetingsCoordinator {
             ) else { return false }
             eventsContinuation.yield(.newMeetingAvailable(id: meetingId))
             return true
+        } catch KeychainError.unhandledError(errSecInDarkWake) {
+            return false
         } catch {
             os_log(
                 "retryNotes failed (meetingId: %{public}@, error: %{public}@)",
@@ -2230,6 +2276,8 @@ final class MeetingsCoordinator {
             _ = try? await store.updateProgress(id: meetingId, status: .ready, failureReason: nil)
             eventsContinuation.yield(.newMeetingAvailable(id: meetingId))
             return true
+        } catch KeychainError.unhandledError(errSecInDarkWake) {
+            return false
         } catch {
             os_log(
                 "make notes failed (meetingId: %{public}@, error: %{public}@)",
@@ -2316,6 +2364,10 @@ final class MeetingsCoordinator {
             )
             return false
         }
+        pendingSaves = pendingSaves.filter { _, pending in
+            (pending.continuation?.meetingId ?? pending.event.meetingId) != id
+        }
+        for bridge in _editBridges { bridge.discardEdit(for: id) }
         os_log(
             "meeting deleted (meetingId: %{public}@)",
             log: Self.log, type: .info,
@@ -2429,7 +2481,7 @@ final class MeetingsCoordinator {
     /// the sidebar falls back to "Untitled". The prompt contract is
     /// that the markdown ALWAYS starts with `# <title>` — this helper
     /// just defends against weird LLM outputs without crashing.
-    static func extractH1Title(from markdown: String) -> String? {
+    nonisolated static func extractH1Title(from markdown: String) -> String? {
         for rawLine in markdown.split(separator: "\n", maxSplits: 16, omittingEmptySubsequences: false) {
             let line = rawLine.trimmingCharacters(in: .whitespaces)
             if line.isEmpty { continue }

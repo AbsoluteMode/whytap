@@ -268,8 +268,41 @@ final class SystemAudioVADProbeTests: XCTestCase {
 
 extension SystemAudioVADProbeTests {
 
-    /// First `audioBufferStream()` call on a probe whose audio source has not
-    /// yet been started: the source must be started exactly once, never stopped.
+    func testInitialTapFailureRetriesAndWarningsStopWithCapture() async throws {
+        for failures in [1, 5] {
+            let fake = FakeAudioSource()
+            fake.failStarts = failures
+            var warnings = 0
+            let probe = SystemAudioVADProbe(vad: StubbedVAD(probabilities: [0]), audioSource: fake,
+                initialTapRefreshDelaySeconds: 0, retryDelays: [0, 0, 0, 0, 0], onUnavailable: { warnings += 1 })
+            let stream = probe.audioBufferStream()
+            try await Task.sleep(for: .milliseconds(100))
+            if failures == 1 {
+                fake.sendSamples([0.5])
+                let received = await firstValue(from: stream, within: 1)
+                XCTAssertEqual(received, [0.5])
+            }
+            await probe.stop()
+            XCTAssertEqual(fake.startCount, min(5, failures + 1))
+            XCTAssertEqual(warnings, failures == 5 ? 1 : 0)
+        }
+    }
+
+    func testStopCancelsQueuedRebuildWhenSubscriptionIsReplaced() async throws {
+        let fake = FakeAudioSource()
+        let probe = SystemAudioVADProbe(vad: StubbedVAD(probabilities: [0]), audioSource: fake,
+                                        initialTapRefreshDelaySeconds: 0)
+        _ = probe.audioBufferStream()
+        for _ in 0..<50 where fake.startCount == 0 { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(fake.startCount, 1)
+        _ = probe.audioBufferStream()
+        await probe.stop()
+        await Task.yield()
+        XCTAssertEqual(probe.tapRebuildCount, 0)
+        XCTAssertEqual(fake.stopCount, 1)
+        XCTAssertEqual(fake.startCount, 1)
+    }
+
     func test_audioBufferStream_firstCall_startsSourceOnce() async throws {
         let stub = StubbedVAD(probabilities: [0.0])
         let fake = FakeAudioSource()
@@ -385,8 +418,11 @@ extension SystemAudioVADProbeTests {
 /// audio-callback and MainActor paths can both read counts safely.
 final class FakeAudioSource: SystemAudioSourceStreaming, @unchecked Sendable {
     private let lock = NSLock()
-    private(set) var startCount: Int = 0
-    private(set) var stopCount: Int = 0
+    var failStarts = 0
+    private var starts = 0
+    private var stops = 0
+    var startCount: Int { lock.withLock { starts } }
+    var stopCount: Int { lock.withLock { stops } }
 
     private var currentContinuation: AsyncStream<[Float]>.Continuation?
 
@@ -400,17 +436,18 @@ final class FakeAudioSource: SystemAudioSourceStreaming, @unchecked Sendable {
     }
 
     func start() async throws {
-        lock.lock()
-        startCount += 1
-        lock.unlock()
+        try lock.withLock {
+            starts += 1
+            if starts <= failStarts { throw CocoaError(.fileReadUnknown) }
+        }
     }
 
     func stop() async {
-        lock.lock()
-        stopCount += 1
-        currentContinuation?.finish()
-        currentContinuation = nil
-        lock.unlock()
+        lock.withLock {
+            stops += 1
+            currentContinuation?.finish()
+            currentContinuation = nil
+        }
     }
 
     /// Push samples into the currently active stream (simulates CoreAudio callback).

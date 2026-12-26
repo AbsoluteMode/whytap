@@ -81,6 +81,9 @@ final class EdgeFanModel: ObservableObject {
 final class EdgeFanPanel: NSPanel {
     private let model = EdgeFanModel()
     private var slots: AnyCancellable?
+    private var shotObservation: AnyCancellable?
+    private var preparingShot = false
+    private var deferredPresentation: (anchor: EdgeAnchor, visible: CGRect, status: EdgeFanStatus)?
     private let store: HoverLayoutStore
     private let appState: AppState
     private var wheel = EdgeFanScroll()
@@ -138,17 +141,37 @@ final class EdgeFanPanel: NSPanel {
         view.frame = rect
         contentView = view
         model.activate = { [weak self] in self?.activate($0) }
-        model.dismiss = { [weak self] in self?.collapse() }
+        model.dismiss = { [weak self] in
+            guard let self, !self.preparingShot else { return }
+            self.collapse()
+        }
         model.customize = { [weak self] in self?.customize($0) }
         model.scroll = { [weak self] in self?.scroll(by: $0) }
         model.moveTool = { [weak self] in self?.moveTool($0, $1) }
         model.editQuery = { [weak self] in self?.editQuery($0) }
         model.searchCommand = { [weak self] in self?.handleSearchCommand($0) }
         model.takeSearchFocus = { [weak self] id in
-            guard let self, self.focusPending, self.model.search?.id == id else { return false }
+            guard let self, !self.preparingShot, self.focusPending, self.model.search?.id == id else { return false }
             self.focusPending = false
             self.makeKey()
             return true
+        }
+        // Both the global shortcut and the fan go through this same capture
+        // interval. @Published sends its new value before the setter returns.
+        shotObservation = self.appState.$screenshotPreparing.removeDuplicates().sink { [weak self] preparing in
+            guard let self else { return }
+            self.preparingShot = preparing
+            if preparing {
+                self.pendingOpen?.cancel()
+                self.pendingOpen = nil
+                self.pendingLift?.cancel()
+                self.pendingLift = nil
+                return
+            }
+            if self.model.expanded || self.start != nil { self.collapse() }
+            if let pending = self.deferredPresentation {
+                self.present(anchor: pending.anchor, visible: pending.visible, status: pending.status)
+            }
         }
         slots = self.store.objectWillChange
             .merge(with: HotkeyPreferences.shared.objectWillChange)
@@ -165,7 +188,7 @@ final class EdgeFanPanel: NSPanel {
 
     override func resignKey() {
         super.resignKey()
-        if model.search != nil && !trackingMenu { collapse() }
+        if model.search != nil && !trackingMenu && !preparingShot { collapse() }
     }
 
     private func makeLayout(for anchor: EdgeAnchor, status: EdgeFanStatus, offset: Int,
@@ -194,6 +217,11 @@ final class EdgeFanPanel: NSPanel {
     }
 
     func present(anchor: EdgeAnchor, visible: CGRect, status: EdgeFanStatus) {
+        if preparingShot {
+            deferredPresentation = (anchor, visible, status)
+            return
+        }
+        deferredPresentation = nil
         if status.indicatorOnly != model.status.indicatorOnly { collapse() }
         if self.anchor != anchor || workArea != visible || model.status.recording != status.recording {
             collapse()
@@ -215,6 +243,7 @@ final class EdgeFanPanel: NSPanel {
     }
 
     func hideFan() {
+        deferredPresentation = nil
         collapse()
         if isVisible { orderOut(nil) }
     }
@@ -246,6 +275,15 @@ final class EdgeFanPanel: NSPanel {
         if target == .search {
             guard model.expanded else { return }
             beginSearch(keepOpen: true)
+            return
+        }
+        guard !preparingShot else { return }
+        if target == .tool(.screenshot) {
+            guard model.expanded else { return }
+            // The action starts capture synchronously. A permission prompt or
+            // an ignored request has no capture and no completion to wait for.
+            onAction(target)
+            if !preparingShot { collapse() }
             return
         }
         if model.hasQuery && (target == .orb || target == .closeAnswer) {
@@ -353,6 +391,7 @@ final class EdgeFanPanel: NSPanel {
             return false
         }
         if start != nil || trackingMenu { return true }
+        if preparingShot { return model.expanded || model.hovered != nil }
         if model.expanded && !keepsSearchOpen {
             let cards = companionFrames()
             if !EdgeFanLayout.retainsFan(at: cursor, frame: menuBounds, notification: cards.notification,
@@ -406,6 +445,7 @@ final class EdgeFanPanel: NSPanel {
               fromShortcut || (model.status.permitsHover && !model.expanded) else { return }
         pendingOpen?.cancel()
         pendingOpen = nil
+        guard !preparingShot else { return }
         openedByShortcut = fromShortcut
         if !model.expanded && model.layout.window.offset != 0 {
             updateLayout(for: currentAnchor, status: model.status, offset: 0)
@@ -418,7 +458,7 @@ final class EdgeFanPanel: NSPanel {
     }
 
     private func scroll(by steps: Int) {
-        guard model.expanded, start == nil || model.lift != nil, !trackingMenu, steps != 0 else { return }
+        guard !preparingShot, model.expanded, start == nil || model.lift != nil, !trackingMenu, steps != 0 else { return }
         let window = model.layout.window
         let offset = max(0, min(window.maxOffset, window.offset + steps))
         guard offset != window.offset else { return }
@@ -526,6 +566,12 @@ final class EdgeFanPanel: NSPanel {
     }
 
     override func sendEvent(_ event: NSEvent) {
+        if preparingShot {
+            switch event.type {
+            case .leftMouseDown, .leftMouseDragged, .leftMouseUp, .rightMouseDown, .scrollWheel, .keyDown: return
+            default: break
+            }
+        }
         let cursor = convertPoint(toScreen: event.locationInWindow)
         if model.search != nil {
             switch event.type {

@@ -111,8 +111,17 @@ final class CaseHistoryAlertTests: XCTestCase {
         XCTAssertTrue(panel.ignoresMouseEvents)
         panel.show(card, under: island, matching: owner) { XCTFail("Cancelled presentation completed") }
         XCTAssertEqual(calls, 1)
-        XCTAssertEqual(panel.frame.midX, island.midX, accuracy: 0.5)
-        XCTAssertEqual(panel.frame.maxY - 32, island.minY - 8, accuracy: 0.5)
+        // The same protected panel follows Edge on a fresh installation.
+        let fallback = CaseHistoryAlertPanel.panelFrame(under: island, width: card.width)
+        XCTAssertEqual(fallback.midX, island.midX, accuracy: 0.5)
+        XCTAssertEqual(fallback.maxY - 32, island.minY - 8, accuracy: 0.5)
+        let display = IslandScreenResolver.currentDescriptor()
+        let expected = display.edge.map { anchor in
+            EdgePopupLayout(anchor: anchor).place(fallback.insetBy(dx: 32, dy: 32).size, in: display.visibleFrame)
+                .insetBy(dx: -32, dy: -32)
+        } ?? fallback
+        XCTAssertEqual(panel.frame.midX, expected.midX, accuracy: 0.5)
+        XCTAssertEqual(panel.frame.maxY, expected.maxY, accuracy: 0.5)
         panel.hide()
         let start = ContinuousClock.now
         var elapsed: Duration?

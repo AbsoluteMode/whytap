@@ -458,6 +458,9 @@ final class EdgeFanTests: XCTestCase {
             XCTAssertEqual(current?.fan?.voice, .dropProcessing)
             XCTAssertTrue(flow.answerPanelVisible)
         }
+        XCTAssertEqual(flow.dropFace.wing, .hidden, "Insertion has no strip beside the ring")
+        XCTAssertTrue(flow.dropFace.label.isEmpty)
+        XCTAssertEqual(flow.wing, .answerControls)
         state.phase = .deliveryFailed
         flow.dropPhaseChanged(.deliveryFailed, failureMessage: "Offline")
         try await settle()

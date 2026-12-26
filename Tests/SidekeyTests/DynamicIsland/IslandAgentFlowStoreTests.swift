@@ -152,15 +152,21 @@ final class IslandAgentFlowStoreTests: XCTestCase {
     /// `RunLoop.main`-scheduled `.idle` never gets delivered.
     func test_dropWingClearsAfterIdleViaPhaseMirror_withLateTranscript() async {
         let (store, _) = makeStore()
+        AppState.shared.phase = .verifying
+        await drainMain()
+        XCTAssertEqual(store.wing, .acting)
         AppState.shared.phase = .inserting
         await drainMain()
-        XCTAssertEqual(store.wing, .acting, "precondition: inserting shows thinking…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertTrue(store.isActive)
 
         store.dropTranscriptUpdated("привет, как дела?")  // trailing STT partial
+        XCTAssertEqual(store.wing, .hidden)
         AppState.shared.phase = .idle                       // drop finished
         await drainMain()
 
-        XCTAssertEqual(store.wing, .hidden, "thinking… must clear after idle")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertFalse(store.isActive)
     }
 
     // `streamingText` / `currentToolLabel` / `status` on AskResponseStore are
@@ -623,10 +629,10 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         store.dropPhaseChanged(.verifying)
         if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
         XCTAssertEqual(store.activityLabel, "thinking…")
-        // The paste tail has its own label and no active LLM provider.
         store.dropPhaseChanged(.inserting)
-        if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
-        XCTAssertEqual(store.activityLabel, "pasting…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertEqual(store.wingFaceWidth, 0)
+        XCTAssertTrue(store.activityLabel.isEmpty)
     }
 
     func testDropSmartPostProcessExposesCleanupBrand() {
@@ -645,7 +651,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         XCTAssertEqual(store.recordingProviderBrand, cleanupBrand)
 
         store.dropPhaseChanged(.inserting)
-        if case .acting = store.wing {} else { XCTFail("expected acting, got \(store.wing)") }
+        XCTAssertEqual(store.wing, .hidden)
         XCTAssertNil(store.recordingProviderBrand)
 
         store.dropPhaseChanged(.idle)
@@ -660,8 +666,9 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         })
         store.dropPhaseChanged(.recording)
         store.dropPhaseChanged(.inserting)
-        XCTAssertEqual(store.wing, .acting)
-        XCTAssertEqual(store.activityLabel, "pasting…")
+        XCTAssertEqual(store.wing, .hidden)
+        XCTAssertEqual(store.wingFaceWidth, 0)
+        XCTAssertTrue(store.activityLabel.isEmpty)
         XCTAssertNil(store.recordingProviderBrand)
         XCTAssertEqual(cleanupBrandReads, 0)
     }

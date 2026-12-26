@@ -139,7 +139,7 @@ final class TodoFloatingPanel: NSPanel {
         self.screens = screens
         super.init(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel, .resizable],
                    backing: .buffered, defer: true)
-        title = "To-do"
+        title = HoverToolRegistry.info(for: .tasks).title
         isReleasedWhenClosed = false
         isOpaque = false
         backgroundColor = .clear

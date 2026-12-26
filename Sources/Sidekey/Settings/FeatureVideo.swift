@@ -54,7 +54,7 @@ enum FeatureVideo: String, CaseIterable {
         case .layoutSwitch: return "Type Helper"
         case .history: return "History"
         case .display: return "Display"
-        case .todo: return "To-do"
+        case .todo: return HoverToolRegistry.info(for: .tasks).title
         case .calendar: return "Calendar"
         case .caseVault: return "Case"
         case .hover: return "Hover"

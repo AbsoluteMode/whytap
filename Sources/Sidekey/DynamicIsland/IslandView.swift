@@ -4313,7 +4313,7 @@ private struct IslandOrbSlot: View {
                     .background(.white, in: Circle())
                     .offset(x: 3, y: 1)
                     .transition(.scale(scale: 0.3).combined(with: .opacity))
-                    .accessibilityLabel("\(todoContext.attached.count) To-do tasks go with the next Agent request")
+                    .accessibilityLabel("\(todoContext.attached.count) tasks go with the next Agent request")
             }
         }
         .animation(.spring(response: 0.3, dampingFraction: 0.6), value: todoContext.attached.count)

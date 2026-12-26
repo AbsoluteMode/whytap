@@ -228,7 +228,7 @@ final class TodoCheckRunner: ObservableObject {
         let harness = store.harness
 
         guard let command = whytapMCPCommand() else {
-            return fail("To-do can’t be reached from this build of Whytap.")
+            return fail("Tasks can’t be reached from this build of Whytap.")
         }
         let integrations: [HarnessIntegration]
         do {

@@ -99,7 +99,7 @@ enum HoverToolRegistry {
             return HoverToolInfo(title: "Display", sfSymbol: "sun.max", kind: .inlinePanel,
                                  description: "Screen brightness and Extra boost")
         case .tasks:
-            return HoverToolInfo(title: "To-do", sfSymbol: "checklist", kind: .inlinePanel,
+            return HoverToolInfo(title: "Tasks", sfSymbol: "checklist", kind: .inlinePanel,
                                  description: "Quick local tasks and completion history")
         case .calendar:
             return HoverToolInfo(title: "Calendar", sfSymbol: "calendar", kind: .inlinePanel,

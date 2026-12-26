@@ -82,18 +82,18 @@ enum CodingAgentPrompt {
     // WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
     static func todoConnector() -> String {
         """
-        I use Whytap, a macOS app that lives in the notch. I want its To-do to pick up tasks from one more service.
+        I use Whytap, a macOS app that lives in the notch. I want Tasks to collect items from one more service.
 
         The service: <say which service and what should become a task, for example "Linear: issues assigned to me that changed">
 
         There are two ways. Choose the one that fits and tell me why.
 
-        A. A service for To-do's own check. Whytap asks my Claude Code every few minutes to read the services I switched on and add what needs me. A service is an MCP server that Claude Code has.
+        A. A service for the built-in Tasks check. Whytap asks my Claude Code every few minutes to read the services I switched on and add what needs me. A service is an MCP server that Claude Code has.
         1. Check first whether an official or well-maintained MCP server for this service exists. If it does, propose installing it instead of writing one, and say who maintains it.
         2. Otherwise write a small local MCP server (stdio) in `~/whytap-integrations/<name>/` with a README that lists its tools.
         3. The check may call only tools the server marks as read-only. Give every reading tool the MCP annotation `readOnlyHint: true`, and never give it to a tool that sends, posts, creates, changes or deletes. Make the reading tools take a "since" time and a small limit, and return a stable id and an https link for each item.
         4. Register it for Claude Code at user level with `claude mcp add --scope user <name> -- <command> [args]` and check it with `claude mcp list`.
-        5. Tell me the server's name. In Whytap, Settings → Features → To-do → Connectors → Refresh shows it; I switch it on there and write its rule.
+        5. Tell me the server's name. In Whytap, Settings → Features → Tasks → Connectors → Refresh shows it; I switch it on there and write its rule.
 
         B. A script that adds tasks by itself, with no model. Good when the rule is exact (for example "every issue assigned to me").
         1. Write the script in `~/whytap-integrations/<name>/` and schedule it with a LaunchAgent at the interval I name.

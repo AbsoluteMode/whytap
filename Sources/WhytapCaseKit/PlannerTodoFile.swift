@@ -81,11 +81,12 @@ public enum PlannerTodoFile {
     }
 
     /// Depth-first tree; completed tasks only with includeCompleted.
-    public static func listing(_ nodes: [TodoNode], includeCompleted: Bool, delivery: String) -> AppControlValue {
+    public static func listing(_ nodes: [TodoNode], includeCompleted: Bool, delivery: String, projects: [String] = []) -> AppControlValue {
         let shown = TodoTree.ordered(nodes) { includeCompleted || !$0.completed }
         return .object([
             "delivery": .string(delivery),
             "activeCount": .int(nodes.filter { !$0.completed }.count),
+            "projects": .array(projects.map(AppControlValue.string)),
             "tasks": .array(shown.map { entry in
                 var row = taskValue(entry.node)
                 row["depth"] = .int(entry.depth)
@@ -100,6 +101,7 @@ public enum PlannerTodoFile {
         var row: [String: AppControlValue] = [
             "id": .string(node.id.uuidString), "title": .string(node.title), "completed": .bool(node.completed),
             "createdAt": .string(ISO8601DateFormatter().string(from: node.createdAt)),
+            "project": node.project.map(AppControlValue.string) ?? .null,
             "parentID": node.parentID.map { .string($0.uuidString) } ?? .null
         ]
         // Only tasks that have details carry the key, so plain tasks read as before.
@@ -133,11 +135,11 @@ public enum PlannerTodoFile {
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
             attributes: [.posixPermissions: 0o700])
         let fd = open(url.path + ".lock", O_RDWR | O_CREAT | O_CLOEXEC, 0o600)
-        guard fd >= 0 else { throw Failure("unavailable", "Couldn’t open the to-do lock file.") }
+        guard fd >= 0 else { throw Failure("unavailable", "Couldn’t open the task lock file.") }
         defer { close(fd) }
         let deadline = Date().addingTimeInterval(timeout)
         while flock(fd, LOCK_EX | LOCK_NB) != 0 {
-            guard Date() < deadline else { throw Failure("busy", "The to-do list is being saved. Retry in a moment.") }
+            guard Date() < deadline else { throw Failure("busy", "The task list is being saved. Retry in a moment.") }
             usleep(10_000)
         }
         defer { flock(fd, LOCK_UN) }
@@ -173,7 +175,8 @@ public enum PlannerTodoFile {
             var rows = archive["tasks"] as! [[String: Any]]
             let before = nodes(rows)
             var after = before
-            let reply = try request.apply(to: &after, now: now)
+            let projects = archive["projects"] as? [String]
+            let reply = try request.apply(to: &after, now: now, projects: projects ?? [])
             guard after != before else { return reply("file") }
             let byID = Dictionary(after.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
             rows = rows.compactMap { row in
@@ -183,16 +186,17 @@ public enum PlannerTodoFile {
             let known = Set(before.map(\.id))
             rows += after.filter { !known.contains($0.id) }.map { merged([:], $0) }
             archive["tasks"] = rows
+            archive["projects"] = TodoTree.projects(projects, including: after)
             let data = try JSONSerialization.data(withJSONObject: archive)
             guard data.count <= maxFileSize else {
-                throw Failure("too_many_tasks", "The to-do file would exceed its size limit. Nothing was changed.")
+                throw Failure("too_many_tasks", "The task file would exceed its size limit. Nothing was changed.")
             }
             // The edited bytes must still load in the app before they replace the file.
             guard isValidArchive(data) else { throw unreadable }
             try data.write(to: url, options: writeOptions)
             try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
             guard nodes(try readRaw(url)["tasks"] as! [[String: Any]]) == after else {
-                throw Failure("unconfirmed", "The to-do file did not contain the change after saving.")
+                throw Failure("unconfirmed", "The task file did not contain the change after saving.")
             }
             return reply("file")
         }
@@ -219,7 +223,7 @@ public enum PlannerTodoFile {
                                 (try? JSONSerialization.data(withJSONObject: object)).flatMap {
                                     try? JSONDecoder().decode(TodoDetails.self, from: $0)
                                 }
-                            })
+                            }, project: row["project"] as? String)
         }
     }
 
@@ -235,6 +239,7 @@ public enum PlannerTodoFile {
         if node.completedAt == nil { row.removeValue(forKey: "completedAt") }
         else if previous?.completedAt != node.completedAt { row["completedAt"] = node.completedAt!.timeIntervalSinceReferenceDate }
         if let parent = node.parentID { row["parentID"] = parent.uuidString } else { row.removeValue(forKey: "parentID") }
+        row["project"] = node.project
         if let status = node.status { row["status"] = status } else { row.removeValue(forKey: "status") }
         // Unchanged details keep their stored object, with its exact numbers.
         if previous?.details != node.details {
@@ -276,6 +281,7 @@ public enum PlannerTodoFile {
             var createdAt: Date
             var completedAt: Date?
             var parentID: UUID?
+            var project: String?
             var status: String?
             var details: TodoDetails?
         }
@@ -291,6 +297,7 @@ public enum PlannerTodoFile {
             var timeZoneIdentifier: String
         }
         var version: Int
+        var projects: [String]?
         var tasks: [Task]
         var events: [Event]
     }
@@ -300,9 +307,14 @@ public enum PlannerTodoFile {
               archive.version == 1, archive.tasks.count <= maxTasks, archive.events.count <= maxTasks,
               Set(archive.tasks.map(\.id)).count == archive.tasks.count,
               Set(archive.events.map(\.id)).count == archive.events.count else { return false }
+        let projects = archive.projects ?? []
+        let names = Set(projects)
+        guard Set(projects.map { $0.lowercased() }).count == projects.count,
+              projects.allSatisfy({ isValidTitle($0) && normalizedTitle($0) == $0 }),
+              archive.tasks.allSatisfy({ $0.project.map(names.contains) ?? true }) else { return false }
         let nodes = archive.tasks.map {
             TodoNode(id: $0.id, title: $0.title, completed: $0.completed, createdAt: $0.createdAt,
-                     completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details)
+                     completedAt: $0.completedAt, parentID: $0.parentID, status: $0.status, details: $0.details, project: $0.project)
         }
         guard TodoTree.isValid(nodes) else { return false }
         return archive.tasks.allSatisfy {
@@ -327,6 +339,6 @@ public enum PlannerTodoFile {
     }
 
     private static var unreadable: Failure {
-        Failure("planner_unreadable", "The to-do file can’t be read safely, so it was left unchanged. Open To-do in Whytap and use Retry, or restore a backup.")
+        Failure("planner_unreadable", "The task file can’t be read safely, so it was left unchanged. Open Tasks in Whytap and use Retry, or restore a backup.")
     }
 }

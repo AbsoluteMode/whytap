@@ -2015,7 +2015,7 @@ AgentOtherSection is only the shared switch logic and words. WHY:
 Settings is being rebuilt around features, in steps. FeatureCatalog
 (Settings/Features) is the list of features as data: for each AppFeature (Drop,
 Agent, Meeting Notes, Google search, Translate & Subtitles, Screenshots,
-History, Display, To-do, Calendar, Case, Hover, Notify, Monitor) its
+History, Display, Tasks, Calendar, Case, Hover, Notify, Monitor) its
 name, one phrase, bundled clip if any, shortcuts (FeatureHotkey, keys read live
 from HotkeyConfiguration), how it is turned on, where its settings are shown
 today, and its requirements (a model route, a macOS permission, the OpenAI key
@@ -2117,7 +2117,7 @@ Case (AppFeature.caseVault, raw value "case") are island tools with their own
 screens too: no switch (the card points to Toolbox), their tool shortcuts, what
 they need, and a "Use it" group (IslandToolActions) that opens the tool:
 Translate and Subtitles in their Toolbox panes, Shot's capture
-(FeaturesEnvironment.openScreenshot), To-do and Case in the island. To-do and
+(FeaturesEnvironment.openScreenshot), Tasks and Case in the island. Tasks and
 Case need nothing and read Ready. WHY:
 .project-docs/decisions/2026-11-24-settings-around-features.md
 
@@ -2559,7 +2559,7 @@ Agents get a resolved setup-guide path on every turn.
 Guide: docs/customization/notifications.md. WHY:
 .project-docs/decisions/2026-10-19-script-notifications.md
 
-To-do opens a compact inline hover list with Return-to-add, click-to-complete/reopen
+Tasks opens a compact inline hover list with Return-to-add, click-to-complete/reopen
 and a History mode with completion date/time. TodoHoverModel saves immediately.
 In both hosts TodoCompletionTitle strikes the visible lines in order before
 newly completed siblings move below active ones. Overlapping checks move together.
@@ -2570,7 +2570,7 @@ The measured title region uses IslandHoverHitBridge to retain the drag after
 the inline view disappears. TodoFloatingController hosts TodoHoverView in one
 nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
 the drag to finish and the cursor to leave the pill. Closing the panel parks
-the existing model until an explicit To-do request. Unsaved input continues
+the existing model until an explicit Tasks request. Unsaved input continues
 to defer updates. The panel follows screenshot protection and rechecks
 screen bounds when displays change. Only the frame is stored in preferences.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
@@ -2658,9 +2658,9 @@ store adopts newer file contents before each save and watches the folder.
 Batches of 1–100 are validated whole; matching active titles are not duplicated.
 WHY: .project-docs/decisions/2026-11-03-todo-helper.md
 Both save with CompleteUntilFirstUserAuthentication and migrate older
-CompleteUnlessOpen files on read, so agents reach To-do on a locked screen.
+CompleteUnlessOpen files on read, so agents reach Tasks on a locked screen.
 WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
-To-do is a tree (parentID, at most five levels) with optional one-line statuses
+Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
 those and reopens closed ancestors. Hover shows top-level tasks only
 (title, then status and "N steps" for its subtasks); a click on the title opens the task in
@@ -2671,6 +2671,13 @@ a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
+Tasks project names live in optional `projects` in the same v1 archive.
+An optional task `project` scopes both lists in TodoHoverModel. TodoTree
+keeps one project per branch, including completed steps. Title matching is
+local to a project and parent. Source references still match across projects
+so a connector refresh finds a task after a move. Empty projects survive
+moves. The helper and MCP accept a project name when adding or updating.
+An older app can load these archives but drops projects on its next save.
 A task found in a service carries TodoDetails (`details` in the file, absent
 for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
@@ -2686,7 +2693,7 @@ The opened task shows summary, history, Open in
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent
 composer closed. Older builds drop `details` when they save.
 WHY: .project-docs/decisions/2026-11-30-smart-todo.md
-To-do's check of the user's services (Settings → Features → To-do → Connectors,
+Checking services in Tasks (Settings → Features → Tasks → Connectors,
 TodoConnectorsSection; off by default): TodoConnectorsStore keeps the switch,
 the interval (5/15/30/60 minutes), the Claude Code model and the chosen
 integrations with a plain-words rule each (UserDefaults `todo.connectors.*`).
@@ -2713,13 +2720,13 @@ AgentHarnessFlags.codex(readOnly:)): read-only sandbox and `approval_policy =
 "never"`; a chosen server gets `default_tools_approval_mode = "writes"`, so
 Codex refuses any of its tools not marked read-only; every other configured
 server gets `enabled = false`; Whytap's server gets `enabled_tools` = the four
-To-do tools with the three writing ones approved by name; plugins, apps, shell,
+Tasks tools with the three writing ones approved by name; plugins, apps, shell,
 unified exec, browser and computer use, image generation, subagents and web
 search are off. Only servers from the user's Codex configuration with a
 bare-key name can be chosen; one that can be neither limited nor switched off
 stops the check (TodoCheck.Plan.blocker).
 WHY: .project-docs/decisions/2026-11-30-todo-connectors.md
-To-do's poll without a model (TodoCheckRunner.pass, TodoPoll, MCPDirectClient):
+Polling in Tasks without a model (TodoCheckRunner.pass, TodoPoll, MCPDirectClient):
 ClaudeIntegrationsReader and CodexIntegrationsReader decode a server's launch
 settings into HarnessIntegration.launch (MCPLaunch: stdio command, arguments,
 environment, working folder; or an https URL with the server's own headers).

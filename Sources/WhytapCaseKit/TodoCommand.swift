@@ -19,16 +19,17 @@ public final class TodoCommand {
     static let maxStdinBytes = 1024 * 1024
 
     public static let usage = """
-        Usage: whytap todo add [--parent ID] [--status TEXT] "<task>" ["<task>" ...]
-               whytap todo add [--parent ID] -              (one task per stdin line; blank lines are skipped)
-               whytap todo add [--parent ID] --json '<JSON>'   (or --json - for stdin)
+        Usage: whytap todo add [--project NAME] [--parent ID] [--status TEXT] "<task>" ["<task>" ...]
+               whytap todo add [--project NAME] [--parent ID] -              (one task per stdin line; blank lines are skipped)
+               whytap todo add [--project NAME] [--parent ID] --json '<JSON>'   (or --json - for stdin)
                    JSON: [{"title": "...", "status": "...", "children": [ ... ]}, ...]
                    A task may also carry "source", "from", "link" (https), "ref", "summary" and "note".
                whytap todo log ID "<what came in or was done>" [--source NAME] [--from WHO]
-               whytap todo set ID [--title TEXT] [--status TEXT | --no-status] [--parent ID | --top]
+               whytap todo set ID [--project NAME | --no-project] [--title TEXT] [--status TEXT | --no-status] [--parent ID | --top]
                whytap todo done ID      (closes the task and all its open subtasks)
                whytap todo reopen ID
                whytap todo list [--all]
+        A new project name creates the project. Subtasks inherit their parent’s project.
         IDs are full task ids or a unique prefix of at least 8 characters.
         """
 
@@ -87,9 +88,11 @@ public final class TodoCommand {
         }
         switch command {
         case "add":
-            guard let parent = take("--parent"), let status = take("--status"), let json = take("--json") else { return nil }
+            guard let parent = take("--parent"), let status = take("--status"), let json = take("--json"),
+                  let project = take("--project") else { return nil }
             var arguments: [String: AppControlValue] = [:]
             if let parent { arguments["parentID"] = .string(parent) }
+            if let project { arguments["project"] = .string(project) }
             if let json {
                 guard rest.isEmpty, status == nil else { return nil }
                 guard let text = json == "-" ? stdinDocument() : json else { throw Self.oversized }
@@ -108,15 +111,18 @@ public final class TodoCommand {
         case "set":
             guard let id = rest.first, !id.hasPrefix("--") else { return nil }
             rest.removeFirst()
-            guard let title = take("--title"), let status = take("--status"), let parent = take("--parent") else { return nil }
-            let clearStatus = flag("--no-status"), top = flag("--top")
-            guard rest.isEmpty, !(clearStatus && status != nil), !(top && parent != nil) else { return nil }
+            guard let title = take("--title"), let status = take("--status"), let parent = take("--parent"),
+                  let project = take("--project") else { return nil }
+            let clearStatus = flag("--no-status"), top = flag("--top"), clearProject = flag("--no-project")
+            guard rest.isEmpty, !(clearStatus && status != nil), !(top && parent != nil), !(clearProject && project != nil) else { return nil }
             var arguments: [String: AppControlValue] = ["id": .string(id)]
             if let title { arguments["title"] = .string(title) }
             if let status { arguments["status"] = .string(status) }
             if clearStatus { arguments["status"] = .null }
             if let parent { arguments["parentID"] = .string(parent) }
             if top { arguments["parentID"] = .null }
+            if let project { arguments["project"] = .string(project) }
+            if clearProject { arguments["project"] = .null }
             return ("todo_update", arguments)
         case "log":
             guard let id = rest.first, !id.hasPrefix("--") else { return nil }
@@ -139,7 +145,7 @@ public final class TodoCommand {
     }
 
     /// Codes for a request that is wrong as given; nothing was sent or written.
-    static let inputErrors: Set<String> = ["invalid_arguments", "empty_title", "title_too_long", "status_too_long",
+    static let inputErrors: Set<String> = ["invalid_arguments", "invalid_project", "empty_title", "title_too_long", "status_too_long",
                                            "too_deep", "batch_too_large", "details_too_long", "invalid_link"]
 
     /// `todo_add`, `todo_update` or `todo_list`, shared by the CLI and the
@@ -149,7 +155,7 @@ public final class TodoCommand {
         let request: TodoRequest
         do { request = try TodoRequest(operation, arguments) } catch let failure as PlannerTodoFile.Failure {
             return failure.response
-        } catch { return .failure("invalid_arguments", "Invalid to-do request.") }
+        } catch { return .failure("invalid_arguments", "Invalid task request.") }
         if request.mutates {
             // The app's socket reads at most 64 KiB per request; say so instead of failing unconfirmed.
             let line = try? CaseBrokerCodec.encodeLine(CaseBrokerRequest.appControl(AppControlRequest(operation, arguments: request.arguments)))
@@ -174,7 +180,7 @@ public final class TodoCommand {
     private func offline(_ request: TodoRequest) -> AppControlResponse {
         do { return .success(try PlannerTodoFile.applyOffline(request, at: fileURL)) }
         catch let failure as PlannerTodoFile.Failure { return failure.response }
-        catch { return .failure("save_failed", "Couldn’t write the to-do file. Check available storage and folder access.") }
+        catch { return .failure("save_failed", "Couldn’t write the task file. Check available storage and folder access.") }
     }
 
     private func emit(_ response: AppControlResponse, _ write: (String) -> Void) {

@@ -519,7 +519,7 @@ Fast и служебный ответ Smart используют обычный 
 
 **Настройки открываются на Features (Settings → Features):** список того, что
 умеет Whytap — Drop, Agent, Meeting Notes, Google search, Translate & Subtitles,
-Screenshots, History, Display, To-do, Calendar, Case, Hover, Notify, Monitor. У каждой строки название, одна фраза и статус словами: Ready,
+Screenshots, History, Display, Tasks, Calendar, Case, Hover, Notify, Monitor. У каждой строки название, одна фраза и статус словами: Ready,
 Off (выключатель выключен), Needs setup (фича включена, не хватает шага — названа
 первая причина и число остальных) или Not set up (инструмент острова, которым не
 пользуются). Строка открывает экран фичи, а пока его нет — нынешнее место её
@@ -548,7 +548,7 @@ set up, пока не показан ни один календарь. History �
 chosen link, Next link, Previous link), раньше они были только в Hotkeys. В
 Integrations остались GitHub и Coding tools (доступ Claude Code и Codex к MCP
 Whytap). В Hover стрелка строки ведёт на экран фичи инструмента (Display, History,
-Calendar, To-do, Case; Vocab, Filler и языки — на Drop; Record и Notes — на
+Calendar, Tasks, Case; Vocab, Filler и языки — на Drop; Record и Notes — на
 Meeting Notes).
 
 **Экран Hover (Settings → Features → Hover):** инструменты острова списком в
@@ -838,7 +838,7 @@ Backspace отменяет последнюю правку вместе с из�
 В терминалах, редакторах кода, менеджерах паролей и полях паролей Switch
 молчит; пока запущен Punto Switcher или Caramba — стоит на паузе.
 В Whytap Switch работает в обычных редакторах, включая общую строку Agent Text
-и Google, Translate и To-do. При смене поля набранное слово и отмена
+и Google, Translate и Tasks. При смене поля набранное слово и отмена
 сбрасываются. Поля Case, ключей, словарей Switch и записи сочетаний исключены.
 
 ---
@@ -874,7 +874,7 @@ Load failures offer Retry without discarding the last loaded list.
 Note instructions → Edit…** open the same writing preferences. Save applies
 to future notes, including Make notes and Retry notes. Restore default edits
 the draft. Cancel leaves the saved text untouched. Existing notes keep their
-contents. The title, summary and sections stay available for editing and To-do.
+contents. The title, summary and sections stay available for editing and Tasks.
 
 **Download** previews the current note on hover. Click to keep the preview
 open, choose HTML or Markdown and use Save… to pick the destination. Escape
@@ -885,10 +885,10 @@ in the preview and saved file.
 
 The pencil on a task opens its text, assignee, deadline and comment in the row.
 **Save** requires task text. **Cancel** discards the draft. Changing a task
-keeps its **Added** status and leaves its existing To-do copy unchanged.
-**Add to-do** saves the current text and details of just that task to
-the local To-do list. **✓ Added** reflects the saved task even after reopening
-the note, renaming the To-do or completing it. Deleting the To-do allows adding
+keeps its **Added** status and leaves its existing Tasks copy unchanged.
+**Add to Tasks** saves the current text and details of just that task to
+the local Tasks list. **✓ Added** reflects the saved task even after reopening
+the note, renaming the task or completing it. Deleting the task allows adding
 it again. If saving fails, the same row offers another attempt.
 
 **Interrupted recordings.** Quit finishes writing the audio. After a crash,
@@ -1166,7 +1166,7 @@ Details: [hotkey.md](hotkey.md#another-app-intercepts-a-modifier-shortcut-its-lo
 Локальный MCP-плагин Whytap читает состояние сборки и активности, маршруты
 моделей и меняет ограниченный набор настроек: модели и провайдеров функций
 (с той же проверкой, что в Settings), режим Drop, входной и выходной языки,
-автоскрытие островка, задачи To-do, а в следующей версии — инструменты острова
+автоскрытие островка, задачи Tasks, а в следующей версии — инструменты острова
 и их хоткеи. Заметки и расшифровки встреч Claude Code и Codex читают только
 после разового Yes в Whytap; Cursor и прочие программы их не получают.
 Матрица клиентов — [управление приложением](customization/app-control.md#which-client-can-use-what). Каждая запись проверяет ожидаемое
@@ -1175,6 +1175,8 @@ Details: [hotkey.md](hotkey.md#another-app-intercepts-a-modifier-shortcut-its-lo
 выполнение команд этим интерфейсом не открываются. Подключение
 плагина и установка поддерживающей сборки проверяются отдельно. Контракт:
 [управление приложением](customization/app-control.md).
+
+В Tasks кнопка папки позволяет создать или выбрать проект. В обеих панелях список задач и History показывают выбранный проект, все задачи или задачи без проекта. Перенос задачи сохраняет её подзадачи и историю. В Codex параметр `project` у `whytap_todo_add` и `whytap_todo_update` принимает имя проекта. Новое имя создаёт проект при записи.
 
 Через Case MCP плагин ищет доступные проекты и имена ключей с описаниями,
 создаёт пустые проекты и открывает форму добавления ключа. Значение вводит
@@ -1188,7 +1190,7 @@ Details: [hotkey.md](hotkey.md#another-app-intercepts-a-modifier-shortcut-its-lo
 приложении — например, из ответа на вопрос о Whytap. `<id>` — сохранённый
 идентификатор плитки (`HoverTool`) или вкладки настроек (`SettingsWindowTab`).
 Ссылка только показывает: инлайн-плитки открываются в острове, вкладки и
-плитки-переходы — в настройках с подсветкой. To-do открывает компактную панель
+плитки-переходы — в настройках с подсветкой. Tasks открывает компактную панель
 островка; Calendar — свою панель в Hover на сегодняшнем дне, окна Translate/Subtitles открываются без запуска. Drop Mode,
 Record и Screenshot открывают свою панель в Settings -> Toolbox с явной кнопкой;
 Case открывает Toolbox без запроса Touch ID; Quit только подсвечивает строку

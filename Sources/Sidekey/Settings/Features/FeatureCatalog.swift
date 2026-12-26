@@ -124,7 +124,7 @@ enum FeatureHotkey: Hashable {
         case .tool(.screenshot): return "Capture an area"
         case .tool(.notifs): return "Open Notify"
         case .tool(.monitor): return "Open Monitor"
-        case .tool(.tasks): return "Open To-do"
+        case .tool(.tasks): return "Open Tasks"
         case .tool(.caseVault): return "Open Case"
         case .tool(.clipboard): return "Open History"
         case .tool(.brightness): return "Open Display"
@@ -473,7 +473,7 @@ enum FeatureCatalog {
                     "Convert the PNG on my desktop to JPG",
                     "What’s on my screen? Sum it up",
                     "Search the web for today’s euro to dollar rate",
-                    "Add “call the bank” to my To-do",
+                    "Add “call the bank” to Tasks",
                     "Switch Drop to Smart mode",
                 ],
                 examplesTitle: "Things to ask")
@@ -553,7 +553,7 @@ enum FeatureCatalog {
                 clipCaption: "Display in the island, the slider up to the top, then Extra.")
         case .todo:
             return FeatureInfo(
-                feature: feature, name: "To-do", kind: "Island tool",
+                feature: feature, name: HoverToolRegistry.info(for: .tasks).title, kind: "Island tool",
                 line: "Quick tasks in the island. The Agent and your coding tools can add to it.",
                 video: .todo, hotkeys: [.tool(.tasks)],
                 activation: .islandTools([.tasks]), place: .screen,
@@ -561,7 +561,7 @@ enum FeatureCatalog {
                     + "The Agent, and coding tools connected to Whytap, can add tasks for you. The list stays on this Mac.",
                 clipCaption: "Add a subtask, see its status, then finish the whole branch.",
                 examples: [
-                    "Ask the Agent: “Add ‘renew the passport’ to my To-do”",
+                    "Ask the Agent: “Add ‘renew the passport’ to Tasks”",
                     "Ask Claude Code or Codex: “Turn my last call into tasks”",
                 ],
                 examplesTitle: "Ways to add tasks")

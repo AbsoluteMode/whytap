@@ -353,6 +353,38 @@ final class DropRemoteClipboardTests: XCTestCase {
         XCTAssertEqual(board.string(forType: .string), "manual copy")
     }
 
+    func testTasksHandoffChecksTheOriginalFieldBeforeEachRemoteClipboardWrite() async {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy()
+        let generation = board.changeCount
+        for afterFirst in [false, true] {
+            var sameField = true
+            var destination = target
+            destination.returnedField = .init { sameField }
+            var posts = 0
+            let engine = engine(
+                settle: { if !afterFirst { sameField = false } },
+                bundleID: afterFirst ? "com.openai.codex" : nil,
+                unicode: { _, _ in
+                    posts += 1
+                    sameField = false
+                    return true
+                }
+            )
+            let text = String(repeating: "x", count: 80)
+            let result = await engine.pasteWithOutcome(text, to: destination)
+            XCTAssertFalse(result.pasted)
+            XCTAssertEqual(result.partialUnicode, afterFirst)
+            XCTAssertEqual(result.refusal, afterFirst ? nil : .fieldChanged)
+            XCTAssertEqual(posts, afterFirst ? 1 : 0)
+            if afterFirst {
+                XCTAssertNil(DropPasteRetry.make(from: result, text: text, rawTranscript: text, formatting: .plain))
+            }
+        }
+        XCTAssertEqual(provider.count, 0)
+        XCTAssertEqual(board.changeCount, generation)
+    }
+
     func testChatGPTStopsOnFocusChangeWithoutReplayingPrefix() async {
         defer { board.releaseGlobally() }
         offerRemoteCopy()

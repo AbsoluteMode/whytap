@@ -102,14 +102,14 @@ struct PostProcessor {
         _ rawText: String, previous: String, mode: TranscriptionMode, fillerTerms: [String],
         expectedRoute: DropEditRequest.Route, targetApp: String? = nil, language: String? = nil,
         outputLanguage: String? = nil, formatting: SmartFormattingProfile = .plain,
-        live: Bool = false, precedingCommand: String? = nil,
+        live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil,
         diagnostics: (DropEditDiagnostics.Decision) -> Void = { _ in }
     ) async throws -> DropEditRequest.Result {
         let request = DropEditRequest(
             previous: previous, speech: rawText, mode: mode,
             outputLanguage: mode == .smart ? outputLanguage : nil,
             formatting: mode == .smart ? formatting : .plain,
-            live: live, precedingCommand: precedingCommand
+            live: live, recordingEnded: recordingEnded, precedingCommand: precedingCommand
         )
         var event = DropEditDiagnostics.Decision(
             mode: mode, correctionOnly: request.correctionOnly,

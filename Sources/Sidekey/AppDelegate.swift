@@ -96,7 +96,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastDropPartial: String = ""
     private var liveEdit: DropEditLive?
     private let liveEditEscape = EscapeCloseEventMonitor()
-    private var editEscapeArmed = false
     /// The live take for allowed dictation clients (`drop_live`).
     // WHY: .project-docs/decisions/2026-11-24-drop-live-for-dictation-clients.md
     private let dropLiveFeed = DropLiveFeed()
@@ -2310,7 +2309,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // The island answer panel renders its useful-links chip from this
             // exact selection instance — share it so the hotkey controller's
             // index moves the on-screen chip.
-            agentLinksSelection: IslandPanel.shared.agentLinksSelection
+            agentLinksSelection: IslandPanel.shared.agentLinksSelection,
+            escapeCloseHotkeyFactory: { [liveEditEscape] in liveEditEscape }
         )
         self.agentController = agentController
         AgentLiveSession.shared.install(agentController)
@@ -3390,24 +3390,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             os_log("streaming: dropping stale result (generation superseded)", log: Self.log, type: .info)
             return
         }
-        // Preserve the last request across a normal release or provider
-        // endpoint. A cancelled or prematurely broken stream never starts
-        // an edit from a truncated recognition result.
-        let final: String?
-        switch result {
-        case .transcript(let text) where streamingStopRequested: final = text
-        case .endpointDetected(let text): final = text
-        case .failed, .degraded: final = streamingStopRequested ? "" : nil
-        default: final = nil
-        }
-        if let final, dropEdit.hasRepeat {
-            AppState.shared.phase = .transcribing
-            await finishLiveEdit(transcript: final, generation: generation)
-        } else {
-            disarmEditEscape()
-            await liveEdit?.cancelAndSettleWrite()
-        }
-        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
         dropTurnTrace?.mark(.resolving)
         let stopRequested = streamingStopRequested
         // Snapshot the locally-retained PCM BEFORE clearing the session: the
@@ -3427,8 +3409,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             ?? NSWorkspace.shared.frontmostApplication?.localizedName
         let targetPID = target.pid
 
-        // Settle the verified draft once before any text, batch or Retry path.
-        if (stopRequested || final != nil || liveEdit?.appliedSpeech != nil), dropEdit.hasRepeat {
+        // Preserve both the audio and the pending request until the full
+        // transcript is known. Closing with an empty final would discard both.
+        if dropEdit.hasRepeat, DropEditRecovery.needed(
+            for: result, stopped: stopRequested, hasAudio: !capturedPCM.isEmpty,
+            resilient: AgentFeatureGate.resilientDropDeliveryEnabled
+        ) {
+            stopEditRecording()
+            let context = await dropEdit.claimRecordedEdit(turnID: dropTurnTrace?.turnId)
+            guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
+            if let context {
+                await recoverRecordedEdit(result, pcm: capturedPCM, context: context, app: targetApp)
+                return
+            }
+        }
+        let final: String?
+        switch result {
+        case .transcript(let text) where stopRequested: final = text
+        case .endpointDetected(let text): final = text
+        default: final = nil
+        }
+        if let final, dropEdit.hasRepeat {
+            AppState.shared.phase = .transcribing
+            await finishLiveEdit(transcript: final, generation: generation)
+        } else {
+            disarmEditEscape()
+            await liveEdit?.cancelAndSettleWrite()
+        }
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
+
+        // Explicit cancellation never enters recovery, History or Retry.
+        if result != .cancelled, (stopRequested || final != nil || liveEdit?.appliedSpeech != nil), dropEdit.hasRepeat {
             let closed = await dropEdit.closeRecording(turnID: dropTurnTrace?.turnId)
             guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
             if let closed {
@@ -3576,7 +3587,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 expectedRoute: context.route, targetApp: target.name,
                 language: PrivacyPreferences.shared.selectedLanguage?.code,
                 outputLanguage: self.outputLanguageCodeForDrop(mode: mode), formatting: formatting,
-                live: true, precedingCommand: input.precedingCommand, diagnostics: context.diagnostics.decision
+                live: true, recordingEnded: input.recordingEnded, precedingCommand: input.precedingCommand,
+                diagnostics: context.diagnostics.decision
             )
         }
     }
@@ -3597,18 +3609,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func armEditEscape(generation: UInt64) throws {
-        guard !editEscapeArmed else { return }
-        liveEditEscape.setOnHotkey { [weak self] in
+        try liveEditEscape.startEdit(in: .shared) { [weak self] in
             guard let self, self.streamingSetupGeneration == generation, self.liveEdit != nil else { return }
             self.cancelDropRecording(streaming: true)
         }
-        try liveEditEscape.start()
-        editEscapeArmed = true
     }
 
     private func disarmEditEscape() {
-        liveEditEscape.stop()
-        editEscapeArmed = false
+        liveEditEscape.stopEdit(in: .shared)
     }
 
     /// A very short take can stop during setup, before live monitoring
@@ -3698,11 +3706,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return true
     }
 
+    private func recoverRecordedEdit(_ result: StreamingSessionResult, pcm: Data,
+                                     context: DropEditSession.Context, app: String?) async {
+        let generation = streamingSetupGeneration
+        let retrying = context.closed
+        if !retrying { stopEditRecording() }
+        AppState.shared.phase = .finishing
+        let transcriber = dropBatchTranscriber
+        let partial = retrying || liveEdit?.incompleteWindow == true ? "" : lastDropPartial
+        let available = await transcriber.isAvailable()
+        guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
+        let recovery = await DropEditRecovery.resolve(
+            result: result, pcm: pcm, partial: partial, session: dropEdit, context: context,
+            live: retrying ? nil : liveEdit, account: DropTake.shared.route?.account, available: available,
+            isCurrent: { [weak self] in self?.streamingSetupGeneration == generation },
+            noteFailure: { [weak self] error in
+                guard let self, generation == self.streamingSetupGeneration else { return }
+                self.pendingDropProviderFailure = ProviderFailure(error)
+                self.dropBatchFailed = true
+            },
+            transcribe: { audio in
+                try await transcriber.transcribe(audio: audio, language: PrivacyPreferences.shared.selectedLanguage?.code)
+            }
+        )
+        guard let recovery, generation == streamingSetupGeneration, !Task.isCancelled else { return }
+        disarmEditEscape()
+        switch recovery {
+        case .retry(let audio, let reason):
+            // The editor is sealed. A later Retry may only transcribe into
+            // History, even when no phrase reached the draft before Stop.
+            dropEdit.reset()
+            DropTake.shared.pendingRetry = .editAudio(audio, app: app, context: context)
+            failDropTurnTelemetry(reason: reason)
+            applyDropProviderFailure()
+            AppState.shared.phase = .deliveryFailed
+        case .unavailable:
+            if let verified = context.verifiedResult {
+                let take = DropProcessingRetry(rawText: context.liveSpeech, targetApp: app,
+                                               targetPID: context.target.recipient.pid, mode: DropTake.shared.outputMode)
+                context.recordOnce(take, result: verified, recorder: dropHistoryRecorder)
+            }
+            discardPendingRetry()
+            failDropTurnTelemetry(reason: "edit_no_audio")
+            Task { await LocalNotificationHub.shared.receive(DropEditRecovery.unavailableNotice()) }
+            AppState.shared.phase = .idle
+        case .finished(let raw):
+            if !pcm.isEmpty, !Self.streamingTranscriptIsEmpty(raw) { forgetDropKeyRefusal() }
+            finishRecordedEdit(context, transcript: raw, app: app)
+        }
+    }
+
     /// The final request has settled. Record the verified draft once,
-    /// without replaying the transcript or offering a late Retry.
+    /// without replaying the transcript or offering a late field write.
     /// WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
     private func finishRecordedEdit(_ context: DropEditSession.Context, transcript: String, app: String?) {
-        let raw = Self.streamingTranscriptIsEmpty(transcript) ? liveEdit?.appliedSpeech ?? context.liveSpeech : transcript
+        let raw = Self.streamingTranscriptIsEmpty(transcript)
+            ? liveEdit?.interruptedSpeech ?? liveEdit?.appliedSpeech ?? context.liveSpeech : transcript
         let take = DropProcessingRetry(rawText: raw, targetApp: app, targetPID: context.target.recipient.pid,
                                        mode: context.liveMode ?? UserPreferencesCache.shared.currentMode)
         if let uncertain = context.liveUnconfirmed {
@@ -3710,8 +3769,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return
         }
         if let notice = context.interruptedNotice(for: take, recorder: dropHistoryRecorder) {
-            discardPendingRetry()
             dropEdit.reset()
+            guard notice.dropHistoryID != nil else {
+                DropTake.shared.pendingRetry = .editHistory(take, context: context)
+                AppState.shared.dropDeliveryFailureMessage = DropEditRecovery.historyFailureMessage
+                failDropTurnTelemetry(reason: "edit_history_failed")
+                AppState.shared.phase = .deliveryFailed
+                return
+            }
+            discardPendingRetry()
             if let action = context.lastLiveAction, let blocked = context.blockedEdit {
                 context.diagnostics.delivery(.partial, action: action, newDraft: false, cached: blocked.cached)
                 failDropTurnTelemetry(reason: "edit_partial")
@@ -3997,6 +4063,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// The recorder supplies a WAV. Retry can supply that WAV or the
     /// streaming engine's raw PCM. BatchTranscribing accepts both formats.
     private func recoverViaBatch(pcm: Data, targetApp: String?, targetPID: pid_t?) async {
+        if dropEdit.hasRepeat {
+            let generation = streamingSetupGeneration
+            let context = await dropEdit.claimRecordedEdit(turnID: dropTurnTrace?.turnId)
+            guard generation == streamingSetupGeneration, !Task.isCancelled else { return }
+            if let context {
+                await recoverRecordedEdit(.degraded, pcm: pcm, context: context, app: targetApp)
+                return
+            }
+        }
         let prefs = PrivacyPreferences.shared
         let transcriber = dropBatchTranscriber
         let sink = dropDeliverySink(targetApp: targetApp, targetPID: targetPID)
@@ -4145,8 +4220,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         take.retryInFlight = true
         switch pending {
         case .paste: AppState.shared.phase = .inserting
-        case .processing: AppState.shared.phase = .verifying
-        case .audio: AppState.shared.phase = .finishing
+        case .processing, .editHistory: AppState.shared.phase = .verifying
+        case .audio, .editAudio: AppState.shared.phase = .finishing
         }
         Task { @MainActor [weak self] in
             guard let self, generation == take.generation, !Task.isCancelled else { return }
@@ -4160,6 +4235,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 )
             case .audio(let pcm, let app, let pid):
                 await self.recoverViaBatch(pcm: pcm, targetApp: app, targetPID: pid)
+            case .editAudio(let pcm, let app, let context):
+                await self.recoverRecordedEdit(.degraded, pcm: pcm, context: context, app: app)
+            case .editHistory(let retry, let context):
+                if self.dropHistoryRecorder == nil, let store = try? SQLiteHistoryStore.shared() {
+                    self.historyStore = store
+                    self.dropHistoryRecorder = DropHistoryRecorder(store: store)
+                    self.historyStripFeed = HistoryStripFeed(store: store)
+                    self.historyInteraction = HistoryInteractionState()
+                    self.assetsDirectory = try? HistoryStoreLocation.prepareAssetsDirectory()
+                    self.copiedToastController = CopiedToastController()
+                    self.prepareCopiedToastIfNeeded()
+                }
+                self.finishRecordedEdit(context, transcript: retry.rawText, app: retry.targetApp)
             }
             take.finishRetry(generation: generation, phase: AppState.shared.phase)
         }

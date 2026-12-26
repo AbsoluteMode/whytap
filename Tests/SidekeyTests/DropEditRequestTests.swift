@@ -342,6 +342,30 @@ extension DropEditRequestTests {
         }
     }
 
+    func testFinalEditExplainsThatRecordingEndedAndStillAcceptsAcknowledgementOrWait() async throws {
+        let client = Client()
+        let (processor, _, _) = processor(client)
+        let offer = await processor.repeatRoute()
+        let route = try XCTUnwrap(offer)
+        func send(_ words: String) async throws -> DropEditRequest.Result {
+            try await processor.processRepeat(
+                words, previous: "Встреча в среду.", mode: .fast, fillerTerms: [],
+                expectedRoute: route, live: true, recordingEnded: true
+            )
+        }
+        client.reply = #"["none",[],""]"#
+        let answer = try await send("Оставь как есть")
+        XCTAssertEqual(answer.action, .noChange)
+        let prompt = client.messages[0].content
+        XCTAssertTrue(prompt.contains("Запись завершена"))
+        XCTAssertFalse(prompt.contains("Запись продолжается"))
+        client.reply = #"["wait",[],""]"#
+        do {
+            _ = try await send("Замени среду на")
+            XCTFail("A final fragment cannot be appended as dictation")
+        } catch DropEditRequest.Failure.waiting {}
+    }
+
     func testLiveWaitingRejectsUnexpectedPayloadAndKeepsPatchValidation() async throws {
         let request = DropEditRequest(
             previous: "Встреча в среду.", speech: "Замени среду на пятницу",

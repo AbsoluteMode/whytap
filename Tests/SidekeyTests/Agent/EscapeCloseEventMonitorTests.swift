@@ -317,7 +317,7 @@ final class EscapeCloseTapLifecycleTests: XCTestCase {
 }
 
 @MainActor
-private final class FakeEscapeCloseTap: EscapeCloseTapDriving {
+final class FakeEscapeCloseTap: EscapeCloseTapDriving {
     var available = true
     var installs = 0
     var stops = 0

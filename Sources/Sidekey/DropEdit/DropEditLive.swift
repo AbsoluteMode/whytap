@@ -20,6 +20,7 @@ final class DropEditLive {
         let precedingCommand: String?
         let rebased: Bool
         var continuationOnly = false
+        var recordingEnded = false
 
         func validated(_ answer: Result) throws -> Result {
             // A re-decoded command already changed this field. Treating the
@@ -68,6 +69,7 @@ final class DropEditLive {
     private(set) var incompleteWindow = false
     private var needsOverlap = false
     private var unconfirmedSpeech: String?
+    private(set) var interruptedSpeech: String?
     private enum Phase { case recording, stopped, finishing, retired }
     private var phase = Phase.recording
     private var stoppedMode: TranscriptionMode?
@@ -89,6 +91,7 @@ final class DropEditLive {
         var hasFollowingWords = false
         var matchesSpeech = true
         var writeRefused = false
+        var unanswered = false
         // A failed field read consumes neither the request nor a cached
         // answer. Limit subsequent probes to the normal pause cadence.
         var nextFieldProbe: TimeInterval?
@@ -299,7 +302,8 @@ final class DropEditLive {
             let input: Input
             do {
                 try await self.verifyField(for: command, in: context)
-                guard let current = Self.input(for: snapshot, in: context, mode: selected) else { return }
+                guard var current = Self.input(for: snapshot, in: context, mode: selected) else { return }
+                current.recordingEnded = self.phase != .recording
                 input = current
                 if command.answer == nil {
                     // A correction can arrive during the field check. No
@@ -319,7 +323,9 @@ final class DropEditLive {
                 context.diagnostics.fieldBlocked(failure.check, cached: command.answer != nil)
                 return
             } catch {
-                // A provider failure or wait is a completed attempt.
+                // Neither wait nor failure consumed these words. Preserve
+                // them at Stop without issuing a second request for them.
+                if self.isActive(command) { command.unanswered = true }
                 return
             }
             guard let answer = command.answer, self.isActive(command), command.matchesSpeech, !context.closed else { return }
@@ -383,6 +389,24 @@ final class DropEditLive {
         session.markStopped()
     }
 
+    /// A batch recognizer can segment the recording differently. A changed
+    /// prefix must never rebase the draft or send a previous command again.
+    func finishRecovered(_ transcript: String, in context: Context) async {
+        stop()
+        guard phase == .stopped, isCurrent(), !Task.isCancelled, !context.mayHavePosted else { return }
+        let words = transcript.trimmingCharacters(in: .whitespacesAndNewlines)
+        let matches: (String) -> Bool = {
+            DropEditSpeechProgress.delta(applied: $0, current: words) != .revised
+        }
+        guard matches(context.liveSpeech), context.liveMode.map({ $0 == selectedMode }) != false,
+              phrase.map({ matches($0.words) && $0.mode == selectedMode }) != false else {
+            cancel()
+            context.markInterrupted(words)
+            return
+        }
+        await finish(transcript: words)
+    }
+
     /// Share a single completion across repeated Stop and terminal callbacks.
     /// An empty final can still confirm a request already sent, but never
     /// authorizes a fresh request from a partial or clipped rolling window.
@@ -431,19 +455,14 @@ final class DropEditLive {
     /// A blocked answer may cover only one sentence. Use the entire final
     /// transcript to find the remainder after the last verified change.
     private func captureBlockedEdit(final: String) {
+        // A cached answer includes a write paused by Shot. Once Stop
+        // seals this Edit, closing Shot must never post that answer.
         guard let phrase, isActive(phrase), phrase.matchesSpeech,
+              phrase.nextFieldProbe != nil || phrase.writeRefused || phrase.unanswered || phrase.answer != nil,
               let context = bound, !context.mayHavePosted else { return }
-        // Stop ends the retry window. A ready answer still waiting for Shot
-        // must use the same recovery path as a refused field write.
-        let waitingForShot = phrase.answer != nil && AppState.shared.screenshotActive
-        guard waitingForShot ||
-              (context.lastLiveAction != nil && (phrase.nextFieldProbe != nil || phrase.writeRefused)) else { return }
-        let cached = phrase.answer != nil
-        switch DropEditSpeechProgress.delta(applied: context.liveSpeech, current: final) {
-        case .unchanged: return
-        case .continuation(let words): context.blockedEdit = (words, cached)
-        case .revised: context.blockedEdit = (nil, cached)
-        }
+        let words = final.isEmpty ? phrase.words : final
+        interruptedSpeech = words
+        context.markInterrupted(words, cached: phrase.answer != nil)
     }
 
     func cancel() {
@@ -453,9 +472,13 @@ final class DropEditLive {
         supersede()
     }
 
+    func settleWrite() async {
+        if writing { await operation?.value }
+    }
+
     func cancelAndSettleWrite() async {
         cancel()
-        if writing { await operation?.value }
+        await settleWrite()
     }
 
     /// Esc can arrive between posting and confirmation. Wait for just that

@@ -91,18 +91,20 @@ final class AppState: ObservableObject {
     var caseEditorBusy = false
     // The Edge field owns Escape while it is active. Its text stays in the fan.
     @Published var edgeSearchActive = false
+    @Published var editEscapeActive = false
 
     /// The Notch wing, Edge ring and Escape handler share one decision.
     nonisolated static func canCloseAnswerWithEscape(
-        phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool, searchingEdge: Bool
+        phase: AppPhase, screenshot: Bool, approval: Bool, recordingShortcut: Bool, pinned: Bool,
+        searchingEdge: Bool, editing: Bool = false
     ) -> Bool {
-        !pinned && !searchingEdge && phase != .recording && !screenshot && !approval && !recordingShortcut
+        !editing && !pinned && !searchingEdge && phase != .recording && !screenshot && !approval && !recordingShortcut
     }
 
     var canCloseAnswerWithEscape: Bool {
         Self.canCloseAnswerWithEscape(phase: phase, screenshot: screenshotActive,
                                       approval: caseApprovalActive, recordingShortcut: hotkeyRecordingActive,
-                                      pinned: casePin != nil, searchingEdge: edgeSearchActive)
+                                      pinned: casePin != nil, searchingEdge: edgeSearchActive, editing: editEscapeActive)
     }
 
     func acceptCaseDraft(_ request: CaseKeyDraftPresenter.Request) -> Bool {

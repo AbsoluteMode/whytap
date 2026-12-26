@@ -5,7 +5,7 @@ import XCTest
 
 @MainActor
 final class EdgeRetryCenterTests: XCTestCase {
-    func testRetryRingStaysOnButtonAxis() async throws {
+    func testRetryAndCloseStayCenteredWithoutAnExtraOrb() async throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
@@ -13,8 +13,14 @@ final class EdgeRetryCenterTests: XCTestCase {
         let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
         let bridge = IslandHoverHitBridge()
         let prefs = DisplayPreferences(defaults: defaults)
+        var presentation: EdgePresentation?
+        var actions = IslandActions.noOp
+        var retries = 0, dismissals = 0
+        actions.retryDelivery = { retries += 1 }
+        actions.dismissDeliveryFailure = { dismissals += 1 }
         let view = IslandView(compactHeight: 38, edge: .init(side: .top, fraction: 0.5),
-                              appState: state, hoverHitBridge: bridge, actions: .noOp,
+                              onEdgeChange: { presentation = $0 },
+                              appState: state, hoverHitBridge: bridge, actions: actions,
                               agentFlow: flow, displayPreferences: prefs,
                               hoverLayout: HoverLayoutStore(defaults: defaults))
         let host = NSHostingView(rootView: view)
@@ -42,6 +48,19 @@ final class EdgeRetryCenterTests: XCTestCase {
                     XCTAssertFalse(retry.intersects(close))
                     XCTAssertEqual(close.width, IslandDeliveryFailureView.closeWidth, accuracy: 0.5)
                     XCTAssertEqual(retry.width, IslandDeliveryFailureView.retryWidth, accuracy: 0.5)
+                    let gap = CGPoint(x: (retry.maxX + close.minX) / 2, y: retry.midY)
+                    XCTAssertFalse(bridge.mouseDown(at: gap, in: window, allowed: true))
+                    func click(_ target: CGRect) {
+                        let point = CGPoint(x: target.midX, y: target.midY)
+                        XCTAssertTrue(bridge.mouseDown(at: point, in: window, allowed: true))
+                        bridge.mouseUp(at: point, in: window, allowed: true)
+                    }
+                    click(retry)
+                    XCTAssertEqual(retries, index + 1)
+                    XCTAssertEqual(dismissals, index)
+                    click(close)
+                    XCTAssertEqual(retries, index + 1)
+                    XCTAssertEqual(dismissals, index + 1)
                 }
                 let width = IslandFrameLayout.leftSideWidth
                 let crop = CGRect(x: rect.minX.rounded() - width, y: 0,
@@ -62,12 +81,24 @@ final class EdgeRetryCenterTests: XCTestCase {
                     }
                 }
                 let peak = try XCTUnwrap(brightness.max())
-                XCTAssertGreaterThan(peak, 0.35)
-                let ring = brightness.indices.filter { brightness[$0] >= 0.75 * peak }
-                let center = CGFloat(try XCTUnwrap(ring.first) + XCTUnwrap(ring.last) + 1) / (2 * scale)
                 let axis = host.bounds.height - retry.midY
-                print("frame:", index, delay, "ring", center, "axis", axis)
-                XCTAssertEqual(center, axis, accuracy: 0.75)
+                XCTAssertEqual(axis, crop.midY, accuracy: 0.75)
+                let surface = try XCTUnwrap(presentation)
+                XCTAssertTrue(surface.showsRow)
+                let leading = surface.row(in: host.bounds).width - IslandFrameLayout.rightSideWidth
+                if leading == 0 {
+                    // The activity light lives at the screen boundary. A second
+                    // orb or a blank leading capsule must not reappear here.
+                    XCTAssertLessThan(peak, 0.05)
+                    let background = try XCTUnwrap(image.colorAt(x: Int(width * scale / 2), y: image.pixelsHigh / 2))
+                    XCTAssertLessThan(background.alphaComponent, 0.05)
+                } else {
+                    XCTAssertEqual(leading, width)
+                    XCTAssertGreaterThan(peak, 0.35)
+                    let ring = brightness.indices.filter { brightness[$0] >= 0.75 * peak }
+                    let center = CGFloat(try XCTUnwrap(ring.first) + XCTUnwrap(ring.last) + 1) / (2 * scale)
+                    XCTAssertEqual(center, axis, accuracy: 0.75)
+                }
             }
         }
     }

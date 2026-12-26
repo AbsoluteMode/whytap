@@ -45,7 +45,7 @@ extension DropEditTarget {
     func lineRects() async -> [Line] {
         let start = ContinuousClock.now
         // Bound synchronous cross-process calls. Large drops keep line layout.
-        if range.length <= 768,
+        if terminalRowEnds == nil, range.length <= 768,
            let lines = await measuredLines(until: start.advanced(by: .milliseconds(220))) {
             return lines
         }
@@ -201,6 +201,12 @@ extension DropEditTarget {
                 return lines
             }
             var low = NSMaxRange(firstGlyph), high = range.length
+            // Terminal has already verified these breaks at the paste.
+            // Measure the first and last glyph of each row directly.
+            if let end = terminalRowEnds?.first(where: { $0 >= low }) {
+                low = end
+                high = end
+            }
             while low < high {
                 await Task.yield()
                 guard !Task.isCancelled, ContinuousClock.now < deadline else { return [] }

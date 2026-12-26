@@ -446,6 +446,15 @@ Edit after Drop:
   For the first Drop, log the Edit verification result separately from
   posting the input. A confirmed insertion can offer Edit. A missing target,
   unavailable route or unconfirmed insertion cannot.
+  In Terminal.app, DropEditTerminal maps the exact dictated UTF-16 units
+  to their screen rows starting at the original caret. The confirmed
+  screen length, rendered cells and caret are pinned for subsequent checks.
+  Use the mapping for underlines. Only the dictated words enter Edit.
+  A correction in the Antigravity CLI composer requires both the agy
+  command in the window title and the framed input. Whytap extends the
+  CLI's selection to the changed suffix, verifies the caret and pastes
+  once. Terminal's own selection can only select output for copying.
+  WHY: docs/decisions/2026-12-26-drop-edit-terminal.md
   A destructive Unicode replacement must fit one event. If the entire
   draft is too long, DropEditTarget can select the verified changed span
   and send just that correction. It verifies the whole result before

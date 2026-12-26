@@ -31,6 +31,8 @@ struct DropEditTarget {
         var element: AXUIElement?
         var insertDirect: (@MainActor (String) -> Bool)?
         var blankLineAdvance: (() -> CGFloat?)?
+        var terminalRow: DropEditTerminal.Row?
+        var chatCommand: (() -> Bool)?
     }
 
     struct TextBlock {
@@ -81,6 +83,9 @@ struct DropEditTarget {
     private var blankLineAdvance: CGFloat?
     private var length: Int
     private var mayConsumeEmptyLine = false
+    private var terminalOrigin: DropEditTerminal.Origin?
+    private var terminal: DropEditTerminal?
+    private(set) var terminalRowEnds: [Int]?
 
     // A short extension typed during capture stays in the editor. Verify the
     // old Drop and that extension again at paste without keeping the keystrokes.
@@ -106,13 +111,17 @@ struct DropEditTarget {
               let selection = field.selection(), let count = field.count(),
               count >= 0, count <= Int(Int32.max),
               selection.location >= 0, selection.location <= count,
-              selection.length >= 0, selection.length <= count - selection.location else { return nil }
+              selection.length >= 0, selection.length <= count - selection.location,
+              field.terminalRow == nil || selection.length == 0 else { return nil }
         self.recipient = recipient
         self.field = field
         self.text = text
         self.continuation = continuation
         range = NSRange(location: selection.location, length: text.utf16.count)
         length = count - selection.length + range.length
+        if let row = field.terminalRow {
+            terminalOrigin = DropEditTerminal.Origin(at: selection.location, row: row)
+        }
         // A web editor may coalesce the paste with the previous Drop. Validate
         // its measured tail against the live field without reading the prefix.
         let previous = continuation?.measurement
@@ -170,7 +179,8 @@ struct DropEditTarget {
         blankLineAdvance = original.blankLineAdvance
         text = replacement
         range = NSRange(location: original.range.location, length: text.utf16.count)
-        length = original.length - original.range.length + range.length
+        length = (original.terminal?.outsideCount ?? (original.length - original.range.length)) + range.length
+        terminalOrigin = original.terminalOrigin
         mayConsumeEmptyLine = original.mayConsumeEmptyLine
         typingBoundary = original.typingBoundary
     }
@@ -187,7 +197,7 @@ struct DropEditTarget {
         mayConsumeEmptyLine = count == range.location + 1
     }
 
-    private var caret: NSRange { NSRange(location: NSMaxRange(range), length: 0) }
+    private var caret: NSRange { NSRange(location: NSMaxRange(terminal?.native ?? range), length: 0) }
 
     enum Check: String {
         case ready, focus, selection, length, content, unreadable, empty
@@ -225,8 +235,17 @@ struct DropEditTarget {
             if text.isEmpty { return selected ? .selection : .ready }
         }
         guard !text.isEmpty else { return .selection }
-        guard let visible = field.text(range) else { return .unreadable }
-        return visible.utf16.elementsEqual(text.utf16) ? .ready : .content
+        return checkContents()
+    }
+
+    private func checkContents() -> Check {
+        if let terminal, terminal.trailingSpaces > 0 {
+            let padding = NSRange(location: NSMaxRange(terminal.native), length: terminal.trailingSpaces + 1)
+            guard field.text(padding) == String(repeating: " ", count: terminal.trailingSpaces) + "\n"
+            else { return .content }
+        }
+        guard let visible = field.text(terminal?.native ?? range) else { return .unreadable }
+        return visible.utf16.elementsEqual((terminal?.rendered ?? text).utf16) ? .ready : .content
     }
 
     func matches(selected: Bool = false) -> Bool { check(selected: selected) == .ready }
@@ -353,6 +372,15 @@ struct DropEditTarget {
     /// The focused editor owns all reads and writes. Only bounds queries
     /// on this temporary copy can be addressed to a descendant.
     func forDisplay() -> Self {
+        if let terminal {
+            var copy = self
+            let bounds = field.bounds
+            copy.field.bounds = { terminal.bounds($0, using: bounds) }
+            if !text.contains(where: \.isNewline) {
+                copy.terminalRowEnds = terminal.rowBreaks + [range.length]
+            }
+            return copy
+        }
         guard let nested = field.nestedBounds, trackingBounds?.isEmpty != false,
               let geometry = nested(range, text) else { return self }
         var copy = self
@@ -416,11 +444,19 @@ struct DropEditTarget {
     }
 
     /// The paste event is asynchronous even after the paste engine returns.
-    func confirmed() async -> Self? {
+    func confirmed(afterShortening: Bool = false) async -> Self? {
         var retainedBreak = false
         for _ in 0..<12 {
             if Task.isCancelled { return nil }
             var candidate = self
+            if let row = field.terminalRow, field.focused(),
+               let selection = field.selection(), let count = field.count(),
+               let screen = DropEditTerminal(range: range, text: text, expectedCount: length,
+                                             count: count, caret: selection, read: field.text, row: row,
+                                             origin: terminalOrigin, afterShortening: afterShortening) {
+                candidate.terminal = screen
+                candidate.length = count
+            }
             if mayConsumeEmptyLine, field.count() == NSMaxRange(range) {
                 candidate.length = NSMaxRange(range)
             }
@@ -490,6 +526,48 @@ struct DropEditTarget {
         return false
     }
 
+    private func inChatPrompt() -> Bool {
+        guard field.focused(), field.chatCommand?() == true, let row = field.terminalRow else { return false }
+        var span = terminal?.native ?? range
+        span.length += terminal?.trailingSpaces ?? 0
+        return DropEditTerminal.isChatPrompt(span, row: row, read: field.text)
+    }
+
+    /// Select in the chat's input buffer. AXSelectedTextRange in Terminal
+    /// selects output for copying and would leave the old words in place.
+    private func selectInChat(_ change: DropEditTerminal.ChatChange, using engine: AutoPasteEngine,
+                              stillCurrent: @MainActor () -> Bool) async -> Bool {
+        guard typingBoundary == nil, inChatPrompt() else { return false }
+        var sent = 0
+        var last = caret.location
+        // Terminal can publish the next cursor position between two AX
+        // calls. Use a single selection sample for each check, bounded by
+        // the keys actually sent. Do not queue an entire large draft.
+        func verified() -> Bool {
+            guard !Task.isCancelled, stillCurrent(), field.focused(), field.chatCommand?() == true,
+                  let position = field.selection(), position.length == 0,
+                  position.location >= change.positions[sent], position.location <= last,
+                  field.count() == length, checkContents() == .ready else { return false }
+            last = position.location
+            return true
+        }
+        while sent < change.steps {
+            let steps = min(change.steps - sent, 5)
+            guard verified(), engine.extendChatSelection(by: steps, in: recipient) else { return false }
+            sent += steps
+            if sent < change.steps && !sent.isMultiple(of: 40) { continue }
+            for delay in [0, 10, 20, 40, 60, 90, 120, 150] {
+                if delay > 0 {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return false }
+                }
+                guard verified() else { return false }
+                if last == change.positions[sent] { break }
+            }
+            guard last == change.positions[sent] else { return false }
+        }
+        return inChatPrompt() && check(expectedSelection: change.landing, selected: false) == .ready
+    }
+
     /// Post once so the editor owns Undo. A continuation leaves previous formatting
     /// intact by inserting only the suffix, then rebinds the whole confirmed draft.
     func replace(with replacement: String, using engine: AutoPasteEngine, appendOnly: Bool = false,
@@ -503,6 +581,15 @@ struct DropEditTarget {
 
         guard let plan = pastePlan(replacement, appendOnly: appendOnly, formatting: formatting),
               !plan.insertion.isEmpty, plan.displayed.utf16.count <= 32_000 else { return nil }
+        let chatChange: DropEditTerminal.ChatChange?
+        if field.terminalRow != nil, !appendOnly {
+            guard inChatPrompt(), let change = DropEditTerminal.ChatChange(
+                from: text, to: plan.displayed, range: range, screen: terminal
+            ) else { return nil }
+            chatChange = change
+        } else {
+            chatChange = nil
+        }
 
         var updated = Self(original: self, replacement: plan.displayed)
         if let typingBoundary {
@@ -529,6 +616,9 @@ struct DropEditTarget {
             }
             guard status == .ready else { return false }
             if appendOnly { return true }
+            if let chatChange {
+                return await selectInChat(chatChange, using: engine, stillCurrent: stillCurrent)
+            }
             guard field.select(replaceRange) else { return false }
             selected = true
             // Some editors publish the AX range on the next run loop. Wait
@@ -542,7 +632,11 @@ struct DropEditTarget {
             }
             return false
         }, isCurrent: {
-            stillCurrent() && check(expectedSelection: appendOnly ? caret : replaceRange, selected: !appendOnly) == .ready
+            guard stillCurrent() else { return false }
+            if let chatChange {
+                return inChatPrompt() && check(expectedSelection: chatChange.landing, selected: false) == .ready
+            }
+            return check(expectedSelection: appendOnly ? caret : replaceRange, selected: !appendOnly) == .ready
         }, acceptsPrefix: { prefix in
             guard appendOnly, !prefix.isEmpty else { return false }
             let partial = Self(original: self, replacement: text + prefix)
@@ -561,20 +655,22 @@ struct DropEditTarget {
                 }
             }
             return false
-        }, insertDirect: field.insertDirect, willPost: willPost, allowsChunkedInsertion: appendOnly,
+        }, insertDirect: chatChange == nil ? field.insertDirect : nil, willPost: willPost, allowsChunkedInsertion: appendOnly,
            singleEventCorrection: {
-            guard !appendOnly, let change = DropUnicodeInput.correction(from: text, to: plan.displayed) else { return nil }
+            guard !appendOnly, chatChange == nil,
+                  let change = DropUnicodeInput.correction(from: text, to: plan.displayed) else { return nil }
             replaceRange = NSRange(location: range.location + change.range.location, length: change.range.length)
             correctionLanding = NSRange(location: replaceRange.location + change.text.utf16.count, length: 0)
             return change.text
         })
-        let outcome = await engine.pasteWithOutcome(plan.insertion, formatting: plan.formatting,
+        let outcome = await engine.pasteWithOutcome(chatChange?.insertion ?? plan.insertion, formatting: plan.formatting,
                                                     to: recipient, editSelection: selection)
         if outcome.pasted, let landing = correctionLanding, landing != updated.caret {
             guard await updated.finishCorrection(from: replaceRange, landing: landing, stillCurrent: stillCurrent)
             else { return nil }
         }
-        if outcome.pasted, var confirmed = await updated.confirmed() {
+        let shortened = chatChange != nil && updated.range.length < range.length
+        if outcome.pasted, var confirmed = await updated.confirmed(afterShortening: shortened) {
             confirmed.typingBoundary = nil
             continuation?.measurement = nil
             return confirmed
@@ -713,6 +809,8 @@ extension DropEditTarget.Field {
         // Refresh the mapping on each selection read. Re-prove it at the
         // native selection boundary. A read of a suffix never needs a prefix.
         var offsets: Paragraphs?
+        let terminal = role == kAXTextAreaRole &&
+            NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.apple.Terminal"
         return Self(selection: {
             guard let raw = selection(element), raw.location >= 0, raw.length >= 0,
                   raw.location <= Int(Int32.max), raw.length <= Int(Int32.max),
@@ -819,7 +917,12 @@ extension DropEditTarget.Field {
             guard read(paragraph, kAXRoleAttribute) as? String == kAXGroupRole,
                   let height = frame(paragraph)?.height, (9...60).contains(height) else { return nil }
             return height
-        })
+        }, terminalRow: terminal ? { DropEditTerminal.screenRow(element, at: $0) } : nil,
+           chatCommand: terminal ? {
+            guard let window = read(element, kAXWindowAttribute), CFGetTypeID(window) == AXUIElementGetTypeID(),
+                  let title = read(window as! AXUIElement, kAXTitleAttribute) as? String else { return false }
+            return DropEditTerminal.isChatCommand(title)
+        } : nil)
     }
 
     /// Use the leaf's caret, never a search for the dictated words. Earlier

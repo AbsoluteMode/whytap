@@ -2066,7 +2066,11 @@ Update flow (download-on-action):
   What's New: `Resources/WhatsNew.json` (bundled, never fetched) lists, per
   public version, up to five things a person will notice. The first launch of
   a newer version opens one window (WhatsNewPresenter, WhatsNewLaunch) with
-  the releases since the remembered version, newest first; a version with
+  the releases since the remembered version, newest first. WhatsNewPlayback
+  matches the five 3.0.0 story topics by symbol and title. WhatsNewShowcase
+  uses synthetic SwiftUI scenes with no access to stores or service clients.
+  Its arrows and playback state belong to the window. Other sets, entries with
+  clips or links, and very small screens retain the original list. A version with
   `"items": []` opens nothing, a new Mac gets the onboarding instead, a Mac
   with nothing remembered sees the running version only, and the highest
   launched version is what is remembered (a rollback repeats nothing). It

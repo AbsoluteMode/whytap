@@ -156,8 +156,9 @@ final class EdgeMotionProbeTests: XCTestCase {
         @Published var prompt: Date?
         var reconnect = false
         var choice: MeetingNudgeAction?
+        var ribbon: EdgeMeetingRibbon { reconnect ? .reconnect(29) : .detected }
         var card: CGRect {
-            EdgePopupLayout(anchor: anchor).place(EdgeMeetingPrompt.size(on: anchor.side), in: area, kind: .request)
+            EdgePopupLayout(anchor: anchor).place(ribbon.size, in: area, kind: .request)
         }
 
         func update(recording: Bool = false, paused: Bool = false, asking: Bool = false, gap: Bool = false) {
@@ -187,7 +188,7 @@ final class EdgeMotionProbeTests: XCTestCase {
                     .position(x: frame.midX, y: scene.area.height - frame.midY)
                 if let deadline = scene.prompt {
                     EdgeMeetingPrompt(side: scene.anchor.side, deadline: deadline,
-                                      gap: scene.reconnect ? 29 : nil, reduced: false) { action in
+                                      ribbon: scene.ribbon, reduced: false) { action in
                         scene.choice = action
                         scene.update(recording: action == .takeNotes || action == .reconnect)
                     }
@@ -225,8 +226,8 @@ final class EdgeMotionProbeTests: XCTestCase {
                 try await Task.sleep(until: clock.advanced(by: .seconds(Double(tick - start) / 60)), clock: .continuous)
                 switch tick {
                 case 16: scene.update(asking: true)
-                case 107: try click(.leftMouseDown, at: 68)
-                case 115: try click(.leftMouseUp, at: 68)
+                case 107: try click(.leftMouseDown, at: 188)
+                case 115: try click(.leftMouseUp, at: 188)
                 case 157:
                     XCTAssertEqual(scene.choice, .takeNotes)
                     scene.fan.expanded = true
@@ -238,8 +239,8 @@ final class EdgeMotionProbeTests: XCTestCase {
                 case 270: scene.update(recording: true, paused: true)
                 case 304: scene.update()
                 case 320: scene.update(asking: true, gap: true)
-                case 403: try click(.leftMouseDown, at: 167)
-                case 411: try click(.leftMouseUp, at: 167)
+                case 403: try click(.leftMouseDown, at: 302)
+                case 411: try click(.leftMouseUp, at: 302)
                 default: break
                 }
                 images.append(try sample(window))

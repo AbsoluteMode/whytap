@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 import XCTest
 @testable import Sidekey
 
@@ -109,11 +110,11 @@ final class MeetingPillControllerTests: XCTestCase {
         let reconnect = MeetingPillEvent.reconnect(previousMeetingId: previous, gapSeconds: 42, bufferSnapshot: sample)
         let skip = MeetingPillEvent.dismiss(reason: .user)
         let cases: [(IslandPosition, Bool, CGFloat, MeetingPillEvent)] = [
-            (.left, false, 40, accept), (.right, false, 269, skip),
-            (.right, true, 44, accept), (.left, true, 165, reconnect), (.left, true, 280, skip),
-            (.top, true, 246, accept), (.bottom, true, 335, reconnect), (.top, true, 420, skip)
+            (.left, false, 102, accept), (.right, false, 30, skip),
+            (.right, true, 178, accept), (.left, true, 102, reconnect), (.left, true, 30, skip),
+            (.top, true, 190, accept), (.bottom, true, 114, reconnect), (.top, true, 42, skip)
         ]
-        for (side, rejoining, x, expected) in cases {
+        for (side, rejoining, trailing, expected) in cases {
             let buffer = StubBuffer()
             buffer.setSnapshotReturn(sample)
             let controller = makeController(buffer: buffer)
@@ -121,11 +122,13 @@ final class MeetingPillControllerTests: XCTestCase {
             controller.show(rejoining
                 ? .suggestingReconnect(meetingId: current, previousMeetingId: previous, gapSeconds: 42, deadline: deadline)
                 : .suggesting(meetingId: current, deadline: deadline))
-            let size = EdgeMeetingPrompt.size(on: side)
+            let width: CGFloat = side == .top || side == .bottom ? 340 : .infinity
+            let size = controller.state.edgeRibbon.size(fitting: width)
+            let x = size.width - trailing
             let window = OffscreenPrompt(
                 contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
                 styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-            let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: side))
+            let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: side, edgeWidth: width))
             host.sizingOptions = []
             window.isReleasedWhenClosed = false
             window.contentView = host
@@ -134,13 +137,23 @@ final class MeetingPillControllerTests: XCTestCase {
             host.layoutSubtreeIfNeeded()
             try await Task.sleep(for: .milliseconds(260))
             XCTAssertTrue(host.acceptsFirstMouse(for: nil))
-            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
-                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: x, y: 26),
-                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
-                    context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-                window.sendEvent(event)
-                try await Task.sleep(for: .milliseconds(30))
+            func click(_ point: CGPoint) async throws {
+                for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                    let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point,
+                        modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+                    window.sendEvent(event)
+                    try await Task.sleep(for: .milliseconds(30))
+                }
             }
+            let stacked = size.height > 52
+            let before = controller.state
+            try await click(CGPoint(x: 30, y: size.height - 25)) // heading and countdown
+            try await click(CGPoint(x: size.width - (stacked ? 66 : 54), y: 26)) // gap before Skip
+            try await Task.sleep(for: .milliseconds(160))
+            XCTAssertEqual(controller.state, before)
+            XCTAssertEqual(buffer.snapshotCalls, 0)
+            try await click(CGPoint(x: x, y: 26))
             let results = await collectEvents(from: controller.events, count: 1, within: 0.65)
             XCTAssertEqual(results, [expected], "\(side) x=\(x)")
             XCTAssertFalse(window.isKeyWindow)
@@ -149,12 +162,36 @@ final class MeetingPillControllerTests: XCTestCase {
         }
     }
 
+    func testEdgeReturnChoosesPrimaryActionOnlyOnce() async throws {
+        for ribbon: EdgeMeetingRibbon in [.detected, .enable, .reconnect(179)] {
+            var actions: [MeetingNudgeAction] = []
+            let size = ribbon.size(fitting: 321)
+            let window = OffscreenPrompt(
+                contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000), size: size),
+                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+            let view = EdgeMeetingPrompt(side: .left, deadline: .now.addingTimeInterval(20),
+                                         ribbon: ribbon, maximumWidth: 321, reduced: true) { actions.append($0) }
+            let host = NSHostingView(rootView: view)
+            window.isReleasedWhenClosed = false
+            window.contentView = host
+            defer { window.orderOut(nil); window.contentView = nil; window.close() }
+            XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
+            host.layoutSubtreeIfNeeded()
+            try await Task.sleep(for: .milliseconds(150))
+            let key = try XCTUnwrap(window.firstResponder as? MeetingNudgeKeyHandler.KeyView)
+            key.handler?(.return)
+            key.handler?(.escape)
+            XCTAssertEqual(actions, [ribbon.gapLabel == nil ? .takeNotes : .reconnect])
+            XCTAssertFalse(window.isKeyWindow)
+        }
+    }
+
     func testEdgeKeyWhileClosingCannotAcceptAReplacementMeeting() async throws {
         let buffer = StubBuffer()
         let controller = makeController(buffer: buffer)
         controller.show(.suggesting(meetingId: UUID(), deadline: .now.addingTimeInterval(20)))
         let window = OffscreenPrompt(contentRect: CGRect(origin: CGPoint(x: -20000, y: -20000),
-            size: EdgeMeetingPrompt.size(on: .right)), styleMask: [.borderless, .nonactivatingPanel],
+            size: controller.state.edgeRibbon.size), styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false)
         let host = MeetingPromptHost(rootView: MeetingPillView(controller: controller, edgeSide: .right))
         window.isReleasedWhenClosed = false

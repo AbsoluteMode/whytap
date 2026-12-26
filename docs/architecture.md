@@ -1789,8 +1789,10 @@ Edge placement (Settings → General → Island position)
   Switch, secure input, file drop and History's Copied panels. It passes their visible frames
   to Notify and the passive EdgeFeedbackPanel. Each controller owns its
   lifetime and input.
-  EdgeMeetingPrompt uses the deadline of the current suggestion. Its
-  horizontal layout shares the same placement rules. MeetingPillView checks
+  EdgeMeetingPrompt uses the deadline of the current suggestion.
+  EdgeMeetingRibbon measures the choices for the selected screen, including
+  a second row on narrow displays. The view, nonactivating panel and popup
+  coordinator share those bounds. MeetingPillView checks
   the original suggestion again before dispatching a closing card's answer.
   EdgeSurfacePhase opens a detached card inside its final bounds.
   EdgePanelSurface draws the card rim and the speech and editor capsules.

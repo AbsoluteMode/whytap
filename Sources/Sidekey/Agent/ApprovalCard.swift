@@ -19,6 +19,7 @@ struct ApprovalCard<Icon: View, Footer: View>: View {
     @ViewBuilder let footer: Footer
     @State private var height: CGFloat = 110
     @State private var titleHeight: CGFloat = 0
+    @Environment(\.islandEdgeStyle) private var edge
 
     // Keep the destination visible during review. A very long chat name can
     // scroll with the message instead of crowding the entire message out.
@@ -123,8 +124,15 @@ struct ApprovalCard<Icon: View, Footer: View>: View {
         }
         .padding(15)
         .foregroundStyle(.white)
-        .background(Color(white: 0.095), in: RoundedRectangle(cornerRadius: 20, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(.white.opacity(0.18)))
+        .background {
+            if edge {
+                EdgePanelSurface(radius: 18)
+            } else {
+                let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+                shape.fill(Color(white: 0.095))
+                    .overlay(shape.strokeBorder(.white.opacity(0.18)))
+            }
+        }
         .environment(\.colorScheme, .dark)
     }
 }

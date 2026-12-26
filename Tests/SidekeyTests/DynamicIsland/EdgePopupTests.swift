@@ -121,7 +121,7 @@ final class EdgePopupTests: XCTestCase {
                         XCTAssertTrue(area.contains(reply))
                         let sizes: [(EdgePopupLayout.Kind, CGSize)] = [
                             (.request, CGSize(width: 310, height: 165)),
-                            (.request, CGSize(width: 310, height: 32)),
+                            (.request, EdgeMeetingPrompt.size(on: side)),
                             (.request, CGSize(width: 310, height: 120)),
                             (.notification, CGSize(width: 250, height: 32)),
                             (.status, CGSize(width: 208, height: 32))
@@ -167,7 +167,7 @@ final class EdgePopupTests: XCTestCase {
         let event = LocalNotificationEvent(id: "fixture", source: "whytap", sourceName: "Whytap",
             title: "Whytap", body: "Notes are ready", link: nil, timestamp: Date(),
             customDuration: 8, customTint: "#299FD6", customLogo: "bell.fill")
-        let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(6), duration: 8)
+        let pill = IslandNotificationPill(event: event, deadline: Date().addingTimeInterval(6), duration: 8, side: .right)
             .content(progress: 0.75, hovered: false)
         let prompt = SwitchExceptionView(suggestion: SwitchSuggestion(typed: "ghbdtn", converted: "привет"),
                                          width: 310, onAnswer: { _ in })
@@ -202,10 +202,7 @@ final class EdgePopupTests: XCTestCase {
             layout.occupied.append(question)
             let message = layout.place(pillSize, in: area)
             let feedback = EdgeFeedback(mode: .fast, elapsed: "12:45")
-            let notification = CGRect(x: message.minX - IslandNotificationPill.panelLeadingOverflow,
-                                      y: message.minY - IslandNotificationPill.panelBottomOverflow,
-                                      width: message.width + IslandNotificationPill.panelLeadingOverflow + 8,
-                                      height: message.height + IslandNotificationPill.panelBottomOverflow)
+            let notification = IslandNotificationPill.panelFrame(around: message, side: side)
             let status = layout.place(try XCTUnwrap(feedback.size), in: area, avoiding: notification, kind: .status)
             let content = ZStack(alignment: .topLeading) {
                 Color(white: 0.96)

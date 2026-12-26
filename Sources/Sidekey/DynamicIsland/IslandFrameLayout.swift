@@ -562,10 +562,7 @@ enum IslandFrameLayout {
             let layout = companions ?? EdgePopupLayout(anchor: edge)
             let pill = layout.place(CGSize(width: ceil(pillWidth), height: IslandNotificationPill.pillHeight),
                                     in: screen.visibleFrame)
-            let leading = IslandNotificationPill.panelLeadingOverflow
-            let bottom = IslandNotificationPill.panelBottomOverflow
-            return NSRect(x: pill.minX - leading, y: pill.minY - bottom,
-                          width: pill.width + leading + 8, height: pill.height + bottom)
+            return IslandNotificationPill.panelFrame(around: pill, side: edge.side)
         }
         return notificationPanelFrame(
             frame: screen.frame,

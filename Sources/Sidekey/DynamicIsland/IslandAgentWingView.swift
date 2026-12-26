@@ -149,6 +149,7 @@ struct IslandAgentWingView: View {
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
         // Each face carries `.transition(.identity)` so a face↔face swap is an
@@ -252,7 +253,8 @@ struct IslandAgentWingView: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                         .id(activityLabel)
-                        .transition(.opacity.combined(with: .move(edge: .bottom)))
+                        .transition(edge ? (reduceMotion ? .identity : .opacity)
+                                         : .opacity.combined(with: .move(edge: .bottom)))
                 }
                 .padding(
                     .leading,

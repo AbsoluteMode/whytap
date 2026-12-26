@@ -204,15 +204,22 @@ final class MeetingFileDropZone {
         showGeneration += 1
         areaView.reset()
         var frame = Self.targetFrame(islandFrame: islandFrame())
-        if IslandScreenResolver.currentDescriptor().edge != nil {
+        let edge = IslandScreenResolver.currentDescriptor().edge
+        if edge != nil {
             frame.size.height = Self.areaHeight + 2 * Self.motionMargin
         }
         EdgePopupCoordinator.shared.position(panel, for: .fileDrop, fallback: frame, padding: Self.motionMargin)
-        panel.alphaValue = 0
-        panel.orderFrontRegardless()
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.16
-            panel.animator().alphaValue = 1
+        if let edge {
+            panel.alphaValue = 1
+            EdgeWindowArrival.prepare(panel, from: edge.side, reduced: areaView.reduceMotion())
+            panel.orderFrontRegardless()
+        } else {
+            panel.alphaValue = 0
+            panel.orderFrontRegardless()
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.16
+                panel.animator().alphaValue = 1
+            }
         }
         os_log("drop area shown", log: Self.log, type: .info)
     }

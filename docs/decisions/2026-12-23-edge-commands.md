@@ -20,7 +20,7 @@ sources:
   - type: repository
     reference: Tests/SidekeyTests/PackagingRebrandTests.swift
     confirmed_at: 2026-12-23
-related: []
+related: [2026-12-24-edge-panel-motion.md]
 ---
 
 # Edge commands and playback

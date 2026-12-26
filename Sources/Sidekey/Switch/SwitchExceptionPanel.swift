@@ -97,6 +97,7 @@ struct SwitchExceptionSavedView: View {
     let suggestion: SwitchSuggestion
     let width: CGFloat
     let onUndo: () -> Void
+    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
         HStack(spacing: 8) {
@@ -109,35 +110,28 @@ struct SwitchExceptionSavedView: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
             Spacer(minLength: 4)
-            Button("Undo", action: onUndo)
-                .buttonStyle(.plain)
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(CaseApprovalView.accent)
+            Button(action: onUndo) {
+                Text("Undo")
+                    .padding(.horizontal, edge ? 8 : 0)
+                    .frame(height: edge ? 24 : nil)
+            }
+            .modifier(EdgeButton())
+            .font(.system(size: 11.5, weight: .semibold))
+            .foregroundStyle(edge ? Color(red: 0.52, green: 0.79, blue: 1) : CaseApprovalView.accent)
         }
         .switchExceptionCard(width: width)
     }
 }
 
-private struct SwitchCardSurface: View {
-    @Environment(\.islandEdgeStyle) private var edge
-    var body: some View {
-        let radius = CaseApprovalView.bottomCornerRadius
-        UnevenRoundedRectangle(topLeadingRadius: edge ? radius : 0, bottomLeadingRadius: radius,
-                               bottomTrailingRadius: radius, topTrailingRadius: edge ? radius : 0,
-                               style: .continuous)
-            .fill(Color.black)
-    }
-}
-
 private extension View {
-    /// The Case prompt's surface: black, attached to the island, round at the bottom.
+    /// Share the Case question's backdrop and spacing.
     func switchExceptionCard(width: CGFloat) -> some View {
         padding(.horizontal, 12)
             .padding(.top, 8 + CaseApprovalView.islandSeam)
             .padding(.bottom, 12)
             .frame(width: width, alignment: .leading)
             .background(alignment: .top) {
-                SwitchCardSurface()
+                IslandQuestionBackground()
             }
             .environment(\.colorScheme, .dark)
     }
@@ -148,7 +142,7 @@ private struct SwitchExceptionButton: View {
     let keys: [String]
     let prominent: Bool
     let action: () -> Void
-    @State private var hovering = false
+    @FocusState private var focused: Bool
 
     var body: some View {
         Button(action: action) {
@@ -162,13 +156,10 @@ private struct SwitchExceptionButton: View {
             .foregroundStyle(Color.white.opacity(prominent ? 1 : 0.88))
             .frame(maxWidth: .infinity)
             .frame(height: 28)
-            .background(Capsule().fill(prominent
-                ? CaseApprovalView.accent.opacity(hovering ? 1 : 0.9)
-                : Color.white.opacity(hovering ? 0.18 : 0.11)))
-            .contentShape(Capsule())
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
-        .onHover { hovering = $0 }
+        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent, focused: focused))
+        .focused($focused)
         .accessibilityLabel(title)
     }
 }
@@ -205,7 +196,7 @@ final class SwitchExceptionPanel: NSPanel {
                 .receive(on: DispatchQueue.main)
                 .sink { [weak self] _ in
                     guard let self, self.isVisible else { return }
-                    self.position()
+                    self.show(suggestion: self.controller.suggestion, confirmed: self.controller.confirmed)
                 }
                 .store(in: &cancellables)
         }
@@ -231,22 +222,26 @@ final class SwitchExceptionPanel: NSPanel {
         // The island comes out of idle-hide and squares its bottom first, so
         // the card hangs from it and never floats alone.
         AppState.shared.layoutSwitchCardAttached = suggestion != nil || confirmed != nil
-        let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
+        let screen = IslandScreenResolver.currentDescriptor()
+        let islandFrame = IslandFrameLayout.islandFrame(on: screen)
         if let suggestion {
             host.rootView = AnyView(SwitchExceptionView(
                 suggestion: suggestion, width: islandFrame.width,
                 onAnswer: { [controller] in controller.answerSuggestion($0) },
                 onHold: { [controller] in controller.holdQuestion($0) })
                 // A new question is a new card: its bar starts full.
-                .environment(\.islandEdgeStyle, EdgeFanPreferences.shared.edge != nil)
+                .modifier(EdgeSurfaceEntrance(side: screen.edge?.side))
+                .environment(\.islandEdgeStyle, screen.edge != nil)
                 .id(suggestion))
         } else if let confirmed {
             host.rootView = AnyView(SwitchExceptionSavedView(suggestion: confirmed, width: islandFrame.width) { [controller] in
                 controller.undoConfirmed()
-            }.environment(\.islandEdgeStyle, EdgeFanPreferences.shared.edge != nil))
+            }.modifier(EdgeSurfaceEntrance(side: screen.edge?.side))
+                .environment(\.islandEdgeStyle, screen.edge != nil))
         } else {
             EdgePopupCoordinator.shared.remove(self, for: .replacement)
             orderOut(nil)
+            host.rootView = AnyView(EmptyView())
             return
         }
         position()

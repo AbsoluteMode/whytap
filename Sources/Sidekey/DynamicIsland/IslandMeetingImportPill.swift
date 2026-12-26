@@ -13,6 +13,7 @@ struct IslandMeetingImportPill: View {
     let status: MeetingImportIslandStatus
     /// A click on a result: dismisses it and, with an id, opens that meeting.
     let onOpen: (UUID?) -> Void
+    @Environment(\.islandEdgeStyle) private var edge
 
     // MARK: - Testable computed properties
 
@@ -59,21 +60,28 @@ struct IslandMeetingImportPill: View {
         }
     }
 
+    private var markColor: Color {
+        guard edge else { return .white }
+        if case .ready = status { return .mint }
+        return .orange
+    }
+
     var body: some View {
-        HStack(spacing: 4) {
+        HStack(spacing: edge ? 3 : 4) {
             Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                .font(.system(size: edge ? 12 : 13, weight: .semibold))
+                .foregroundStyle(markColor)
             Text(label)
-                .font(.system(size: 10, weight: .medium, design: .monospaced))
+                .font(.system(size: 10, weight: edge ? .semibold : .medium, design: edge ? .rounded : .monospaced))
                 .foregroundStyle(.white.opacity(0.85))
                 .lineLimit(1)
-                .fixedSize()
+                .minimumScaleFactor(edge ? 0.80 : 1)
+                .fixedSize(horizontal: !edge, vertical: true)
         }
-        .contentShape(Capsule())
-        .onTapGesture { onOpen(meetingToOpen) }
+        .modifier(EdgeResultAction { onOpen(meetingToOpen) })
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabelText)
         .accessibilityAddTraits(.isButton)
+        .accessibilityAction { onOpen(meetingToOpen) }
     }
 }

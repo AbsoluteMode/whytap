@@ -1,4 +1,5 @@
 import AppKit
+import SwiftUI
 
 enum IslandAgentComposerOutsideClickPolicy {
     static func shouldCancel(composerVisible: Bool, clickInComposerPanel: Bool) -> Bool {
@@ -14,6 +15,7 @@ final class IslandAgentComposerPanel: NSPanel {
     fileprivate static let cursorWidth: CGFloat = 1.5
 
     private let rootView = NSView(frame: .zero)
+    private var edgeBackdrop: NSHostingView<EdgePanelSurface>?
     private var edgeStyle = false
     private let placeholderLabel = NSTextField(labelWithString: IslandAgentWingView.composerPlaceholder)
     private let scrollView = NSScrollView(frame: .zero)
@@ -84,6 +86,8 @@ final class IslandAgentComposerPanel: NSPanel {
         placeholderLabel.isHidden = false
         setFrame(targetFrame, display: false)
         layoutComposerSubviews()
+        EdgeWindowArrival.prepare(self, from: edge ? IslandScreenResolver.currentDescriptor().edge?.side : nil,
+                                  backdrop: edgeBackdrop)
 
         // Same overlay pattern as the old bottom-centre AgentPanel: stay
         // non-activating so the panel joins the current full-screen Space
@@ -229,11 +233,20 @@ final class IslandAgentComposerPanel: NSPanel {
         let bounds = NSRect(origin: .zero, size: frame.size)
         rootView.frame = bounds
 
-        rootView.layer?.cornerRadius = edgeStyle ? bounds.height / 2 : 0
-        rootView.layer?.backgroundColor = edgeStyle ? NSColor.black.withAlphaComponent(0.92).cgColor
-                                                    : NSColor.clear.cgColor
-        rootView.layer?.borderColor = NSColor.white.withAlphaComponent(0.22).cgColor
-        rootView.layer?.borderWidth = edgeStyle ? 0.75 : 0
+        // Share the speech strip's glass while keeping AppKit in charge
+        // of the field editor, selection, horizontal scroll and caret.
+        if edgeStyle {
+            let backdrop = edgeBackdrop ?? NSHostingView(rootView: EdgePanelSurface(capsule: true))
+            if edgeBackdrop == nil {
+                backdrop.sizingOptions = []
+                rootView.addSubview(backdrop, positioned: .below, relativeTo: scrollView)
+                edgeBackdrop = backdrop
+            }
+            backdrop.frame = bounds
+        } else {
+            edgeBackdrop?.removeFromSuperview()
+            edgeBackdrop = nil
+        }
         // The text system uses a flipped document and the label lives in
         // its unflipped sibling. Center the actual line in both systems.
         let line = ceil(textView.layoutManager?.defaultLineHeight(for: textView.font ?? .systemFont(ofSize: Self.fontSize))

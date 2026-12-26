@@ -145,6 +145,113 @@ final class EdgeMotionProbeTests: XCTestCase {
         XCTAssertEqual(index, 150)
     }
 
+    @MainActor
+    private final class MeetingScene: ObservableObject {
+        let area = CGRect(x: 0, y: 0, width: 468, height: 384)
+        let anchor = EdgeAnchor(side: .right, fraction: 0.48)
+        let fan = EdgeFanModel()
+        let state = AppState()
+        let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                        agentProviderBrand: { nil })
+        @Published var prompt: Date?
+        var reconnect = false
+        var choice: MeetingNudgeAction?
+        var card: CGRect {
+            EdgePopupLayout(anchor: anchor).place(EdgeMeetingPrompt.size(on: anchor.side), in: area, kind: .request)
+        }
+
+        func update(recording: Bool = false, paused: Bool = false, asking: Bool = false, gap: Bool = false) {
+            reconnect = gap
+            prompt = asking ? .now.addingTimeInterval(20) : nil
+            fan.layout = EdgeFanLayout(anchor: anchor, slots: [.clipboard, .calendar, .notes, .meetingRecord],
+                                       recording: recording, in: area)
+            fan.status = EdgeFanStatus(permitsHover: !asking, recording: recording, dimmed: false,
+                                       hasRequest: asking, recordingPaused: paused)
+            if recording {
+                state.updateMeetingRecordingState(audioLevel: 0.1, duration: paused ? 2 : 0, paused: paused)
+            } else {
+                state.clearMeetingRecordingState()
+            }
+        }
+    }
+
+    private struct MeetingSample: View {
+        @ObservedObject var scene: MeetingScene
+        var body: some View {
+            let frame = scene.anchor.fanFrame(in: scene.area)
+            ZStack(alignment: .topLeading) {
+                LinearGradient(colors: [Color(red: 0.08, green: 0.11, blue: 0.19),
+                                         Color(red: 0.36, green: 0.48, blue: 0.60)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                EdgeFanView(model: scene.fan, flow: scene.flow, meeting: scene.state)
+                    .position(x: frame.midX, y: scene.area.height - frame.midY)
+                if let deadline = scene.prompt {
+                    EdgeMeetingPrompt(side: scene.anchor.side, deadline: deadline,
+                                      gap: scene.reconnect ? 29 : nil, reduced: false) { action in
+                        scene.choice = action
+                        scene.update(recording: action == .takeNotes || action == .reconnect)
+                    }
+                    .position(x: scene.card.midX, y: scene.area.height - scene.card.midY)
+                }
+            }
+        }
+    }
+
+    /// Drive the same views and button events as a detection, without the
+    /// microphone, recorder, desktop or an application activation.
+    func testRenderMeetingSequence() async throws {
+        guard let path = ProcessInfo.processInfo.environment["WHYTAP_EDGE_MOTION_DIR"] else { return }
+        let folder = URL(fileURLWithPath: path, isDirectory: true).appendingPathComponent("meeting")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let scene = MeetingScene()
+        scene.update()
+        let window = try host(MeetingSample(scene: scene), size: scene.area.size)
+        defer { window.orderOut(nil); window.contentView = nil; window.close() }
+        _ = try sample(window)
+        try await Task.sleep(for: .milliseconds(260))
+
+        func click(_ type: NSEvent.EventType, at x: CGFloat) throws {
+            let point = CGPoint(x: scene.card.minX + x, y: scene.card.minY + 26)
+            window.sendEvent(try XCTUnwrap(NSEvent.mouseEvent(with: type, location: point, modifierFlags: [],
+                timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
+        }
+
+        for start in [0, 157, 303] {
+            var images: [NSBitmapImageRep] = []
+            let clock = ContinuousClock.now
+            let end = start == 0 ? 157 : start == 157 ? 303 : 456
+            for tick in start..<end {
+                try await Task.sleep(until: clock.advanced(by: .seconds(Double(tick - start) / 60)), clock: .continuous)
+                switch tick {
+                case 16: scene.update(asking: true)
+                case 107: try click(.leftMouseDown, at: 68)
+                case 115: try click(.leftMouseUp, at: 68)
+                case 157:
+                    XCTAssertEqual(scene.choice, .takeNotes)
+                    scene.fan.expanded = true
+                case 183: scene.state.updateMeetingRecordingState(audioLevel: 0.32, duration: 1, paused: false)
+                case 205: scene.fan.hovered = .tool(.meetingRecord)
+                case 235: scene.fan.hovered = nil
+                case 243: scene.state.updateMeetingRecordingState(audioLevel: 0.23, duration: 2, paused: false)
+                case 249: scene.fan.expanded = false
+                case 270: scene.update(recording: true, paused: true)
+                case 304: scene.update()
+                case 320: scene.update(asking: true, gap: true)
+                case 403: try click(.leftMouseDown, at: 167)
+                case 411: try click(.leftMouseUp, at: 167)
+                default: break
+                }
+                images.append(try sample(window))
+            }
+            for (index, image) in images.enumerated() {
+                let url = folder.appendingPathComponent(String(format: "%03d.png", start + index))
+                try XCTUnwrap(image.representation(using: .png, properties: [:])).write(to: url)
+            }
+        }
+        XCTAssertEqual(scene.choice, .reconnect)
+    }
+
     func testPreparedReadoutStaysHiddenAndReducedMotionShowsOnlyTheFinalFrame() async throws {
         let panel = EdgeFeedbackPanel(protected: true)
         defer { panel.dismiss(animated: false); panel.close() }

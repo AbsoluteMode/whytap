@@ -228,6 +228,8 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
     /// re-enables with no real keystrokes between them indicates a pathological
     /// loop that would lag all keyboard input — teardown at the limit instead.
     private var consecutiveReenables = 0
+    // Tap thread only. Repeats can outlive the Shot panel they dismissed.
+    private var shotOwnsEscapePress = false
     private static let maxConsecutiveReenables = 3
 
     /// Whether the active tap is currently installed. Read by tests to assert
@@ -449,6 +451,16 @@ final class SpaceHoldMonitor: HotkeyShortcutMonitoring {
         ) else {
             // Not a keyDown/keyUp we model — pass through untouched.
             return .passThrough
+        }
+
+        if event == .escapeKeyDown {
+            if !isRepeat { shotOwnsEscapePress = ShotHotkeyRouting.isActive }
+            if shotOwnsEscapePress {
+                // Abandon any pending hold as for ordinary typing, keeping
+                // an already armed recording alive until its own release.
+                let (beforeState, _) = feed(.otherKeyDown)
+                return isRepeat && beforeState == .armed ? .swallow : .passThrough
+            }
         }
 
         // A real keystroke is flowing through the FSM: the tap is healthy and

@@ -43,6 +43,9 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
     private var textSelectionAnchor: Int?
     var canUndo: Bool { !busy && !undoStates.isEmpty }
     var canRedo: Bool { !busy && !redoStates.isEmpty }
+    // Drag previews (especially Blur) aren't part of the exported document yet.
+    // A committed selection may still queue Copy while processing is busy.
+    var canExportSelection: Bool { !selection.isEmpty && beforeDrag == nil && drawing == nil }
 
     init(image: CGImage, size: CGSize, arrowBindings: (@MainActor () -> ScreenshotArrowBindings)? = nil) {
         source = image; documentSize = size
@@ -74,14 +77,34 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
     }
 
     override func mouseMoved(with event: NSEvent) {
+        guard !busy else { setHoveredText(nil); return }
         let point = convert(event.locationInWindow, from: nil)
-        hoveredText = busy ? nil : annotations.last(where: { $0.tool == .text && hit($0, point: point) && selection.contains(point) })?.id
         if let textHandle, !textHandle.isHidden, textHandle.frame.insetBy(dx: -5, dy: -5).contains(point) {
-            hoveredText = handleAnnotation
+            setHoveredText(handleAnnotation)
+        } else if selection.contains(point) {
+            setHoveredText(annotations.last(where: { $0.tool == .text && hit($0, point: point) })?.id)
+        } else {
+            setHoveredText(nil)
         }
-        updateTextHandle(); needsDisplay = true
     }
-    override func mouseExited(with event: NSEvent) { hoveredText = nil; updateTextHandle(); needsDisplay = true }
+    override func mouseExited(with event: NSEvent) { setHoveredText(nil) }
+
+    private var highlightedTextID: UUID? { busy ? nil : editingText ?? hoveredText ?? selectedAnnotation }
+
+    private func setHoveredText(_ id: UUID?) {
+        guard hoveredText != id else { return }
+        let previous = highlightedTextID
+        hoveredText = id
+        guard previous != highlightedTextID else { return }
+        // AppKit invalidates the handle view itself. Include both outlines with
+        // room for the 2 pt outset, 3 pt stroke and antialiasing.
+        for target in [previous, highlightedTextID] {
+            if let target, let text = annotations.first(where: { $0.id == target && $0.tool == .text }) {
+                setNeedsDisplay(ScreenshotTextLayout.frame(text).insetBy(dx: -5, dy: -5))
+            }
+        }
+        updateTextHandle()
+    }
 
     override func draw(_ dirtyRect: NSRect) {
         guard let context = NSGraphicsContext.current?.cgContext else { return }
@@ -91,7 +114,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         for annotation in annotations where annotation.id != editingText { ScreenshotRenderer.draw(annotation, in: context, bounds: bounds) }
         if let drawing, drawing.tool != .blur { ScreenshotRenderer.draw(drawing, in: context, bounds: bounds) }
         context.restoreGState()
-        if !busy, let id = editingText ?? hoveredText ?? selectedAnnotation,
+        if let id = highlightedTextID,
            let annotation = annotations.first(where: { $0.id == id && $0.tool == .text }) {
             let frame = (textEditor?.frame ?? ScreenshotTextLayout.frame(annotation)).insetBy(dx: -2, dy: -2)
             NSColor.white.setStroke(); let outline = NSBezierPath(rect: frame); outline.lineWidth = 3; outline.stroke()
@@ -224,14 +247,23 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             else { annotation.points = [start, inside] }
             drawing = annotation
         } else if let id = movingAnnotation, let original = beforeDrag?.annotations.first(where: { $0.id == id }),
-                  let index = annotations.firstIndex(where: { $0.id == id }) {
+                  let index = annotations.firstIndex(where: { $0.id == id }),
+                  let anchor = original.points.first, let current = annotations[index].points.first {
             var dx = point.x - start.x, dy = point.y - start.y
+            var frame = original.tool == .text ? ScreenshotTextLayout.frame(original) : original.rect
             if original.tool == .text {
-                let frame = ScreenshotTextLayout.frame(original)
                 dx = min(max(dx, selection.minX - frame.minX), max(0, selection.maxX - frame.maxX))
                 dy = min(max(dy, selection.minY - frame.minY), max(0, selection.maxY - frame.maxY))
+                // Rendering uses the full line container for wrapped or right-aligned text.
+                frame.size.width = max(frame.width, original.textWidth ?? 0)
             }
+            guard current != CGPoint(x: anchor.x + dx, y: anchor.y + dy) else { return }
             annotations[index].points = original.points.map { CGPoint(x: $0.x + dx, y: $0.y + dy) }
+            let padding = max(20, original.width * 5)
+            let region = frame.insetBy(dx: -padding, dy: -padding)
+            setNeedsDisplay(region.offsetBy(dx: current.x - anchor.x, dy: current.y - anchor.y))
+            setNeedsDisplay(region.offsetBy(dx: dx, dy: dy))
+            if original.tool == .text { updateTextHandle() }
         } else if let fixed = resizeCorner { selection = ScreenshotGeometry.rect(from: fixed, to: point) }
         else if movingSelection, let original = beforeDrag?.selection {
             let origin = CGPoint(x: min(max(0, original.minX + point.x - start.x), bounds.width - original.width),
@@ -241,13 +273,13 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             // An immovable Blur is selection-only. Only an explicit crop gesture may replace the crop.
             selection = ScreenshotGeometry.rect(from: start, to: point)
         }
-        updateTextHandle()
         if let drawing, let oldDrawing, ![.text, .counter].contains(drawing.tool) {
             let padding = max(20, drawing.width * 5)
             setNeedsDisplay(oldDrawing.union(drawing.rect).insetBy(dx: -padding, dy: -padding))
         } else if oldSelection != selection {
+            updateTextHandle()
             setNeedsDisplay(oldSelection.union(selection).insetBy(dx: -12, dy: -12))
-        } else { needsDisplay = true }
+        }
     }
 
     override func mouseUp(with event: NSEvent) {
@@ -315,7 +347,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         editor.string = annotation.text
         editor.setAccessibilityLabel("Screenshot annotation text")
         editor.setAccessibilityHelp("Type directly on the screenshot. Shift-Return adds a line. Return copies and exits. Escape cancels this edit.")
-        editor.onFinish = { [weak self] in self?.finishTextEditing(); self?.onCommand?(.copy) }
+        editor.onFinish = { [weak self] in self?.finishTextEditing(); self?.requestExport(.copy) }
         editor.onCancel = { [weak self] in self?.finishTextEditing(cancel: true) }
         editor.onTab = { [weak self] backwards in
             self?.finishTextEditing()
@@ -395,8 +427,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
     }
 
     private func updateTextHandle() {
-        let id = editingText ?? hoveredText ?? selectedAnnotation
-        guard !busy, let annotation = annotations.first(where: { $0.id == id && $0.tool == .text }),
+        guard let id = highlightedTextID, let annotation = annotations.first(where: { $0.id == id && $0.tool == .text }),
               !selection.isEmpty else {
             if let textHandle, window?.firstResponder === textHandle { window?.makeFirstResponder(self) }
             textHandle?.isEnabled = false; textHandle?.isHidden = true; handleAnnotation = nil; return
@@ -433,7 +464,10 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
 
     private func handleTextMoveKey(_ event: NSEvent) {
         guard !busy, let index = annotations.firstIndex(where: { $0.id == handleAnnotation }) else { return }
-        if [36, 76].contains(event.keyCode) { beginTextEditing(annotation: annotations[index]); return }
+        if [36, 76].contains(event.keyCode) {
+            if canExportSelection { beginTextEditing(annotation: annotations[index]) }
+            return
+        }
         if event.keyCode == 53 { window?.makeFirstResponder(self); cancelOperation(nil); return }
         if event.keyCode == 48 { (window as? ScreenshotCapturePanel)?.onAdvanceFocus?(event.modifierFlags.contains(.shift)); return }
         if [51, 117].contains(event.keyCode) { keyDown(with: event); return }
@@ -466,8 +500,8 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             modifiers.contains(.shift) ? redo() : undo(); return true
         }
         switch event.charactersIgnoringModifiers?.lowercased() {
-        case "c": onCommand?(.copy); return true
-        case "s": if !busy { onCommand?(.download) }; return true
+        case "c": requestExport(.copy); return true
+        case "s": if !busy { requestExport(.download) }; return true
         default: return super.performKeyEquivalent(with: event)
         }
     }
@@ -486,8 +520,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         }
         if event.keyCode == 53 { cancelOperation(nil); return }
         if [36, 76].contains(event.keyCode) {
-            guard !selection.isEmpty else { return }
-            onCommand?(.copy)
+            requestExport(.copy)
             return
         }
         if let arrow = ScreenshotArrow(keyCode: event.keyCode),
@@ -524,6 +557,11 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         // WHY: .project-docs/decisions/2026-10-20-screenshot-toolbar.md
     }
 
+    private func requestExport(_ command: ScreenshotCommand) {
+        guard canExportSelection else { return }
+        onCommand?(command)
+    }
+
     private func perform(_ action: ScreenshotEditorAction) {
         if action == .cancel { cancelOperation(nil); return }
         guard !busy else { return }
@@ -532,9 +570,9 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         switch action {
         case .undo: undo()
         case .redo: redo()
-        case .copy: if !selection.isEmpty { onCommand?(.copy) }
-        case .copyText: if !selection.isEmpty { onCommand?(.copyText) }
-        case .download: if !selection.isEmpty { onCommand?(.download) }
+        case .copy: requestExport(.copy)
+        case .copyText: requestExport(.copyText)
+        case .download: requestExport(.download)
         case .cancel: cancelOperation(nil)
         case .deleteAnnotation:
             guard let id = selectedAnnotation else { return }

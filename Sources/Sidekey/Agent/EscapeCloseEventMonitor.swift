@@ -2,6 +2,17 @@ import AppKit
 import CoreGraphics
 import os
 
+/// Shot owns Escape while its editor has the keyboard. Both Drop and the
+/// answer/Edit taps run off main and must never wait for AppKit.
+enum ShotHotkeyRouting {
+    private static let active = OSAllocatedUnfairLock(initialState: false)
+
+    static var isActive: Bool {
+        get { active.withLock { $0 } }
+        set { active.withLock { $0 = newValue } }
+    }
+}
+
 /// One visible answer owns one fresh bare Escape press. Repeats and key-up
 /// belong to that same press; a later press belongs to the underlying app.
 struct EscapeCloseKeyFilter {
@@ -27,7 +38,8 @@ struct EscapeCloseKeyFilter {
 
     mutating func releasePress() { consumingPress = false }
 
-    mutating func decide(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool) -> Decision {
+    mutating func decide(type: CGEventType, keyCode: Int64, flags: CGEventFlags, isRepeat: Bool,
+                         shotOwnsPress: Bool = false) -> Decision {
         guard keyCode == 53 else { return Decision() }
         switch type {
         case .keyUp:
@@ -39,7 +51,7 @@ struct EscapeCloseKeyFilter {
             // A new physical press also clears a stale latch if a tap outage
             // lost the old key-up. It must never steal an extra Escape.
             if !isRepeat { consumingPress = false }
-            guard answerVisible, !isRepeat,
+            guard answerVisible, !isRepeat, !shotOwnsPress,
                   flags.intersection([.maskCommand, .maskAlternate, .maskControl, .maskShift]).isEmpty
             else { return Decision() }
             answerVisible = false
@@ -127,7 +139,7 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
             session.filter.withLock { $0.showAnswer() }
             return
         }
-        let next = EscapeCloseTapSession()
+        let next = EscapeCloseTapSession(priority: priority)
         next.owner = self
         next.filter.withLock { $0.showAnswer() }
         // Capturing the driver in a main-queue disposal closure keeps native
@@ -206,6 +218,9 @@ private let activeEscapeCloseTapSession = OSAllocatedUnfairLock<EscapeCloseTapSe
 private let pinnedEscapeSession = OSAllocatedUnfairLock<EscapeCloseTapSession?>(initialState: nil)
 
 private final class EscapeCloseTapSession: @unchecked Sendable {
+    let priority: Bool
+    init(priority: Bool) { self.priority = priority }
+
     let filter = OSAllocatedUnfairLock(initialState: EscapeCloseKeyFilter())
     let reenables = OSAllocatedUnfairLock(initialState: 0)
     // Accessed on the main queue only.
@@ -245,9 +260,11 @@ private func handleEscapeEvent(_ type: CGEventType, _ event: CGEvent,
     }
     guard type == .keyDown || type == .keyUp else { return unchanged }
     session.reenables.withLock { $0 = 0 }
+    let keyCode = event.getIntegerValueField(.keyboardEventKeycode)
+    let shotOwnsPress = keyCode == 53 && !session.priority && ShotHotkeyRouting.isActive
     let decision = session.filter.withLock {
-        $0.decide(type: type, keyCode: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags,
-                  isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0)
+        $0.decide(type: type, keyCode: keyCode, flags: event.flags,
+                  isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0, shotOwnsPress: shotOwnsPress)
     }
     if let generation = decision.closeGeneration {
         DispatchQueue.main.async {

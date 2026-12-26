@@ -25,7 +25,9 @@ wake, close or exclude the island first. Only the area you drag is exported.
 There is no full-display shortcut or initial instruction strip. **Copy & exit ↩**
 or Enter copies that selected area and closes; Enter without a selection does
 nothing, and double-click does not select the display.
-Selection belongs to the display where it starts. The floating toolbar stays
+With Screenshot protection off, Shot includes the visible Edit underline.
+Protected Case banners stay hidden. If a display is unavailable, check
+its connection and retry. Selection belongs to the display where it starts. The floating toolbar stays
 outside the crop where space permits, flips above a bottom-edge crop and is
 never included in the image.
 
@@ -82,7 +84,8 @@ by nearby small labels. Rendering uses a reusable hardware-backed Core Image
 context; cropping, detection, blur and PNG encoding run away from the UI thread.
 **Entire area**
 blurs the complete zone. The visible result supports review: detection can miss
-small or unusual text, and blur does not promise irreversible anonymization.
+small text and faint digits. For sensitive information, crop it out of the
+image. Blur cannot guarantee irreversible anonymization.
 No detections or an analysis error leaves the image unchanged and offers a
 retry/entire-area message. Editing/export wait for processing; Escape cancels.
 
@@ -102,9 +105,11 @@ while the operation still owns the clipboard; it never restores over a newer
 copy from another app. No provider key, model download or network request is needed.
 
 Copy writes flattened PNG pixels to the clipboard and finishes. **Return /
-numeric Enter** does the same after selection; during Blur it waits for the
-completed patch before copying. Return during Download likewise waits for the file
-and then copies/closes. A failed Blur keeps the editor open. In the
+numeric Enter** does the same after selection. Release the mouse before
+copying or saving. While a gesture is in progress, Shot ignores export commands.
+Once Blur starts processing, Return waits for the completed patch before copying.
+Return during Download waits for the file and copies the same PNG. If copying
+fails, the editor stays open and the downloaded file is still available. A failed Blur keeps the editor open. In the
 inline annotation editor, Return commits the current text, then copies/closes.
 **Download** (or ⌘S) writes PNG directly into Downloads, using a readable local
 timestamp such as `Screenshot 2026-10-20 at 20.30.15.png`. Existing files are never

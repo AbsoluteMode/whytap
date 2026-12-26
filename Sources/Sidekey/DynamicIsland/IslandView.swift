@@ -273,6 +273,8 @@ struct IslandView: View {
     /// Switch changed the layout: its code shows in the same right-band slot.
     // WHY: .project-docs/decisions/2026-11-29-layout-switch.md
     @State private var layoutSwitchStatus: LayoutSwitchIslandStatus?
+    @State private var expiredLayoutToken: Int?
+    @State private var expiredDropGeneration: Int?
     @State private var hoverPanelMode: IslandHoverPanelMode = .controls
     /// The drawer was opened by an explicit request (Settings -> Features
     /// Open/Edit, a tool's hotkey, a whytap link) while the eye hides hover.
@@ -1511,6 +1513,11 @@ struct IslandView: View {
         }
         // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
         .onChange(of: hoverHitBridge.holdsDrawer) { _, _ in recomputeMouseExpanded() }
+        // Observe the actual release. A fast capture can begin and end in
+        // one SwiftUI frame without triggering onChange.
+        .onReceive(appState.$screenshotPreparing) { preparing in
+            if !preparing { dismissExpiredStatuses() }
+        }
         .onChange(of: appState.screenshotPreparing) { _, preparing in
             guard !preparing else { return }
             recomputeMouseExpanded()
@@ -1794,6 +1801,18 @@ struct IslandView: View {
         }
     }
 
+    // The original timers keep running during Shot. Only dismiss a status
+    // that actually expired and has not since been replaced.
+    private func dismissExpiredStatuses() {
+        guard expiredLayoutToken != nil || expiredDropGeneration != nil else { return }
+        withAnimation(.easeOut(duration: 0.16)) {
+            if let token = expiredLayoutToken, layoutSwitchStatus?.token == token { layoutSwitchStatus = nil }
+            if expiredDropGeneration == dropModeStatusGeneration { dropModeStatus = nil }
+        }
+        expiredLayoutToken = nil
+        expiredDropGeneration = nil
+    }
+
     /// The visible Smart/Fast switch. Its motion is scoped to the two views
     /// that change (the tile symbol and the right-band ON Smart/Fast status),
     /// not a transaction over the whole island. Before, the icon only
@@ -1816,7 +1835,8 @@ struct IslandView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + (status.undoable ? SwitchSession.undoWindow : 1.2)) {
             guard dropModeStatusGeneration == generation else { return }
             withAnimation(.easeOut(duration: 0.16)) {
-                layoutSwitchStatus = nil
+                if appState.screenshotPreparing { expiredLayoutToken = status.token }
+                else { layoutSwitchStatus = nil }
             }
         }
     }
@@ -1832,7 +1852,8 @@ struct IslandView: View {
         ) {
             guard dropModeStatusGeneration == generation else { return }
             withAnimation(.easeOut(duration: 0.16)) {
-                dropModeStatus = nil
+                if appState.screenshotPreparing { expiredDropGeneration = generation }
+                else { dropModeStatus = nil }
             }
         }
     }

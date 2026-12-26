@@ -3270,6 +3270,16 @@ Guide: `docs/backup.md`. WHY:
 
 ## Screenshots
 
+Shot freezes the visible Edit layer locally when screenshot protection is
+off. The capture filter excludes that panel and protected Case banners for
+both Shot and Agent. Selection releases other displays. The editor owns
+Escape before active Edit, and export requires a completed gesture. A copy
+queued during Download reuses the finished PNG. Vision receives cancellation
+for text and contour requests. A cancelled reader releases its crop without
+cancelling shared OCR preparation. ClipboardWatcher serializes local History
+persistence and bounds new image thumbnails to 128 px on the long side.
+WHY: docs/decisions/2026-12-26-shot-capture.md.
+
 Text annotations are edited directly on the canvas: choose Text, click a point
 inside the crop and type. Existing labels reopen at the clicked caret position.
 A separate hover/selected handle moves text (also Tab + arrows); text gestures

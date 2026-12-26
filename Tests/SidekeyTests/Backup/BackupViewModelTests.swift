@@ -86,11 +86,13 @@ final class BackupViewModelTests: XCTestCase {
         XCTAssertEqual(snapshot.exclusionMarkers, [.concealed, .transient])
         XCTAssertNil(snapshot.text)
         watcher.handleChange(snapshot: snapshot, changeCount: board.changeCount)
+        watcher.waitForPendingWrites()
         XCTAssertTrue(try store.latestClipboardEntries(limit: 10).isEmpty)
         XCTAssertFalse(FileManager.default.fileExists(atPath: assets.path))
 
         board.clearContents(); board.setString("an ordinary copy", forType: .string)
         watcher.handleChange(snapshot: ClipboardWatcher.readSnapshot(from: board), changeCount: board.changeCount)
+        watcher.waitForPendingWrites()
         XCTAssertEqual(try store.latestClipboardEntries(limit: 10).count, 1)
     }
     func testFolderBackupIsMarkedCompleteOnlyAfterCopyAndReadback() async throws {

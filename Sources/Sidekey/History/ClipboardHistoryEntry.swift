@@ -11,13 +11,13 @@ enum ClipboardEntryKind: String, Codable, Equatable {
 
 /// Image attachment carried by a `.image` `ClipboardHistoryEntry`. The
 /// full image lives in a sidecar file under `<app support>/history/assets/`;
-/// `thumbnailData` is the 64×64 PNG kept inside the SQLite row for fast
+/// `thumbnailData` is a PNG up to 128 px per side kept inside the SQLite row for fast
 /// strip-card rendering without re-reading the sidecar.
 struct ClipboardImagePayload: Equatable, Sendable {
     let uuid: UUID
     /// File extension WITHOUT the leading dot (`"png"`, `"jpg"`, `"heic"`).
     let fileExtension: String
-    /// Bytes of the 64×64 thumbnail PNG, in JSON-encoded base64 inside SQLite.
+    /// PNG bytes, empty if thumbnail generation failed. Never substitute full image bytes.
     let thumbnailData: Data
 
     /// Resolved sidecar URL for the full-size image given an assets root.

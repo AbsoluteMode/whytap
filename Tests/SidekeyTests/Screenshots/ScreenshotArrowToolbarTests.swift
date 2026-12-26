@@ -49,6 +49,61 @@ final class ScreenshotArrowToolbarTests: XCTestCase {
         }
     }
 
+    func testRedactKeepsSavedArrowAndDefaultsToCoveringTheWholeArea() throws {
+        let (canvas, toolbar, _, _) = try fixture()
+        let saved = ScreenshotArrowBindings(saved: ["left": "blur"])
+        XCTAssertEqual(saved[.left].title, "Redact")
+        XCTAssertEqual(saved.saved["left"], "blur")
+        let arrow = try XCTUnwrap(toolbar.arrowCluster.buttons[.up])
+        XCTAssertNotNil(arrow.menu?.item(withTitle: "Redact"))
+        XCTAssertNil(arrow.menu?.item(withTitle: "Blur"))
+        XCTAssertNotNil(arrow.image)
+        XCTAssertEqual(canvas.blurMode, .entireArea)
+        canvas.selectTool(.blur)
+        toolbar.refresh()
+        let menu = try XCTUnwrap(toolbar.toolSettings.focusableControls.first as? NSPopUpButton)
+        XCTAssertEqual(menu.accessibilityLabel(), "What to redact")
+        XCTAssertEqual(menu.titleOfSelectedItem, "Entire area")
+        menu.selectItem(withTitle: "Text and numbers")
+        XCTAssertTrue(menu.sendAction(menu.action, to: menu.target))
+        XCTAssertEqual(canvas.blurMode, .textAndNumbers)
+        XCTAssertTrue(HelpWindowContent.hotkeyRows.contains { $0.title == "Screenshot — Redact" && $0.contents == [.text("B")] })
+    }
+
+    func testScrollRequiresAnUneditedSelectionAndReturnsAfterUndo() throws {
+        let (canvas, toolbar, _, _) = try fixture()
+        let scroll = try XCTUnwrap(toolbar.focusableControls.first { $0.identifier?.rawValue == "command.scroll" } as? ScreenshotToolbarButton)
+        XCTAssertEqual(scroll.title, "Scroll")
+        XCTAssertNotNil(scroll.image)
+        XCTAssertEqual(scroll.accessibilityLabel(), "Scroll")
+        var requests: [ScreenshotCommand] = []
+        toolbar.onCommand = { requests.append($0) }
+        scroll.performClick(nil)
+        XCTAssertEqual(requests, [.scroll])
+
+        canvas.busy = true
+        toolbar.refresh()
+        XCTAssertFalse(scroll.isEnabled)
+        XCTAssertFalse(toolbar.focusableControls.contains(scroll))
+        canvas.busy = false
+        canvas.selection = .zero
+        toolbar.refresh()
+        XCTAssertFalse(scroll.isEnabled)
+
+        canvas.selection = canvas.bounds
+        canvas.commit(ScreenshotAnnotation(tool: .pen, points: [.zero, CGPoint(x: 40, y: 40)]))
+        toolbar.refresh()
+        XCTAssertFalse(scroll.isEnabled)
+        XCTAssertTrue(scroll.accessibilityHelp()?.contains("before editing") == true)
+        scroll.performClick(nil)
+        XCTAssertEqual(requests, [.scroll])
+        canvas.undo()
+        toolbar.refresh()
+        XCTAssertTrue(scroll.isEnabled)
+        XCTAssertTrue(scroll.accessibilityHelp()?.contains("Done") == true)
+        XCTAssertTrue(toolbar.focusableControls.contains(scroll))
+    }
+
     func testOnlyOldStockDefaultsMigrateAndCustomOrLaterAssignmentsSurvive() throws {
         let (_, _, _, defaults) = try fixture()
         let oldStock = ["up": "pen", "down": "blur", "left": "undo", "right": "copy"]

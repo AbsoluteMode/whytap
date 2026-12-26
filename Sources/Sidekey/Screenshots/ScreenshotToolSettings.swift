@@ -58,14 +58,14 @@ final class ScreenshotToolSettings: NSView {
         shape.target = self; shape.action = #selector(updateSettings(_:)); shape.setAccessibilityLabel("Shape")
         row.addArrangedSubview(shape)
         mode.addItems(withTitles: ScreenshotBlurMode.allCases.map(\.rawValue))
-        mode.target = self; mode.action = #selector(updateSettings(_:)); mode.setAccessibilityLabel("What to blur")
+        mode.target = self; mode.action = #selector(updateSettings(_:)); mode.setAccessibilityLabel("What to redact")
         row.addArrangedSubview(mode)
         row.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -10).isActive = true
         hoverFeedback = [
             ScreenshotSettingHover(color, help: "Color of new annotations for this tool"),
             ScreenshotSettingHover(width, help: "Line width for this tool"),
             ScreenshotSettingHover(shape, help: "Draw a rectangle or an oval"),
-            ScreenshotSettingHover(mode, help: "Blur only text and numbers, or the entire area")
+            ScreenshotSettingHover(mode, help: "Cover the whole area in black, or just detected text and numbers. Check for missed details.")
         ]
         refresh()
     }
@@ -84,7 +84,12 @@ final class ScreenshotToolSettings: NSView {
             width.selectItem(at: min(3, max(0, defaults.object(forKey: "sidekey.screenshot.width.\(tool.rawValue)") as? Int ?? 1)))
             canvas.color = color.color; canvas.lineWidth = [2, 3, 5, 8][width.indexOfSelectedItem]
         }
-        title.stringValue = tool == .ellipse || tool == .rectangle ? "Shape" : tool == .counter ? "Steps" : tool.rawValue.capitalized
+        switch tool {
+        case .blur: title.stringValue = ScreenshotEditorAction.blur.title
+        case .rectangle, .ellipse: title.stringValue = "Shape"
+        case .counter: title.stringValue = "Steps"
+        default: title.stringValue = tool.rawValue.capitalized
+        }
         isHidden = tool == .select
         color.isHidden = [.select, .blur].contains(tool)
         width.isHidden = ![.arrow, .rectangle, .ellipse, .pen, .text].contains(tool)

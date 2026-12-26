@@ -21,22 +21,24 @@ current work.
 
 The visible screen freezes before the editor opens, including Whytap's current
 Hover. Hover keeps its current open/closed state during capture; capture does not
-wake, close or exclude the island first. Only the area you drag is exported.
-There is no full-display shortcut or initial instruction strip. **Copy & exit ↩**
-or Enter copies that selected area and closes; Enter without a selection does
-nothing, and double-click does not select the display.
+wake, close or exclude the island first. Press the Shot shortcut once and drag
+to select a region. Press it twice quickly to select the entire display under
+the pointer. The first press freezes the pixels immediately. Holding the keys
+or double-clicking the mouse does not select a display. The toolbar opens
+with the selection. Edit first or press **Enter** to copy and close.
+A second press cannot replace a gesture or existing edit.
 With Screenshot protection off, Shot includes the visible Edit underline.
 Protected Case banners stay hidden. If a display is unavailable, check
 its connection and retry. Selection belongs to the display where it starts. The floating toolbar stays
 outside the crop where space permits, flips above a bottom-edge crop and is
 never included in the image.
 
-The main toolbar exposes Arrow, Shape, Pen, Text, **Blur**, Numbered steps,
+The main toolbar exposes Arrow, Shape, Pen, Text, **Redact**, Numbered steps, **Scroll**,
 **Copy text**, Undo, Redo, **Download**, **Copy & exit ↩**, and Cancel. There is no More
-menu or separate Select/crop control. Initial region selection is still a drag;
+menu or separate Select/crop control. Drag to select a smaller region.
 Highlighter, Spotlight, Pin above windows and Output size are removed.
 Copy & exit shows Return in a separate centered keycap within the same button.
-Blur is text-only; Download is the downward arrow. On narrower
+Download is the downward arrow. On narrower
 displays the toolbar wraps onto more rows.
 
 Hover over any toolbar button or tool setting to see what it does and its key,
@@ -54,7 +56,7 @@ Hold Shift while drawing with Pen to draw one straight line from the point
 where the drag started. It snaps to the nearest 45 degrees (horizontal,
 vertical or diagonal) and stops at the crop edge without bending. Releasing
 Shift mid-drag continues freehand. Shift does not change other tools.
-Color, width, shape and blur mode appear in a **separate adjacent settings
+Color, width, shape and redaction mode appear in a **separate adjacent settings
 panel** for the current tool; color/width are remembered per tool. Choose Text,
 click anywhere inside the crop and type directly there. Click an existing label
 to place the caret and edit; native selection, clipboard commands and text undo
@@ -67,33 +69,43 @@ are discarded. Escape restores the text before this edit or discards a new label
 a second Escape cancels capture. Finishing an edit or move creates one screenshot
 undo step. Handles, editing outlines and the caret never enter exported pixels. Click the
 active tool again to stop drawing, then move annotations or move/resize the
-selection by its corners. Shift plus arrows moves it; Option plus arrows resizes it (bare arrows run their assigned tools). Blur patches
-can be deleted or undone; they cannot be moved because moving them would
-expose original information. Undo/redo preserves the selected region.
+selection by its corners. Shift plus arrows moves it; Option plus arrows resizes it (bare arrows run their assigned tools). Black masks
+can be deleted or undone. They stay anchored to the redacted area.
 
-**Blur → Text and numbers** is the default. Select a zone; on-device Vision
-finds text regions, numbers, dates, amounts and codes using fast recognition
-and language-independent detection. A bounded extra pass checks uncovered
-glyphs for isolated letters/digits: a temporary repeated-glyph atlas helps the fast
-recognizer identify single numbers. Its pixels never enter the screenshot.
-The editor uses fast detection, avoiding the accurate recognizer’s long cold start.
-Dark-background crops are inverted only for detection, preserving output colors. Only detected text
-rectangles are blurred, with small rounded masks and strength
-matched separately to each text region’s height, so large text is not weakened
-by nearby small labels. Rendering uses a reusable hardware-backed Core Image
-context; cropping, detection, blur and PNG encoding run away from the UI thread.
-**Entire area**
-blurs the complete zone. The visible result supports review: detection can miss
-small text and faint digits. For sensitive information, crop it out of the
-image. Blur cannot guarantee irreversible anonymization.
-No detections or an analysis error leaves the image unchanged and offers a
-retry/entire-area message. Editing/export wait for processing; Escape cancels.
+## Redact
+
+**Redact → Entire area** is the default. Drag over a secret to cover the
+entire rectangle with solid black. The editable original remains in this
+session for Undo. Copy, Copy text and Download see the flattened selection.
+
+**Text and numbers** uses local Vision to cover detected lines and individual
+characters. Check for missed details such as faint digits. Use Entire area
+to cover anything sensitive. A failed detection leaves the image unchanged.
+
+## Scrolling screenshot
+
+1. Select the scrolling part of a page, list or conversation. Avoid unrelated
+   video and animated panels. Click **Scroll** before adding annotations.
+2. Move the pointer into the outlined area and scroll down slowly. The height
+   follows the accepted frames. If they no longer overlap, scroll back up
+   slowly until matching resumes. Repeated or changing content can be ambiguous.
+3. Click **Done** to review the joined image. Scroll to inspect its length,
+   redact details or annotate it. **Enter** copies the whole selection,
+   including the parts outside the viewport. Cancel returns to the original
+   frozen selection without changing the clipboard.
+
+Only downward scrolling extends the image. Capture uses on-demand stills
+and stops extending at 32,768 rows or 48 million pixels to bound memory.
+The editor keeps all accepted rows. Screen layout and Space changes end
+the session. A capture error returns to the original selection.
+
+## Editing and export
 
 Numbered steps places consecutive numbers.
 
 **Copy text** (the text viewfinder) recognizes text and numbers
 from the selected, edited area on this Mac, copies plain text and closes the
-editor. It reads the same flattened pixels as image export, including Blur and
+editor. It reads the same flattened pixels as image export, including redactions and
 placed labels; text outside the crop is excluded. Accurate system recognition
 supports English and Russian and keeps language correction off for numbers and
 codes. Whytap prepares recognition in the background when it opens. If you
@@ -107,9 +119,9 @@ copy from another app. No provider key, model download or network request is nee
 Copy writes flattened PNG pixels to the clipboard and finishes. **Return /
 numeric Enter** does the same after selection. Release the mouse before
 copying or saving. While a gesture is in progress, Shot ignores export commands.
-Once Blur starts processing, Return waits for the completed patch before copying.
+Once text detection starts, Return waits for the finished redaction before copying.
 Return during Download waits for the file and copies the same PNG. If copying
-fails, the editor stays open and the downloaded file is still available. A failed Blur keeps the editor open. In the
+fails, the editor stays open and the downloaded file is still available. A failed redaction keeps the editor open. In the
 inline annotation editor, Return commits the current text, then copies/closes.
 **Download** (or ⌘S) writes PNG directly into Downloads, using a readable local
 timestamp such as `Screenshot 2026-10-20 at 20.30.15.png`. Existing files are never
@@ -127,9 +139,9 @@ ordinary clipboard history. Exports carry no editable original layers.
 There is no provider setup, account, app-managed model download or API request.
 
 Editor shortcuts, also listed in Help: A Arrow, R Rectangle,
-O Oval, P Pen, T Text, B Blur, N Numbered steps, ⌘C Copy,
+O Oval, P Pen, T Text, B Redact, N Numbered steps, ⌘C Copy,
 ⌘S Download, ⌘Z Undo, ⇧⌘Z Redo. Undo/redo also work with Russian input.
-Bare arrows default to ↑ Blur, ← Shape, → Pen, ↓ Text. Four shortcut buttons sit directly on the screenshot toolbar. Each encloses its tool icon and arrow-key hint inside one shared border, with wider gaps between pairs.
+Bare arrows default to ↑ Redact, ← Shape, → Pen, ↓ Text. Four shortcut buttons sit directly on the screenshot toolbar. Each encloses its tool icon and arrow-key hint inside one shared border, with wider gaps between pairs.
 Drag a toolbar tool/action onto one to replace its function, or drag one arrow's
 assignment onto another; the source remains. Click anywhere in a pair for the native
 menu of every tool/command and Reset this arrow. Assignments save immediately,

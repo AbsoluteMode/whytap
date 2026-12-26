@@ -1,5 +1,4 @@
 import AppKit
-import CoreImage
 import CoreText
 import Vision
 import os.log
@@ -9,15 +8,15 @@ enum ScreenshotTool: String, CaseIterable {
 }
 
 enum ScreenshotBlurMode: String, CaseIterable {
-    case textAndNumbers = "Text and numbers"
     case entireArea = "Entire area"
+    case textAndNumbers = "Text and numbers"
 }
 
 enum ScreenshotEditorKeys {
     static let tools: [(key: String, title: String, tool: ScreenshotTool)] = [
         ("a", "Arrow", .arrow), ("r", "Rectangle", .rectangle),
         ("o", "Oval", .ellipse), ("p", "Pen", .pen), ("t", "Text", .text),
-        ("b", "Blur text and numbers", .blur), ("n", "Numbered steps", .counter)
+        ("b", "Redact", .blur), ("n", "Numbered steps", .counter)
     ]
 }
 
@@ -29,12 +28,14 @@ struct ScreenshotAnnotation {
     var width: CGFloat
     var text: String
     var textWidth: CGFloat?
-    var patch: CGImage?
+    /// A manual redaction covers rect. An automatic one covers only the
+    /// detected document regions, even after the export crop changes.
+    let redactions: [CGRect]?
 
     init(tool: ScreenshotTool, points: [CGPoint], color: NSColor = .systemRed,
-         width: CGFloat = 3, text: String = "", patch: CGImage? = nil) {
+         width: CGFloat = 3, text: String = "", redactions: [CGRect]? = nil) {
         self.id = UUID(); self.tool = tool; self.points = points
-        self.color = color; self.width = width; self.text = text; self.patch = patch
+        self.color = color; self.width = width; self.text = text; self.redactions = redactions
     }
 
     var rect: CGRect {
@@ -127,9 +128,6 @@ enum ScreenshotImageError: LocalizedError {
 }
 
 enum ScreenshotRenderer {
-    // Reuse the hardware renderer instead of creating a software context per gesture.
-    // WHY: .project-docs/decisions/2026-10-20-screenshot-toolbar.md
-    private static let blurContext = CIContext(options: [.cacheIntermediates: false])
     static func draw(_ annotation: ScreenshotAnnotation, in context: CGContext, bounds: CGRect) {
         let points = annotation.points
         guard let start = points.first else { return }
@@ -155,7 +153,16 @@ enum ScreenshotRenderer {
             if points.count == 1 { context.addLine(to: CGPoint(x: start.x + 0.1, y: start.y)) }
             context.strokePath()
         case .blur:
-            if let patch = annotation.patch { context.interpolationQuality = .high; context.draw(patch, in: rect) }
+            // Replace every touched pixel, including fractional edges. Never
+            // blend the original through a rounded or antialiased corner.
+            context.setShouldAntialias(false)
+            context.setBlendMode(.copy)
+            context.setAlpha(1)
+            context.setFillColor(CGColor(gray: 0, alpha: 1))
+            for region in annotation.redactions ?? [rect] where !region.isEmpty {
+                let pixels = context.convertToDeviceSpace(region).integral
+                context.fill(context.convertToUserSpace(pixels))
+            }
         case .text, .counter:
             let old = NSGraphicsContext.current
             NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
@@ -194,41 +201,27 @@ enum ScreenshotRenderer {
         return result
     }
 
-    /// Composite replacement pixels before encoding. Export never carries editable originals.
-    static func blurred(_ image: CGImage, boxes: [CGRect]) throws -> CGImage {
-        guard !boxes.isEmpty else { return image }
-        let bounds = CGRect(x: 0, y: 0, width: image.width, height: image.height)
-        var groups: [Int: [CGRect]] = [:]
+    /// Vision boxes are relative to the pixel-aligned crop. Convert them
+    /// back to document points once. Undo stores geometry only, so removing an
+    /// earlier overlapping annotation cannot leave a stale copy in this mask.
+    static func redactionRects(in image: CGImage, boxes: [CGRect], crop: CGRect,
+                               size: CGSize, source: CGImage) throws -> [CGRect] {
+        let pixels = CGSize(width: source.width, height: source.height)
+        let sampled = ScreenshotGeometry.pixelRect(crop, size: size, pixels: pixels)
+        let local = CGRect(x: 0, y: 0, width: image.width, height: image.height)
+        guard !sampled.isNull, sampled.size == local.size else { throw ScreenshotImageError.emptySelection }
+        let toPoints = CGAffineTransform(scaleX: size.width / pixels.width, y: size.height / pixels.height)
+        var result: [CGRect] = []
         for box in boxes {
-            let pixels = CGRect(x: box.minX * bounds.width, y: box.minY * bounds.height,
-                                width: box.width * bounds.width, height: box.height * bounds.height)
-                .insetBy(dx: -3, dy: -3).intersection(bounds)
-            guard !pixels.isEmpty, !pixels.isNull else { continue }
-            let entireArea = boxes.count == 1 && box == CGRect(x: 0, y: 0, width: 1, height: 1)
-            let strength = entireArea ? max(14, min(bounds.width, bounds.height) * 0.06) : max(12, min(256, box.height * bounds.height * 0.65))
-            let radius = Int(ceil(strength / 4)) * 4
-            groups[radius, default: []].append(pixels)
-        }
-        guard let context = CGContext(data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
-            bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!,
-            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { throw ScreenshotImageError.rendering }
-        context.draw(image, in: bounds)
-        let ci = CIImage(cgImage: image)
-        // Stronger masks go last so a small overlapping detection cannot reveal large text.
-        for radius in groups.keys.sorted() {
             try Task.checkCancellation()
-            let regions = groups[radius]!
-            let extent = regions.reduce(CGRect.null) { $0.union($1) }.integral.intersection(bounds)
-            let filtered = ci.clampedToExtent().applyingFilter("CIGaussianBlur", parameters: [kCIInputRadiusKey: radius])
-            guard let blurred = blurContext.createCGImage(filtered, from: extent) else { throw ScreenshotImageError.rendering }
-            context.saveGState()
-            for region in regions {
-                let corner: CGFloat = region == bounds ? 0 : min(3, region.height * 0.18)
-                context.addPath(CGPath(roundedRect: region, cornerWidth: corner, cornerHeight: corner, transform: nil))
-            }
-            context.clip(); context.draw(blurred, in: extent); context.restoreGState()
+            guard !box.isEmpty else { continue }
+            let region = CGRect(x: box.minX * local.width, y: box.minY * local.height,
+                                width: box.width * local.width, height: box.height * local.height)
+                .insetBy(dx: -3, dy: -3).integral.intersection(local)
+            guard !region.isEmpty else { continue }
+            result.append(region.offsetBy(dx: sampled.minX, dy: pixels.height - sampled.maxY).applying(toPoints))
         }
-        guard let result = context.makeImage() else { throw ScreenshotImageError.rendering }
+        guard !result.isEmpty else { throw ScreenshotImageError.noText }
         return result
     }
 }

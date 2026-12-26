@@ -112,7 +112,7 @@ enum HoverToolRegistry {
                                  description: "Translate system audio into live subtitles")
         case .screenshot:
             return HoverToolInfo(title: "Shot", sfSymbol: "viewfinder", kind: .action,
-                                 description: "Capture an area, annotate it and blur text and numbers")
+                                 description: "Capture an area, a full screen or a scrolling page. Annotate and redact.")
         case .quit:
             return HoverToolInfo(title: "Quit", sfSymbol: "rectangle.portrait.and.arrow.right",
                                  kind: .navigate(.quitRow),

@@ -21,6 +21,7 @@ final class ScreenshotGlyphCoverageTests: XCTestCase {
         for box in boxes {
             context.fill(box.applying(CGAffineTransform(scaleX: 1024, y: 1024)))
         }
+        context.setFillColor(red: 1, green: 0, blue: 0, alpha: 1)
         context.fill(CGRect(x: 28, y: 21, width: 1, height: 1))
         if let extra {
             context.setFillColor(red: 1, green: 1, blue: 254.0 / 255, alpha: 1)
@@ -29,18 +30,20 @@ final class ScreenshotGlyphCoverageTests: XCTestCase {
         return try XCTUnwrap(context.makeImage())
     }
 
-    func testCoveredInkIncludesOnlyPixelsInsideTheRoundedBlurMask() throws {
+    func testCoveredInkIncludesOnlyPixelsInsideTheOpaqueRedaction() throws {
         let image = try page()
         let reversed = Array(boxes.reversed()) + boxes
         XCTAssertTrue(try ScreenshotGlyphCoverage.canSkipContours(in: image, boxes: reversed))
-        let blurred = try ScreenshotRenderer.blurred(image, boxes: boxes)
+        let regions = try ScreenshotRenderer.redactionRects(in: image, boxes: boxes, crop: bounds, size: bounds.size, source: image)
+        let mask = ScreenshotAnnotation(tool: .blur, points: [.zero, CGPoint(x: 1024, y: 1024)], redactions: regions)
+        let result = try ScreenshotRenderer.image(source: image, size: bounds.size, annotations: [mask], crop: bounds)
         func corner(_ frame: CGImage) throws -> UInt8 {
             let pixel = try XCTUnwrap(frame.cropping(to: CGRect(x: 28, y: 1024 - 22, width: 1, height: 1)))
             let data = try XCTUnwrap(pixel.dataProvider?.data)
             return (data as Data)[0]
         }
-        XCTAssertEqual(try corner(image), 0)
-        XCTAssertGreaterThan(try corner(blurred), 0)
+        XCTAssertEqual(try corner(image), 255)
+        XCTAssertEqual(try corner(result), 0)
     }
 
     func testEvenOneUncoveredColorStepRequiresOriginalContourPass() throws {

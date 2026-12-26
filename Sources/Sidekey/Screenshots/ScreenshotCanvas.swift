@@ -1,7 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 
-enum ScreenshotCommand: Hashable { case cancel, copy, copyText, download }
+enum ScreenshotCommand: Hashable { case cancel, copy, copyText, download, scroll }
 
 @MainActor
 final class ScreenshotCanvas: NSView, NSTextViewDelegate {
@@ -12,7 +12,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
     var tool: ScreenshotTool = .select
     var color: NSColor = .systemRed
     var lineWidth: CGFloat = 3
-    var blurMode = ScreenshotBlurMode.textAndNumbers
+    var blurMode = ScreenshotBlurMode.entireArea
     var busy = false { didSet { if busy { finishTextEditing() }; updateTextHandle(); needsDisplay = true; onChange?() } }
     var busyMessage = "Processing on this Mac…"
     var message = ""
@@ -43,11 +43,29 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
     private var textSelectionAnchor: Int?
     var canUndo: Bool { !busy && !undoStates.isEmpty }
     var canRedo: Bool { !busy && !redoStates.isEmpty }
-    // Drag previews (especially Blur) aren't part of the exported document yet.
+    // Drag previews (especially Redact) aren't part of the exported document yet.
     // A committed selection may still queue Copy while processing is busy.
     var canExportSelection: Bool { !selection.isEmpty && beforeDrag == nil && drawing == nil }
 
-    init(image: CGImage, size: CGSize, arrowBindings: (@MainActor () -> ScreenshotArrowBindings)? = nil) {
+    let isLongCapture: Bool
+    var canStartScrolling: Bool {
+        !isLongCapture && !busy && canExportSelection && annotations.isEmpty && textEditor == nil
+    }
+    var isAwaitingSelection: Bool {
+        selection.isEmpty && beforeDrag == nil && !busy && annotations.isEmpty && textEditor == nil
+    }
+
+    func selectEntireDisplay() {
+        guard isAwaitingSelection else { return }
+        checkpoint(snapshot())
+        selection = bounds
+        needsDisplay = true
+        onSelection?()
+        onChange?()
+    }
+
+    init(image: CGImage, size: CGSize, isLongCapture: Bool = false, arrowBindings: (@MainActor () -> ScreenshotArrowBindings)? = nil) {
+        self.isLongCapture = isLongCapture
         source = image; documentSize = size
         self.arrowBindings = arrowBindings ?? { HotkeyPreferences.shared.screenshotArrowBindings }
         super.init(frame: CGRect(origin: .zero, size: size))
@@ -82,7 +100,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         if let textHandle, !textHandle.isHidden, textHandle.frame.insetBy(dx: -5, dy: -5).contains(point) {
             setHoveredText(handleAnnotation)
         } else if selection.contains(point) {
-            setHoveredText(annotations.last(where: { $0.tool == .text && hit($0, point: point) })?.id)
+            setHoveredText(visibleText(at: point)?.id)
         } else {
             setHoveredText(nil)
         }
@@ -112,7 +130,9 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         context.saveGState()
         if !selection.isEmpty { context.clip(to: selection) }
         for annotation in annotations where annotation.id != editingText { ScreenshotRenderer.draw(annotation, in: context, bounds: bounds) }
-        if let drawing, drawing.tool != .blur { ScreenshotRenderer.draw(drawing, in: context, bounds: bounds) }
+        if let drawing, drawing.tool != .blur || blurMode == .entireArea {
+            ScreenshotRenderer.draw(drawing, in: context, bounds: bounds)
+        }
         context.restoreGState()
         if let id = highlightedTextID,
            let annotation = annotations.first(where: { $0.id == id && $0.tool == .text }) {
@@ -141,7 +161,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             }
         }
         let text = busy ? busyMessage : message
-        (text as NSString).draw(at: CGPoint(x: 20, y: bounds.height - 38), withAttributes: [
+        (text as NSString).draw(at: CGPoint(x: 20, y: (isLongCapture ? visibleRect.maxY : bounds.maxY) - 38), withAttributes: [
             .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white,
             .backgroundColor: NSColor.black.withAlphaComponent(0.65)
         ])
@@ -192,7 +212,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         if selection.isEmpty { tool = .select }
         let point = bounded(convert(event.locationInWindow, from: nil), to: bounds)
         if selection.contains(point), tool == .text || tool == .select,
-           let annotation = annotations.last(where: { $0.tool == .text && hit($0, point: point) }) {
+           let annotation = visibleText(at: point) {
             beginTextEditing(annotation: annotation)
             if let editor = textEditor {
                 let index = editor.characterIndexForInsertion(at: editor.convert(event.locationInWindow, from: nil))
@@ -211,7 +231,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             } else if let annotation = annotations.last(where: { hit($0, point: start) }), selection.contains(start) {
                 selectedAnnotation = annotation.id
                 if annotation.tool != .blur { movingAnnotation = annotation.id }
-                else { message = "Blur selected · Delete to remove, or ⌘Z to undo" }
+                else { message = "Redaction selected · Delete to remove, or ⌘Z to undo" }
             } else if selection.contains(start) { movingSelection = true; selectedAnnotation = nil }
             else { selection = CGRect(origin: start, size: .zero); creatingSelection = true; selectedAnnotation = nil }
         } else if selection.contains(start) {
@@ -270,7 +290,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
                                  y: min(max(0, original.minY + point.y - start.y), bounds.height - original.height))
             selection = CGRect(origin: origin, size: original.size)
         } else if creatingSelection {
-            // An immovable Blur is selection-only. Only an explicit crop gesture may replace the crop.
+            // An immovable redaction is selection-only. Only an explicit crop gesture may replace the crop.
             selection = ScreenshotGeometry.rect(from: start, to: point)
         }
         if let drawing, let oldDrawing, ![.text, .counter].contains(drawing.tool) {
@@ -289,10 +309,9 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         beforeDrag = nil
         if let annotation = drawing {
             drawing = nil
-            if annotation.rect.width >= 2 || annotation.rect.height >= 2 {
-                if annotation.tool == .blur { onBlur?(annotation.rect, blurMode) }
-                else { commit(annotation) }
-            }
+            if annotation.tool == .blur {
+                if !annotation.rect.isEmpty { onBlur?(annotation.rect, blurMode) }
+            } else if annotation.rect.width >= 2 || annotation.rect.height >= 2 { commit(annotation) }
         } else if let id = movingAnnotation {
             if before.annotations.first(where: { $0.id == id })?.points != annotations.first(where: { $0.id == id })?.points { checkpoint(before) }
         } else if before.selection != selection { checkpoint(before) }
@@ -301,7 +320,16 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         updateTextHandle(); needsDisplay = true; onSelection?(); onChange?()
     }
 
+    private func visibleText(at point: CGPoint) -> ScreenshotAnnotation? {
+        // Pressing a mask must select it, even when it covers editable text.
+        let top = annotations.last { ($0.tool == .text || $0.tool == .blur) && hit($0, point: point) }
+        return top?.tool == .text ? top : nil
+    }
+
     private func hit(_ annotation: ScreenshotAnnotation, point: CGPoint) -> Bool {
+        if annotation.tool == .blur {
+            return annotation.redactions?.contains(where: { $0.contains(point) }) ?? annotation.rect.contains(point)
+        }
         if annotation.tool == .text, let anchor = annotation.points.first {
             return CGRect(origin: anchor, size: ScreenshotTextLayout.size(annotation)).insetBy(dx: -4, dy: -4).contains(point)
         }
@@ -367,7 +395,7 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
         updateTextEditorStyle()
         window?.makeKey(); window?.makeFirstResponder(editor)
         editor.setSelectedRange(NSRange(location: (editor.string as NSString).length, length: 0))
-        updateTextHandle(); needsDisplay = true
+        updateTextHandle(); needsDisplay = true; onChange?()
     }
 
     func textDidChange(_ notification: Notification) {

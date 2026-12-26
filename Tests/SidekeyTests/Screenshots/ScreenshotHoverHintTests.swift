@@ -39,7 +39,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
     func testEveryToolbarButtonHasShortHelpWithItsShortcut() throws {
         let toolbar = try makeToolbar()
         let buttons = descendants(toolbar).compactMap { $0 as? ScreenshotToolbarButton }
-        XCTAssertEqual(buttons.count, 16)
+        XCTAssertEqual(buttons.count, 17)
         for button in buttons {
             let help = try XCTUnwrap(button.toolTip, button.identifier?.rawValue ?? button.title)
             XCTAssertFalse(help.isEmpty)
@@ -50,11 +50,12 @@ final class ScreenshotHoverHintTests: XCTestCase {
         XCTAssertEqual(help("command.copyText"),
                        "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)")
         XCTAssertEqual(help("arrow"), "Arrow · A — draw an arrow pointing to a detail")
-        XCTAssertEqual(help("blur"), "Blur · B — blur text and numbers or a whole area")
+        XCTAssertEqual(help("blur"), "Redact · B — cover an area in black or hide detected text and numbers")
+        XCTAssertEqual(help("command.scroll"), "Scroll — scroll down inside the selection, then click Done to join the images")
         XCTAssertNil(help("command.share"))
         let texts = buttons.compactMap(\.toolTip)
         for expected in ["Undo · ⌘Z", "Redo · ⇧⌘Z", "Download to Downloads · ⌘S", "Copy & exit · Return / ⌘C", "Cancel capture · Esc",
-                         "↑ key: Blur", "← key: Rectangle", "→ key: Pen", "↓ key: Text"] {
+                         "↑ key: Redact", "← key: Rectangle", "→ key: Pen", "↓ key: Text"] {
             XCTAssertTrue(texts.contains { $0.hasPrefix(expected) }, expected)
         }
     }
@@ -63,7 +64,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
         let toolbar = try makeToolbar()
         let controls = descendants(toolbar.toolSettings).compactMap { $0 as? NSControl }
             .filter { $0 is NSColorWell || $0 is NSPopUpButton }
-        XCTAssertEqual(controls.count, 4, "Color, width, shape and blur mode")
+        XCTAssertEqual(controls.count, 4, "Color, width, shape and redaction mode")
         for control in controls {
             XCTAssertNil(control.toolTip, "AppKit tool tips do not appear in the editor")
             XCTAssertFalse((control.accessibilityHelp() ?? "").isEmpty, "\(type(of: control)) \(String(describing: control.accessibilityHelp())) cell \(String(describing: control.cell?.accessibilityHelp()))")
@@ -132,7 +133,7 @@ final class ScreenshotHoverHintTests: XCTestCase {
         let directory = URL(fileURLWithPath: output, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         for (name, appearance) in [("dark", NSAppearance.Name.darkAqua), ("light", .aqua)] {
-            for id in ["command.copyText", "blur", "counter", "arrow.up"] {
+            for id in ["command.copyText", "command.scroll", "blur", "counter", "arrow.up"] {
                 let toolbar = try makeToolbar()
                 let window = offscreenPanel(toolbar, size: toolbar.fittingSize)
                 window.appearance = NSAppearance(named: appearance)

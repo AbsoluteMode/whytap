@@ -37,6 +37,13 @@ final class IslandHoverToolSearchTests: XCTestCase {
         XCTAssertEqual(IslandHoverToolSearch.results(for: "ocr"), [.screenshot])
     }
 
+    func testFindsShotForLongCaptureFullScreenAndRedaction() {
+        for query in ["redact", "скрыть", "full screen", "весь экран", "scrolling", "длинный снимок", "с прокруткой"] {
+            XCTAssertEqual(IslandHoverToolSearch.results(for: query).first, .screenshot, query)
+            XCTAssertEqual(IslandHoverToolSearch.resultLabel(for: .screenshot, query: query).title, "Shot", query)
+        }
+    }
+
     func testOrdinaryShotQueriesKeepShotLabelAndClipboardStaysFindable() {
         for query in ["shot", "скриншот", "blur text numbers", "текст"] {
             XCTAssertEqual(IslandHoverToolSearch.resultLabel(for: .screenshot, query: query).title, "Shot", query)

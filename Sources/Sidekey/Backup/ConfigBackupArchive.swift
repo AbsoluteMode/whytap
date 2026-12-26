@@ -54,7 +54,9 @@ struct ConfigBackupSnapshot: Codable, Equatable, Identifiable {
     /// Nil in snapshots made up to 2.2.27; restoring a block from one keeps
     /// the keys added since (`ConfigBackupRegistry.keysAddedAfterUnlistedArchives`).
     /// WHY: .project-docs/decisions/2026-11-28-backup-keys-unknown-to-the-writer.md
-    var knownKeys: [String]? = ConfigBackupRegistry.entries.keys.sorted()
+    var knownKeys: [String]? = Self.currentKeys
+
+    private static let currentKeys = ConfigBackupRegistry.entries.keys.sorted()
 
     func hasSameContent(as other: Self) -> Bool {
         preferences == other.preferences && credentials == other.credentials
@@ -119,9 +121,26 @@ enum ConfigBackupArchive {
         return try JSONEncoder().encode(ConfigBackupEnvelope(keyID: id, sealed: sealed))
     }
 
+    /// Built once per history scan. Only keys indexed by their own ID can be selected.
+    struct Keyring {
+        private let byID: [String: Data]
+
+        init(_ keys: [Data]) {
+            byID = Dictionary(keys.map { (keyID($0), $0) }, uniquingKeysWith: { first, _ in first })
+        }
+
+        func open(_ data: Data) throws -> ConfigBackupSnapshot {
+            try ConfigBackupArchive.open(data) { byID[$0] }
+        }
+    }
+
     static func open(_ data: Data, key: Data) throws -> ConfigBackupSnapshot {
+        try open(data) { id in key.count == 32 && keyID(key) == id ? key : nil }
+    }
+
+    private static func open(_ data: Data, keyForID: (String) -> Data?) throws -> ConfigBackupSnapshot {
         let envelope = try readEnvelope(data)
-        guard key.count == 32, envelope.keyID == keyID(key) else { throw ConfigBackupError.cannotUnlock }
+        guard let key = keyForID(envelope.keyID), key.count == 32 else { throw ConfigBackupError.cannotUnlock }
         let plaintext: Data
         do {
             plaintext = try AES.GCM.open(AES.GCM.SealedBox(combined: envelope.sealed),

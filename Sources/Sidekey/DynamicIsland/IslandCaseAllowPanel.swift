@@ -198,6 +198,9 @@ struct IslandCaseAllowPanel: View {
     private func keyRow(_ row: CaseDisplayRow, project: String) -> some View {
         let key = CaseKeyGrant(projectID: row.projectID, secretID: row.id)
         let selected = draft.keys.contains(key)
+        let saved = viewModel.agentsWithKeyBypass(for: key)
+        let selection = selected ? "Selected" : "Not selected"
+        let access = "Key Bypass for " + saved.map(\.displayName).joined(separator: ", ")
         return Button { draft.toggle(key) } label: {
             HStack(spacing: 7) {
                 Image(systemName: selected ? "checkmark.circle.fill" : "circle")
@@ -210,6 +213,11 @@ struct IslandCaseAllowPanel: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
+                if !saved.isEmpty {
+                    savedAgents(saved)
+                        .help(Text(verbatim: access))
+                        .accessibilityHidden(true)
+                }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 5)
@@ -219,9 +227,24 @@ struct IslandCaseAllowPanel: View {
         }
         .buttonStyle(CaseAccessButtonStyle())
         .accessibilityLabel(Text(verbatim: "\(project), \(row.displayName)"))
-        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .accessibilityValue(Text(verbatim: saved.isEmpty ? selection : "\(selection). \(access)"))
         .accessibilityAddTraits(selected ? .isSelected : [])
         .accessibilityIdentifier("case.allow.key.\(row.id)")
+    }
+
+    private func savedAgents(_ agents: [CaseAppRegistration]) -> some View {
+        // Keep room for the full key name even with extra custom registrations.
+        VStack(alignment: .trailing, spacing: 4) {
+            ForEach(Array(stride(from: 0, to: agents.count, by: 4)), id: \.self) { start in
+                HStack(spacing: 5) {
+                    ForEach(agents.dropFirst(start).prefix(4)) { app in
+                        CaseAppBrandIcon(identity: app.identity, size: 14)
+                    }
+                }
+            }
+        }
+        .fixedSize()
+        .opacity(0.8)
     }
 
     private var footer: some View {

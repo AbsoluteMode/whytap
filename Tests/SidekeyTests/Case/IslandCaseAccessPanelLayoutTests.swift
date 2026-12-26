@@ -137,6 +137,68 @@ final class IslandCaseAccessPanelLayoutTests: XCTestCase {
         XCTAssertThrowsError(try model.allowBypass(keys: Set(chosen), agents: selection.agents, revision: model.allowlistRevision))
     }
 
+    func test_allow_picker_shows_saved_agents_independent_of_search_and_draft() async throws {
+        let now = Date()
+        var data = CaseVaultPayload(projects: [
+            CaseProject.general(now: now),
+            CaseProject(id: serversID, name: "Analytics", description: "", createdAt: now, updatedAt: now),
+            CaseProject(id: terraID, name: "Reports", description: "", createdAt: now, updatedAt: now)
+        ])
+        data.apps = [CaseKnownClient.claudeCode, .codex, .builtInOpenCode].map { client in
+            CaseAppRegistration(id: UUID(), displayName: client.displayName, identity: client.identity,
+                                defaultMode: .approve, projectModes: [:], createdAt: now)
+        }
+        let names = ["API_TOKEN", "DATABASE_URL", "REGION", "API_TOKEN", String(repeating: "W", count: 64)]
+        data.secrets = names.enumerated().map { index, name in
+            CaseSecret(id: UUID(), name: name, projectID: index < 3 ? serversID : terraID, description: "",
+                       copyCount: 0, lastCopiedAt: nil, createdAt: now, updatedAt: now)
+        }
+        data.values = data.secrets.map { CaseSecretValue(secretID: $0.id, value: "fixture") }
+        let keys = data.secrets.map { CaseKeyGrant(projectID: $0.projectID, secretID: $0.id) }
+        data.apps[0].allowlistedKeys = [keys[0], keys[1], keys[4]]
+        data.apps[1].allowlistedKeys = [keys[1], keys[4]]
+        data.apps[2].allowlistedKeys = [keys[3], keys[4]]
+        data.apps[2].projectModes[serversID] = .bypass
+        let store = AccessStubStore(payload: data)
+        let service = CaseVaultService(store: store, keyProvider: AccessStubKeys())
+        let model = CaseViewModel(service: service, authenticator: AccessStubAuthenticator(),
+                                  pasteboard: AccessStubPasteboard(), scheduleIdleLock: { _, _ in AccessStubCancellable() },
+                                  clients: FakeClientSetup())
+        try await model.unlock()
+        var draft = CaseBypassDraft()
+        draft.toggleAgent(data.apps[1].id)
+        draft.toggle(keys[0])
+        XCTAssertEqual(model.agentsWithKeyBypass(for: keys[0]), [data.apps[0]])
+        XCTAssertEqual(model.agentsWithKeyBypass(for: keys[1]), [data.apps[0], data.apps[1]])
+        XCTAssertTrue(model.agentsWithKeyBypass(for: keys[2]).isEmpty)
+        XCTAssertEqual(model.agentsWithKeyBypass(for: keys[3]), [data.apps[2]])
+        XCTAssertTrue(model.agentsWithKeyBypass(for: .init(projectID: terraID, secretID: keys[0].secretID)).isEmpty)
+        draft.query = "api"
+        let matches = draft.sections(in: model.allowlistSections, pinned: nil).flatMap(\.secrets)
+        XCTAssertEqual(matches.map(\.id), [keys[0].secretID, keys[3].secretID])
+        func render(_ name: String, query: String, width: CGFloat = 310) throws {
+            var selection = draft
+            selection.query = query
+            let panel = IslandCaseAllowPanel(viewModel: model, projectID: nil, onBack: {}, onSaved: {}, draft: selection)
+            try renderPanel(panel, width: width, name: "case-allow-grants-\(name)")
+        }
+        try withBrandAssets {
+            try render("overview", query: "Analytics")
+            try render("search", query: "api")
+            try render("long", query: "WW", width: 276)
+        }
+        XCTAssertEqual(store.payload, data)
+        try await model.setAccess(for: data.apps[0].id, mode: .approve, projects: nil, projectModes: [:],
+                                  removingKeys: [keys[0], keys[1]])
+        XCTAssertTrue(model.agentsWithKeyBypass(for: keys[0]).isEmpty)
+        XCTAssertEqual(model.agentsWithKeyBypass(for: keys[1]), [data.apps[1]])
+        XCTAssertEqual(model.agentsWithKeyBypass(for: keys[3]), [data.apps[2]])
+        draft = CaseBypassDraft()
+        try withBrandAssets { try render("revoked", query: "Analytics") }
+        model.lock()
+        XCTAssertTrue(model.agentsWithKeyBypass(for: keys[1]).isEmpty)
+    }
+
     private func renderPanel<V: View>(_ panel: V, width: CGFloat, name: String,
                                       height: CGFloat = IslandCaseVaultStyle.panelHeight) throws {
         XCTAssertLessThanOrEqual(measuredWidth(panel, width: width), width)

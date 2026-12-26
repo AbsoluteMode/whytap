@@ -461,6 +461,11 @@ final class CaseViewModel: ObservableObject {
         payload?.timedApprovalMinutes ?? CaseVaultPayload.defaultTimedApprovalMinutes
     }
 
+    /// Saved exceptions in picker order. Project modes and pending choices are separate.
+    func agentsWithKeyBypass(for key: CaseKeyGrant) -> [CaseAppRegistration] {
+        registrations.filter { $0.allowlistedKeys?.contains(key) == true }
+    }
+
     /// Individual grants can include a key outside the agent's project scope.
     /// Use the full vault metadata, independent of the current search or pin.
     func accessKeyGroups(for appID: UUID) -> [(project: CaseProject, keys: [CaseSecret])] {

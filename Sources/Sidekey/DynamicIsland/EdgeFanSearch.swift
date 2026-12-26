@@ -11,9 +11,11 @@ struct EdgeFanSearch: Equatable {
     var matches: [HoverTool]? { results?.tools }
     private(set) var selected: HoverTool?
 
-    mutating func setQuery(_ value: String) {
+    mutating func setQuery(_ value: String, recording: Bool = false) {
         query = value
-        results = EdgeToolSearch.results(for: value)
+        results = EdgeToolSearch.results(for: value).map {
+            EdgeToolSearch.Results(tools: EdgeFanWindow.available($0.tools, recording: recording), shotQuery: $0.shotQuery)
+        }
         selected = matches?.first { !$0.isComingSoon }
     }
 
@@ -22,7 +24,7 @@ struct EdgeFanSearch: Equatable {
     }
 
     mutating func step(_ delta: Int, in window: EdgeFanWindow) -> Int {
-        let choices = (matches ?? window.allTools).filter { !$0.isComingSoon }
+        let choices = window.allTools.filter { !$0.isComingSoon }
         guard !choices.isEmpty else { return window.offset }
         if let selected, let current = choices.firstIndex(of: selected),
            let index = IslandHoverToolSearch.nextSelection(current: current, direction: delta, count: choices.count) {

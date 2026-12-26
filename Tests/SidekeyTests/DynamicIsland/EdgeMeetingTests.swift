@@ -4,7 +4,7 @@ import XCTest
 
 @MainActor
 final class EdgeMeetingTests: XCTestCase {
-    func testStopLeadsEveryPageAndKeepsTheOriginalToolKeys() throws {
+    func testRecordingHidesOnlyRecordAndKeepsTheOriginalToolKeys() throws {
         let saved: [HoverTool] = [.notes, .calendar, .monitor, .clipboard, .inputLang, .tasks, .help]
         var bindings = HotkeyConfiguration.defaults
         bindings.toolShortcuts = [.notes: .combo(.optionOne), .clipboard: .combo(.optionTwo)]
@@ -19,8 +19,9 @@ final class EdgeMeetingTests: XCTestCase {
                 for offset in 0...slots.count {
                     let layout = EdgeFanLayout(anchor: anchor, slots: slots, recording: true,
                                                bindings: shortcuts, offset: offset, search: search)
-                    XCTAssertEqual(layout.tools.first, .meetingRecord)
-                    XCTAssertEqual(layout.tools.filter { $0 == .meetingRecord }.count, 1)
+                    XCTAssertFalse(layout.tools.contains(.meetingRecord))
+                    XCTAssertFalse(layout.targets.contains(.tool(.meetingRecord)))
+                    XCTAssertNil(layout.labels[.meetingRecord])
                     XCTAssertEqual(layout.window.selection, slots)
                     XCTAssertFalse(layout.window.canMove(.meetingRecord))
                     seen.formUnion(layout.tools)
@@ -31,34 +32,35 @@ final class EdgeMeetingTests: XCTestCase {
                         XCTAssertEqual(HoverSlotRouter.effect(for: routed.tool),
                                        binding.tool == .notes ? .openNotes : .openPanel(.history))
                     }
-                    XCTAssertEqual(layout.labels[.meetingRecord]?.shortcut, bindings.meetingRecordShortcut)
-                    let row = layout.rect(.tool(.meetingRecord), open: true)
-                    XCTAssertEqual(layout.target(at: CGPoint(x: row.midX, y: row.midY), open: true), .tool(.meetingRecord))
-                    if !side.horizontal {
-                        XCTAssertGreaterThan(layout.rect(.search, open: true).minY, row.maxY)
-                        for tool in layout.tools.dropFirst() {
-                            XCTAssertLessThan(layout.rect(.tool(tool), open: true).maxY, row.minY)
-                        }
-                    }
+                    XCTAssertEqual(layout.rect(.tool(.meetingRecord), open: true), .zero)
                 }
-                XCTAssertEqual(seen, Set(slots + [.meetingRecord]))
-                XCTAssertEqual(EdgeFanLayout(anchor: anchor, slots: slots, bindings: shortcuts), initial)
+                XCTAssertEqual(seen, Set(slots.filter { $0 != .meetingRecord }))
+                let restored = EdgeFanLayout(anchor: anchor, slots: slots, bindings: shortcuts)
+                XCTAssertEqual(restored, initial)
+                if slots.contains(.meetingRecord) {
+                    XCTAssertEqual(restored.labels[.meetingRecord]?.shortcut, bindings.meetingRecordShortcut)
+                }
             }
         }
     }
 
-    func testSearchDoesNotSelectStopForAnUnrelatedQuery() {
+    func testSearchCannotOfferAnotherRecordDuringAMeeting() {
         var search = EdgeFanSearch(savedOffset: 2)
-        search.setQuery("перевод")
+        search.setQuery("перевод", recording: true)
         let page = EdgeFanWindow(selection: [.calendar], recording: true, offset: 0, matches: search.matches)
-        XCTAssertEqual(page.tools.first, .meetingRecord)
+        XCTAssertEqual(page.tools.first, .outputLang)
         XCTAssertEqual(search.selected, .outputLang)
         _ = search.step(1, in: page)
         XCTAssertNotEqual(search.selected, .meetingRecord)
-        search.setQuery("xxyyzz")
+        search.setQuery("record", recording: true)
         XCTAssertNil(search.selected)
-        XCTAssertEqual(EdgeFanWindow(selection: [], recording: true, offset: 2, matches: search.matches).tools,
-                       [.meetingRecord])
+        XCTAssertEqual(search.matches, [])
+        search.setQuery("record")
+        XCTAssertEqual(search.selected, .meetingRecord)
+        let stale = EdgeFanLayout(anchor: .init(side: .right, fraction: 0.4), slots: [],
+                                  recording: true, search: search)
+        XCTAssertTrue(stale.tools.isEmpty)
+        XCTAssertNotNil(stale.emptyResult)
     }
 
     func testMeterUsesTheRecordersRollingHistoryAndLeavesSilenceFlat() {

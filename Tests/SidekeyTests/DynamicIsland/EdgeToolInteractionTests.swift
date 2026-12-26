@@ -8,7 +8,7 @@ final class EdgeToolInteractionTests: XCTestCase {
     private let tools: [HoverTool] = [.clipboard, .notes, .inputLang, .tasks, .monitor, .dropMode, .hotkeys, .help]
     private let screen = CGRect(x: -30000, y: -30000, width: 1440, height: 900)
 
-    func testScrollCoversEveryCommandAndKeepsStopAndThePlusReachable() {
+    func testScrollCoversEveryAvailableCommandAndKeepsThePlusReachable() {
         for side in [IslandPosition.top, .right, .bottom, .left] {
             for recording in [false, true] {
                 for selection in [tools, [.meetingRecord] + tools, tools + [.meetingRecord], []] {
@@ -24,13 +24,13 @@ final class EdgeToolInteractionTests: XCTestCase {
                         XCTAssertEqual(layout.window.offset, min(step, first.window.maxOffset))
                         XCTAssertLessThanOrEqual(layout.tools.count, 5)
                         XCTAssertEqual(layout.buttons.last, .add)
-                        if recording { XCTAssertTrue(layout.tools.contains(.meetingRecord)) }
+                        if recording { XCTAssertFalse(layout.tools.contains(.meetingRecord)) }
                         for tool in selection where !layout.tools.contains(tool) {
                             XCTAssertEqual(layout.rect(.tool(tool), open: true), .zero)
                         }
                         seen.formUnion(layout.tools)
                     }
-                    XCTAssertEqual(seen, Set(recording ? selection + [.meetingRecord] : selection))
+                    XCTAssertEqual(seen, Set(selection.filter { !recording || $0 != .meetingRecord }))
                 }
             }
         }
@@ -110,7 +110,7 @@ final class EdgeToolInteractionTests: XCTestCase {
         }
     }
 
-    func testScrollKeepsOneLiftedCardAndProtectsStopAndTheAddButton() {
+    func testScrollKeepsOneLiftedCardWithoutARecordRowDuringMeetings() {
         let anchor = EdgeAnchor(side: .right, fraction: 0.77)
         let saved: [HoverTool] = [.notes, .clipboard, .calendar, .monitor, .meetingRecord, .tasks, .help]
         let first = EdgeFanLayout(anchor: anchor, slots: saved, recording: true, in: screen)
@@ -126,7 +126,8 @@ final class EdgeToolInteractionTests: XCTestCase {
         XCTAssertFalse(last.tools.contains(.notes))
         XCTAssertEqual(model.visibleButtons.filter { $0 == .tool(.notes) }.count, 1)
         XCTAssertEqual(model.displayLayout(for: .tool(.notes)).rect(.tool(.notes), open: true), card)
-        for target in [EdgeFanTarget.tool(.meetingRecord), .add] {
+        XCTAssertFalse(last.targets.contains(.tool(.meetingRecord)))
+        for target in [EdgeFanTarget.search, .add] {
             let frame = last.rect(target, open: true)
             drag.move(to: CGPoint(x: frame.midX, y: frame.midY), in: last)
             XCTAssertNil(drag.destination)
@@ -408,7 +409,7 @@ final class EdgeToolInteractionTests: XCTestCase {
         }
     }
 
-    func testRecordKeepsItsSavedPlaceAndTemporaryStopNeverEntersTheSelection() {
+    func testRecordKeepsItsSavedPlaceDuringAReorder() {
         for original in [[HoverTool.notes, .meetingRecord, .calendar, .tasks], [.notes, .calendar, .tasks]] {
             let window = EdgeFanWindow(selection: original, recording: true, offset: 0)
             let after = window.moving(.tasks, to: .notes)
@@ -416,6 +417,74 @@ final class EdgeToolInteractionTests: XCTestCase {
             XCTAssertEqual(after?.firstIndex(of: .meetingRecord), original.firstIndex(of: .meetingRecord))
             XCTAssertNil(window.moving(.meetingRecord, to: .notes))
             XCTAssertNil(window.moving(.tasks, to: .meetingRecord))
+        }
+    }
+
+    func testRecordingRejectsRepeatReturnAndKeepsTheSavedRecordSlotDuringADrag() throws {
+        for side in [IslandPosition.right, .left] {
+            let suite = UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let store = HoverLayoutStore(defaults: defaults)
+            store.replaceEditableSlots(with: [.notes, .meetingRecord, .calendar, .monitor])
+            let state = AppState()
+            let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil },
+                                            agentProviderBrand: { nil })
+            let panel = EdgeFanPanel(flow: flow, store: store, appState: state)
+            defer { panel.hideFan(); panel.close() }
+            let anchor = EdgeAnchor(side: side, fraction: 0.6)
+            let model = try XCTUnwrap(panel.contentView as? NSHostingView<EdgeFanView>).rootView.model
+            var actions: [EdgeFanTarget] = []
+            panel.onAction = { actions.append($0) }
+            func present(_ recording: Bool) {
+                panel.present(anchor: anchor, visible: screen,
+                              status: EdgeFanStatus(permitsHover: true, recording: recording, dimmed: false))
+                panel.openFan(at: anchor.orbCenter(in: screen))
+            }
+            func send(_ type: NSEvent.EventType, _ tool: HoverTool) throws {
+                let r = panel.currentLayout.rect(.tool(tool), open: true)
+                XCTAssertFalse(r.isEmpty)
+                let event = try XCTUnwrap(NSEvent.mouseEvent(with: type, location: CGPoint(x: r.midX, y: r.midY),
+                    modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                    windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1))
+                panel.sendEvent(event)
+            }
+            present(false)
+            let record = panel.currentLayout.labels[.meetingRecord]
+            model.editQuery("record")
+            XCTAssertEqual(panel.currentSearch?.selected, .meetingRecord)
+            // Recording starts before the next presentation update arrives.
+            state.updateMeetingRecordingState(audioLevel: 0.5, duration: 10, paused: false)
+            model.searchCommand(.activate)
+            model.searchCommand(.activate)
+            XCTAssertTrue(actions.isEmpty)
+
+            present(true)
+            model.editQuery("record")
+            XCTAssertNotNil(panel.currentLayout.emptyResult)
+            model.searchCommand(.next)
+            model.searchCommand(.activate)
+            model.searchCommand(.activate)
+            model.activate(.tool(.meetingRecord))
+            XCTAssertTrue(actions.isEmpty)
+            model.editQuery("")
+            XCTAssertEqual(panel.currentLayout.tools, [.notes, .calendar, .monitor, .settings])
+            try send(.leftMouseDown, .monitor)
+            try send(.leftMouseDragged, .notes)
+            XCTAssertEqual(model.displayed.tools, [.monitor, .notes, .calendar, .settings])
+            XCTAssertNil(store.edgeSelection)
+            try send(.leftMouseUp, .notes)
+            let expected: [HoverTool] = [.monitor, .meetingRecord, .notes, .calendar, .settings]
+            XCTAssertEqual(HoverLayoutStore(defaults: defaults).edgeTools, expected)
+            XCTAssertTrue(actions.isEmpty)
+            state.clearMeetingRecordingState()
+            present(false)
+            XCTAssertEqual(panel.currentLayout.tools, expected)
+            XCTAssertEqual(panel.currentLayout.labels[.meetingRecord], record)
+            model.editQuery("record")
+            model.searchCommand(.activate)
+            XCTAssertEqual(actions, [.tool(.meetingRecord)])
+            XCTAssertEqual(store.slots, [.notes, .meetingRecord, .calendar, .monitor, .settings])
         }
     }
 }

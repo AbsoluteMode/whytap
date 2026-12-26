@@ -115,10 +115,10 @@ final class EdgeFanSearchTests: XCTestCase {
         }
     }
 
-    func testKeyboardCanReachTheWholeCatalogAndNeverSelectsUnmatchedStop() throws {
+    func testKeyboardReachesEveryAvailableResultWithoutSelectingHiddenRecord() throws {
         for recording in [false, true] {
             var search = EdgeFanSearch(savedOffset: 3)
-            search.setQuery("e")
+            search.setQuery("e", recording: recording)
             let matches = try XCTUnwrap(search.matches?.filter { !$0.isComingSoon })
             XCTAssertGreaterThan(matches.count, 5)
             var offset = 0
@@ -130,7 +130,7 @@ final class EdgeFanSearchTests: XCTestCase {
                     XCTAssertTrue(window.tools.contains(selected))
                     XCTAssertFalse(window.canMove(selected))
                     XCTAssertLessThanOrEqual(window.tools.count, 5)
-                    if recording { XCTAssertTrue(window.tools.contains(.meetingRecord)) }
+                    if recording { XCTAssertFalse(window.tools.contains(.meetingRecord)) }
                     seen.insert(selected)
                     offset = search.step(direction, in: window)
                 }
@@ -170,7 +170,7 @@ final class EdgeFanSearchTests: XCTestCase {
                 XCTAssertTrue(current.tools(at: offset).contains(selected))
                 seen.insert(selected)
             }
-            XCTAssertEqual(seen, Set(saved))
+            XCTAssertEqual(seen, Set(saved.filter { !recording || $0 != .meetingRecord }))
             search.setQuery("перевод")
             search.setQuery("")
             XCTAssertEqual(search.savedOffset, offset)

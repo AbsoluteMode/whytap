@@ -167,6 +167,8 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         URL, OnDeviceSpeechModel, @escaping @Sendable (Double) -> Void
     ) async throws -> Void
     typealias LoadModel = @Sendable (URL, OnDeviceSpeechModel) async throws -> AsrManager
+    typealias DiscardModel = @Sendable (AsrManager) async -> Void
+    static let defaultDiscard: DiscardModel = { manager in await manager.cleanup() }
     typealias Sleep = @Sendable (Duration) async throws -> Void
 
     static let shared = OnDeviceSpeechModelStore(
@@ -185,6 +187,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
     private let rootDirectory: URL
     private let downloadFiles: DownloadFiles
     private let loadModel: LoadModel
+    private let discardModel: DiscardModel
     private let sleep: Sleep
     private let filesPresent: (@Sendable () -> Bool)?
     private let uptime: @Sendable () -> TimeInterval
@@ -221,6 +224,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         machine: OnDeviceSpeechMachine = .current,
         history: (any OnDeviceSpeechPreparationHistory)? = nil,
         downloadFiles: @escaping DownloadFiles = OnDeviceSpeechModelStore.defaultDownloadFiles,
+        discardModel: @escaping DiscardModel = OnDeviceSpeechModelStore.defaultDiscard,
         loadModel: @escaping LoadModel = OnDeviceSpeechModelStore.defaultLoad
     ) {
         let snapshot = OnDeviceSpeechStoreSnapshot(model: model)
@@ -235,6 +239,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         )
         self.downloadFiles = downloadFiles
         self.loadModel = loadModel
+        self.discardModel = discardModel
     }
 
     nonisolated static func defaultRootDirectory() -> URL {
@@ -385,6 +390,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         let target = Self.modelDirectory(next, root: rootDirectory)
         let staging = Self.modelDirectory(next, root: upgradeRoot)
         let pending = target.appendingPathComponent(Self.pendingName)
+        var candidate: AsrManager?
         do {
             try Task.checkCancellation()
             // Interrupted during compilation: retry from disk even if the
@@ -413,6 +419,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             }
             let started = ContinuousClock.now
             let prepared = try await loadModel(target, next)
+            candidate = prepared
             let elapsed = Self.milliseconds(since: started)
             // Serialised with pinModel/acquire. A preview finishing does not
             // end its take, and a recording can span many meeting phrases.
@@ -421,7 +428,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
                 await withCheckedContinuation { upgradeWaiter = $0 }
             }
             try Task.checkCancellation()
-            guard model == .parakeetTdtV3 else { return false }
+            guard model == .parakeetTdtV3 else { throw CancellationError() }
             try fm.removeItem(at: pending)
             let previous = cachedManager
             cachedManager = prepared
@@ -439,11 +446,14 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
             // It can only write the private staging folder. Never touch the
             // live destination once cancellation hands it back to the user.
             try? fm.removeItem(at: upgradeRoot)
-            if !Task.isCancelled {
+            if !Task.isCancelled, model == .parakeetTdtV3 {
                 if fm.fileExists(atPath: pending.path) { try? fm.removeItem(at: target) }
                 os_log("on-device upgrade deferred error=%{public}@", log: Self.log,
                        type: .error, Self.describe(error))
             }
+            // Core ML can finish after Remove, or while the last v3
+            // decoder is still pinned. Only the unadopted manager is ours.
+            if let candidate { await discardModel(candidate) }
             return false
         }
     }
@@ -560,7 +570,7 @@ actor OnDeviceSpeechModelStore: OnDeviceSpeechModelManaging {
         let elapsed = Self.milliseconds(since: started)
         guard generation == preparationGeneration else {
             // The files were removed meanwhile.
-            if case .success(let manager) = result { await manager.cleanup() }
+            if case .success(let manager) = result { await discardModel(manager) }
             return
         }
         preparationTask = nil

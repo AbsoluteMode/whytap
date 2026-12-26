@@ -71,10 +71,17 @@ enum DropHotkeyRecovery {
     static func status(
         snapshot: PermissionsHelper.Snapshot,
         installed: Bool,
-        failure: DropHotkeyStatus?
+        failure: DropHotkeyStatus?,
+        launch: PermissionsHelper.LaunchGrants? = PermissionsHelper.launchGrants,
+        settingsOnly: Bool = PermissionsHelper.usesProtectionOverridePane
     ) -> DropHotkeyStatus {
         if let failure, failure == .shortcutInUse { return failure }
-        if !snapshot.accessibilityGranted { return .accessibilityRequired }
+        if !PermissionsHelper.keyboardUsable(snapshot, launch: launch, settingsOnly: settingsOnly) {
+            if snapshot.accessibilityGranted && snapshot.postEventGranted && !snapshot.listenEventGranted {
+                return .inputMonitoringRequired
+            }
+            return .accessibilityRequired
+        }
         if let failure { return failure }
         if !snapshot.microphoneGranted { return .microphoneRequired }
         return installed ? .ready : .unavailable
@@ -99,8 +106,14 @@ enum DropHotkeyRecovery {
     }
 
     // WHY: .project-docs/decisions/2026-11-21-first-launch-onboarding.md
-    static func startGate(_ snapshot: PermissionsHelper.Snapshot) -> StartGate {
-        guard snapshot.accessibilityGranted else { return .explain }
+    static func startGate(
+        _ snapshot: PermissionsHelper.Snapshot,
+        launch: PermissionsHelper.LaunchGrants? = PermissionsHelper.launchGrants,
+        settingsOnly: Bool = PermissionsHelper.usesProtectionOverridePane
+    ) -> StartGate {
+        guard PermissionsHelper.keyboardUsable(snapshot, launch: launch, settingsOnly: settingsOnly) else {
+            return .explain
+        }
         switch snapshot.microphoneStatus {
         case .authorized: return .proceed
         case .notDetermined: return .askMicrophone

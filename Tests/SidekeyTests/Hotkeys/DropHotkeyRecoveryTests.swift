@@ -15,6 +15,26 @@ final class DropHotkeyRecoveryTests: XCTestCase {
         XCTAssertTrue(DropHotkeyRecovery.canRegister(shortcut: .holdSpace, gesture: .hold, accessibilityGranted: true))
     }
 
+    func testAKeyboardGrantWithoutPostingCannotStartDrop() {
+        let snapshot = PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized,
+                                                  postEventGranted: false)
+        let ready = PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized)
+        let missingListen = PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized,
+                                                       listenEventGranted: false)
+        for missing in [snapshot, missingListen] {
+            let launch = PermissionsHelper.LaunchGrants(snapshot: missing, screenRecording: false)
+            for current in [missing, ready] {
+                let status = DropHotkeyRecovery.status(snapshot: current, installed: true, failure: nil,
+                                                       launch: launch, settingsOnly: true)
+                XCTAssertEqual(status, current == missingListen ? .inputMonitoringRequired : .accessibilityRequired)
+                XCTAssertEqual(DropHotkeyRecovery.startGate(current, launch: launch, settingsOnly: true), .explain)
+                XCTAssertEqual(DropHotkeyRecovery.status(snapshot: current, installed: true, failure: nil,
+                                                         launch: launch, settingsOnly: false), .ready)
+                XCTAssertEqual(DropHotkeyRecovery.startGate(current, launch: launch, settingsOnly: false), .proceed)
+            }
+        }
+    }
+
     func testFailedInstallationCannotBeReadyEvenWithAllPermissions() {
         let snapshot = PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized)
         XCTAssertEqual(DropHotkeyRecovery.status(snapshot: snapshot, installed: false, failure: .unavailable), .unavailable)

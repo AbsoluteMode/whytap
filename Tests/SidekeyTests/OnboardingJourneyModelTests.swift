@@ -44,8 +44,20 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let present: Box<Bool>
         /// While true, a download waits (the test lets it land).
         let held: Box<Bool>
-        init(present: Box<Bool>, held: Box<Bool> = Box(false)) { self.present = present; self.held = held }
-        func status() -> OnDeviceSpeechModelStatus { present.value ? .ready : .notDownloaded }
+        let preparing: Box<Bool>
+        init(present: Box<Bool>, held: Box<Bool>, preparing: Box<Bool>) {
+            self.present = present
+            self.held = held
+            self.preparing = preparing
+        }
+        func status() -> OnDeviceSpeechModelStatus {
+            guard present.value else { return .notDownloaded }
+            return preparing.value ? .preparing : .ready
+        }
+        func prepare() async -> Bool {
+            while preparing.value { try? await Task.sleep(nanoseconds: 5_000_000) }
+            return present.value
+        }
         func download(progress: (@Sendable (Double) -> Void)?) async throws {
             if held.value { progress?(0.42) }
             while held.value { try await Task.sleep(nanoseconds: 5_000_000) }
@@ -130,6 +142,7 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let snapshot: Box<PermissionsHelper.Snapshot>
         let screen: Box<Bool>
         let downloadHeld = Box(false)
+        let preparationHeld = Box(false)
         let beat = Beat()
     }
 
@@ -200,7 +213,8 @@ final class OnboardingJourneyModelTests: XCTestCase {
         let tavily = TavilySettings(keys: env.keys, search: TavilySearch(http: NativeAgentHTTP(session: URLSession(configuration: configuration))))
         let model = OnboardingJourneyModel(
             models: models, permissions: permissions,
-            onDevice: OnDeviceSpeechModelController(store: FakeStore(present: env.modelPresent, held: env.downloadHeld)),
+            onDevice: OnDeviceSpeechModelController(store: FakeStore(
+                present: env.modelPresent, held: env.downloadHeld, preparing: env.preparationHeld)),
             dropSpeech: OnboardingDropSpeech(routing: env.routing, keys: env.keys, onDevice: readiness, mode: { .fast }),
             supportsOnDevice: supportsOnDevice,
             preferences: PrivacyPreferences(defaults: env.defaults),
@@ -875,6 +889,117 @@ final class OnboardingJourneyModelTests: XCTestCase {
     }
 
     // MARK: - On this Mac outlives the window
+
+    /// Recreate the process with only the persisted choices. The previous
+    /// fake download is still held and cannot assign the resumed routes.
+    func testRelaunchDuringDownloadKeepsTryDropAfterGrantedSteps() async throws {
+        for permission in [OnboardingStep.keyboard, .screenRecording] {
+            let env = try makeEnv()
+            env.downloadHeld.value = true
+            defer { env.downloadHeld.value = false }
+            let first = try makeModel(env, resumeDefaults: env.defaults)
+            first.chooseOnThisMac()
+            for _ in 0..<12 where first.step != permission { first.next() }
+            XCTAssertEqual(first.step, permission)
+            first.stop()
+            let next = try makeEnv(accessibility: true, microphone: .authorized)
+            next.screen.value = true
+            next.downloadHeld.value = true
+            defer { next.downloadHeld.value = false }
+            for key in [OnboardingLaunch.stepKey, PendingOnboardingSpeech.key] {
+                next.defaults.set(env.defaults.object(forKey: key), forKey: key)
+            }
+            let resumed = try makeModel(next, hotkey: .ready, resumeDefaults: next.defaults)
+            XCTAssertEqual(resumed.progress.source, .onThisMac)
+            XCTAssertTrue(resumed.progress.speechExpected)
+            XCTAssertEqual(resumed.step, .tryDrop)
+            XCTAssertFalse(resumed.steps.contains(.speechKey))
+            XCTAssertNil(next.routing.route(for: .dropFast))
+            next.downloadHeld.value = false
+            try await eventually { next.routing.route(for: .dropFast)?.account == .thisMac }
+            for feature in speechFeatures { XCTAssertEqual(next.routing.route(for: feature)?.account, .thisMac) }
+        }
+    }
+
+    func testFinishingDuringPreparationAlreadyHasDropAndKeepsTryDropOnRelaunch() async throws {
+        let env = try makeEnv(accessibility: true, microphone: .authorized)
+        env.screen.value = true
+        env.preparationHeld.value = true
+        defer { env.preparationHeld.value = false }
+        let first = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults)
+        first.chooseOnThisMac()
+        first.next()
+        first.next()
+        XCTAssertEqual(first.step, .tryDrop)
+        try await eventually { first.onDevice.status == .preparing }
+        first.finish()
+        XCTAssertEqual(env.routing.route(for: .dropFast)?.account, .thisMac)
+        let again = try makeModel(env, hotkey: .ready, resumeDefaults: env.defaults)
+        XCTAssertEqual(again.step, .tryDrop)
+        XCTAssertTrue(again.progress.speechExpected)
+    }
+
+    func testFinishedTourResumesOutstandingDownloadWithoutReopening() async throws {
+        let env = try makeEnv()
+        XCTAssertTrue(OnboardingLaunch.consume(in: env.defaults))
+        XCTAssertNil(ConfigBackupRegistry.entries[PendingOnboardingSpeech.key])
+        env.downloadHeld.value = true
+        defer { env.downloadHeld.value = false }
+        let first = try makeModel(env, resumeDefaults: env.defaults)
+        first.chooseOnThisMac()
+        first.stop()
+        OnboardingLaunch.finish(in: env.defaults)
+        XCTAssertFalse(OnboardingLaunch.consume(in: env.defaults))
+
+        let next = try makeEnv()
+        let dependencies = try makeModel(next)
+        let key = PendingOnboardingSpeech.key
+        next.defaults.set(try XCTUnwrap(env.defaults.data(forKey: key)), forKey: key)
+        PendingOnboardingSpeech.resumeAfterFinish(in: next.defaults, models: dependencies.models,
+                                                  controller: dependencies.onDevice, supported: true)
+        try await eventually { next.routing.route(for: .dropFast)?.account == .thisMac }
+        XCTAssertNil(next.defaults.object(forKey: key))
+    }
+
+    func testNewerChoiceSupersedesThePendingDownloadInThisAndTheNextLaunch() async throws {
+        let env = try makeEnv()
+        env.downloadHeld.value = true
+        defer { env.downloadHeld.value = false }
+        let first = try makeModel(env, resumeDefaults: env.defaults)
+        first.chooseOnThisMac()
+        let key = PendingOnboardingSpeech.key
+        let marker = try XCTUnwrap(env.defaults.data(forKey: key))
+        let newer = FeatureRoute(account: .soniox, model: ModelRegistry.sonioxRealtimeModel)
+        try await eventually { first.onDevice.status == .downloading(0.42) }
+        first.chooseYourKey()
+        XCTAssertNil(env.defaults.object(forKey: key))
+        env.downloadHeld.value = false
+        try await eventually { first.onDevice.status == .ready }
+        XCTAssertNil(env.routing.route(for: .dropFast))
+
+        for feature in [AIFeature.dropFast, .dropSmart] {
+            let next = try makeEnv()
+            next.defaults.set(marker, forKey: key)
+            next.routing.setRoute(newer, for: feature)
+            let resumed = try makeModel(next, resumeDefaults: next.defaults)
+            XCTAssertNil(next.defaults.object(forKey: key))
+            XCTAssertNotEqual(resumed.progress.source, .onThisMac)
+            XCTAssertEqual(next.routing.route(for: feature), newer)
+            XCTAssertFalse(next.modelPresent.value)
+        }
+    }
+
+    func testLateKeyboardGrantDoesNotSendDropRepairToMicrophone() throws {
+        let env = try makeEnv(accessibility: true, microphone: .authorized)
+        let missing = PermissionsHelper.Snapshot(accessibilityGranted: true, microphoneStatus: .authorized,
+                                                  postEventGranted: false)
+        let model = try makeModel(env, hotkey: .ready, settingsOnly: true,
+                                  launch: .init(snapshot: missing, screenRecording: false))
+        XCTAssertTrue(model.steps.contains(.keyboard))
+        model.showPermissions()
+        XCTAssertEqual(model.step, .keyboard)
+        XCTAssertEqual(model.accessState(.keyboard), .restarting)
+    }
 
     /// Closing onboarding mid-download still sets the route once the model
     /// lands, and the model is let go afterwards.

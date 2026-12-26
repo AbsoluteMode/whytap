@@ -533,6 +533,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let opensOnboarding = OnboardingLaunch.consume(in: .standard)
         if opensOnboarding {
             presentOnboarding()
+        } else {
+            PendingOnboardingSpeech.resumeAfterFinish(in: .standard)
         }
         // After an update: what changed for the person, once per version.
         // WHY: .project-docs/decisions/2026-11-24-whats-new-window.md

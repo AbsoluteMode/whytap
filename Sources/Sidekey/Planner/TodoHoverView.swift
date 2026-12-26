@@ -125,7 +125,20 @@ final class TodoHoverModel: ObservableObject {
     private(set) var visible = false
     @Published private(set) var detached = false
     private var resumeOpening = false
-    var scrollID: UUID?
+
+    // Each host owns its binding. A disappearing list can still report its
+    // last visible row after the other host has taken over.
+    @MainActor @Observable final class ListPosition {
+        var id: UUID?
+    }
+    fileprivate let edgePosition = ListPosition()
+    fileprivate let floatingPosition = ListPosition()
+    private var position: ListPosition { detached ? floatingPosition : edgePosition }
+    var scrollID: UUID? {
+        get { position.id }
+        set { position.id = newValue }
+    }
+
     @Published private(set) var preferredGroup: TodoCompactStatus?
 
     /// Scope the ordering to this presentation. Persisted task order and
@@ -139,7 +152,8 @@ final class TodoHoverModel: ObservableObject {
     }
 
     func detach() {
-        guard visible else { return }
+        guard visible, !detached else { return }
+        floatingPosition.id = edgePosition.id
         detached = true
         TodoHoverPreviewState.shared.anchor = nil
     }
@@ -148,6 +162,7 @@ final class TodoHoverModel: ObservableObject {
         guard detached else { return }
         resetCompletion()
         preferredGroup = nil
+        edgePosition.id = floatingPosition.id
         detached = false
         resumeOpening = true
         visible = false
@@ -409,6 +424,17 @@ struct TodoHoverRowModel: Identifiable, Equatable {
     var id: UUID { task.id }
 }
 
+// Keep SwiftUI's scroll binding stable. Recreating a closure binding on
+// refresh turns the row last reported by scrolling into a new scroll command.
+// Only this modifier needs to observe the visible row, not the task tree.
+private struct TodoScrollAnchor: ViewModifier {
+    @Bindable var position: TodoHoverModel.ListPosition
+
+    func body(content: Content) -> some View {
+        content.scrollPosition(id: $position.id, anchor: .top)
+    }
+}
+
 struct TodoHoverView: View {
     static let contentHeight: CGFloat = 290
     @Environment(\.islandEdgeStyle) private var edge
@@ -657,9 +683,7 @@ struct TodoHoverView: View {
                     .todoDragPart(.contents)
                     .edgeContentHeight(.tasks, adding: model.showingHistory ? 58 : 98)
                 }
-                .scrollPosition(id: Binding(get: { model.scrollID }, set: {
-                    if model.detached == (floating != nil) { model.scrollID = $0 }
-                }), anchor: .top)
+                .modifier(TodoScrollAnchor(position: floating == nil ? model.edgePosition : model.floatingPosition))
                 .scrollIndicators(.visible)
                 .background {
                     if floating != nil {
@@ -686,7 +710,13 @@ struct TodoHoverView: View {
         .padding(12)
         .frame(height: floating == nil && !edge ? Self.contentHeight : nil)
         .transformPreference(EdgeContentHeight.self) { size in
-            if model.validationMessage != nil || store.errorMessage != nil { size = nil }
+            if model.validationMessage != nil || store.errorMessage != nil {
+                size = nil
+            } else if let height = size?.height, height > Self.contentHeight {
+                // Edge already caps Tasks here. Keep changing LazyVStack estimates
+                // above that cap from invalidating the entire drawer during scroll.
+                size = EdgeContentHeight(mode: .tasks, height: Self.contentHeight)
+            }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { panelWidth = $0 }
         .task {

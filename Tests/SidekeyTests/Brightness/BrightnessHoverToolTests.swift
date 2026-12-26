@@ -49,35 +49,10 @@ final class BrightnessHoverToolTests: XCTestCase {
 
     // MARK: Island
 
-    func testStripBandIsShortForAllToolCounts() {
-        for count in [1, 6, 13] {
-            XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, toolCount: count), 76)
-        }
+    func testStripUsesItsOwnHeightEvenAfterATallCommand() {
+        let previous = EdgeContentHeight(mode: .monitor, height: 340)
+        XCTAssertEqual(IslandView.hoverPanelHeight(for: .brightness, measured: previous), 76)
         XCTAssertEqual(IslandDropModeControl.detachedPanelGap + IslandBrightnessStrip.contentHeight, 76)
-    }
-
-    func testHeldZoneKeepsTheTallerHeightUntilReleased() {
-        XCTAssertEqual(IslandView.heldHoverPanelHeight(76, hold: 243), 243)
-        XCTAssertEqual(IslandView.heldHoverPanelHeight(76, hold: nil), 76)
-        XCTAssertEqual(IslandView.heldHoverPanelHeight(243, hold: 76), 243)
-    }
-
-    func testHeldZoneIsTransparentSpaceReleasedOnReachingTheStrip() throws {
-        let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
-            .appendingPathComponent("Sources/Sidekey/DynamicIsland/IslandView.swift")
-        let source = try String(contentsOf: url, encoding: .utf8)
-        XCTAssertTrue(source.contains(".frame(width: compactWidth, height: activeHoverPanelHeight, alignment: .top)"),
-                      "The drawer stays top-aligned; the held height extends below it.")
-        let release = try XCTUnwrap(source.range(of: ".onContinuousHover { phase in"))
-        let releaseEnd = try XCTUnwrap(source.range(
-            of: ".frame(width: compactWidth, height: activeHoverPanelHeight, alignment: .top)",
-            range: release.upperBound..<source.endIndex
-        ))
-        let releaseBody = source[release.upperBound..<releaseEnd.lowerBound]
-        XCTAssertTrue(releaseBody.contains("hoverPanelHeightHold = nil"),
-                      "Reaching the visible strip releases the held zone.")
-        XCTAssertTrue(releaseBody.contains("releasesHeldHoverZone(pointerY: location.y"),
-                      "Only a pointer over the drawer's final frame releases it.")
     }
 
     func testHeldZoneIsReleasedOnlyOverTheDrawersFinalFrame() {

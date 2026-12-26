@@ -22,7 +22,6 @@ struct TranslationView: View {
     @State private var measurements = TranslationPaletteLayout()
     private var palette: TranslationPaletteLayout {
         var layout = measurements
-        layout.edge = edge
         layout.detachedTargets = edge && showsTargetChips
         return layout
     }
@@ -38,12 +37,13 @@ struct TranslationView: View {
     /// `controlsLinger` after the pointer leaves, so a press that briefly
     /// loses hover (the panel turning key, a tooltip) still lands on Stop or ×.
     // WHY: .project-docs/decisions/2026-11-23-subtitle-pairs-close-speed.md
+    @Environment(\.accessibilityVoiceOverEnabled) private var voiceOverEnabled
     @State private var controlsShown = false
     @State private var hideControls: Task<Void, Never>?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isText: Bool { presentation.mode == .text }
-    private var edge: Bool { !embedded && presentation.edge != nil }
+    private var edge: Bool { !embedded }
     @FocusState private var closeFocused: Bool
     @State private var sessionHovered = false
     @FocusState private var sessionFocused: Bool
@@ -64,9 +64,6 @@ struct TranslationView: View {
         // Subtitles fit the panel's own minimum (360 pt); no wider floor here.
         .frame(minWidth: embedded || !isText ? 0 : 320, maxWidth: .infinity,
                minHeight: embedded || !isText ? 0 : 80, maxHeight: .infinity)
-        .background {
-            if !embedded && isText && !edge { Rectangle().fill(.regularMaterial) }
-        }
         .environment(\.islandEdgeStyle, edge)
         .onAppear { if isText && embedded { inputFocused = true } }
         .onChange(of: presentation.mode) { _, mode in if mode == .text && embedded { inputFocused = true } }
@@ -97,7 +94,7 @@ struct TranslationView: View {
     }
 
     // Leave room for both language names and even the longer Cancel action.
-    private var pickerWidth: CGFloat { edge ? 136 : (embedded ? 130 : 150) }
+    private var pickerWidth: CGFloat { embedded ? 130 : 136 }
 
     private var sourcePicker: some View {
         MacPopup(items: [.init(value: "auto", label: "Auto-detect")] + languageItems,
@@ -120,7 +117,7 @@ struct TranslationView: View {
 
     private func textContent(height: CGFloat) -> some View {
         // WHY: docs/DESIGN.md — Quick Translate: two text rows.
-        VStack(alignment: .leading, spacing: palette.rowGap) {
+        VStack(alignment: .leading, spacing: embedded ? 0 : palette.rowGap) {
             Group {
                 if embedded {
                     TextField("", text: $text.input, prompt: Text(Self.inputPrompt))
@@ -144,13 +141,13 @@ struct TranslationView: View {
                         .frame(height: palette.editorHeight(in: height))
                         .overlay(alignment: .leading) {
                             if text.input.isEmpty {
-                                Text(Self.inputPrompt).font(.system(size: edge ? 20 : 22)).foregroundStyle(edge ? Color.white.opacity(0.74) : Color.secondary)
+                                Text(Self.inputPrompt).font(.system(size: 20)).foregroundStyle(Color.white.opacity(0.74))
                                     .allowsHitTesting(false).accessibilityHidden(true)
                             }
                         }
                 }
             }
-                .padding(.horizontal, embedded ? 12 : (edge ? 16 : 26))
+                .padding(.horizontal, embedded ? 12 : 16)
                 .padding(.vertical, embedded ? 12 : palette.inputInset)
                 .contentShape(textRowShape)
                 .onTapGesture { focusInput() }
@@ -223,11 +220,11 @@ struct TranslationView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .font(.system(size: text.issue != nil || inputTooLong ? (embedded ? 12 : 13) : (embedded ? 18 : (edge ? 20 : 24)),
+            .font(.system(size: text.issue != nil || inputTooLong ? (embedded ? 12 : 13) : (embedded ? 18 : 20),
                           weight: .medium))
             .foregroundStyle(text.result.isEmpty ? (edge ? Color.white.opacity(0.78) : Color.secondary) : Color.primary)
             .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, embedded ? 12 : (edge ? 16 : 26))
+            .padding(.horizontal, embedded ? 12 : 16)
             .padding(.vertical, embedded ? 12 : 0)
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height in
                 if !embedded { measurements.resultHeight = ceil(height) + 2 * palette.outputInset }
@@ -325,7 +322,7 @@ struct TranslationView: View {
     @State private var clippedChips: Edge.Set = []
 
     private var chipAnchor: UnitPoint {
-        switch presentation.edge?.side {
+        switch presentation.edge.side {
         case .right: return .trailing
         case .left: return .leading
         default: return .center
@@ -451,7 +448,7 @@ struct TranslationView: View {
             // never on what it shows: controls never move and no text reflows.
             // WHY: .project-docs/decisions/2026-11-25-subtitle-overlay-move-resize-scroll.md
             // WHY: .project-docs/decisions/2026-11-23-subtitle-steady-overlay.md
-            VStack(alignment: .leading, spacing: edge ? 6 : 10) {
+            VStack(alignment: .leading, spacing: 6) {
                 if !subtitles.phase.isRunning { subtitleControls }
                 overlayCaption(rows)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
@@ -459,44 +456,45 @@ struct TranslationView: View {
                 if let feature = subtitles.issue?.feature {
                     // The panel is never key: the window dispatches the
                     // first click (`SubtitleOverlayHitTargets`), as for Stop.
-                    Button(edge && subtitles.issue?.message.contains("Keys & models") == true
+                    Button(subtitles.issue?.message.contains("Keys & models") == true
                            ? "Open Settings" : "Open Keys & models") { openSettings(feature) }.controlSize(.small)
                         .background(SubtitleOverlayHitReporter(control: .fix, targets: hitTargets,
                                                                action: "fix-\(feature.rawValue)",
                                                                activate: { openSettings(feature) }))
                 }
             }
-            .padding(.horizontal, edge ? 12 : 16)
-            .padding(.vertical, edge ? 9 : 10)
+            .padding(.horizontal, 12)
+            .padding(.vertical, 9)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            // The video under the box is blurred, then darkened enough for
-            // white text on any picture.
-            .background {
-                if edge {
-                    edgeGlass
-                } else {
-                    ZStack {
-                        IslandVisualEffectBackground(material: .hudWindow)
-                        Color.black.opacity(Self.overlayTint)
-                    }
-                    .clipShape(RoundedRectangle(cornerRadius: 14))
-                }
-            }
+            .background { edgeGlass }
             // While running, the controls cover the top of the caption on
             // hover instead of pushing it: Stop and × stay in one place.
             .overlay(alignment: .top) {
-                if subtitles.phase.isRunning && controlsShown {
+                // A pointer leaving must not remove a keyboard or VoiceOver
+                // user's active control. Showing the panel still leaves focus alone.
+                if subtitles.phase.isRunning && (controlsShown || presentation.subtitleWindowKey || voiceOverEnabled) {
                     subtitleControls
-                        .padding(.horizontal, edge ? 12 : 16).padding(.vertical, 8)
-                        .background(edge ? Color(white: 0.105).opacity(0.98) : Color.black.opacity(0.88),
-                                    in: UnevenRoundedRectangle(topLeadingRadius: edge ? 16 : 14,
-                                                               topTrailingRadius: edge ? 16 : 14))
+                        .padding(.horizontal, 12).padding(.vertical, 8)
+                        .background(Color(white: 0.105).opacity(0.98),
+                                    in: UnevenRoundedRectangle(topLeadingRadius: 16,
+                                                               topTrailingRadius: 16))
                         .transition(.opacity)
                 }
             }
-            .shadow(color: .black.opacity(edge ? 0 : 0.33), radius: 5)
             .contentShape(RoundedRectangle(cornerRadius: 14))
             .onHover(perform: overlayHover)
+            .accessibilityElement(children: .contain)
+            .accessibilityActions {
+                // Assistive clients can also stop the session from the
+                // caption without first moving the pointer over the box.
+                let action = subtitles.sessionAction
+                if subtitles.phase.isRunning {
+                    Button(subtitles.phase == .connecting ? "Cancel subtitles" : "Stop subtitles") {
+                        subtitles.perform(action)
+                    }
+                    Button("Close subtitles", action: close)
+                }
+            }
             .contextMenu { subtitleMenu }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: controlsShown)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: subtitles.phase)
@@ -589,10 +587,6 @@ struct TranslationView: View {
             controlsShown = false
         }
     }
-
-    /// Darkening over the blurred background (the box was a flat 60 % black
-    /// before the blur).
-    static let overlayTint = 0.45
 
     /// The running caption of the default 190 pt panel: five lines of the
     /// 18 pt translation, as many as the original overlay showed. A resized
@@ -836,6 +830,7 @@ struct TranslationView: View {
         switch action {
         case .cancel:
             Button("Cancel") { subtitles.perform(action) }
+                .accessibilityLabel("Cancel subtitles")
         case .stop:
             Button("Stop", systemImage: "stop.fill") { subtitles.perform(action) }
                 .buttonStyle(.borderedProminent)

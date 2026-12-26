@@ -88,7 +88,7 @@ No Whytap account, backup server or GitHub Actions is used.
 ## Sync settings between Macs
 
 **Sync settings between Macs** (off by default) keeps models, provider keys,
-hotkeys, the Toolbox layout, vocabulary and other preferences the same on every
+hotkeys, the Edge tool layout, vocabulary and other preferences the same on every
 Mac that uses the same recovery code. Set it up once:
 
 1. On the Mac whose settings you want everywhere, make a backup, turn the
@@ -112,9 +112,11 @@ the other Mac's settings are kept; that is why step 1 waits for
 Sync uses the GitHub connection and the backup recovery code, which this Mac
 usually gets by making or restoring a backup.
 
-Sync updates the open Vocab editor, both Switch word lists and the Switch
-shortcut. Each Mac keeps its own Switch language and on/off setting, island
-display and calendar accounts. Tasks, Case and meeting notes travel only
+Sync includes the saved order of Edge tools, even if you turned off
+every tool. Edge uses the older Toolbox layout only when there is no
+custom Edge selection. Sync also updates the open Vocab editor, both Switch
+word lists and the Switch shortcut. Each Mac keeps its own Switch language
+and on/off setting, Edge display and position, and calendar accounts. Tasks, Case and meeting notes travel only
 with backups. Settings are
 encrypted with the recovery code before upload, into the same private
 repository (`whytap-sync/`). Turning sync off on one Mac stops it there and
@@ -133,11 +135,13 @@ reports that the list is busy, retry it after the restore.
 
 - Keys & models routes for every feature, the Subtitles engine choice,
   registered server addresses, languages,
-  meeting preferences, hotkeys, vocabulary, Toolbox layout,
+  meeting preferences, hotkeys, vocabulary, Edge and older Toolbox layouts,
   display and feature settings, and agent preferences. Restoring an archive
   from 2.2.27 or earlier keeps this Mac's settings added since that release,
   including Switch lists, Edit, task notifications and the Edge shortcut.
-  Newer archives record which settings they knew.
+  Newer archives record which settings they knew. An archive from a version
+  that did not back up the Edge tool list keeps this Mac’s custom list.
+  Edge placement along the screen stays local to the Mac.
 - Whytap's saved speech and text provider keys (including Anthropic and each
   registered custom server), and independently recoverable
   Case items and secrets.

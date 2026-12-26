@@ -592,10 +592,10 @@ enum FeatureCatalog {
         // WHY: .project-docs/decisions/2026-11-24-hover-notify-monitor-screens.md
         case .hover:
             return FeatureInfo(
-                feature: feature, name: "Hover", kind: "Island tools",
-                line: "Small tools that open when you hover the notch. Choose them and put them in order.",
+                feature: feature, name: "Hover", kind: "Edge tools",
+                line: "Choose which tools appear when you hover over the edge light and set their order.",
                 video: .hover, hotkeys: [], activation: .alwaysOn, place: .screen,
-                clipCaption: "Hold a tool in the island and drag it to change its place.")
+                clipCaption: "Drag a tool in Edge to change its place.")
         case .notify:
             return FeatureInfo(
                 feature: feature, name: "Notify", kind: "Your own notifications",

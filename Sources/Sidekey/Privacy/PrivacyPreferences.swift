@@ -1,4 +1,5 @@
-import Foundation
+import AppKit
+import Combine
 
 /// Per-user preferences: screenshot protection for the island overlay plus
 /// the transcription / output languages.
@@ -12,7 +13,13 @@ import Foundation
 /// off on the rename here to keep the diff small.
 @MainActor
 final class PrivacyPreferences {
-    static let shared = PrivacyPreferences()
+    static let shared = PrivacyPreferences(onSyncedProtection: { enabled in
+        IslandPanel.setScreenshotProtectionEnabled(enabled)
+        IslandNotificationPanel.setScreenshotProtectionEnabled(enabled)
+        SecureInputHolderPanel.setScreenshotProtectionEnabled(enabled)
+    })
+    static let screenshotProtectionKey = "sidekey.privacy.screenshotProtectionEnabled"
+    static let screenshotProtectionDidSync = Notification.Name("PrivacyPreferences.screenshotProtectionDidSync")
 
     /// UserDefaults keys are namespaced under `sidekey.privacy.*` so they
     /// can be cleared as a group when implementing "erase my data". The
@@ -20,7 +27,6 @@ final class PrivacyPreferences {
     /// it's not strictly a privacy setting, and the class is slated to be
     /// renamed (see TODO at top of file).
     private enum Key {
-        static let screenshotProtectionEnabled = "sidekey.privacy.screenshotProtectionEnabled"
         /// Stores the ISO 639-1 code of the selected language (e.g. "ru").
         /// `nil` / absent key means Auto (the STT provider detects it from audio).
         static let selectedLanguage = "sidekey.preferences.selectedLanguage"
@@ -30,13 +36,38 @@ final class PrivacyPreferences {
     }
 
     private let defaults: UserDefaults
+    private let overlayPanels = NSHashTable<NSPanel>.weakObjects()
+    private var syncedProtection: AnyCancellable?
+
+    /// Auxiliary windows can stay open while the toggle changes. Keep their
+    /// sharing mode current without dismissing a prompt or taking focus.
+    func trackScreenshotProtection(of panel: NSPanel) {
+        panel.sharingType = screenshotProtectionEnabled ? .none : .readOnly
+        overlayPanels.add(panel)
+    }
 
     /// Designated initializer takes a `UserDefaults` instance so tests can
     /// use an isolated suite instead of polluting `.standard`. Production
     /// code uses `PrivacyPreferences.shared`, which is bound to
     /// `UserDefaults.standard`.
-    init(defaults: UserDefaults = .standard) {
+    init(defaults: UserDefaults = .standard, onSyncedProtection: @escaping (Bool) -> Void = { _ in }) {
         self.defaults = defaults
+        // Sync writes and removes the defaults key directly. Apply its value
+        // without writing it back or turning a deletion into a local change.
+        syncedProtection = NotificationCenter.default
+            .publisher(for: Self.screenshotProtectionDidSync, object: defaults)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                let enabled = self.screenshotProtectionEnabled
+                self.updateSharingMode(enabled)
+                onSyncedProtection(enabled)
+            }
+    }
+
+    private func updateSharingMode(_ enabled: Bool) {
+        for panel in overlayPanels.allObjects {
+            panel.sharingType = enabled ? .none : .readOnly
+        }
     }
 
     /// When enabled, the Dynamic Island overlay (transcripts, agent answers,
@@ -45,10 +76,11 @@ final class PrivacyPreferences {
     /// user turns protection on (Settings -> Other).
     var screenshotProtectionEnabled: Bool {
         get {
-            defaults.bool(forKey: Key.screenshotProtectionEnabled)
+            defaults.bool(forKey: Self.screenshotProtectionKey)
         }
         set {
-            defaults.set(newValue, forKey: Key.screenshotProtectionEnabled)
+            defaults.set(newValue, forKey: Self.screenshotProtectionKey)
+            updateSharingMode(newValue)
         }
     }
 

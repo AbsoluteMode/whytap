@@ -2,18 +2,14 @@
 import Combine
 import Foundation
 
-/// Stores the user's ordered tools, with Settings always pinned at the end.
-/// The empty add target belongs to the editor, never to the persisted layout.
-///
-/// Shared singleton: `HoverLayoutStore.shared`. Both `IslandView` and
-/// `ToolboxSettingsView` observe this object so changes propagate
-/// immediately to both surfaces.
+/// Legacy tool order is retained for older clients and slot shortcut
+/// migration. The fan, Settings and application controls use `edgeTools`.
 @MainActor
 final class HoverLayoutStore: ObservableObject {
 
     static let shared = HoverLayoutStore()
 
-    static let defaultsKey = "sidekey.b2b.hover.layout"
+    nonisolated static let defaultsKey = "sidekey.b2b.hover.layout"
     nonisolated static let columns = 3
 
     static let defaultSlots: [HoverTool] = [
@@ -21,11 +17,11 @@ final class HoverLayoutStore: ObservableObject {
     ]
 
     @Published private(set) var slots: [HoverTool]
-    private static let edgeKey = "sidekey.dynamicIsland.edgeShortcuts"
+    nonisolated static let edgeKey = "sidekey.dynamicIsland.edgeShortcuts"
     @Published private(set) var edgeSelection: [HoverTool]?
 
-    /// Follow the entire Toolbox until Edge is customized. The fan, not the
-    /// saved selection, owns the five-command viewport.
+    /// Only a missing selection inherits the legacy order. An empty array
+    /// is an explicit choice, including on restore and live sync.
     var edgeTools: [HoverTool] { edgeSelection ?? slots }
 
     func toggleEdgeTool(_ tool: HoverTool) {
@@ -47,6 +43,23 @@ final class HoverLayoutStore: ObservableObject {
     @discardableResult
     func moveEdgeTool(_ source: HoverTool, to target: HoverTool, in window: EdgeFanWindow) -> Bool {
         guard window.selection == edgeTools, let tools = window.moving(source, to: target) else { return false }
+        saveEdgeTools(tools)
+        return true
+    }
+
+    /// Application controls count positions without the Settings shortcut.
+    /// Keep its presence and placement, even when it isn't the last button.
+    @discardableResult
+    func placeToolboxTool(_ tool: HoverTool, at index: Int) -> Bool {
+        guard tool != .settings else { return false }
+        let current = edgeTools
+        var tools = current.filter { $0 != .settings && $0 != tool }
+        guard (0...tools.count).contains(index) else { return false }
+        tools.insert(tool, at: index)
+        if let settings = current.firstIndex(of: .settings) {
+            tools.insert(.settings, at: current.last == .settings ? tools.count : settings)
+        }
+        guard current != tools else { return false }
         saveEdgeTools(tools)
         return true
     }
@@ -92,7 +105,7 @@ final class HoverLayoutStore: ObservableObject {
     /// preview must yield to it.
     let externalReloads = PassthroughSubject<Void, Never>()
 
-    // MARK: - Mutation
+    // MARK: - Legacy Toolbox layout
 
     /// Replace the tool at `index` with `tool`.
     /// Silently ignores: the locked index, duplicate tools, out-of-bounds.
@@ -135,7 +148,7 @@ final class HoverLayoutStore: ObservableObject {
         return true
     }
 
-    // MARK: - Pin / unpin (island drawer, Settings -> Features -> Hover)
+    // MARK: - Legacy pin / unpin
 
     /// Settings is the way back to every other tool, so it always stays.
     nonisolated static func canUnpin(_ tool: HoverTool) -> Bool { tool != .settings }
@@ -147,9 +160,7 @@ final class HoverLayoutStore: ObservableObject {
 
     var unpinnedTools: [HoverTool] { Self.unpinnedTools(from: slots) }
 
-    /// Adds a tool at the end of the island, just before Settings: the same
-    /// place the switch in Settings -> Features -> Hover puts it, so the
-    /// tools already there keep their places.
+    /// The legacy layout always keeps Settings last.
     @discardableResult
     func pin(_ tool: HoverTool) -> Bool {
         guard Self.canUnpin(tool), !slots.contains(tool) else { return false }

@@ -59,7 +59,9 @@ struct EdgeCloseLabel: View {
     }
 
     static var escape: some View {
+        // The graphite cap stays dark even when the host uses light appearance.
         HotkeyHintView(keys: ["Esc"], style: .graphite, size: .compact)
+            .environment(\.colorScheme, .dark)
     }
 }
 

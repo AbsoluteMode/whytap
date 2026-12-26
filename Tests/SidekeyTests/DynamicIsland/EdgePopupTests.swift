@@ -31,7 +31,7 @@ final class EdgePopupTests: XCTestCase {
                                              drawerOpen: true, command: mode.edgeTool)
                     let layout = EdgeCommandLayout(anchor: edge, in: area, compact: edge.compactFrame(in: area),
                         presentation: EdgePresentation(fan: fan, showsIsland: true, wide: false, leading: edge.opensRight),
-                        bandHeight: IslandView.hoverPanelHeight(for: mode, edge: true), wingWidth: 0, answerSize: .zero)
+                        bandHeight: IslandView.hoverPanelHeight(for: mode), wingWidth: 0, answerSize: .zero)
                     check(layout.drawer, margin: 10)
                 }
             }
@@ -107,6 +107,87 @@ final class EdgePopupTests: XCTestCase {
         }
     }
 
+    /// Real coordinator frames, including the still-open prompt on a display change.
+    func testCompanionsFollowFourEdgesAcrossDisplays() throws {
+        _ = NSApplication.shared
+        let suggestion = SwitchSuggestion(typed: "ghbdtn", converted: "привет")
+        let question = SwitchExceptionView(suggestion: suggestion, width: 310, onAnswer: { _ in XCTFail() })
+            .environment(\.islandEdgeStyle, true)
+        let questionSize = NSHostingView(rootView: question).fittingSize
+        let event = LocalNotificationEvent(id: "test", source: "test", sourceName: "Whytap",
+            title: "Whytap", body: "Saved to History", link: nil, timestamp: .now, customLogo: "bell.fill")
+        let width = IslandNotificationPill.fittedWidth(for: event, isTask: false)
+        func display(_ laptop: Bool) -> IslandScreenDescriptor {
+            let frame = laptop ? CGRect(x: -21000, y: -22000, width: 1440, height: 900)
+                : CGRect(x: -21800, y: -21900, width: 800, height: 1280)
+            let inset: CGFloat = laptop ? 38 : 24
+            let visible = CGRect(x: frame.minX, y: frame.minY + 56, width: frame.width,
+                                 height: frame.height - inset - 56)
+            return IslandScreenDescriptor(uuid: laptop ? "internal" : "external", frame: frame, visibleFrame: visible,
+                safeAreaTopInset: laptop ? inset : 0,
+                auxiliaryTopLeftArea: laptop ? CGRect(x: frame.minX, y: visible.maxY, width: 630, height: inset) : nil,
+                auxiliaryTopRightArea: laptop ? CGRect(x: frame.maxX - 630, y: visible.maxY, width: 630, height: inset) : nil)
+        }
+        var screen = display(true)
+        var placement: EdgePopupLayout?
+        let coordinator = EdgePopupCoordinator(screen: { screen }, publish: { layout, _ in placement = layout })
+        let meeting = NSPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        let replacement = NSPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        coordinator.position(replacement, for: .replacement, size: questionSize)
+        coordinator.position(meeting, for: .meeting, size: EdgeMeetingRibbon.detected.size)
+        for side in [IslandPosition.left, .top, .right, .bottom] {
+            let anchor = EdgeAnchor(side: side, fraction: 0.47)
+            for laptop in [true, false] {
+                screen = display(laptop)
+                screen.edge = anchor
+                let area = screen.visibleFrame
+                let desk = screen.frame
+                // A resize can precede follow() while the descriptor is already new.
+                coordinator.position(meeting, for: .meeting, size: EdgeMeetingRibbon.detected.size)
+                let disjoint = [meeting.frame, replacement.frame]
+                XCTAssertEqual(placement?.occupied, disjoint)
+                XCTAssertTrue(disjoint.allSatisfy(area.contains))
+                coordinator.follow(EdgePopupLayout(anchor: anchor))
+                XCTAssertEqual(placement?.occupied, disjoint)
+                let notify = IslandFrameLayout.notificationPanelFrame(on: screen, pillWidth: width, companions: placement)
+                XCTAssertTrue(area.contains(notify))
+                XCTAssertFalse(meeting.frame.intersects(replacement.frame))
+                XCTAssertFalse(disjoint.contains(where: notify.intersects))
+                XCTAssertFalse(meeting.isVisible || replacement.isVisible)
+                guard let directory = FeaturesFixture.renderDirectory else { continue }
+                let model = EdgeFanModel()
+                model.layout = EdgeFanLayout(anchor: anchor, slots: [], in: area)
+                model.status = EdgeFanStatus(permitsHover: false, recording: false, dimmed: false, hasRequest: true)
+                let flow = IslandAgentFlowStore(responseStore: AskResponseStore(), dropProviderBrand: { nil })
+                let fan = anchor.fanFrame(in: area, size: model.layout.size)
+                func place(_ rect: CGRect) -> CGPoint {
+                    CGPoint(x: rect.midX - desk.minX, y: desk.maxY - rect.midY)
+                }
+                let view = ZStack(alignment: .topLeading) {
+                    LinearGradient(colors: [Color(red: 0.11, green: 0.14, blue: 0.25),
+                                             Color(red: 0.34, green: 0.46, blue: 0.59)],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing)
+                    Color.white.opacity(0.14).frame(height: desk.maxY - area.maxY)
+                    if laptop {
+                        UnevenRoundedRectangle(bottomLeadingRadius: 10, bottomTrailingRadius: 10)
+                            .fill(.black).frame(width: 180, height: 38).position(x: desk.width / 2, y: 19)
+                    }
+                    EdgeFanView(model: model, flow: flow, meeting: AppState()).position(place(fan))
+                    EdgeMeetingPrompt(side: side, deadline: .now.addingTimeInterval(20),
+                                      maximumWidth: MeetingPillPanel.edgeWidth(on: screen), reduced: true) { _ in }
+                        .position(place(meeting.frame))
+                    question.position(place(replacement.frame))
+                    IslandNotificationPill(event: event, deadline: .now.addingTimeInterval(8), duration: 8, side: side)
+                        .content(progress: 0.75, hovered: false)
+                        .padding(IslandNotificationPill.panelInsets(side: side)).position(place(notify))
+                }
+                let name = "desktop-\(side.rawValue)-\(Int(desk.width)).png"
+                try FeaturesFixture.render(view.frame(width: desk.width, height: desk.height), size: desk.size, dark: true,
+                                           to: directory.appendingPathComponent(name))
+            }
+        }
+    }
+
     func testRenderCenteredCase() throws {
         guard let directory = FeaturesFixture.renderDirectory else { return }
         let area = CGRect(x: 0, y: 0, width: 1440, height: 900)
@@ -147,14 +228,15 @@ final class EdgePopupTests: XCTestCase {
         }
     }
 
-    func testPopupCoordinatorKeepsNativeRequestsAndRestoresNotchPlacement() {
+    func testPopupCoordinatorKeepsNativeRequestsWhenTheHostHidesAndMoves() {
         let area = CGRect(x: -20000, y: -20000, width: 1200, height: 720)
         var screen = IslandScreenDescriptor(uuid: nil, frame: area, visibleFrame: area,
                                             safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
         let edge = EdgeAnchor(side: .top, fraction: 0.5)
         screen.edge = edge
         var next: EdgePopupLayout?
-        let coordinator = EdgePopupCoordinator(screen: { screen }, publish: { layout, _ in next = layout })
+        var feedback: EdgeFeedback?
+        let coordinator = EdgePopupCoordinator(screen: { screen }, publish: { next = $0; feedback = $1 })
         let fallback = CGRect(x: area.midX, y: area.midY, width: 310, height: 130)
         func panel() -> NSPanel {
             let panel = NSPanel(contentRect: fallback, styleMask: [.borderless, .nonactivatingPanel],
@@ -165,8 +247,8 @@ final class EdgePopupTests: XCTestCase {
         let approval = panel(), question = panel()
         defer { approval.close(); question.close() }
         coordinator.follow(EdgePopupLayout(anchor: edge))
-        coordinator.position(approval, for: .approval, fallback: fallback)
-        coordinator.position(question, for: .replacement, fallback: fallback)
+        coordinator.position(approval, for: .approval, size: fallback.size)
+        coordinator.position(question, for: .replacement, size: fallback.size)
         let frames = [approval.frame, question.frame]
         XCTAssertFalse(approval.frame.intersects(question.frame))
         XCTAssertEqual(next?.occupied, frames)
@@ -183,10 +265,29 @@ final class EdgePopupTests: XCTestCase {
         XCTAssertEqual(frames, [approval.frame, question.frame])
         coordinator.remove(question, for: .replacement)
         XCTAssertEqual(next?.occupied, [approval.frame])
-        screen.edge = nil
+        coordinator.follow(EdgePopupLayout(anchor: edge, voice: true), feedback: EdgeFeedback(mode: .smart))
         coordinator.follow(nil)
-        coordinator.position(approval, for: .approval, fallback: fallback)
-        XCTAssertEqual(approval.frame, fallback)
+        XCTAssertEqual(feedback, EdgeFeedback())
+        XCTAssertEqual(next?.occupied, [approval.frame])
+        XCTAssertEqual(approval.frame, frames[0])
+        XCTAssertTrue(coordinator.commandFrames.isEmpty)
+
+        for side in [IslandPosition.left, .bottom, .top, .right] {
+            let external = area.offsetBy(dx: area.width, dy: -200)
+            screen = IslandScreenDescriptor(uuid: "external", frame: external, visibleFrame: external,
+                                              safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+            screen.edge = EdgeAnchor(side: side, fraction: 0.25)
+            coordinator.position(approval, for: .approval, size: fallback.size)
+            XCTAssertEqual(approval.frame, EdgePopupLayout(anchor: screen.edge).place(
+                fallback.size, in: external, kind: .request))
+            XCTAssertEqual(next?.occupied, [approval.frame])
+            let notify = IslandFrameLayout.notificationPanelFrame(on: screen, companions: next)
+            XCTAssertFalse(approval.frame.intersects(notify))
+            coordinator.follow(EdgePopupLayout(anchor: screen.edge, occupied: [notify]))
+            XCTAssertEqual(next?.occupied.first, notify)
+        }
+        coordinator.follow(nil)
+        coordinator.remove(approval, for: .approval)
         XCTAssertNil(next)
         XCTAssertFalse(approval.isVisible || question.isVisible)
     }
@@ -213,14 +314,14 @@ final class EdgePopupTests: XCTestCase {
                 let cluster = EdgePopupLayout(anchor: edge, answerRing: true)
                 let command = cluster.place(CGSize(width: 310, height: 314), in: area)
                 coordinator.follow(EdgePopupLayout(anchor: edge, answerRing: true, occupied: [command]))
-                coordinator.position(history, for: .caseHistory, fallback: card.insetBy(dx: -32, dy: -32), padding: 32)
+                coordinator.position(history, for: .caseHistory, size: card.size, padding: 32)
                 let file = CGRect(x: 0, y: 0, width: 340, height: 84)
-                coordinator.position(drop, for: .fileDrop, fallback: file.insetBy(dx: -12, dy: -12), padding: 12)
+                coordinator.position(drop, for: .fileDrop, size: file.size, padding: 12)
                 let full = CGRect(x: 0, y: 0, width: 340, height: 76)
-                coordinator.position(input, for: .inputBlocker, fallback: CGRect(x: 0, y: 0, width: 38, height: 38),
+                coordinator.position(input, for: .inputBlocker, size: CGSize(width: 38, height: 38),
                                      expandedSize: full.size)
                 let icon = input.frame
-                coordinator.position(input, for: .inputBlocker, fallback: full, expandedSize: full.size)
+                coordinator.position(input, for: .inputBlocker, size: full.size, expandedSize: full.size)
                 XCTAssertTrue(input.frame.contains(icon), "Hover must stay inside the label")
                 XCTAssertEqual(edge.opensRight ? icon.minX : icon.maxX, edge.opensRight ? input.frame.minX : input.frame.maxX)
                 XCTAssertEqual(placed, [command, drop.frame.insetBy(dx: 12, dy: 12),

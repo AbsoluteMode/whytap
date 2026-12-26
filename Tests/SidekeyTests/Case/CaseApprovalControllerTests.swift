@@ -910,12 +910,9 @@ final class CaseApprovalControllerTests: XCTestCase {
             XCTAssertFalse(panel.isVisible || panel.isKeyWindow)
             XCTAssertEqual(panel.frame.height, ceil(host.fittingSize.height), accuracy: 1)
             XCTAssertTrue(screen.visibleFrame.contains(panel.frame))
-            if let edge = screen.edge {
-                // Edge centers each size on the indicator, clamping at the screen corners.
-                let slot = EdgePopupLayout(anchor: edge).place(panel.frame.size, in: screen.visibleFrame, kind: .request)
-                XCTAssertEqual(panel.frame.midX, slot.midX, accuracy: 0.5)
-                XCTAssertEqual(panel.frame.midY, slot.midY, accuracy: 0.5)
-            }
+            let slot = EdgePopupLayout(anchor: screen.edge).place(panel.frame.size, in: screen.visibleFrame, kind: .request)
+            XCTAssertEqual(panel.frame.midX, slot.midX, accuracy: 0.5)
+            XCTAssertEqual(panel.frame.midY, slot.midY, accuracy: 0.5)
         }
         try await settle()
         let short = panel.frame
@@ -928,7 +925,32 @@ final class CaseApprovalControllerTests: XCTestCase {
         try casePress(panel, at: NSPoint(x: panel.frame.width - 32, y: panel.frame.height - 30))
         try await settle()
         XCTAssertGreaterThan(panel.frame.height, short.height + 100)
-        if screen.edge == nil { XCTAssertEqual(panel.frame.maxY, short.maxY, accuracy: 1) }
+        // Check the two actual measured sizes on all four sides, without
+        // changing the selected display or opening another request.
+        let area = CGRect(x: -22000, y: -22000, width: 800, height: 1280)
+        var display = IslandScreenDescriptor(uuid: "fixture", frame: area, visibleFrame: area,
+                                            safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+        let coordinator = EdgePopupCoordinator(screen: { display }, publish: { _, _ in })
+        let companion = NSPanel(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            display.edge = EdgeAnchor(side: side, fraction: 0.5)
+            let center = display.edge.orbCenter(in: area)
+            for size in [short.size, panel.frame.size] {
+                coordinator.position(companion, for: .approval, size: size)
+                let frame = companion.frame
+                XCTAssertEqual(frame.size, size)
+                XCTAssertTrue(area.contains(frame))
+                XCTAssertEqual(side.horizontal ? frame.midX : frame.midY,
+                               side.horizontal ? center.x : center.y, accuracy: 0.5)
+                switch side {
+                case .left: XCTAssertGreaterThan(frame.minX, center.x)
+                case .right: XCTAssertLessThan(frame.maxX, center.x)
+                case .top: XCTAssertLessThan(frame.maxY, center.y)
+                case .bottom: XCTAssertGreaterThan(frame.minY, center.y)
+                }
+            }
+        }
+        XCTAssertFalse(companion.isVisible)
 
         // The text scrolls inside the panel. Verify that the final line can actually be read.
         func command(in view: NSView) -> CaseCommandTextView? {
@@ -1200,12 +1222,12 @@ final class CaseApprovalControllerTests: XCTestCase {
         let store = AskResponseStore()
         let flow = IslandAgentFlowStore(responseStore: store, agentProviderBrand: { nil })
         for allow in [true, false] {
-            let notch: CGFloat = allow ? IslandFrameLayout.syntheticNotchWidth : 204
-            let height: CGFloat = allow ? IslandFrameLayout.minCompactHeight : 36
-            let width = notch + IslandFrameLayout.leftSideWidth + IslandFrameLayout.rightSideWidth
+            let edge = EdgeAnchor(side: allow ? .right : .left, fraction: 0.47)
+            let compact = edge.compactFrame(in: CGRect(x: 0, y: 0, width: 1440, height: 900))
+            let width = compact.width, height = compact.height
             let left = IslandHoverPanelHitZone.leftHostReservation(compactWidth: width)
             let size = CGSize(width: 400, height: 52)
-            let view = IslandView(compactHeight: height, compactWidth: width, notchWidth: notch,
+            let view = IslandView(compactHeight: height, compactWidth: width, edge: edge,
                                   appState: state, hoverHitBridge: IslandHoverHitBridge(), agentFlow: flow,
                                   displayPreferences: DisplayPreferences(defaults: defaults),
                                   hoverLayout: HoverLayoutStore(defaults: defaults))
@@ -1243,11 +1265,15 @@ final class CaseApprovalControllerTests: XCTestCase {
                 let scale = CGFloat(bitmap.pixelsWide) / size.width
                 var bounds = CGRect.null
                 for y in 0..<Int(height * scale) {
-                    for x in Int((size.width + notch) / 2 * scale)..<bitmap.pixelsWide {
+                    for x in 0..<bitmap.pixelsWide {
                         guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
                               color.alphaComponent > 0.6 else { continue }
-                        let delta = color.greenComponent - color.redComponent
-                        if (allow ? delta : -delta) > 0.25 {
+                        // ActionResultMark uses green or red ink. The Updated
+                        // check is mint on Edge, with a strong blue channel too.
+                        let delta = allow
+                            ? color.greenComponent - max(color.redComponent, color.blueComponent)
+                            : color.redComponent - max(color.greenComponent, color.blueComponent)
+                        if delta > 0.25 {
                             bounds = bounds.union(CGRect(x: CGFloat(x) / scale, y: CGFloat(y) / scale,
                                                         width: 1 / scale, height: 1 / scale))
                         }
@@ -1259,18 +1285,9 @@ final class CaseApprovalControllerTests: XCTestCase {
                 try await Task.sleep(until: start + .seconds(Double(i) / 30), clock: .suspending)
                 if i == 36 {
                     XCTAssertTrue(state.caseDecision?.holding == true)
-                    let bitmap = try capture()
-                    let scale = CGFloat(bitmap.pixelsWide) / size.width
-                    let leftEnd = Int((size.width - notch) / 2 * scale)
-                    let hasIdleOrb = (0..<Int(height * scale)).contains { y in
-                        (0..<leftEnd).contains { x in
-                            guard let c = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
-                            return c.alphaComponent > 0.6 && min(c.redComponent, c.blueComponent, c.greenComponent) > 0.7
-                        }
-                    }
-                    XCTAssertFalse(hasIdleOrb)
                     let bounds = try markBounds()
-                    XCTAssertEqual(bounds.midX, size.width / 2 + width / 2 - IslandFrameLayout.rightSideWidth / 2, accuracy: 1)
+                    let offset = width / 2 - IslandFrameLayout.rightSideWidth / 2
+                    XCTAssertEqual(bounds.midX, size.width / 2 + (edge.opensRight ? -offset : offset), accuracy: 1)
                     XCTAssertEqual(bounds.midY, height / 2, accuracy: 1)
                     let expectedWidth = height * (height < 30 ? 0.665 : 0.61) * (allow ? 0.57 : 0.928)
                     XCTAssertEqual(bounds.width, expectedWidth, accuracy: 1)
@@ -1659,11 +1676,11 @@ final class CaseApprovalViewRenderTests: XCTestCase {
                 projectName: "example-project / dev", keyNames: name == "narrow" ? ["LOGGING", "DEMO_URL"] : ["LOGGING"],
                 command: ["long", "limited"].contains(name) ? long : "true", timedMinutes: name == "untimed" ? 0 : 15)
             let left = IslandHoverPanelHitZone.leftHostReservation(compactWidth: w)
-            let island = NSRect(x: 0, y: 0, width: w, height: h)
-            let gap = -CaseApprovalPanel.frame(islandFrame: island, cardHeight: 1, meetingNudgeVisible: false, attached: false).maxY
+            let edge = EdgeAnchor(side: .top, fraction: 0.5)
+            let gap = EdgeInputLayout.gap
             var cardSize = CGSize.zero
             let view = IslandView(compactHeight: h, compactWidth: w,
-                                  notchWidth: w - IslandFrameLayout.leftSideWidth - IslandFrameLayout.rightSideWidth,
+                                  edge: edge,
                                   appState: state, hoverHitBridge: IslandHoverHitBridge(), agentFlow: flow,
                                   displayPreferences: DisplayPreferences(defaults: defaults),
                                   hoverLayout: HoverLayoutStore(defaults: defaults))
@@ -1678,6 +1695,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
                                          isArmed: name != "disabled", onChoose: { _ in XCTFail() },
                                          reviewLimit: name == "limited" ? 88 : 270,
                                          optionHeld: name == "held", timedMinutes: ["time", "narrow"].contains(name) ? 240 : nil)
+                            .environment(\.islandEdgeStyle, true)
                             .onGeometryChange(for: CGSize.self) { $0.size } action: { cardSize = $0 }
                             .padding(.top, h + gap)
                     }
@@ -1729,56 +1747,46 @@ final class CaseApprovalViewRenderTests: XCTestCase {
         }
     }
 
-    func test_prompt_sits_below_the_agent_answer_card_offscreen() throws {
+    func test_prompt_avoids_the_agent_answer_card_offscreen() throws {
         _ = NSApplication.shared
         // Built-in OpenCode ran `whytap case run`: its answer card and the prompt are both up.
-        let island = NSRect(x: 600, y: 1_000, width: 312, height: 32)
+        let area = CGRect(x: 0, y: 0, width: 1440, height: 900)
+        let island = EdgeAnchor(side: .top, fraction: 0.5).compactFrame(in: area)
         let request = CaseApprovalRequest(appName: "Whytap agent", projectName: "whytap",
                                           keyNames: ["OPENROUTER_API_KEY"],
                                           command: "swift test --filter CaseBrokerTests", timedMinutes: 15)
         let promptHeight = NSHostingView(rootView: CaseApprovalView(
             request: request, width: island.width, pendingCount: 0, isArmed: true, onChoose: { _ in })).fittingSize.height
 
-        let attached = CaseApprovalPanel.frame(islandFrame: island, cardHeight: promptHeight,
-                                               meetingNudgeVisible: false)
-        XCTAssertEqual(attached.maxY, island.minY + CaseApprovalView.islandSeam, "Switch retains the seam")
-        for answerHeight: CGFloat in [0, 96, 240, 480] {
-            // The answer card hangs agentWingGap under the island, right-aligned to it.
-            let card = NSRect(x: island.maxX - IslandFrameLayout.agentAnswerPanelWidth,
-                              y: island.minY - IslandFrameLayout.agentWingGap - answerHeight,
-                              width: IslandFrameLayout.agentAnswerPanelWidth, height: answerHeight)
-            let prompt = CaseApprovalPanel.frame(islandFrame: island, cardHeight: promptHeight,
-                                                 meetingNudgeVisible: false, agentAnswerHeight: answerHeight, attached: false)
-            XCTAssertEqual(prompt.width, island.width)
-            XCTAssertLessThanOrEqual(prompt.maxY, island.minY + CaseApprovalView.islandSeam)
-            if answerHeight > 0 {
-                XCTAssertFalse(prompt.intersects(card), "answer \(answerHeight): prompt covers the agent card")
-                XCTAssertLessThanOrEqual(prompt.maxY, card.minY - CaseApprovalPanel.agentCardGap + 0.5)
-            } else {
-                XCTAssertEqual(prompt.maxY, island.minY - IslandAgentAnswerPanelView.approvalGap)
+        let requestSize = CGSize(width: island.width, height: promptHeight)
+        func frames(_ edge: EdgeAnchor, height: CGFloat) -> (CGRect, CGRect, CGRect) {
+            let answer = edge.answerFrame(CGSize(width: 310, height: height), in: area, expanded: false, voice: false)
+            var layout = EdgePopupLayout(anchor: edge, answerRing: height > 0, occupied: height > 0 ? [answer] : [])
+            let prompt = layout.place(requestSize, in: area, kind: .request)
+            layout.occupied.append(prompt)
+            let meeting = layout.place(EdgeMeetingRibbon.detected.size, in: area, kind: .request)
+            return (answer, prompt, meeting)
+        }
+        for side in [IslandPosition.left, .right, .top, .bottom] {
+            for height: CGFloat in [0, 96, 240, 480] {
+                let (card, prompt, meeting) = frames(EdgeAnchor(side: side, fraction: 0.5), height: height)
+                XCTAssertTrue(area.contains(prompt))
+                XCTAssertTrue(area.contains(meeting))
+                XCTAssertEqual(prompt.size, requestSize)
+                XCTAssertFalse(prompt.intersects(meeting))
+                if height > 0 {
+                    XCTAssertFalse(card.intersects(prompt))
+                    XCTAssertFalse(card.intersects(meeting))
+                }
             }
-            // A meeting nudge and a card: the prompt goes under the lower of the two.
-            let both = CaseApprovalPanel.frame(islandFrame: island, cardHeight: promptHeight,
-                                               meetingNudgeVisible: true, agentAnswerHeight: answerHeight, attached: false)
-            // A key-use prompt remains detached below a nudge.
-            XCTAssertLessThanOrEqual(both.maxY, min(prompt.maxY, island.minY - MeetingPillPanel.suggestionNudgeHeight
-                + (answerHeight > 0 ? 0 : CaseApprovalView.islandSeam)))
         }
 
-        // Offscreen picture of the 240 pt case (screen y-up mapped to view y-down).
-        let answerHeight: CGFloat = 240
-        let card = NSRect(x: island.maxX - IslandFrameLayout.agentAnswerPanelWidth,
-                          y: island.minY - IslandFrameLayout.agentWingGap - answerHeight,
-                          width: IslandFrameLayout.agentAnswerPanelWidth, height: answerHeight)
-        let prompt = CaseApprovalPanel.frame(islandFrame: island, cardHeight: promptHeight,
-                                             meetingNudgeVisible: false, agentAnswerHeight: answerHeight, attached: false)
-        let originX = card.minX - 24, top = island.maxY + 24
-        func place(_ r: NSRect) -> CGPoint { CGPoint(x: r.midX - originX, y: top - r.midY) }
-        let size = CGSize(width: card.width + 48, height: top - prompt.minY + 24)
+        let (card, prompt, _) = frames(EdgeAnchor(side: .top, fraction: 0.5), height: 240)
+        let region = card.union(prompt).insetBy(dx: -24, dy: -24)
+        let size = region.size
+        func place(_ r: NSRect) -> CGPoint { CGPoint(x: r.midX - region.minX, y: region.maxY - r.midY) }
         let scene = ZStack(alignment: .topLeading) {
             Color(white: 0.8)
-            RoundedRectangle(cornerRadius: 10).fill(Color.black)
-                .frame(width: island.width, height: island.height).position(place(island))
             RoundedRectangle(cornerRadius: 16).fill(Color(white: 0.12))
                 .overlay(Text("Agent answer card").foregroundColor(.white))
                 .frame(width: card.width, height: card.height).position(place(card))
@@ -1787,6 +1795,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
                 .frame(width: prompt.width, height: prompt.height).position(place(prompt))
         }
         .frame(width: size.width, height: size.height)
+        .environment(\.islandEdgeStyle, true)
         let host = NSHostingView(rootView: scene)
         host.frame = CGRect(origin: .zero, size: size)
         let window = NSWindow(contentRect: CGRect(x: -20_000, y: -20_000, width: size.width, height: size.height),
@@ -1802,7 +1811,7 @@ final class CaseApprovalViewRenderTests: XCTestCase {
             let bitmap = try XCTUnwrap(host.bitmapImageRepForCachingDisplay(in: host.bounds))
             host.cacheDisplay(in: host.bounds, to: bitmap)
             let data = try XCTUnwrap(bitmap.representation(using: .png, properties: [:]))
-            try data.write(to: directory.appendingPathComponent("case-approval-under-agent-card.png"))
+            try data.write(to: directory.appendingPathComponent("case-approval-and-agent-card.png"))
         }
         window.contentView = nil
         window.close()

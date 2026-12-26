@@ -15,7 +15,6 @@ final class EdgeFanTests: XCTestCase {
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = NotificationCenter()
         let first = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertEqual(first.mode, .edge)
         XCTAssertEqual(first.edge, EdgeAnchor(side: .right, fraction: 0.47))
         XCTAssertTrue(OnboardingLaunch.consume(in: defaults))
         XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, first.edge)
@@ -24,24 +23,25 @@ final class EdgeFanTests: XCTestCase {
         XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, first.edge)
     }
 
-    func testUpdateKeepsImplicitNotchForPreviousLaunches() throws {
+    func testUpdateUsesRightEdgeRegardlessOfOnboardingState() throws {
         for marker in [OnboardingLaunch.presentedKey, OnboardingLaunch.legacyCompletedKey, OnboardingLaunch.pendingKey] {
             let suite = UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             defaults.set(true, forKey: marker)
             let current = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
-            XCTAssertEqual(current.mode, .notch, marker)
+            XCTAssertEqual(current.edge, EdgeAnchor(side: .right, fraction: 0.47), marker)
             XCTAssertNil(defaults.object(forKey: "sidekey.dynamicIsland.position"), marker)
         }
     }
 
     func testSavedPositionTakesPrecedenceEvenWithoutOnboardingMarkers() throws {
-        for side in sides + [.notch] {
+        for side in sides {
             let suite = UUID().uuidString
             let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
             defer { defaults.removePersistentDomain(forName: suite) }
             defaults.set(side.rawValue, forKey: "sidekey.dynamicIsland.position")
+            defaults.set("top", forKey: "sidekey.dynamicIsland.lastEdge")
             defaults.set(0.23, forKey: "sidekey.dynamicIsland.edgeFraction")
             let current = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
             XCTAssertEqual(current.position, side)
@@ -62,8 +62,6 @@ final class EdgeFanTests: XCTestCase {
         wait(for: [changed], timeout: 0.5)
         let restored = EdgeFanPreferences(defaults: defaults, center: center)
         XCTAssertEqual(restored.edge, EdgeAnchor(side: .bottom, fraction: 0.25))
-        restored.set(.notch)
-        XCTAssertNil(restored.edge)
         restored.set(.left, fraction: -12)
         XCTAssertEqual(restored.fraction, 0)
     }
@@ -76,31 +74,32 @@ final class EdgeFanTests: XCTestCase {
         }
     }
 
-    func testModePickerRemembersLegacyAndDraggedEdgesAcrossNotch() throws {
-        XCTAssertEqual(IslandPlacement.allCases, [.notch, .edge])
+    func testLegacyPositionRecoversLastEdgeWithoutChangingSavedPreferences() throws {
         let suite = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
         let center = NotificationCenter()
-        let fresh = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertEqual(fresh.mode, .edge)
-        fresh.mode = .notch
-        XCTAssertNil(fresh.edge)
-        fresh.mode = .edge
-        XCTAssertEqual(fresh.position, .right)
-        defaults.set("left", forKey: "sidekey.dynamicIsland.position")
         defaults.set(0.13, forKey: "sidekey.dynamicIsland.edgeFraction")
-        let legacy = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertEqual(legacy.mode, .edge)
-        legacy.mode = .notch
-        legacy.mode = .edge
-        XCTAssertEqual(legacy.edge, EdgeAnchor(side: .left, fraction: 0.13))
-        legacy.set(.top, fraction: 0.84)
-        legacy.mode = .notch
-        let reopened = EdgeFanPreferences(defaults: defaults, center: center)
-        XCTAssertNil(reopened.edge)
-        reopened.mode = .edge
-        XCTAssertEqual(reopened.edge, EdgeAnchor(side: .top, fraction: 0.84))
+        defaults.set("display-a", forKey: IslandScreenResolver.preferredDisplayUUIDKey)
+        defaults.set(true, forKey: "sidekey.preferences.hideIslandHoverWidgets")
+        defaults.set([String](), forKey: "sidekey.dynamicIsland.edgeShortcuts")
+        for previous in [nil, "notch", "unsupported"] {
+            defaults.set(previous, forKey: "sidekey.dynamicIsland.position")
+            for last in sides {
+                defaults.set(last.rawValue, forKey: "sidekey.dynamicIsland.lastEdge")
+                let stored = defaults.persistentDomain(forName: suite) as NSDictionary?
+                let preferences = EdgeFanPreferences(defaults: defaults, center: center)
+                XCTAssertEqual(preferences.edge, EdgeAnchor(side: last, fraction: 0.13))
+                XCTAssertEqual(defaults.persistentDomain(forName: suite) as NSDictionary?, stored)
+            }
+        }
+        defaults.set("notch", forKey: "sidekey.dynamicIsland.lastEdge")
+        defaults.set(Double.nan, forKey: "sidekey.dynamicIsland.edgeFraction")
+        let preferences = EdgeFanPreferences(defaults: defaults, center: center)
+        XCTAssertEqual(preferences.edge, .defaultPosition)
+        preferences.set(.bottom, fraction: 0.84)
+        XCTAssertEqual(EdgeFanPreferences(defaults: defaults, center: center).edge, EdgeAnchor(side: .bottom, fraction: 0.84))
+        XCTAssertEqual(defaults.string(forKey: "sidekey.dynamicIsland.lastEdge"), "bottom")
     }
 
     func testPerimeterAndCornerButtonsFollowThePointer() {
@@ -593,8 +592,8 @@ final class EdgeFanTests: XCTestCase {
         state.phase = .deliveryFailed
         flow.dropPhaseChanged(.deliveryFailed, failureMessage: "Offline")
         try await settle()
-        XCTAssertEqual(flow.visibleWing(edge: true), .deliveryFailed(message: "Offline"))
-        XCTAssertEqual(flow.visibleWing(edge: false), .answerControls)
+        XCTAssertEqual(flow.visibleWing, .deliveryFailed(message: "Offline"))
+        XCTAssertEqual(flow.wing, .answerControls)
         XCTAssertEqual(current?.showsRow, true)
         state.phase = .idle
         flow.dropPhaseChanged(.idle)

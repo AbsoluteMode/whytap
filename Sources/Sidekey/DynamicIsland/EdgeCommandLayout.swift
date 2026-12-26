@@ -9,8 +9,8 @@ struct EdgeCommandLayout {
     // When the reply extends past a short tool, bottom-anchored commands share
     // its baseline. The window, SwiftUI content and event rectangles all use
     // this inset.
-    static func drawerInset(anchor: EdgeAnchor?, bandHeight: CGFloat, answerHeight: CGFloat) -> CGFloat {
-        guard let anchor, anchor.alignsToBottom, bandHeight > 0, answerHeight > 0 else { return 0 }
+    static func drawerInset(anchor: EdgeAnchor, bandHeight: CGFloat, answerHeight: CGFloat) -> CGFloat {
+        guard anchor.alignsToBottom, bandHeight > 0, answerHeight > 0 else { return 0 }
         return max(0, IslandFrameLayout.agentWingGap + answerHeight - bandHeight)
     }
 
@@ -56,7 +56,6 @@ struct EdgeCommandLayout {
             case .right:  x = area.maxX - inset - primary.maxX
             case .top:    y = area.maxY - inset - group.maxY
             case .bottom: y = area.minY + inset - group.minY
-            case .notch: break
             }
             // Keep the entire group visible, including the answer beside tools.
             // A second screen may have a negative or fractional origin.
@@ -107,7 +106,6 @@ struct EdgeCommandLayout {
         case .right: edge = .maxXEdge
         case .top: edge = .maxYEdge
         case .bottom: edge = .minYEdge
-        case .notch: return area
         }
         return area.divided(atDistance: reserved, from: edge).remainder
     }

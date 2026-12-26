@@ -983,11 +983,20 @@ final class OnboardingPreviewTests: XCTestCase {
     /// A key released while the window is not in front never arrives: the
     /// take ends when the window or the app loses focus.
     func testLosingFocusEndsTheTake() async throws {
-        for name in [NSWindow.didResignKeyNotification, NSApplication.didResignActiveNotification] {
+        // AppKit observers on the default center also receive these notifications
+        // and require the window or application that lost focus as the sender.
+        let window = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let events: [(Notification.Name, AnyObject)] = [
+            (NSWindow.didResignKeyNotification, window),
+            (NSApplication.didResignActiveNotification, NSApplication.shared)
+        ]
+        for (name, sender) in events {
             let (drop, voice, _, later) = previewDrop()
             try await recording(drop, voice)
             later()
-            NotificationCenter.default.post(name: name, object: nil)
+            NotificationCenter.default.post(name: name, object: sender)
             XCTAssertFalse(voice.recording, "\(name.rawValue) ends the take")
             try await eventually { !voice.working }
             XCTAssertNotNil(drop.handle(key(.keyUp, 49)), "the late release is ordinary again")
@@ -1222,8 +1231,6 @@ final class OnboardingPreviewTests: XCTestCase {
     }
 
     func testToolGuidanceFollowsTheCurrentPosition() {
-        let notch = OnboardingToolboxStage.guidance(for: .notch)
-        XCTAssertTrue(notch.lede.contains("Settings → Features → Hover"))
         for side in [IslandPosition.right, .left, .top, .bottom] {
             let edge = OnboardingToolboxStage.guidance(for: side)
             XCTAssertFalse(edge.title.contains("island"))

@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import SwiftUI
 
-/// The "Copied" toast follows Edge and stays centered in Notch.
+/// The "Copied" toast follows Edge.
 @MainActor
 final class CopiedToastPanel: NSPanel {
     static let panelSize = NSSize(width: 130, height: 44)
@@ -11,31 +11,26 @@ final class CopiedToastPanel: NSPanel {
 
     private let controller: CopiedToastController
     private lazy var host = NSHostingView(rootView: CopiedToastView(
-        controller: controller, side: IslandScreenResolver.currentDescriptor().edge?.side))
+        controller: controller, side: IslandScreenResolver.currentDescriptor().edge.side))
     private var cancellables = Set<AnyCancellable>()
 
     init(controller: CopiedToastController) {
         self.controller = controller
 
-        let initialFrame = Self.centeredFrame(
-            on: IslandScreenResolver.currentVisibleFrame()
-        )
+        let screen = IslandScreenResolver.currentDescriptor()
+        let initialFrame = EdgePopupLayout(anchor: screen.edge).place(Self.panelSize, in: screen.visibleFrame)
         super.init(
             contentRect: initialFrame,
             styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered,
             defer: false
         )
+        PrivacyPreferences.shared.trackScreenshotProtection(of: self)
 
         self.isFloatingPanel = true
-        // Toast must beat the Dock too — it appears centered on screen
-        // but can overlap the dock zone on small displays. Matches the
-        // other two history panels' window level and orders front on
-        // every show, so the tie-break with the strip / expanded panel
-        // resolves in the toast's favour.
         self.level = Self.windowLevel
         self.collectionBehavior = [
-            .canJoinAllSpaces,
+            .canJoinAllApplications, .canJoinAllSpaces,
             .stationary,
             .ignoresCycle,
             .fullScreenAuxiliary,
@@ -68,7 +63,7 @@ final class CopiedToastPanel: NSPanel {
         NotificationCenter.default.addObserver(
             self,
             selector: #selector(handleScreenChange),
-            name: NSApplication.didChangeScreenParametersNotification,
+            name: IslandScreenCache.didRefreshNotification,
             object: nil
         )
         NotificationCenter.default.addObserver(
@@ -96,16 +91,9 @@ final class CopiedToastPanel: NSPanel {
 
     private func refreshFrame() {
         let screen = IslandScreenResolver.currentDescriptor()
-        if host.rootView.side != screen.edge?.side { host.rootView.side = screen.edge?.side }
+        if host.rootView.side != screen.edge.side { host.rootView.side = screen.edge.side }
         guard controller.isVisible else { return }
-        EdgePopupCoordinator.shared.position(self, for: .copied, fallback: Self.centeredFrame(on: screen.visibleFrame))
-    }
-
-    static func centeredFrame(on visible: NSRect) -> NSRect {
-        let size = panelSize
-        let originX = visible.midX - size.width / 2
-        let originY = visible.midY - size.height / 2
-        return NSRect(x: originX, y: originY, width: size.width, height: size.height)
+        EdgePopupCoordinator.shared.position(self, for: .copied, size: Self.panelSize)
     }
 
     private func applyVisibility(visible: Bool) {
@@ -132,31 +120,24 @@ final class CopiedToastPanel: NSPanel {
 /// `controller.isVisible`.
 struct CopiedToastView: View {
     @ObservedObject var controller: CopiedToastController
-    var side: IslandPosition?
+    var side: IslandPosition = .right
     @Environment(\.accessibilityReduceMotion) private var reduced
 
     var body: some View {
         let size = CopiedToastPanel.panelSize
-        if let side {
-            label
-                .frame(width: size.width, height: size.height)
-                .background { EdgePanelSurface(radius: 15) }
-                .modifier(EdgeSurfacePhase(side: side, progress: controller.isVisible ? 1 : 0))
-                .animation(reduced ? nil : (controller.isVisible ? EdgeSurfacePhase.arrival : EdgeSurfacePhase.departure),
-                           value: controller.isVisible)
-        } else {
-            DarkGlassCard(width: size.width, height: size.height, cornerRadius: 22) { label }
-                .opacity(controller.isVisible ? 1 : 0)
-                .scaleEffect(controller.isVisible || reduced ? 1.0 : 0.92)
-                .animation(reduced ? nil : .spring(response: 0.25, dampingFraction: 0.8), value: controller.isVisible)
-        }
+        label
+            .frame(width: size.width, height: size.height)
+            .background { EdgePanelSurface(radius: 15) }
+            .modifier(EdgeSurfacePhase(side: side, progress: controller.isVisible ? 1 : 0))
+            .animation(reduced ? nil : (controller.isVisible ? EdgeSurfacePhase.arrival : EdgeSurfacePhase.departure),
+                       value: controller.isVisible)
     }
 
     private var label: some View {
         HStack(spacing: 8) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(side == nil ? .white.opacity(0.92) : Color(red: 0.50, green: 0.93, blue: 0.76))
+                .foregroundStyle(Color(red: 0.50, green: 0.93, blue: 0.76))
             Text("Copied")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white.opacity(0.92))

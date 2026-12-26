@@ -23,7 +23,8 @@ enum SettingsSyncLiveReload {
     }
 
     static func reload(items: Set<String>, defaults: UserDefaults = .standard,
-                       layoutSwitch: LayoutSwitchController? = nil, vocabulary: VocabularyCache = .shared) {
+                       layoutSwitch: LayoutSwitchController? = nil, vocabulary: VocabularyCache = .shared,
+                       hoverStore: HoverLayoutStore? = nil) {
         // The Tavily key decides the Agent's search and the Models → Search row.
         let accounts = Set(items.compactMap(SettingsSyncItem.secretAccount))
         if accounts.contains(TavilySearch.keychainAccount) {
@@ -44,7 +45,9 @@ enum SettingsSyncLiveReload {
             (layoutSwitch ?? .shared).reloadSyncedPreferences()
         }
         if keys.contains(VocabularyCache.defaultsKey) { vocabulary.notifyChange() }
-        if keys.contains(HoverLayoutStore.defaultsKey) { HoverLayoutStore.shared.reloadFromDefaults() }
+        if keys.contains(HoverLayoutStore.defaultsKey) || keys.contains(HoverLayoutStore.edgeKey) {
+            (hoverStore ?? .shared).reloadFromDefaults()
+        }
         if keys.contains(TaskStatusNotifications.enabledKey) { TaskStatusNotifications.shared.reloadFromDefaults() }
         if keys.contains("notifications.sourceSounds") { NotificationSoundSettings.shared.reloadFromDefaults() }
         if keys.contains(BrightnessKeys.defaultsKey) {
@@ -52,6 +55,9 @@ enum SettingsSyncLiveReload {
         }
         if keys.contains("sidekey.preferences.hideHelpers") || keys.contains("sidekey.preferences.hideIslandHoverWidgets") {
             DisplayPreferences.shared.reloadFromDefaults()
+        }
+        if keys.contains(PrivacyPreferences.screenshotProtectionKey) {
+            NotificationCenter.default.post(name: PrivacyPreferences.screenshotProtectionDidSync, object: defaults)
         }
         if keys.contains("sidekey.preferences.transcriptionMode") {
             NotificationCenter.default.post(name: .sidekeyDropModeChanged, object: nil)

@@ -234,6 +234,11 @@ struct IslandHoverMoreToolsStrip: View {
 // WHY: docs/decisions/2026-12-16-more-tools-actions.md
 @MainActor
 struct IslandHoverMoreToolsSection: View {
+    private static let tileTransition = AnyTransition.asymmetric(
+        insertion: .scale(scale: 0.85).combined(with: .opacity.animation(.easeOut(duration: 0.12))),
+        removal: .scale(scale: 0.6).combined(with: .opacity)
+    )
+
     let tools: [HoverTool]
     var rowLimit = IslandHoverMoreToolsLayout.maxVisibleRows
     let panelWidth: CGFloat
@@ -264,7 +269,7 @@ struct IslandHoverMoreToolsSection: View {
                                                          rowHeight: IslandHoverMoreToolsLayout.rowHeight) {
                         ForEach(tools, id: \.self) { tool in
                             cell(tool)
-                                .transition(IslandDropModeHoverPanel.tileTransition)
+                                .transition(Self.tileTransition)
                         }
                     }
                     .padding(.horizontal, IslandHoverControlsLayout.horizontalInset)

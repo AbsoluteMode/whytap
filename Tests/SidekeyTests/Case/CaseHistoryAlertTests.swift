@@ -64,7 +64,12 @@ final class CaseHistoryAlertTests: XCTestCase {
             island.sharingType = initial
             let opposite: NSWindow.SharingType = initial == .none ? .readOnly : .none
             var presentations = 0
-            let panel = CaseHistoryAlertPanel { window in
+            let desktop = CGRect(origin: OnScreenWindowGuard.beyondEveryDisplay, size: CGSize(width: 1440, height: 900))
+            let coordinator = EdgePopupCoordinator(screen: {
+                IslandScreenDescriptor(uuid: "external", frame: desktop, visibleFrame: desktop, safeAreaTopInset: 0,
+                                       auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+            }, publish: { _, _ in })
+            let panel = CaseHistoryAlertPanel(coordinator: coordinator) { window in
                 XCTAssertEqual(window.sharingType, island.sharingType)
                 XCTAssertTrue(OnScreenWindowGuard.orderInBeyondEveryDisplay(window))
                 presentations += 1
@@ -80,7 +85,7 @@ final class CaseHistoryAlertTests: XCTestCase {
                 XCTAssertEqual(ScreenshotCaptureConfiguration.excludedWindowIDs(in: [island, panel, ink]),
                                excluded.union([inkID]))
             }
-            panel.show(card, under: frame, matching: island) { XCTFail("Cancelled presentation completed") }
+            panel.show(card, matching: island) { XCTFail("Cancelled presentation completed") }
             try checkVisiblePanel()
             for mode in [opposite, initial] {
                 island.sharingType = mode
@@ -91,7 +96,7 @@ final class CaseHistoryAlertTests: XCTestCase {
             panel.hide()
             XCTAssertTrue(ScreenshotCaptureConfiguration.protectedCaseWindowIDs(in: [island, panel]).isEmpty)
             island.sharingType = opposite
-            panel.show(card, under: frame, matching: island) { XCTFail("Cancelled presentation completed") }
+            panel.show(card, matching: island) { XCTFail("Cancelled presentation completed") }
             try checkVisiblePanel()
             XCTAssertEqual(presentations, 2)
         }
@@ -113,28 +118,29 @@ final class CaseHistoryAlertTests: XCTestCase {
         let island = NSRect(x: 125, y: 440, width: 310, height: 32)
         let owner = NSPanel(contentRect: island, styleMask: .borderless, backing: .buffered, defer: false)
         var calls = 0
-        let panel = CaseHistoryAlertPanel { _ in calls += 1 }
+        let area = CGRect(x: -20000, y: -20000, width: 800, height: 1280)
+        var screen = IslandScreenDescriptor(uuid: "fixture", frame: area, visibleFrame: area,
+            safeAreaTopInset: 0, auxiliaryTopLeftArea: nil, auxiliaryTopRightArea: nil)
+        let coordinator = EdgePopupCoordinator(screen: { screen }, publish: { _, _ in })
+        let panel = CaseHistoryAlertPanel(coordinator: coordinator) { _ in calls += 1 }
         XCTAssertFalse(panel.canBecomeKey)
         XCTAssertFalse(panel.canBecomeMain)
         XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
         XCTAssertTrue(panel.ignoresMouseEvents)
-        panel.show(card, under: island, matching: owner) { XCTFail("Cancelled presentation completed") }
+        panel.show(card, matching: owner) { XCTFail("Cancelled presentation completed") }
         XCTAssertEqual(calls, 1)
-        // The same protected panel follows Edge on a fresh installation.
-        let fallback = CaseHistoryAlertPanel.panelFrame(under: island, width: card.width)
-        XCTAssertEqual(fallback.midX, island.midX, accuracy: 0.5)
-        XCTAssertEqual(fallback.maxY - 32, island.minY - 8, accuracy: 0.5)
-        let display = IslandScreenResolver.currentDescriptor()
-        let expected = display.edge.map { anchor in
-            EdgePopupLayout(anchor: anchor).place(fallback.insetBy(dx: 32, dy: 32).size, in: display.visibleFrame)
-                .insetBy(dx: -32, dy: -32)
-        } ?? fallback
-        XCTAssertEqual(panel.frame.midX, expected.midX, accuracy: 0.5)
-        XCTAssertEqual(panel.frame.maxY, expected.maxY, accuracy: 0.5)
+        for side in [IslandPosition.left, .top, .right, .bottom] {
+            screen.edge = EdgeAnchor(side: side, fraction: 0.47)
+            panel.position()
+            let painted = panel.frame.insetBy(dx: 32, dy: 32)
+            XCTAssertEqual(painted, EdgePopupLayout(anchor: screen.edge).place(
+                CGSize(width: card.width, height: CaseHistoryCard.height), in: area))
+            XCTAssertEqual(calls, 1)
+        }
         panel.hide()
         let start = ContinuousClock.now
         var elapsed: Duration?
-        panel.show(card, under: island, matching: owner) { elapsed = .now - start }
+        panel.show(card, matching: owner) { elapsed = .now - start }
         for _ in 0..<90 where elapsed == nil { try await Task.sleep(for: .milliseconds(100)) }
         XCTAssertGreaterThanOrEqual(try XCTUnwrap(elapsed), .milliseconds(5700))
         XCTAssertEqual(calls, 2)

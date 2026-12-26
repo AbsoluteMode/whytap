@@ -308,25 +308,16 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertTrue(blockers.isBusy)
     }
 
-    func testDropAreaSitsUnderTheIslandAndThePanelCoversBoth() {
-        let island = NSRect(x: 600, y: 868, width: 340, height: 32)
-
-        let target = MeetingFileDropZone.targetFrame(islandFrame: island)
-
-        XCTAssertEqual(target.maxY, island.maxY, "flush with the top of the screen")
-        XCTAssertTrue(target.contains(island), "a drop on the island itself is taken too")
-        XCTAssertEqual(target.midX, island.midX)
-        XCTAssertEqual(target.height, island.height + MeetingFileDropZone.areaGap + MeetingFileDropZone.areaHeight
-            + MeetingFileDropZone.motionMargin)
-        // A narrow island (no notch) still gets a readable area.
-        let narrow = MeetingFileDropZone.targetFrame(islandFrame: NSRect(x: 700, y: 868, width: 180, height: 32))
-        XCTAssertEqual(narrow.width, MeetingFileDropZone.areaMinWidth + MeetingFileDropZone.motionMargin * 2)
-        XCTAssertEqual(narrow.midX, 790)
+    func testDropTargetsFitBetweenThePanelMotionMargins() {
+        let area = makeArea(reduceMotion: true)
+        let boxes = area.boxFrame(.transcript).union(area.boxFrame(.notes))
+        let margin = MeetingFileDropZone.motionMargin
+        XCTAssertEqual(boxes.size, CGSize(width: 340, height: 84))
+        XCTAssertEqual(boxes, area.bounds.insetBy(dx: margin, dy: margin))
+        XCTAssertNil(area.mode(at: NSPoint(x: 30, y: area.bounds.maxY - 4)))
+        XCTAssertNil(area.mode(at: NSPoint(x: area.bounds.maxX + 1, y: 40)))
     }
 
-    /// The area comes up only for a drag: the button is down and the drag
-    /// pasteboard was written since it went down. A plain click or a window
-    /// move never shows it.
     func testOnlyADragBringsTheAreaUp() {
         XCTAssertTrue(MeetingFileDropZone.dragBegan(buttonDown: true, changeCount: 8, baseline: 7))
         XCTAssertFalse(MeetingFileDropZone.dragBegan(buttonDown: true, changeCount: 7, baseline: 7))
@@ -351,8 +342,8 @@ final class MeetingFileImportControllerTests: XCTestCase {
     private func makeArea(reduceMotion: Bool) -> MeetingFileDropAreaView {
         let view = MeetingFileDropAreaView(onDrop: { _, _ in true }, onEnd: {})
         view.reduceMotion = { reduceMotion }
-        view.frame = NSRect(origin: .zero, size: MeetingFileDropZone.targetFrame(
-            islandFrame: NSRect(x: 0, y: 0, width: 340, height: 32)).size)
+        let margin = MeetingFileDropZone.motionMargin
+        view.frame = CGRect(origin: .zero, size: MeetingFileDropZone.areaSize).insetBy(dx: -margin, dy: -margin)
         return view
     }
 
@@ -394,8 +385,6 @@ final class MeetingFileImportControllerTests: XCTestCase {
         XCTAssertLessThan(view.box(.transcript).frame.maxX, view.box(.notes).frame.minX, "Transcribe is on the left")
         XCTAssertEqual(view.mode(at: NSPoint(x: view.bounds.midX - 1, y: 40)), .transcript)
         XCTAssertEqual(view.mode(at: NSPoint(x: view.bounds.midX + 1, y: 40)), .notes)
-        XCTAssertEqual(view.mode(at: NSPoint(x: 30, y: view.bounds.maxY - 4)), .transcript,
-                       "the island above a box counts for that box")
         for phase in [MeetingFileDropAreaView.Phase.waiting, .targeted(.notes), .accepted(.transcript),
                       .refused(.notes, .unreadable)] {
             view.phase = phase
@@ -496,9 +485,9 @@ final class MeetingFileImportControllerTests: XCTestCase {
     /// width and was cut off. Lifted box plus ring must stay inside the panel
     /// and must not reach the other box.
     func testTheLiftAndTheRingStayInsideThePanelAndClearOfTheOtherBox() {
-        for islandWidth in [180.0, 340.0, 520.0] {
-            let size = MeetingFileDropZone.targetFrame(
-                islandFrame: NSRect(x: 0, y: 0, width: islandWidth, height: 32)).size
+        for width: CGFloat in [340, 364, 520] {
+            let margin = MeetingFileDropZone.motionMargin
+            let size = CGSize(width: width + 2 * margin, height: MeetingFileDropZone.areaSize.height + 2 * margin)
             let view = MeetingFileDropAreaView(onDrop: { _, _ in true }, onEnd: {})
             view.frame = NSRect(origin: .zero, size: size)
             let left = view.boxFrame(.transcript), right = view.boxFrame(.notes)
@@ -507,8 +496,8 @@ final class MeetingFileImportControllerTests: XCTestCase {
                 let spread = (MeetingFileDropBoxView.ringSpread + 1) * scale
                 return box.insetBy(dx: -box.width * (scale - 1) / 2 - spread, dy: -box.height * (scale - 1) / 2 - spread)
             }
-            XCTAssertTrue(view.bounds.contains(reach(left)), "island \(islandWidth)")
-            XCTAssertTrue(view.bounds.contains(reach(right)), "island \(islandWidth)")
+            XCTAssertTrue(view.bounds.contains(reach(left)), "box area \(width)")
+            XCTAssertTrue(view.bounds.contains(reach(right)), "box area \(width)")
             XCTAssertLessThanOrEqual(reach(left).maxX, right.minX)
             XCTAssertGreaterThanOrEqual(reach(right).minX, left.maxX)
         }

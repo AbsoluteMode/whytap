@@ -1742,14 +1742,6 @@ final class HotkeyPreferences: ObservableObject {
             .flatMap(HotkeyGesture.init(rawValue:)) ?? HotkeyConfiguration.defaults.googleSearchVoiceGesture
     }
 
-    /// Keep the saved assignment in Settings, but never diagnose a missed
-    /// keystroke for an inactive Edge shortcut while using Notch.
-    var monitoredConfiguration: HotkeyConfiguration {
-        var result = configuration
-        if EdgeFanPreferences.shared.mode != .edge { result.openEdgeShortcut = nil }
-        return result
-    }
-
     /// Settings sync wrote another Mac's shortcuts. Only changed values are
     /// assigned, so the hotkey observers rebuild just what moved.
     // WHY: .project-docs/decisions/2026-11-20-settings-sync.md
@@ -1798,6 +1790,8 @@ final class HotkeyPreferences: ObservableObject {
                 result[tool] = shortcut
             }
         }
+        // The numbered shortcuts referred to the older shared order. A
+        // customized Edge order must never reassign them to different tools.
         let layout = HoverLayoutStore(defaults: defaults).slots
         var migrated: [HoverTool: HotkeyShortcut] = [:]
         for (offset, tool) in layout.prefix(5).enumerated() {

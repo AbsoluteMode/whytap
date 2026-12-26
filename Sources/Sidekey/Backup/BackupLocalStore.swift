@@ -236,12 +236,6 @@ actor BackupLocalStore {
 /// artifacts. The inline settings schema carries an explicit section mask;
 /// other preferences are read at apply time, so later edits are preserved.
 enum BackupSettingsBlockRestore {
-    private struct BlockPayload: Encodable {
-        var schema: Int
-        var values: [String: ConfigBackupValue]
-        var selectedSections: [ConfigBackupSection]
-        var knownKeys: [String]?
-    }
     static func archive(_ snapshot: ConfigBackupSnapshot, section: ConfigBackupSection,
                         key: Data, directory: URL = ConfigBackupFiles.defaultRoot) throws -> (URL, ArtifactBackupSection) {
         try ConfigBackupRegistry.validate(snapshot.preferences, credentials: snapshot.credentials)
@@ -255,7 +249,7 @@ enum BackupSettingsBlockRestore {
             payload = try JSONEncoder.artifactBackup.encode(ArtifactCredentialsPayload(accounts: snapshot.credentials ?? [:]))
         } else {
             path = "settings/preferences.json"
-            payload = try JSONEncoder.artifactBackup.encode(BlockPayload(
+            payload = try JSONEncoder.artifactBackup.encode(ArtifactSettingsPayload(
                 schema: snapshot.schemaVersion >= 3 ? ArtifactSettingsPayload.currentSchema : (snapshot.schemaVersion == 2 ? 3 : 2),
                 values: snapshot.preferences.filter { ConfigBackupRegistry.entries[$0.key]?.section == section },
                 selectedSections: [section],

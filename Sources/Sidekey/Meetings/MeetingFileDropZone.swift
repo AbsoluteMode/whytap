@@ -4,12 +4,12 @@ import os.log
 /// The island as a drop target for audio files.
 ///
 /// When an audio or video file starts being dragged anywhere, a drop area
-/// with two boxes appears under the island: "Transcribe" (the transcript
+/// with two boxes appears beside the Edge control: "Transcribe" (the transcript
 /// only) and "Note" (the transcript and the notes). The box under the file
 /// lifts and pulses; on a drop the file is drawn up into the island, a check
 /// mark ("Added") answers in that box, and the area follows the file into
 /// the island.
-/// The work itself then shows in the island's right band.
+/// Progress is then shown in Edge.
 ///
 /// The island window stays out of it: it ignores the mouse except over its
 /// rendered surfaces and hit-tests them by hand
@@ -28,13 +28,9 @@ import os.log
 final class MeetingFileDropZone {
     nonisolated private static let log = OSLog(subsystem: "com.sidekey.meetings", category: "file-drop")
 
-    /// The drop area under the island.
-    nonisolated static let areaMinWidth: CGFloat = 340
+    nonisolated static let areaSize = CGSize(width: 340, height: 84)
     /// Between the two boxes.
     nonisolated static let boxGap: CGFloat = 10
-    nonisolated static let areaSidePadding: CGFloat = 12
-    nonisolated static let areaHeight: CGFloat = 84
-    nonisolated static let areaGap: CGFloat = 8
     /// Clear room around the area inside the panel, so the "release now" lift
     /// and its ring are not cut off at the panel's edge.
     nonisolated static let motionMargin: CGFloat = 12
@@ -52,7 +48,6 @@ final class MeetingFileDropZone {
     /// take the drag away from the area under it.
     nonisolated static let panelLevel = NSWindow.Level.popUpMenu
 
-    private let islandFrame: @MainActor () -> NSRect
     /// `false` while the island's eye is closed ("Hide Hover"): no
     /// area comes up for a drag and no drop is taken.
     private let isEnabled: @MainActor () -> Bool
@@ -79,27 +74,13 @@ final class MeetingFileDropZone {
     private var hideTask: Task<Void, Never>?
 
     init(
-        islandFrame: @escaping @MainActor () -> NSRect,
         isEnabled: @escaping @MainActor () -> Bool = { true },
         refusal: @escaping @MainActor ([URL]) async -> MeetingAudioImportError? = { _ in nil },
         onDrop: @escaping @MainActor ([URL], MeetingFileImportMode) -> Bool
     ) {
-        self.islandFrame = islandFrame
         self.isEnabled = isEnabled
         self.refusal = refusal
         self.onDrop = onDrop
-    }
-
-    /// The panel's screen rectangle: the compact island itself and the drop
-    /// area below it, centred on the island.
-    nonisolated static func targetFrame(islandFrame: NSRect) -> NSRect {
-        let width = max(areaMinWidth, islandFrame.width + areaSidePadding * 2) + motionMargin * 2
-        return NSRect(
-            x: islandFrame.midX - width / 2,
-            y: islandFrame.minY - areaGap - areaHeight - motionMargin,
-            width: width,
-            height: islandFrame.height + areaGap + areaHeight + motionMargin
-        )
     }
 
     /// Whether the watch should look at the drag: the button is still down
@@ -181,7 +162,8 @@ final class MeetingFileDropZone {
     private func buttonReleased() {
         guard let panel, panel.isVisible, !areaView.isSettled else { return }
         // Released elsewhere: the area goes at once.
-        guard panel.frame.contains(NSEvent.mouseLocation) else { return hidePanel() }
+        let point = panel.convertPoint(fromScreen: NSEvent.mouseLocation)
+        guard areaView.bounds.contains(point), areaView.mode(at: point) != nil else { return hidePanel() }
         // Released over the area: the drop is delivered around now. If it
         // never arrives, do not leave the area up.
         scheduleHide(after: .milliseconds(800))
@@ -214,24 +196,10 @@ final class MeetingFileDropZone {
         self.panel = panel
         showGeneration += 1
         areaView.reset()
-        var frame = Self.targetFrame(islandFrame: islandFrame())
-        let edge = IslandScreenResolver.currentDescriptor().edge
-        if edge != nil {
-            frame.size.height = Self.areaHeight + 2 * Self.motionMargin
-        }
-        EdgePopupCoordinator.shared.position(panel, for: .fileDrop, fallback: frame, padding: Self.motionMargin)
-        if let edge {
-            panel.alphaValue = 1
-            EdgeWindowArrival.prepare(panel, from: edge.side, reduced: areaView.reduceMotion())
-            panel.orderFrontRegardless()
-        } else {
-            panel.alphaValue = 0
-            panel.orderFrontRegardless()
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.16
-                panel.animator().alphaValue = 1
-            }
-        }
+        EdgePopupCoordinator.shared.position(panel, for: .fileDrop, size: Self.areaSize, padding: Self.motionMargin)
+        panel.alphaValue = 1
+        EdgeWindowArrival.prepare(panel, from: EdgePopupCoordinator.shared.edgeSide, reduced: areaView.reduceMotion())
+        panel.orderFrontRegardless()
         os_log("drop area shown", log: Self.log, type: .info)
     }
 
@@ -317,6 +285,7 @@ private final class DropPanel: NSPanel {
             backing: .buffered,
             defer: false
         )
+        PrivacyPreferences.shared.trackScreenshotProtection(of: self)
         collectionBehavior = [
             .canJoinAllApplications, .canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenAuxiliary,
         ]
@@ -344,10 +313,7 @@ private final class DropPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-/// The drag destination for the whole panel, with the two boxes in it: the
-/// left half takes a file for "Transcribe", the right half for "Note" (the
-/// island's own rectangle above each box counts for that box).
-///
+/// The two halves of the drop panel select transcript or notes.
 /// Motion follows the island's springs (`IslandHoverReorderMotion`). "You
 /// can let go now": the box under the file lifts and a ring breathes out of
 /// it. The release: a file chip is drawn from the pointer up into the
@@ -425,11 +391,10 @@ final class MeetingFileDropAreaView: NSView {
 
     // MARK: Layout
 
-    /// The two boxes' rectangle: the bottom of the panel, inside its margin.
     private var areaRect: NSRect {
         let margin = MeetingFileDropZone.motionMargin
         return NSRect(x: margin, y: margin, width: max(0, bounds.width - margin * 2),
-                      height: MeetingFileDropZone.areaHeight)
+                      height: MeetingFileDropZone.areaSize.height)
     }
 
     func boxFrame(_ mode: MeetingFileImportMode) -> NSRect {
@@ -446,8 +411,9 @@ final class MeetingFileDropAreaView: NSView {
 
     /// The box a file at `point` (view coordinates) is for: the left half is
     /// Transcribe, the right half is Note.
-    func mode(at point: NSPoint) -> MeetingFileImportMode {
-        point.x < bounds.midX ? .transcript : .notes
+    func mode(at point: NSPoint) -> MeetingFileImportMode? {
+        guard areaRect.contains(point) else { return nil }
+        return point.x < bounds.midX ? .transcript : .notes
     }
 
     private func applyPhase() {
@@ -472,18 +438,12 @@ final class MeetingFileDropAreaView: NSView {
     static let intakeDuration: TimeInterval = 0.26
     static let dismissDuration: TimeInterval = 0.24
 
-    /// The middle of the island's rectangle at the top of the panel.
+    /// Animate toward the live orb, clipped to this window's drawing area.
     private var islandPoint: NSPoint {
-        if let window = window as? DropPanel {
-            let screen = IslandScreenResolver.currentDescriptor()
-            if let edge = screen.edge {
-                let orb = window.convertPoint(fromScreen: edge.orbCenter(in: screen.visibleFrame))
-                return NSPoint(x: min(bounds.maxX, max(0, orb.x)), y: min(bounds.maxY, max(0, orb.y)))
-            }
-        }
-        let islandHeight = max(0, bounds.height - MeetingFileDropZone.areaHeight - MeetingFileDropZone.areaGap
-            - MeetingFileDropZone.motionMargin)
-        return NSPoint(x: bounds.midX, y: bounds.maxY - islandHeight / 2)
+        guard let window else { return NSPoint(x: bounds.midX, y: bounds.midY) }
+        let screen = IslandScreenResolver.currentDescriptor()
+        let orb = window.convertPoint(fromScreen: screen.edge.orbCenter(in: screen.visibleFrame))
+        return NSPoint(x: min(bounds.maxX, max(0, orb.x)), y: min(bounds.maxY, max(0, orb.y)))
     }
 
     /// A Core Animation spring from SwiftUI's `response` / `dampingFraction`.
@@ -627,7 +587,7 @@ final class MeetingFileDropAreaView: NSView {
         return count
     }
 
-    private func mode(of sender: any NSDraggingInfo) -> MeetingFileImportMode {
+    private func mode(of sender: any NSDraggingInfo) -> MeetingFileImportMode? {
         mode(at: convert(sender.draggingLocation, from: nil))
     }
 
@@ -642,14 +602,20 @@ final class MeetingFileDropAreaView: NSView {
         let count = audioCount(sender)
         trace("drag entered the drop area (audio files: %{public}d)", count)
         guard count > 0 else { return [] }
-        if !isSettled { phase = .targeted(mode(of: sender)) }
-        return .copy
+        return target(sender)
     }
 
     override func draggingUpdated(_ sender: any NSDraggingInfo) -> NSDragOperation {
         guard isEnabled(), audioCount(sender) > 0 else { return [] }
-        // The file moved to the other box.
-        if !isSettled { phase = .targeted(mode(of: sender)) }
+        return target(sender)
+    }
+
+    private func target(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        guard let mode = mode(of: sender) else {
+            if !isSettled { phase = .waiting }
+            return []
+        }
+        if !isSettled { phase = .targeted(mode) }
         return .copy
     }
 
@@ -662,15 +628,15 @@ final class MeetingFileDropAreaView: NSView {
         guard isEnabled() else { return false }
         let count = audioCount(sender)
         trace("drop offered (audio files: %{public}d)", count)
-        return count > 0
+        return count > 0 && mode(of: sender) != nil
     }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
-        guard isEnabled() else { return false }
+        guard isEnabled(), let mode = mode(of: sender) else { return false }
         dropPoint = convert(sender.draggingLocation, from: nil)
         let files = audioFiles(sender)
         trace("drop performed (audio files: %{public}d)", files.count)
-        return onDrop(files, mode(of: sender))
+        return onDrop(files, mode)
     }
 
     override func draggingEnded(_ sender: any NSDraggingInfo) {

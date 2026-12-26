@@ -152,8 +152,10 @@ final class IslandHoverReorderTests: XCTestCase {
         XCTAssertFalse(bridge.consumesPointerSequence)
         XCTAssertEqual(activated, [])
         XCTAssertEqual(restored(), store.slots, "The island and Settings read the same saved order after a restart")
-        XCTAssertEqual(HoverToolLayout(slots: store.slots).inIsland, [.notes, .monitor, .inputLang],
-                       "Settings -> Features -> Hover lists the new order")
+        let reloaded = HoverLayoutStore(defaults: defaults)
+        XCTAssertNil(reloaded.edgeSelection, "The existing profile still inherits its saved slots")
+        XCTAssertEqual(HoverToolLayout(slots: reloaded.edgeTools).inIsland, [.notes, .monitor, .inputLang, .settings],
+                       "Features → Hover lists the three reordered tools and the inherited Settings shortcut")
     }
 
     func testDraggingBackwardsAndOntoSettingsPutsTheToolLastBeforeSettings() {
@@ -677,18 +679,8 @@ final class IslandHoverReorderTests: XCTestCase {
                                 encoding: .utf8)
         XCTAssertTrue(source.contains(".animation(nil, value: motion.translation)"),
                       "Following the pointer must never lag behind an animation")
-        let island = try String(contentsOfFile: Self.repoFile("Sources/Sidekey/DynamicIsland/IslandView.swift"), encoding: .utf8)
-        XCTAssertTrue(island.contains(
-            ".opacity(hoverHitBridge.reorderingTool == tool || hoverHitBridge.settlingTool == tool ? 0 : 1)"),
-                      "The lifted tool's cell is an empty place while the floating tile is drawn and lands")
-        XCTAssertTrue(island.contains("IslandHoverFloatingLayer(stage: hoverHitBridge.stage, motion: hoverHitBridge.motion)"))
-        XCTAssertFalse(island.contains(".scaleEffect(hoverHitBridge.reorderingTool == tool"),
-                       "The grid tile no longer jumps from cell to cell as the lifted tile")
     }
 
-    /// The floating tile starts over a tile's frame read through the same
-    /// structure as the drawer: a lazy grid in a scroll view in the glass
-    /// container, measured in the container's space.
     func testTileFramesReachTheGridSpaceThroughScrollAndGlass() {
         final class Box { var frames: [HoverTool: CGRect] = [:] }
         let box = Box(), tools = tools
@@ -839,169 +831,6 @@ final class IslandHoverReorderTests: XCTestCase {
     /// The real island, mounted offscreen (never shown): release a tile and
     /// grab the same tile again before SwiftUI redraws. The island must start
     /// a picture for the new lift, and the older landing must not erase it.
-    func testGrabbingTheSameTileAgainBeforeARedrawGetsItsOwnPicture() throws {
-        let state = AppState()
-        state.programmaticHoverExpansion = true
-        let liveBridge = IslandHoverHitBridge()
-        let prefs = DisplayPreferences(defaults: defaults)
-        let hosting = NSHostingView(rootView: IslandView(appState: state, hoverHitBridge: liveBridge,
-                                                         displayPreferences: prefs, hoverLayout: store)
-            .frame(width: 700, height: 430, alignment: .top))
-        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 430),
-                             styleMask: .borderless, backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.contentView = hosting
-        defer { panel.close() }
-        func layOut() {
-            for _ in 0..<4 {
-                hosting.layoutSubtreeIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.025))
-            }
-        }
-        layOut()
-        liveBridge.setEnabled(true)
-        var found: CGPoint?
-        search: for y in stride(from: 4, to: 426, by: 8) {
-            for x in stride(from: 4, to: 696, by: 8) {
-                let candidate = CGPoint(x: x, y: y)
-                if liveBridge.mouseDown(at: candidate, in: panel, allowed: true),
-                   liveBridge.pressedID?.tool == .inputLang {
-                    found = candidate
-                    break search
-                }
-            }
-        }
-        let press = try XCTUnwrap(found, "The island offers the Input language tile")
-        let moved = CGPoint(x: press.x, y: press.y - IslandHoverHitBridge.dragThreshold)
-        liveBridge.mouseDragged(at: moved, in: panel, allowed: true)
-        XCTAssertEqual(liveBridge.reorderingTool, .inputLang)
-        layOut()
-        let first = liveBridge.reorderGeneration
-        XCTAssertEqual(liveBridge.stage.generation, first, "The island staged the first lift")
-        XCTAssertNotNil(liveBridge.stage.content)
-
-        liveBridge.mouseUp(at: press, in: panel, allowed: true)
-        XCTAssertEqual(liveBridge.settlingTool, .inputLang)
-        // The next press arrives in the same display pass.
-        XCTAssertTrue(liveBridge.mouseDown(at: press, in: panel, allowed: true))
-        liveBridge.mouseDragged(at: moved, in: panel, allowed: true)
-        XCTAssertEqual(liveBridge.reorderingTool, .inputLang)
-        let second = liveBridge.reorderGeneration
-        XCTAssertGreaterThan(second, first)
-        layOut()
-        XCTAssertEqual(liveBridge.stage.generation, second, "The new lift has its own picture")
-        liveBridge.didSettle(generation: first)
-        XCTAssertNotNil(liveBridge.stage.content, "The older landing cannot erase the tile being dragged")
-        XCTAssertTrue(liveBridge.isReordering)
-        liveBridge.mouseUp(at: press, in: panel, allowed: true)
-        XCTAssertFalse(panel.isVisible, "Offscreen: never shown over the person's work")
-    }
-
-    /// The real island mounted offscreen (never shown), with the press point
-    /// of its Input language tile.
-    private struct MountedIsland {
-        let bridge: IslandHoverHitBridge
-        let window: NSWindow
-        let hosting: NSView
-        let press: CGPoint
-        var moved: CGPoint { CGPoint(x: press.x, y: press.y - IslandHoverHitBridge.dragThreshold) }
-
-        func layOut() {
-            for _ in 0..<4 {
-                hosting.layoutSubtreeIfNeeded()
-                RunLoop.main.run(until: Date().addingTimeInterval(0.025))
-            }
-        }
-
-        func wait(_ seconds: TimeInterval) { RunLoop.main.run(until: Date().addingTimeInterval(seconds)) }
-    }
-
-    private func mountIsland() throws -> MountedIsland {
-        let state = AppState()
-        state.programmaticHoverExpansion = true
-        let liveBridge = IslandHoverHitBridge()
-        let hosting = NSHostingView(rootView: IslandView(appState: state, hoverHitBridge: liveBridge,
-                                                         displayPreferences: DisplayPreferences(defaults: defaults),
-                                                         hoverLayout: store)
-            .frame(width: 700, height: 430, alignment: .top))
-        let panel = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 700, height: 430),
-                             styleMask: .borderless, backing: .buffered, defer: false)
-        panel.isReleasedWhenClosed = false
-        panel.contentView = hosting
-        addTeardownBlock { await MainActor.run { panel.close() } }
-        var found: CGPoint?
-        let probe = MountedIsland(bridge: liveBridge, window: panel, hosting: hosting, press: .zero)
-        probe.layOut()
-        liveBridge.setEnabled(true)
-        search: for y in stride(from: 4, to: 426, by: 8) {
-            for x in stride(from: 4, to: 696, by: 8) {
-                let candidate = CGPoint(x: x, y: y)
-                if liveBridge.mouseDown(at: candidate, in: panel, allowed: true),
-                   liveBridge.pressedID?.tool == .inputLang {
-                    found = candidate
-                    break search
-                }
-            }
-        }
-        let press = try XCTUnwrap(found, "The island offers the Input language tile")
-        liveBridge.discardSequence()
-        return MountedIsland(bridge: liveBridge, window: panel, hosting: hosting, press: press)
-    }
-
-    /// Two quick drags of the same tile, the second lift and release both
-    /// before the island redraws: the latest lift gets the picture and lands;
-    /// the first lift's enlarged picture does not linger.
-    func testTwoQuickDragsOfTheSameTileWithoutARedrawLandTheLatest() throws {
-        let island = try mountIsland()
-        let bridge = island.bridge
-        XCTAssertTrue(bridge.mouseDown(at: island.press, in: island.window, allowed: true))
-        bridge.mouseDragged(at: island.moved, in: island.window, allowed: true)
-        island.layOut()
-        let first = bridge.reorderGeneration
-        XCTAssertEqual(bridge.stage.generation, first)
-
-        bridge.mouseUp(at: island.moved, in: island.window, allowed: true)
-        XCTAssertTrue(bridge.mouseDown(at: island.press, in: island.window, allowed: true))
-        bridge.mouseDragged(at: island.moved, in: island.window, allowed: true)
-        bridge.mouseUp(at: island.moved, in: island.window, allowed: true)
-        let second = bridge.reorderGeneration
-        XCTAssertGreaterThan(second, first)
-        XCTAssertEqual(bridge.settlingTool, .inputLang)
-        island.layOut()
-        XCTAssertEqual(bridge.stage.generation, second, "The latest lift has the picture, the first one is gone")
-        XCTAssertEqual(bridge.stage.tool, .inputLang)
-        XCTAssertNotNil(bridge.stage.settle, "The latest release lands")
-        XCTAssertTrue(bridge.holdsDrawer, "The drawer stays for that landing")
-        island.wait(1.2)
-        XCTAssertNil(bridge.stage.content, "Nothing stays enlarged over the grid")
-        XCTAssertFalse(bridge.holdsDrawer)
-    }
-
-    func testTwoQuickDragsOfTheSameTileWithARedrawBeforeTheSecondReleaseLandTheLatest() throws {
-        let island = try mountIsland()
-        let bridge = island.bridge
-        XCTAssertTrue(bridge.mouseDown(at: island.press, in: island.window, allowed: true))
-        bridge.mouseDragged(at: island.moved, in: island.window, allowed: true)
-        island.layOut()
-        bridge.mouseUp(at: island.moved, in: island.window, allowed: true)
-        XCTAssertTrue(bridge.mouseDown(at: island.press, in: island.window, allowed: true))
-        bridge.mouseDragged(at: island.moved, in: island.window, allowed: true)
-        island.layOut()
-        let second = bridge.reorderGeneration
-        XCTAssertEqual(bridge.stage.generation, second)
-        XCTAssertTrue(bridge.stage.lifted)
-        bridge.mouseUp(at: island.moved, in: island.window, allowed: true)
-        island.layOut()
-        XCTAssertEqual(bridge.stage.generation, second)
-        XCTAssertNotNil(bridge.stage.settle)
-        island.wait(1.2)
-        XCTAssertNil(bridge.stage.content)
-        XCTAssertFalse(bridge.holdsDrawer)
-    }
-
-    /// The production layering: the floating layer is an overlay outside the
-    /// drawer's glass surface, which clips its content on the macOS 14/15
-    /// backdrop. The tile must stay visible below the drawer on both paths.
     func testTheFloatingTileStaysVisibleOutsideTheDrawerOnBothBackdrops() throws {
         let motion = IslandHoverReorderMotion()
         motion.follow(from: CGPoint(x: 0, y: 0), to: CGPoint(x: 0, y: -80))

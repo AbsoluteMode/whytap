@@ -2,8 +2,8 @@ import Foundation
 
 /// User-controlled display preferences. `hideHelpers` is surfaced by
 /// the status-bar menu as "Hide Helpers" and removes inline shortcut
-/// affordances. `hideIslandHoverWidgets` is the Dynamic Island eye
-/// toggle. Closing it turns off the drawer under the pointer.
+/// affordances. Settings → General → Show tools on hover is the inverse
+/// of the existing `hideIslandHoverWidgets` preference.
 /// Explicit requests (Settings -> Features Open/Edit, a tool's hotkey, a
 /// whytap link) still open their panel.
 /// WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
@@ -70,8 +70,8 @@ final class DisplayPreferences: ObservableObject {
         }
     }
 
-    /// The closed eye suppresses automatic expansion on hover. Explicit panel
-    /// requests still open.
+    /// Suppress automatic expansion on hover and audio file drops.
+    /// Explicit panel requests still open.
     @Published var hideIslandHoverWidgets: Bool = false {
         didSet {
             defaults.set(hideIslandHoverWidgets, forKey: Key.hideIslandHoverWidgets)

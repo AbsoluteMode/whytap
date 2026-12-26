@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import SwiftUI
 
 /// Derived state shown by the Dynamic Island. Computed from
@@ -108,39 +109,17 @@ enum IslandState: Equatable {
     }
 }
 
-/// SwiftUI root for the Dynamic Island. The pill literally wraps the
-/// macOS notch — orb on the LEFT of the notch, trigger area on the
-/// RIGHT, hardware cutout in the middle (rendered as a spacer so the
-/// black pill background appears continuous with the physical notch).
-///
-/// **State**:
-/// - `isHovering` — hover-driven. The passive state shows rotating
-///   two-line hints in the right band; hover reveals the two trigger
-///   orbs and opens the lower Drop Mode control.
-/// - Orb composition derives from `AppState.phase` + `AppState.agentPhase`
-///   via `IslandState.from(...)`. No interactive cycle — the pill is a
-///   view-of-state surface.
-///
-/// **Layout dimensions** are forwarded from `IslandPanel` (which reads
-/// them off the selected screen — `IslandScreenResolver.currentDescriptor()`):
-/// - `compactHeight` — pill height in compact state (= notch height,
-///   clamped to `[24, 44]`).
-/// - `compactWidth` — `leftSideWidth + notchWidth + rightSideWidth`.
-/// - `notchWidth` — real notch cutout width or synthetic placeholder
-///   on non-notched screens.
+/// Edge commands, status and answer surfaces. The separate fan owns the
+/// light, search, tool list, live input and meeting controls.
 struct IslandView: View {
 
-    /// Compact pill height (= clamped live menu-bar / notch height).
     let compactHeight: CGFloat
 
     /// Compact pill width on this screen.
     let compactWidth: CGFloat
 
-    /// Width of the gap between the left and right panels — the literal
-    /// notch cutout on notched screens, synthetic placeholder elsewhere.
-    let notchWidth: CGFloat
-    let edge: EdgeAnchor?
-    let onEdgeChange: (EdgePresentation?) -> Void
+    let edge: EdgeAnchor
+    let onEdgeChange: (EdgePresentation) -> Void
     let previewRange: () -> ClosedRange<CGFloat>?
 
     /// Production action closures fired when the trigger orbs are
@@ -196,9 +175,8 @@ struct IslandView: View {
         compactWidth: CGFloat = IslandFrameLayout.leftSideWidth
             + IslandFrameLayout.syntheticNotchWidth
             + IslandFrameLayout.rightSideWidth,
-        notchWidth: CGFloat = IslandFrameLayout.syntheticNotchWidth,
-        edge: EdgeAnchor? = nil,
-        onEdgeChange: @escaping (EdgePresentation?) -> Void = { _ in },
+        edge: EdgeAnchor = .defaultPosition,
+        onEdgeChange: @escaping (EdgePresentation) -> Void = { _ in },
         previewRange: @escaping () -> ClosedRange<CGFloat>? = { nil },
         appState: AppState? = nil,
         onHoverChange: @escaping (Bool) -> Void = { _ in },
@@ -220,7 +198,6 @@ struct IslandView: View {
         let resolvedActions = actions ?? .noOp
         self.compactHeight = compactHeight
         self.compactWidth = compactWidth
-        self.notchWidth = notchWidth
         self.edge = edge
         self.onEdgeChange = onEdgeChange
         self.previewRange = previewRange
@@ -263,9 +240,6 @@ struct IslandView: View {
     /// Hover over the compact pill rectangle (top portion of the host frame).
     /// Tracks the cursor inside `compactWidth × compactHeight` only — the
     /// area below the pill no longer participates in expansion gating.
-    /// Sequences the wing entrance: form grows empty → content fades in.
-    @StateObject private var wingReveal = IslandWingRevealCoordinator()
-
     @State private var pillHovering = false
     /// Hover over the rendered hover panel (Row-1 + Row-2 tile grid). Only
     /// meaningful once expansion has already happened; lets the cursor
@@ -300,11 +274,6 @@ struct IslandView: View {
     /// Until it closes, the pointer and keyboard keep it as usual.
     /// WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
     @State private var explicitlyOpened = false
-    /// While the pointer is still where the taller panel was, the hover zone keeps
-    /// that height so the short Brightness strip does not close the drawer under it.
-    @State private var hoverPanelHeightHold: CGFloat?
-    /// Text entry holds the drawer open without taking focus on ordinary hover.
-    @State private var hoverSearchFocused = false
     /// A brightness-key glance: the strip shows without keyboard focus and closes sooner.
     @State private var hoverPanelGlance = false
     /// The pointer can end a glance without changing how Display was opened.
@@ -319,76 +288,31 @@ struct IslandView: View {
     /// a repeat press extends the window instead of inheriting the old timer.
     @State private var programmaticExpansionCollapseGeneration = 0
     @State private var selectedLanguage: AppLanguage?
-    /// The drawer's More tools section is open; it closes with the drawer.
-    // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
-    @State private var hoverMoreToolsExpanded = false
-
-    /// The pointer band includes the detached panel gap and the current drawer.
+    /// The fan owns search and tools. The command host has no hit area
+    /// until a specific command has been chosen.
     static func hoverPanelHeight(
         for mode: IslandHoverPanelMode,
-        toolCount: Int = HoverLayoutStore.columns,
-        moreTools: Int? = nil,
         pinnedCaseHeight: CGFloat? = nil,
-        edge: Bool = false,
         measured: EdgeContentHeight? = nil
     ) -> CGFloat {
-        var base: CGFloat
+        guard mode != .controls else { return 0 }
+        let base: CGFloat
         switch mode {
-        case .controls:
-            // In Edge, .controls is the closed state and owns no window or hit area.
-            guard !edge else { return 0 }
-            base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount, moreTools: moreTools)
-        case .monitor, .notifications:
-            base = IslandDropModeControl.controlsHoverPanelHeight(toolCount: toolCount)
-        case .tasks:
-            base = IslandDropModeControl.detachedPanelGap + TodoHoverView.contentHeight
-        case .calendar:
-            base = IslandDropModeControl.detachedPanelGap + CalendarHoverView.contentHeight
-        case .history:
-            base = IslandDropModeControl.historyHoverPanelHeight
-        case .caseVault:
-            base = IslandDropModeControl.detachedPanelGap + (pinnedCaseHeight ?? IslandCaseVaultStyle.panelHeight)
-        case .brightness:
-            base = IslandDropModeControl.detachedPanelGap + IslandBrightnessStrip.contentHeight
-        case .languagePicker, .outputLanguagePicker:
-            base = IslandDropModeControl.languagePickerHoverPanelHeight
-        default:
-            base = IslandDropModeControl.hoverPanelHeight
+        case .tasks: base = TodoHoverView.contentHeight
+        case .calendar: base = CalendarHoverView.contentHeight
+        case .caseVault: base = pinnedCaseHeight ?? IslandCaseVaultStyle.panelHeight
+        default: base = 0 // Other commands provide their own fixed or measured height.
         }
-        if edge {
-            let gap = IslandDropModeControl.detachedPanelGap
-            base = gap + mode.edgeHeight(base: base - gap, measured: measured)
-        }
-        return base
+        return IslandDropModeControl.detachedPanelGap + mode.edgeHeight(base: base, measured: measured)
     }
 
-    /// Height of the rendered drawer for the current mode.
-    private var visibleHoverPanelHeight: CGFloat {
-        Self.hoverPanelHeight(
-            for: hoverPanelMode,
-            toolCount: hoverStore.slots.count,
-            moreTools: moreToolsCount(for: hoverPanelMode),
-            pinnedCaseHeight: appState.casePin?.panelHeight,
-            edge: edge != nil, measured: measuredEdgeContent
-        )
-    }
-
-    /// Rows in the expanded More section (only over the tool grid).
-    private func moreToolsCount(for mode: IslandHoverPanelMode) -> Int? {
-        hoverMoreToolsExpanded && mode == .controls ? hoverStore.unpinnedTools.count : nil
+    private var activeHoverPanelHeight: CGFloat {
+        Self.hoverPanelHeight(for: hoverPanelMode, pinnedCaseHeight: appState.casePin?.panelHeight,
+                              measured: measuredEdgeContent)
     }
 
     private var hoverDrawerHeight: CGFloat {
-        max(0, visibleHoverPanelHeight - IslandDropModeControl.detachedPanelGap)
-    }
-
-    /// Hover zone and host band: the drawer, or a still-held taller height.
-    private var activeHoverPanelHeight: CGFloat {
-        Self.heldHoverPanelHeight(visibleHoverPanelHeight, hold: hoverPanelHeightHold)
-    }
-
-    static func heldHoverPanelHeight(_ height: CGFloat, hold: CGFloat?) -> CGFloat {
-        max(height, hold ?? 0)
+        max(0, activeHoverPanelHeight - IslandDropModeControl.detachedPanelGap)
     }
 
     /// Coordinate space the History rows report their frames in; the
@@ -408,7 +332,7 @@ struct IslandView: View {
     /// Combined hover state — `true` whenever the cursor is over either the
     /// compact pill OR (once already expanded) the hover panel below it.
     /// Used everywhere the old single `isHovering` flag was consulted so
-    /// the rest of the view tree (background, camera chrome, hover-callback)
+    /// the rest of the view tree (background and hover callbacks)
     /// still sees a single "is the island lit up" boolean.
     ///
     /// Reads the `mouseExpanded` latch rather than `pillHovering ||
@@ -437,11 +361,6 @@ struct IslandView: View {
             mouseExpanded = next
         }
     }
-
-    /// A small local reveal for the right-side hover controls and lower
-    /// Drop Mode panel.
-    private static let hoverMotion = Animation.spring(response: 0.24, dampingFraction: 0.82)
-    private static let widthGrowth = Animation.spring(response: 0.32, dampingFraction: 0.9)
 
     /// How long a programmatic (⌥N) Hover expansion stays open with no mouse
     /// hover before auto-collapsing. Long enough to read the surfaced panel,
@@ -535,28 +454,7 @@ struct IslandView: View {
         }
     }
 
-    /// Animation for the passive-hint priority gate. Hiding is INSTANT
-    /// (`nil`): the agent recording face inserts with `.transition(.identity)`
-    /// in the same band, so an animated hint fade would overlap the already
-    /// visible "listening…" — and that fade advances on the main thread,
-    /// which dictation start keeps busy, stretching the half-faded overlap to
-    /// hundreds of ms. Revealing the hints back animates normally.
-    static func passiveHintGateAnimation(hasPriorityRightState: Bool) -> Animation? {
-        hasPriorityRightState ? nil : hoverMotion
-    }
-
-    /// Animation for the hover drawer's expand/collapse and panel-mode swap.
-    /// The mouse path animates with the standard `hoverMotion`; a hotkey-driven
-    /// (programmatic) expansion renders instantly — replaying the hover-in
-    /// motion for a keyboard action reads as a stray flicker.
-    static func hoverExpansionAnimation(programmatic: Bool) -> Animation? {
-        programmatic ? nil : hoverMotion
-    }
-
-    /// `true` while the compact pill should be faded to the bare notch after
-    /// the idle timeout (`AppState.idleVisibility == .hiddenIdle`, spec §1). The
-    /// engine only reaches this with every blocker clear, so no agent / meeting
-    /// / notification / update surface is ever mid-fade.
+    /// The light dims only once every active surface has released it.
     private var isIdleHidden: Bool {
         !isCasePinned && appState.idleVisibility == .hiddenIdle
     }
@@ -599,7 +497,7 @@ struct IslandView: View {
     private var isCasePinned: Bool { appState.casePin != nil }
 
     private var agentSurfaceActive: Bool {
-        agentFlow.showsAgentSurface(edge: edge != nil)
+        agentFlow.showsAgentSurface
     }
 
     private var agentResultOnly: Bool {
@@ -608,7 +506,7 @@ struct IslandView: View {
 
     private var visibleCaseDecision: ApprovalFeedback? {
         // A meeting's live waveform is on the resting Edge, outside the compact row.
-        if edge != nil && appState.meetingRecordingActive { return nil }
+        if appState.meetingRecordingActive { return nil }
         return appState.caseDecision
     }
 
@@ -620,7 +518,7 @@ struct IslandView: View {
     }
 
     private var canShareProgress: Bool {
-        if visibleWing == .actionCompleted { return holdsHoverMenu || hoverSearchFocused }
+        if visibleWing == .actionCompleted { return holdsHoverMenu }
         guard working, !agentFlow.answerPanelVisible else { return false }
         switch visibleWing {
         case .recording, .acting, .hidden: return true
@@ -628,8 +526,7 @@ struct IslandView: View {
         }
     }
 
-    private var edgePresentation: EdgePresentation? {
-        guard let edge else { return nil }
+    private var edgePresentation: EdgePresentation {
         let request = appState.meetingSuggestionActive || appState.caseCardAttached
             || appState.caseApprovalActive || appState.layoutSwitchCardAttached
             || (agentFlow.answerPanelVisible && !canShareAnswer)
@@ -720,11 +617,11 @@ struct IslandView: View {
     private func openEdgeTarget(_ target: EdgeFanTarget) {
         // A live readout owns the ring, but only a composer owns the tools.
         if target != .orb && target != .closeAnswer {
-            guard let fan = edgePresentation?.fan, fan.acceptsTools, !fan.hasRequest, !fan.drawerOpen else { return }
+            guard let fan = edgePresentation.fan, fan.acceptsTools, !fan.hasRequest, !fan.drawerOpen else { return }
             openEdgeTool(target)
             return
         }
-        guard let fan = edgePresentation?.fan, fan.voice == nil else { return }
+        guard let fan = edgePresentation.fan, fan.voice == nil else { return }
         if target == .orb, !fan.hasRequest, !fan.drawerOpen, !fan.closesAnswer,
            translationRing.close(fan.command) { return }
         if fan.drawerOpen {
@@ -784,7 +681,6 @@ struct IslandView: View {
     // Keep an outgoing command bound to its own content during the exit animation.
     // A late Back from that command cannot dismiss the next one.
     private var presentedPanelMode: Binding<IslandHoverPanelMode> {
-        guard edge != nil else { return $hoverPanelMode }
         let command = hoverPanelMode
         return Binding(get: { command }, set: { next in
             guard command == hoverPanelMode else { return }
@@ -803,10 +699,9 @@ struct IslandView: View {
     private func closeDrawer() {
         // Release an in-flight recorder before deciding whether the drawer
         // can close. Otherwise clicking the ring can leave its input captured.
-        if edge != nil && hoverHitBridge.holdsDrawer { hoverHitBridge.setEnabled(false) }
+        if hoverHitBridge.holdsDrawer { hoverHitBridge.setEnabled(false) }
         appState.dropTargetsHoverEditor = false
         hoverPanelMode = .controls
-        hoverSearchFocused = false
         hoverVocabularyFocused = false
         hoverPanelGlance = false
         pillHovering = false
@@ -827,11 +722,11 @@ struct IslandView: View {
     }
 
     private var isHoverExpanded: Bool {
-        (edge == nil || hoverPanelMode != .controls) && hoverExpansionAllowed
+        hoverPanelMode != .controls && hoverExpansionAllowed
     }
 
     // A shortcut asks for permission before it supplies its destination.
-    // The pending request must never present the Notch catalog in Edge.
+    // The closed state never creates an empty command panel.
     private var hoverExpansionAllowed: Bool {
         // Union the mouse-hover signal with programmatic expansion (a Hover-slot
         // ⌥N press — D4), then gate the result on the policy so neither path
@@ -840,15 +735,14 @@ struct IslandView: View {
             eyeHidesHover: displayPreferences.hideIslandHoverWidgets,
             explicitlyOpened: explicitlyOpened,
             programmaticExpansion: appState.programmaticHoverExpansion,
-            pointerOrFocusHolds: isHovering || hoverSearchFocused || hoverVocabularyFocused || holdsHoverMenu
+            pointerOrFocusHolds: isHovering || hoverVocabularyFocused || holdsHoverMenu
                 || hoverHitBridge.holdsDrawer,
             policyAllows: IslandHoverPolicy.allowsExpansion(
                 meetingSuggestionActive: appState.meetingSuggestionActive,
                 meetingRecordingActive: appState.meetingRecordingActive,
                 agentFlowActive: agentFlow.blocksHoverDrawer(dropTargetsDrawer: appState.dropTargetsHoverEditor)
                     && !canShareProgress
-                    && !(canShareAnswer && (edge != nil ? explicitlyOpened
-                        : working || holdsHoverMenu || hoverSearchFocused || appState.programmaticHoverExpansion)),
+                    && !(canShareAnswer && explicitlyOpened),
                 caseApprovalActive: appState.caseApprovalActive || appState.layoutSwitchCardAttached
             )
         )
@@ -867,26 +761,7 @@ struct IslandView: View {
         return pointerOrFocusHolds || programmaticExpansion
     }
 
-    private var meetingRecordingSnapshot: IslandMeetingRecordingSnapshot? {
-        guard edge == nil, appState.meetingRecordingActive, !appState.meetingSuggestionActive else {
-            return nil
-        }
-        return IslandMeetingRecordingSnapshot(
-            meter: appState.meetingMeter,
-            isPaused: appState.meetingRecordingPaused
-        )
-    }
-
-    /// Total width the island occupies including the left morph slot. The
-    /// slot is reserved PERMANENTLY (`+ leftNotificationWidth`), whether or
-    /// not a notification is on screen, so the island content never resizes
-    /// when the pill appears/disappears — only the pill's own `.transition`
-    /// plays. The empty slot is transparent and the reserved width sits to
-    /// the LEFT; the island content stays trailing-aligned (pinned to the
-    /// notch), so the island visually stays put. Reserving the width here
-    /// (and permanently in `IslandPanel`'s window frame) is what kills the
-    /// curve-mismatch jitter that used to come from animating two frames on
-    /// different curves.
+    /// Reserve the same preview and Agent margins as the AppKit host.
     private var outerWidth: CGFloat {
         compactWidth + IslandHoverPanelHitZone.leftHostReservation(compactWidth: compactWidth)
             + (agentSurfaceActive ? IslandFrameLayout.rightAgentZoneWidth : 0)
@@ -910,88 +785,30 @@ struct IslandView: View {
     /// transitions (hidden ↔ recording ↔ composing ↔ acting ↔ failed) but
     /// NOT on every recording delta.
     private var visibleWing: IslandAgentFlowStore.Wing {
-        agentFlow.visibleWing(edge: edge != nil)
+        agentFlow.visibleWing
     }
 
-    private var wingFaceID: Int {
-        switch visibleWing {
-        case .hidden: return 0
-        case .recording: return 1
-        case .composing: return 2
-        case .editHint: return 8
-        case .acting: return 3
-        case .failed: return 4
-        case .answerControls: return 5
-        case .deliveryFailed: return 6
-        case .actionCompleted: return 7
-        }
-    }
+    private var activeWingFaceWidth: CGFloat { isCasePinned ? 0 : agentFlow.visibleWingWidth }
 
-    /// The part that fits in the compact band's width is drawn there; the
-    /// remainder extends the right edge of the capsule.
-    private var activeWingFaceWidth: CGFloat { isCasePinned ? 0 : agentFlow.visibleWingWidth(edge: edge != nil) }
-
-    /// How far the single island surface stretches RIGHTWARD for the current
-    /// face — only the face's overflow past the right band
-    /// (`agentWingExtension(faceWidth:)`), `0` when no wing is shown or the
-    /// face fits inside the band. Mirrors `IslandPanel`'s wing-extension
-    /// mapping (the hit-test side) so the rendered black surface and the hit
-    /// zones stay in lockstep. The growth animates via the body's
-    /// `wingFaceID` spring.
     private var activeWingExtension: CGFloat {
         IslandFrameLayout.agentWingExtension(faceWidth: activeWingFaceWidth)
     }
 
-    /// `true` while the acting slot is showing. The acting label is the live
-    /// progress narration, which changes rapidly; springing the wing width on
-    /// every label swap makes the wing shake, so the width snaps instantly
-    /// while acting (the label cross-fades in place) instead of springing.
-    private var wingIsActing: Bool {
-        if case .acting = agentFlow.wing { return true }
-        return false
-    }
-
-    /// Snap (don't spring) the wing width when content drives rapid width
-    /// changes: live narration, the recording ticker's frame-by-frame reveal,
-    /// and the composer once text is being typed. The composer's content lives
-    /// in a separate, instantly-resized panel (`IslandAgentComposerPanel`), so a
-    /// springing black capsule would trail the typed text and briefly leak it
-    /// past the capsule edge onto the desktop. An empty composer still springs
-    /// OPEN to the placeholder floor — only the per-keystroke grow snaps.
-    private var wingSnapsWidth: Bool {
-        if wingIsActing { return true }
-        if case .recording(let transcript) = agentFlow.wing { return !transcript.isEmpty }
-        if case .composing = agentFlow.wing { return !agentFlow.composingText.isEmpty }
-        return false
-    }
-
     @Environment(\.accessibilityReduceMotion) private var reduceRecordingWidthMotion
-
-    private var wingWidthAnimation: Animation? {
-        if wingSnapsWidth { return nil }
-        if case .recording = agentFlow.wing, reduceRecordingWidthMotion { return nil }
-        return Self.widthGrowth
-    }
 
     var body: some View {
         let presentation = edgePresentation
-        // Top-trailing ZStack so the island row stays pinned to the notch
-        // while the agent answer column hangs below it. When the agent flow
-        // is inactive this is a single child (`islandRow`) at the exact
-        // prior size — bit-for-bit the previous trailing-aligned layout.
         ZStack(alignment: .topTrailing) {
             islandRow
 
-            // Notch has one column. Keep an editor mounted when the reply
-            // arrives, then reveal the stored answer as the drawer closes.
-            if agentFlow.answerPanelVisible && !isCasePinned && (edge != nil || !isHoverExpanded) {
+            if agentFlow.answerPanelVisible && !isCasePinned {
                 agentAnswerLayer
             }
         }
         .frame(width: outerWidth, height: outerHeight, alignment: .topTrailing)
-        .environment(\.islandEdgeStyle, edge != nil)
-        .allowsHitTesting(presentation?.showsIsland != false)
-        .accessibilityHidden(presentation?.showsIsland == false)
+        .environment(\.islandEdgeStyle, true)
+        .allowsHitTesting(presentation.showsIsland)
+        .accessibilityHidden(!presentation.showsIsland)
         .onChange(of: presentation, initial: true) { _, presentation in
             onEdgeChange(presentation)
         }
@@ -999,52 +816,24 @@ struct IslandView: View {
         // The separate Edge composer owns focus even when there is no compact
         // row. Don't mount a second, invisible recording ticker just for this.
         .onChange(of: visibleWing == .composing && !isCasePinned, initial: true) { _, wantsFocus in
-            if edge != nil { onAgentKeyboardFocusChange(wantsFocus) }
+            onAgentKeyboardFocusChange(wantsFocus)
         }
-        // Animate the wing's APPEARANCE and FACE changes (recording ->
-        // acting -> …), not every transcript partial. `wingFaceID` collapses
-        // `.recording(transcript:)` to a single token so the live ticker
-        // doesn't re-trigger the layout spring on each delta.
-        .animation(edge == nil ? Self.hoverMotion : nil, value: wingFaceID)
-        // The ticker already paces the recording width. A second animation
-        // would continuously restart and lag behind the emerging letters.
-        .animation(edge == nil ? wingWidthAnimation : nil, value: activeWingFaceWidth)
-        .animation(edge == nil ? Self.hoverMotion : (reduceRecordingWidthMotion ? nil : EdgeCommandMotion(.history).animation),
+        .animation(reduceRecordingWidthMotion ? nil : EdgeCommandMotion(.history).animation,
                    value: agentFlow.answerPanelVisible)
         .transaction { transaction in
-            if edge != nil && reduceRecordingWidthMotion {
+            if reduceRecordingWidthMotion {
                 transaction.animation = nil
                 transaction.disablesAnimations = true
             }
         }
-        // Form-then-content sequencing: flag the coarse hidden↔visible edge
-        // (NOT transcript partials — wingFaceID collapses those) so the
-        // reveal coordinator can hold the face at opacity 0 while the form
-        // grows, then fade it in (see `IslandWingRevealCoordinator`).
-        .onChange(of: edge == nil && wingFaceID != 0, initial: true) { _, visible in
-            wingReveal.wingVisibilityChanged(visible)
-        }
-        // Pin the (smaller-than-window) content box to the window's
-        // top-leading corner. The window is PERMANENTLY agent-sized and owns
-        // its frame (`host.sizingOptions = []` — the hosting view no longer
-        // shrink-wraps the window to the content). Without an explicit
-        // anchor the hosting view would CENTER a fixed-size root in the
-        // larger bounds, drifting the island off the notch. Top-leading is
-        // the stable corner: the window's left edge is the notification
-        // zone's left edge and its top is the screen top, in every state —
-        // so the capsule cannot move when `outerWidth`/`outerHeight` grow
-        // for the agent (the box grows rightward/downward only).
+        // Top-leading keeps the visible controls and their AppKit hit zones
+        // aligned when the host grows to accommodate the answer.
         .frame(
             maxWidth: .infinity,
             maxHeight: .infinity,
             alignment: .topLeading
         )
-        // Critical: without `.ignoresSafeArea()` the NSHostingView
-        // applies the screen's safeAreaInsets to its SwiftUI content,
-        // pushing the pill BELOW the notch (we want it AT the notch).
-        // `NSPrefersDisplaySafeAreaCompatibilityMode = false` in
-        // Info.plist enables modern safe-area semantics; this modifier
-        // is the per-view opt-out for those semantics.
+        // AppKit has already positioned the content in the visible frame.
         .ignoresSafeArea()
     }
 
@@ -1077,15 +866,7 @@ struct IslandView: View {
             // `islandStack` already self-sizes to `compactWidth ×
             // (compactHeight + hoverPanelHeight)` via its own inner `.frame`.
             //
-            // Idle auto-hide (spec §1/§5): fade the whole compact pill — orb
-            // strip, passive hints, right band AND the black camera surface — to
-            // the bare notch after the idle timeout. `.opacity(0)` keeps the
-            // layout/frame intact, so the window never moves (§1.2); the pill
-            // simply becomes invisible + click-through (the panel drops its
-            // compact hit-rect in `.hiddenIdle`). Direction-aware timing: slower
-            // settle out, snappier wake in. The engine only reaches `.hiddenIdle`
-            // with every blocker clear, so no meeting / update / agent surface is
-            // ever mid-fade.
+            // The separate fan dims its light. Hide this host without moving it.
             islandStack
                 .opacity(isIdleHidden ? 0 : 1)
                 .animation(idleFadeAnimation, value: isIdleHidden)
@@ -1097,26 +878,10 @@ struct IslandView: View {
         .frame(
             width: outerWidth,
             height: compactHeight + IslandDropModeControl.hoverPanelHeight,
-            // .topTrailing, NOT .top: when no notification pill is present
-            // the left morph slot's `if let` branch is empty, so its
-            // `.frame(width: leftNotificationWidth)` never materializes and
-            // the HStack does NOT fill `outerWidth`. A plain `.top` then
-            // CENTERS the underfilled row and drags the island ~150pt left
-            // of the notch; trailing pins the capsule (and the agent wing
-            // zone, which the hit zones expect right-anchored) to the
-            // window's right edge regardless of slot materialization.
+            // Leave the preview margin on the left even when its slot is empty.
             alignment: .topTrailing
         )
-        // ROO-221: dedicated transaction so the notification pill's `.transition`
-        // plays deterministically even while the island rebuilds during Drop.
-        // Deleted in 5521636 (hover redesign); without it the pill is lost when
-        // a notification arrives mid-dictation. Do not remove.
-        // Critical: without `.ignoresSafeArea()` the NSHostingView
-        // applies the screen's safeAreaInsets to its SwiftUI content,
-        // pushing the pill BELOW the notch (we want it AT the notch).
-        // `NSPrefersDisplaySafeAreaCompatibilityMode = false` in
-        // Info.plist enables modern safe-area semantics; this modifier
-        // is the per-view opt-out for those semantics.
+        // AppKit has already positioned the content in the visible frame.
         .ignoresSafeArea()
     }
 
@@ -1160,7 +925,7 @@ struct IslandView: View {
         IslandAgentAnswerPanelView(
             responseStore: agentFlow.responseStoreForViews,
             linksSelection: agentLinksSelection,
-            panelWidth: edge == nil ? compactWidth : EdgeAnchor.answerWidth
+            panelWidth: EdgeAnchor.answerWidth
         )
         .environment(\.islandAnswerHitBridge, hoverHitBridge)
         // Measure the rendered card height (before the layout paddings) and
@@ -1176,22 +941,15 @@ struct IslandView: View {
             }
         )
         .padding(.top, compactHeight + IslandFrameLayout.agentWingGap)
-        // Trailing pad = the full wing zone, so the card's right edge lands on
-        // the pill's right edge. With the card sized to the pill width, that
-        // centres it under the notch — matching `IslandAgentHitZones.answerRect`.
+        // Match the AppKit answer rectangle and the active tool offset.
         .padding(.trailing, IslandFrameLayout.rightAgentZoneWidth)
-        .offset(x: isHoverExpanded ? edge?.answerOffset(compactWidth: compactWidth) ?? 0 : 0)
+        .offset(x: isHoverExpanded ? edge.answerOffset(compactWidth: compactWidth) : 0)
         .frame(
             width: outerWidth,
             height: outerHeight,
             alignment: .topTrailing
         )
-        .transition(edge.map {
-            EdgeCommandMotion(.history).transition(from: $0.side, reduced: reduceRecordingWidthMotion)
-        } ?? .asymmetric(
-            insertion: .opacity.combined(with: .move(edge: .bottom)),
-            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
-        ))
+        .transition(EdgeCommandMotion(.history).transition(from: edge.side, reduced: reduceRecordingWidthMotion))
     }
 
     /// The left morph slot is reserved but empty: keeping the width constant
@@ -1202,25 +960,16 @@ struct IslandView: View {
         EmptyView()
     }
 
-    /// The island proper (camera body + compact row + hover panel). Extracted
-    /// from `body` so the left morph slot can sit beside it in an `HStack`.
+    /// Edge accessory row and the open command share a stable host.
     private var islandStackContent: some View {
         let presentation = edgePresentation
-        let rowWidth = presentation?.rowWidth(in: compactWidth) ?? compactWidth
+        let rowWidth = presentation.rowWidth(in: compactWidth)
         return ZStack(alignment: .top) {
             VStack(spacing: 0) {
                 IslandCompactRow(
                     compactHeight: compactHeight,
-                    notchWidth: presentation?.wide == false ? 0 : notchWidth,
-                    orbMode: orbMode,
-                    orbLevels: appState.dictationMeter,
-                    showsRow: presentation?.showsRow != false,
-                    agentPhase: appState.agentPhase,
-                    showsTriggerOrbs: edge == nil ? isHoverExpanded : pillHovering,
-                    meetingSuggestionDeadline: edge == nil && appState.meetingSuggestionActive
-                        ? appState.meetingSuggestionDeadline
-                        : nil,
-                    meetingRecording: meetingRecordingSnapshot,
+                    showsRow: presentation.showsRow,
+                    showsTriggerOrbs: pillHovering,
                     meetingImport: appState.meetingImportStatus,
                     updateAvailable: appState.updateAvailable,
                     updateHitBridge: hoverHitBridge,
@@ -1228,72 +977,21 @@ struct IslandView: View {
                     onJustUpdatedDismiss: {
                         appState.updateController?.dismissJustInstalledIndicator()
                     },
-                    dropModeStatus: edge == nil ? dropModeStatus : nil,
-                    layoutSwitchStatus: edge == nil ? layoutSwitchStatus : nil,
                     agentFlowActive: agentSurfaceActive || isCasePinned,
                     agentResultOnly: agentResultOnly,
                     caseDecision: visibleCaseDecision,
-                    markOnly: presentation?.markOnly == true,
-                    showsHideButton: edge == nil && isHovering && !isCasePinned,
-                    islandHoverWidgetsHidden: displayPreferences.hideIslandHoverWidgets,
-                    onToggleIslandHoverWidgets: {
-                        displayPreferences.hideIslandHoverWidgets.toggle()
-                    },
+                    markOnly: presentation.markOnly,
                     actions: actions
                 )
                 .frame(width: rowWidth, height: compactHeight, alignment: .top)
-                // Pill body: a SINGLE flat-black surface, merging with the
-                // hardware notch without an extra rim. Top corners are square
-                // (flush with the screen edge); the bottom corners round
-                // slightly, like a camera cutout. Drawn as a `.background`
-                // (not a ZStack child) so it can stretch RIGHTWARD past the
-                // compact frame when the agent is active WITHOUT widening the
-                // compact row's layout — `alignment: .leading` pins it to the
-                // capsule's left edge, so the camera never moves; only the
-                // right edge and its rounded bottom-trailing corner travel as
-                // the island grows. The agent phase content is laid over the
-                // extension below, so there is no separate wing background and
-                // no hairline seam: the island reads as one shape growing.
-                // (The hover panel remains a separate detached drawer below —
-                // see the `isHoverExpanded` block.)
                 .background(alignment: .leading) {
-                    // Static host frame at the WIDEST form — only the
-                    // CAShapeLayer's path inside morphs, so width growth is
-                    // pure render-server work (see `IslandCameraSurface`).
-                    if edge != nil {
-                        EdgePanelSurface(capsule: true)
-                            .frame(width: rowWidth + activeWingExtension, height: compactHeight)
-                    } else {
-                        IslandCameraSurface(
-                            compactWidth: compactWidth,
-                            compactHeight: compactHeight,
-                            // A card attached below (meeting nudge, harness
-                            // prompt or its confirmation) squares the bottom so
-                            // both read as one surface.
-                            meetingSuggestionActive: !isCasePinned && (appState.meetingSuggestionActive
-                                || appState.caseCardAttached
-                                || appState.layoutSwitchCardAttached),
-                            trailingExtension: activeWingExtension,
-                            // Use the same width as the content clip for each
-                            // ticker frame or rapidly changing label or input.
-                            animatesWidthChange: !wingSnapsWidth
-                        )
-                        .frame(
-                            width: IslandFrameLayout.mergedCapsuleWidth(
-                                compactWidth: compactWidth,
-                                extension: IslandFrameLayout.agentWingExtension(
-                                    faceWidth: IslandFrameLayout.agentWingComposingWidth
-                                )
-                            ),
-                            height: compactHeight,
-                            alignment: .leading
-                        )
-                    }
+                    EdgePanelSurface(capsule: true)
+                        .frame(width: rowWidth + activeWingExtension, height: compactHeight)
                 }
                 .frame(width: rowWidth, alignment: .leading)
                 .contentShape(Rectangle())
                 .onHover { hovering in
-                    let next = hovering && edgePresentation?.showsIsland != false
+                    let next = hovering && edgePresentation.showsIsland
                         && !hoverHitBridge.blocksPillAfterTodoDrag && IslandHoverPolicy.allowsExpansion(
                         meetingSuggestionActive: appState.meetingSuggestionActive,
                         meetingRecordingActive: appState.meetingRecordingActive,
@@ -1306,43 +1004,16 @@ struct IslandView: View {
                     }
                     pillHovering = next
                 }
-                .frame(width: compactWidth, alignment: presentation?.leading == true ? .leading : .trailing)
-                // Agent phase content (waveform / ticker / pulse / text field)
-                // drawn INSIDE the stretched surface. It BEGINS in the right
-                // band (where the passive hints begin — just past the notch
-                // gap) and runs into the rightward extension, so the dead
-                // black gap between the notch and the content is gone.
-                // Applied AFTER the compact pill's `contentShape`/`onHover` so
-                // the wing's own interactivity (composing TextField clicks,
-                // routed via the AppKit `IslandAgentHitZones.wingRect`) stays
-                // fully independent of the pill's rectangular hover shape —
-                // exactly as when the wing was a separate sibling.
-                //
-                // Right-aligned to the STRETCHED form's right edge: the
-                // leading-anchored face (laid out at `activeWingFaceWidth`) is
-                // offset by `compactWidth + extension - faceWidth`. For every
-                // face ≥ the band width this resolves to `compactWidth -
-                // agentWingInCapsuleWidth` = band-left, so the content's left
-                // edge sits exactly at the end of the notch gap (never under
-                // the notch) and its right edge meets the form's right edge.
-                // The short `.opacity` fade reads as the island filling in;
-                // the width pop rides the body's `wingFaceID` spring.
+                .frame(width: compactWidth, alignment: presentation.leading ? .leading : .trailing)
                 .overlay(alignment: .leading) {
-                    // The clip container lives UNCONDITIONALLY (even with no
-                    // wing) so its width is always an animatable change on an
-                    // EXISTING view — riding the same springs as the black
-                    // surface. With the clip inside the `if`, the freshly
-                    // inserted face arrived at its FINAL width in frame one
-                    // while the surface was still springing wider:
-                    // "listening…" floated over the wallpaper past the
-                    // island's edge, then the field caught up.
+                    // Keep the agent surface over the same hit zones as the compact row.
                     ZStack(alignment: .topLeading) {
                         if let pin = appState.casePin {
                             IslandCaseCloseButton(height: compactHeight, close: { appState.closeCasePin(pin.id) },
                                                   pressed: appState.caseClosePressed)
                                 .offset(x: compactWidth - IslandFrameLayout.rightSideWidth)
                                 .transition(.identity)
-                        } else if visibleWing != .hidden && presentation?.showsRow != false {
+                        } else if visibleWing != .hidden && presentation.showsRow {
                             IslandAgentWingView(
                                 wing: visibleWing,
                                 faceWidth: activeWingFaceWidth,
@@ -1362,24 +1033,9 @@ struct IslandView: View {
                             )
                             .frame(height: compactHeight, alignment: .top)
                             .offset(x: compactWidth + activeWingExtension - activeWingFaceWidth)
-                            // The surface LEADS, the content FOLLOWS: the
-                            // form grows EMPTY, then the face fades in
-                            // (`IslandWingRevealCoordinator`). Explicit state
-                            // — not a `.transition` — so no transaction can
-                            // re-time it into a half-clipped "listenin|"
-                            // frame; the first ~70pt of every face sit inside
-                            // the COMPACT capsule where the travelling clip
-                            // edge can never hide them anyway.
-                            .opacity(edge != nil || wingReveal.revealed ? 1 : 0)
                             .transition(.identity)
                         }
                     }
-                    // Clip the face to the SAME shape the black surface
-                    // (`IslandCameraSurface`) is drawing this frame — same
-                    // width formula, same radii, same transaction — so face
-                    // content can never paint past the island's edge, no
-                    // matter how the insertion and the width springs
-                    // interleave (or stall on a busy main thread).
                     .frame(
                         width: IslandFrameLayout.mergedCapsuleWidth(
                             compactWidth: compactWidth,
@@ -1406,9 +1062,9 @@ struct IslandView: View {
                     .allowsHitTesting(isCasePinned || visibleWing != .hidden)
                 }
 
-                .modifier(EdgeCompactReveal(side: edge?.side, visible: presentation?.showsRow != false))
-                .allowsHitTesting(presentation?.showsRow != false)
-                .accessibilityHidden(presentation?.showsRow == false)
+                .modifier(EdgeCompactReveal(side: edge.side, visible: presentation.showsRow))
+                .allowsHitTesting(presentation.showsRow)
+                .accessibilityHidden(!presentation.showsRow)
 
                 if isHoverExpanded {
                     VStack(spacing: 0) {
@@ -1423,31 +1079,12 @@ struct IslandView: View {
                             mode: dropMode,
                             selectedLanguage: selectedLanguage,
                             targetLanguage: targetLanguage,
-                            meetingRecordingActive: appState.meetingRecordingActive,
-                            working: working,
                             panelMode: presentedPanelMode,
-                            moreToolsExpanded: $hoverMoreToolsExpanded,
                             hoverHitBridge: hoverHitBridge,
-                            onSearchFocusChange: { focused in
-                                hoverSearchFocused = focused
-                                requestPanelKeyboardFocus(hoverPanelMode, glance: hoverPanelGlance, searchFocused: focused)
-                                onHoverChange(isHoverExpanded)
-                            },
                             onVocabularyFocusChange: { focused in
                                 guard hoverPanelMode == .vocabularyEditor else { return }
                                 hoverVocabularyFocused = focused
-                                if !focused, edge == nil {
-                                    hoverPanelMode = .controls
-                                    appState.programmaticHoverExpansion = false
-                                    onKeyboardFocusRequest(hoverSearchFocused)
-                                }
                                 onHoverChange(isHoverExpanded)
-                            },
-                            onSearchWillActivate: { tool in
-                                // Preserve keyboard-opened inline tools after search releases key focus.
-                                if HoverSlotRouter.effect(for: tool).requiresExpansion {
-                                    appState.programmaticHoverExpansion = true
-                                }
                             },
                             hoverStore: hoverStore,
                             hotkeys: HotkeyPreferences.shared,
@@ -1457,14 +1094,6 @@ struct IslandView: View {
                             casePin: $appState.casePin,
                             caseShortcutState: appState,
                             onCaseBusyChange: { appState.caseEditorBusy = $0 },
-                            onToggle: {
-                                // The tile's write happens first, outside the animation; the
-                                // visible switch then animates explicitly.
-                                let next = actions.toggleDropMode(.island)
-                                switchDropMode(to: next)
-                            },
-                            onOpenSettings: actions.openSettings,
-                            onOpenHotkeys: actions.openHotkeys,
                             onOpenHistory: actions.openHistory,
                             historyCards: actions.historyCards,
                             savedDropRequest: $savedDropRequest,
@@ -1482,16 +1111,6 @@ struct IslandView: View {
                             },
                             onPasteHistoryCards: actions.pasteHistoryCards,
                             historyPasteTargetName: actions.historyPasteTargetName,
-                            onOpenNotes: actions.openMeetings,
-                            onOpenMonitor: actions.openMonitor,
-                            onOpenCalendar: actions.openCalendar,
-                            onOpenTranslate: actions.openTranslate,
-                            onOpenSubtitles: actions.openSubtitles,
-                            onOpenHelpCenter: actions.openHelpCenter,
-                            onOpenScreenshot: actions.openScreenshot,
-                            onOpenHelp: actions.openHelp,
-                            onQuit: actions.quitApplication,
-                            onToggleMeetingRecord: actions.toggleMeetingRecord,
                             edgeSession: edgeDrawerSession,
                             onSelectLanguage: { language in
                                 selectedLanguage = language
@@ -1507,7 +1126,7 @@ struct IslandView: View {
                         .environment(\.brightnessOpenedByKey, brightnessOpenedByKey)
                         .frame(width: compactWidth, height: hoverDrawerHeight)
                         .onPreferenceChange(EdgeContentHeight.self) { size in
-                            guard edge != nil, isHoverExpanded, measuredEdgeContent != size else { return }
+                            guard isHoverExpanded, measuredEdgeContent != size else { return }
                             if let size, size.mode != hoverPanelMode { return }
                             measuredEdgeContent = size
                         }
@@ -1516,13 +1135,12 @@ struct IslandView: View {
                                 && !(hoverPanelMode == .calendar && appState.calendarHoverConnectionActive),
                             ignores: { event in
                                 if hoverPanelMode == .history && hoverHitBridge.escapeBelongsToHistory(event) { return true }
-                                guard edge != nil else { return false }
                                 if hoverHitBridge.showsToolMenu || hoverHitBridge.escapeBelongsToDrag(event)
                                     || (event.type == .keyDown && hoverHitBridge.hotkeyEditor != nil) { return true }
                                 if event.type == .keyDown, event.keyCode == 53,
                                    let editor = event.window?.firstResponder as? NSTextView,
                                    editor.hasMarkedText() || (editor.isFieldEditor && !editor.string.isEmpty
-                                        && (hoverPanelMode == .controls || hoverPanelMode == .languagePicker
+                                        && (hoverPanelMode == .languagePicker
                                             || hoverPanelMode == .outputLanguagePicker)) { return true }
                                 return event.window is IslandNotificationPanel || event.window is EdgeFanPanel
                             },
@@ -1547,7 +1165,7 @@ struct IslandView: View {
                         // has left it entirely is removed.
                         // WHY: .project-docs/decisions/2026-11-28-hover-drag-out-whole-tile.md
                         .islandHoverGlassSurface(reportingDrawerTo: hoverHitBridge)
-                        .modifier(EdgeCommandEntrance(mode: hoverPanelMode, side: edge?.side))
+                        .modifier(EdgeCommandEntrance(mode: hoverPanelMode, side: edge.side))
                         // The pointer reached the shorter strip: the held zone below it can go.
                         .onContinuousHover { phase in
                             // Local space: the drawer's top stays put while it shrinks.
@@ -1558,11 +1176,6 @@ struct IslandView: View {
                                Self.releasesHeldHoverZone(pointerY: location.y, drawerHeight: hoverDrawerHeight) {
                                 hoverHitBridge.notePointer(inside: true)
                             }
-                            guard hoverPanelHeightHold != nil,
-                                  Self.releasesHeldHoverZone(pointerY: location.y, drawerHeight: hoverDrawerHeight)
-                            else { return }
-                            hoverPanelHeightHold = nil
-                            onHoverPanelBandHeightChange(visibleHoverPanelHeight)
                         }
                     }
                     // A held zone extends below the drawer as transparent hover space.
@@ -1576,24 +1189,8 @@ struct IslandView: View {
                     .contentShape(Rectangle())
                     .onHover { panelHovering = $0 }
                     .offset(y: EdgeCommandLayout.drawerInset(anchor: edge, bandHeight: activeHoverPanelHeight,
-                        answerHeight: edge != nil && agentFlow.answerPanelVisible ? appState.agentAnswerCardHeight : 0))
-                    // Asymmetric transition so the panel feels natural in
-                    // both directions:
-                    //   - insertion: rises from below — `move(edge: .bottom)`
-                    //     means the panel's bottom edge is anchored, so it
-                    //     appears underneath the compact island and slides
-                    //     up into its final docked position. Reads like a
-                    //     drawer pulling out from beneath the pill.
-                    //   - removal: fades + shrinks in place toward the
-                    //     compact island silhouette. The previous symmetric
-                    //     `.move(edge: .top)` on removal made the panel
-                    //     slide upward through / over the island, which
-                    //     looked like a visual collision before it
-                    //     disappeared.
-                    .transition(edge == nil ? .asymmetric(
-                        insertion: .opacity.combined(with: .move(edge: .bottom)),
-                        removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
-                    ) : .asymmetric(insertion: .identity, removal: .opacity))
+                        answerHeight: agentFlow.answerPanelVisible ? appState.agentAnswerCardHeight : 0))
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity))
                 }
             }
         }
@@ -1603,26 +1200,20 @@ struct IslandView: View {
             alignment: .top
         )
         .coordinateSpace(name: Self.hoverZoneSpace)
-        // The lifted tool while reordering: above the drawer's clip (the
-        // macOS 14/15 backdrop clips everything inside the drawer).
-        // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
-        .overlay(alignment: .topLeading) {
-            IslandHoverFloatingLayer(stage: hoverHitBridge.stage, motion: hoverHitBridge.motion)
-        }
         // Preview bubble for the hovered History row. Lives OUTSIDE the
         // clipped drawer (which would cut anything beyond its bounds) and
         // renders leftward into the window's permanently reserved left
         // notification zone (300pt ≥ bubble 280 + 8 gap). Purely visual:
         // hit-testing stays off so the window's mouse routing is untouched.
         .overlay(alignment: .topLeading) {
-            if let anchor = historyPreviewAnchor, edge == nil || !agentFlow.answerPanelVisible,
+            if let anchor = historyPreviewAnchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .history {
                 HistoryHoverPreviewBubble(
                     card: anchor.card,
                     assetsDirectory: actions.historyAssetsDirectory()
                 )
                 .modifier(EdgePreviewPlacement(rowTop: anchor.rowFrame.minY, range: previewRange()))
-                .offset(x: edge?.opensRight == true ? compactWidth + 8 : -(HistoryHoverPreviewPolicy.bubbleWidth + 8
+                .offset(x: edge.opensRight ? compactWidth + 8 : -(HistoryHoverPreviewPolicy.bubbleWidth + 8
                     + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
                 .allowsHitTesting(false)
                 .transition(previewTransition)
@@ -1630,7 +1221,7 @@ struct IslandView: View {
         }
         // To-do's full-text preview uses the same left zone and placement.
         .overlay(alignment: .topLeading) {
-            if let anchor = todoPreview.anchor, edge == nil || !agentFlow.answerPanelVisible,
+            if let anchor = todoPreview.anchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .tasks,
                let task = PlannerStore.shared.archive.tasks.first(where: { $0.id == anchor.taskID }) {
                 TodoHoverPreviewBubble(
@@ -1638,7 +1229,7 @@ struct IslandView: View {
                     parentTitle: task.parentID.flatMap { id in PlannerStore.shared.archive.tasks.first { $0.id == id }?.title },
                     subtasks: PlannerStore.shared.archive.tasks.filter { $0.parentID == task.id && !$0.completed }.count)
                 .modifier(EdgePreviewPlacement(rowTop: anchor.rowFrame.minY, range: previewRange()))
-                .offset(x: edge?.opensRight == true ? compactWidth + 8 : -(TodoHoverPreviewPolicy.bubbleWidth + 8
+                .offset(x: edge.opensRight ? compactWidth + 8 : -(TodoHoverPreviewPolicy.bubbleWidth + 8
                     + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
                 .allowsHitTesting(false)
                 .transition(previewTransition)
@@ -1646,7 +1237,7 @@ struct IslandView: View {
         }
         // Calendar's event details, same zone; lifted to stay inside the island area.
         .overlay(alignment: .topLeading) {
-            if let anchor = calendarPreview.anchor, edge == nil || !agentFlow.answerPanelVisible,
+            if let anchor = calendarPreview.anchor, !agentFlow.answerPanelVisible,
                isHoverExpanded, hoverPanelMode == .calendar,
                CalendarAvailability.isOpen {
                 let area = compactHeight + activeHoverPanelHeight
@@ -1657,7 +1248,7 @@ struct IslandView: View {
                     .modifier(EdgePreviewPlacement(rowTop: range != nil ? anchor.rowFrame.minY
                         : CalendarEventPreviewPolicy.bubbleTop(eventTop: anchor.rowFrame.minY,
                             bubbleHeight: calendarPreviewHeight, areaHeight: area), range: range))
-                    .offset(x: edge?.opensRight == true ? compactWidth + 8 : -(CalendarEventPreviewPolicy.bubbleWidth + 8
+                    .offset(x: edge.opensRight ? compactWidth + 8 : -(CalendarEventPreviewPolicy.bubbleWidth + 8
                         + IslandHoverPanelHitZone.leftOverhang(compactWidth: compactWidth)))
                     .allowsHitTesting(false)
                     .transition(previewTransition)
@@ -1666,19 +1257,16 @@ struct IslandView: View {
         .animation(previewAnimation, value: historyPreviewAnchor)
         .animation(previewAnimation, value: todoPreview.anchor)
         .animation(previewAnimation, value: calendarPreview.anchor)
-        .animation(edge == nil ? Self.hoverExpansionAnimation(programmatic: appState.programmaticHoverExpansion)
-                   : (isHoverExpanded || reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12)),
+        .animation(isHoverExpanded || reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12),
                    value: isHoverExpanded)
-        .animation(edge == nil ? Self.hoverExpansionAnimation(programmatic: appState.programmaticHoverExpansion) : nil,
-                   value: hoverPanelMode)
+        .animation(nil, value: hoverPanelMode)
     }
 
     private var previewAnimation: Animation? {
-        edge != nil && reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12)
+        reduceRecordingWidthMotion ? nil : .easeOut(duration: 0.12)
     }
 
     private var previewTransition: AnyTransition {
-        guard let edge else { return .opacity }
         guard !reduceRecordingWidthMotion else { return .identity }
         // A preview belongs to a row, even when the ring is above it.
         return .asymmetric(insertion: .offset(x: edge.opensRight ? -6 : 6).combined(with: .opacity),
@@ -1704,10 +1292,7 @@ struct IslandView: View {
             recomputeMouseExpanded()
         }
         .onChange(of: activeHoverPanelHeight) { _, height in
-            if edge != nil { onHoverPanelBandHeightChange(height) }
-        }
-        .onChange(of: hoverMoreToolsExpanded) { _, _ in
-            onHoverPanelBandHeightChange(activeHoverPanelHeight)
+            onHoverPanelBandHeightChange(height)
         }
         // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
         .onChange(of: hoverHitBridge.holdsDrawer) { _, _ in recomputeMouseExpanded() }
@@ -1733,7 +1318,7 @@ struct IslandView: View {
                     hoverPanelGlance = false
                     requestPanelKeyboardFocus(hoverPanelMode, glance: false)
                 }
-            } else if !isCasePinned && !hoverSearchFocused && !hoverVocabularyFocused && !holdsHoverMenu {
+            } else if !isCasePinned && !hoverVocabularyFocused && !holdsHoverMenu {
                 hoverPanelMode = .controls
                 onKeyboardFocusRequest(false)
                 // The mouse left the island: drop any programmatic (⌥N)
@@ -1754,9 +1339,6 @@ struct IslandView: View {
                 requestPanelKeyboardFocus(.calendar, glance: false)
             }
         }
-        .onChange(of: hoverStore.slots.count) { _, _ in
-            onHoverPanelBandHeightChange(activeHoverPanelHeight)
-        }
         .onChange(of: hoverPanelMode) { oldValue, newValue in
             // A logical opening ends immediately, independently of exit animation.
             if oldValue == .brightness { brightnessOpenedByKey = false }
@@ -1768,23 +1350,7 @@ struct IslandView: View {
             if newValue != .history { savedDropRequest = nil }
             if newValue != .vocabularyEditor { hoverVocabularyFocused = false }
             hoverHitBridge.setEnabled(isHoverExpanded)
-            let height = { (mode: IslandHoverPanelMode) in
-                Self.hoverPanelHeight(
-                    for: mode,
-                    toolCount: hoverStore.slots.count,
-                    moreTools: moreToolsCount(for: mode),
-                    pinnedCaseHeight: appState.casePin?.panelHeight,
-                    edge: edge != nil, measured: measuredEdgeContent
-                )
-            }
-            // WHY: .project-docs/decisions/2026-10-18-brightness-tool.md
-            // The strip is far shorter than the tools; a pointer left on a lower
-            // tile would otherwise fall outside the drawer and close it.
-            let hold = edge == nil && newValue == .brightness && panelHovering
-                ? max(height(oldValue), hoverPanelHeightHold ?? 0)
-                : nil
-            hoverPanelHeightHold = hold
-            onHoverPanelBandHeightChange(Self.heldHoverPanelHeight(height(newValue), hold: hold))
+            onHoverPanelBandHeightChange(activeHoverPanelHeight)
             if !isCasePinned {
                 requestPanelKeyboardFocus(newValue, glance: hoverPanelGlance)
             }
@@ -1813,7 +1379,6 @@ struct IslandView: View {
         }
         .onChange(of: displayPreferences.hideIslandHoverWidgets) { _, hidden in
             if hidden && !isCasePinned {
-                hoverSearchFocused = false
                 hoverVocabularyFocused = false
                 hoverPanelMode = .controls
                 onKeyboardFocusRequest(false)
@@ -1829,18 +1394,14 @@ struct IslandView: View {
         .onChange(of: isHoverExpanded) { _, expanded in
             if !expanded {
                 explicitlyOpened = false
-                if edge != nil {
-                    edgeDrawerSession += 1
-                    measuredEdgeContent = nil
-                }
+                edgeDrawerSession += 1
+                measuredEdgeContent = nil
             }
             hoverHitBridge.setEnabled(expanded)
             // The AppKit hit band follows keyboard-held search and inline tools too.
             onHoverChange(expanded)
             if !expanded {
-                hoverMoreToolsExpanded = false
                 appState.dropTargetsHoverEditor = false
-                hoverSearchFocused = false
                 hoverPanelGlance = false
                 hoverVocabularyFocused = false
                 hoverPanelMode = .controls
@@ -1868,23 +1429,21 @@ struct IslandView: View {
             // all explicit; the eye hides only the drawer under the mouse.
             // WHY: .project-docs/decisions/2026-11-28-eye-hides-hover-not-explicit-panels.md
             // WHY: .project-docs/decisions/2026-11-29-eye-keeps-brightness-keys.md
-            if edge != nil {
-                // A hardware brightness key must not replace a command in use
-                // just because its editor has focus and the pointer moved away.
-                if request.isGlance && explicitlyOpened && !hoverPanelGlance {
-                    appState.programmaticHoverExpansion = false
-                    return
-                }
-                dropMode = actions.currentDropMode()
-                if request.panel == .outputLanguagePicker && Self.panelMode(for: request.panel, mode: dropMode) == .controls {
-                    appState.programmaticHoverExpansion = false
-                    showEdgeLaunch(.outputLang)
-                    return
-                }
-                showEdgeLaunch(nil)
+            // A hardware brightness key must not replace a command in use
+            // just because its editor has focus and the pointer moved away.
+            if request.isGlance && explicitlyOpened && !hoverPanelGlance {
+                appState.programmaticHoverExpansion = false
+                return
             }
+            dropMode = actions.currentDropMode()
+            if request.panel == .outputLanguagePicker && Self.panelMode(for: request.panel, mode: dropMode) == .controls {
+                appState.programmaticHoverExpansion = false
+                showEdgeLaunch(.outputLang)
+                return
+            }
+            showEdgeLaunch(nil)
             let wasExpanded = isHoverExpanded
-            if (edge != nil || displayPreferences.hideIslandHoverWidgets), appState.programmaticHoverExpansion {
+            if appState.programmaticHoverExpansion {
                 explicitlyOpened = true
             }
             guard hoverExpansionAllowed else {
@@ -1892,7 +1451,7 @@ struct IslandView: View {
                 return
             }
             if request.isGlance, !Self.brightnessGlanceMayOpen(
-                over: hoverPanelMode, hovering: isHovering, searchFocused: hoverSearchFocused,
+                over: hoverPanelMode, hovering: isHovering, searchFocused: false,
                 vocabularyFocused: hoverVocabularyFocused
             ) {
                 // Text entry or the pointer holds the drawer; the key only changed the level.
@@ -1968,7 +1527,6 @@ struct IslandView: View {
         }
         .onChange(of: appState.meetingSuggestionActive) { _, isActive in
             if isActive && !isCasePinned {
-                hoverSearchFocused = false
                 hoverVocabularyFocused = false
                 pillHovering = false
                 panelHovering = false
@@ -1977,25 +1535,10 @@ struct IslandView: View {
                 appState.programmaticHoverExpansion = false
             }
         }
-        // No `.onChange(meetingRecordingActive)` reset here on purpose:
-        // the user wants hover / drop / agent to keep working during
-        // a meeting. Forcibly collapsing pillHovering + panelHovering
-        // on recording start used to cascade into IslandPanel's
-        // `acceptsExpandedHitTesting = false` (mouse events ignored
-        // outside the compact band) which is exactly the symptom we
-        // need to avoid. The meeting recording slot still owns its
-        // visible area via `.contentShape(Capsule())` on the slot view,
-        // and `meetingSuggestionActive` (the short pre-accept window)
-        // keeps the existing reset so the suggestion pill is not
-        // visually overrun.
+        // Starting a recording must leave open commands and editors intact.
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Whytap Dynamic Island — \(accessibilityLabel)")
-        // Critical: without `.ignoresSafeArea()` the NSHostingView
-        // applies the screen's safeAreaInsets to its SwiftUI content,
-        // pushing the pill BELOW the notch (we want it AT the notch).
-        // `NSPrefersDisplaySafeAreaCompatibilityMode = false` in
-        // Info.plist enables modern safe-area semantics; this modifier
-        // is the per-view opt-out for those semantics.
+        .accessibilityLabel("Whytap Edge — \(accessibilityLabel)")
+        // AppKit has already positioned the content in the visible frame.
         .ignoresSafeArea()
     }
 
@@ -2029,21 +1572,15 @@ struct IslandView: View {
         expiredDropGeneration = nil
     }
 
-    /// The visible Smart/Fast switch. Its motion is scoped to the two views
-    /// that change (the tile symbol and the right-band ON Smart/Fast status),
-    /// not a transaction over the whole island. Before, the icon only
-    /// crossfaded when a click's press spring happened to carry it, a hotkey
-    /// switch cut it, and the status popped in.
+    /// The command and the hotkey publish the same Edge readout.
     // WHY: .project-docs/decisions/2026-11-28-drop-mode-switch-motion.md
     private func switchDropMode(to mode: TranscriptionMode) {
         dropMode = mode
         showDropModeStatus(mode)
     }
 
-    /// The notch has one slot. Edge can acknowledge both changes and must
-    /// keep the Backspace hint until its own undo window ends.
+    /// Keyboard layout and Drop mode can acknowledge changes independently.
     private func showLayoutSwitchStatus(_ status: LayoutSwitchIslandStatus) {
-        if edge == nil { dropModeStatus = nil }
         layoutSwitchStatus = status
         layoutStatusGeneration += 1
         let generation = layoutStatusGeneration
@@ -2058,8 +1595,7 @@ struct IslandView: View {
     }
 
     private func showDropModeStatus(_ mode: TranscriptionMode) {
-        if edge == nil { layoutSwitchStatus = nil }
-        else if edgeLaunch == .outputLang { showEdgeLaunch(nil) }
+        if edgeLaunch == .outputLang { showEdgeLaunch(nil) }
         dropModeStatus = mode
         dropModeStatusGeneration += 1
         let generation = dropModeStatusGeneration
@@ -2076,9 +1612,9 @@ struct IslandView: View {
     }
 
     /// The search and inline tools take keyboard focus; a glance leaves it with the user's app.
-    private func requestPanelKeyboardFocus(_ mode: IslandHoverPanelMode, glance: Bool, searchFocused: Bool? = nil) {
+    private func requestPanelKeyboardFocus(_ mode: IslandHoverPanelMode, glance: Bool) {
         let wantsFocus = isHoverExpanded && Self.panelWantsKeyboardFocus(
-            mode, searchFocused: searchFocused ?? hoverSearchFocused, glance: glance
+            mode, searchFocused: false, glance: glance
         )
         if wantsFocus && mode == .history { onHistoryFocusRequest() }
         else { onKeyboardFocusRequest(wantsFocus) }
@@ -2095,7 +1631,7 @@ struct IslandView: View {
         let generation = programmaticExpansionCollapseGeneration
         DispatchQueue.main.asyncAfter(deadline: .now() + Self.programmaticCollapseDelay(glance: hoverPanelGlance)) {
             guard programmaticExpansionCollapseGeneration == generation, !appState.screenshotPreparing else { return }
-            if !isHovering && !hoverSearchFocused && !hoverVocabularyFocused && !holdsHoverMenu {
+            if !isHovering && !hoverVocabularyFocused && !holdsHoverMenu {
                 appState.programmaticHoverExpansion = false
             }
         }
@@ -2252,38 +1788,16 @@ enum IslandRightBandPriority {
     }
 }
 
-// MARK: - Shared top row (orb · notch gap · right band)
+// MARK: - Compact Edge status
 
-/// The "wrap-around-notch" row used as the entire compact pill content.
-/// Three sections:
-///
-/// ```
-/// [ orb (leftSideWidth) ][ notch gap (notchWidth) ][ right band (rightSideWidth) ]
-/// ```
-///
-/// The middle gap is a `Spacer` of fixed `notchWidth` — leaves visual
-/// room for the physical notch cutout while the surrounding pill
-/// background continues across it (pill ZStack fills the full width).
-///
-/// The right side shows the passive hint at all times, yielding only to
-/// genuine priority states (update pill, drop-mode status, meeting).
-private struct IslandWrapRow: View {
-    @Environment(\.islandEdgeStyle) private var edge
-
+private struct IslandCompactRow: View {
     private var slotTransition: AnyTransition {
-        guard edge else { return .opacity.combined(with: .scale(scale: 0.96)) }
         return reduceMotion ? .identity : .opacity
     }
 
     let compactHeight: CGFloat
-    let notchWidth: CGFloat
-    let orbMode: VoiceOrbMode
-    let orbLevels: DictationMeter
     let showsRow: Bool
-    let agentPhase: AgentPhase
     let showsTriggerOrbs: Bool
-    let meetingSuggestionDeadline: Date?
-    let meetingRecording: IslandMeetingRecordingSnapshot?
     let meetingImport: MeetingImportIslandStatus?
     let updateAvailable: PendingUpdate?
     let updateHitBridge: IslandHoverHitBridge
@@ -2295,8 +1809,6 @@ private struct IslandWrapRow: View {
     /// Dismisses the transient "Updated" pill on tap. Wiring calls
     /// `UpdateController.dismissJustInstalledIndicator()`.
     let onJustUpdatedDismiss: () -> Void
-    let dropModeStatus: TranscriptionMode?
-    let layoutSwitchStatus: LayoutSwitchIslandStatus?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// `true` while the agent flow owns the right band + the rightward
     /// window extension — every right-band slot and the passive hints
@@ -2304,50 +1816,24 @@ private struct IslandWrapRow: View {
     let agentFlowActive: Bool
     let agentResultOnly: Bool
     let caseDecision: ApprovalFeedback?
-    /// Shows the eye toggle in the left side while the cursor is over the
-    /// island. The button replaces the decorative orb only for hover.
-    let showsHideButton: Bool
-    /// Current state of the Dynamic Island eye toggle.
-    let islandHoverWidgetsHidden: Bool
-    /// Toggles the eye. Wired to `DisplayPreferences.hideIslandHoverWidgets`.
-    let onToggleIslandHoverWidgets: () -> Void
+    let markOnly: Bool
     let actions: IslandActions
 
-    private var showsMeetingCountdown: Bool {
-        meetingSuggestionDeadline != nil && !agentFlowActive
-    }
-
-    private var showsMeetingRecording: Bool {
-        IslandRightBandPriority.showsMeetingRecording(
-            meetingRecordingNonNil: meetingRecording != nil,
-            agentFlowActive: agentFlowActive
-        )
-    }
-
-    /// A dropped audio file's hint, work or result. It yields to the agent flow
-    /// and the live meeting layers; the slots below yield to it as they do to
-    /// a recording.
     private var showsMeetingImport: Bool {
         IslandRightBandPriority.showsMeetingImport(
             meetingImportNonNil: meetingImport != nil,
-            showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: showsMeetingRecording,
+            showsMeetingCountdown: false,
+            showsMeetingRecording: false,
             agentFlowActive: agentFlowActive
         )
     }
 
     /// What the lower slots treat as "a meeting owns the band".
-    private var meetingOwnsBand: Bool { showsMeetingRecording || showsMeetingImport }
-
-    /// Update pill visibility — the agent flow and P0 meeting layers
-    /// preempt P1 update, per `IslandRightBandPriority`. The
-    /// `AppState.updateAvailable` value stays set; the pill simply hides
-    /// and re-appears once the higher-priority layer clears.
     private var showsUpdateAvailable: Bool {
         IslandRightBandPriority.showsUpdateAvailable(
             updateAvailableNonNil: updateAvailable != nil,
-            showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: meetingOwnsBand,
+            showsMeetingCountdown: false,
+            showsMeetingRecording: showsMeetingImport,
             agentFlowActive: agentFlowActive
         )
     }
@@ -2360,8 +1846,8 @@ private struct IslandWrapRow: View {
     private var showsJustUpdated: Bool {
         IslandRightBandPriority.showsUpdateAvailable(
             updateAvailableNonNil: justUpdatedVersion != nil,
-            showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: meetingOwnsBand,
+            showsMeetingCountdown: false,
+            showsMeetingRecording: showsMeetingImport,
             agentFlowActive: agentFlowActive
         )
     }
@@ -2372,24 +1858,12 @@ private struct IslandWrapRow: View {
         showsUpdateAvailable || showsJustUpdated
     }
 
-    private var showsDropModeStatus: Bool {
-        IslandRightBandPriority.showsDropModeStatus(
-            dropModeStatusNonNil: dropModeStatus != nil || layoutSwitchStatus != nil,
-            showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: meetingOwnsBand,
-            showsUpdateAvailable: updateSlotOccupied,
-            agentFlowActive: agentFlowActive
-        )
-    }
-
-    // A decision can replace passive hints, never an actionable
-    // slot. It expires on its own clock even when another surface takes over.
     private var hasPriorityOverCase: Bool {
         IslandRightBandPriority.hasPriorityRightState(
-            showsMeetingCountdown: showsMeetingCountdown,
-            showsMeetingRecording: meetingOwnsBand,
+            showsMeetingCountdown: false,
+            showsMeetingRecording: showsMeetingImport,
             showsUpdateAvailable: updateSlotOccupied,
-            showsDropModeStatus: showsDropModeStatus,
+            showsDropModeStatus: false,
             agentFlowActive: agentFlowActive
         )
     }
@@ -2434,134 +1908,63 @@ private struct IslandWrapRow: View {
         }
     }
 
-    // Edge owns a single activity indicator at the screen boundary.
-    // Its auxiliary surfaces never mount or reserve the Notch leading slot.
-    private var notchLeadingSlot: some View {
-        HStack(spacing: 0) {
-            ZStack {
-                if showsHideButton {
-                    IslandHideButton(
-                        compactHeight: compactHeight,
-                        isHidden: islandHoverWidgetsHidden,
-                        action: onToggleIslandHoverWidgets
-                    )
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
-                } else if orbMode.isActive || !(showsCaseDecision || agentResultOnly) {
-                    IslandOrbSlot(
-                        compactHeight: compactHeight,
-                        orbMode: orbMode,
-                        orbLevels: orbLevels
-                    )
-                    .transition(slotTransition)
-                }
-            }
-            // The wing overlays this top-aligned row. When Edge removes
-            // passive hints the smaller orb must not set the row's height.
-            .frame(width: IslandFrameLayout.leftSideWidth, height: compactHeight)
-
-            Spacer()
-                .frame(width: notchWidth)
+    var body: some View {
+        if markOnly && agentResultOnly {
+            // The agent wing draws the result over this slot.
+            Color.clear
+        } else if markOnly, let decision = caseDecision {
+            CaseDecisionMark(decision: decision, compactHeight: compactHeight)
+        } else {
+            fullRow
         }
     }
 
-    var body: some View {
-        HStack(spacing: 0) {
-            if !edge { notchLeadingSlot }
-
-            ZStack {
-                if !edge || (showsRow && !hasPriorityRightState) {
-                    IslandPassiveHintsRolling(compactHeight: compactHeight)
-                        .opacity(hasPriorityRightState ? 0 : 1)
-                        .scaleEffect(hasPriorityRightState ? 0.96 : 1)
-                        // Keep the Notch gate independent of the wing's spring.
-                        .animation(
-                            IslandView.passiveHintGateAnimation(hasPriorityRightState: hasPriorityRightState),
-                            value: hasPriorityRightState
-                        )
-                        .allowsHitTesting(false)
-                        .accessibilityHidden(hasPriorityRightState)
-                }
-
-                if showsMeetingCountdown, let meetingSuggestionDeadline {
-                    IslandMeetingCountdownView(
-                        deadline: meetingSuggestionDeadline,
-                        duration: MeetingsConfig.pillDecisionTimeoutSeconds,
-                        compactHeight: compactHeight
-                    )
-                    .transition(slotTransition)
-                }
-
-                if showsMeetingRecording, meetingSuggestionDeadline == nil, let meetingRecording {
-                    IslandMeetingRecordingSlotView(
-                        snapshot: meetingRecording,
-                        onStop: actions.stopMeetingRecording
-                    )
-                    .transition(slotTransition)
-                    // Clip the slot's hit region to its visible capsule
-                    // shape so it owns clicks only on the timer + Stop
-                    // button area, not the transparent padding around it
-                    // that SwiftUI's default frame-based hit-test would
-                    // otherwise claim. Without this, the slot's frame
-                    // swallows hover events in the right band and the
-                    // parent pill row's `.onHover` never fires — drop /
-                    // agent hover-helper and the island's expansion to
-                    // the hover panel both go silent for the entire
-                    // duration of the meeting. Mirrors the pattern used
-                    // by `IslandUpdateAvailablePill` (also right-band).
-                    .contentShape(Capsule())
-                }
-
-                if showsMeetingImport, let meetingImport {
-                    IslandMeetingImportPill(
-                        status: meetingImport,
-                        onOpen: actions.openImportedMeeting
-                    )
-                    .onAppear { actions.importedMeetingShown() }
-                    .transition(slotTransition)
-                    .contentShape(Capsule())
-                }
-
-                if showsUpdateAvailable, let updateAvailable {
-                    IslandUpdateAvailablePill(
-                        displayVersion: updateAvailable.displayVersion,
-                        stage: pillStage,
-                        hoverExpanded: showsUpdateActions,
-                        onDownload: { updateAvailable.startDownload() },
-                        onSkip: { updateAvailable.hide() },
-                        onInstall: { updateAvailable.install() },
-                        onLater: { updateAvailable.dismiss() },
-                        restartDeferralReason: updateAvailable.restartDeferralReason,
-                        hitBridge: updateHitBridge
-                    )
-                    .id(updateAvailable.buildVersion)
-                    .transition(slotTransition)
-                }
-
-                if showsJustUpdated, let justUpdatedVersion {
-                    IslandJustUpdatedPill(
-                        displayVersion: justUpdatedVersion,
-                        onDismiss: onJustUpdatedDismiss
-                    )
-                    .transition(slotTransition)
-                }
-
-                if showsDropModeStatus, let layoutSwitchStatus {
-                    IslandLayoutSwitchStatusView(status: layoutSwitchStatus)
-                        .transition(slotTransition)
-                } else if showsDropModeStatus, let dropModeStatus {
-                    IslandDropModeStatusView(mode: dropModeStatus)
-                        .transition(slotTransition)
-                }
-
-                if showsCaseDecision, let decision = caseDecision {
-                    CaseDecisionMark(decision: decision, compactHeight: compactHeight)
-                }
+    private var fullRow: some View {
+        ZStack {
+            if showsRow && !hasPriorityRightState {
+                IslandPassiveHintsRolling(compactHeight: compactHeight)
+                    .allowsHitTesting(false)
             }
-            .frame(width: IslandFrameLayout.rightSideWidth, alignment: .center)
-            // WHY: .project-docs/decisions/2026-11-28-drop-mode-switch-motion.md
-            .animation(IslandDropModeControl.switchAnimation(reduceMotion: reduceMotion), value: dropModeStatus)
-            .animation(IslandDropModeControl.switchAnimation(reduceMotion: reduceMotion), value: layoutSwitchStatus)
+
+            if showsMeetingImport, let meetingImport {
+                IslandMeetingImportPill(
+                    status: meetingImport,
+                    onOpen: actions.openImportedMeeting
+                )
+                .onAppear { actions.importedMeetingShown() }
+                .transition(slotTransition)
+                .contentShape(Capsule())
+            }
+
+            if showsUpdateAvailable, let updateAvailable {
+                IslandUpdateAvailablePill(
+                    displayVersion: updateAvailable.displayVersion,
+                    stage: pillStage,
+                    hoverExpanded: showsUpdateActions,
+                    onDownload: { updateAvailable.startDownload() },
+                    onSkip: { updateAvailable.hide() },
+                    onInstall: { updateAvailable.install() },
+                    onLater: { updateAvailable.dismiss() },
+                    restartDeferralReason: updateAvailable.restartDeferralReason,
+                    hitBridge: updateHitBridge
+                )
+                .id(updateAvailable.buildVersion)
+                .transition(slotTransition)
+            }
+
+            if showsJustUpdated, let justUpdatedVersion {
+                IslandJustUpdatedPill(
+                    displayVersion: justUpdatedVersion,
+                    onDismiss: onJustUpdatedDismiss
+                )
+                .transition(slotTransition)
+            }
+
+            if showsCaseDecision, let decision = caseDecision {
+                CaseDecisionMark(decision: decision, compactHeight: compactHeight)
+            }
         }
+        .frame(width: IslandFrameLayout.rightSideWidth, alignment: .center)
     }
 }
 
@@ -2578,128 +1981,6 @@ private struct CaseDecisionMark: View {
         .frame(width: IslandFrameLayout.rightSideWidth, height: compactHeight)
         .allowsHitTesting(false)
         .transition(.identity)
-    }
-}
-
-private struct IslandCompactRow: View {
-    let compactHeight: CGFloat
-    let notchWidth: CGFloat
-    let orbMode: VoiceOrbMode
-    let orbLevels: DictationMeter
-    let showsRow: Bool
-    let agentPhase: AgentPhase
-    let showsTriggerOrbs: Bool
-    let meetingSuggestionDeadline: Date?
-    let meetingRecording: IslandMeetingRecordingSnapshot?
-    let meetingImport: MeetingImportIslandStatus?
-    let updateAvailable: PendingUpdate?
-    let updateHitBridge: IslandHoverHitBridge
-    let justUpdatedVersion: String?
-    let onJustUpdatedDismiss: () -> Void
-    let dropModeStatus: TranscriptionMode?
-    let layoutSwitchStatus: LayoutSwitchIslandStatus?
-    let agentFlowActive: Bool
-    let agentResultOnly: Bool
-    let caseDecision: ApprovalFeedback?
-    let markOnly: Bool
-    let showsHideButton: Bool
-    let islandHoverWidgetsHidden: Bool
-    let onToggleIslandHoverWidgets: () -> Void
-    let actions: IslandActions
-
-    var body: some View {
-        if markOnly && agentResultOnly {
-            // The agent wing draws the result over this slot.
-            Color.clear
-        } else if markOnly, let decision = caseDecision {
-            CaseDecisionMark(decision: decision, compactHeight: compactHeight)
-        } else {
-            fullRow
-        }
-    }
-
-    private var fullRow: some View {
-        IslandWrapRow(
-            compactHeight: compactHeight,
-            notchWidth: notchWidth,
-            orbMode: orbMode,
-            orbLevels: orbLevels,
-            showsRow: showsRow,
-            agentPhase: agentPhase,
-            showsTriggerOrbs: showsTriggerOrbs,
-            meetingSuggestionDeadline: meetingSuggestionDeadline,
-            meetingRecording: meetingRecording,
-            meetingImport: meetingImport,
-            updateAvailable: updateAvailable,
-            updateHitBridge: updateHitBridge,
-            justUpdatedVersion: justUpdatedVersion,
-            onJustUpdatedDismiss: onJustUpdatedDismiss,
-            dropModeStatus: dropModeStatus,
-            layoutSwitchStatus: layoutSwitchStatus,
-            agentFlowActive: agentFlowActive,
-            agentResultOnly: agentResultOnly,
-            caseDecision: caseDecision,
-            showsHideButton: showsHideButton,
-            islandHoverWidgetsHidden: islandHoverWidgetsHidden,
-            onToggleIslandHoverWidgets: onToggleIslandHoverWidgets,
-            actions: actions
-        )
-    }
-}
-
-// MARK: - Meeting countdown
-
-private struct IslandMeetingCountdownView: View {
-    let deadline: Date
-    let duration: TimeInterval
-    let compactHeight: CGFloat
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1.0 / 10.0)) { context in
-            let size = IslandMeetingCountdown.circleSize(forCompactHeight: compactHeight)
-            let remaining = IslandMeetingCountdown.remainingSeconds(
-                now: context.date,
-                deadline: deadline
-            )
-            let progress = IslandMeetingCountdown.progress(
-                now: context.date,
-                deadline: deadline,
-                duration: duration
-            )
-
-            ZStack {
-                Circle()
-                    .stroke(
-                        Color.white.opacity(IslandMeetingCountdown.backgroundRingOpacity),
-                        lineWidth: IslandMeetingCountdown.ringLineWidth
-                    )
-
-                Circle()
-                    .trim(from: 0, to: progress)
-                    .stroke(
-                        Color.white.opacity(IslandMeetingCountdown.foregroundRingOpacity),
-                        style: StrokeStyle(
-                            lineWidth: IslandMeetingCountdown.ringLineWidth,
-                            lineCap: .round
-                        )
-                    )
-                    .rotationEffect(.degrees(-90))
-
-                Text("\(remaining)")
-                    .font(.system(
-                        size: IslandMeetingCountdown.textFontSize,
-                        weight: .semibold,
-                        design: .rounded
-                    ))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(0.88))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.72)
-            }
-            .frame(width: size, height: size)
-            .offset(y: IslandMeetingCountdown.verticalOffset)
-            .accessibilityLabel("Meeting suggestion expires in \(remaining) seconds")
-        }
     }
 }
 
@@ -2779,220 +2060,10 @@ struct IslandLayoutSwitchStatusView: View {
     }
 }
 
-// MARK: - Drop mode status
-
-struct IslandDropModeStatusView: View {
-    let mode: TranscriptionMode
-
-    var body: some View {
-        HStack(spacing: 4) {
-            IslandDropModeStatusActiveBadge()
-
-            Text(IslandDropModeControl.statusModeLabel(for: mode))
-                .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.9))
-                .lineLimit(1)
-                .minimumScaleFactor(0.82)
-        }
-        .padding(.horizontal, 2)
-        .padding(.vertical, 2)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel("Drop mode \(IslandDropModeControl.statusAccessibilityLabel(for: mode))")
-    }
-}
-
-private struct IslandDropModeStatusActiveBadge: View {
-    private var activeColor: Color {
-        Color(
-            red: IslandDropModeStatusStyle.activeRed,
-            green: IslandDropModeStatusStyle.activeGreen,
-            blue: IslandDropModeStatusStyle.activeBlue
-        )
-        .opacity(IslandDropModeStatusStyle.activeOpacity)
-    }
-
-    var body: some View {
-        Text(IslandDropModeControl.statusActiveLabel)
-            .font(.system(size: 7.4, weight: .bold, design: .rounded))
-            .foregroundStyle(activeColor)
-            .lineLimit(1)
-            .minimumScaleFactor(0.72)
-            .frame(
-                width: IslandDropModeStatusStyle.activeRingSize,
-                height: IslandDropModeStatusStyle.activeRingSize
-            )
-            .overlay {
-                Circle()
-                    .stroke(
-                        activeColor.opacity(0.68),
-                        lineWidth: IslandDropModeStatusStyle.activeRingLineWidth
-                    )
-            }
-    }
-}
-
-// MARK: - Meeting recording slot
-
-struct IslandMeetingRecordingSlotView: View {
-    let snapshot: IslandMeetingRecordingSnapshot
-    let onStop: () -> Void
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: IslandMeetingRecordingSlot.verticalSpacing) {
-            HStack(spacing: 0) {
-                Text(snapshot.meter.elapsed)
-                    .font(.system(
-                        size: IslandMeetingRecordingSlot.timerFontSize,
-                        weight: .semibold,
-                        design: .monospaced
-                    ))
-                    .monospacedDigit()
-                    .foregroundStyle(.white.opacity(snapshot.isPaused ? 0.56 : 0.92))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.78)
-
-                Spacer(minLength: 4)
-
-                IslandMeetingRecordingStopButton(action: onStop)
-            }
-            .frame(
-                width: IslandMeetingRecordingSlot.width,
-                height: IslandMeetingRecordingSlot.topHeight
-            )
-
-            IslandMeetingRecordingWaveform(
-                levels: snapshot.meter.levels,
-                isPaused: snapshot.isPaused
-            )
-            .frame(
-                width: IslandMeetingRecordingSlot.width,
-                height: IslandMeetingRecordingSlot.waveHeight
-            )
-        }
-        .frame(
-            width: IslandMeetingRecordingSlot.width,
-            height: IslandMeetingRecordingSlot.totalHeight,
-            alignment: .leading
-        )
-        .offset(y: IslandMeetingRecordingSlot.verticalOffset)
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(
-            snapshot.isPaused
-                ? "Meeting recording paused, \(snapshot.meter.elapsed)"
-                : "Meeting recording, \(snapshot.meter.elapsed)"
-        )
-    }
-}
-
-private struct IslandMeetingRecordingStopButton: View {
-    let action: () -> Void
-    @Environment(\.islandEdgeStyle) private var edge
-    @Environment(\.isEnabled) private var enabled
-    @Environment(\.accessibilityReduceMotion) private var reduced
-    @FocusState private var focused: Bool
-    @State private var hovering = false
-    @GestureState private var pressed = false
-
-    var body: some View {
-        Button {
-            // M4: user stopped the meeting recording.
-            action()
-        } label: {
-            RoundedRectangle(
-                cornerRadius: IslandMeetingRecordingSlot.stopCornerRadius,
-                style: .continuous
-            )
-            .fill(
-                LinearGradient(
-                    colors: [
-                        Color(red: 1.0, green: 0.37, blue: 0.32),
-                        Color(red: 1.0, green: 0.27, blue: 0.23),
-                    ],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .overlay(
-                RoundedRectangle(
-                    cornerRadius: IslandMeetingRecordingSlot.stopCornerRadius,
-                    style: .continuous
-                )
-                .stroke(Color.white.opacity(0.2), lineWidth: 0.5)
-            )
-            .frame(
-                width: IslandMeetingRecordingSlot.stopButtonSize,
-                height: IslandMeetingRecordingSlot.stopButtonSize
-            )
-            .shadow(
-                color: Color(red: 1.0, green: 0.27, blue: 0.23).opacity(0.45),
-                radius: 3,
-                x: 0,
-                y: 1
-            )
-            .brightness(edge && enabled ? (pressed ? -0.16 : (hovering || focused) ? 0.2 : 0) : 0)
-            .scaleEffect(pressed && !reduced ? 0.92 : 1)
-            .animation(reduced ? nil : .spring(response: 0.18, dampingFraction: 0.65), value: pressed)
-        }
-        .buttonStyle(.plain)
-        .focused($focused)
-        .onHover { hovering = $0 }
-        .simultaneousGesture(
-            DragGesture(minimumDistance: 0)
-                .updating($pressed) { _, value, _ in value = true }
-        )
-        .help("Stop meeting recording")
-        .accessibilityLabel("Stop meeting recording")
-    }
-}
-
-struct IslandMeetingRecordingWaveform: View {
-    let levels: [Double]
-    let isPaused: Bool
-
-    var body: some View {
-        Canvas { context, size in
-            let displayLevels = IslandMeetingRecordingSlot.displayLevels(levels)
-            let count = displayLevels.count
-            guard count > 0 else { return }
-            let barWidth = IslandMeetingRecordingSlot.barWidth
-            let gap = count > 1
-                ? max(1, (size.width - barWidth * CGFloat(count)) / CGFloat(count - 1))
-                : 0
-
-            for index in 0..<count {
-                let rawLevel = displayLevels[index]
-                let level = IslandMeetingRecordingSlot.normalizedLevel(rawLevel)
-                let height = max(barWidth, CGFloat(level) * size.height)
-                let x = CGFloat(index) * (barWidth + gap)
-                let y = (size.height - height) / 2
-
-                let center = CGFloat(count - 1) / 2
-                let distance = center == 0 ? 0 : abs(CGFloat(index) - center) / center
-                let alpha = (isPaused ? 0.3 : 0.52) + (1 - distance) * (isPaused ? 0.18 : 0.4)
-                let color = level > 0.82
-                    ? Color(red: 1.0, green: 0.42, blue: 0.37)
-                    : Color.white
-
-                context.fill(
-                    Path(roundedRect: CGRect(
-                        x: x,
-                        y: y,
-                        width: barWidth,
-                        height: height
-                    ), cornerRadius: barWidth / 2),
-                    with: .color(color.opacity(alpha))
-                )
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
 // MARK: - Passive hints
 
 private struct IslandPassiveHintsRolling: View {
     let compactHeight: CGFloat
-    @Environment(\.islandEdgeStyle) private var edge
     @Environment(\.accessibilityReduceMotion) private var reduced
     // Observe the live hotkey config so a rebound shortcut (or the
     // Drop hold-Space gesture) flows into the passive hint rather than a
@@ -3014,13 +2085,8 @@ private struct IslandPassiveHintsRolling: View {
                 compactHeight: compactHeight
             )
             .id(index)
-            .transition(edge ? .opacity :
-                .asymmetric(
-                    insertion: .opacity.combined(with: .move(edge: .bottom)),
-                    removal: .opacity.combined(with: .move(edge: .top))
-                )
-            )
-            .animation(reduced ? nil : .easeInOut(duration: edge ? 0.14 : 0.24), value: index)
+            .transition(.opacity)
+            .animation(reduced ? nil : .easeInOut(duration: 0.14), value: index)
         }
     }
 }
@@ -3139,21 +2205,13 @@ enum IslandHoverPanelMode: Equatable, CaseIterable {
 }
 
 struct IslandDropModeHoverPanel: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let panelWidth: CGFloat
     let mode: TranscriptionMode
     let selectedLanguage: AppLanguage?
     let targetLanguage: AppLanguage?
-    let meetingRecordingActive: Bool
-    var working = false
     @Binding var panelMode: IslandHoverPanelMode
-    /// The More tools section below the footer (owned by IslandView, whose
-    /// drawer height and hover band grow with it).
-    @Binding var moreToolsExpanded: Bool
     @ObservedObject var hoverHitBridge: IslandHoverHitBridge
-    let onSearchFocusChange: (Bool) -> Void
     let onVocabularyFocusChange: (Bool) -> Void
-    let onSearchWillActivate: (HoverTool) -> Void
     @ObservedObject var hoverStore: HoverLayoutStore
     /// Saved shortcuts follow tool IDs across reorders and external changes.
     @ObservedObject var hotkeys: HotkeyPreferences
@@ -3163,12 +2221,6 @@ struct IslandDropModeHoverPanel: View {
     var casePin: Binding<IslandCasePin?> = .constant(nil)
     var caseShortcutState: AppState?
     var onCaseBusyChange: (Bool) -> Void = { _ in }
-    /// The Brightness capsule shows the current level or Extra.
-    @ObservedObject var brightness: ScreenBrightnessController = .shared
-    @ObservedObject var notificationHub: LocalNotificationHub = .shared
-    let onToggle: () -> Void
-    let onOpenSettings: () -> Void
-    let onOpenHotkeys: () -> Void
     let onOpenHistory: () -> HistoryStripMode
     let historyCards: (HistoryStripMode) async -> [HistoryStripCard]
     @Binding var savedDropRequest: HoverPanelRequest?
@@ -3178,42 +2230,10 @@ struct IslandDropModeHoverPanel: View {
     let onHistoryPreviewAnchorChange: (HistoryStripCard, CGRect?) -> Void
     let onPasteHistoryCards: ([HistoryStripCard]) -> Void
     let historyPasteTargetName: () -> String?
-    let onOpenNotes: () -> Void
-    var onOpenMonitor: () -> Void = {}
-    var onOpenCalendar: () -> Void = {}
-    var onOpenTranslate: () -> Void = {}
-    var onOpenSubtitles: () -> Void = {}
-    var onOpenHelpCenter: () -> Void = {}
-    var onOpenScreenshot: () -> Void = {}
-    let onOpenHelp: () -> Void
-    let onQuit: () -> Void
-    /// Manual meeting-record toggle (the "Record" tile). Defaults to a
-    /// no-op so previews/tests don't need to wire it.
-    var onToggleMeetingRecord: () -> Void = {}
     var edgeSession = 0
     let onSelectLanguage: (AppLanguage?) -> Void
     let onSelectOutputLanguage: (AppLanguage?) -> Void
 
-    /// Controls the staged fade-in of the inner controls so the panel
-    /// container reads as "drawer slides up first, then its contents
-    /// populate" instead of buttons riding the slide-in motion of the
-    /// panel itself. Flipped to `true` from `.onAppear` so it fires on
-    /// every fresh hover (the view is recreated each time the outer
-    /// `if isHoverExpanded` flips). The delayed opacity animation is
-    /// what produces the perceived two-stage entrance.
-    @State private var contentsVisible = false
-    @State private var outputFastNoticeVisible = false
-    @State private var outputFastNoticeGeneration = 0
-    /// Island tool reorder: each tile's frame in the grid's space, and the
-    /// tool drawn above the grid while it is lifted and while it settles.
-    /// Read only at a lift and a landing, so it is a plain box: as @State it
-    /// re-rendered the whole drawer on every frame of every tile animation.
-    // WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md
-    @State private var tileFrameBox = IslandHoverTileFrameBox()
-    @State private var searchQuery = ""
-    @Environment(\.islandEdgeStyle) private var edgeStyle
-    @State private var searchFocused = false
-    @State private var selectedSearchIndex = 0
     @State private var historyMode: HistoryStripMode = .clipboard
     @State private var historyTargetAppName: String?
     /// Cards for the open History panel. Loaded OFF the main thread (the
@@ -3242,117 +2262,50 @@ struct IslandDropModeHoverPanel: View {
         })
     }
     /// The More section is in the view tree (hidden until opened).
-    @State private var moreToolsMounted = false
-    /// A tool just added from More: the grid scrolls to it when it overflows.
-    @State private var revealedTool: HoverTool?
+    private var hitTargetContext: String {
+        "\(panelMode)|\(mode)|" + hoverStore.slots.map(\.rawValue).joined(separator: ",")
+    }
+
+    private var hitTargetSurface: IslandHoverHitTargetID.Surface {
+        panelMode == .edgeShortcuts ? .edgeShortcuts : .navigation
+    }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            if edgeStyle {
-                VStack(spacing: 0) {
-                    if let title = panelMode.edgeTitle, let tool = panelMode.edgeTool {
-                        EdgeCommandHeader(title: title, tool: tool) { panelMode = .controls }
-                    }
-                    panelContents
-                }
-                .id(panelMode)
-                .id(edgeSession)
-                .transition(.identity)
-            } else if panelMode == .controls {
-                controls.transition(.opacity.combined(with: .scale(scale: 0.98)))
-            } else {
-                panelContents
+        VStack(spacing: 0) {
+            if let title = panelMode.edgeTitle, let tool = panelMode.edgeTool {
+                EdgeCommandHeader(title: title, tool: tool) { panelMode = .controls }
             }
+            panelContents
         }
-
+        .id(panelMode)
+        .id(edgeSession)
+        .transition(.identity)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         .environment(\.islandHoverNavigation,
             IslandHoverNavigationContext(bridge: hoverHitBridge, context: hitTargetContext))
         .islandHoverHitRegion(bridge: hoverHitBridge, surface: .navigation)
-        .overlay(alignment: .bottom) {
-            if !edgeStyle && outputFastNoticeVisible && !showsMoreToolsSection && hoverHitBridge.hotkeyEditor == nil {
-                Text(IslandOutputLanguageControl.smartOnlyNotice)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.9))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
-                    .background(Capsule().fill(.white.opacity(0.16)))
-                    .padding(.bottom, 8)
-                    .transition(.opacity)
-            }
-        }
-        .animation(edgeStyle || reduceMotion ? nil : .easeInOut(duration: 0.16), value: panelMode)
-        .onChange(of: panelMode) { _, newMode in
+        .animation(nil, value: panelMode)
+        .onChange(of: panelMode, initial: true) { _, newMode in
             hoverHitBridge.setSurface(hitTargetSurface)
             hoverHitBridge.setContext(hitTargetContext)
-            if newMode != .controls {
-                setSearchFocus(false)
-            }
-            if newMode == .outputLanguagePicker || (edgeStyle && newMode != .controls) {
-                outputFastNoticeGeneration += 1   // invalidate the pending auto-clear
-                outputFastNoticeVisible = false
-            }
-        }
-        // Capture once on entry, including a shortcut that mounts History
-        // directly. On Notch, onAppear and a mode change can coincide.
-        .onChange(of: panelMode, initial: true) { _, newMode in
             if newMode == .history {
                 historyMode = onOpenHistory()
                 historyTargetAppName = historyPasteTargetName()
             }
         }
-        // Two-stage hover entrance: the panel container's own
-        // .transition(.move(edge: .bottom)) on the parent slides the
-        // drawer up first; then the contents fade in over ~0.18s after
-        // a small delay so the buttons appear to "fill in" inside the
-        // settled drawer. Without the delay buttons rode the slide-in
-        // motion of the panel and the eye read it as a single chunky
-        // animation — Maxim asked for the staged feel.
-        .opacity(edgeStyle || contentsVisible ? 1 : 0)
-        .animation(
-            edgeStyle || reduceMotion ? nil : .easeOut(duration: 0.18).delay(0.16),
-            value: contentsVisible
-        )
         .onAppear {
-            contentsVisible = true
-            if !edgeStyle {
-                // After the Notch drawer's entrance, build More while nothing moves.
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { moreToolsMounted = true }
-            }
-            hoverHitBridge.setSurface(hitTargetSurface)
-            hoverHitBridge.setContext(hitTargetContext)
             hoverHitBridge.layoutStore = hoverStore
             hoverHitBridge.hotkeys = hotkeys
-            hoverHitBridge.setMoreToolsExpanded(showsMoreToolsSection)
-            // Brightness keys may have changed the level since the last hover.
-            if hoverStore.slots.contains(.brightness) { brightness.refresh() }
         }
         .onDisappear {
             hoverHitBridge.setEnabled(false)
-            setSearchFocus(false)
         }
-        .onChange(of: hoverStore.slots) { old, new in
+        .onChange(of: hoverStore.slots) { _, _ in
             // An external layout edit can move the cell out of the viewport.
             hoverHitBridge.hotkeyEditor?.cancel()
             hoverHitBridge.setContext(hitTargetContext)
-            if let added = new.first(where: { !old.contains($0) }) { revealedTool = added }
-            // A removed tile or an added row leaves no stale description.
-            hoverHitBridge.clearTileHover()
         }
-        .onChange(of: moreToolsExpanded) { _, expanded in
-            hoverHitBridge.setMoreToolsExpanded(expanded)
-            hoverHitBridge.setContext(hitTargetContext)
-        }
-        .onChange(of: hoverHitBridge.reorderPhase) { _, phase in reorderPhaseChanged(phase) }
         .onChange(of: mode) { _, _ in hoverHitBridge.setContext(hitTargetContext) }
-        .onChange(of: searchQuery) { _, _ in
-            if IslandHoverToolSearch.isFiltering(searchQuery) {
-                moreToolsExpanded = false
-            }
-            hoverHitBridge.setSurface(hitTargetSurface)
-            hoverHitBridge.setContext(hitTargetContext)
-            selectedSearchIndex = 0
-        }
         // A second notice can target another row while Drop is already
         // open. Never show clickable stale rows during that asynchronous load.
         .task(id: historyLoad) {
@@ -3375,7 +2328,7 @@ struct IslandDropModeHoverPanel: View {
 
     @ViewBuilder
     private var panelContents: some View {
-        if edgeStyle && panelMode == .edgeShortcuts {
+        if panelMode == .edgeShortcuts {
             EdgeShortcutPicker(store: hoverStore, hotkeys: hotkeys, bridge: hoverHitBridge, mode: mode,
                                context: hitTargetContext, width: panelWidth,
                                done: { hoverHitBridge.dismissals.send(()) })
@@ -3384,14 +2337,14 @@ struct IslandDropModeHoverPanel: View {
                 selectedLanguage: selectedLanguage,
                 onSelectLanguage: onSelectLanguage
             )
-            .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.identity)
         } else if panelMode == .outputLanguagePicker {
             IslandLanguagePickerPanel(
                 selectedLanguage: targetLanguage,
                 leadingOption: IslandLanguageControl.offOption(),
                 onSelectLanguage: onSelectOutputLanguage
             )
-            .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.identity)
         } else if panelMode == .history {
             HistoryHoverView(
                 mode: selectedHistoryMode,
@@ -3405,20 +2358,20 @@ struct IslandDropModeHoverPanel: View {
                     panelMode = .controls  // release key before synth Cmd+V
                 },
                 onEdgeBack: { panelMode = .controls },
-                pendingRowCount: (edgeStyle || savedDropRequest != nil) && loadedHistory != historyLoad ? historyCardsCache.count : nil,
+                pendingRowCount: loadedHistory != historyLoad ? historyCardsCache.count : nil,
                 savedDropID: savedDropRequest?.dropHistoryID,
                 onKeyMonitorReady: { keys in
                     hoverHitBridge.edgeHistoryKeys = keys
                 }
             )
             .id(savedDropRequest?.token)
-            .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.identity)
         } else if panelMode == .notifications {
             NotifyHoverPanel(onBack: { panelMode = .controls })
-                .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.identity)
         } else if panelMode == .monitor {
             MonitorHoverPanel(onBack: { panelMode = .controls })
-                .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.identity)
         } else if panelMode == .tasks {
             TodoHoverView(model: .shared, controller: .shared, onBack: {
                 guard panelMode == .tasks else { return }
@@ -3428,27 +2381,27 @@ struct IslandDropModeHoverPanel: View {
                     panelMode = .controls
                 }
             })
-                .transition(edgeStyle ? .identity : .opacity)
+                .transition(.identity)
         } else if panelMode == .calendar {
             CalendarHoverView(model: .shared, onBack: { panelMode = .controls })
-                .transition(edgeStyle ? .identity : .opacity)
+                .transition(.identity)
         } else if panelMode == .brightness {
             IslandBrightnessStrip(onBack: { panelMode = .controls })
-                .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.identity)
         } else if panelMode == .vocabularyEditor {
             IslandVocabularyEditorPanel(
                 viewModel: vocabularyViewModel,
                 onFocusChange: onVocabularyFocusChange
             )
-            .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.identity)
         } else if panelMode == .fillerEditor {
             IslandFillerEditorPanel(
                 viewModel: fillerViewModel
             )
-            .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.identity)
         } else if panelMode == .switchWords {
             IslandSwitchWordsPanel(controller: LayoutSwitchController.shared)
-                .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+                .transition(.identity)
         } else if panelMode == .caseVault {
             IslandCaseVaultPanel(
                 viewModel: caseViewModel,
@@ -3459,535 +2412,10 @@ struct IslandDropModeHoverPanel: View {
                 shortcutState: caseShortcutState,
                 onBusyChange: onCaseBusyChange
             )
-            .transition(edgeStyle ? .identity : .opacity.combined(with: .scale(scale: 0.98)))
+            .transition(.identity)
         }
     }
 
-    private func showOutputFastNotice() {
-        withAnimation(.easeIn(duration: 0.14)) {
-            outputFastNoticeVisible = true
-        }
-        outputFastNoticeGeneration += 1
-        let generation = outputFastNoticeGeneration
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-            guard outputFastNoticeGeneration == generation else { return }
-            withAnimation(.easeOut(duration: 0.2)) {
-                outputFastNoticeVisible = false
-            }
-        }
-    }
-
-    /// Three compact capsules fit within the same width as the island.
-    private var toolSearchField: some View {
-        IslandHoverSearchField(
-            text: $searchQuery,
-            onFocusChange: setSearchFocus,
-            onCommand: handleSearchCommand
-        )
-        .switchLayoutOnTyping()
-        .frame(height: IslandHoverToolSearch.fieldHeight)
-        .modifier(IslandToolSearchSurface())
-        .disabled(hoverHitBridge.hotkeyEditor != nil)
-        .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
-        .padding(.horizontal, 10)
-        .padding(.vertical, IslandHoverToolSearch.fieldVerticalInset)
-    }
-
-    private var controls: some View {
-        VStack(spacing: 0) {
-            toolSearchField
-
-            if IslandHoverToolSearch.isFiltering(searchQuery) {
-                searchResults
-            } else {
-                // Every row centers the complete button in the free region
-                // between search and description. Hints overlay the top edge;
-                // they never consume height or move a row on hover.
-                IslandHoverGlassControlsContainer {
-                    toolGrid
-                }
-                .onPreferenceChange(IslandHoverTileFramesKey.self) { tileFrameBox.frames = $0 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
-
-            }
-
-            // Divider
-            Rectangle()
-                .fill(Color.white.opacity(0.10))
-                .frame(height: IslandHoverControlsLayout.dividerHeight)
-
-            // Description strip. With tools to add it is one full-width
-            // More tools button (WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md).
-            Group {
-                if let editor = hoverHitBridge.hotkeyEditor {
-                    IslandHoverHotkeyFooter(editor: editor)
-                } else if let notice = hoverHitBridge.hotkeyNotice {
-                    Text(notice)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.center)
-                        .padding(.horizontal, 12)
-                        .task(id: notice) {
-                            do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                            hoverHitBridge.clearHotkeyNotice()
-                        }
-                } else if showsMoreToolsToggle {
-                    IslandHoverMoreToolsStrip(
-                        expanded: moreToolsExpanded,
-                        description: descriptionText,
-                        shortcut: hoveredMoreShortcut,
-                        bridge: hoverHitBridge,
-                        hitContext: hitTargetContext,
-                        action: toggleMoreTools
-                    )
-                } else {
-                    HStack(spacing: 0) {
-                        Text(descriptionText ?? "")
-                            .font(.system(size: 12, weight: .regular))
-                            .foregroundStyle(.white.opacity(0.55))
-                            .lineLimit(2)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .animation(.easeInOut(duration: 0.15), value: descriptionText)
-                            .padding(.leading, 16)
-                            .padding(.trailing, 8)
-                        Spacer()
-                    }
-                }
-            }
-            .frame(height: IslandHoverControlsLayout.descriptionHeight)
-            .islandHoverHitRegion(bridge: hoverHitBridge, surface: .moreToggle)
-
-            // Built once the drawer has settled and kept while it is open:
-            // opening More then only animates its height and opacity. Built on
-            // the click it cost one 30-55 ms frame (2026-11-27 measurement).
-            if moreToolsMounted || showsMoreToolsSection {
-                IslandHoverMoreToolsSection(
-                    tools: hoverStore.unpinnedTools,
-                    rowLimit: IslandHoverMoreToolsLayout.maxVisibleRows,
-                    panelWidth: panelWidth,
-                    bridge: hoverHitBridge,
-                    hitContext: hitTargetContext,
-                    mode: mode,
-                    hovered: $hoverHitBridge.hoveredMoreControl,
-                    shortcut: tileShortcut,
-                    onActivate: activateTool
-                )
-                .frame(height: showsMoreToolsSection
-                       ? IslandHoverMoreToolsLayout.sectionHeight(toolCount: hoverStore.unpinnedTools.count) : 0,
-                       alignment: .top)
-                .clipped()
-                .opacity(showsMoreToolsSection ? 1 : 0)
-                .disabled(!showsMoreToolsSection || hoverHitBridge.hotkeyEditor?.surface == .tile)
-                .allowsHitTesting(showsMoreToolsSection && hoverHitBridge.hotkeyEditor?.surface != .tile)
-                .accessibilityHidden(!showsMoreToolsSection || hoverHitBridge.hotkeyEditor?.surface == .tile)
-            }
-        }
-    }
-
-
-    // MARK: - Tool grid
-    // WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md
-
-    /// An added tile is there at once: it fades in within 0.12 s (also a
-    /// dissolve under Reduce Motion) while it grows from 0.85 with the
-    /// edit's spring. A spring-driven fade from 0.6 left it at about a
-    /// quarter of its opacity 50 ms after the click. A removed tile shrinks
-    /// and fades with the spring.
-    // WHY: .project-docs/decisions/2026-11-28-hover-drag-out-whole-tile.md
-    static let tileTransition = AnyTransition.asymmetric(
-        insertion: .scale(scale: 0.85).combined(with: .opacity.animation(.easeOut(duration: 0.12))),
-        removal: .scale(scale: 0.6).combined(with: .opacity)
-    )
-
-    private var tiles: some View {
-        IslandHoverTileGridLayout(rowSpacing: IslandHoverControlsLayout.rowSpacing) {
-            // Identity by tool, so a reorder slides tiles instead of redrawing them.
-            ForEach(hoverStore.slots, id: \.self) { tool in
-                gridTile(tool)
-            }
-        }
-        .padding(.horizontal, IslandHoverControlsLayout.horizontalInset)
-        .padding(.vertical, IslandHoverControlsLayout.gridVerticalInset)
-    }
-
-    /// The grid scrolls only past four rows; below that it is laid out
-    /// directly, with no scroll container to re-measure on every frame.
-    @ViewBuilder
-    private var toolGrid: some View {
-        let count = hoverStore.slots.count
-        Group {
-            if IslandHoverControlsLayout.requiresScrolling(toolCount: count) {
-                ScrollViewReader { gridScroll in
-                    ScrollView(.vertical) { tiles }
-                        .scrollDisabled(hoverHitBridge.hotkeyEditor != nil)
-                        .onChange(of: hoverHitBridge.hotkeyEditor?.tool) { _, tool in
-                            if let tool, hoverStore.slots.contains(tool) { gridScroll.scrollTo(tool) }
-                        }
-                        .onChange(of: revealedTool) { _, tool in
-                            guard let tool else { return }
-                            withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
-                                gridScroll.scrollTo(tool, anchor: .bottom)
-                            }
-                            revealedTool = nil
-                        }
-                }
-            } else {
-                tiles
-            }
-        }
-        .frame(height: IslandHoverControlsLayout.gridHeight(toolCount: count), alignment: .top)
-        .clipped()
-        // Measure the clipped viewport, never the entire scrolling grid.
-        .islandHoverHitRegion(bridge: hoverHitBridge, surface: .tile)
-    }
-
-    private func gridTile(_ tool: HoverTool) -> some View {
-        let editing = hoverHitBridge.hotkeyEditor?.tool == tool
-        let width = IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth)
-        return ZStack {
-            if let editor = hoverHitBridge.hotkeyEditor, editing {
-                IslandHoverHotkeyCell(editor: editor, bridge: hoverHitBridge, context: hitTargetContext, width: width)
-                    .transition(.opacity)
-            } else {
-                tileView(for: tool, circleSize: IslandHoverPanelControl.iconSize)
-                    .islandHoverHitTarget(
-                        bridge: hoverHitBridge,
-                        id: IslandHoverHitTargetID(surface: .tile, tool: tool),
-                        context: hitTargetContext,
-                        action: { activateTool(tool) }
-                    )
-                    .disabled(tool.isComingSoon || blocksRecording(tool) || hoverHitBridge.hotkeyEditor != nil)
-                    .accessibilityHidden(hoverHitBridge.hotkeyEditor != nil)
-                    // Track the actual capsule, excluding row padding and the hint.
-                    .onHover { hoverHitBridge.noteTileHover(tool, inside: $0) }
-                    .accessibilityActions {
-                        Button("Set Hotkey") { hoverHitBridge.editHotkey(for: tool) }
-                        if HoverLayoutStore.canUnpin(tool) {
-                            Button("Remove from Hover") { hoverHitBridge.unpin(tool) }
-                        }
-                    }
-                    .transition(.opacity)
-            }
-        }
-            .animation(IslandHoverHotkeyCell.transitionAnimation(reduceMotion: reduceMotion), value: editing)
-            .overlay(alignment: .top) {
-                if hoverHitBridge.hoveredTile == tool, let shortcut = tileShortcut(for: tool) {
-                    IslandHoverHotkeyHint(contents: shortcut.contents, width: width, saved: true)
-                        .offset(y: -IslandHoverHotkeyHint.savedOffset)
-                        .accessibilityHidden(true)
-                        .transition(.identity)
-                }
-            }
-            .background(IslandHoverTileFrameReporter(tool: tool, space: IslandView.hoverZoneSpace))
-            .opacity(hoverHitBridge.reorderingTool == tool || hoverHitBridge.settlingTool == tool ? 0 : 1)
-            .frame(height: IslandHoverControlsLayout.rowHeight, alignment: .center)
-            // Inserted and removed tiles scale and fade; a reorder moves
-            // them (same identity) without a transition.
-            .transition(Self.tileTransition)
-    }
-
-    // MARK: - More tools
-    // WHY: .project-docs/decisions/2026-11-26-hover-unpin-and-more-tools.md
-
-    /// Over the grid only; hidden when every tool is already in the island,
-    /// unless the section is open (it then says so and still closes here).
-    private var showsMoreToolsToggle: Bool {
-        !IslandHoverToolSearch.isFiltering(searchQuery)
-            && (moreToolsExpanded || !hoverStore.unpinnedTools.isEmpty)
-    }
-
-    private var showsMoreToolsSection: Bool {
-        moreToolsExpanded && !IslandHoverToolSearch.isFiltering(searchQuery)
-    }
-
-    private func toggleMoreTools() {
-        // The strip stays where it is: the section opens and closes below
-        // it, so a second click under the same pointer closes it. The drawer
-        // grows in the same transaction, so its height and the section's
-        // fade move together instead of the drawer jumping first.
-        withAnimation(reduceMotion ? nil : IslandHoverHitBridge.reorderAnimation) {
-            moreToolsExpanded.toggle()
-        }
-    }
-
-    private var hoveredMoreShortcut: HotkeyShortcut? {
-        guard showsMoreToolsSection, hoverHitBridge.hoveredTile == nil,
-              let target = hoverHitBridge.hoveredMoreControl, !target.isPin, let tool = target.tool else { return nil }
-        return tileShortcut(for: tool)
-    }
-
-    private var descriptionText: String? {
-        if let control = hoverHitBridge.hoveredMoreControl, control.isPin, let tool = control.tool, showsMoreToolsSection {
-            return "Add \(HoverToolRegistry.info(for: tool).title) to Hover"
-        }
-        if showsMoreToolsSection && outputFastNoticeVisible && (descriptionTool == nil || descriptionTool == .outputLang) {
-            return IslandOutputLanguageControl.smartOnlyNotice
-        }
-        return descriptionTool.map { tool in
-            HoverToolRegistry.description(for: tool, mode: mode, inputLanguage: selectedLanguage,
-                                          outputLanguage: targetLanguage)
-        }
-    }
-
-    private var hitTargetContext: String {
-        "\(panelMode)|\(searchQuery)|\(mode)|\(moreToolsExpanded)|" + hoverStore.slots.map(\.rawValue).joined(separator: ",")
-    }
-
-    private var hitTargetSurface: IslandHoverHitTargetID.Surface {
-        if panelMode == .edgeShortcuts { return .edgeShortcuts }
-        guard !edgeStyle, panelMode == .controls else { return .navigation }
-        return IslandHoverToolSearch.isFiltering(searchQuery) ? .result : .tile
-    }
-
-    private func blocksRecording(_ tool: HoverTool) -> Bool {
-        tool == .meetingRecord && working && !meetingRecordingActive
-    }
-
-    private var searchMatches: [HoverTool] {
-        IslandHoverToolSearch.results(for: searchQuery).filter { !blocksRecording($0) }
-    }
-
-    /// While searching, the footer reads the same index as the row highlight,
-    /// so the two can never disagree; hovering a row moves that index.
-    private var descriptionTool: HoverTool? {
-        if IslandHoverToolSearch.isFiltering(searchQuery) {
-            return IslandHoverToolSearch.selectedTool(in: searchMatches, at: selectedSearchIndex)
-        }
-        return hoverHitBridge.hoveredTile ?? (showsMoreToolsSection ? hoverHitBridge.hoveredMoreControl?.tool : nil)
-    }
-
-    private func setSearchFocus(_ focused: Bool) {
-        guard searchFocused != focused else { return }
-        searchFocused = focused
-        onSearchFocusChange(focused)
-    }
-
-    private func handleSearchCommand(_ command: IslandHoverSearchCommand) {
-        let matches = searchMatches
-        switch command {
-        case .previous, .next:
-            if let next = IslandHoverToolSearch.nextSelection(
-                current: selectedSearchIndex, direction: command == .next ? 1 : -1, count: matches.count
-            ) {
-                // The latest input wins: the arrow moves the one highlight
-                // away from a row the pointer still rests on.
-                selectedSearchIndex = next
-            }
-        case .activate:
-            guard matches.indices.contains(selectedSearchIndex) else { return }
-            activateSearchTool(matches[selectedSearchIndex])
-        case .cancel:
-            if !searchQuery.isEmpty {
-                searchQuery = ""
-            } else {
-                setSearchFocus(false)
-            }
-        }
-    }
-
-    private func activateSearchTool(_ tool: HoverTool) {
-        // A "Soon" result stays listed and inert: the search keeps its query and focus.
-        if tool.isComingSoon || blocksRecording(tool) { return }
-        if tool == .screenshot { onOpenScreenshot(); return }
-        // Capture the tool before changing query/focus; mouse clicks can resign
-        // the field editor before the Button fires. Searching never pins it.
-        onSearchWillActivate(tool)
-        searchQuery = ""
-        setSearchFocus(false)
-        activateTool(tool)
-    }
-
-    private func activateTool(_ tool: HoverTool) {
-        // A tool listed with a "Soon" badge does nothing, tile or search row alike.
-        if tool.isComingSoon || blocksRecording(tool) { return }
-        if tool == .screenshot { onOpenScreenshot(); return }
-        // A tile can be clicked while an empty search field owns the key window.
-        // End text entry only after the activation has captured its tool.
-        if searchFocused {
-            onSearchWillActivate(tool)
-            setSearchFocus(false)
-        }
-        let effect = HoverSlotRouter.effect(for: tool)
-        switch effect {
-        case .toggleDropMode: onToggle()
-        case .openSettings: onOpenSettings()
-        case .openHotkeys: onOpenHotkeys()
-        case .openNotes: onOpenNotes()
-        case .toggleMeetingRecord: onToggleMeetingRecord()
-        case .openMonitor: onOpenMonitor()
-        case .openCalendar: onOpenCalendar()
-        case .openTranslate: onOpenTranslate()
-        case .openSubtitles: onOpenSubtitles()
-        case .openHelpCenter: onOpenHelpCenter()
-        case .openScreenshot: onOpenScreenshot()
-        case .quit: onQuit()
-        case .comingSoon: break
-        case .openPanel(let panel):
-            switch panel {
-            case .calendar: panelMode = .calendar
-            case .tasks:
-                if !TodoFloatingController.shared.reveal() { panelMode = .tasks }
-            case .history: panelMode = .history
-            case .notifications: panelMode = .notifications
-            case .monitor: panelMode = .monitor
-            case .brightness: panelMode = .brightness
-            case .vocabularyEditor: panelMode = .vocabularyEditor
-            case .caseVault: panelMode = .caseVault
-            case .fillerEditor: panelMode = .fillerEditor
-            case .switchWords: panelMode = .switchWords
-            case .inputLanguagePicker: panelMode = .languagePicker
-            case .outputLanguagePicker:
-                switch IslandOutputLanguageControl.tap(for: mode) {
-                case .openPicker: panelMode = .outputLanguagePicker
-                case .showSmartOnlyNotice: showOutputFastNotice()
-                }
-            }
-        }
-    }
-
-    private var searchResults: some View {
-        // WHY: .project-docs/decisions/2026-11-25-hover-search-row-identity.md
-        IslandHoverSearchResultsList(
-            query: searchQuery,
-            matches: searchMatches,
-            selectedIndex: selectedSearchIndex,
-            bridge: hoverHitBridge,
-            hitContext: hitTargetContext,
-            unreadNotifications: notificationHub.unreadCount,
-            mode: mode,
-            onActivate: activateSearchTool,
-            onHover: { tool, index, inside in
-                if inside, !tool.isComingSoon { selectedSearchIndex = index }
-            }
-        )
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .islandHoverHitRegion(bridge: hoverHitBridge, surface: .result)
-    }
-
-    /// Record keeps its primary shortcut unless an additional one is assigned.
-    private func tileShortcut(for tool: HoverTool) -> HotkeyShortcut? {
-        hotkeys.toolShortcuts[tool] ?? (tool == .meetingRecord ? hotkeys.meetingRecordShortcut : nil)
-    }
-
-    // MARK: - Island tool reorder motion
-    // WHY: .project-docs/decisions/2026-11-25-island-hover-reorder.md
-
-    /// Lift: hand the floating layer (drawn above the drawer's clip) this
-    /// tile's picture and its place. Release or cancel: once the grid laid out
-    /// the final order, land the tile on its cell, then tell the bridge. The
-    /// phase carries the lift's generation, so a release and a new lift of the
-    /// same tile in one display pass still start a new picture.
-    private func reorderPhaseChanged(_ phase: IslandHoverHitBridge.ReorderPhase) {
-        let stage = hoverHitBridge.stage
-        let generation = phase.generation
-        /// This lift's picture over its cell (replacing any older lift's).
-        func stagePicture(_ tool: HoverTool) -> Bool {
-            guard let frame = tileFrameBox.frames[tool] else { return false }
-            let picture = tileView(for: tool, circleSize: IslandHoverPanelControl.iconSize)
-                .environment(\.islandEdgeStyle, edgeStyle)
-                .frame(height: IslandHoverControlsLayout.rowHeight, alignment: .center)
-            stage.begin(tool, content: AnyView(picture), origin: CGPoint(x: frame.midX, y: frame.midY),
-                        generation: generation)
-            return true
-        }
-        switch phase.state {
-        case .idle:
-            return
-        case .lifted:
-            guard let tool = phase.tool, stage.generation != generation || stage.tool == nil,
-                  stagePicture(tool) else { return }
-            withAnimation(reduceMotion ? nil : IslandHoverReorderMotionCurve.lift) { stage.lifted = true }
-        case .removed:
-            // Thrown out of the hover: the picture puffs away where it was let
-            // go; its cell is already gone and the neighbours close the gap.
-            // WHY: .project-docs/decisions/2026-11-27-hover-drag-out-and-smooth-edits.md
-            guard let tool = phase.tool, stage.tool == tool, stage.generation == generation else {
-                hoverHitBridge.didSettle(generation: generation)
-                return
-            }
-            let motion = hoverHitBridge.motion.translation
-            stage.settle = CGPoint(x: stage.origin.x + motion.width, y: stage.origin.y + motion.height)
-            withAnimation(reduceMotion ? nil : IslandHoverReorderMotionCurve.vanish) {
-                stage.vanished = true
-            } completion: {
-                hoverHitBridge.didSettle(generation: generation)
-            }
-        case .settling:
-            guard let tool = phase.tool else {
-                hoverHitBridge.didSettle(generation: generation)
-                return
-            }
-            if stage.tool != tool || stage.generation != generation {
-                // This lift and its release reached the view in one display
-                // pass: give this lift its picture (it replaces an older
-                // one) and land it like any other.
-                guard stagePicture(tool) else {
-                    stage.clear(generation: stage.generation)
-                    hoverHitBridge.didSettle(generation: generation)
-                    return
-                }
-                stage.lifted = true
-            }
-            // A cancel restores the order in the same pass; land on the final cell.
-            DispatchQueue.main.async {
-                guard hoverHitBridge.reorderPhase == phase, stage.generation == generation else { return }
-                let motion = hoverHitBridge.motion.translation
-                let target = tileFrameBox.frames[tool].map { CGPoint(x: $0.midX, y: $0.midY) }
-                    ?? CGPoint(x: stage.origin.x + motion.width, y: stage.origin.y + motion.height)
-                withAnimation(reduceMotion ? nil : IslandHoverReorderMotionCurve.land) {
-                    stage.settle = target
-                    stage.lifted = false
-                } completion: {
-                    // A newer lift owns the layer now; its own landing ends it.
-                    hoverHitBridge.didSettle(generation: generation)
-                }
-            }
-        }
-    }
-
-    private func tileView(for tool: HoverTool, circleSize: CGFloat) -> some View {
-        let presentation = HoverToolPresentation.resolve(
-            tool: tool, mode: mode,
-            inputLanguage: selectedLanguage, outputLanguage: targetLanguage,
-            meetingRecordingActive: meetingRecordingActive,
-            brightness: brightnessStatus
-        )
-        let info = HoverToolRegistry.info(for: tool)
-        // VoiceOver can discover the binding without moving the pointer.
-        let shortcut = tileShortcut(for: tool).map { " Hotkey \(HotkeySettingRow.spokenKeys($0.contents))" } ?? ""
-        let title = presentation.title
-        return IslandHoverPanelControl(
-            title: title,
-            systemImage: tool == .dropMode ? IslandDropModeControl.systemImage(for: mode) : info.sfSymbol,
-            pdfResource: nil,
-            iconPresentation: languageIconPresentation(for: tool),
-            label: presentation.status,
-            circleSize: circleSize,
-            accessibilityLabel: title,
-            isDimmed: (tool == .outputLang && mode == .fast) || tool.isComingSoon || blocksRecording(tool),
-            isRecording: tool == .meetingRecord && meetingRecordingActive,
-            showsDot: tool == .notifs && notificationHub.unreadCount > 0,
-            badge: tool.comingSoonBadge,
-            width: IslandHoverControlsLayout.tileWidth(panelWidth: panelWidth),
-            action: { activateTool(tool) }
-        )
-        .accessibilityHint(info.description + shortcut)
-    }
-
-    private var brightnessStatus: HoverBrightnessStatus? {
-        guard brightness.isAvailable else { return nil }
-        return brightness.isExtraOn ? .extra : .level(brightness.level)
-    }
-
-    private func languageIconPresentation(for tool: HoverTool) -> IslandHoverIconPresentation? {
-        switch tool {
-        case .inputLang: return IslandLanguageControl.hoverIconPresentation(for: selectedLanguage)
-        case .outputLang:
-            return IslandLanguageControl.hoverIconPresentation(for: targetLanguage)
-        default: return nil
-        }
-    }
 }
 
 struct IslandLanguagePickerPanel: View {
@@ -3998,7 +2426,9 @@ struct IslandLanguagePickerPanel: View {
     @State private var query = ""
     @Environment(\.islandEdgeStyle) private var edge
     @State private var placeholderStartDate = Date()
-    @State private var searchFocused = false
+    @Environment(\.islandHoverNavigation) private var navigation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var highlightedID: String?
     @State private var expandedLanguageGroup: IslandLanguageOption?
     /// The chip under the pointer and its frame in the panel's space.
     @State private var hoveredChip: IslandLanguageHoveredChip?
@@ -4059,6 +2489,7 @@ struct IslandLanguagePickerPanel: View {
                     grid: grid,
                     isFiltering: isFiltering,
                     isChoosingLanguageVariant: isChoosingLanguageVariant,
+                    highlightedID: highlightedID,
                     onActivateOption: activateOption,
                     onHoverChip: { hoveredChip = $0 },
                     onUnhoverChip: { id in
@@ -4072,8 +2503,8 @@ struct IslandLanguagePickerPanel: View {
                     }
 
                     IslandLanguageSearchField(
-                        text: $query,
-                        isFocused: searchFocused
+                        text: Binding(get: { query }, set: updateQuery),
+                        onCommand: handleCommand
                     )
                     .switchLayoutOnTyping()
                 }
@@ -4106,20 +2537,46 @@ struct IslandLanguagePickerPanel: View {
                 }
             }
             .coordinateSpace(name: Self.coordinateSpaceName)
-            .animation(.easeOut(duration: 0.10), value: hoveredChip?.id)
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: hoveredChip?.id)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear {
-            placeholderStartDate = Date()
-            DispatchQueue.main.async {
-                searchFocused = true
-            }
-        }
-        .onChange(of: query) { _, newValue in
-            if !newValue.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        .onAppear { placeholderStartDate = Date() }
+    }
+
+    private func updateQuery(_ value: String) {
+        query = value
+        hoveredChip = nil
+        let filter = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !filter.isEmpty else { highlightedID = nil; return }
+        expandedLanguageGroup = nil
+        let results = IslandLanguageControl.filteredOptions(query: filter, leading: leadingOption)
+        let exact = results.first { $0.id.caseInsensitiveCompare(filter) == .orderedSame }
+        highlightedID = (exact ?? results.first)?.id
+    }
+
+    private func handleCommand(_ command: IslandHoverSearchCommand) {
+        let items = options
+        let current = items.firstIndex { $0.id == highlightedID }
+        switch command {
+        case .next, .previous:
+            guard !items.isEmpty else { return }
+            let step = command == .next ? 1 : -1
+            let first = step > 0 ? 0 : items.count - 1
+            let next = current.flatMap {
+                IslandHoverToolSearch.nextSelection(current: $0, direction: step, count: items.count)
+            } ?? first
+            highlightedID = items[next].id
+        case .activate:
+            if let current { activateOption(items[current]) }
+        case .cancel:
+            if !query.isEmpty {
+                updateQuery("")
+            } else if let group = expandedLanguageGroup {
                 expandedLanguageGroup = nil
+                highlightedID = group.id
+            } else {
+                navigation?.bridge.dismissals.send(())
             }
-            hoveredChip = nil
         }
     }
 
@@ -4132,19 +2589,21 @@ struct IslandLanguagePickerPanel: View {
         }
 
         expandedLanguageGroup = option
+        highlightedID = IslandLanguageControl.variantOptions(for: option).first?.id
     }
 }
 
 @MainActor
 private struct IslandLanguageSearchField: NSViewRepresentable {
     @Binding var text: String
-    let isFocused: Bool
+    let onCommand: (IslandHoverSearchCommand) -> Void
 
     func makeNSView(context: Context) -> IslandLanguageSearchTextView {
         let textView = IslandLanguageSearchTextView(frame: .zero)
         textView.delegate = context.coordinator
         textView.string = text
-        textView.shouldAutoFocusOnWindowAttach = isFocused
+        textView.setAccessibilityLabel("Search languages")
+        textView.setAccessibilityHelp("Use the up and down arrows to choose a language. Press Return to select.")
         Self.configure(textView)
         return textView
     }
@@ -4152,23 +2611,11 @@ private struct IslandLanguageSearchField: NSViewRepresentable {
     func updateNSView(_ textView: IslandLanguageSearchTextView, context: Context) {
         context.coordinator.parent = self
         textView.delegate = context.coordinator
-        textView.shouldAutoFocusOnWindowAttach = isFocused
-        Self.configure(textView)
-
-        if textView.string != text {
+        if !textView.hasMarkedText(), textView.string != text {
             let selectedRange = textView.selectedRange()
             textView.string = text
             let location = min(selectedRange.location, text.utf16.count)
             textView.setSelectedRange(NSRange(location: location, length: 0))
-        }
-
-        if isFocused, textView.window?.firstResponder !== textView {
-            DispatchQueue.main.async { [weak textView] in
-                guard let textView, let window = textView.window else { return }
-                if window.firstResponder !== textView {
-                    window.makeFirstResponder(textView)
-                }
-            }
         }
     }
 
@@ -4225,15 +2672,27 @@ private struct IslandLanguageSearchField: NSViewRepresentable {
         }
 
         func textView(_ textView: NSTextView, doCommandBy commandSelector: Selector) -> Bool {
-            commandSelector == #selector(NSResponder.insertNewline(_:))
+            guard !textView.hasMarkedText() else { return false }
+            switch commandSelector {
+            case #selector(NSResponder.moveUp(_:)): parent.onCommand(.previous)
+            case #selector(NSResponder.moveDown(_:)): parent.onCommand(.next)
+            case #selector(NSResponder.insertNewline(_:)): parent.onCommand(.activate)
+            case #selector(NSResponder.cancelOperation(_:)): parent.onCommand(.cancel)
+            case #selector(NSResponder.insertTab(_:)):
+                textView.window?.selectNextKeyView(textView)
+                if textView.window?.firstResponder === textView { parent.onCommand(.next) }
+            case #selector(NSResponder.insertBacktab(_:)):
+                textView.window?.selectPreviousKeyView(textView)
+                if textView.window?.firstResponder === textView { parent.onCommand(.previous) }
+            default: return false
+            }
+            return true
         }
     }
 }
 
 @MainActor
 private final class IslandLanguageSearchTextView: NSTextView {
-    var shouldAutoFocusOnWindowAttach = false
-
     var languageCursorColor: NSColor {
         NSColor(
             white: IslandLanguageInputStyle.cursorWhiteComponent,
@@ -4243,14 +2702,42 @@ private final class IslandLanguageSearchTextView: NSTextView {
 
     override var acceptsFirstResponder: Bool { true }
 
+    private var keyObserver: AnyCancellable?
+
+    override func becomeFirstResponder() -> Bool {
+        guard super.becomeFirstResponder() else { return false }
+        LanguageSearchEscapeRouting.setFocused(self, window?.isKeyWindow == true)
+        return true
+    }
+
+    override func resignFirstResponder() -> Bool {
+        guard super.resignFirstResponder() else { return false }
+        LanguageSearchEscapeRouting.setFocused(self, false)
+        return true
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        guard shouldAutoFocusOnWindowAttach, window != nil else { return }
+        keyObserver = nil
+        LanguageSearchEscapeRouting.setFocused(self, false)
+        guard window != nil else { return }
+        // Losing key status can leave the same field first responder.
+        let center = NotificationCenter.default
+        keyObserver = center.publisher(for: NSWindow.didBecomeKeyNotification)
+            .merge(with: center.publisher(for: NSWindow.didResignKeyNotification))
+            .sink { [weak self] note in
+                guard let self, let panel = note.object as? NSWindow, panel === self.window else { return }
+                LanguageSearchEscapeRouting.setFocused(self, note.name == NSWindow.didBecomeKeyNotification
+                    && panel.firstResponder === self)
+            }
+        // Focus once per attachment. Updating the selection must not pull
+        // keyboard focus away from a button reached with Tab.
         DispatchQueue.main.async { [weak self] in
             guard let self, let window = self.window else { return }
             if window.firstResponder !== self {
                 window.makeFirstResponder(self)
             }
+            LanguageSearchEscapeRouting.setFocused(self, window.isKeyWindow && window.firstResponder === self)
         }
     }
 
@@ -4271,25 +2758,27 @@ private final class IslandLanguageSearchTextView: NSTextView {
 private struct IslandLanguagePlaceholder: View {
     let startDate: Date
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(
-            .periodic(
-                from: startDate,
-                by: IslandLanguageControl.placeholderIntervalSeconds / 10
-            )
-        ) { context in
-            Text(
-                IslandLanguageControl.placeholder(
-                    at: context.date.timeIntervalSince(startDate)
-                )
-            )
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(IslandInk.color.opacity(0.42))
-                .lineLimit(1)
-                .minimumScaleFactor(0.72)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .allowsHitTesting(false)
+        if reduceMotion {
+            label("Search languages")
+        } else {
+            TimelineView(.periodic(from: startDate, by: IslandLanguageControl.placeholderIntervalSeconds / 10)) { context in
+                label(IslandLanguageControl.placeholder(at: context.date.timeIntervalSince(startDate)))
+            }
         }
+    }
+
+    private func label(_ text: String) -> some View {
+        Text(text)
+            .font(.system(size: 10, weight: .medium))
+            .foregroundStyle(IslandInk.color.opacity(0.42))
+            .lineLimit(1)
+            .minimumScaleFactor(0.72)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
     }
 }
 
@@ -4303,6 +2792,7 @@ private struct IslandLanguageFlagCloud: View {
     let grid: IslandLanguagePickerLayout.Grid
     let isFiltering: Bool
     let isChoosingLanguageVariant: Bool
+    let highlightedID: String?
     let onActivateOption: (IslandLanguageOption) -> Void
     let onHoverChip: (IslandLanguageHoveredChip) -> Void
     let onUnhoverChip: (String) -> Void
@@ -4316,23 +2806,28 @@ private struct IslandLanguageFlagCloud: View {
 
         ZStack {
             ForEach(Array(pinned.enumerated()), id: \.element.id) { index, option in
-                chip(option, frame: grid.pinnedFrames[index])
+                let frame = grid.pinnedFrames[index]
+                chip(option, frame: frame)
+                    .position(x: frame.midX, y: frame.midY)
             }
 
             // Flags never draw outside the drawer: rows beyond its height
             // scroll inside this clipped viewport, which also bounds hit-testing.
             // WHY: .project-docs/decisions/2026-11-28-language-picker-scrolls-inside-panel.md
-            ScrollView(.vertical) {
-                ZStack {
-                    ForEach(Array(scrolling.enumerated()), id: \.element.id) { index, option in
-                        chip(option, frame: grid.contentFrame(grid.flagFrames[index]))
+            ScrollViewReader { reader in
+                ScrollView(.vertical) {
+                    FlagLayout(grid: grid) {
+                        ForEach(Array(scrolling.enumerated()), id: \.element.id) { index, option in
+                            chip(option, frame: grid.flagFrames[index])
+                        }
                     }
                 }
-                .frame(width: viewport.width, height: grid.contentHeight)
+                .scrollDisabled(!grid.requiresScrolling)
+                .scrollIndicators(grid.requiresScrolling ? .automatic : .hidden)
+                .onChange(of: highlightedID, initial: true) { _, id in
+                    if grid.requiresScrolling, let id { reader.scrollTo(id, anchor: .center) }
+                }
             }
-            .scrollDisabled(!grid.requiresScrolling)
-            .scrollIndicators(grid.requiresScrolling ? .automatic : .hidden)
-            // A new result set starts at its first row.
             .id(scrolling.map(\.id))
             .frame(width: viewport.width, height: viewport.height)
             .clipped()
@@ -4347,6 +2842,7 @@ private struct IslandLanguageFlagCloud: View {
             selected: isSelected(option),
             enlarged: isFiltering,
             showsLanguageLabel: isChoosingLanguageVariant,
+            highlighted: highlightedID == option.id,
             action: {
                 onActivateOption(option)
             },
@@ -4359,7 +2855,25 @@ private struct IslandLanguageFlagCloud: View {
             }
         )
         .frame(width: frame.width, height: frame.height)
-        .position(x: frame.midX, y: frame.midY)
+        .id(option.id)
+    }
+
+    // Positioning each chip with .position makes each scroll target as tall
+    // as the whole grid. Give the reader the actual sized cells instead.
+    private struct FlagLayout: Layout {
+        let grid: IslandLanguagePickerLayout.Grid
+
+        func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+            CGSize(width: grid.viewport.width, height: grid.contentHeight)
+        }
+
+        func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+            for (view, frame) in zip(subviews, grid.flagFrames) {
+                let cell = grid.contentFrame(frame)
+                view.place(at: CGPoint(x: bounds.minX + cell.minX, y: bounds.minY + cell.minY),
+                           anchor: .topLeading, proposal: ProposedViewSize(cell.size))
+            }
+        }
     }
 
     private func isSelected(_ option: IslandLanguageOption) -> Bool {
@@ -4398,6 +2912,10 @@ private struct IslandLanguageFlagChip: View {
     let selected: Bool
     let enlarged: Bool
     let showsLanguageLabel: Bool
+    let highlighted: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.isEnabled) private var enabled
+    @FocusState private var focused: Bool
     let action: () -> Void
     /// Hover state with the chip's frame in the picker panel's space; sent
     /// again when the frame moves (scrolling) while hovered.
@@ -4410,40 +2928,43 @@ private struct IslandLanguageFlagChip: View {
         let usesCapsuleChrome = showsLanguageLabel
             || IslandLanguageFlagChipStyle.usesCapsuleChrome(for: option)
 
-        chipContent
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(
-                Group {
-                    if usesCapsuleChrome {
-                        Capsule()
-                            .fill(backgroundOpacity)
-                    }
-                }
-            )
-            .overlay(
-                Group {
-                    if usesCapsuleChrome {
-                        Capsule()
-                            .stroke(IslandInk.color.opacity(selected ? 0.34 : 0.08), lineWidth: 0.7)
-                    }
-                }
-            )
-            .scaleEffect(hovering ? IslandLanguageFlagChipStyle.hoverScale(for: option) : 1)
-            .contentShape(Rectangle())
-            .onGeometryChange(for: CGRect.self) {
-                $0.frame(in: .named(IslandLanguagePickerPanel.coordinateSpaceName))
-            } action: { frame in
-                panelFrame = frame
-                if hovering { onHoverChange(true, frame) }
-            }
-            .onHover { isHovering in
-                hovering = isHovering
-                onHoverChange(isHovering, panelFrame)
-            }
-            .onTapGesture { action() }
-            .animation(.easeOut(duration: 0.10), value: hovering)
-            .accessibilityLabel(IslandLanguageControl.nameHint(for: option))
-            .accessibilityAddTraits(.isButton)
+        let active = enabled && (focused || highlighted)
+        let shape = RoundedRectangle(cornerRadius: usesCapsuleChrome ? 16 : 7, style: .continuous)
+        let strength = selected ? (hovering ? 0.32 : 0.22) : hovering ? 0.16 : usesCapsuleChrome ? 0.08 : 0
+        let border = active ? 0.92 : selected ? 0.48 : usesCapsuleChrome ? 0.08 : 0
+        Button(action: action) {
+            chipContent
+                .scaleEffect(hovering && !reduceMotion ? IslandLanguageFlagChipStyle.hoverScale(for: option) : 1)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(shape.fill(IslandInk.color.opacity(strength)))
+                .overlay(shape.strokeBorder(IslandInk.color.opacity(border), lineWidth: active ? 1.2 : 0.7))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .focused($focused)
+        .focusEffectDisabled()
+        .opacity(enabled ? 1 : 0.45)
+        .onGeometryChange(for: CGRect.self) {
+            $0.frame(in: .named(IslandLanguagePickerPanel.coordinateSpaceName))
+        } action: { frame in
+            panelFrame = frame
+            if hovering || active { onHoverChange(true, frame) }
+        }
+        .onHover { inside in
+            hovering = inside && enabled
+            onHoverChange((inside && enabled) || active, panelFrame)
+        }
+        .onChange(of: active) { _, value in onHoverChange(value || hovering, panelFrame) }
+        .onChange(of: enabled) { _, value in if !value { hovering = false } }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.10), value: hovering)
+        .accessibilityLabel(IslandLanguageControl.nameHint(for: option))
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private struct PressStyle: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.opacity(configuration.isPressed ? 0.58 : 1)
+        }
     }
 
     @ViewBuilder
@@ -4469,13 +2990,6 @@ private struct IslandLanguageFlagChip: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.64)
         }
-    }
-
-    private var backgroundOpacity: Color {
-        if selected {
-            return IslandInk.color.opacity(0.22)
-        }
-        return IslandInk.color.opacity(hovering ? 0.16 : 0.08)
     }
 }
 
@@ -4636,84 +3150,3 @@ private extension KeycapContent {
         }
     }
 }
-
-
-// MARK: - Orb slot
-
-private struct IslandOrbSlot: View {
-    let compactHeight: CGFloat
-    let orbMode: VoiceOrbMode
-    @ObservedObject var orbLevels: DictationMeter
-    /// To-do tasks marked for the next Agent request show as a count on the orb.
-    @ObservedObject private var todoContext = TodoAgentContext.shared
-
-    /// Visual canvas size for the orb inside the compact pill. Sized so
-    /// the orb almost touches the top and bottom of the pill — `compactHeight
-    /// - 4` leaves ~2pt breathing room on each side at the default 38pt
-    /// notch height (≈ 34pt orb). Scales naturally with the pill height
-    /// so the "slightly inside the edge" feel holds on any screen.
-    private var orbCanvas: CGFloat { max(0, compactHeight - 4) }
-
-    private var orbScale: CGFloat {
-        guard VoiceOrbView.canvasSize > 0 else { return 1 }
-        return orbCanvas / VoiceOrbView.canvasSize
-    }
-
-    var body: some View {
-        VoiceOrbView(
-            mode: orbMode,
-            levels: orbMode.isVoiceDriven ? orbLevels.levels : [],
-            isDarkBackground: true,
-            inNotch: true
-        )
-        .frame(
-            width: VoiceOrbView.canvasSize,
-            height: VoiceOrbView.canvasSize
-        )
-        .scaleEffect(orbScale)
-        .frame(width: orbCanvas, height: orbCanvas)
-        // Smooth the mode swap. VoiceOrbView already animates its
-        // internal composition transitions, but the parent-level
-        // spring keeps surrounding layout coherent with the orb's
-        // own crossfade.
-        .animation(.spring(response: 0.5, dampingFraction: 0.8), value: orbMode)
-        .overlay(alignment: .bottomTrailing) {
-            if !todoContext.attached.isEmpty {
-                Text("\(todoContext.attached.count)")
-                    .font(.system(size: 9, weight: .bold)).monospacedDigit()
-                    .foregroundStyle(.black)
-                    .frame(minWidth: 13, minHeight: 13)
-                    .background(.white, in: Circle())
-                    .offset(x: 3, y: 1)
-                    .transition(.scale(scale: 0.3).combined(with: .opacity))
-                    .accessibilityLabel("\(todoContext.attached.count) tasks go with the next Agent request")
-            }
-        }
-        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: todoContext.attached.count)
-    }
-}
-
-private struct IslandHideButton: View {
-    let compactHeight: CGFloat
-    let isHidden: Bool
-    let action: () -> Void
-
-    private var orbCanvas: CGFloat { max(0, compactHeight - 4) }
-    private var iconSize: CGFloat { max(12, orbCanvas * 0.5) }
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: isHidden ? "eye.slash.fill" : "eye.fill")
-                .font(.system(size: iconSize, weight: .semibold))
-                .symbolRenderingMode(.hierarchical)
-                .foregroundStyle(.white.opacity(isHidden ? 0.62 : 0.92))
-                .frame(width: orbCanvas, height: orbCanvas)
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(isHidden ? "Show Hover" : "Hide Hover")
-        .accessibilityLabel(isHidden ? "Show Hover" : "Hide Hover")
-    }
-}
-
-// MARK: - Trigger orbs (right side of the pill)

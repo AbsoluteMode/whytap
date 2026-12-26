@@ -160,7 +160,7 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let controller = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         let display = display
         controller.displays = { [.init(id: "test-display", frame: display)] }
         controller.islandScreen = { display }
@@ -255,8 +255,9 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
 
     func testLivePairsReflowInsideTheUsersFrameWithoutResizingIt() async throws {
         let speech = FakeSpeechTranslation()
-        let (controller, model, _) = try await overlay(pairs: 0, speech: speech)
+        let (controller, model, defaults) = try await overlay(pairs: 0, speech: speech)
         let panel = try XCTUnwrap(controller.frameTracker.resizeHint?.window)
+        SubtitleOverlayFrame.save(start, among: controller.displays(), to: defaults)
         model.start()
         defer { model.cancel() }
         for _ in 0..<200 where model.phase != .listening { try await Task.sleep(for: .milliseconds(5)) }
@@ -385,7 +386,7 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
                 subtitleModel: LiveSubtitleModel(makeAudio: { FixtureSubtitleAudio() },
                                                  openTranslator: { _, _ in FixtureSubtitleUpstream() }),
                 defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
-            next.edgePanels.anchorOverride = { nil }
+            next.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
             next.displays = { screens.map { .init(id: $0 == self.display ? "test-display" : "other", frame: $0) } }
             next.islandScreen = { island }
             next.resize(for: .subtitles)
@@ -401,7 +402,7 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         // The text palette never takes the overlay's size.
         let text = relaunch(screens: [display], island: display)
         text.resize(for: .text)
-        XCTAssertEqual(text.window.frame.width, TranslationWindowController.defaultTextWidth)
+        XCTAssertEqual(text.window.frame.width, EdgeTranslationLayout.editorSize.width)
     }
 
     // MARK: Scrolling
@@ -418,12 +419,16 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let controller = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: defaults, openSettings: { _ in }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         self.controller = controller
         let display = display
         controller.displays = { [.init(id: "test-display", frame: display)] }
+        controller.islandScreen = { display }
+        // A manual frame survives the setup-to-listening transition. Setting
+        // only NSWindow.frame would leave automatic Edge placement enabled.
+        SubtitleOverlayFrame.save(start, among: controller.displays(), to: defaults)
         controller.resize(for: .subtitles)
-        controller.subtitleWindow.setFrame(start, display: false)
+        XCTAssertEqual(controller.subtitleWindow.frame, start)
         controller.subtitleWindow.orderFrontRegardless()
         addTeardownBlock { controller.subtitleWindow.orderOut(nil); model.cancel() }
         model.start()
@@ -460,7 +465,8 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         // Queue #563, finding 4: a Control-click on Latest is the context
         // menu's, not Latest's.
         let latest = try XCTUnwrap(controller.subtitleHitTargets.frame(of: .latest, in: controller.subtitleWindow))
-        let point = NSPoint(x: start.minX + latest.midX, y: start.minY + latest.midY)
+        XCTAssertEqual(controller.subtitleWindow.frame, start)
+        let point = controller.subtitleWindow.convertPoint(toScreen: NSPoint(x: latest.midX, y: latest.midY))
         let menuClick = mouse(.leftMouseDown, controller.subtitleWindow, screen: point, flags: .control)
         XCTAssertFalse(controller.subtitleHitTargets.handle(menuClick, in: controller.subtitleWindow))
         XCTAssertFalse(controller.frameTracker.handle(menuClick, in: controller.subtitleWindow))
@@ -585,7 +591,7 @@ final class SubtitleOverlayMoveResizeScrollTests: XCTestCase {
         let controller = TranslationWindowController(
             textModel: TextTranslationModel(makeService: { FixtureTranslator() }), subtitleModel: model,
             defaults: defaults, openSettings: { opened.append($0) }, activityChanged: { _ in })
-        controller.edgePanels.anchorOverride = { nil }
+        controller.edgePanels.anchorOverride = { EdgeAnchor(side: .right, fraction: 0.5) }
         self.controller = controller
         let display = display
         controller.displays = { [.init(id: "test-display", frame: display)] }

@@ -24,63 +24,57 @@ final class OpenEdgeHotkeyTests: XCTestCase {
         return defaults
     }
 
-    func testRegistrationFollowsPlacementAndRebindingWithoutCapturingNotch() throws {
+    func testSavedBindingSurvivesMigrationMovementAndRebinding() throws {
         let defaults = makeDefaults()
         let preferences = HotkeyPreferences(defaults: defaults)
-        let placement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         let state = AppState()
-        placement.mode = .notch
+        defaults.set("notch", forKey: "sidekey.dynamicIsland.position")
+        preferences.openEdgeShortcut = .combo(.optionD)
+        let placement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         var monitors: [Monitor] = []
-        let subscription = AppDelegate.observeOpenEdgeShortcut(preferences, placement: placement, state: state) { key in
+        let subscription = AppDelegate.observeOpenEdgeShortcut(preferences, state: state) { key in
             let monitor = Monitor(key)
             monitors.append(monitor)
             return monitor
         }
-        preferences.openEdgeShortcut = .combo(.optionD)
-        XCTAssertTrue(monitors.isEmpty)
-        placement.mode = .edge
         let first = try XCTUnwrap(monitors.first)
         XCTAssertTrue(first.active)
         XCTAssertEqual(first.shortcut, .combo(.optionD))
-        placement.set(.top)
-        placement.set(.left, fraction: 0.1)
+        for side in [IslandPosition.top, .left, .bottom, .right] {
+            placement.set(side, fraction: 0.1)
+            XCTAssertTrue(first.active)
+        }
         XCTAssertEqual(monitors.count, 1)
         preferences.openEdgeShortcut = .combo(.optionPeriod)
         XCTAssertFalse(first.active)
         XCTAssertEqual(monitors.last?.shortcut, .combo(.optionPeriod))
-        placement.mode = .notch
-        XCTAssertEqual(monitors.last?.active, false)
         XCTAssertEqual(preferences.openEdgeShortcut, .combo(.optionPeriod))
-        placement.mode = .edge
         XCTAssertEqual(monitors.last?.active, true)
         preferences.openEdgeShortcut = nil
         XCTAssertEqual(monitors.last?.active, false)
         preferences.openEdgeShortcut = .holdSpace
-        XCTAssertEqual(monitors.count, 3)
+        XCTAssertEqual(monitors.count, 2)
         preferences.openEdgeShortcut = .combo(.optionD)
         XCTAssertEqual(monitors.last?.active, true)
         state.hotkeyRecordingActive = true
         XCTAssertTrue(monitors.allSatisfy { !$0.active })
         preferences.openEdgeShortcut = .combo(.optionPeriod)
-        XCTAssertEqual(monitors.count, 4)
+        XCTAssertEqual(monitors.count, 3)
         state.hotkeyRecordingActive = false
         XCTAssertEqual(monitors.last?.shortcut, .combo(.optionPeriod))
         XCTAssertEqual(monitors.last?.active, true)
         subscription.cancel()
         XCTAssertTrue(monitors.allSatisfy { !$0.active })
-        placement.mode = .notch
-        placement.mode = .edge
-        XCTAssertEqual(monitors.count, 5)
+        preferences.openEdgeShortcut = .combo(.optionD)
+        XCTAssertEqual(monitors.count, 4)
     }
 
     func testUnavailableShortcutDoesNotDropTheSavedChoiceAndRecoversOnRebind() {
         let defaults = makeDefaults()
         let preferences = HotkeyPreferences(defaults: defaults)
-        let placement = EdgeFanPreferences(defaults: defaults, center: NotificationCenter())
         let state = AppState()
-        placement.mode = .edge
         preferences.openEdgeShortcut = .combo(.optionPeriod)
-        let subscription = AppDelegate.observeOpenEdgeShortcut(preferences, placement: placement, state: state) { key in
+        let subscription = AppDelegate.observeOpenEdgeShortcut(preferences, state: state) { key in
             let monitor = Monitor(key)
             monitor.fail = key == .combo(.optionPeriod)
             return monitor

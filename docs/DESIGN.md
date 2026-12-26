@@ -799,7 +799,9 @@ outline. Disabled controls have no active hover or registered pointer target.
 Update actions remain clickable alongside another open hover tool; they do not
 enable that tool's disabled pointer targets. A drag out, removed target,
 stage change or new build cancels the press; the gap activates neither action.
-The compact label remains a status; its hover actions perform the update.
+The compact label exposes accessibility actions for its current stage.
+Hovering the pill reveals the buttons even with the drawer hidden in Notch
+or closed in Edge.
 The controller publishes the downloading spinner as soon as it accepts the
 click, before invoking Sparkle, so there is feedback before the first bytes.
 The existing render-server spinner and reduced-motion glyph stay unchanged.
@@ -2300,7 +2302,8 @@ each phrase.
 Status (Connecting…, Waiting for speech…, Translating…, an error with Open API &
 Models) replaces the caption. One row inside the box holds source → target,
 Start/Stop (Cancel while connecting/finishing) and ×; it shows while idle and on
-hover while running, easing over 0.15 s (none with Reduce Motion). No title,
+hover while running, easing over 0.15 s (none with Reduce Motion).
+With VoiceOver or keyboard focus the row stays available. No title,
 mode switch, labels, audio status, Original/Follow, empty-state screen or
 footer. Copy translation, Clear and Translate text live in the context menu.
 Showing subtitles does not make the panel key. Toolbox shows the same row and

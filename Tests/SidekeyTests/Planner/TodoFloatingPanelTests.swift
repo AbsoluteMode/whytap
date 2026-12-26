@@ -649,8 +649,7 @@ extension TodoFloatingPanel {
         let inputs = fields(try XCTUnwrap(contentView, file: file, line: line)).filter(\.isEditable)
         XCTAssertEqual(inputs.count, 1, file: file, line: line)
         let input = try XCTUnwrap(inputs.first, file: file, line: line)
-        let prompt = IslandScreenResolver.currentDescriptor().edge == nil
-            ? "Add a task, press Enter" : "Type a task and press Return"
+        let prompt = "Type a task and press Return"
         XCTAssertEqual(input.placeholderString, prompt, file: file, line: line)
         return input
     }

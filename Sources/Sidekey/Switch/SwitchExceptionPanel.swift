@@ -97,7 +97,6 @@ struct SwitchExceptionSavedView: View {
     let suggestion: SwitchSuggestion
     let width: CGFloat
     let onUndo: () -> Void
-    @Environment(\.islandEdgeStyle) private var edge
 
     var body: some View {
         HStack(spacing: 8) {
@@ -112,12 +111,12 @@ struct SwitchExceptionSavedView: View {
             Spacer(minLength: 4)
             Button(action: onUndo) {
                 Text("Undo")
-                    .padding(.horizontal, edge ? 8 : 0)
-                    .frame(height: edge ? 24 : nil)
+                    .padding(.horizontal, 8)
+                    .frame(height: 24)
             }
             .modifier(EdgeButton())
             .font(.system(size: 11.5, weight: .semibold))
-            .foregroundStyle(edge ? Color(red: 0.52, green: 0.79, blue: 1) : CaseApprovalView.accent)
+            .foregroundStyle(Color(red: 0.52, green: 0.79, blue: 1))
         }
         .switchExceptionCard(width: width)
     }
@@ -127,11 +126,11 @@ private extension View {
     /// Share the Case question's backdrop and spacing.
     func switchExceptionCard(width: CGFloat) -> some View {
         padding(.horizontal, 12)
-            .padding(.top, 8 + CaseApprovalView.islandSeam)
+            .padding(.top, 9)
             .padding(.bottom, 12)
             .frame(width: width, alignment: .leading)
             .background(alignment: .top) {
-                IslandQuestionBackground()
+                EdgePanelSurface(radius: CaseApprovalView.bottomCornerRadius)
             }
             .environment(\.colorScheme, .dark)
     }
@@ -164,8 +163,8 @@ private struct SwitchExceptionButton: View {
     }
 }
 
-/// Borderless non-activating panel under the island, where the Case prompt
-/// goes; the two never show together (Switch does not ask over a Case prompt).
+/// Switch owns its question and Saved/Undo lifetimes. A change to another
+/// panel only repositions the currently presented Switch surface.
 @MainActor
 final class SwitchExceptionPanel: NSPanel {
     private let controller: LayoutSwitchController
@@ -177,6 +176,7 @@ final class SwitchExceptionPanel: NSPanel {
         host = SwitchExceptionHostingView(rootView: AnyView(EmptyView()))
         super.init(contentRect: NSRect(x: 0, y: 0, width: 312, height: 100),
                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        PrivacyPreferences.shared.trackScreenshotProtection(of: self)
         isFloatingPanel = true
         level = .screenSaver
         collectionBehavior = [.canJoinAllApplications, .canJoinAllSpaces, .stationary, .ignoresCycle,
@@ -190,7 +190,7 @@ final class SwitchExceptionPanel: NSPanel {
         host.wantsLayer = true
         host.layer?.backgroundColor = NSColor.clear.cgColor
         contentView = host
-        for event in [NSApplication.didChangeScreenParametersNotification,
+        for event in [IslandScreenCache.didRefreshNotification,
                       IslandScreenResolver.selectionDidChangeNotification] {
             NotificationCenter.default.publisher(for: event)
                 .receive(on: DispatchQueue.main)
@@ -200,13 +200,6 @@ final class SwitchExceptionPanel: NSPanel {
                 }
                 .store(in: &cancellables)
         }
-        AppState.shared.$casePin.map { $0 != nil }.removeDuplicates().dropFirst()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in
-                guard let self, self.isVisible else { return }
-                self.show(suggestion: self.controller.suggestion, confirmed: self.controller.confirmed)
-            }
-            .store(in: &cancellables)
         controller.$suggestion
             .combineLatest(controller.$confirmed)
             .receive(on: DispatchQueue.main)
@@ -219,8 +212,6 @@ final class SwitchExceptionPanel: NSPanel {
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 
     private func show(suggestion: SwitchSuggestion?, confirmed: SwitchSuggestion?) {
-        // The island comes out of idle-hide and squares its bottom first, so
-        // the card hangs from it and never floats alone.
         AppState.shared.layoutSwitchCardAttached = suggestion != nil || confirmed != nil
         let screen = IslandScreenResolver.currentDescriptor()
         let islandFrame = IslandFrameLayout.islandFrame(on: screen)
@@ -230,34 +221,24 @@ final class SwitchExceptionPanel: NSPanel {
                 onAnswer: { [controller] in controller.answerSuggestion($0) },
                 onHold: { [controller] in controller.holdQuestion($0) })
                 // A new question is a new card: its bar starts full.
-                .modifier(EdgeSurfaceEntrance(side: screen.edge?.side))
-                .environment(\.islandEdgeStyle, screen.edge != nil)
+                .modifier(EdgeSurfaceEntrance(side: screen.edge.side))
+                .environment(\.islandEdgeStyle, true)
                 .id(suggestion))
         } else if let confirmed {
             host.rootView = AnyView(SwitchExceptionSavedView(suggestion: confirmed, width: islandFrame.width) { [controller] in
                 controller.undoConfirmed()
-            }.modifier(EdgeSurfaceEntrance(side: screen.edge?.side))
-                .environment(\.islandEdgeStyle, screen.edge != nil))
+            }.modifier(EdgeSurfaceEntrance(side: screen.edge.side))
+                .environment(\.islandEdgeStyle, true))
         } else {
             EdgePopupCoordinator.shared.remove(self, for: .replacement)
             orderOut(nil)
             host.rootView = AnyView(EmptyView())
             return
         }
-        position()
-        sharingType = PrivacyPreferences.shared.screenshotProtectionEnabled ? .none : .readOnly
+        let size = CGSize(width: islandFrame.width, height: max(ceil(host.fittingSize.height), 1))
+        EdgePopupCoordinator.shared.position(self, for: .replacement, size: size)
+        host.frame = NSRect(origin: .zero, size: size)
         orderFrontRegardless()
-    }
-
-    private func position() {
-        let islandFrame = IslandFrameLayout.islandFrame(on: IslandScreenResolver.currentDescriptor())
-        let height = ceil(host.fittingSize.height)
-        let anchor = IslandCasePin.anchor(below: islandFrame, pinned: AppState.shared.casePin != nil)
-        let target = CaseApprovalPanel.frame(islandFrame: anchor, cardHeight: max(height, 1),
-                                             meetingNudgeVisible: AppState.shared.meetingSuggestionActive,
-                                             agentAnswerHeight: AppState.shared.agentAnswerCardHeight)
-        EdgePopupCoordinator.shared.position(self, for: .replacement, fallback: target)
-        host.frame = NSRect(origin: .zero, size: target.size)
     }
 }
 

@@ -3,8 +3,8 @@ import Foundation
 import WhytapCaseKit
 
 /// The island's tools and their hotkeys for the application controls. Every
-/// change goes through the stores Settings uses: `HoverLayoutStore.placeTool`
-/// / `removeTool` (Toolbox) and `HotkeyPreferences.assignToolShortcut`
+/// change goes through the stores Settings uses: `HoverLayoutStore.placeToolboxTool`
+/// / `removeEdgeTool` (Toolbox) and `HotkeyPreferences.assignToolShortcut`
 /// (Hotkeys Save, its conflict check and registration). Keys follow the
 /// `whytap://hotkey` rule: Control or Option, no Quit, no "Soon" tool.
 // WHY: .project-docs/decisions/2026-11-22-agent-toolbox-hotkeys.md
@@ -35,7 +35,7 @@ struct AppControlToolbox {
 
     // MARK: Toolbox
 
-    private var pinned: [HoverTool] { layout().slots.filter { $0 != .settings } }
+    private var pinned: [HoverTool] { layout().edgeTools.filter { $0 != .settings } }
     private var pinnedValue: AppControlValue { .array(pinned.map { .string($0.rawValue) }) }
 
     private func place(_ args: [String: AppControlValue]) -> AppControlResponse {
@@ -45,7 +45,7 @@ struct AppControlToolbox {
               args["position"] == nil || args["position"]?.int != nil else { return Self.invalid() }
         guard let tool = HoverTool(rawValue: id) else { return Self.unknownTool() }
         guard tool != .settings else {
-            return .failure("not_movable", "Settings always stays last in the island; it cannot be removed or moved.")
+            return .failure("not_movable", "Only the user can change the Settings shortcut in Edge.")
         }
         guard expected == pinned.map({ .string($0.rawValue) }) else { return Self.conflict() }
         let store = layout()
@@ -55,14 +55,14 @@ struct AppControlToolbox {
             let room = pinned.count - (before == nil ? 0 : 1) + 1
             let position = args["position"]?.int
             if let position, !(1...room).contains(position) {
-                return .failure("invalid_position", "position is 1…\(room) (1 is the first tool; Settings stays last).")
+                return .failure("invalid_position", "position is 1…\(room) (1 is the first tool, excluding Settings).")
             }
             if let index = position.map({ $0 - 1 }) ?? (before == nil ? pinned.count : nil) {
-                changed = store.placeTool(tool, at: index)
+                changed = store.placeToolboxTool(tool, at: index)
             }
         } else {
             guard args["position"] == nil else { return Self.invalid() }
-            if before != nil { store.removeTool(tool); changed = true }
+            changed = store.removeEdgeTool(tool)
         }
         // Confirm from the saved layout, not from the request.
         let after = pinned.firstIndex(of: tool)
@@ -131,7 +131,7 @@ struct AppControlToolbox {
         return .object([
             "tool": .string(tool.rawValue), "title": .string(Self.title(tool)),
             "description": .string(HoverToolRegistry.info(for: tool).description),
-            "pinned": .bool(tool == .settings || layout().slots.contains(tool)),
+            "pinned": .bool(layout().edgeTools.contains(tool)),
             "position": position, "movable": .bool(tool != .settings),
             "comingSoon": .bool(tool.isComingSoon),
             "hotkey": Self.hotkeyValue(shortcut),

@@ -136,7 +136,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
         }
     }
 
-    func testDecisionsFitOneSlotOnEdgeAndNotchOnlyAfterTheAgentReturnsToIdle() async throws {
+    func testDecisionsFitOneSlotOnlyAfterTheAgentReturnsToIdle() async throws {
         for allow in [true, false] {
             let (flow, response) = makeStore()
             flow.agentPhaseChanged(.executing)
@@ -148,9 +148,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             XCTAssertFalse(flow.showsPassiveResult)
             response.respond(to: try XCTUnwrap(response.actionablePermission), allow: allow)
             XCTAssertFalse(flow.showsPassiveResult, "Preserve the active Agent indicator")
-            for edge in [true, false] {
-                XCTAssertEqual(flow.visibleWingWidth(edge: edge), IslandFrameLayout.agentWingAnswerControlsWidth)
-            }
+            XCTAssertEqual(flow.visibleWingWidth, IslandFrameLayout.agentWingAnswerControlsWidth)
             await response.consume(AsyncStream { stream in
                 stream.yield(.done(sources: []))
                 stream.finish()
@@ -159,9 +157,7 @@ final class IslandAgentFlowStoreTests: XCTestCase {
             flow.refreshFromResponseStore()
             XCTAssertEqual(flow.wing, .answerControls)
             XCTAssertTrue(flow.showsPassiveResult)
-            for edge in [true, false] {
-                XCTAssertEqual(flow.visibleWingWidth(edge: edge), IslandFrameLayout.agentWingInCapsuleWidth)
-            }
+            XCTAssertEqual(flow.visibleWingWidth, IslandFrameLayout.agentWingInCapsuleWidth)
             XCTAssertFalse(response.actionCompleted, "Approval alone is not action completion")
 
             flow.dropPhaseChanged(.recording)

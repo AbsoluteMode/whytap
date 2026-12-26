@@ -15,7 +15,10 @@ enum EdgeMeetingRibbon {
 
     var gapLabel: String? {
         guard case .reconnect(let gap) = self else { return nil }
-        return MeetingNudgeView.gapLabel(gap)
+        let total = max(0, Int(gap.rounded()))
+        let minutes = total / 60
+        let remainder = total % 60
+        return minutes > 0 ? "after \(minutes)m \(remainder)s" : "after \(remainder)s"
     }
 
     var headingWidth: CGFloat {

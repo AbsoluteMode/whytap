@@ -36,7 +36,6 @@ enum EdgeTranslationLayout {
         case .right:  bounds.size.width -= inset
         case .bottom: bounds.origin.y += inset; bounds.size.height -= inset
         case .top:    bounds.size.height -= inset
-        case .notch: break
         }
         let minimum = mode == .text ? CGSize(width: 360, height: editorSize.height)
             : CGSize(width: SubtitleOverlayFrame.minimumSize.width,
@@ -115,8 +114,8 @@ final class EdgeTranslationRing: ObservableObject {
 final class EdgeTranslationPanels {
     typealias Mode = TranslationWindowController.Mode
     var onDismiss: (Mode) -> Void = { _ in }
-    var anchorOverride: (() -> EdgeAnchor?)?
-    var anchor: EdgeAnchor? {
+    var anchorOverride: (() -> EdgeAnchor)?
+    var anchor: EdgeAnchor {
         if let anchorOverride { return anchorOverride() }
         return IslandScreenResolver.currentDescriptor().edge
     }
@@ -134,11 +133,6 @@ final class EdgeTranslationPanels {
     func frame(for mode: Mode, proposed: CGRect, opening: Bool, screen: CGRect,
                other: CGRect?, restored: Bool) -> CGRect {
         if opening && mode == .text { manualText = false }
-        guard let anchor else {
-            guard let other, proposed.intersects(other) else { return proposed }
-            return EdgeTranslationLayout.fit(proposed, in: screen, other: other,
-                minimum: mode == .text ? CGSize(width: 360, height: 120) : SubtitleOverlayFrame.minimumSize)
-        }
         return EdgeTranslationLayout.frame(for: mode, proposed: proposed, in: screen, anchor: anchor,
             other: other, restored: restored || (mode == .text && manualText),
             occupied: popups.commandFrames)
@@ -149,11 +143,11 @@ final class EdgeTranslationPanels {
         sync()
         // The text field and its targets fill the window up to the edge.
         // Translating the root layer would crop them and fade the caret.
-        guard mode == .subtitles, opening, let side = anchor?.side,
+        guard mode == .subtitles, opening,
               !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
               let layer = panel.contentView?.layer else { return }
         let motion = EdgeCommandMotion.editor
-        let delta = motion.offset(from: side)
+        let delta = motion.offset(from: anchor.side)
         let move = CABasicAnimation(keyPath: "transform")
         move.fromValue = NSValue(caTransform3D: CATransform3DMakeTranslation(
             delta.width, layer.isGeometryFlipped ? delta.height : -delta.height, 0))
@@ -181,11 +175,10 @@ final class EdgeTranslationPanels {
     }
 
     private func sync() {
-        let edge = anchor != nil
         let command: HoverTool? = text != nil ? .translate : (captions != nil ? .subtitles : nil)
-        ring.update(owner: self, command: edge ? command : nil)
+        ring.update(owner: self, command: command)
         let margin = SubtitleOverlayFrame.margin
         let frames = [text?.frame, captions?.frame.insetBy(dx: margin, dy: margin)].compactMap { $0 }
-        popups.reserveTranslation(edge ? frames : [])
+        popups.reserveTranslation(frames)
     }
 }

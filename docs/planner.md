@@ -16,7 +16,7 @@ description and attendees as they fit; hovering a block that cuts anything shows
 a bubble beside Hover with every detail (time, calendar, location, meeting link,
 description, attendees). Every ticked calendar is shown. Clicking one joins its meeting link, or opens it in its
 own calendar (Calendar on this Mac; Google or Outlook on the web for an account connected directly by an earlier build).
-The tools can also be added from Settings → Toolbox; adding this
+The tools can also be added from Settings → Features → Hover; adding this
 feature does not change existing saved tool layouts or positional shortcuts.
 
 ## Tasks and Whytap events

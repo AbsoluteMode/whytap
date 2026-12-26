@@ -30,9 +30,20 @@ struct HoverFeatureView: View {
         + "Search all tools in the island still finds a tool that is off, and its shortcut keeps working."
 
     var body: some View {
+        ScrollViewReader { reader in
+            tools
+                .onChange(of: selection.focusedTool, initial: true) { _, tool in
+                    guard let tool else { return }
+                    reader.scrollTo(tool, anchor: .center)
+                    selection.focusedTool = nil
+                }
+        }
+    }
+
+    private var tools: some View {
         let layout = HoverToolLayout(slots: store.slots)
         let info = FeatureCatalog.info(for: .hover)
-        FeatureScreenScaffold {
+        return FeatureScreenScaffold {
             FeatureScreenHeader(info: info, about: Self.about) {
                 selection.shownFeature = nil
             }
@@ -80,10 +91,10 @@ struct HoverFeatureView: View {
             move: { step in withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.18)) { layout.move(tool, by: step, in: store) } },
             destination: destination(for: tool)
         )
+        .id(tool)
     }
 
-    /// Where a tool's own settings are: its feature's screen, or its pane in
-    /// Toolbox. Tools that only act (Quit) have none.
+    /// Only a click may open the Help Center. Links just reveal the row.
     // WHY: .project-docs/decisions/2026-11-26-every-feature-in-features.md
     private func destination(for tool: HoverTool) -> HoverToolRow.Destination? {
         switch tool {
@@ -95,19 +106,26 @@ struct HoverFeatureView: View {
         case .dropMode, .vocab, .filler, .inputLang, .outputLang:
             return .init(title: "Drop settings") { selection.open(.drop) }
         case .meetingRecord, .notes: return .init(title: "Meeting Notes settings") { selection.open(.meetings) }
+        case .hotkeys: return .init(title: "Configure hotkeys") { selection.select(.hotkeys) }
+        case .help: return .init(title: "Open Help Center") { NSWorkspace.shared.open(BuildConfig.helpCenterURL) }
         case .quit, .settings: return nil
         default:
             if let feature = Self.feature(for: tool) {
                 return .init(title: "\(FeatureCatalog.info(for: feature).name) settings") { selection.open(feature) }
             }
-            return .init(title: "Open in Toolbox") { selection.focus(tool) }
+            return nil
         }
     }
 
     /// The feature whose own screen shows this island tool (Subtitles is
     /// Translate & Subtitles', the second of its tools).
     static func feature(for tool: HoverTool) -> AppFeature? {
-        if tool == .layoutSwitch { return .layoutSwitch }
+        switch tool {
+        case .layoutSwitch: return .layoutSwitch
+        case .dropMode, .vocab, .filler, .inputLang, .outputLang: return .drop
+        case .meetingRecord, .notes: return .meetings
+        default: break
+        }
         return FeatureCatalog.all.first { info in
             if case .islandTools(let tools) = info.activation { return tools.contains(tool) }
             return false

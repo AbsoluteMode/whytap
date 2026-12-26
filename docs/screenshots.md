@@ -4,7 +4,7 @@
 and a Capture button.
 
 Find **Screenshot** in the island's **Search all tools**, or add it from
-Settings → Toolbox. Settings → Hotkeys → Tools can assign its optional named
+Settings → Features → Hover. Settings → Hotkeys → Tools can assign its optional named
 shortcut. Existing layouts and shortcuts are preserved.
 
 Settings → Permissions → **Screen Recording** shows a green checkmark when

@@ -8,7 +8,7 @@ enum ConfigBackupSection: String, Codable, CaseIterable, Identifiable {
         case .models: return "Keys & models · languages"
         case .hotkeys: return "Hotkeys"
         case .vocabulary: return "Vocabulary & replacements"
-        case .toolbox: return "Toolbox layout"
+        case .toolbox: return "Island tool layout"
         case .other: return "Display & features"
         case .agents: return "Agent preferences"
         case .credentials: return "Provider keys"

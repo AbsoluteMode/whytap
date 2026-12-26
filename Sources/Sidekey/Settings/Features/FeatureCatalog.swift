@@ -71,7 +71,7 @@ enum AppFeature: String, CaseIterable, Identifiable {
 
 /// How a feature is turned on. A switch is listed only where the app really
 /// has one: Drop always waits for its shortcut, and the island tools are
-/// shown or hidden in Toolbox, which is not an on/off state of the feature.
+/// shown or hidden in Hover, which is not an on/off state of the feature.
 enum FeatureActivation: Equatable {
     case alwaysOn
     case userSwitch
@@ -84,7 +84,7 @@ enum FeaturePlace: Equatable {
     case screen
     /// A row of an older tab, until the feature gets its own screen.
     case tab(SettingsWindowTab)
-    /// A tool pane in Toolbox.
+    /// The settings of an island tool.
     case tool(HoverTool)
 }
 

@@ -4,15 +4,13 @@
 their shortcuts, what each needs, and buttons that open them.
 
 Open **Translate** or **Subtitles** from the island's tool search. Add either
-button in **Settings → Toolbox** if you want it pinned. Each tool can have its
+button in **Settings → Features → Hover** if you want it pinned. Each tool can have its
 own shortcut in **Settings → Hotkeys**; no existing shortcut or layout changes.
 Pressing the same shortcut again closes its window.
-In Toolbox, select either tile to use it directly in the right pane. Each tool shares
-its content and language preferences with its floating window. Leaving the
-mini app or closing Settings cancels its work unless its own window is open.
-Selecting the tile alone never starts capture or a request.
+**Try Translate** and **Try Subtitles** in Settings open the same tools.
+Opening either tool leaves capture and translation idle until you start them.
 
-From the island, Translate and Subtitles open in separate, resizable
+Translate and Subtitles open in separate, resizable
 floating windows, even over full-screen apps. You can open either tool from the other window’s
 context menu. Opening or closing Translate leaves live subtitles on screen.
 Closing Subtitles with **×** leaves your text translation alone.
@@ -101,8 +99,7 @@ lightens under the pointer, and **Copied ✓** shows for a second at its corner.
 copy with ⌘C, and a double click selects a word. With keyboard navigation
 enabled, Tab can focus the result and Return copies it. Right-click the palette for
 **Translate to** (the same choice as the chips), **Copy translation**,
-**Clear** or **Cancel translation**. The floating palette also offers **Subtitles**;
-in Toolbox select its separate tile. Explicit language choices
+**Clear** or **Cancel translation**. The floating palette also offers **Subtitles**. Explicit language choices
 are retained, including existing saved choices. Only language choices are saved, never submitted text or
 subtitle content; the clipboard is accessed only by a click on the
 translation or an explicit Copy action.
@@ -133,7 +130,7 @@ when you release the pointer, and new subtitles keep that size.
 
 Hover over the box to reach the languages, **Stop** and **×**. They cover
 the top of the caption without moving it and stay a second after the pointer leaves.
-In the Toolbox pane the original sits above its translation. **Copy
+**Copy
 translation** in the box's context menu copies the completed translations.
 
 Only system audio is captured. The microphone is not opened, no recording is

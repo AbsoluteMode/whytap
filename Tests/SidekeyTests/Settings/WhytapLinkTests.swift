@@ -48,7 +48,7 @@ final class WhytapLinkTests: XCTestCase {
                     XCTFail("\(tool) is an inline panel without a panel effect")
                     continue
                 }
-                // Case asks for Touch ID on appear, so its link stops at Toolbox.
+                // Case asks for Touch ID on appear, so its link stops at Hover.
                 let expected: WhytapLinkDestination = tool == .caseVault
                     ? .settings(.tab(.toolbox)) : .hoverPanel(panel)
                 XCTAssertEqual(parsed, expected, "\(tool)")
@@ -238,14 +238,29 @@ final class WhytapLinkTests: XCTestCase {
         XCTAssertNil(destination("whytap://tool:80/notes"))
     }
 
-    // MARK: - Toolbox focus and registration
+    // MARK: - Tool focus and registration
 
     @MainActor
-    func test_toolbox_focus_selects_toolbox_and_carries_the_tool() {
-        let selection = SettingsWindowSelection()
-        selection.focus(HoverTool.meetingRecord)
-        XCTAssertEqual(selection.selectedTab, .toolbox)
-        XCTAssertEqual(selection.focusedTool, .meetingRecord)
+    func test_action_links_show_their_feature_or_hover_without_running_the_tool() {
+        let selection = SettingsWindowSelection(selectedTab: .other)
+        for tool in HoverTool.allCases {
+            guard case .toolboxTool(let linked) = destination("whytap://tool/\(tool.rawValue)") else { continue }
+            selection.focus(linked)
+            XCTAssertEqual(selection.selectedTab, .features)
+            XCTAssertNil(selection.backLink)
+            switch tool {
+            case .meetingRecord: XCTAssertEqual(selection.shownFeature, .meetings)
+            case .dropMode: XCTAssertEqual(selection.shownFeature, .drop)
+            case .screenshot: XCTAssertEqual(selection.shownFeature, .screenshots)
+            case .help:
+                XCTAssertEqual(selection.shownFeature, .hover)
+                XCTAssertEqual(selection.focusedTool, .help)
+            default: XCTAssertEqual(selection.shownFeature?.islandTool, tool)
+            }
+            selection.select(.features)
+            XCTAssertNil(selection.focusedTool)
+            XCTAssertNil(selection.shownFeature)
+        }
     }
 
     func test_info_plist_registers_the_whytap_scheme() throws {

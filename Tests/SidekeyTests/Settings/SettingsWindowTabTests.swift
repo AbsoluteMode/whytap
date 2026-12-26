@@ -29,13 +29,31 @@ final class SettingsWindowTabTests: XCTestCase {
         XCTAssertEqual(SettingsWindowTab.allCases.dropFirst(5).first, .agentMode)
     }
 
-    func test_toolbox_is_the_seventh_settings_tab() {
-        XCTAssertEqual(SettingsWindowTab.allCases.dropFirst(6).first, .toolbox)
+    func test_saved_toolbox_links_open_hover_without_an_extra_back_destination() throws {
+        let tab = try XCTUnwrap(SettingsWindowTab(rawValue: "toolbox"))
+        XCTAssertEqual(tab.resolved, .features)
+        XCTAssertEqual(tab.featureScreen, .hover)
+        XCTAssertFalse(tab.isAvailable)
+        let selection = SettingsWindowSelection(selectedTab: tab)
+        XCTAssertEqual(selection.selectedTab, .features)
+        XCTAssertEqual(selection.shownFeature, .hover)
+        XCTAssertNil(selection.backLink)
+
+        selection.select(.hotkeys)
+        let url = try XCTUnwrap(URL(string: "whytap://settings/toolbox"))
+        guard case .show(.settings(let target)) = WhytapLink.request(for: url) else {
+            return XCTFail("Former links must still reach Settings")
+        }
+        selection.setHighlight(target)
+        XCTAssertEqual(selection.selectedTab, .features)
+        XCTAssertEqual(selection.shownFeature, .hover)
+        selection.select(.features)
+        XCTAssertNil(selection.shownFeature)
     }
 
-    func test_every_tab_but_agents_and_notifications_is_selectable() {
+    func test_only_current_tabs_are_selectable() {
         XCTAssertEqual(SettingsWindowTab.availableCases,
-                       SettingsWindowTab.allCases.filter { $0 != .agentMode && $0 != .notifications })
+                       SettingsWindowTab.allCases.filter { $0 != .agentMode && $0 != .notifications && $0 != .toolbox })
         XCTAssertFalse(SettingsWindowTab.agentMode.isAvailable)
         XCTAssertFalse(SettingsWindowTab.notifications.isAvailable)
     }
@@ -89,7 +107,7 @@ final class SettingsWindowTabTests: XCTestCase {
 
     func test_no_removed_settings_tabs() {
         let titles = SettingsWindowTab.allCases.map { $0.title }
-        for gone in ["Account", "Usage", "Projects"] {
+        for gone in ["Account", "Usage", "Projects", "Toolbox"] {
             XCTAssertFalse(titles.contains(gone), "\(gone) tab must be gone")
         }
     }

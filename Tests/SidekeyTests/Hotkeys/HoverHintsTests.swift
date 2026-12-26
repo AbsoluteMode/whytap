@@ -16,6 +16,15 @@ final class HoverHintsTests: XCTestCase {
         XCTAssertFalse(HelpWindowContent.hotkeyRows(for: config).contains { $0.title == "Tool — Display" })
     }
 
+    func test_help_distinguishes_panel_shortcuts_from_actions() {
+        var config = HotkeyConfiguration.defaults
+        config.toolShortcuts = [.clipboard: .combo(.optionD), .screenshot: .combo(.optionFive)]
+        let rows = HelpWindowContent.hotkeyRows(for: config)
+        XCTAssertTrue(rows.contains { $0.title == "Tool — History" && $0.detail.contains("Press again") })
+        XCTAssertTrue(rows.contains { $0.title == "Tool — Shot" && !$0.detail.contains("Press again") })
+        XCTAssertTrue(rows.contains { $0.title == "Help" && $0.detail.contains("close") })
+    }
+
     func test_help_tool_hints_do_not_change_with_layout() {
         var config = HotkeyConfiguration.defaults
         config.toolShortcuts = [.settings: .combo(.optionPeriod)]

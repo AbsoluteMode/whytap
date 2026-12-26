@@ -117,6 +117,100 @@ final class HoverHotkeyTests: XCTestCase {
         XCTAssertFalse(HoverSlotEffect.toggleMeetingRecord.requiresExpansion)
     }
 
+    func test_window_hotkey_performs_close_only_on_the_matching_foreground_window() {
+        let window = HotkeyWindow(contentRect: .zero, styleMask: [.titled, .closable],
+                                  backing: .buffered, defer: true)
+        window.simulatedVisible = true
+        window.simulatedKey = true
+        func press(active: Bool = true, matches: Bool = true, modal: Bool = false, editing: Bool = false) -> Bool {
+            AppDelegate.consumeWindowHotkey(window, atDestination: matches, editingTarget: editing,
+                                            appIsActive: active, hasModalWindow: modal)
+        }
+
+        // False leaves the regular show/navigate action in charge.
+        XCTAssertFalse(AppDelegate.consumeWindowHotkey(nil, appIsActive: true, hasModalWindow: false))
+        XCTAssertFalse(press(active: false))
+        XCTAssertFalse(press(active: false, matches: false, editing: true))
+        XCTAssertTrue(press(matches: false, editing: true))
+        XCTAssertFalse(press(matches: false))
+        window.simulatedKey = false
+        XCTAssertFalse(press())
+        window.simulatedKey = true
+        window.simulatedVisible = false
+        XCTAssertFalse(press())
+        XCTAssertFalse(press(matches: false, editing: true))
+        window.simulatedVisible = true
+        window.simulatedMinimized = true
+        XCTAssertFalse(press())
+        XCTAssertFalse(press(matches: false, editing: true))
+        window.simulatedMinimized = false
+
+        // Modal interaction consumes the press without closing or navigating.
+        XCTAssertTrue(press(modal: true))
+        window.simulatedSheet = NSWindow()
+        XCTAssertTrue(press())
+        XCTAssertTrue(press(matches: false))
+        window.simulatedSheet = nil
+        XCTAssertEqual(window.closeRequests, 0)
+        XCTAssertTrue(press())
+        XCTAssertEqual(window.closeRequests, 1)
+    }
+
+    /// Keep the test offscreen and observe performClose without taking focus.
+    private final class HotkeyWindow: NSWindow {
+        var simulatedVisible = false
+        var simulatedKey = false
+        var simulatedMinimized = false
+        var simulatedSheet: NSWindow?
+        var closeRequests = 0
+
+        override var isVisible: Bool { simulatedVisible }
+        override var isKeyWindow: Bool { simulatedKey }
+        override var isMiniaturized: Bool { simulatedMinimized }
+        override var attachedSheet: NSWindow? { simulatedSheet }
+        override func performClose(_ sender: Any?) { closeRequests += 1 }
+    }
+
+    func test_settings_hotkey_targets_the_features_list_not_redirected_or_nested_screens() {
+        let selection = SettingsWindowSelection()
+        let settings = HoverSlotRouter.effect(for: .settings)
+        let hotkeys = HoverSlotRouter.effect(for: .hotkeys)
+        XCTAssertTrue(settings.isShowingSettingsDestination(in: selection))
+        XCTAssertFalse(hotkeys.isShowingSettingsDestination(in: selection))
+        for tab in [SettingsWindowTab.agentMode, .notifications, .toolbox, .notes, .hotkeys] {
+            selection.select(tab)
+            XCTAssertFalse(settings.isShowingSettingsDestination(in: selection), tab.rawValue)
+            XCTAssertEqual(hotkeys.isShowingSettingsDestination(in: selection), tab == .hotkeys)
+        }
+        selection.select(.features)
+        XCTAssertTrue(settings.isShowingSettingsDestination(in: selection))
+        XCTAssertFalse(HoverSlotRouter.effect(for: .help).isShowingSettingsDestination(in: selection))
+    }
+
+    func test_notes_hotkey_targets_the_overview_not_history_or_a_note() {
+        let notes = HoverSlotRouter.effect(for: .notes)
+        let selection = SettingsWindowSelection()
+        let controller = MeetingsContentController(
+            source: EmptyMeetings(), markdownProvider: { _ in nil },
+            transcriptProvider: { _ in nil }, bundleURL: nil, bundleAccessRoot: nil
+        )
+        selection.notesControllerProvider = { controller }
+        selection.select(.notes)
+        XCTAssertTrue(notes.isShowingSettingsDestination(in: selection))
+        controller.showHistoryScreen()
+        XCTAssertFalse(notes.isShowingSettingsDestination(in: selection))
+        controller.selectMeeting(id: UUID())
+        XCTAssertFalse(notes.isShowingSettingsDestination(in: selection))
+        selection.select(.notes)
+        XCTAssertTrue(notes.isShowingSettingsDestination(in: selection))
+        selection.goBack()
+        XCTAssertFalse(notes.isShowingSettingsDestination(in: selection))
+    }
+
+    private final class EmptyMeetings: MeetingsSidebarSource {
+        func loadList() async throws -> [MeetingMetaWithLocalState] { [] }
+    }
+
     func test_router_maps_inline_panel_tools_to_panels() {
         XCTAssertEqual(HoverSlotRouter.effect(for: .vocab), .openPanel(.vocabularyEditor))
         XCTAssertEqual(HoverSlotRouter.effect(for: .caseVault), .openPanel(.caseVault))

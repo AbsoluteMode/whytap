@@ -32,6 +32,8 @@ struct HoverPanelRequest: Equatable {
     let token: Int
     /// A brightness key: show the strip briefly without taking keyboard focus.
     var isGlance = false
+    /// Only an assigned tool shortcut toggles. Links and Settings always show.
+    var togglesIfOpen = false
 }
 
 /// The single effect a Hover slot produces when activated — by a tile click OR
@@ -85,6 +87,23 @@ enum HoverSlotEffect: Equatable {
         case .openTranslate: return .text
         case .openSubtitles: return .subtitles
         default: return nil
+        }
+    }
+
+    /// Match the destination of the tool, not just its selected sidebar row.
+    @MainActor
+    func isShowingSettingsDestination(in selection: SettingsWindowSelection) -> Bool {
+        switch self {
+        case .openSettings:
+            return selection.selectedTab == .features && selection.shownFeature == nil
+        case .openHotkeys:
+            return selection.selectedTab == .hotkeys
+        case .openNotes:
+            // Only the overview has a Settings back link. History and the
+            // note editor have their own navigation inside Meetings.
+            return selection.selectedTab == .notes && selection.backLink != nil
+        default:
+            return false
         }
     }
 

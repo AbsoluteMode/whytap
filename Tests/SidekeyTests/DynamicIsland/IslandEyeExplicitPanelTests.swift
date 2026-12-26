@@ -73,11 +73,69 @@ final class IslandEyeExplicitPanelTests: XCTestCase {
         }
     }
 
-    /// What AppDelegate does for Settings -> Features Open/Edit, a tool's
-    /// hotkey and a whytap link alike.
-    private func request(_ panel: HoverInlinePanel, token: Int, glance: Bool = false) {
+    private func request(_ panel: HoverInlinePanel, token: Int, glance: Bool = false, hotkey: Bool = false) {
         state.programmaticHoverExpansion = true
-        state.programmaticHoverPanelRequest = HoverPanelRequest(panel: panel, token: token, isGlance: glance)
+        state.programmaticHoverPanelRequest = HoverPanelRequest(
+            panel: panel, token: token, isGlance: glance, togglesIfOpen: hotkey
+        )
+    }
+
+    func testHistoryHotkeyClosesAndReopensWithoutChangingTheEye() {
+        for hidden in [true, false] {
+            prefs.hideIslandHoverWidgets = hidden
+            settle(0.1)
+            for token in 1...4 {
+                request(.history, token: token, hotkey: true)
+                settle(0.3)
+                let open = token % 2 == 1
+                XCTAssertEqual(expansions.last, open)
+                XCTAssertEqual(keyboardFocus.last, open)
+                XCTAssertEqual(bridge.dispatchEnabled, open)
+                XCTAssertEqual(prefs.hideIslandHoverWidgets, hidden)
+                if !open { XCTAssertFalse(state.programmaticHoverExpansion) }
+            }
+        }
+    }
+
+    func testDifferentToolSwitchesAndOnlyTheActiveToolShortcutDismisses() {
+        request(.history, token: 1, hotkey: true)
+        settle(0.3)
+        request(.brightness, token: 2, hotkey: true)
+        settle(0.3)
+        XCTAssertNotNil(bridge.targetFrame(.init(display: .hold), in: window))
+        request(.brightness, token: 3) // Settings or a link.
+        settle(0.3)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        request(.brightness, token: 4, hotkey: true)
+        settle(0.3)
+        XCTAssertFalse(bridge.dispatchEnabled)
+        XCTAssertEqual(keyboardFocus.last, false)
+    }
+
+    func testBrightnessGlanceBecomesInteractiveBeforeTheShortcutClosesIt() {
+        request(.brightness, token: 1, glance: true)
+        settle(0.3)
+        XCTAssertNotEqual(keyboardFocus.last, true)
+        request(.brightness, token: 2, hotkey: true)
+        settle(0.3)
+        XCTAssertEqual(keyboardFocus.last, true)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        request(.brightness, token: 3, hotkey: true)
+        settle(0.3)
+        XCTAssertFalse(bridge.dispatchEnabled)
+    }
+
+    func testRepeatShortcutRespectsScreenshotPreparation() {
+        request(.history, token: 1)
+        settle(0.3)
+        state.screenshotPreparing = true
+        request(.history, token: 2, hotkey: true)
+        settle(0.3)
+        XCTAssertTrue(bridge.dispatchEnabled)
+        state.screenshotPreparing = false
+        request(.history, token: 3, hotkey: true)
+        settle(0.3)
+        XCTAssertFalse(bridge.dispatchEnabled)
     }
 
     func testEveryExplicitRequestOpensItsPanelWithTheEyeOnAndClosesNormally() throws {

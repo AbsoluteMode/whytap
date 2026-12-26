@@ -1,26 +1,5 @@
 import SwiftUI
 
-struct TodoMoveProjectButton: View {
-    @ObservedObject var model: TodoHoverModel
-    let id: UUID
-    @FocusState private var focused: Bool
-
-    var body: some View {
-        Button {
-            model.showProjects(.move(id))
-        } label: {
-            Image(systemName: "folder").font(.system(size: 11, weight: .medium))
-                .frame(width: 28, height: 22)
-                .foregroundStyle(.white.opacity(0.94))
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(TodoHeaderButtonStyle(focused: focused))
-        .focused($focused)
-        .accessibilityLabel("Move to project")
-        .help("Move to project")
-    }
-}
-
 /// Keep capture and project drafts separate when switching in either host.
 struct TodoNewProjectField: View {
     @ObservedObject var model: TodoHoverModel
@@ -66,20 +45,19 @@ struct TodoProjectChoices: View {
     }
 
     var body: some View {
-        if picker == .filter { choice(.all, icon: "checklist") }
-        choice(.unassigned, icon: "tray")
+        if picker == .filter { choice(.all) }
+        choice(.unassigned)
         ForEach(projects, id: \.self) { name in
-            choice(.named(name), icon: "folder")
+            choice(.named(name))
         }
     }
 
-    private func choice(_ option: TodoHoverModel.ProjectFilter, icon: String) -> some View {
+    private func choice(_ option: TodoHoverModel.ProjectFilter) -> some View {
         let selected = option == current
         return Button {
             model.chooseProject(option)
         } label: {
             HStack(spacing: 8) {
-                Image(systemName: icon).frame(width: 16)
                 Text(option.label).lineLimit(2).truncationMode(.middle)
                 Spacer(minLength: 0)
                 if selected { Image(systemName: "checkmark").font(.system(size: 11, weight: .semibold)) }

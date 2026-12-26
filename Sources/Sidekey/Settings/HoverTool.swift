@@ -74,7 +74,7 @@ enum HoverToolRegistry {
                                  description: "Keep API keys your agents can use")
         case .filler:
             return HoverToolInfo(title: "Filler", sfSymbol: "scissors", kind: .inlinePanel,
-                                 description: "Fill in common phrases")
+                                 description: "Remove filler words from dictation")
         case .inputLang:
             return HoverToolInfo(title: "Input Lang", sfSymbol: "globe", kind: .inlinePanel,
                                  description: "Choose input language for transcription")

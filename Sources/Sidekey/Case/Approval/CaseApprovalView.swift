@@ -20,7 +20,6 @@ struct CaseApprovalView: View {
     var appIcon: NSImage? = nil
 
     @State private var validTimedInput = true
-    @State private var editingMinutes = false
     @State private var hoveringMinutes = false
     @FocusState private var timedFocused: Bool
 
@@ -166,21 +165,15 @@ struct CaseApprovalView: View {
     private var timedAccess: some View {
         let enabled = isArmed && validTimedInput && CaseViewModel.timedApprovalRange.contains(selectedMinutes)
         let field = RoundedRectangle(cornerRadius: 8, style: .continuous).inset(by: 3)
-        let border: Color = !validTimedInput ? .orange : editingMinutes ? .accentColor
-            : .white.opacity(hoveringMinutes ? 0.52 : 0.26)
+        let tint: Color = validTimedInput ? .white : .orange
+        let fill = (validTimedInput ? 0.09 : 0.22) + (hoveringMinutes ? 0.06 : 0)
         return HStack(spacing: 5) {
             Text("Allow for")
             CaseApprovalMinutesField(value: selectedMinutes, onChange: onTimedMinutesChange,
-                                     onEditingChange: {
-                                         editingMinutes = $0
-                                         onMinutesEditingChange($0)
-                                     }, onValidityChange: { validTimedInput = $0 })
+                                     onEditingChange: onMinutesEditingChange,
+                                     onValidityChange: { validTimedInput = $0 })
                 .frame(width: 44, height: 30)
-                .background(.white.opacity(editingMinutes ? 0.17 : hoveringMinutes ? 0.15 : 0.09), in: field)
-                .overlay {
-                    field.strokeBorder(border, lineWidth: editingMinutes ? 1.5 : 1)
-                        .allowsHitTesting(false)
-                }
+                .background(tint.opacity(fill), in: field)
                 .onHover { hoveringMinutes = $0 }
             Text("min")
             Button {
@@ -461,7 +454,6 @@ private struct CaseApprovalButton: View {
     let action: () -> Void
 
     @FocusState private var focused: Bool
-    @Environment(\.isEnabled) private var isEnabled
 
     var body: some View {
         Button(action: action) {
@@ -477,9 +469,8 @@ private struct CaseApprovalButton: View {
             .frame(height: 28)
             .contentShape(Capsule())
         }
-        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent))
+        .buttonStyle(CaseApprovalButtonStyle(prominent: prominent, focused: focused))
         .focused($focused)
-        .overlay(Capsule().strokeBorder(focused && isEnabled ? .white.opacity(0.9) : .clear, lineWidth: 1))
         .accessibilityLabel(title)
         .accessibilityHint("Press \(key)")
     }
@@ -488,12 +479,16 @@ private struct CaseApprovalButton: View {
 
 private struct CaseApprovalButtonStyle: ButtonStyle {
     let prominent: Bool
+    let focused: Bool
     @Environment(\.isEnabled) private var isEnabled
     @State private var hovering = false
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(Capsule().fill(fill(pressed: configuration.isPressed)))
+            .background {
+                Capsule().fill(fill(pressed: configuration.isPressed))
+                    .brightness(isEnabled && focused && prominent ? 0.12 : 0)
+            }
             .onHover { hovering = $0 }
     }
 
@@ -502,7 +497,9 @@ private struct CaseApprovalButtonStyle: ButtonStyle {
         if prominent {
             return CaseApprovalView.accent.opacity(isEnabled && pressed ? 0.72 : (active ? 1 : 0.9))
         }
-        return .white.opacity(isEnabled && pressed ? 0.25 : (active ? 0.18 : 0.11))
+        if isEnabled && pressed { return .white.opacity(0.25) }
+        if active { return .white.opacity(0.18) }
+        return .white.opacity(isEnabled && focused ? 0.22 : 0.11)
     }
 }
 
@@ -788,6 +785,7 @@ final class CaseApprovalPanel: NSPanel {
             present(self)
         } else {
             finishMinutesEditing()
+            EdgePopupCoordinator.shared.remove(self, for: .approval)
             orderOut(nil)
         }
     }
@@ -809,7 +807,8 @@ final class CaseApprovalPanel: NSPanel {
         let top = targetFrame(islandFrame: islandFrame, height: 0).maxY
         // Leave room for the header, duration row, scroll hint and margins
         // even when an Agent answer already occupies most of a small screen.
-        let limit = min(270, max(64, top - screen.visibleFrame.minY - 160))
+        let available = screen.edge == nil ? top - screen.visibleFrame.minY : screen.visibleFrame.height
+        let limit = min(270, max(64, available - 160))
         host.rootView = AnyView(CaseApprovalHostView(controller: controller, width: islandFrame.width,
                                                     reviewLimit: limit) {
             [weak self] serial, height in
@@ -836,7 +835,7 @@ final class CaseApprovalPanel: NSPanel {
 
     private func position(islandFrame: NSRect, height: CGFloat) {
         let target = targetFrame(islandFrame: islandFrame, height: max(height, 1))
-        setFrame(target, display: true, animate: false)
+        EdgePopupCoordinator.shared.position(self, for: .approval, fallback: target)
         host.frame = NSRect(origin: .zero, size: target.size)
     }
 }

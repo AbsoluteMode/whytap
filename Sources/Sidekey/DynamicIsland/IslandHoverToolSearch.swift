@@ -112,12 +112,14 @@ enum IslandHoverToolSearch {
 // WHY: .project-docs/decisions/2026-11-25-hover-search-row-identity.md
 @MainActor
 struct IslandHoverSearchResultsList: View {
+    @Environment(\.islandEdgeStyle) private var edge
     let query: String
     let matches: [HoverTool]
     let selectedIndex: Int
     @ObservedObject var bridge: IslandHoverHitBridge
     let hitContext: String
     let unreadNotifications: Int
+    var mode: TranscriptionMode = .fast
     let onActivate: (HoverTool) -> Void
     /// (tool, index, pointer inside)
     let onHover: (HoverTool, Int, Bool) -> Void
@@ -165,7 +167,7 @@ struct IslandHoverSearchResultsList: View {
         let showsUnread = tool == .notifs && unreadNotifications > 0
         return Button { onActivate(tool) } label: {
             HStack(spacing: 10) {
-                Image(systemName: info.sfSymbol)
+                Image(systemName: edge ? tool.edgeSymbol(mode: mode) : info.sfSymbol)
                     .font(.system(size: 15))
                     .frame(width: 24)
                 VStack(alignment: .leading, spacing: 2) {
@@ -173,8 +175,9 @@ struct IslandHoverSearchResultsList: View {
                         .font(.system(size: 12, weight: .medium))
                     Text(label.description)
                         .font(.system(size: 10))
-                        .foregroundStyle(.white.opacity(0.5))
-                        .lineLimit(1)
+                        .foregroundStyle(.white.opacity(edge ? 0.72 : 0.5))
+                        .lineLimit(edge ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: edge)
                 }
                 Spacer(minLength: 0)
                 if let soon = tool.comingSoonBadge {
@@ -187,12 +190,18 @@ struct IslandHoverSearchResultsList: View {
             }
             .foregroundStyle(.white.opacity(0.9))
             .padding(.horizontal, 10)
-            .frame(maxWidth: .infinity, minHeight: Self.rowHeight, alignment: .leading)
-            .background(
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(.white.opacity(IslandHoverToolSearch.rowHighlight(
-                        isSelected: isSelected, isPressed: isPressed, isComingSoon: tool.isComingSoon)))
-            )
+            .frame(maxWidth: .infinity, minHeight: edge ? Self.edgeRowHeight : Self.rowHeight, alignment: .leading)
+            .background {
+                if edge {
+                    if !tool.isComingSoon && (isSelected || isPressed) {
+                        EdgeControlSurface(radius: 9, highlighted: isSelected, pressed: isPressed)
+                    }
+                } else {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(.white.opacity(IslandHoverToolSearch.rowHighlight(
+                            isSelected: isSelected, isPressed: isPressed, isComingSoon: tool.isComingSoon)))
+                }
+            }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -214,6 +223,7 @@ struct IslandHoverSearchResultsList: View {
     }
 
     static let rowHeight: CGFloat = 42
+    static let edgeRowHeight: CGFloat = 50
 }
 
 enum IslandHoverSearchCommand {
@@ -226,13 +236,15 @@ struct IslandHoverSearchField: NSViewRepresentable {
     @Binding var text: String
     let onFocusChange: (Bool) -> Void
     let onCommand: (IslandHoverSearchCommand) -> Void
+    var takeFocusRequest: (() -> Bool)? = nil
+    var placeholder = "Search all tools"
 
     func makeNSView(context: Context) -> IslandHoverSearchNativeField {
         let field = IslandHoverSearchNativeField(frame: .zero)
         field.delegate = context.coordinator
         field.stringValue = text
-        field.placeholderString = "Search all tools"
-        field.setAccessibilityLabel("Search all tools")
+        field.placeholderString = placeholder
+        field.setAccessibilityLabel(placeholder)
         field.sendsSearchStringImmediately = true
         field.sendsWholeSearchString = false
         field.focusRingType = .none
@@ -247,6 +259,7 @@ struct IslandHoverSearchField: NSViewRepresentable {
         field.font = NSFont.systemFont(ofSize: 12)
         field.textColor = NSColor.white.withAlphaComponent(0.92)
         field.onFocusChange = onFocusChange
+        field.takeFocusRequest = takeFocusRequest
         return field
     }
 
@@ -328,6 +341,7 @@ final class IslandHoverSearchNativeField: NSSearchField {
     }
 
     var onFocusChange: (Bool) -> Void = { _ in }
+    var takeFocusRequest: (() -> Bool)?
     private var resignKeyObserver: NSObjectProtocol?
     private var searchGlyph: IslandHoverSearchGlyphView?
 
@@ -388,6 +402,12 @@ final class IslandHoverSearchNativeField: NSSearchField {
         super.viewDidMoveToWindow()
         removeWindowObserver()
         guard let window else { return }
+        DispatchQueue.main.async { [weak self, weak window] in
+            guard let self, let window, self.window === window, window.isVisible,
+                  self.isEnabled, self.takeFocusRequest?() == true else { return }
+            self.onFocusChange(true)
+            if !window.makeFirstResponder(self) { self.onFocusChange(false) }
+        }
         resignKeyObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.didResignKeyNotification, object: window, queue: .main
         ) { [weak self] _ in

@@ -4,6 +4,7 @@ import SwiftUI
 /// standalone Monitor. No window activation or collector implementation here.
 @MainActor
 struct MonitorHoverPanel: View {
+    @Environment(\.islandEdgeStyle) private var edge
     @StateObject private var store: MonitorStore
     @State private var selectedID: String?
     @State private var deleting = false
@@ -48,16 +49,16 @@ struct MonitorHoverPanel: View {
             // Equal side slots center the title without overlapping navigation.
             HStack(spacing: 8) {
                 IslandHoverBackButton(destination: "monitor:\(selectedID ?? "picker")",
-                    accessibilityLabel: selectedID == nil ? "Back to tools" : "Back to dashboards") {
+                    accessibilityLabel: selectedID == nil ? nil : "Back to dashboards") {
                     if selectedID == nil { onBack() }
                     else { selectedID = nil }
                 }
-                .frame(width: 88, alignment: .leading)
+                .frame(width: edge ? 32 : 88, alignment: .leading)
                 Text(title)
                     .font(.system(size: 13, weight: .semibold))
                     .lineLimit(1)
                     .truncationMode(.tail)
-                    .frame(maxWidth: .infinity)
+                    .frame(maxWidth: .infinity, alignment: edge ? .leading : .center)
                 Group {
                     if selectedID != nil {
                         Button { store.requestRefresh() } label: {
@@ -66,16 +67,17 @@ struct MonitorHoverPanel: View {
                                 .frame(width: 24, height: 24)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .modifier(EdgeButton())
                         .accessibilityLabel("Refresh dashboard")
                     } else {
                         Color.clear.frame(width: 24, height: 24)
                             .accessibilityHidden(true)
                     }
                 }
-                .frame(width: 88, alignment: .trailing)
+                .frame(width: edge ? 28 : 88, alignment: .trailing)
             }
             .frame(height: 26)
+            .padding(.horizontal, edge ? 2 : 0)
 
             Rectangle().fill(IslandInk.color.opacity(0.12)).frame(height: 1)
 
@@ -153,7 +155,7 @@ struct MonitorHoverPanel: View {
                     .foregroundStyle(.secondary)
                     .accessibilityHidden(true)
                 Text(Self.emptyTitle).font(.system(size: 12, weight: .semibold))
-                Text(Self.emptyText)
+                Text(edge ? "Ask your coding agent to add a dashboard for CPU, memory or GPU usage." : Self.emptyText)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -162,6 +164,7 @@ struct MonitorHoverPanel: View {
                     .lineLimit(4)
             }
             .padding(.horizontal, 12)
+            .edgeContentHeight(.monitor, adding: store.dashboardError == nil ? 91 : 128)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             dashboardList
@@ -187,6 +190,7 @@ struct MonitorHoverPanel: View {
             }
             .frame(maxWidth: .infinity)
             .padding(.trailing, Self.scrollerGutter)
+            .edgeContentHeight(.monitor, adding: store.dashboardError == nil ? 67 : 108)
         }
         .padding(.trailing, -Self.scrollerGutter)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -227,27 +231,26 @@ struct MonitorHoverPanel: View {
 /// a × disabled under the pointer looks like a disabled ×, not a hovered one.
 struct MonitorPickerControlAppearance: Equatable {
     var fill: Double
-    var focusRing: Double
     var symbol: Double
 
     static func deleteCross(hovered: Bool, pressed: Bool, focused: Bool, enabled: Bool) -> Self {
-        guard enabled else { return Self(fill: 0, focusRing: 0, symbol: 0.25) }
-        return Self(fill: pressed ? 0.2 : hovered ? 0.12 : 0,
-                    focusRing: focused ? 0.85 : 0,
-                    symbol: pressed || hovered ? 0.95 : 0.5)
+        guard enabled else { return Self(fill: 0, symbol: 0.25) }
+        let fill = pressed ? 0.2 : hovered ? 0.12 : 0
+        return Self(fill: fill + (focused ? 0.16 : 0),
+                    symbol: pressed || hovered || focused ? 0.95 : 0.5)
     }
 
     static func confirmButton(hovered: Bool, pressed: Bool, focused: Bool, enabled: Bool) -> Self {
-        guard enabled else { return Self(fill: 0.06, focusRing: 0, symbol: 0.4) }
-        return Self(fill: pressed ? 0.26 : hovered ? 0.19 : 0.12,
-                    focusRing: focused ? 0.85 : 0,
+        guard enabled else { return Self(fill: 0.06, symbol: 0.4) }
+        let fill = pressed ? 0.26 : hovered ? 0.19 : 0.12
+        return Self(fill: fill + (focused ? 0.10 : 0),
                     symbol: 1)
     }
 
     static func row(hovered: Bool, pressed: Bool, focused: Bool, enabled: Bool) -> Self {
-        guard enabled else { return Self(fill: 0.03, focusRing: 0, symbol: 0.42) }
-        return Self(fill: pressed ? 0.14 : hovered ? 0.09 : 0.05,
-                    focusRing: focused ? 0.85 : 0,
+        guard enabled else { return Self(fill: 0.03, symbol: 0.42) }
+        let fill = pressed ? 0.14 : hovered ? 0.09 : 0.05
+        return Self(fill: fill + (focused ? 0.12 : 0),
                     symbol: 1)
     }
 }
@@ -266,6 +269,7 @@ struct MonitorDashboardRowButton<Label: View>: View {
         Button(action: action, label: label)
             .buttonStyle(MonitorDashboardRowStyle(focused: focused, initiallyHovered: initiallyHovered))
             .focused($focused)
+            .focusEffectDisabled()
             .accessibilityLabel(title)
     }
 }
@@ -291,8 +295,6 @@ private struct MonitorDashboardRowStyle: ButtonStyle {
             .opacity(look.symbol)
             .background(IslandInk.color.opacity(look.fill), in: shape)
             .overlay(shape.strokeBorder(IslandInk.color.opacity(0.14), lineWidth: 0.7))
-            .overlay(shape.strokeBorder(IslandInk.color.opacity(look.focusRing), lineWidth: 1.5)
-                .allowsHitTesting(false))
             .contentShape(shape)
             .onHover { hovered = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: look)
@@ -317,6 +319,7 @@ struct MonitorDashboardDeleteButton: View {
         }
         .buttonStyle(MonitorDashboardDeleteStyle(focused: focused, initiallyHovered: initiallyHovered))
         .focused($focused)
+        .focusEffectDisabled()
         .help("Delete dashboard")
         .accessibilityLabel("Delete \(title)")
     }
@@ -340,8 +343,6 @@ private struct MonitorDashboardDeleteStyle: ButtonStyle {
         return configuration.label
             .foregroundStyle(IslandInk.color.opacity(look.symbol))
             .background(Circle().fill(IslandInk.color.opacity(look.fill)))
-            .overlay(Circle().strokeBorder(IslandInk.color.opacity(look.focusRing), lineWidth: 1.5)
-                .allowsHitTesting(false))
             .contentShape(Circle())
             // The pointer is still tracked while disabled; the look ignores it.
             .onHover { hovered = $0 }
@@ -437,10 +438,9 @@ private struct MonitorConfirmButtonStyle: ButtonStyle {
             .foregroundStyle(destructive ? Color.red.opacity(look.symbol) : IslandInk.color.opacity(look.symbol))
             .frame(maxWidth: .infinity, minHeight: 30)
             .background(tint.opacity(look.fill), in: Capsule())
-            .overlay(Capsule().strokeBorder(IslandInk.color.opacity(look.focusRing), lineWidth: 1.5)
-                .allowsHitTesting(false))
             .contentShape(Capsule())
             .focused($focused)
+            .focusEffectDisabled()
             .onHover { hovered = $0 }
             .animation(reduceMotion ? nil : .easeOut(duration: 0.1), value: look)
     }

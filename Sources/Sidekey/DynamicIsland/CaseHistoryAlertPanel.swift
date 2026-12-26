@@ -101,6 +101,8 @@ struct CaseHistoryCard {
 
 @MainActor
 final class CaseHistoryAlertPanel: NSPanel {
+    private static let shadowMargin: CGFloat = 32
+
     private final class Artwork: NSView {
         var card: CaseHistoryCard?
         var progress: CGFloat = 0 { didSet { needsDisplay = true } }
@@ -109,7 +111,7 @@ final class CaseHistoryAlertPanel: NSPanel {
         override func draw(_ dirtyRect: NSRect) {
             NSColor.clear.setFill()
             bounds.fill(using: .copy)
-            card?.draw(in: bounds.insetBy(dx: 32, dy: 32), progress: progress, reduceMotion: reducedMotion)
+            card?.draw(in: bounds.insetBy(dx: shadowMargin, dy: shadowMargin), progress: progress, reduceMotion: reducedMotion)
         }
     }
 
@@ -139,7 +141,13 @@ final class CaseHistoryAlertPanel: NSPanel {
 
     static func panelFrame(under island: NSRect, width: CGFloat) -> NSRect {
         NSRect(x: island.midX - width / 2, y: island.minY - CaseHistoryCard.gap - CaseHistoryCard.height,
-               width: width, height: CaseHistoryCard.height).insetBy(dx: -32, dy: -32)
+               width: width, height: CaseHistoryCard.height).insetBy(dx: -shadowMargin, dy: -shadowMargin)
+    }
+
+    func position(under island: NSRect) {
+        guard let card = artwork.card else { return }
+        EdgePopupCoordinator.shared.position(self, for: .caseHistory,
+            fallback: Self.panelFrame(under: island, width: card.width), padding: Self.shadowMargin)
     }
 
     func hide() {
@@ -148,6 +156,7 @@ final class CaseHistoryAlertPanel: NSPanel {
         artwork.card = nil
         artwork.progress = 0
         orderOut(nil)
+        EdgePopupCoordinator.shared.remove(self, for: .caseHistory)
     }
 
     func matchScreenshotProtection(of island: NSWindow) {
@@ -158,8 +167,8 @@ final class CaseHistoryAlertPanel: NSPanel {
               completion: @escaping @MainActor () -> Void) {
         hide()
         matchScreenshotProtection(of: island)
-        setFrame(Self.panelFrame(under: islandFrame, width: card.width), display: false)
         artwork.card = card
+        position(under: islandFrame)
         artwork.displayIfNeeded()
         present(self)
         animation = Task { @MainActor [weak self] in

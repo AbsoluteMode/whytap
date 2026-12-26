@@ -1216,7 +1216,7 @@ Meeting Notes:
 
 Case secrets manager:
   The Case drawer has a 320 pt content viewport (the outer hit band includes
-  its gap/music strip) and retains the notch-derived width. Connected clients
+  its gap) and retains the notch-derived width. Connected clients
   appear as app icons; clicking one opens that client's policy. An always-visible
   Connect button offers Whytap Agent plus installed Claude Code, Codex and Cursor,
   then grouped project scope and Accept/Bypass before registration. Outside
@@ -1409,7 +1409,7 @@ Hover capsules and materials:
   ease over 0.18 s and highlights over 0.1 s; Reduce Motion disables both.
   The editor can be hosted independently of Case/Vocab/provider stores. WHY:
   `.project-docs/decisions/2026-10-18-toolbox-drag-feedback.md`.
-  Drawer, compact pill, music, detached inline panels and native hit zones all
+  Drawer, compact pill, detached inline panels and native hit zones all
   use the actual compactWidth. Hints overlay stable targets without moving them.
   History needs no drawer overhang: its 300 pt left reservation still fits a
   280 pt preview and 8 pt gap without moving the island's right/top anchors.
@@ -1436,9 +1436,9 @@ Monitor inside hover:
   88 pt navigation/refresh slots. Do not remove the heading or grow the drawer
   with dashboard count. IslandView .controls/.monitor share
   controlsHoverPanelHeight(toolCount:): six tools give a 243 pt host band/235 pt
-  content; three tools give 167/159 pt. Music adds 50 pt to the host band for its
-  strip and gap. The picker scrolls vertically in a bounded LazyVStack; long
-  dashboard lists stay within the normal controls height. Keep user-facing
+  content. Three tools give 167/159 pt. The picker scrolls vertically in a
+  bounded LazyVStack. Long dashboard lists stay within the normal controls
+  height. Keep user-facing
   dashboard choices here; setup instructions and local paths belong in the guide.
   Its compactPresentation uses vertical CPU/RAM/load/GPU metrics and one flexible
   column of custom widgets; the legacy window keeps its existing presentation.
@@ -1490,7 +1490,7 @@ Brightness inside hover:
   appears only for a notice or unavailable brightness. The switch is the Settings MacSwitch
   at its 30x18 compact size, blue while on: the island is never the active
   app's key window, where the native switch draws its on state gray. The strip
-  is 68 pt (76 pt band, 126 pt with music) and needsKeyboardFocus for its
+  is 68 pt (76 pt band) and needsKeyboardFocus for its
   controls. Opened from a lower tile, the band keeps the previous height as
   transparent hover space under the top-aligned drawer until the pointer is
   over the drawer's final frame (onContinuousHover with
@@ -1708,27 +1708,80 @@ Island display selection (multi-monitor):
   height left a one-pixel line above the island. WHY:
   .project-docs/decisions/2026-11-26-island-host-fills-window-height.md
 
-Now Playing:
-  MediaRemoteNowPlayingSource runs the vendored adapter as a long-lived child
-  (`perl run.pl <framework> stream --no-diff --micros`). The AppleScript
-  source is the fallback. applicationWillTerminate calls
-  NowPlayingCoordinator.shutdown(), which terminates that child synchronously
-  (the async stop() would never run before exit()); the stream keeps running
-  through sleep. For SIGKILL/crash the stream runs under a perl guard
-  (parentWatchGuardScript) that ends it when the app's end of the guard's
-  stdin closes; vendored run.pl stays untouched. WHY:
-  .project-docs/decisions/2026-10-19-nowplaying-adapter-shutdown.md
-  Missing artwork triggers a background get --micros with a 2s deadline,
-  one request at a time and a 5s retry cooldown. Recovery copies only the image
-  into current metadata, matching player/process/content item/title/artist/album
-  and the request generation; track changes, clears and lifecycle resets reject
-  stale results. No Automation prompt is added. WHY:
-  .project-docs/decisions/2026-10-19-nowplaying-artwork-recovery.md
+Edge placement (Settings → General → Island position)
+  EdgeFanPreferences exposes Notch and Edge. It reads legacy side values
+  and remembers the last position on this Mac across mode changes.
+  SettingsOtherView labels idle fading and display selection for the edge light.
+  Show tools on hover edits the same DisplayPreferences.hideIslandHoverWidgets
+  as the Notch eye, with positive wording. The idle light and ring route
+  a click to the Settings action. An open drawer still owns dismissal.
+  The Notch catalog is never mounted in Edge. There, .controls is a closed
+  state with zero height. A shortcut checks the expansion policy before
+  presenting its command, so no intermediate grid can appear. An outgoing
+  command retains its own contents while fading out. A completed answer
+  retains its Close action.
+  IslandScreenResolver adds the optional EdgeAnchor to its selected screen.
+  EdgeFanLayout measures the selected commands and their hotkeys once per
+  layout change. Pointer routing uses the same frames, including hovered
+  extents. The 4 pt resting light keeps a 17 pt hit radius at the boundary.
+  EdgeLightReveal opens its stroke into the existing ring. The voice input
+  and drag position use the same boundary point independently of the light.
+  HoverLayoutStore.edgeSelection follows the whole Toolbox until the owner
+  edits the Edge list. Restoring the same order reconnects them. EdgeFanWindow
+  exposes at most five commands and keeps Stop available during recording.
+  The plus stays separate. EdgeFanScroll handles wheel and trackpad input.
+  EdgeToolDrag swaps two saved tools on release after a 260 ms horizontal
+  hold. The native context menu removes from Edge or opens the same
+  IslandHoverHotkeyEditor as EdgeShortcutPicker through IslandHoverHitBridge.
+  Neither scrolling nor reordering changes hotkey assignments.
+  IslandPanel drives the nonactivating EdgeFanPanel from its existing mouse
+  monitors, mirrors screenshot protection and hides it with the main panel.
+  IslandView sends one EdgePresentation for the voice, meeting and drawer
+  states. HoverSlotRouter maps Edge shortcuts directly to actions and
+  panel modes. EdgeCommandSurface associates
+  each mode with its heading, height limits and motion. EdgeCommandEntrance
+  animates the complete surface once after AppKit placement. EdgeContentHeight
+  reports a measurement only for the current command. EdgeLanguagePicker
+  keeps the native search field and the existing language selection actions.
+  EdgeCommandLayout fits the drawer, visible row and reply
+  to the selected display. Its geometry drives the host and pointer routing.
+  A short command can share the reply's baseline at the bottom. Row previews
+  use the portion of the host visible above the Dock. History measures
+  one navigation row, the list viewport and the footer together. Image rows
+  use embedded thumbnails. HistoryHoverImageLoader downsamples a hovered
+  original away from the main actor and falls back to the thumbnail.
+  EdgePopupLayout places measured cards around the ring, speech, fan,
+  active answer and drawer. EdgePopupCoordinator positions meeting, Case,
+  Switch, secure input and file drop panels. It passes their visible frames
+  to Notify and the passive EdgeFeedbackPanel. Each controller owns its
+  lifetime and input.
+  EdgeInputLayout places the ring, speech viewport and the separate
+  IslandAgentComposerPanel. The visible Edge ticker owns its measurement.
+  The hidden row no longer mounts a second ticker or controls input focus.
+  IslandAgentFlowStore.dropFace carries the current take independently
+  of the answer wing. The original host moves with the measured answer
+  and only visible surfaces participate in pointer routing.
+  IslandPlacementControl and the islandEdgeStyle environment value keep
+  placement and Edge-specific presentation separate from Notch.
+  EdgeEditLegend uses the verified Drop edit offer and actual Drop binding.
+  It adds no pointer target and never mounts the Notch wing. EdgeModeReadout
+  slides in from the active side. EdgeFeedbackPanel reuses its host across
+  rapid switches. Mode and keyboard layout confirmations expire independently.
+  A completed answer can use the space alongside the drawer. Composition,
+  active approvals and attached prompts keep their existing input ownership.
+  A visible answer takes the space normally used by transient row previews.
+  See docs/DESIGN.md and docs/SPEC.md for interaction and geometry.
 
-Hover eye ("Hide Hover and Music"):
-  DisplayPreferences.hideIslandHoverWidgets hides the hover drawer appearing
-  under the mouse and the music strip; the compact music wing stays. An
-  explicit request still opens its panel: Settings -> Features Open/Edit, a
+Playback and dictation:
+  Whytap does not read player metadata or control playback in either placement.
+  AppDelegate.installVolumeDuck still observes the dictation state and uses
+  the system output volume. ConfigBackupRegistry.archiveEntry accepts the
+  retired player Boolean in an older archive. It is excluded from capture,
+  restore and sync. See docs/decisions/2026-12-23-edge-commands.md.
+
+Hover eye ("Hide Hover"):
+  DisplayPreferences.hideIslandHoverWidgets hides the automatic drawer. An
+  explicit request still opens its panel. Settings -> Features Open/Edit, a
   tool's hotkey and a whytap link all set programmaticHoverPanelRequest, and a
   non-glance request with the eye on sets IslandView.explicitlyOpened. Until
   that drawer closes (Escape, outside click, the usual collapse), the pointer
@@ -1743,7 +1796,7 @@ Island idle-hide:
   ~20s without activity -> the compact pill fades to the bare notch (opacity
   0 + click-through; the window never moves or resizes). IslandIdleController
   with injectable clock; blockers keep it active (meeting recording, nudge,
-  agent flow, drop, update pill, music, hover, held modifiers, programmatic
+  agent flow, drop, update pill, hover, held modifiers, programmatic
   expansion, "Updated" indicator). Wake = cursor in the pill rect + 24px, any
   of our hotkeys, or a blocker rising. Toggle "Auto-hide island" in
   Settings -> General. WHY:
@@ -2502,8 +2555,7 @@ or the former onboarding's key = ran before, never shown on update;
 sidekey.onboarding.pending.v1 brings it back after a quit until it is
 finished; neither key is in backups or sync. A first Drop press with the
 microphone never asked asks it and records nothing
-(DropHotkeyRecovery.startGate); Now Playing's Automation prompt waits while the
-onboarding is visible. To see it again on a Mac:
+(DropHotkeyRecovery.startGate). To see it again on a Mac:
 `defaults delete com.rootwise.sidekey sidekey.permissions.firstLaunchPresented.v1`
 and relaunch; it starts at the first step not yet done (a set-up Mac goes
 straight to Try Drop), and every step is seen in the preview. A key press
@@ -2597,14 +2649,36 @@ newly completed siblings move below active ones. Overlapping checks move togethe
 Reduce Motion skips both animations. Completed rows stay for the current
 opening, then appear only in History. Native tooltips expose
 full truncated titles. Drafts survive closing; saved Toolbox slots remain unchanged.
-The measured title region uses IslandHoverHitBridge to retain the drag after
-the inline view disappears. TodoFloatingController hosts TodoHoverView in one
+The title and free space around controls share one drag through IslandHoverHitBridge,
+so detaching retains the pointer sequence after the inline view disappears.
+TodoDragSurface measures controls and scroll content in both hosts. TodoFloatingController hosts TodoHoverView in one
 nonactivating floating panel. Detachment dismisses Hover. Re-entry waits for
 the drag to finish and the cursor to leave the pill. Closing the panel parks
 the existing model until an explicit Tasks request. Unsaved input continues
 to defer updates. The panel follows screenshot protection and rechecks
-screen bounds when displays change. Only the frame is stored in preferences.
+screen bounds when displays change. TodoPanelMeasurement combines the intrinsic
+list height with the actual space above and below the scroll area. The saved
+frame keeps the top edge, width and preferred height. A shorter list contracts
+without lowering that preference. Native and inner edge drags use the same
+content bounds. Automatic fitting waits until the resize ends. TodoResizeHint
+tracks the inner edge and draws a short grip that follows the pointer around
+corners even when another app has focus.
 WHY: .project-docs/decisions/2026-12-16-floating-todo.md
+
+The detached Tasks list places its collapse button beside the close button
+in the header, leaving the full row for entry. TodoCompactBar tracks clicks
+and drags across the strip without taking focus. It preserves the expanded
+dimensions and fits them to the destination display on reopening. Hover
+animates the symbol in place. Reduce Motion keeps the symbol still.
+TodoFloatingController observes PlannerStore while collapsed. Each status
+button temporarily ranks matching roots first in TodoHoverModel. The
+chevron restores normal order. Both paths reuse the same editing session.
+TodoCompactNotices holds the current task transition for three seconds
+and queues later changes. The counters use the latest scoped snapshot
+immediately. TodoCompactNoticePanel attaches to the floating panel without
+taking focus and follows its screenshot protection. Expanding or closing
+clears the queue and removes the child window.
+WHY: .project-docs/decisions/2026-12-24-compact-tasks.md
 
 Calendar is released (2026-11-22): CalendarAvailability.shipped = true. The
 switch stays: false closes Calendar again as "Soon" (tile, search row, Toolbox
@@ -2693,18 +2767,28 @@ CompleteUnlessOpen files on read, so agents reach Tasks on a locked screen.
 WHY: .project-docs/decisions/2026-11-04-todo-locked-screen.md
 Tasks is a tree (parentID, at most five levels) with optional one-line statuses
 (300 characters). Closing a task closes its open subtasks; reopening restores
-those and reopens closed ancestors. Hover shows top-level tasks only
-(title, then status and "N steps" for its subtasks); a click on the title opens the task in
-place (TodoHoverModel.opened, one at a time, closed again on every opening) with
-its subtasks indented under it, statuses,
-a History-style full-text bubble for cut-off rows and inline Add Subtask/Status/Rename; `todo set/done/reopen`, `add --parent/
+those and reopens closed ancestors. The island and detached panel share
+a monochrome list. If the task has a status or a step count, it occupies
+the second line. Otherwise the title can use both lines. TodoCompactStatus.rowText separates a recognized
+label from its instruction for display only. TodoTaskPreview.reviewCaption
+keeps the check visible in review rows. Only the existing completion action
+changes task state. Clicking a title opens the
+task in place (TodoHoverModel.opened, one at a time, closed again on every
+opening) with the full instruction, indented steps and actions below them.
+Hover previews are read-only. Add Subtask, Status and Rename work inline.
+`todo set/done/reopen`, `add --parent/
 --status/--json` and whytap_todo_update edit every field. WhytapCaseKit's
 TodoRequest/TodoTree is the one rule set for the app, helper file path and MCP.
 Older builds load tree archives but flatten them when saving.
 WHY: .project-docs/decisions/2026-11-03-todo-tree.md
 Tasks project names live in optional `projects` in the same v1 archive.
-An optional task `project` scopes both lists in TodoHoverModel. TodoTree
-keeps one project per branch, including completed steps. Title matching is
+An optional task `project` scopes both lists in TodoHoverModel. TodoFilterButton
+uses a native NSMenu for project and active status. The status predicate
+uses TodoCompactStatus on roots only, leaving their steps attached.
+The compact snapshot covers every active status in the selected project.
+A counter clears the status filter and prioritizes its group, while the
+chevron restores the filter. Filtering does not write to the archive.
+TodoTree keeps one project per branch, including completed steps. Title matching is
 local to a project and parent. Source references still match across projects
 so a connector refresh finds a task after a move. Empty projects survive
 moves. The helper and MCP accept a project name when adding or updating.
@@ -2714,11 +2798,11 @@ for plain tasks): source, from, link (https only), ref, summary and a history of
 at most 12 lines. `todo add --json` / whytap_todo_add set them (plus `note`, the
 first history line); the same source and ref is never added twice, also after
 the task was closed. `todo log` / whytap_todo_log append a history line; a full
-history refuses it (a longer thread is another task). The row shows the source's
-mark and the sender on a line above the title. In the island and floating panel,
-TodoSourceIcon.taskMark uses the bundled Whytap logo for Meeting Notes and
-draws a small ring if the image is missing. Other sources keep their bundled
-glyph, custom Notify logo or initial.
+history refuses it (a longer thread is another task). The closed row shows the
+completion control, title and short status. The island previews additional
+details after a short dwell. The detached list uses a native tooltip.
+Both keep the row geometry and the open task unchanged. The project,
+source and sender appear as text in the preview and in the open task.
 The opened task shows summary, history, Open in
 <source> and Add a step. The row and its context menu omit Ask agent in all
 builds. TodoAgentContext.shared rejects attachments and leaves the Agent

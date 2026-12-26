@@ -1,0 +1,496 @@
+import AppKit
+import Combine
+
+enum IslandPlacement: String, CaseIterable {
+    case notch = "Notch"
+    case edge = "Edge"
+}
+
+enum IslandPosition: String {
+    case notch, right, left, top, bottom
+    var horizontal: Bool { self == .top || self == .bottom }
+}
+
+/// The position is local to this Mac, like the island's display choice.
+@MainActor
+final class EdgeFanPreferences: ObservableObject {
+    static let shared = EdgeFanPreferences()
+    private let defaults: UserDefaults
+    private let center: NotificationCenter
+    private static let positionKey = "sidekey.dynamicIsland.position"
+    private static let fractionKey = "sidekey.dynamicIsland.edgeFraction"
+    private static let lastEdgeKey = "sidekey.dynamicIsland.lastEdge"
+
+    @Published private(set) var position: IslandPosition
+    private(set) var fraction: CGFloat
+    private var lastEdge: IslandPosition
+
+    init(defaults: UserDefaults = .standard, center: NotificationCenter = .default) {
+        self.defaults = defaults
+        self.center = center
+        position = IslandPosition(rawValue: defaults.string(forKey: Self.positionKey) ?? "") ?? .notch
+        let previous = IslandPosition(rawValue: defaults.string(forKey: Self.lastEdgeKey) ?? "") ?? .right
+        lastEdge = previous == .notch ? .right : previous
+        let saved = defaults.object(forKey: Self.fractionKey) as? Double ?? 0.47
+        fraction = saved.isFinite ? min(1, max(0, saved)) : 0.47
+        if position != .notch { lastEdge = position }
+    }
+
+    var mode: IslandPlacement {
+        get { position == .notch ? .notch : .edge }
+        set { set(newValue == .notch ? .notch : lastEdge) }
+    }
+
+    func set(_ side: IslandPosition, fraction value: CGFloat? = nil) {
+        let next = value.flatMap { $0.isFinite ? min(1, max(0, $0)) : nil } ?? fraction
+        guard side != position || next != fraction else { return }
+        fraction = next
+        if side != .notch { lastEdge = side }
+        position = side
+        defaults.set(lastEdge.rawValue, forKey: Self.lastEdgeKey)
+        defaults.set(side.rawValue, forKey: Self.positionKey)
+        defaults.set(Double(next), forKey: Self.fractionKey)
+        center.post(name: IslandScreenResolver.selectionDidChangeNotification, object: nil)
+    }
+
+    var edge: EdgeAnchor? {
+        position == .notch ? nil : EdgeAnchor(side: position, fraction: fraction)
+    }
+}
+
+struct EdgeAnchor: Equatable {
+    let side: IslandPosition
+    let fraction: CGFloat
+
+    /// Direction with more room for the answer, previews and secondary cards.
+    var alignsToBottom: Bool { side == .bottom || (!side.horizontal && side != .notch && fraction < 0.5) }
+    var opensRight: Bool { side == .left || (side.horizontal && fraction < 0.5) }
+    var fanSize: CGSize {
+        side.horizontal ? CGSize(width: 548, height: 200) :
+            CGSize(width: EdgeInputLayout.requiredWidth, height: 314)
+    }
+
+    static func nearest(to cursor: CGPoint, in area: CGRect) -> EdgeAnchor {
+        let distances: [(IslandPosition, CGFloat)] = [
+            (.left, cursor.x - area.minX), (.right, area.maxX - cursor.x),
+            (.bottom, cursor.y - area.minY), (.top, area.maxY - cursor.y)
+        ]
+        let side = distances.min { $0.1 < $1.1 }?.0 ?? .right
+        let value = side.horizontal ? (cursor.x - area.minX) / max(1, area.width)
+                                    : (cursor.y - area.minY) / max(1, area.height)
+        return EdgeAnchor(side: side, fraction: min(1, max(0, value)))
+    }
+
+    func fanFrame(in area: CGRect, size proposed: CGSize? = nil) -> CGRect {
+        let span = proposed ?? fanSize
+        let size = CGSize(width: min(area.width, span.width), height: min(area.height, span.height))
+        let x = area.minX + (area.width * fraction).rounded()
+        let y = area.minY + (area.height * fraction).rounded()
+        if side.horizontal {
+            return CGRect(x: max(area.minX, min(x - size.width / 2, area.maxX - size.width)),
+                          y: side == .top ? area.maxY - size.height : area.minY,
+                          width: size.width, height: size.height)
+        }
+        return CGRect(x: side == .left ? area.minX : area.maxX - size.width,
+                      y: max(area.minY, min(y - size.height / 2, area.maxY - size.height)),
+                      width: size.width, height: size.height)
+    }
+
+    // The panel has room for all tools. Only the search button needs to
+    // clear the corner, so its center can travel inside the clamped panel.
+    func orbCenter(in area: CGRect) -> CGPoint {
+        let x = area.minX + (area.width * fraction).rounded()
+        let y = area.minY + (area.height * fraction).rounded()
+        if side.horizontal {
+            return CGPoint(x: min(area.maxX - 24, max(area.minX + 24, x)),
+                           y: side == .top ? area.maxY : area.minY)
+        }
+        return CGPoint(x: side == .left ? area.minX : area.maxX,
+                       y: min(area.maxY - 24, max(area.minY + 24, y)))
+    }
+
+    func inputLayout(in area: CGRect) -> EdgeInputLayout {
+        EdgeInputLayout(side: side, origin: orbCenter(in: area), bounds: area)
+    }
+
+    func compactFrame(in area: CGRect) -> CGRect {
+        let width = IslandFrameLayout.leftSideWidth + IslandFrameLayout.syntheticNotchWidth
+            + IslandFrameLayout.rightSideWidth
+        let height: CGFloat = 38
+        let room = height + IslandFrameLayout.agentWingGap + IslandFrameLayout.agentAnswerZoneHeight
+        let orb = orbCenter(in: area)
+        let inset: CGFloat = 30
+        let proposedX = side.horizontal ? orb.x - width / 2
+            : (side == .left ? area.minX + inset : area.maxX - width - inset)
+        let margin = min(Self.answerWidth + 8, max(0, area.width - width - inset * 2))
+        let x = max(area.minX + (opensRight ? inset : margin),
+                    min(proposedX, area.maxX - width - (opensRight ? margin : inset)))
+        let topLimit = area.maxY - (side == .top ? inset : 12)
+        let proposedTop = side == .top ? topLimit : orb.y + 165
+        let top = min(topLimit, max(area.minY + room + (side == .bottom ? inset : 12), proposedTop))
+        return CGRect(x: x, y: top - height, width: width, height: height)
+    }
+
+    // The existing island host reserves 300 pt on either side. An explicit
+    // drawer can share it with a completed answer, keeping both clickable.
+    static let answerWidth = min(IslandFrameLayout.leftNotificationWidth,
+                                 IslandFrameLayout.rightAgentZoneWidth) - 8
+
+    func answerOffset(compactWidth: CGFloat) -> CGFloat {
+        opensRight ? Self.answerWidth + 8 : -(compactWidth + 8)
+    }
+
+    func wingOffset(_ width: CGFloat) -> CGFloat { opensRight ? 0 : -width }
+
+    /// Reserve the whole transcript before the first syllable. Starting a
+    /// dictation never moves a link out from under the pointer.
+    func answerFrame(_ size: CGSize, in area: CGRect, expanded: Bool, expandedBounds: CGRect? = nil) -> CGRect {
+        EdgePopupLayout(anchor: self, expanded: expanded, voice: true, expandedBounds: expandedBounds)
+            .place(size, in: area, kind: .answer)
+    }
+}
+
+enum EdgeFanTarget: Hashable {
+    case orb
+    case closeAnswer
+    case tool(HoverTool)
+    case add
+    case hotkey(HoverTool) // A menu action, never a separate visible button.
+}
+
+/// AppKit coordinates (y up). Layout is measured only when the screen,
+/// bindings or selection changes. Hover never reflows a neighboring tool.
+struct EdgeFanLayout: Equatable {
+    static let lightWidth: CGFloat = 4
+    static let lightLength: CGFloat = 30
+    static let triggerRadius: CGFloat = 17
+    static let toolRadius: CGFloat = 10
+    static let buttonHeight: CGFloat = 32
+    static let magnification: CGFloat = 1.10
+    private static let columnStep: CGFloat = 42
+    private static let rowStep: CGFloat = 45
+    private static let gap: CGFloat = 10
+    private static let margin: CGFloat = 12
+
+    let anchor: EdgeAnchor
+    let window: EdgeFanWindow
+    let tools: [HoverTool]
+    let mirrored: Bool
+    let labels: [HoverTool: EdgeShortcutLabel]
+    let size: CGSize
+    private let axis: CGFloat
+    private let resting: [EdgeFanTarget: CGRect]
+    let buttons: [EdgeFanTarget]
+    // A card crossing a line break or the fixed Stop button should fade
+    // into the new group, never fly diagonally across other labels.
+    let motionGroup: [EdgeFanTarget: Int]
+    let targets: [EdgeFanTarget]
+    private(set) var menuBounds = CGRect.zero
+
+    @MainActor
+    init(anchor: EdgeAnchor, slots: [HoverTool], recording: Bool = false, in area: CGRect? = nil,
+         selected: [HoverTool]? = nil, mode: TranscriptionMode = .fast,
+         bindings: [HoverTool: HotkeyShortcut] = [:], offset: Int = 0) {
+        self.anchor = anchor
+        let window = EdgeFanWindow(selection: selected ?? slots, recording: recording, offset: offset)
+        self.window = window
+        let visible = window.tools
+        tools = visible
+        let labels = Dictionary(uniqueKeysWithValues: window.allTools.map { tool in
+            (tool, EdgeShortcutLabel(tool: tool, mode: mode, recording: recording, shortcut: bindings[tool]))
+        })
+        self.labels = labels
+        let cards = visible.map(EdgeFanTarget.tool) + [.add]
+        let widths = visible.map { labels[$0]?.width ?? 0 } + [40]
+        let largest = max(40, labels.values.map(\.width).max() ?? 0)
+        let work = area.flatMap { $0.isEmpty ? nil : $0 }
+        let maxWidth = work?.width ?? 1024
+        let maxHeight = work?.height ?? 640
+        let horizontal = anchor.side.horizontal
+        // Keep the host frame and reading direction fixed while scrolling. On
+        // small displays allow room for the widest possible group after a swap.
+        var longestRow: CGFloat = ceil(40 * Self.magnification)
+        for width in labels.values.map(\.width).sorted(by: >).prefix(EdgeFanWindow.limit) {
+            longestRow += ceil(width * Self.magnification) + Self.gap
+        }
+        let across = Int((maxWidth - 2 * Self.margin + Self.gap) / (ceil(largest * Self.magnification) + Self.gap))
+        let perRow: Int = longestRow + 2 * Self.margin <= maxWidth ? cards.count : max(1, min(3, across))
+        let perColumn = max(1, min(11, Int((maxHeight - 2 * Self.margin) / Self.columnStep)))
+        let perLine = horizontal ? perRow : perColumn
+        let lines = (cards.count + perLine - 1) / perLine
+        let count = (cards.count + lines - 1) / lines
+        let columnWidth = ceil(largest * Self.magnification) + Self.gap
+        let rowWidth = lines == 1 ? longestRow : CGFloat(count) * columnWidth
+        let needed = horizontal
+            ? CGSize(width: rowWidth + 2 * Self.margin, height: 110 + CGFloat(lines - 1) * Self.rowStep)
+            : CGSize(width: 76 + CGFloat(lines) * columnWidth, height: CGFloat(count) * Self.columnStep + 16)
+        let size = CGSize(width: min(maxWidth, max(anchor.fanSize.width, needed.width)),
+                          height: min(maxHeight, max(anchor.fanSize.height, needed.height)))
+        self.size = size
+        let axis: CGFloat
+        if let work {
+            let orb = anchor.orbCenter(in: work)
+            let frame = anchor.fanFrame(in: work, size: size)
+            axis = horizontal ? orb.x - frame.minX : orb.y - frame.minY
+        } else {
+            axis = (horizontal ? size.width : size.height) / 2
+        }
+        self.axis = axis
+        let mirrored = horizontal && axis > size.width / 2 && axis > size.width - rowWidth / 2 - Self.margin
+        self.mirrored = mirrored
+        var frames: [EdgeFanTarget: CGRect] = [:]
+        var groups: [EdgeFanTarget: Int] = [:]
+        var group = 0
+        for (i, card) in cards.enumerated() {
+            if i.isMultiple(of: count) || (recording && card == .tool(.meetingRecord)) { group += 1 }
+            groups[card] = group
+        }
+        motionGroup = groups
+        for first in stride(from: 0, to: cards.count, by: count) {
+            let indices = first..<min(first + count, cards.count)
+            let line = CGFloat(first / count)
+            if horizontal {
+                let lengths = indices.map { ceil(widths[$0] * Self.magnification) }
+                let span = lengths.reduce(0, +) + Self.gap * CGFloat(indices.count - 1)
+                let left = max(Self.margin, min(size.width - span - Self.margin, axis - span / 2))
+                var start = mirrored ? left + span : left
+                for (i, length) in zip(indices, lengths) {
+                    let center = start + (mirrored ? -length : length) / 2
+                    let depth = 81 + line * Self.rowStep - min(8, abs(center - axis) / 16).rounded()
+                    let y = anchor.side == .top ? size.height - depth : depth
+                    frames[cards[i]] = CGRect(x: (center - widths[i] / 2).rounded(), y: y - Self.buttonHeight / 2,
+                                              width: widths[i], height: Self.buttonHeight)
+                    start += (mirrored ? -1 : 1) * (length + Self.gap)
+                }
+            } else {
+                let half = CGFloat(indices.count - 1) * Self.columnStep / 2
+                let center = max(half + 24, min(size.height - half - 24, axis))
+                for i in indices {
+                    let y = (center + half - CGFloat(i - first) * Self.columnStep).rounded()
+                    let distance = (y - axis) / Self.columnStep
+                    let inset = line == 0 ? max(16, 68 - (7 * distance * distance).rounded())
+                                          : 68 + line * columnWidth
+                    let x = anchor.side == .left ? inset : size.width - inset - widths[i]
+                    frames[cards[i]] = CGRect(x: x, y: y - Self.buttonHeight / 2,
+                                              width: widths[i], height: Self.buttonHeight)
+                }
+            }
+        }
+        resting = frames
+        buttons = cards
+        targets = [.orb] + cards
+        // Pointer routing runs on every mouse move. No remeasuring, creating
+        // arrays or joining per-command hit rectangles along that path.
+        let bounds = CGRect(origin: .zero, size: size)
+        var hull = cards.reduce(rect(.orb, open: true)) { $0.union(rect($1, open: true, magnified: true)) }
+        // A shorter page must not close the fan or move nearby notifications
+        // while the mouse is still. Hit testing still uses only visible cards.
+        if window.maxOffset > 0 {
+            if horizontal {
+                let left = max(Self.margin, min(size.width - rowWidth - Self.margin, axis - rowWidth / 2))
+                let depth = 81 + CGFloat(lines - 1) * Self.rowStep + ceil(Self.buttonHeight * Self.magnification / 2)
+                hull = CGRect(x: left, y: anchor.side == .top ? size.height - depth : 0,
+                              width: rowWidth, height: depth)
+            } else {
+                let depth = 68 + CGFloat(lines) * columnWidth - Self.gap
+                hull = CGRect(x: anchor.side == .left ? 0 : size.width - depth, y: hull.minY,
+                              width: depth, height: hull.height)
+            }
+        }
+        menuBounds = hull.union(rect(.orb, open: true)).insetBy(dx: -10, dy: -10).intersection(bounds)
+    }
+
+    // The trigger and voice input stay anchored to the screen boundary.
+    // Moving the light inward must not move either of them.
+    private var boundary: CGPoint {
+        let side = anchor.side
+        return CGPoint(x: side.horizontal ? axis : (side == .left ? 0 : size.width),
+                       y: side.horizontal ? (side == .top ? size.height : 0) : axis)
+    }
+
+    var input: EdgeInputLayout {
+        EdgeInputLayout(side: anchor.side, origin: boundary, bounds: CGRect(origin: .zero, size: size))
+    }
+
+    /// Keep the passive legend clear of the whole pointer target. Only
+    /// the legend can slide along the boundary to clear a corner.
+    func editFrame(for legend: CGSize) -> CGRect {
+        let side = anchor.side
+        let gap = Self.triggerRadius + 1
+        let x = side.horizontal ? min(size.width - legend.width - 4, max(4, (axis - legend.width / 2).rounded()))
+            : (side == .left ? gap : size.width - gap - legend.width)
+        let y = side.horizontal ? (side == .top ? size.height - gap - legend.height : gap)
+            : (axis - legend.height / 2).rounded()
+        return CGRect(x: x, y: y, width: legend.width, height: legend.height)
+    }
+
+    func rect(_ target: EdgeFanTarget, open: Bool, magnified: Bool = false) -> CGRect {
+        let side = anchor.side
+        switch target {
+        case .orb, .closeAnswer:
+            let depth = open ? EdgeInputLayout.diameter : Self.lightWidth
+            let length = open ? depth : Self.lightLength
+            let inset = depth / 2 + (open ? 0 : 2)
+            let x = side.horizontal ? axis : (side == .left ? inset : size.width - inset)
+            let y = side.horizontal ? (side == .top ? size.height - inset : inset) : axis
+            let width = side.horizontal ? length : depth
+            let height = side.horizontal ? depth : length
+            return CGRect(x: x - width / 2, y: y - height / 2, width: width, height: height)
+        case .hotkey: return .zero
+        case .tool, .add:
+            guard open, let rect = resting[target] else { return .zero }
+            guard magnified else { return rect }
+            // Keep the settled title, symbol and keycaps on whole points.
+            let dx = (rect.width * (Self.magnification - 1)).rounded()
+            let dy = (rect.height * (Self.magnification - 1) / 2).rounded() * 2
+            let offset = side.horizontal ? (dx / 2).rounded() : (side == .right ? dx : 0)
+            return CGRect(x: rect.minX - offset, y: rect.minY - dy / 2,
+                          width: rect.width + dx, height: rect.height + dy)
+        }
+    }
+
+    func target(at point: CGPoint, open: Bool, closesAnswer: Bool = false,
+                drawerOpen: Bool = false, fullRing: Bool = false,
+                magnified: EdgeFanTarget? = nil) -> EdgeFanTarget? {
+        // AppKit places the pointer exactly on maxX/maxY at the right and top
+        // edges. CGRect.contains excludes both of those coordinates.
+        guard (0...size.width).contains(point.x), (0...size.height).contains(point.y) else { return nil }
+        // Keep the 17 pt edge target under the pointer as the light opens.
+        // An open command or reply has its own full-size close button.
+        if !closesAnswer && !drawerOpen && (open || !fullRing) {
+            if hypot(point.x - boundary.x, point.y - boundary.y) <= Self.triggerRadius { return .orb }
+            if !open { return nil }
+        }
+        let hit = targets.first { target in
+            let shown = target == .orb ? (open || closesAnswer || drawerOpen || fullRing) : open && !drawerOpen
+            let r = rect(target, open: shown, magnified: target == magnified)
+            guard r.contains(point) else { return false }
+            let radius = target == .orb ? r.height / 2 : Self.toolRadius * (target == magnified ? Self.magnification : 1)
+            let x = min(r.maxX - radius, max(r.minX + radius, point.x))
+            let y = min(r.maxY - radius, max(r.minY + radius, point.y))
+            return hypot(x - point.x, y - point.y) <= radius
+        }
+        return closesAnswer && hit == .orb ? .closeAnswer : hit
+    }
+
+    static func retainsFan(at point: CGPoint, frame: CGRect, notification: CGRect?) -> Bool {
+        if (frame.minX...frame.maxX).contains(point.x), (frame.minY...frame.maxY).contains(point.y) { return true }
+        // Keep the adjacent card in place while crossing the gap to it.
+        return notification?.insetBy(dx: -16, dy: -12).contains(point) == true
+    }
+}
+
+struct EdgePresentation: Equatable {
+    let fan: EdgeFanStatus?
+    let showsIsland: Bool
+    let wide: Bool
+    let leading: Bool
+    var feedback = EdgeFeedback()
+    var showsRow: Bool { showsIsland && fan == nil }
+    var separateAnswer: Bool { showsIsland && fan != nil && fan?.drawerOpen != true }
+
+    func row(in frame: CGRect) -> CGRect {
+        guard !wide else { return frame }
+        let width = IslandFrameLayout.leftSideWidth + IslandFrameLayout.rightSideWidth
+        return CGRect(x: leading ? frame.minX : frame.maxX - width,
+                      y: frame.minY, width: width, height: frame.height)
+    }
+}
+
+/// Short-lived feedback has its own space. The agent, a meeting and a
+/// notification may all be active when the user changes transcription mode.
+struct EdgeFeedback: Equatable {
+    static let modeWidth: CGFloat = 142
+    var mode: TranscriptionMode?
+    var keyboard: LayoutSwitchIslandStatus?
+    var elapsed: String?
+    var paused = false
+    var smartOnly = false
+
+    var size: CGSize? {
+        guard mode != nil || keyboard != nil || elapsed != nil || smartOnly else { return nil }
+        var width: CGFloat = (keyboard != nil ? 46 : 0) + (elapsed != nil ? 76 : 0) + (smartOnly ? 215 : 0)
+        let margin: CGFloat = width == 0 ? 8 : 14
+        if mode != nil { width += Self.modeWidth }
+        return CGSize(width: width + margin, height: mode == nil ? 32 : 36)
+    }
+}
+
+/// Visible screen-space rectangles, excluding transparent NSPanel margins.
+/// A new readout never moves an existing notification out from under the pointer.
+struct EdgePopupLayout: Equatable {
+    let anchor: EdgeAnchor
+    var expanded = false
+    var voice = false
+    var answerRing = false
+    var occupied: [CGRect] = []
+    var expandedBounds: CGRect?
+
+    enum Kind { case answer, request, notification, status }
+
+    func place(_ size: CGSize, in area: CGRect, avoiding notification: CGRect? = nil,
+               kind: Kind = .notification) -> CGRect {
+        let origin = anchor.orbCenter(in: area)
+        let side = anchor.side
+        let inward: CGFloat = side == .left || side == .bottom ? 1 : -1
+        let bounds = area.insetBy(dx: 10, dy: 3)
+        var blocked = occupied
+        if expanded { blocked.append(expandedBounds ?? anchor.fanFrame(in: area)) }
+        // An action stays still when dictation starts mid-click. Passive
+        // messages take the remaining space and never displace a request.
+        let reserveVoice = voice || kind == .request || kind == .answer
+        let input = anchor.inputLayout(in: area)
+        let distance: CGFloat = reserveVoice ? (side.horizontal ? EdgeInputLayout.depth : 56) : (answerRing ? 48 : EdgeFanLayout.triggerRadius)
+        let x = origin.x + (side.horizontal ? 0 : inward * (distance + 12 + size.width / 2))
+        let y = origin.y + (side.horizontal ? inward * (distance + 12 + size.height / 2) : 0)
+        var base = CGRect(x: x - size.width / 2, y: y - size.height / 2,
+                          width: size.width, height: size.height)
+        if reserveVoice {
+            blocked.append(input.ring)
+            blocked.append(input.strip(width: input.maximumWidth))
+        }
+        if reserveVoice && !side.horizontal {
+            base.origin.x = side == .left ? origin.x + 8 : origin.x - size.width - 8
+            if kind == .status { base.origin.y -= 24 + 9 + size.height / 2 }
+        }
+        if let notification { blocked.append(notification) }
+        // Put both cards on the inside of a horizontal edge, including
+        // when there isn't space to stack them on both sides of the orb.
+        if side.horizontal {
+            if !reserveVoice {
+                blocked.append(CGRect(x: area.minX, y: side == .top ? origin.y - distance : origin.y,
+                                      width: area.width, height: distance))
+            }
+            if (kind == .status || kind == .notification) && reserveVoice {
+                // A top/bottom anchor has two shoulders beside the ring.
+                // Keep the compact recorder and mode readout on that axis.
+                base.origin.y = side == .top ? area.maxY - 32 - size.height / 2 : area.minY + 32 - size.height / 2
+                let right = kind == .status ? anchor.opensRight : !anchor.opensRight
+                base.origin.x = right ? origin.x + 42 : origin.x - 42 - size.width
+            }
+        } else if !reserveVoice {
+            let span = answerRing ? distance : 2 * distance
+            blocked.append(CGRect(x: side == .left ? origin.x : origin.x - distance,
+                                  y: origin.y - span / 2, width: distance, height: span))
+        }
+        let obstacles = blocked.map { $0.insetBy(dx: -12, dy: -9) }
+        let xs = [base.minX] + obstacles.flatMap { [$0.minX - size.width, $0.maxX] }
+        let ys = [base.minY] + obstacles.flatMap { [$0.maxY, $0.minY - size.height] }
+        var best = base
+        var bestScore = CGFloat.infinity
+        for px in xs {
+            for py in ys {
+                let rect = CGRect(x: max(bounds.minX, min(bounds.maxX - size.width, px)),
+                                  y: max(bounds.minY, min(bounds.maxY - size.height, py)),
+                                  width: size.width, height: size.height)
+                let overlap = obstacles.reduce(CGFloat.zero) { total, obstacle in
+                    let hit = obstacle.intersection(rect)
+                    return total + (hit.isNull ? 0 : hit.width * hit.height)
+                }
+                let score = overlap * 1000 + hypot(rect.minX - base.minX, rect.minY - base.minY)
+                if score < bestScore { best = rect; bestScore = score }
+            }
+        }
+        return best
+    }
+}

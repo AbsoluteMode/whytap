@@ -815,7 +815,7 @@ final class VoiceOrbViewTests: XCTestCase {
         let source = try loadVoiceOrbSource()
         let body = try extractFunctionBody(
             source: source,
-            header: "private func gradientRing(time: Double) -> some View"
+            header: "private func gradientRing(time: Double,"
         )
 
         // Find the `Angle.radians(time * N)` literal and assert N ≥ 2.0.
@@ -941,7 +941,7 @@ final class VoiceOrbViewTests: XCTestCase {
         let source = try loadVoiceOrbSource()
         let gradientRingBody = try extractFunctionBody(
             source: source,
-            header: "private func gradientRing(time: Double) -> some View"
+            header: "private func gradientRing(time: Double,"
         )
 
         XCTAssertTrue(

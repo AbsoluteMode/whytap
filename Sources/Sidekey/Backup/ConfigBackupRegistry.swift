@@ -72,7 +72,7 @@ enum ConfigBackupRegistry {
         add(.other, .bool, ["sidekey.privacy.screenshotProtectionEnabled", "sidekey.preferences.hideHelpers",
             "sidekey.preferences.hideIslandHoverWidgets", "sidekey.preferences.agentEnabled", "sidekey.preferences.meetingsEnabled",
             "sidekey.preferences.googleEnabled", "com.sidekey.meetings.enabled", "com.sidekey.volumeduck.enabled",
-            "com.sidekey.nowplaying.enabled", "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
+            "com.sidekey.island.idleHideEnabled", "notifications.meetingReady.enabled",
             "com.sidekey.drop.autoStop.enabled", DropEditPreferences.enabledDefaultsKey])
         add(.other, .string, ["sidekey.dynamicIsland.preferredDisplayUUID"])
         add(.other, .calendarAccounts, [CalendarAccountSettings.accountsKey])
@@ -230,9 +230,16 @@ enum ConfigBackupRegistry {
         return values
     }
 
+    /// Accept the retired player flag in older archives. It is intentionally
+    /// absent from entries, so capture, restore and live sync all ignore it.
+    static func archiveEntry(for key: String) -> Entry? {
+        if key == "com.sidekey.nowplaying.enabled" { return Entry(section: .other, kind: .bool) }
+        return entries[key]
+    }
+
     static func validate(_ values: [String: ConfigBackupValue], credentials: [String: String]? = nil) throws {
         for (key, value) in values {
-            guard let entry = entries[key] else { throw ConfigBackupError.invalidArchive }
+            guard let entry = archiveEntry(for: key) else { throw ConfigBackupError.invalidArchive }
             switch (entry.kind, value) {
             case (.string, .string(let value)):
                 guard value.utf8.count <= 8192, !value.contains("\0") else { throw ConfigBackupError.invalidArchive }

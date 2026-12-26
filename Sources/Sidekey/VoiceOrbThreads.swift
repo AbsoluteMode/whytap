@@ -1,7 +1,7 @@
 import Metal
 import SwiftUI
 
-/// The active Drop and Agent orb. The parent owns the timeline and hit area.
+/// The active voice and processing orb. The parent owns the timeline and hit area.
 /// Each presentation owns its motion so two views can never advance one another.
 struct VoiceOrbThreads: View {
     let library: ShaderLibrary
@@ -16,22 +16,13 @@ struct VoiceOrbThreads: View {
     @State private var motion = VoiceOrbMotion()
     @State private var processingStart: TimeInterval?
 
-    private static let installedLibrary: ShaderLibrary? = {
+    static let installedLibrary: ShaderLibrary? = {
         guard let url = Bundle.main.url(forResource: "VoiceOrb", withExtension: "metallib"),
               let device = MTLCreateSystemDefaultDevice(),
               let metal = try? device.makeLibrary(URL: url),
               metal.functionNames.contains("voiceThreads") else { return nil }
         return ShaderLibrary(url: url)
     }()
-
-    static func library(for mode: VoiceOrbMode) -> ShaderLibrary? {
-        switch mode {
-        case .agentVoice, .dropVoice, .agentProcessing, .dropProcessing:
-            return installedLibrary
-        default:
-            return nil
-        }
-    }
 
     /// The meter stores decibels in 0...1 (-60...0 dBFS). Convert their
     /// difference back to amplitude, retaining the existing adaptive gate.
@@ -53,7 +44,12 @@ struct VoiceOrbThreads: View {
         let energy = reduceMotion ? 0.28 : listening ? motion.energy : Float(0.32 + 0.10 * sin(elapsed * 2.6))
         let accent = listening && !reduceMotion ? motion.accent : 0
         let spin = reduceMotion ? 0 : Float(elapsed * 2.5)
-        let ink: Float = palette == .pinkViolet ? 0 : palette == .adaptiveBlack ? 2 : 1
+        let ink: Float = switch palette {
+        case .pinkViolet: 0
+        case .adaptiveWhite: 1
+        case .adaptiveBlack: 2
+        case .google: 3
+        }
         // The notch fits the whole glow canvas. Edge sizes the inner ring directly.
         let radius = Float(VoiceOrbView.orbSize) * (inNotch ? 1.27 : 1.12) / 2
         let shader = library.voiceThreads(

@@ -74,8 +74,9 @@ enum VoiceOrbMode: Equatable {
 ///
 /// - `idle` → not really rendered (DotView shows the static circle); the
 ///   composition selector still maps to `.ring` for backward compatibility.
-/// - Drop and Agent listen and process with the woven light shader.
-///   Google and installations without the shader use the BlobShape stack.
+/// - Edge uses woven light for all voice and processing modes, or the
+///   gradient ring if Metal is unavailable. Other surfaces retain the
+///   BlobShape stack for Google and for builds without the shader.
 /// - Text input keeps the gradient ring and idle keeps the adaptive outline.
 ///
 /// One TimelineView drives each surface and pauses at idle.
@@ -115,6 +116,7 @@ struct VoiceOrbView: View {
         case ring
         case gradientRing
         case activeOrb
+        case threads(ShaderLibrary)
     }
 
     /// Which colour palette to apply. Independent from `Composition` so
@@ -134,14 +136,21 @@ struct VoiceOrbView: View {
         case google
     }
 
-    static func composition(for mode: VoiceOrbMode) -> Composition {
+    static func composition(
+        for mode: VoiceOrbMode,
+        inEdge: Bool = false,
+        library: @autoclosure () -> ShaderLibrary? = nil
+    ) -> Composition {
         switch mode {
         case .idle:
             return .ring
         case .agentTextInputActive, .googleTextInputActive:
             return .gradientRing
-        case .dropVoice, .dropProcessing, .agentVoice, .agentProcessing, .googleVoice:
+        case .googleVoice where !inEdge:
             return .activeOrb
+        case .dropVoice, .dropProcessing, .agentVoice, .agentProcessing, .googleVoice:
+            if let shader = library() { return .threads(shader) }
+            return inEdge ? .gradientRing : .activeOrb
         }
     }
 
@@ -189,6 +198,7 @@ struct VoiceOrbView: View {
     let levels: [Float]
     let isDarkBackground: Bool
     let inNotch: Bool
+    private let composition: Composition
 
     /// Existing call sites pass only `mode:` and `levels:` — keep the
     /// older two-argument init working so DotView / tests don't break
@@ -199,12 +209,16 @@ struct VoiceOrbView: View {
         mode: VoiceOrbMode,
         levels: [Float],
         isDarkBackground: Bool = false,
-        inNotch: Bool = false
+        inNotch: Bool = false,
+        inEdge: Bool = false
     ) {
         self.mode = mode
         self.levels = levels
         self.isDarkBackground = isDarkBackground
         self.inNotch = inNotch
+        self.composition = Self.composition(
+            for: mode, inEdge: inEdge, library: VoiceOrbThreads.installedLibrary
+        )
     }
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -251,38 +265,30 @@ struct VoiceOrbView: View {
             let absoluteTime = context.date.timeIntervalSinceReferenceDate
             let referenceTime = timeReference ?? absoluteTime
             let time = reduceMotion ? 0 : (absoluteTime - referenceTime)
-            let threads = VoiceOrbThreads.library(for: mode)
-            let energy = threads == nil
-                ? Self.displayEnergy(levels: levels, time: time, mode: mode)
-                : CGFloat(VoiceOrbThreads.amplitude(
-                    raw: levels.last ?? 0,
-                    floor: NoiseFloorEstimator.shared.floor,
-                    peak: NoiseFloorEstimator.shared.peak
-                ))
+            let energy = renderingEnergy(at: time)
             let palette = Self.paletteFlavor(for: mode, isDarkBackground: isDarkBackground)
 
             // Throttled animation probe (DEBUG only).
             let _ = debugProbe(time: time, energy: energy)
 
             ZStack {
-                switch Self.composition(for: mode) {
+                switch composition {
                 case .ring:
                     idleRing(palette: palette)
                         .transition(.opacity)
                 case .gradientRing:
                     gradientRing(time: time, palette: palette)
+                        .opacity(mode.isVoiceDriven ? 0.72 + 0.28 * Double(energy) : 1)
                         .transition(.opacity)
+                case .threads(let library):
+                    VoiceOrbThreads(
+                        library: library, time: time, level: Float(energy), palette: palette,
+                        listening: mode.isVoiceDriven, inNotch: inNotch
+                    )
+                    .transition(.opacity)
                 case .activeOrb:
-                    if let threads {
-                        VoiceOrbThreads(
-                            library: threads, time: time, level: Float(energy), palette: palette,
-                            listening: mode.isVoiceDriven, inNotch: inNotch
-                        )
-                        .transition(.opacity)
-                    } else {
-                        activeOrb(time: time, energy: energy, palette: palette)
-                            .transition(.scale(scale: 0.25).combined(with: .opacity))
-                    }
+                    activeOrb(time: time, energy: energy, palette: palette)
+                        .transition(.scale(scale: 0.25).combined(with: .opacity))
                 }
             }
             .frame(width: Self.canvasSize, height: Self.canvasSize)
@@ -361,6 +367,18 @@ struct VoiceOrbView: View {
             Double(energy)
         )
         #endif
+    }
+
+    private func renderingEnergy(at time: TimeInterval) -> CGFloat {
+        if composition == .activeOrb {
+            return Self.displayEnergy(levels: levels, time: time, mode: mode)
+        }
+        guard mode.isVoiceDriven else { return 0 }
+        return CGFloat(VoiceOrbThreads.amplitude(
+            raw: levels.last ?? 0,
+            floor: NoiseFloorEstimator.shared.floor,
+            peak: NoiseFloorEstimator.shared.peak
+        ))
     }
 
     static func audioEnergy(levels: [Float]) -> CGFloat {

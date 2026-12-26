@@ -18,13 +18,46 @@ final class VoiceOrbThreadsTests: XCTestCase {
         XCTAssertGreaterThan(amplitude(0.6, 0, 0), 0)
     }
 
-    func testTextIdleAndGoogleKeepTheirRenderers() {
-        for mode: VoiceOrbMode in [.idle, .agentTextInputActive, .googleTextInputActive, .googleVoice] {
-            XCTAssertNil(VoiceOrbThreads.library(for: mode))
+    func testEdgeNeverUsesTheLegacyOrb() {
+        let phases: [(AppPhase, AgentPhase, Bool, VoiceOrbMode)] = [
+            (.recording, .idle, false, .dropVoice),
+            (.transcribing, .idle, false, .dropProcessing),
+            (.verifying, .idle, false, .dropProcessing),
+            (.inserting, .idle, false, .dropProcessing),
+            (.finishing, .idle, false, .dropProcessing),
+            (.idle, .voiceRecording, false, .agentVoice),
+            (.idle, .transcribing, false, .agentProcessing),
+            (.idle, .executing, false, .agentProcessing),
+            (.idle, .voiceRecording, true, .googleVoice),
+            (.idle, .transcribing, true, .agentProcessing)
+        ]
+        for (phase, agent, google, expected) in phases {
+            let mode = IslandState.from(phase: phase, agentPhase: agent)
+                .orbMode(phase: phase, agentPhase: agent, activeSourceIsGoogle: google)
+            XCTAssertEqual(mode, expected)
+            XCTAssertEqual(VoiceOrbView.composition(for: mode, inEdge: true, library: .default), .threads(.default))
+            XCTAssertEqual(VoiceOrbView.composition(for: mode, inEdge: true, library: nil), .gradientRing)
         }
     }
 
-    func testPackagedShaderDrawsBothPalettesWithClearCorners() throws {
+    func testIdleTextAndNonEdgeRenderersAreUnchanged() {
+        for edge in [true, false] {
+            for mode: VoiceOrbMode in [.idle, .agentTextInputActive, .googleTextInputActive] {
+                let result = VoiceOrbView.composition(for: mode, inEdge: edge, library: {
+                    XCTFail("Idle and text must not load Metal")
+                    return nil
+                }())
+                XCTAssertEqual(result, mode == .idle ? .ring : .gradientRing)
+            }
+        }
+        for mode: VoiceOrbMode in [.agentVoice, .agentProcessing, .dropVoice, .dropProcessing] {
+            XCTAssertEqual(VoiceOrbView.composition(for: mode, library: .default), .threads(.default))
+            XCTAssertEqual(VoiceOrbView.composition(for: mode, library: nil), .activeOrb)
+        }
+        XCTAssertEqual(VoiceOrbView.composition(for: .googleVoice, library: .default), .activeOrb)
+    }
+
+    func testPackagedShaderDrawsAllPalettesWithClearCorners() throws {
         guard let device = MTLCreateSystemDefaultDevice() else { throw XCTSkip("No Metal device") }
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -42,10 +75,10 @@ final class VoiceOrbThreadsTests: XCTestCase {
         let library = try device.makeLibrary(URL: url)
         XCTAssertTrue(library.functionNames.contains("voiceThreads"))
 
-        for palette: VoiceOrbView.PaletteFlavor in [.pinkViolet, .adaptiveWhite, .adaptiveBlack] {
+        for palette: VoiceOrbView.PaletteFlavor in [.pinkViolet, .adaptiveWhite, .adaptiveBlack, .google] {
             let view = VoiceOrbThreads(
                 library: ShaderLibrary(url: url), time: 0, level: 0.5,
-                palette: palette, listening: false, inNotch: true
+                palette: palette, listening: false, inNotch: palette != .google
             )
             .frame(width: 57, height: 57)
             .scaleEffect(34.0 / 57.0)
@@ -57,7 +90,9 @@ final class VoiceOrbThreadsTests: XCTestCase {
             let center = try XCTUnwrap(bitmap.colorAt(x: 34, y: 34)?.usingColorSpace(.sRGB))
             XCTAssertEqual(center.redComponent, palette == .adaptiveBlack ? 1 : 0, accuracy: 0.02)
             XCTAssertGreaterThan(center.alphaComponent, 0.99)
-            var colored = 0
+            var blue = 0
+            var red = 0
+            var green = 0
             var lit = 0
             for y in 0..<68 {
                 for x in 0..<68 {
@@ -67,12 +102,20 @@ final class VoiceOrbThreadsTests: XCTestCase {
                     }
                     guard color.alphaComponent > 0.75 else { continue }
                     if abs(color.redComponent - center.redComponent) > 0.4 { lit += 1 }
-                    if color.blueComponent - color.greenComponent > 0.2 { colored += 1 }
+                    if color.blueComponent - color.greenComponent > 0.2 { blue += 1 }
+                    if color.redComponent - color.greenComponent > 0.2 { red += 1 }
+                    if color.greenComponent - max(color.redComponent, color.blueComponent) > 0.1 { green += 1 }
                 }
             }
             XCTAssertGreaterThan(lit, 60)
-            if palette == .pinkViolet { XCTAssertGreaterThan(colored, 40) }
-            else { XCTAssertEqual(colored, 0) }
+            switch palette {
+            case .google:
+                XCTAssertGreaterThan(blue, 5)
+                XCTAssertGreaterThan(red, 5)
+                XCTAssertGreaterThan(green, 5)
+            case .pinkViolet: XCTAssertGreaterThan(blue, 40)
+            case .adaptiveWhite, .adaptiveBlack: XCTAssertEqual(blue, 0)
+            }
         }
     }
 }

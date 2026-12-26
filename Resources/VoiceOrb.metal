@@ -9,6 +9,17 @@ float3 violet(float a, float h) {
     return mix(c, float3(.075, .44, 1.38), pow(saturate(cos(h)), 4.f)*.84);
 }
 
+// The same closed colour cycle as PaletteFlavor.google.gradientRingStops.
+float3 google(float2 p) {
+    const float3 colors[] = {
+        float3(.26, .52, .96), float3(.92, .26, .21), float3(.98, .74, .02),
+        float3(.20, .66, .33), float3(.26, .52, .96)
+    };
+    float segment = fract(atan2(p.y, p.x) / (2 * M_PI_F)) * 4;
+    int i = clamp(int(segment), 0, 3);
+    return mix(colors[i], colors[i + 1], fract(segment));
+}
+
 // Three woven ribbons. Vowels displace the folds, shorter attacks run
 // along the filaments. Neither effect scales the surrounding view.
 float3 strands(float2 p, float t, float v, float accent, float pixel) {
@@ -61,7 +72,7 @@ float3 strands(float2 p, float t, float v, float accent, float pixel) {
 }
 
 // SwiftUI shape style. motion = phase, energy, accent, processing angle.
-// surface = radius (points), display scale, palette (0 agent, 1 silver, 2 dark).
+// surface = radius (points), display scale, palette (0 agent, 1 silver, 2 dark, 3 Google).
 [[ stitchable ]] half4 voiceThreads(float2 position, float4 bounds, float4 motion, float3 surface) {
     float2 p = (position - bounds.xy - bounds.zw*.5)/surface.x;
     float r = length(p);
@@ -74,5 +85,7 @@ float3 strands(float2 p, float t, float v, float accent, float pixel) {
     float3 rgb = pow(1 - exp(-max(light, 0.f)), float3(.56)) * (1 - smoothstep(1.20f, 1.51f, r));
     // Premultiplied alpha keeps the core opaque and the outer glow transparent.
     float alpha = max(1 - smoothstep(.69f, 1.18f, r), max3(rgb.x, rgb.y, rgb.z));
-    return half4(half3(surface.z > 1.5 ? alpha - rgb : rgb), half(alpha));
+    if (surface.z > 2.5) rgb *= google(p);
+    else if (surface.z > 1.5) rgb = alpha - rgb;
+    return half4(half3(rgb), half(alpha));
 }

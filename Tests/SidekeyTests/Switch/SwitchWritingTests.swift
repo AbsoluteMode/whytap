@@ -265,6 +265,21 @@ final class SwitchWritingTests: XCTestCase {
         XCTAssertEqual(manual.edit?.layout, 1)
     }
 
+    func testEveryCombinationAppliesOnlyItsSelectedCorrections() throws {
+        for rawValue in UInt8(0)...TypeHelperOptions.all.rawValue {
+            let options = TypeHelperOptions(rawValue: rawValue)
+            let desk = Desk(0)
+            desk.session.automaticLayout = options.contains(.layout)
+            desk.session.writing = options.writing
+            try desk.type("teh ? ghbdtn ")
+            let first = options.contains(.typos) ? "the" : "teh"
+            let mark = options.contains(.punctuation) ? "?" : " ?"
+            let last = options.contains(.layout) ? "привет" : "ghbdtn"
+            XCTAssertEqual(desk.text, first + mark + " " + last + " ", "\(options)")
+            XCTAssertEqual(desk.selections, options.contains(.layout) ? [1] : [])
+        }
+    }
+
     func testCommaOnlyRetypesTheSuffixAndUndoDoesNotBlacklistEitherWord() throws {
         let desk = Desk(1)
         for _ in 0..<2 {

@@ -31,9 +31,9 @@ Toggle setting. The Help window shows the saved shortcuts and gestures.
 | Start or stop a meeting recording | <kbd>⌥</kbd> <kbd>M</kbd> |
 | Close the agent answer | <kbd>⌥</kbd> <kbd>Q</kbd> |
 | Close the agent answer | <kbd>Esc</kbd> |
-| Switch (when on) restores the original text and layout immediately after a layout, typo or punctuation correction | <kbd>⌫</kbd> |
-| Switch (when on): turn the last word to the other layout (Backspace right after a change takes it back) | <kbd>⌥</kbd> <kbd>Z</kbd> (change it on Settings → Features → Switch) |
-| Switch question under the island: stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
+| Undo the last Type Helper correction while the island shows the layout. Undoing a removed space keeps the punctuation you typed. | <kbd>⌫</kbd> |
+| Turn the last word to the other layout while Type Helper is on, even with automatic switching off | <kbd>⌥</kbd> <kbd>Z</kbd> (change it in Settings → Features → Type Helper) |
+| Answer the Type Helper question under the island. Stop replacing this word / keep replacing | <kbd>⌥</kbd> <kbd>Y</kbd> / <kbd>⌥</kbd> <kbd>N</kbd> |
 
 Keep this table in step with the defaults: the Ask assistant on whytap.ai
 reads it to confirm the keys it shows in answers. WHY:

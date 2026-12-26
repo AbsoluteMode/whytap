@@ -127,6 +127,51 @@ final class SwitchWritingSettingsTests: XCTestCase {
         XCTAssertNil(tap.session)
     }
 
+    func testOneInstalledKeyboardCanCorrectTextWithoutCapturingTheFlipShortcut() async throws {
+        _ = NSApplication.shared
+        guard let keyboards = SwitchSystemLayouts.pair(language: "ru"), keyboards[1].language == "ru" else {
+            throw XCTSkip("Needs a Russian layout to simulate each keyboard in isolation")
+        }
+        let models = SwitchSessionTests.models
+        for source in keyboards {
+            let suite = "TypeHelper-" + UUID().uuidString
+            let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let tap = Tap()
+            let controller = LayoutSwitchController(defaults: defaults, tap: tap,
+                enabledSources: { [source] }, loadModels: { $0 == "en" ? [models[0], models[0]] : models })
+            defer { controller.setEnabled(false) }
+            controller.setCorrection(.layout, enabled: true)
+            XCTAssertEqual(controller.state, .needsLayouts)
+            XCTAssertNil(tap.session)
+            controller.setCorrection(.typos, enabled: true)
+            for _ in 0..<200 where tap.session == nil { try await Task.sleep(for: .milliseconds(20)) }
+            let session = try XCTUnwrap(tap.session)
+            XCTAssertEqual(controller.singleLanguage, source.language)
+            XCTAssertNil(controller.currentLanguage)
+            XCTAssertFalse(session.automaticLayout)
+            controller.setCorrection(.all, enabled: true)
+            XCTAssertFalse(session.automaticLayout)
+            session.destination = .external
+            session.systemLayoutChanged(to: 0)
+            let input = source.language == "en" ? "teh ?" : "првет ?"
+            let word = source.language == "en" ? "the" : "привет"
+            let edits = try XCTUnwrap(source.layout.presses(typing: input)).compactMap { press in
+                session.keyDown(keyCode: press.key, modifiers: .init(shift: press.shift), now: 1).edit
+            }
+            XCTAssertEqual(edits.map(\.text), [word + " ", word + "?"])
+            XCTAssertTrue(edits.allSatisfy { $0.layout == 0 })
+            XCTAssertFalse(session.keyDown(keyCode: 6, modifiers: .init(option: true), now: 2).swallow)
+            controller.setCorrection(.typos, enabled: false)
+            controller.setCorrection(.punctuation, enabled: false)
+            XCTAssertNil(tap.session)
+            XCTAssertEqual(controller.state, .needsLayouts)
+            controller.setCorrection(.layout, enabled: false)
+            controller.setCorrection(.punctuation, enabled: true)
+            XCTAssertEqual(tap.session?.writing, .init(typos: false, punctuation: true))
+        }
+    }
+
     func testWritingSettingsInFullWindowAndNarrowCard() async throws {
         let suite = "SwitchWriting-" + UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))

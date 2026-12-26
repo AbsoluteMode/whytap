@@ -37,7 +37,7 @@ final class LayoutSwitchController: ObservableObject {
         case working
         /// macOS refused the key tap.
         case needsKeyboardControl
-        /// English and Russian layouts are not both enabled.
+        /// None of the selected corrections has a usable input source.
         case needsLayouts
         /// Another layout switcher is running; two would fight over the text.
         case pausedBy(String)
@@ -100,9 +100,11 @@ final class LayoutSwitchController: ObservableObject {
         didSet { if recordingFlipShortcut { localEditor?.forget() } }
     }
     private let loadModels: @Sendable (String) -> [LayoutLanguageModel]?
+    private let enabledSources: @MainActor () -> [SwitchInputSource]
     /// The language the loaded tables are for.
     private var modelsLanguage: String?
     private var pair: [SwitchInputSource] = []
+    var singleLanguage: String? { pair.count == 1 ? pair.first?.language : nil }
     private var models: [LayoutLanguageModel]?
     private var loading = false
     private var showStatus: (@MainActor (LayoutSwitchIslandStatus) -> Void)?
@@ -113,8 +115,10 @@ final class LayoutSwitchController: ObservableObject {
 
     init(defaults: UserDefaults = .standard,
          tap: SwitchKeyTapping? = nil,
+         enabledSources: @escaping @MainActor () -> [SwitchInputSource] = { SwitchSystemLayouts.enabled() },
          loadModels: (@Sendable (String) -> [LayoutLanguageModel]?)? = nil) {
         self.defaults = defaults
+        self.enabledSources = enabledSources
         self.tap = tap ?? SwitchKeyTap()
         self.loadModels = loadModels ?? { LayoutSwitchController.bundledModels(language: $0) }
         language = defaults.string(forKey: Self.languageKey)
@@ -161,11 +165,16 @@ final class LayoutSwitchController: ObservableObject {
         defaults.set(next.contains(.typos), forKey: Self.typosKey)
         defaults.set(next.contains(.punctuation), forKey: Self.punctuationKey)
         guard isEnabled else { setEnabled(true); return }
+        if state == .needsLayouts || (singleLanguage != nil && next.writing == nil) {
+            listen()
+            return
+        }
         var ended = false
+        let canSwitch = pair.count == 2
         tap.withSession { session in
             ended = session.canTakeBack
             session.forget()
-            session.automaticLayout = next.contains(.layout)
+            session.automaticLayout = canSwitch && next.contains(.layout)
             session.writing = next.writing
         }
         if ended { applied(SwitchKeyOutcome(undoEnded: true)) }
@@ -191,7 +200,7 @@ final class LayoutSwitchController: ObservableObject {
         guard shortcut.isUsable, !answers.contains(shortcut) else { return false }
         flipShortcut = shortcut
         defaults.set(try? JSONEncoder().encode(shortcut), forKey: Self.flipShortcutKey)
-        tap.withSession { $0.flipShortcut = shortcut }
+        if pair.count == 2 { tap.withSession { $0.flipShortcut = shortcut } }
         return true
     }
 
@@ -214,7 +223,10 @@ final class LayoutSwitchController: ObservableObject {
     var availableLanguages: [String] { SwitchSystemLayouts.available() }
 
     /// The language Switch works with now, chosen or found.
-    var currentLanguage: String? { pair.count == 2 ? pair[1].language : language ?? availableLanguages.first }
+    var currentLanguage: String? {
+        guard singleLanguage == nil else { return nil }
+        return pair.count == 2 ? pair[1].language : language ?? availableLanguages.first
+    }
 
     static func languageName(_ code: String) -> String {
         Locale(identifier: "en").localizedString(forLanguageCode: code) ?? code.uppercased()
@@ -380,25 +392,40 @@ final class LayoutSwitchController: ObservableObject {
 
     private func listen() {
         guard isEnabled else { return }
-        guard let pair = SwitchSystemLayouts.pair(language: language) else {
+        let sources = enabledSources()
+        if let both = SwitchSystemLayouts.pair(language: language, in: sources) {
+            pair = both
+        } else if let one = sources.first(where: {
+            $0.language == "en" || ($0.language == "ru" && SwitchSystemLayouts.offers($0))
+        }) {
+            pair = [one]
+        } else {
+            pair = []
+        }
+        guard pair.count == 2 || (singleLanguage != nil && corrections.writing != nil) else {
             stopListening()
             state = .needsLayouts
             return
         }
-        self.pair = pair
+        // The scorer has two readings of a key. With one keyboard, both
+        // readings are identical. Keep only real sources in the controller,
+        // and never intercept the manual layout shortcut in this mode.
+        let canSwitch = pair.count == 2
+        let pair = canSwitch ? self.pair : [self.pair[0], self.pair[0]]
         guard let models, modelsLanguage == pair[1].language else {
             loadModelsThenListen(pair[1].language)
             return
         }
         let active = pair.firstIndex { $0.id == SwitchSystemLayouts.currentID() }
-        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: models, active: active ?? 0,
+        let readings = singleLanguage == "ru" ? [models[1], models[1]] : models
+        let switcher = LayoutSwitcher(layouts: pair.map(\.layout), models: readings, active: active ?? 0,
                                       nativeLanguage: pair[1].language)
         let session = SwitchSession(switcher: switcher)
-        session.automaticLayout = corrections.contains(.layout)
+        session.automaticLayout = canSwitch && corrections.contains(.layout)
         session.writing = corrections.writing
         session.exceptions = Set(exceptions)
         session.forced = Set(always)
-        session.flipShortcut = flipShortcut
+        session.flipShortcut = canSwitch ? flipShortcut : nil
         if active == nil { session.systemLayoutChanged(to: nil) }
         // Until focus is resolved, no event (including a key in a secret field)
         // should reach the new session.
@@ -435,6 +462,7 @@ final class LayoutSwitchController: ObservableObject {
             await MainActor.run { [weak self] in
                 guard let self else { return }
                 self.loading = false
+                guard self.isEnabled else { return }
                 guard let loaded else {
                     self.state = .needsLayouts
                     return
@@ -488,7 +516,7 @@ final class LayoutSwitchController: ObservableObject {
     }
 
     private func select(_ index: Int) {
-        guard pair.indices.contains(index) else { return }
+        guard pair.count == 2, pair.indices.contains(index) else { return }
         SwitchSystemLayouts.select(pair[index])
     }
 
@@ -602,6 +630,7 @@ final class LayoutSwitchController: ObservableObject {
     nonisolated static func bundledModels(language: String, bundle: Bundle = .main) -> [LayoutLanguageModel]? {
         var models: [LayoutLanguageModel] = []
         for language in ["en", language] {
+            if language == "en", let english = models.first { return [english, english] }
             guard let url = bundle.url(forResource: language, withExtension: "tsv.deflate", subdirectory: "Switch"),
                   let packed = try? Data(contentsOf: url),
                   let data = try? (packed as NSData).decompressed(using: .zlib) as Data,

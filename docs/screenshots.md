@@ -1,5 +1,12 @@
 # Screenshots
 
+For a hands-free edit, ask the built-in [Agent](agent.md#keep-working-on-a-result)
+to capture and mark a phrase. Name the source if the screenshot is already
+in the clipboard or its history. Corrections use the original image and edit
+history. Check the preview before copying or saving the flattened PNG.
+The Agent can send text or pixels to the selected model. The manual Shot
+workflow below works locally.
+
 **Settings → Features → Screenshots** shows Shot's shortcut, Screen Recording
 and a Capture button.
 

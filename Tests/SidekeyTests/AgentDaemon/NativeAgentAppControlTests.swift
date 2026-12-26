@@ -143,13 +143,25 @@ final class NativeAgentAppControlTests: XCTestCase {
     /// Runs one native agent turn whose model replies with `steps` in order.
     private func turn(_ e: Env, _ prompt: String, _ steps: [[String: Any]],
                       installed: Bool = true,
+                      resume: String? = nil,
                       broker: CaseBroker? = nil,
                       approve: Bool = true,
                       options: AgentRunOptions = AgentRunOptions(model: "vendor/agent-model", allowActions: true)) async throws -> Turn {
         var index = 0
         StubURLProtocol.handler = { _ in
             defer { index += 1 }
-            return self.serve(steps[min(index, steps.count - 1)])
+            let step = steps[min(index, steps.count - 1)]
+            // Script a follow-up tool call with the ID returned in this
+            // loop. Never read test-private state to manufacture a handle.
+            if let raw = StubURLProtocol.capturedBodies.last,
+               let requested = String(data: raw, encoding: .utf8),
+               let range = requested.range(of: #"shot-[0-9a-fA-F]{8}-[0-9a-fA-F]{3}"#, options: .regularExpression),
+               let data = try? JSONSerialization.data(withJSONObject: step),
+               let string = String(data: data, encoding: .utf8), string.contains("__return_shot__") {
+                let filled = string.replacingOccurrences(of: "__return_shot__", with: requested[range])
+                return (200, ["Content-Type": "application/json"], Data(filled.utf8))
+            }
+            return self.serve(step)
         }
         let controller = e.controller
         var handler: NativeAgentAppControl.Handler?
@@ -162,7 +174,7 @@ final class NativeAgentAppControlTests: XCTestCase {
                                            appControl: { installedHandler },
                                            usageSink: { _ in }, diagnosticsSink: { _ in })
         var events: [AgentSSEEvent] = []
-        for await event in provider.run(prompt: prompt, resumeSessionID: nil, options: options) {
+        for await event in provider.run(prompt: prompt, resumeSessionID: resume, options: options) {
             events.append(event)
             if case .permissionRequest(let id, _, _, let json) = event {
                 provider.respondToPermission(requestId: id, decision: approve ? .allow(inputJSON: json) : .deny(message: "No"))
@@ -671,16 +683,382 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(result.finalText, "Hotkey: Shot — none\n\nСнял.")
     }
 
-    // MARK: Suggesting Whytap's own tools
+    // MARK: Interactive native turns
 
-    /// Build 1712: "Можешь сделать скриншот моего экрана?" got ⇧⌘3/⇧⌘4. The
-    /// Agent reads the island's tools and suggests Shot with its own hotkey;
-    /// it only suggests, nothing opens or changes.
-    func testScreenshotRequestSuggestsShotWithItsHotkey() async throws {
+    private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
+                                      check: (LiveFixtures, AgentLiveSession, AgentController) async throws -> Void) async throws {
+        struct FrontApp: FocusSnapshotApplicationProviding {
+            func frontmostApplication() -> FocusSnapshotApplication? {
+                .init(processIdentifier: 500, bundleIdentifier: "test.fixture", localizedName: "Editor")
+            }
+            func activate(processIdentifier: pid_t) -> Bool { XCTFail("Must not change focus"); return false }
+        }
+        let e = try env()
+        let previous = AgentWorkspace.installed
+        let original = FocusSnapshot.applicationProvider
+        let oldPhase = AppState.shared.agentPhase
+        let oldDrop = AppState.shared.phase
+        AppState.shared.agentPhase = .idle
+        AppState.shared.phase = .idle
+        FocusSnapshot.applicationProvider = FrontApp()
+        AgentWorkspace.installed = objects
+        defer {
+            AgentWorkspace.installed = previous
+            FocusSnapshot.applicationProvider = original
+            AppState.shared.agentPhase = oldPhase
+            AppState.shared.phase = oldDrop
+        }
+        var i = 0
+        StubURLProtocol.handler = { _ in
+            let step = script[min(i, script.count - 1)]
+            i += 1
+            var json = self.json(step)
+            if json.contains("__draft__"),
+               let data = StubURLProtocol.capturedBodies.last, let text = String(data: data, encoding: .utf8),
+               let range = text.range(of: #"draft-[a-fA-F0-9]{8}-[a-fA-F0-9]{3}"#, options: .regularExpression) {
+                json = json.replacingOccurrences(of: "__draft__", with: text[range])
+            }
+            return (200, ["Content-Type": "application/json"], Data(json.utf8))
+        }
+        let provider = NativeAgentProvider(keys: e.keys, http: e.http, workspace: { e.directory },
+            appControl: { { request in await e.controller.handle(request) } },
+            usageSink: { _ in }, diagnosticsSink: { _ in })
+        let controller = AgentController(snapshotProvider: { XCTFail("Live cannot inject a selection"); return nil },
+            resolveProvider: { provider }, resolveRunOptions: { _ in .init(model: "vendor/agent-model") },
+            agentSessionStore: AgentSessionStore(fileURL: e.directory.appendingPathComponent("sessions.json")),
+            agentEnabled: { true })
+        let fixture = LiveFixtures()
+        fixture.next = first
+        let live = fixture.session()
+        live.install(controller)
+        defer { live.stop() }
+        live.start()
+        await waitFor { live.phase == .listening }
+        XCTAssertEqual(live.phase, .listening)
+        fixture.begin()
+        fixture.end()
+        try await check(fixture, live, controller)
+    }
+
+    private func waitFor(_ condition: () -> Bool, file: StaticString = #filePath, line: UInt = #line) async {
+        for _ in 0..<1500 {
+            if condition() { return }
+            try? await Task.sleep(for: .milliseconds(5))
+        }
+        XCTFail("Live did not reach the expected state", file: file, line: line)
+    }
+
+    func testLiveBargeInRevokesActualNativeCardAndKeepsFirstUnsavedDraft() async throws {
+        var copies = 0
+        let objects = AgentWorkspace(ports: .init(copy: { _ in copies += 1 }))
+        let script: [[String: Any]] = [
+            app("whytap_draft", ["text": "Отчёт утром"], id: "create"),
+            app("whytap_draft_copy", ["id": "__draft__", "revision": 1], id: "pending"),
+            app("whytap_draft_edit", ["id": "__draft__", "revision": 1, "op": "replace",
+                                       "find": "утром", "text": "вечером"], id: "replace"),
+            final("Поменял время.")
+        ]
+        try await withLiveConversation("Создай текст и скопируй", objects: objects, script: script) { fixture, live, controller in
+            await waitFor { live.phase == .review }
+            let previousJob = try XCTUnwrap(live.job)
+            let previousTurn = try XCTUnwrap(AgentLiveTurn(live, job: previousJob))
+            XCTAssertTrue(previousTurn.current)
+            XCTAssertNotNil(controller.responseStore.pendingPermission)
+            let draft = try XCTUnwrap(objects.drafts.first)
+            XCTAssertEqual(draft.text, "Отчёт утром")
+            fixture.next = "Нет, вечером. Не копируй."
+            fixture.begin()
+            await waitFor { live.phase == .hearing }
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertFalse(previousTurn.current)
+            fixture.end()
+            await waitFor { live.phase == .replying }
+            XCTAssertEqual(fixture.speaker.spoken, ["Поменял время."])
+            XCTAssertEqual(controller.responseStore.streamingText, "Поменял время.")
+            XCTAssertEqual(copies, 0)
+            XCTAssertEqual(objects.drafts.count, 1)
+            XCTAssertEqual(objects.drafts.first?.id, draft.id)
+            XCTAssertEqual(objects.drafts.first?.text, "Отчёт вечером")
+            XCTAssertEqual(objects.drafts.first?.revision, 2)
+            XCTAssertEqual(AppState.shared.agentPhase, .idle)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
+            live.stop()
+            XCTAssertNil(fixture.output)
+            XCTAssertFalse(fixture.speaker.speaking)
+        }
+    }
+
+    func testLiveMacRequestOpensAndEditsOnlyAfterTheRealControlCard() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let contents = root.appendingPathComponent("MockNotes.app/Contents")
+        try FileManager.default.createDirectory(at: contents, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let notes = MacEffectRecorder.notes
+        let info = ["CFBundleIdentifier": notes.bundle, "CFBundlePackageType": "APPL"]
+        try PropertyListEncoder().encode(info).write(to: contents.appendingPathComponent("Info.plist"))
+        let recorder = MacEffectRecorder()
+        var launches = 0
+        var mac = AgentMacAccess()
+        mac.locations.roots = [root.resolvingSymlinksInPath()]
+        mac.locations.running = { [] }
+        mac.available = { true }
+        mac.front = { launches == 1 ? notes : nil }
+        mac.launch = {
+            XCTAssertEqual($0.identifier, notes.bundle)
+            launches += 1
+            return notes
+        }
+        mac.inspect = { await recorder.inspect($0, $1, $2) }
+        let objects = AgentWorkspace(ports: .init(mac: mac))
+        let script: [[String: Any]] = [
+            app("whytap_mac_open", ["name": "MockNotes"], id: "open"),
+            app("whytap_mac_inspect", ["app": "Notes"], id: "inspect"),
+            app("whytap_mac_action", ["id": "fresh", "action": "set_text", "text": "План"], id: "edit"),
+            final("Изменил заголовок.")
+        ]
+        try await withLiveConversation("Открой MockNotes и измени заголовок на План", objects: objects, script: script) { fixture, live, controller in
+            let store = controller.responseStore
+            await waitFor { live.phase == .review }
+            XCTAssertEqual(launches, 1)
+            let read = try XCTUnwrap(store.pendingPermission)
+            XCTAssertTrue(read.toolName.hasSuffix("mac_inspect"))
+            store.respond(to: read, allow: true)
+            // The next request is queued during the preceding review's
+            // confirmation animation. It cannot be accepted until visible.
+            await waitFor { store.actionablePermission?.toolName.hasSuffix("mac_action") == true }
+            let write = try XCTUnwrap(store.actionablePermission)
+            let rendered = [write.heading, write.title, write.subtitle, write.detail].joined(separator: "\n")
+            for value in ["Notes", "Roadmap", "Note title", "План"] {
+                XCTAssertTrue(rendered.contains(value), rendered)
+            }
+            XCTAssertFalse(rendered.contains("Private"))
+            let before = await recorder.values
+            XCTAssertEqual(before, [])
+            store.respond(to: read, allow: true)
+            XCTAssertEqual(store.pendingPermission?.id, write.id, "A stale review cannot approve another step")
+            store.respond(to: write, allow: true)
+            await waitFor { live.phase == .replying }
+            let after = await recorder.values
+            XCTAssertEqual(after, ["set_text:План"])
+            XCTAssertEqual(launches, 1)
+            XCTAssertEqual(fixture.speaker.spoken, ["Изменил заголовок."])
+            XCTAssertEqual(fixture.micOpens, 1)
+        }
+    }
+
+    func testScreenQuestionThenEditUsesTheOriginalFrame() async throws {
+        let e = try env()
+        let prior = AgentWorkspace.installed
+        defer { AgentWorkspace.installed = prior }
+        var captures = 0
+        let work = AgentWorkspace(ports: .init(capture: { _ in captures += 1; return try AgentFixture.screen() }))
+        AgentWorkspace.installed = work
+        let first = try await turn(e, "Что на экране?", [
+            call("capture_screen", [:], id: "a"), final("Вижу его ответ.")
+        ])
+        XCTAssertNil(work.preview)
+        let id = try XCTUnwrap(work.shots.first?.id)
+        let resume = try XCTUnwrap(first.events.compactMap { event -> String? in
+            if case .started(_, _, let session) = event { return session }
+            return nil
+        }.first)
+        let second = try await turn(e, "Подчеркни Opus в этом ответе", [
+            app("whytap_shot_edit", ["id": id, "revision": 1, "edits": [["op": "underline", "quote": "Opus 5.6"]]], id: "u"),
+            final("Готово.")
+        ], resume: resume)
+        XCTAssertTrue(second.toolResults().joined().contains(id), second.toolResults().joined())
+        XCTAssertEqual(work.preview?.id, id)
+        XCTAssertEqual(work.preview?.revision, 2)
+        XCTAssertEqual(captures, 1)
+    }
+
+    func testNormalInsertBecomesAnEditableDraftWithUndo() async throws {
+        let e = try env()
+        let prior = AgentWorkspace.installed
+        defer { AgentWorkspace.installed = prior }
+        let work = AgentWorkspace(ports: .init())
+        AgentWorkspace.installed = work
+        let original = "Созвонимся завтра утром."
+        let first = try await turn(e, "Предложи созвон", [
+            call("finish_answer", ["status": "answered", "answer": "Вариант готов.", "sources": [],
+                                   "actions": [], "insert_text": original], id: "i")
+        ])
+        let resume = try XCTUnwrap(first.events.compactMap { event -> String? in
+            if case .started(_, _, let id) = event { return id }
+            return nil
+        }.first)
+        let id = try XCTUnwrap(work.drafts.first?.id)
+        let edited = try await turn(e, "Давай вечером", [
+            app("whytap_draft_edit", ["id": String(id), "revision": 1, "op": "replace", "find": "утром", "text": "вечером"], id: "d"),
+            call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
+        ], resume: resume)
+        XCTAssertEqual(edited.finalText, "Созвонимся завтра вечером.")
+        XCTAssertEqual(work.drafts.count, 1)
+        XCTAssertEqual(work.drafts.first?.revision, 2)
+        _ = try await turn(e, "Верни обратно", [
+            app("whytap_draft_edit", ["id": String(id), "revision": 2, "op": "undo"], id: "e"), final("Готово.")
+        ], resume: resume)
+        XCTAssertEqual(work.drafts.first?.id, id)
+        XCTAssertEqual(work.drafts.first?.text, original)
+    }
+
+    func testNativeShotObjectOverTwoRealProviderLoops() async throws {
+        let e = try env()
+        let prior = AgentWorkspace.installed
+        defer { AgentWorkspace.installed = prior }
+        var captures = 0
+        let work = AgentWorkspace(ports: .init(capture: { _ in captures += 1; return try AgentFixture.screen() }))
+        AgentWorkspace.installed = work
+        let first = try await turn(e, "Сделай скриншот", [
+            app("whytap_shot_capture", ["read": "text"], id: "s"),
+            call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
+        ])
+        XCTAssertTrue(first.toolResults().joined().contains("лучше меня"), first.toolResults().joined())
+        XCTAssertEqual(first.finalText, "Shot")
+        let shot = try XCTUnwrap(work.preview)
+        let session = try XCTUnwrap(first.events.compactMap { event -> String? in
+            if case .started(_, _, let sessionID) = event { return sessionID }
+            return nil
+        }.first)
+        let body = try XCTUnwrap(first.bodies.first)
+        let tools = try XCTUnwrap(body["tools"] as? [[String: Any]])
+        let serialized = json(["tools": tools])
+        XCTAssertTrue(serialized.contains("whytap_shot_edit"))
+        XCTAssertFalse(serialized.contains("never capture the screen to take a screenshot"))
+        let system = (body["messages"] as? [[String: Any]])?.first?["content"] as? String ?? ""
+        XCTAssertTrue(system.contains("whytap_shot_capture"))
+        XCTAssertFalse(system.contains("never capture the screen to take a screenshot"))
+        StubURLProtocol.reset()
+        let second = try await turn(e, "Обведи, где он говорит, что Opus лучше него", [
+            app("whytap_shot_edit", ["id": shot.id, "revision": 1,
+                "edits": [["op": "rectangle", "quote": "Opus 5.6 лучше меня"]]], id: "e"),
+            final("Фраза в рамке.")
+        ], resume: session)
+        XCTAssertEqual(work.preview?.id, shot.id)
+        XCTAssertEqual(work.preview?.revision, 2)
+        XCTAssertEqual(work.shots.first?.state.marks.first?.kind, "rectangle")
+        XCTAssertEqual(captures, 1)
+        let sent = try XCTUnwrap(second.bodies.first?["messages"] as? [[String: Any]])
+        XCTAssertTrue((sent.first?["content"] as? String)?.contains(shot.id) == true)
+        XCTAssertFalse(json(["messages": sent]).contains("Please review the final version."))
+        let saved = try String(contentsOf: e.directory.appendingPathComponent(NativeAgentConversation.fileName), encoding: .utf8)
+        XCTAssertFalse(saved.contains("Please review the final version."))
+        XCTAssertFalse(saved.contains(shot.id))
+        XCTAssertFalse(saved.contains("image/jpeg"))
+    }
+
+    func testNativeReadsClipboardPopUpAndEditsItWithoutAnotherCapture() async throws {
+        let e = try env()
+        let prior = AgentWorkspace.installed
+        let board = NSPasteboard.withUniqueName()
+        defer { board.releaseGlobally(); AgentWorkspace.installed = prior }
+        let image = try AgentFixture.screen()
+        let bytes = try await AgentShotOutput.png(image.image, scale: 2)
+        XCTAssertTrue(board.setData(bytes, forType: .png))
+        let change = board.changeCount
+        let work = AgentWorkspace(ports: .init(capture: { _ in XCTFail("recapture"); throw AgentWorkError.invalid },
+                                               clipboard: { board }))
+        AgentWorkspace.installed = work
+        let inspect = app("whytap_clipboard_read", ["kind": "image", "read": "text"], id: "read")
+        let denied = try await turn(e, "Посмотри в буфере", [inspect, final("Declined.")], approve: false)
+        XCTAssertTrue(denied.toolResults().joined().contains("declined"))
+        XCTAssertTrue(work.shots.isEmpty)
+        StubURLProtocol.reset()
+        let first = try await turn(e, "Посмотри скриншот из буфера, обведи фразу про Opus", [
+            inspect,
+            app("whytap_shot_edit", ["id": "__return_shot__", "revision": 1,
+                "edits": [["op": "rectangle", "quote": "Opus 5.6 лучше меня"]]], id: "mark"),
+            call("finish_answer", ["status": "done", "answer": "", "insert_text": "", "actions": [], "sources": []], id: "ok")
+        ])
+        XCTAssertTrue(first.events.contains {
+            if case .permissionRequest(_, "mcp__whytap__whytap_clipboard_read", _, let details) = $0 {
+                return details.contains("selected Agent model") && !details.contains("лучше меня")
+            }
+            return false
+        })
+        XCTAssertTrue(first.toolResults().joined().contains("лучше меня"))
+        XCTAssertEqual(first.finalText, "Shot")
+        XCTAssertEqual(board.changeCount, change)
+        XCTAssertEqual(work.shots.count, 1)
+        let view = try XCTUnwrap(work.preview)
+        XCTAssertEqual(view.revision, 2)
+        let session = try XCTUnwrap(first.events.compactMap { event -> String? in
+            if case .started(_, _, let sessionID) = event { return sessionID }
+            return nil
+        }.first)
+        board.clearContents()
+        board.setString("other text", forType: .string)
+        StubURLProtocol.reset()
+        let second = try await turn(e, "Лучше сделай рамку зелёной", [
+            app("whytap_shot_edit", ["id": view.id, "revision": 2,
+                "edits": [["op": "style", "mark": "m1", "color": "green"]]], id: "style"), final("Готово.")
+        ], resume: session)
+        XCTAssertEqual(work.preview?.id, view.id)
+        XCTAssertEqual(work.preview?.revision, 3)
+        XCTAssertEqual(work.shots.first?.state.marks.first?.color, "green")
+        XCTAssertEqual(board.string(forType: .string), "other text")
+        XCTAssertFalse(second.events.contains { if case .permissionRequest = $0 { return true }; return false })
+        XCTAssertFalse(json(["history": second.bodies]).contains("other text"))
+    }
+
+    func testNativeMacActionUsesRealTargetAndBypassStillRequiresApproval() async throws {
+        let prior = AgentWorkspace.installed
+        defer { AgentWorkspace.installed = prior }
+        let recorder = MacEffectRecorder()
+        var mac = AgentMacAccess()
+        mac.front = { MacEffectRecorder.notes }
+        mac.available = { true }
+        mac.inspect = { await recorder.inspect($0, $1, $2) }
+        AgentWorkspace.installed = AgentWorkspace(ports: .init(mac: mac))
+        for allow in [false, true] {
+            let result = try await turn(env(), "Измени заголовок заметки на План", [
+                app("whytap_mac_inspect", ["app": "Notes"], id: "a"),
+                app("whytap_mac_action", ["action": "set_text", "id": "fresh", "text": "План"], id: "b"),
+                final(allow ? "Готово" : "Отменено")
+            ], approve: allow, options: .init(model: "vendor/agent-model", allowActions: true, bypassMode: true))
+            let cards = result.events.compactMap { event -> String? in
+                if case .permissionRequest(_, "mcp__whytap__whytap_mac_action", _, let input) = event { return input }
+                return nil
+            }
+            XCTAssertEqual(cards.count, 1)
+            let card = try XCTUnwrap(cards.first)
+            for value in ["Notes", "Roadmap", "Note title", "План"] { XCTAssertTrue(card.contains(value), card) }
+            let writes = await recorder.values
+            XCTAssertEqual(writes, allow ? ["set_text:План"] : [])
+        }
+    }
+
+    func testNativeWorkspaceDenialAndDisabledActionsNeverReachEffects() async throws {
+        let e = try env()
+        let prior = AgentWorkspace.installed
+        defer { AgentWorkspace.installed = prior }
+        AgentWorkspace.installed = AgentWorkspace(ports: .init(
+            capture: { _ in XCTFail("disabled capture"); throw AgentWorkError.unavailable },
+            feature: { _, _, _ in XCTFail("denied read"); throw AgentWorkError.unavailable }))
+        let denied = try await turn(e, "Read recent Drop", [
+            app("whytap_history_search", ["kind": "drop"], id: "history"),
+            final("Declined.")
+        ], approve: false)
+        XCTAssertTrue(denied.events.contains {
+            if case .permissionRequest(_, "mcp__whytap__whytap_history_search", _, _) = $0 { return true }
+            return false
+        })
+        XCTAssertTrue(denied.toolResults().joined().contains("declined or disabled"))
+        StubURLProtocol.reset()
+        let disabled = try await turn(e, "Shot", [
+            app("whytap_shot_capture", [:], id: "s"), final("Disabled.")
+        ], options: .init(model: "vendor/agent-model", allowActions: false, bypassMode: true))
+        XCTAssertTrue(disabled.toolResults().joined().contains("declined or disabled"))
+        let tools = try XCTUnwrap(disabled.bodies.first?["tools"] as? [[String: Any]])
+        XCTAssertFalse(json(["tools": tools]).contains("whytap_shot_capture"))
+    }
+
+    /// A how-to question still gets the real current shortcut.
+    func testScreenshotHotkeyQuestionSuggestsShotWithItsHotkey() async throws {
         let e = try env()
         XCTAssertEqual(e.hotkeys.assignToolShortcut(combo("option+s"), to: .screenshot), .saved)
         let layout = e.layout.slots, hotkeys = e.hotkeys.configuration
-        let result = try await turn(e, "Можешь сделать скриншот моего экрана?", [
+        let result = try await turn(e, "Какой хоткей у скриншотов?", [
             app("whytap_toolbox_get", [:], id: "g"),
             final("Нажми ⌥S — это Shot.")
         ])
@@ -693,13 +1071,13 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(shot["title"] as? String, "Shot")
         XCTAssertEqual(shot["description"] as? String, HoverToolRegistry.info(for: .screenshot).description)
         XCTAssertEqual((shot["hotkey"] as? [String: Any])?["display"] as? String, "⌥S")
-        // The rule that makes the model do it, and only suggest.
+        // Only a how-to request needs the manual path.
         let first = try XCTUnwrap(result.bodies.first)
         let system = (first["messages"] as? [[String: Any]])?.first?["content"] as? String ?? ""
         XCTAssertTrue(system.contains("Whytap's own tools come first"))
-        XCTAssertTrue(system.contains("\"Press ⌥S — that's Shot\""))
+        XCTAssertTrue(system.contains("For how-to questions"))
         XCTAssertTrue(system.contains("Do not recommend macOS shortcuts such as ⇧⌘3 or ⇧⌘4"))
-        XCTAssertTrue(system.contains("never capture the screen to take a screenshot"))
+        XCTAssertFalse(system.contains("never capture the screen to take a screenshot"))
         XCTAssertTrue(system.contains("Only suggest"))
     }
 
@@ -721,7 +1099,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         XCTAssertEqual(shot["pinned"] as? Bool, false)
         XCTAssertTrue(shot["hotkey"] is NSNull)
         XCTAssertEqual(shot["hotkeyAssignable"] as? Bool, true)
-        // Suggesting never launches: no operation starts or opens a tool.
+        // The shared plugin catalog still has no native-only launch or capture.
         let operations = NativeAgentAppControl.tools.map(\.operation)
         XCTAssertFalse(operations.contains { ["open_tool", "start", "launch", "run", "capture"].contains(where: $0.contains) }, "\(operations)")
     }

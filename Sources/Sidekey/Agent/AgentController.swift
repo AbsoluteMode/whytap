@@ -129,6 +129,8 @@ final class AgentController: ObservableObject {
     private var onGoogleTextSubmit: (String) -> Void = { _ in }
     private var consumeTask: Task<Void, Never>?
     private var consumeGeneration = UUID()
+    private var liveTurn: UUID?
+    weak var liveSession: AgentLiveSession?
     private var voiceSession: (any AgentVoiceSessioning)?
     /// The in-flight realtime voice session, set once the session factory
     /// resolves. `handleHoldEnd` calls `stop()` on it (finalize → transcript);
@@ -455,6 +457,7 @@ final class AgentController: ObservableObject {
         hotkeyPreferencesCancellable?.cancel()
         hotkeyPreferencesCancellable = nil
         gestureMonitor.stop()
+        liveSession?.stopIfOwned(by: self)
         invalidateCurrentStream()
         voiceSession?.cancel()
         voiceSession = nil
@@ -1037,8 +1040,42 @@ final class AgentController: ObservableObject {
             + String(text.suffix(suffixCount))
     }
 
-    private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode, provider: any CLIProvider) {
+    // WHY: .project-docs/decisions/2026-12-26-agent-live.md
+    var canUseLive: Bool { agentEnabled() && resolveProvider()?.id == .native }
+
+    func submitLive(_ text: String, id: UUID, interrupted: String?) throws {
+        guard let token = AgentLiveTurn(liveSession, job: id), agentEnabled(),
+              let provider = resolveProvider(), provider.id == .native else { throw LiveFailure.agent }
+        guard AppState.shared.phase != .recording, !textInputActive, liveTurn == nil,
+              AppState.shared.agentPhase == .idle else { throw LiveFailure.busy }
+        // Do not inject a new selection, or synthesize Copy on every new sentence.
+        guard let app = FocusSnapshot.applicationProvider.frontmostApplication() else { throw LiveFailure.focus }
+        let snapshot = FocusSnapshot(targetPID: app.processIdentifier, bundleID: app.bundleIdentifier,
+                                     appName: app.localizedName, selectionText: nil,
+                                     isEditable: false, capturedAt: Date())
+        continueSubmit(AgentShortcuts(text, screenTool: "capture_screen"), snapshot: snapshot,
+                       mode: .voice, provider: provider, live: token, interrupted: interrupted)
+    }
+
+    func interruptLive(_ id: UUID) {
+        guard liveTurn == id else { return }
+        liveTurn = nil
+        markActiveRowError(message: "Interrupted")
+        handleCancel()
+    }
+
+    private func completeLive() {
+        guard let id = liveTurn else { return }
+        liveTurn = nil
+        let text = responseStore.streamingText.isEmpty ? responseStore.summary : responseStore.streamingText
+        liveSession?.complete(id, answer: text, performed: responseStore.actionCompleted,
+                                         failed: responseStore.errorMessage != nil)
+    }
+
+    private func continueSubmit(_ query: AgentShortcuts, snapshot: FocusSnapshot, mode: HistoryQueryMode,
+                                provider: any CLIProvider, live: AgentLiveTurn? = nil, interrupted: String? = nil) {
         beginSubmit(snapshot: snapshot)
+        liveTurn = live?.id
         let visibleQuery = query.historyTitle
         startActiveRow(queryText: visibleQuery, mode: mode)
         // Stage 0b: emit `voice_turn_started` EAGERLY (before the CLI spawn)
@@ -1073,7 +1110,9 @@ final class AgentController: ObservableObject {
         }
 
         activeTurnProvider = provider
-        let options = resolveRunOptions(provider.id)
+        var options = resolveRunOptions(provider.id)
+        options.liveTurn = live
+        options.interruptedUtterance = interrupted
         // WHY: .project-docs/decisions/2026-10-19-remove-projects.md
         // Agent requests use only the neutral workspace and session store.
         let sessionStore = agentSessionStore
@@ -1146,6 +1185,7 @@ final class AgentController: ObservableObject {
     }
 
     private func handleTap() {
+        liveSession?.stopIfOwned(by: self)
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
             onAgentSetupRequired()
@@ -1196,6 +1236,7 @@ final class AgentController: ObservableObject {
     }
 
     private func handleHoldStart(triggerGesture: String = "hold") {
+        liveSession?.stopIfOwned(by: self)
         // WHY: docs/superpowers/specs/2026-06-27-capability-opt-in-gating-design.md
         guard agentEnabled() else {
             onAgentSetupRequired()
@@ -1447,6 +1488,10 @@ final class AgentController: ObservableObject {
     private func handleCancel() {
         (activeTurnProvider as? InteractiveHarness)?.cancelTurn()
         invalidateCurrentStream()
+        if liveTurn != nil {
+            liveTurn = nil
+            liveSession?.stopIfOwned(by: self)
+        }
         voiceSession?.cancel()
         voiceSession = nil
         teardownRealtimeVoiceSession()
@@ -1546,6 +1591,7 @@ final class AgentController: ObservableObject {
                         sessionStore.setSessionID(sessionID, for: provider.id)
                     }
                     self.finalizeActiveRow()
+                    self.completeLive()
                 },
                 onToolEvent: { tool in
                     self.recordActiveRowTool(tool)

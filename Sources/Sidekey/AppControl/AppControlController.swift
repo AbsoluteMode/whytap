@@ -69,7 +69,7 @@ final class AppControlController {
         self.activity = activity ?? {
             let state = AppState.shared
             return .object(["drop": .string(String(describing: state.phase)),
-                            "agent": .string(String(describing: state.agentPhase)),
+                            "agent": .string(state.agentLiveActive ? "live" : String(describing: state.agentPhase)),
                             "meetingRecording": .bool(state.meetingRecordingActive),
                             "translationActive": .bool(state.translationActive)])
         }

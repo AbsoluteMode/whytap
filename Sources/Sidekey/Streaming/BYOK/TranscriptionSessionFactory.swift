@@ -39,6 +39,20 @@ struct TranscriptionSessionFactory {
         resilient: Bool = false,
         endsOnlyByStop: Bool = false
     ) throws -> StreamingSessionRunning {
+        let resolved = try resolveSpeech(feature: feature, language: language)
+        return try build(resolved, feature: feature, language: language, resilient: resilient, endsOnlyByStop: endsOnlyByStop)
+    }
+
+    // Live segments a single voice-processed microphone into ordinary Agent
+    // utterances. It must not open a second input tap or change providers.
+    func makeLive(audio: any StreamingAudioSourcing, language: String?) throws -> StreamingSessionRunning {
+        let route = try resolveSpeech(feature: .agentVoice, language: language)
+        if route.account == .thisMac { return OnDeviceTranscriptionSession(audioEngine: audio, language: language) }
+        return DirectProviderStreamingSession(audioEngine: audio, adapter: try makeAdapter(route),
+            language: language, terms: vocab.terms, resilient: false)
+    }
+
+    private func resolveSpeech(feature: AIFeature, language: String?) throws -> ResolvedRoute {
         guard let route = resolver.route(for: feature) else {
             throw FeatureRouteError.notSet(feature)
         }
@@ -48,7 +62,11 @@ struct TranscriptionSessionFactory {
            let error = DeepgramLanguagePolicy.configurationError(model: route.model, language: language) {
             throw FeatureRouteError.invalidLanguageConfiguration(feature, error)
         }
-        let resolved = try resolver.resolve(route, for: feature)
+        return try resolver.resolve(route, for: feature)
+    }
+
+    private func build(_ resolved: ResolvedRoute, feature: AIFeature, language: String?,
+                       resilient: Bool, endsOnlyByStop: Bool) throws -> StreamingSessionRunning {
         // On this Mac: no adapter and no socket. The session keeps the take's
         // audio itself, so it never resolves `.degraded`.
         // WHY: .project-docs/decisions/2026-11-19-on-device-dictation.md

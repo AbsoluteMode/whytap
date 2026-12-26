@@ -16,6 +16,8 @@ struct NativeAgentToolResult {
     /// Set from a write, UI handoff or process status, independently of output text.
     var actionSucceeded = false
     var createdFile: Bool?
+    /// True for a successful read too. A read alone never earns an action receipt.
+    var workspaceSucceeded: Bool?
 }
 
 extension NativeAgentToolResult {

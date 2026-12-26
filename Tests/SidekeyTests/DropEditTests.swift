@@ -2031,6 +2031,67 @@ extension DropEditTests {
         await engine.waitForPendingRestore()
     }
 
+    func testShotDefersLiveEditThroughPostingAndOnlyResumesTheVerifiedPhrase() async throws {
+        for scenario in ["active", "settling", "command down", "changed field", "cancelled"] {
+            let editor = Editor()
+            let engine = editor.engine()
+            let session = DropEditSession(enabled: { true })
+            defer { AppState.shared.screenshotActive = false; session.reset() }
+            var requests = 0
+            let live = try liveTake(editor, session, engine) { _ in
+                requests += 1
+                return #"["edit",[["среду","четверг"]],""]"#
+            }
+            switch scenario {
+            case "settling": editor.onSettle = { AppState.shared.screenshotActive = true }
+            case "command down": editor.onCommandDown = { AppState.shared.screenshotActive = true }
+            default: AppState.shared.screenshotActive = true
+            }
+            live.receive("В четверг", now: 0)
+            await live.sample(level: 0, now: 0.4)?.value
+            XCTAssertEqual(requests, 1, scenario)
+            XCTAssertEqual(editor.pastes, 0, scenario)
+            XCTAssertNil(live.sample(level: 0, now: 1))
+            if scenario == "active" { XCTAssertEqual(editor.changeCount, 0) }
+            if scenario == "changed field" { editor.paste(" Manual") }
+            if scenario == "cancelled" { live.cancel() }
+            editor.onSettle = nil
+            editor.onCommandDown = nil
+            AppState.shared.screenshotActive = false
+            await live.sample(level: 0, now: 2)?.value
+            await live.finish(transcript: "В четверг")
+            let resumed = scenario != "changed field" && scenario != "cancelled"
+            XCTAssertEqual(requests, 1, scenario)
+            XCTAssertEqual(editor.pastes, resumed ? 1 : 0, scenario)
+            XCTAssertEqual(editor.value.contains("четверг"), resumed, scenario)
+            await engine.waitForPendingRestore()
+        }
+    }
+
+    func testStopDuringShotPreservesAnEditAfterAnAcknowledgement() async throws {
+        let editor = Editor()
+        let session = DropEditSession(enabled: { true })
+        defer { AppState.shared.screenshotActive = false; session.reset() }
+        let live = try liveTake(editor, session, editor.engine()) { input in
+            input.speech == "Хорошо" ? #"["none",[],""]"# : #"["edit",[["среду","четверг"]],""]"#
+        }
+        live.receive("Хорошо", now: 0)
+        await live.sample(level: 0, now: 0.4)?.value
+        AppState.shared.screenshotActive = true
+        let final = "Хорошо. В четверг"
+        await live.finish(transcript: final)
+        let closed = await session.closeRecording()
+        let context = try XCTUnwrap(closed)
+        XCTAssertEqual(context.liveSpeech, "Хорошо")
+        let take = DropProcessingRetry(rawText: final, targetApp: "Test", targetPID: editor.app.pid, mode: .fast)
+        let store = try SQLiteHistoryStore(path: ":memory:")
+        XCTAssertNotNil(context.interruptedNotice(for: take, recorder: DropHistoryRecorder(store: store)))
+        XCTAssertEqual(try store.latestDropEntries(limit: 2).map(\.rawTranscript), [final])
+        AppState.shared.screenshotActive = false
+        await live.finish(transcript: final)
+        XCTAssertEqual(editor.pastes, 0)
+    }
+
     func testLiveShiftedWindowWithoutOverlapAndHeldModifierNeverPost() async throws {
         let editor = Editor()
         let session = DropEditSession(enabled: { true })
@@ -2526,9 +2587,9 @@ extension DropEditTests {
     }
 
     func testStopAfterBlockedContinuationPreservesOnlyUndeliveredWordsWithoutReplay() async throws {
-        for scenario in ["new typing", "lost focus", "late focus change", "saving disabled", "recovered"] {
+        for scenario in ["new typing", "lost focus", "late focus change", "Shot", "saving disabled", "recovered"] {
             let session = DropEditSession(enabled: { true })
-            defer { session.reset() }
+            defer { AppState.shared.screenshotActive = false; session.reset() }
             let editor = Editor()
             let engine = editor.engine()
             var requests = 0
@@ -2537,6 +2598,7 @@ extension DropEditTests {
                 if requests == 2 {
                     if scenario == "new typing" { editor.paste(" Manual") }
                     else if scenario == "late focus change" { editor.onSettle = { editor.focused = false } }
+                    else if scenario == "Shot" { AppState.shared.screenshotActive = true }
                     else { editor.focused = false }
                 }
                 return #"["append",[],""]"#

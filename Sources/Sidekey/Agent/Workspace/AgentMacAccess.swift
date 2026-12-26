@@ -42,6 +42,9 @@ struct AgentMacAccess {
         let text: String?
         let actions: [Operation]
         var truncated = false
+        // Web editors can apply AXValue to the current editor. Focus the exact
+        // input first, then recheck the user's live request before writing.
+        var prepareEdit: (@Sendable () async throws -> Void)? = nil
         let perform: @Sendable (Operation, String?) async throws -> Void
 
         var result: AppControlValue {
@@ -168,6 +171,9 @@ struct AgentMacAccess {
                     computer.remember(view)
                 }
                 result["view_id"] = .string(canvas.id)
+                if view.truncated || view.controls.isEmpty {
+                    result["next"] = .string("The controls may still be loading. If the target is missing, inspect again or check the shared view. Verify the source and fields before proceeding.")
+                }
                 turn.macNeedsObservation = false
                 turn.macReminded = false
             }
@@ -209,6 +215,13 @@ struct AgentMacAccess {
                 try await live?.beforeEffect(waitForSpeech: action == .enter || (action == .press && !navigate))
                 try turn.validate()
                 guard app == front(), available() else { throw Self.changed }
+                if action == .setText, live?.usingMac == true, let prepare = target.prepareEdit {
+                    try await prepare()
+                    try await live?.beforeEffect(waitForSpeech: false)
+                    try turn.validate()
+                    guard app == front(), available(), let computer = live?.computer,
+                          window.view?.bounds == displayBounds(computer.display) else { throw Self.changed }
+                }
                 issuedAt = .now
                 try await target.perform(action, text)
                 label = target.label

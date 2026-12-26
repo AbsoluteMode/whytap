@@ -2986,7 +2986,9 @@ the video-only SCStream. LiveScreenRequest attaches the command views and
 up to one recent update to a transient copy of the current model request.
 
 AgentMacAccess and AgentMacWindow revalidate the front app, window and
-one-use controls. Outside Use Mac, acting on a control requires review.
+one-use controls. Use Mac focuses a web input, checks the live request
+and the field again, then writes once. Only the readback can repeat.
+Outside Use Mac, acting on a control requires review.
 Only an explicit Use Mac share owns LiveMacContext. The context retains
 exact field values and the last frame sent to the model. LiveMacPointer
 checks a proposed point against that image and the current shared display

@@ -665,6 +665,10 @@ extension AgentRunOptions {
         destination tab, inspect again, then set_text using id of the destination field and
         from_id of the source. This transfers exact text without changing the clipboard.
         For text from a previous turn look at earlier_text. For transformations use text.
+        Secure the requested value before leaving the source. If the page is loading or the
+        controls are partial, inspect again or use the latest view. After window_changed,
+        recheck the intended page and obtain fresh IDs. After a failed or uncertain edit,
+        verify the actual field contents before submitting. Never guess a missing value.
         Prefer named controls. If none is available, use the current view_id for click or scroll.
         Inspect again after each action. For an explicit send, save or publish request, check
         the actual recipient, destination and content, then perform it immediately without

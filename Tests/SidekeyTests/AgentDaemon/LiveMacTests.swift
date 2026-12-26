@@ -19,8 +19,10 @@ final class LiveMacPage {
     var submissions = [String]()
     var events = [String]()
     var pointers = [LiveMacPointer]()
+    var prepareEdit: (@Sendable () async throws -> Void)?
     var permission = true
     var legacyReads = 0
+    var loadingReads = Set<Int>()
 
     init() {
         display.route = .init(model: "vendor/agent-model")
@@ -59,6 +61,9 @@ final class LiveMacPage {
         while holds.contains(index) { try await Task.sleep(for: .milliseconds(3)) }
         let view = LiveMacView(bounds: rect, id: "view-\(index)") { [self] event in await pointer(event) }
         let controls: [AgentMacAccess.Control]
+        if loadingReads.contains(index) {
+            return .init(app: app, title: "Loading", controls: [], truncated: false, view: view)
+        }
         if !destination {
             controls = [
                 .init(id: "sum", role: "AXStaticText", label: "Due", text: text ? amount : nil, actions: [],
@@ -69,7 +74,8 @@ final class LiveMacPage {
         } else {
             controls = [
                 .init(id: "field", role: "AXTextField", label: "Amount", text: text ? field : nil,
-                      actions: [.setText, .insert, .enter], perform: { [self] op, value in await write(op, value) }),
+                      actions: [.setText, .insert, .enter], prepareEdit: prepareEdit,
+                      perform: { [self] op, value in await write(op, value) }),
                 .init(id: "send", role: "AXButton", label: "Send", text: nil, actions: [.press],
                       perform: { [self] _, _ in await send() }),
                 .init(id: "status", role: "AXStaticText", label: "Status", text: text && !submissions.isEmpty ? "Sent" : nil,
@@ -260,6 +266,101 @@ final class LiveMacTests: XCTestCase {
         XCTAssertNil(live.job)
         let expired = await act(page, work, args)
         XCTAssertFalse(expired.actionSucceeded)
+    }
+
+    func testLoadingPageSuggestsANewInspectionAndKeepsPriorExactValue() async throws {
+        let page = LiveMacPage()
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        try await inspect(page, work)
+        page.destination = true
+        page.loadingReads.insert(2)
+        work.pendingMac = page.front
+        let loading = await work.execute(.macInspect, ["text": .bool(true)])
+        XCTAssertTrue(loading.text.contains("inspect again"))
+        let transfer: AgentFields = ["id": .string("field"), "action": .string("set_text"), "from_id": .string("sum")]
+        let missing = await act(page, work, transfer)
+        XCTAssertFalse(missing.actionSucceeded)
+        XCTAssertTrue(page.events.isEmpty)
+        try await inspect(page, work)
+        let filled = await act(page, work, transfer)
+        XCTAssertTrue(filled.actionSucceeded)
+        XCTAssertEqual(page.field, page.amount)
+        XCTAssertEqual(page.events, ["set_text"])
+    }
+
+    func testWebFieldUsesOneWriteAndOnlyAfterRecheckingFocusStep() async throws {
+        let page = LiveMacPage()
+        let (live, work) = try await open(page)
+        defer { live.stop() }
+        try await inspect(page, work)
+        page.destination = true
+        let transfer: AgentFields = ["id": .string("field"), "action": .string("set_text"), "from_id": .string("sum")]
+        page.prepareEdit = { @MainActor [weak page] in page?.events.append("focus") }
+        try await inspect(page, work)
+        let invalid = await act(page, work, transfer.merging(["text": .string("wrong")]) { _, new in new })
+        XCTAssertFalse(invalid.actionSucceeded)
+        XCTAssertTrue(page.events.isEmpty)
+        try await inspect(page, work)
+        let applied = await act(page, work, transfer)
+        XCTAssertTrue(applied.actionSucceeded, applied.text)
+        XCTAssertEqual(Array(page.field.utf8), Array(page.amount.utf8))
+        let reused = await act(page, work, transfer)
+        XCTAssertFalse(reused.actionSucceeded)
+        XCTAssertEqual(page.events, ["focus", "set_text"])
+    }
+
+    func testWebEditCannotContinueAfterStopPermissionLossOrAppSwitchDuringFocus() async throws {
+        for failure in ["stop", "access", "window", "display", "unconfirmed"] {
+            let page = LiveMacPage()
+            page.destination = true
+            let (live, work) = try await open(page)
+            defer { live.stop() }
+            page.prepareEdit = { @MainActor [weak page, weak live] in
+                page?.events.append("focus")
+                switch failure {
+                case "stop": live?.stop()
+                case "access": page?.permission = false
+                case "window": page?.front = .init(pid: 888, bundle: "fixture.mail", name: "Mail")
+                case "display": page?.bounds.origin.x = 0
+                default: throw AgentMacAccess.unknown
+                }
+            }
+            try await inspect(page, work)
+            let result = await act(page, work, ["id": .string("field"), "action": .string("set_text"), "text": .string("do not enter")])
+            XCTAssertFalse(result.actionSucceeded, failure)
+            XCTAssertEqual(page.events, ["focus"], failure)
+            XCTAssertEqual(page.field, "", failure)
+        }
+    }
+
+    func testSpeechCorrectionDuringWebFocusCancelsOnlyTheProposedEdit() async throws {
+        let page = LiveMacPage(), mic = LiveFixtures()
+        page.destination = true
+        let (live, work) = try await open(page, mic: mic)
+        defer { live.stop() }
+        page.holds.insert(0)
+        page.prepareEdit = { @MainActor [weak page] in
+            page?.events.append("focus")
+            while page?.holds.contains(0) == true { try await Task.sleep(for: .milliseconds(3)) }
+        }
+        try await inspect(page, work)
+        let attempt = Task {
+            await self.act(page, work, ["id": .string("field"), "action": .string("set_text"), "text": .string("old value")])
+        }
+        await wait { page.events == ["focus"] }
+        mic.next = "Используй второе поле"
+        mic.begin()
+        mic.end()
+        await wait { work.liveTurn?.hasAddition == true }
+        page.holds.remove(0)
+        let result = await attempt.value
+        XCTAssertFalse(result.actionSucceeded)
+        XCTAssertTrue(result.text.contains("updated_instruction"))
+        XCTAssertTrue(live.active)
+        XCTAssertEqual(work.liveTurn?.takeAddition(), mic.next)
+        XCTAssertEqual(page.events, ["focus"])
+        XCTAssertEqual(page.field, "")
     }
 
     func testSwitchWhileRecognitionIsFinishingCannotChangeTheSource() async throws {

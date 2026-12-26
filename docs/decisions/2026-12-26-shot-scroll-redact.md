@@ -17,9 +17,13 @@ The first crop comes from the frozen screen. Wheel events in that region
 drive additional cropped stills and a trailing sample. An idle page has no
 capture timer. Use whole-point capture bounds and trim to the exact pixels
 because fractional origins can shift a Retina capture. Matching and assembly
-run on a serial actor. Verify changing regions before appending. Ambiguous
-overlaps leave the last accepted frame intact. A limit of 48 million pixels
-or 32,768 rows bounds the size of the assembled bitmap. Done opens a
+run on a serial actor. Infer one axis from the first unambiguous pixel
+match so the user can start at either end or in the middle. A turn onto
+another axis would leave missing corners. Track the viewport position
+even when retracing an earlier region. Join inside the moving part of the
+overlap to keep fixed headers and columns at the edges. Ambiguous matches
+leave the last accepted frame intact. A limit of 48 million pixels or
+32,768 pixels along the capture axis bounds the assembled bitmap. Done opens a
 scrollable document at native point scale. Cancel discards the strips and
 returns to the first frozen frame. No injected input or recording stream.
 

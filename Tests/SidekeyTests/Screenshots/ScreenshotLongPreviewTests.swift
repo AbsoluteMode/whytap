@@ -11,6 +11,7 @@ final class ScreenshotLongPreviewTests: XCTestCase {
         let context = try XCTUnwrap(CGContext(data: nil, width: width * 2, height: height * 2,
             bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
             bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.clear(CGRect(x: 0, y: 0, width: width * 2, height: height * 2))
         let canvas = ScreenshotCanvas(image: try XCTUnwrap(context.makeImage()),
                                       size: CGSize(width: width, height: height), isLongCapture: true)
         canvas.selection = canvas.bounds
@@ -26,6 +27,18 @@ final class ScreenshotLongPreviewTests: XCTestCase {
         XCTAssertTrue(panel.makeFirstResponder(canvas))
         try check(preview, canvas, panel)
         XCTAssertFalse(panel.isVisible)
+    }
+
+    private func drawArrow(on canvas: ScreenshotCanvas, in panel: ScreenshotCapturePanel,
+                           from start: CGPoint, to end: CGPoint) throws -> ScreenshotAnnotation {
+        canvas.selectTool(.arrow)
+        @MainActor func event(_ type: NSEvent.EventType, _ location: CGPoint) throws -> NSEvent {
+            try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+        }
+        canvas.mouseDown(with: try event(.leftMouseDown, start))
+        canvas.mouseUp(with: try event(.leftMouseUp, end))
+        return try XCTUnwrap(canvas.annotations.first)
     }
 
     func testNarrowCaptureStartsAtTopAndKeepsScrollPositionWhenToolSettingsOpen() throws {
@@ -54,14 +67,7 @@ final class ScreenshotLongPreviewTests: XCTestCase {
             XCTAssertEqual(canvas.visibleRect.width, 640)
             XCTAssertEqual(canvas.bounds.size, canvas.documentSize)
             canvas.scroll(CGPoint(x: 0, y: 270))
-            canvas.selectTool(.arrow)
-            @MainActor func event(_ type: NSEvent.EventType, _ location: CGPoint) throws -> NSEvent {
-                try XCTUnwrap(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [], timestamp: 0,
-                    windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
-            }
-            canvas.mouseDown(with: try event(.leftMouseDown, CGPoint(x: 20, y: 30)))
-            canvas.mouseUp(with: try event(.leftMouseUp, CGPoint(x: 610, y: 240)))
-            let arrow = try XCTUnwrap(canvas.annotations.first)
+            let arrow = try drawArrow(on: canvas, in: panel, from: CGPoint(x: 20, y: 30), to: CGPoint(x: 610, y: 240))
             XCTAssertEqual(arrow.points.first, CGPoint(x: 20, y: 300))
             XCTAssertEqual(arrow.points.last, CGPoint(x: 610, y: 510))
             canvas.scroll(.zero)
@@ -75,6 +81,42 @@ final class ScreenshotLongPreviewTests: XCTestCase {
                 timestamp: 0, windowNumber: panel.windowNumber, context: nil, characters: "\r",
                 charactersIgnoringModifiers: "\r", isARepeat: false, keyCode: 36)))
             XCTAssertEqual(commands, [.copy])
+        }
+    }
+
+    func testWideCaptureOpensAtLeftAndExportsAnEditBeyondTheViewport() throws {
+        try withPreview(width: 1_400, height: 240) { preview, canvas, panel in
+            let viewport = try XCTUnwrap(canvas.enclosingScrollView)
+            XCTAssertTrue(viewport.hasHorizontalScroller)
+            XCTAssertEqual(canvas.visibleRect, CGRect(x: 0, y: 0, width: 640, height: 240))
+            canvas.scroll(CGPoint(x: 760, y: 0))
+            preview.layoutForToolbar(topInset: 120)
+            XCTAssertEqual(canvas.visibleRect.maxX, canvas.bounds.maxX)
+            XCTAssertTrue(panel.firstResponder === canvas)
+            // Top-aligned in a 360 pt viewport, with 120 pt of empty space below.
+            let arrow = try drawArrow(on: canvas, in: panel, from: CGPoint(x: 80, y: 240), to: CGPoint(x: 500, y: 240))
+            XCTAssertEqual(arrow.points.first, CGPoint(x: 840, y: 120))
+            XCTAssertEqual(arrow.points.last, CGPoint(x: 1_260, y: 120))
+            canvas.scroll(.zero)
+            XCTAssertEqual(canvas.visibleRect.maxX, 640)
+            let image = try ScreenshotRenderer.image(source: canvas.source, size: canvas.documentSize,
+                                                       annotations: canvas.annotations, crop: canvas.selection)
+            XCTAssertEqual(image.width, 2_800)
+            XCTAssertEqual(image.height, 480)
+            let bitmap = NSBitmapImageRep(cgImage: image)
+            XCTAssertEqual(try XCTUnwrap(bitmap.colorAt(x: 2_000, y: 240)).alphaComponent, 1)
+            XCTAssertEqual(try XCTUnwrap(bitmap.colorAt(x: 480, y: 240)).alphaComponent, 0)
+        }
+    }
+
+    func testToolbarRelayoutPreservesBothScrollOffsets() throws {
+        try withPreview(width: 1_200, height: 800) { preview, canvas, _ in
+            canvas.scroll(CGPoint(x: 375, y: 150))
+            XCTAssertEqual(canvas.visibleRect, CGRect(x: 375, y: 150, width: 640, height: 400))
+            preview.layoutForToolbar(topInset: 125)
+            XCTAssertEqual(canvas.visibleRect, CGRect(x: 375, y: 195, width: 640, height: 355))
+            preview.layoutForToolbar(topInset: 80)
+            XCTAssertEqual(canvas.visibleRect, CGRect(x: 375, y: 150, width: 640, height: 400))
         }
     }
 

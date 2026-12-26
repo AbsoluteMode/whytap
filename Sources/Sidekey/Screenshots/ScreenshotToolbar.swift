@@ -50,9 +50,10 @@ final class ScreenshotToolbar: NSView {
             button.setButtonType(.toggle); controls.append(button); tools[tool] = button
         }
         controls.append(separator())
-        let scroll = makeButton(symbol: "arrow.up.and.down", title: "Scroll",
+        let scroll = makeButton(symbol: "arrow.up.and.down.and.arrow.left.and.right", title: "Scroll",
                                 help: Self.scrollHelp(for: canvas),
                                 action: #selector(command(_:)))
+        scroll.setContentCompressionResistancePriority(.required, for: .horizontal)
         scroll.identifier = NSUserInterfaceItemIdentifier("command.scroll")
         commands[.scroll] = scroll
         controls.append(scroll)
@@ -149,7 +150,7 @@ final class ScreenshotToolbar: NSView {
         if !canvas.annotations.isEmpty || canvas.textEditor != nil {
             return "Scroll — start before editing. Undo your edits or take a new screenshot."
         }
-        return "Scroll — scroll down inside the selection, then click Done to join the images"
+        return "Scroll — scroll vertically or horizontally inside the selection, then click Done to join the images"
     }
     private func makeButton(symbol: String, title: String = "", help: String, action: Selector) -> ScreenshotToolbarButton {
         let button = ScreenshotToolbarButton(title: title, target: self, action: action)

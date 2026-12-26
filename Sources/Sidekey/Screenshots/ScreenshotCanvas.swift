@@ -163,7 +163,8 @@ final class ScreenshotCanvas: NSView, NSTextViewDelegate {
             }
         }
         let text = busy ? busyMessage : message
-        (text as NSString).draw(at: CGPoint(x: 20, y: (isLongCapture ? visibleRect.maxY : bounds.maxY) - 38), withAttributes: [
+        let statusBounds = isLongCapture ? visibleRect : bounds
+        (text as NSString).draw(at: CGPoint(x: statusBounds.minX + 20, y: statusBounds.maxY - 38), withAttributes: [
             .font: NSFont.systemFont(ofSize: 13, weight: .medium), .foregroundColor: NSColor.white,
             .backgroundColor: NSColor.black.withAlphaComponent(0.65)
         ])

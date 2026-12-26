@@ -376,8 +376,10 @@ on the first press. Links and Settings buttons still open the requested panel.
 ⌥H closes the Help window when it has focus. Settings, Hotkeys and Notes
 shortcuts close the active window on their respective home screens. A window
 in the background comes forward. A second Notes shortcut leaves the active
-note editor alone. Translate and Subtitles close on a second press in the
-same mode. The other shortcut switches modes.
+note editor alone.
+
+Translate and Subtitles have independent shortcuts. Pressing one again closes
+only its own window. Opening Subtitles leaves capture off until you press Start.
 The existing Meeting record row remains the primary record toggle; Record in
 the Tools section provides an optional additional shortcut for the same action.
 

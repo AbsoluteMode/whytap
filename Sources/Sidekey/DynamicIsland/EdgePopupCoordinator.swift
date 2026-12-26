@@ -26,6 +26,15 @@ final class EdgePopupCoordinator {
 
     private var entries: [Request: Entry] = [:]
     private var layout: EdgePopupLayout?
+    private var translationFrames: [CGRect] = []
+    var commandFrames: [CGRect] { layout?.occupied ?? [] }
+
+    func reserveTranslation(_ frames: [CGRect]) {
+        guard translationFrames != frames else { return }
+        translationFrames = frames
+        arrange()
+    }
+
     private var feedback = EdgeFeedback()
     private let screen: @MainActor () -> IslandScreenDescriptor
     private let publish: @MainActor (EdgePopupLayout?, EdgeFeedback) -> Void
@@ -79,6 +88,7 @@ final class EdgePopupCoordinator {
             return
         }
         let area = screen().visibleFrame
+        layout.occupied += translationFrames
         for request in Request.allCases {
             guard let entry = entries[request], let panel = entry.panel else { continue }
             let slot = layout.place(entry.reservedSize, in: area, kind: request.kind)

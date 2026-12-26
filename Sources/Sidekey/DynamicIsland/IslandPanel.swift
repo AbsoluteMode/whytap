@@ -1487,7 +1487,13 @@ final class IslandPanel: NSPanel {
         guard let notice, isShown else { return }
         let id = notice.id
         pendingCaseAlert = Task { @MainActor [weak self] in
+            #if WHYTAP_OWNER_CASE_JOURNAL
+            var waitedForSpace = false
+            #endif
             while !Task.isCancelled, self?.spaceBelowIslandBusy == true {
+                #if WHYTAP_OWNER_CASE_JOURNAL
+                waitedForSpace = true
+                #endif
                 try? await Task.sleep(for: .milliseconds(200))
             }
             guard !Task.isCancelled, let self, self.isShown else { return }
@@ -1504,6 +1510,9 @@ final class IslandPanel: NSPanel {
             panel.show(card, under: IslandFrameLayout.islandFrame(on: screen), matching: self) {
                 check.finishedPresenting(id)
             }
+            #if WHYTAP_OWNER_CASE_JOURNAL
+            if panel.isVisible { check.bannerPresented(id, waitedForSpace: waitedForSpace) }
+            #endif
         }
     }
 

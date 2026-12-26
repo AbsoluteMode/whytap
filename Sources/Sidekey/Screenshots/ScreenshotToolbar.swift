@@ -41,7 +41,7 @@ final class ScreenshotToolbar: NSView {
             (.rectangle, "rectangle", "", "Shape · R / O — draw a rectangle or an oval"),
             (.pen, "pencil", "", "Pen · P — draw freehand; hold Shift for a straight line"),
             (.text, "textformat", "", "Text · T — click in the selection and type"),
-            (.blur, "", "Blur", "Blur · B — blur text and numbers or a whole area"),
+            (.blur, "", ScreenshotEditorAction.blur.title, "Redact · B — cover an area in black or hide detected text and numbers"),
             (.counter, "number.circle", "", "Numbered steps · N — place numbers 1, 2, 3…")
         ] {
             let button = makeButton(symbol: symbol, title: title, help: help, action: #selector(chooseTool(_:)))
@@ -50,6 +50,12 @@ final class ScreenshotToolbar: NSView {
             button.setButtonType(.toggle); controls.append(button); tools[tool] = button
         }
         controls.append(separator())
+        let scroll = makeButton(symbol: "arrow.up.and.down", title: "Scroll",
+                                help: Self.scrollHelp(for: canvas),
+                                action: #selector(command(_:)))
+        scroll.identifier = NSUserInterfaceItemIdentifier("command.scroll")
+        commands[.scroll] = scroll
+        controls.append(scroll)
         let copyText = makeButton(symbol: "doc.text.viewfinder",
                                   help: "Copy text — recognize the text in the selection, copy it and close (OCR on this Mac)",
                                   action: #selector(command(_:)))
@@ -125,12 +131,25 @@ final class ScreenshotToolbar: NSView {
         }
         undoButton.isEnabled = canvas.canUndo; redoButton.isEnabled = canvas.canRedo
         for (command, button) in commands {
-            button.isEnabled = command == .cancel || (!canvas.busy && !canvas.selection.isEmpty)
+            switch command {
+            case .cancel: button.isEnabled = true
+            case .scroll:
+                button.isEnabled = canvas.canStartScrolling
+                button.toolTip = Self.scrollHelp(for: canvas)
+            default: button.isEnabled = !canvas.busy && !canvas.selection.isEmpty
+            }
         }
         toolSettings.refresh()
         if layoutTool != canvas.tool {
             layoutTool = canvas.tool; onLayout?()
         }
+    }
+    private static func scrollHelp(for canvas: ScreenshotCanvas) -> String {
+        if canvas.isLongCapture { return "Scroll — this screenshot has already been stitched" }
+        if !canvas.annotations.isEmpty || canvas.textEditor != nil {
+            return "Scroll — start before editing. Undo your edits or take a new screenshot."
+        }
+        return "Scroll — scroll down inside the selection, then click Done to join the images"
     }
     private func makeButton(symbol: String, title: String = "", help: String, action: Selector) -> ScreenshotToolbarButton {
         let button = ScreenshotToolbarButton(title: title, target: self, action: action)
@@ -158,7 +177,7 @@ final class ScreenshotToolbar: NSView {
     @objc private func undo(_ sender: Any?) { canvas?.undo() }
     @objc private func redo(_ sender: Any?) { canvas?.redo() }
     @objc private func command(_ sender: NSButton) {
-        guard let command = commands.first(where: { $0.value === sender })?.key else { return }
+        guard sender.isEnabled, let command = commands.first(where: { $0.value === sender })?.key else { return }
         onCommand?(command)
     }
 }

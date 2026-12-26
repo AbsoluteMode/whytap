@@ -58,6 +58,7 @@ enum DropCancelRoute: Equatable {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var translationWindowController: TranslationWindowController?
     private var screenshotCoordinator: ScreenshotCoordinator?
+    private var screenshotShortcut = ScreenshotShortcutGesture()
     private let recorder = AudioRecorder()
     /// Batch transcriber for the Drop recorder fallback, the resilient-delivery
     /// batch rung and Retry: the provider, model and key of the route the take
@@ -1729,13 +1730,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func registerToolHotkeys(shortcuts: [HoverTool: HotkeyShortcut]? = nil) {
         guard toolHotkeys.isEmpty else { return }
+        screenshotShortcut = ScreenshotShortcutGesture()
         let shortcuts = shortcuts ?? HotkeyPreferences.shared.toolShortcuts
         var unavailable = Set<HoverTool>()
         for binding in ToolHotkeyBinding.resolve(shortcuts) {
             let monitor = HotkeyShortcutMonitor(
                 shortcut: binding.shortcut,
                 hotKeyIDValue: binding.hotKeyID,
-                onHotkey: { [weak self] in self?.onToolHotkeyActivated(binding.tool) }
+                onHotkey: { [weak self] in self?.onToolHotkeyActivated(binding.tool) },
+                onHotkeyReleased: binding.tool == .screenshot ? { [weak self] in
+                    self?.screenshotShortcut.release()
+                } : nil
             )
             do {
                 try monitor.start()
@@ -1803,7 +1808,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Shares the tile's effect, independent of visibility and layout order.
     private func onToolHotkeyActivated(_ tool: HoverTool) {
-        if tool != .screenshot { registerIslandHotkeyActivity() }
+        if tool == .screenshot { openScreenshot(fromShortcut: true); return }
+        registerIslandHotkeyActivity()
         let effect = HoverSlotRouter.effect(for: tool)
         if let mode = effect.hotkeyTranslationToggle {
             // A second press of the same tool hotkey closes the window.
@@ -1961,7 +1967,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return translationWindowController!
     }
 
-    private func openScreenshot() {
+    private func openScreenshot(fromShortcut: Bool = false) {
+        let request = screenshotShortcut.request(
+            fromShortcut: fromShortcut, captureActive: screenshotCoordinator?.isActive == true,
+            at: ProcessInfo.processInfo.systemUptime, interval: NSEvent.doubleClickInterval
+        )
+        guard request != .ignore else { return }
         if screenshotCoordinator == nil {
             screenshotCoordinator = ScreenshotCoordinator(
                 activityChanged: { active in
@@ -1975,7 +1986,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             )
         }
-        screenshotCoordinator?.start()
+        screenshotCoordinator?.start(fullDisplay: request == .fullDisplay)
     }
 
     private func openHelpWindow() {

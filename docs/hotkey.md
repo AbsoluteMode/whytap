@@ -540,11 +540,15 @@ This keeps a rebound shortcut in sync across every surface.
 ## Screenshot editor
 
 Screenshot uses the existing optional named tool shortcut in Settings →
-Hotkeys → Tools; no new default global key is reserved. Local editor keys
+Hotkeys → Tools. A single press starts area selection immediately. Release and
+press again within the system double-click interval to select the display
+under the pointer and open the toolbar. Enter copies it. A held key or
+double mouse click leaves the selection unchanged. Choose Scroll before
+annotating to capture a longer page, then Done to edit. Local editor keys
 come from `ScreenshotEditorKeys.tools` and are included in Help.
-A/R/O/P/T/B/N choose Arrow/Rectangle/Oval/Pen/Text/Blur/Numbered steps.
+A/R/O/P/T/B/N choose Arrow/Rectangle/Oval/Pen/Text/Redact/Numbered steps.
 The removed Select/crop and Highlighter tools have no local shortcuts. ⌘C copies, ⌘S downloads PNG directly into Downloads, ⌘Z undoes and ⇧⌘Z redoes using the physical Z key in either English or Russian input. The screenshot toolbar contains four shortcut buttons, each grouping its tool icon and arrow keycap inside one border:
-↑ Blur, ← Shape, → Pen, ↓ Text by default. Drag any toolbar tool/action or
+↑ Redact, ← Shape, → Pen, ↓ Text by default. Drag any toolbar tool/action or
 an existing arrow assignment onto another pair to replace only the destination;
 the source stays available. Click anywhere in a pair to choose any tool/command from its
 native menu or reset that direction. Changes save immediately and preserve the
@@ -559,7 +563,7 @@ latest visible actions. Delete removes a selected
 annotation. Tab and Shift-Tab move between enabled toolbar/settings controls and
 the visible text move handle. With that handle focused, arrows move its label
 one point (Shift: ten), and Return reopens text editing instead of exporting.
-Return requires an explicitly selected area, then copies it and closes, waiting for active Blur or Download to finish. Escape cancels
+Return requires an explicitly selected area, then copies it and closes, waiting for active text redaction or Download to finish. Escape cancels
 the current text edit or stroke, then the capture. Native inline text entry keeps
 ordinary cursor, selection, clipboard and undo commands; Return commits the
 label and copies/closes the editor. Shift-Return adds a line. Marked input keeps

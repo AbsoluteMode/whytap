@@ -202,9 +202,20 @@ final class ScreenshotToolbarButton: NSButton, NSDraggingSource {
         // Inline cells dim unselected content even when enabled. Draw semantic
         // foregrounds at full opacity so the expanded toolbar stays readable.
         let foreground = isEnabled ? (isPrimaryAction ? primaryForeground : NSColor.labelColor) : .disabledControlTextColor
+        var titleRect = cell.titleRect(forBounds: bounds)
         if let image {
             let symbol = image.withSymbolConfiguration(.init(paletteColors: [foreground])) ?? image
-            let available = imagePosition == .imageOnly ? bounds.insetBy(dx: 6, dy: 6) : cell.imageRect(forBounds: bounds)
+            let available: CGRect
+            if imagePosition == .imageLeading && !title.isEmpty {
+                // The inline cell shrinks a leading symbol to 9 pt and pins it
+                // against the hover border. Center the icon and text together.
+                let text = labelSize
+                let start = floor(bounds.midX - (text.width + 17) / 2)
+                available = CGRect(x: start, y: bounds.midY - 8, width: 12, height: 16)
+                titleRect = CGRect(x: start + 17, y: bounds.midY - text.height / 2, width: ceil(text.width), height: ceil(text.height))
+            } else {
+                available = bounds.insetBy(dx: 6, dy: 6)
+            }
             let scale = min(available.width / symbol.size.width, available.height / symbol.size.height)
             let rect = CGRect(x: available.midX - symbol.size.width * scale / 2,
                               y: available.midY - symbol.size.height * scale / 2,
@@ -218,7 +229,7 @@ final class ScreenshotToolbarButton: NSButton, NSDraggingSource {
                                     withAttributes: [.font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: foreground])
         } else if !title.isEmpty {
             let paragraph = NSMutableParagraphStyle(); paragraph.alignment = .center
-            (title as NSString).draw(in: cell.titleRect(forBounds: bounds), withAttributes: [
+            (title as NSString).draw(in: titleRect, withAttributes: [
                 .font: font ?? NSFont.systemFont(ofSize: 13), .foregroundColor: foreground,
                 .paragraphStyle: paragraph
             ])

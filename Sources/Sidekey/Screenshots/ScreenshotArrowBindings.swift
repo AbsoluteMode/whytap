@@ -18,7 +18,7 @@ enum ScreenshotEditorAction: String, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .pen: return "Pen"
-        case .blur: return "Blur"
+        case .blur: return "Redact"
         case .arrow: return "Arrow"
         case .rectangle: return "Rectangle"
         case .ellipse: return "Oval"
@@ -37,7 +37,7 @@ enum ScreenshotEditorAction: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .pen: return "pencil"
-        case .blur: return "drop.halffull"
+        case .blur: return "rectangle.fill"
         case .arrow: return "arrow.up.right"
         case .rectangle: return "rectangle"
         case .ellipse: return "oval"

@@ -21,8 +21,7 @@ enum ScreenshotGlyphCoverage {
             let rect = CGRect(x: box.minX * bounds.width, y: box.minY * bounds.height,
                               width: box.width * bounds.width, height: box.height * bounds.height)
             // Only count pixels wholly inside the detector's 2 px exclusion.
-            // The renderer adds 3 px and rounds by at most 3 px. Even a corner
-            // is covered (hypot(2, 2) < 3), unless clipping moves that corner.
+            // This lies inside the opaque mask's 3 px margin on all sides.
             guard bounds.contains(rect.insetBy(dx: -3, dy: -3)), !rect.isEmpty else { continue }
             let span = Int(ceil(rect.minX - 2))..<Int(floor(rect.maxX + 2))
             let lines = Int(ceil(rect.minY - 2))..<Int(floor(rect.maxY + 2))

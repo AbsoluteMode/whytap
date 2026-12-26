@@ -1165,6 +1165,7 @@ struct IslandView: View {
                         // has left it entirely is removed.
                         // WHY: .project-docs/decisions/2026-11-28-hover-drag-out-whole-tile.md
                         .islandHoverGlassSurface(reportingDrawerTo: hoverHitBridge)
+                        .environment(\.brightnessEdgeSide, hoverPanelMode == .brightness ? edge.side : nil)
                         .modifier(EdgeCommandEntrance(mode: hoverPanelMode, side: edge.side))
                         // The pointer reached the shorter strip: the held zone below it can go.
                         .onContinuousHover { phase in

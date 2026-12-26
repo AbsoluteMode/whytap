@@ -142,10 +142,7 @@ final class TodoPanelResizeTests: XCTestCase {
         panel.setCursor = { _ in }
         XCTAssertEqual(panel.frame, start)
         try await Task.sleep(for: .milliseconds(90))
-        func fields(_ view: NSView) -> [NSTextField] {
-            (view as? NSTextField).map { [$0] } ?? view.subviews.flatMap(fields)
-        }
-        let input = try XCTUnwrap(fields(try XCTUnwrap(panel.contentView)).first { $0.placeholderString == "Add a task, press Enter" })
+        let input = try panel.taskEntryField()
         XCTAssertTrue(panel.makeFirstResponder(input))
         let responder = try XCTUnwrap(panel.firstResponder)
         let before = defaults.string(forKey: TodoFloatingController.frameKey)

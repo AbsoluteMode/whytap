@@ -19,9 +19,10 @@ struct NotifyPanelRoot: View {
     var body: some View {
         ZStack(alignment: .topTrailing) {
             if let event = hub.current, let deadline = hub.deadline {
+                let presentationID = hub.presentationID
                 IslandNotificationPill(event: event, deadline: deadline, isTask: hub.showingTask,
-                    duration: event.resolvedDuration, onTap: { activate(event) },
-                    onHoverChanged: { hover($0, event: event) }, side: edgeSide)
+                    duration: event.resolvedDuration, onTap: { hub.activatePresentation(presentationID) },
+                    onHoverChanged: { hover($0, presentationID: presentationID) }, side: edgeSide)
                     .fixedSize(horizontal: true, vertical: false)
                     .background(GeometryReader { geometry in
                         let layout = geometry.frame(in: .named("notify-panel"))
@@ -30,35 +31,27 @@ struct NotifyPanelRoot: View {
                         // The outgoing card can still report geometry for the
                         // duration of its slide. It must not move its successor.
                         Color.clear.onAppear {
-                            if hub.isPresented(event.id) { onRect(visual, layout.width) }
+                            if hub.presentationID == presentationID { onRect(visual, layout.width) }
                         }
                         .onChange(of: visual) { _, value in
-                            if hub.isPresented(event.id) { onRect(value, layout.width) }
+                            if hub.presentationID == presentationID { onRect(value, layout.width) }
                         }
                     })
                     .transition(edgeSide.map { EdgeSurfacePhase.transition(from: $0, reduced: reduceMotion) }
                         ?? (reduceMotion ? .opacity : .move(edge: .trailing).combined(with: .opacity)))
-                    .id(event.id)
+                    .id(presentationID)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topTrailing)
         .padding(IslandNotificationPill.panelInsets(side: edgeSide))
         .coordinateSpace(name: "notify-panel")
-        .onChange(of: hub.current?.id) { _, _ in hovered = false }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: hub.current?.id)
+        .onChange(of: hub.presentationID) { _, _ in hovered = false }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.22), value: hub.presentationID)
         .ignoresSafeArea()
     }
 
-    private func activate(_ event: LocalNotificationEvent) {
-        guard hub.isPresented(event.id) else { return }
-        hub.activate(event)
-        hub.dismiss(id: event.id)
-    }
-    private func dismiss(_ event: LocalNotificationEvent) {
-        hub.dismiss(id: event.id)
-    }
-    private func hover(_ value: Bool, event: LocalNotificationEvent) {
-        guard hub.current?.id == event.id else { return }
+    private func hover(_ value: Bool, presentationID: UUID) {
+        guard hub.presentationID == presentationID else { return }
         hovered = value
         hub.setHovered(value)
     }

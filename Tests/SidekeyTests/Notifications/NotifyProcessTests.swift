@@ -10,6 +10,52 @@ private final class NotifyOutputCapture: @unchecked Sendable {
 }
 
 final class NotifyProcessTests: XCTestCase {
+    private enum ChildState { case active, exiting, absent, unknown }
+
+    private func absent(_ pid: pid_t) -> Bool {
+        kill(pid, 0) == -1 && errno == ESRCH
+    }
+
+    private func state(of pid: pid_t, in group: pid_t) -> ChildState {
+        if absent(pid) { return .absent }
+        var query = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+        var info = kinfo_proc()
+        var size = MemoryLayout<kinfo_proc>.stride
+        guard sysctl(&query, 4, &info, &size, nil, 0) == 0, size == MemoryLayout<kinfo_proc>.stride else {
+            // The kernel can remove the entry between the two probes.
+            return absent(pid) ? .absent : .unknown
+        }
+        guard info.kp_proc.p_pid == pid, info.kp_eproc.e_pgid == group else { return .unknown }
+        return info.kp_proc.p_flag & P_WEXIT != 0 || info.kp_proc.p_stat == SZOMB ? .exiting : .active
+    }
+
+    private func assertTerminated(_ group: pid_t, children: [pid_t],
+                                  file: StaticString = #filePath, line: UInt = #line) async throws {
+        // Darwin can return -1/EPERM for the group while its last members are
+        // exiting. Keep the immediate -1 check and require ESRCH for all IDs.
+        let result = kill(-group, 0)
+        let groupError = errno
+        XCTAssertEqual(result, -1, "Process group still active", file: file, line: line)
+        XCTAssertTrue(groupError == ESRCH || groupError == EPERM, file: file, line: line)
+        var pending: [pid_t] = groupError == EPERM ? [-group] : []
+        // Check every child before yielding. Only kernel exit bookkeeping may remain.
+        for pid in children {
+            let observed = state(of: pid, in: group)
+            switch observed {
+            case .absent: break
+            case .exiting: pending.append(pid)
+            case .active, .unknown:
+                XCTFail("Child \(pid) was \(observed) at guard exit", file: file, line: line)
+            }
+        }
+        let deadline = ContinuousClock.now + .milliseconds(250)
+        while !pending.isEmpty && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(1))
+            pending.removeAll(where: absent)
+        }
+        XCTAssertTrue(pending.isEmpty, "Process or group IDs still present: \(pending)", file: file, line: line)
+    }
+
     func testOutputDrainsBeforeExitAndArgumentsAreLiteral() async throws {
         let output = NotifyOutputCapture()
         let done = expectation(description: "process completed")
@@ -20,21 +66,17 @@ final class NotifyProcessTests: XCTestCase {
         withExtendedLifetime(process) {}
     }
     func testStopKillsProcessGroupIncludingHelpersThatIgnoreTerm() async throws {
-        let output = NotifyOutputCapture()
-        let done = expectation(description: "group stopped")
-        let process = try NotifyProcess(command: ["/bin/sh", "-c", "trap '' TERM; sleep 30 & echo ready; wait"],
-            environment: ["PATH": "/usr/bin:/bin"], onData: { output.append($0) }, onExit: { _ in done.fulfill() })
-        for _ in 0..<100 where !output.text.contains("ready") { try await Task.sleep(nanoseconds: 10_000_000) }
-        XCTAssertTrue(output.text.contains("ready"))
-        process.stop()
-        await fulfillment(of: [done], timeout: 5)
-        XCTAssertEqual(kill(-process.pid, 0), -1)
+        try await checkGroupShutdown { $0.stop() }
     }
     /// Parent death (SIGKILL/crash) closes the app's end of the guard's stdin.
     /// The guard must take the script and its helpers, even TERM-ignoring ones, down.
     func testLifelineEOFStopsScriptAndHelpers() async throws {
+        try await checkGroupShutdown { $0.closeLifeline() }
+    }
+
+    private func checkGroupShutdown(_ stop: (NotifyProcess) -> Void) async throws {
         let output = NotifyOutputCapture()
-        let done = expectation(description: "group ended after lifeline EOF")
+        let done = expectation(description: "group stopped")
         let process = try NotifyProcess(command: ["/bin/sh", "-c", "trap '' TERM; sleep 30 & echo \"helper $!\"; echo \"script $$\"; wait"],
             environment: ["PATH": "/usr/bin:/bin"], onData: { output.append($0) }, onExit: { _ in done.fulfill() })
         for _ in 0..<200 where !(output.text.contains("helper") && output.text.contains("script")) { try await Task.sleep(nanoseconds: 10_000_000) }
@@ -45,10 +87,11 @@ final class NotifyProcessTests: XCTestCase {
         let script = try XCTUnwrap(pids["script"]), helper = try XCTUnwrap(pids["helper"])
         XCTAssertNotEqual(script, process.pid, "the script runs under the guard, not as the leader")
         XCTAssertEqual(getpgid(script), process.pid); XCTAssertEqual(getpgid(helper), process.pid)
-        process.closeLifeline()
+        XCTAssertEqual(state(of: script, in: process.pid), .active)
+        XCTAssertEqual(state(of: helper, in: process.pid), .active)
+        stop(process)
         await fulfillment(of: [done], timeout: 5)
-        XCTAssertEqual(kill(script, 0), -1); XCTAssertEqual(kill(helper, 0), -1)
-        XCTAssertEqual(kill(-process.pid, 0), -1)
+        try await assertTerminated(process.pid, children: [script, helper])
     }
     func testGuardReportsScriptExitStatusAndGivesScriptNullStdin() async throws {
         let output = NotifyOutputCapture()
@@ -70,6 +113,19 @@ final class NotifyProcessTests: XCTestCase {
     func testMissingExecutableFailsWithoutStartingAWorker() {
         XCTAssertThrowsError(try NotifyProcess(command: ["/no/such/exodia-test-executable"], environment: [:], onData: { _ in }, onExit: { _ in }))
         XCTAssertThrowsError(try NotifyProcess(command: ["/tmp"], environment: [:], onData: { _ in }, onExit: { _ in }))
+    }
+    func testGuardStaysInChargeAfterTheScriptExitsBeforeItsHelper() async throws {
+        let output = NotifyOutputCapture()
+        let done = expectation(description: "guard cleaned up the script's helper")
+        let process = try NotifyProcess(command: ["/bin/sh", "-c", "trap '' TERM; sleep 8 & echo $!; exit 5"],
+            environment: ["PATH": "/usr/bin:/bin"], onData: { output.append($0) }, onExit: { _ in done.fulfill() })
+        for _ in 0..<200 where output.text.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        let pid = try XCTUnwrap(pid_t(output.text.trimmingCharacters(in: .whitespacesAndNewlines)))
+        XCTAssertEqual(getpgid(pid), process.pid)
+        try await Task.sleep(for: .milliseconds(100))
+        process.closeLifeline()
+        await fulfillment(of: [done], timeout: 5)
+        try await assertTerminated(process.pid, children: [pid])
     }
 }
 

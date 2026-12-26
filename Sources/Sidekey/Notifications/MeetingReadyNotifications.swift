@@ -6,7 +6,8 @@ import Foundation
 @MainActor
 final class MeetingReadyNotifications: ObservableObject {
     static let shared = MeetingReadyNotifications(defaults: .standard, hub: .shared)
-    static let sourceID = "builtin.meeting-ready"
+    nonisolated static let sourceID = "builtin.meeting-ready"
+    nonisolated private static let transcriptTitle = "Meeting transcript is ready"
     private static let enabledKey = "notifications.meetingReady.enabled"
 
     @Published var enabled: Bool {
@@ -27,24 +28,35 @@ final class MeetingReadyNotifications: ObservableObject {
     func receive(_ event: MeetingsCoordinatorEvent) async -> Bool {
         guard enabled else { return false }
         let id: UUID
+        let stage: String
         let title: String
         let body: String
         switch event {
         case .newMeetingAvailable(let meetingId):
+            stage = "notes"
             (id, title, body) = (meetingId, "Meeting notes are ready", "Click to open your meeting notes.")
         case .meetingTranscriptAvailable(let meetingId):
             // WHY: .project-docs/decisions/2026-11-28-meeting-transcript-without-notes-model.md
-            (id, title, body) = (meetingId, "Meeting transcript is ready",
+            stage = "transcript"
+            (id, title, body) = (meetingId, Self.transcriptTitle,
                                  "No notes model is chosen. Click to open the transcript.")
         case .meetingFailed:
             return false
         }
         return await hub.receive(LocalNotificationEvent(
-            id: Self.sourceID + ":" + id.uuidString,
+            id: Self.sourceID + ":" + id.uuidString + ":" + stage,
             source: Self.sourceID, sourceName: "Meeting notes",
             title: title, body: body,
             link: nil, timestamp: Date(), customTint: "#785EFF", customLogo: "whytap",
             meetingID: id
         ))
+    }
+
+    /// Older archives used the same ID for both stages. The old fixed
+    /// title disambiguates those entries without rewriting the user's file.
+    nonisolated static func deduplicationID(_ event: LocalNotificationEvent) -> String {
+        guard event.source == sourceID, let id = event.meetingID,
+              event.id == sourceID + ":" + id.uuidString else { return event.id }
+        return event.id + (event.title == transcriptTitle ? ":transcript" : ":notes")
     }
 }

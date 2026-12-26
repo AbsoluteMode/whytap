@@ -94,6 +94,20 @@ final class HarnessAccessPromptTests: XCTestCase {
         XCTAssertNotNil(ProviderBrandIconAsset.image(named: "codex"))
     }
 
+    func testConnectionKeysCannotAnswerWhileRecordingAShortcut() async {
+        let answer = ask(codex)
+        await shown()
+        clock.advance(by: CaseApprovalController.armingDelay)
+        controller.setRecordingShortcut(true)
+        tap.press(.yes)
+        tap.press(.escape)
+        XCTAssertNotNil(controller.current)
+        controller.setRecordingShortcut(false)
+        tap.press(.no)
+        let outcome = await answer.value
+        XCTAssertEqual(outcome, .deny)
+    }
+
     func test_y_allows_after_the_quiet_keyboard_and_shows_connected_briefly() async {
         let answer = ask(claude)
         await shown()

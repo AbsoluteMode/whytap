@@ -273,6 +273,7 @@ private func handleEscapeEvent(_ type: CGEventType, _ event: CGEvent,
                                session: EscapeCloseTapSession?) -> Unmanaged<CGEvent>? {
     let unchanged = Unmanaged.passUnretained(event)
     guard let session else { return unchanged }
+    if type == .keyDown && HotkeyRecordingCapture.isActive { return unchanged }
     if type == .tapDisabledByTimeout || type == .tapDisabledByUserInput {
         let attempt = session.reenables.withLock { $0 += 1; return $0 }
         DispatchQueue.main.async {

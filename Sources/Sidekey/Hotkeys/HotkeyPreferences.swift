@@ -984,6 +984,9 @@ struct HotkeyConfiguration: Equatable {
         return nil
     }
 
+    /// Type Helper stores its own setting. Include the live assignment in
+    /// conflict checks without writing it from a Hotkeys draft.
+    var switchFlipShortcut: HotkeyTapCombo?
     var screenshotArrowBindings: ScreenshotArrowBindings = .defaults
     var agentTextShortcut: HotkeyShortcut
     var agentVoiceShortcut: HotkeyShortcut
@@ -1368,6 +1371,10 @@ extension HotkeyConfiguration {
                 binding: HotkeyBinding(gesture: .tap, key: openEdgeShortcut.bindingKey)
             ))
         }
+        if let switchFlipShortcut {
+            rows.append(HotkeyBindingAssignment(actionTitle: "Type Helper",
+                binding: HotkeyBinding(gesture: .tap, key: .combo(switchFlipShortcut))))
+        }
         return rows
     }
 
@@ -1506,8 +1513,17 @@ final class HotkeyPreferences: ObservableObject {
         didSet { save(googleSearchVoiceGesture.rawValue, forKey: Self.googleSearchVoiceGestureDefaultsKey) }
     }
 
+    // A single keyboard can run spelling and punctuation without
+    // reserving the manual shortcut. The running controller reports changes.
+    @Published var typeHelperHasLayoutPair = true
+
+    private var switchFlipShortcut: HotkeyTapCombo? {
+        guard typeHelperHasLayoutPair, defaults.bool(forKey: LayoutSwitchController.defaultsKey) else { return nil }
+        return LayoutSwitchController.savedFlipShortcut(in: defaults).combo
+    }
+
     var configuration: HotkeyConfiguration {
-        HotkeyConfiguration(
+        var configuration = HotkeyConfiguration(
             agentTextShortcut: agentTextShortcut,
             agentVoiceShortcut: agentVoiceShortcut,
             agentVoiceGesture: agentVoiceGesture,
@@ -1526,6 +1542,8 @@ final class HotkeyPreferences: ObservableObject {
             openEdgeShortcut: openEdgeShortcut,
             screenshotArrowBindings: screenshotArrowBindings
         )
+        configuration.switchFlipShortcut = switchFlipShortcut
+        return configuration
     }
 
     var agentTextKey: HotkeyModifierKey {
@@ -1823,6 +1841,8 @@ final class HotkeyPreferences: ObservableObject {
     }
 
     func apply(_ configuration: HotkeyConfiguration) throws {
+        var configuration = configuration
+        configuration.switchFlipShortcut = switchFlipShortcut
         let conflicts = configuration.conflicts
         guard conflicts.isEmpty else {
             throw HotkeyConfigurationError.conflictingBindings(conflicts)

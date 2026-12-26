@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Pure-logic helper for testing CGEvent flag values from
 /// `RightCmdGestureMonitor`.
@@ -13,6 +14,12 @@ import Foundation
 /// - kCGEventFlagMaskAlternate (general Option) = 0x080000
 /// - kCGEventFlagMaskAlphaShift (caps lock) = 0x010000
 enum HotkeyFlags {
+    /// A letter handled by Carbon or an active tap may never reach an
+    /// NSEvent monitor. Remember only that the modifier formed a chord.
+    private static let consumedChord = OSAllocatedUnfairLock(initialState: UInt64(0))
+    static func noteConsumedChord() { consumedChord.withLock { $0 &+= 1 } }
+    static var chordGeneration: UInt64 { consumedChord.withLock { $0 } }
+
     static let rightCommandMask: UInt64 = 0x10
     static let leftCommandMask: UInt64 = 0x08
     static let leftOptionMask: UInt64 = 0x20

@@ -123,7 +123,7 @@ final class CarbonHotkeyMonitor {
 
     private var hotKeyRef: EventHotKeyRef?
     private var handlerRef: EventHandlerRef?
-    private var recordingOwnsPress = false
+    private var recordingReceiver: HotkeyRecordingCapture.Receiver?
 
     convenience init(
         onHotkey: @escaping Callback,
@@ -285,6 +285,7 @@ final class CarbonHotkeyMonitor {
     }
 
     func stop() {
+        recordingReceiver = nil
         if let hotKeyRef = self.hotKeyRef {
             _ = unregisterHotKey(hotKeyRef)
             self.hotKeyRef = nil
@@ -305,8 +306,14 @@ final class CarbonHotkeyMonitor {
     /// coordinator's `isMeetingRecording` flag so Option+/ cannot start
     /// dictation while a meeting recorder owns the mic.
     func handleHotKeyEvent() {
-        recordingOwnsPress = HotkeyRecordingCapture.redirect(code: keyCode, modifiers: modifiers, down: true)
-        guard !recordingOwnsPress else { return }
+        guard recordingReceiver == nil else { return }
+        if let receive = HotkeyRecordingCapture.receiver {
+            recordingReceiver = receive
+            MainActor.assumeIsolated { receive(keyCode, modifiers, true) }
+            return
+        }
+        guard let generation = HotkeyRecordingCapture.actionGeneration else { return }
+        HotkeyFlags.noteConsumedChord()
         // The key arrived, so the Secure Input indicator must not blame
         // anyone for this press, even when the gate drops it.
         // WHY: .project-docs/decisions/2026-11-26-secure-input-holder.md
@@ -317,14 +324,15 @@ final class CarbonHotkeyMonitor {
         }
         let callback = self.onHotkey
         dispatchOnMain {
+            guard generation == HotkeyRecordingCapture.actionGeneration else { return }
             callback()
         }
     }
 
     func handleHotKeyReleaseEvent() {
-        if recordingOwnsPress {
-            recordingOwnsPress = false
-            _ = HotkeyRecordingCapture.redirect(code: keyCode, modifiers: modifiers, down: false)
+        if let receive = recordingReceiver {
+            recordingReceiver = nil
+            MainActor.assumeIsolated { receive(keyCode, modifiers, false) }
             return
         }
         guard let callback = onHotkeyReleased else { return }

@@ -4036,6 +4036,28 @@ PR with `[docs: na]` or `[docs: <path>]`.
 
 ## Hotkeys
 
+HotkeyRecordingSession owns shortcut input in Settings, Features (including
+Type Helper), Toolbox, Edge and Hover. HotkeyRecordingCapture redirects Carbon
+presses and releases to the same recorder. A new capture invalidates earlier
+queued presses and hold timers. Agent and Case answer keys, including plain
+connection keys, yield to the recorder. Right Command and Right Option taps
+commit on release. A key intercepted before AppKit invalidates a pending
+modifier gesture via HotkeyFlags without storing the key.
+
+SpaceHoldMonitor consumes repeats and key-up of the Escape that cancelled
+Drop. Rebinding ends an active voice hold and drops a pending tap. Google
+voice Toggle starts the same session as Hold and stops it on the next tap.
+GoogleSearchController clears the recording UI when that session ends.
+Replacing the recording wing or disabling Google cancels the session.
+Late partial and final results from that session are discarded.
+
+Type Helper checks its manual shortcut against HotkeyConfiguration. While
+enabled with two supported layouts, it reserves the shortcut even when
+automatic switching is off. A conflicting saved binding leaves the app action
+available. Type Helper passes through the shortcut when there is no word to turn
+and yields to an Agent or Case prompt without counting the interruption
+toward the limit on unanswered questions.
+
 Open Edge is an optional tap shortcut. AppDelegate observes the saved
 binding and island position together, releasing the monitor in Notch.
 IslandPanel sends the action to the existing EdgeFanPanel. An explicit

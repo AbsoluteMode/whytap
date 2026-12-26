@@ -15,6 +15,18 @@ shortcuts on their own screens. Google text and voice keep the Right Option
 tap/hold split until remapped. A remapped voice shortcut uses its saved Hold or
 Toggle setting. The Help window shows the saved shortcuts and gestures.
 
+In Google voice Toggle, press once to start speaking and again to search.
+Closing the recording, switching to text or disabling Google cancels the search.
+While recording a shortcut, keys go to the editor. They cannot answer a
+prompt, start a meeting or launch voice input. Escape cancels the edit.
+A tap of Right Command or Right Option takes effect on release only when
+used alone. Hold-Drop consumes the full Escape press that cancels it.
+
+Type Helper leaves the manual shortcut to the foreground app when there
+is no word to turn. With Type Helper on and two supported layouts, the
+shortcut participates in conflict checks even with automatic switching off.
+Agent and Case approval prompts take priority over the Type Helper question.
+
 | Action | Default |
 |---|---|
 | Dictate into the focused field | hold <kbd>Space</kbd> |

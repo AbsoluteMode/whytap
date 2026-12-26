@@ -418,6 +418,7 @@ final class IslandPanel: NSPanel {
     private var approvalKeys: AgentApprovalKeys { agentFlow.responseStoreForViews.approvalKeys }
     private let approvalHotkeys = AgentApprovalHotkeys()
     private var approvalFocusObservation: AnyCancellable?
+    private var approvalFallbackFocus: AnyCancellable?
     private let hoverHitBridge = IslandHoverHitBridge()
     private var edgeFan: EdgeFanPanel?
     private var edgePresentation: EdgePresentation?
@@ -832,6 +833,7 @@ final class IslandPanel: NSPanel {
         guard approvalKeys.prompt != prompt || (prompt == nil && approvalFocusObservation != nil) else { return }
         if approvalFocusObservation != nil { stopApproval() }
         guard let prompt else { return }
+        AppState.shared.agentApprovalActive = true
         approvalKeys.present(prompt, flags: {
             AppState.shared.caseKeyApprovalActive ? [] : NSEvent.modifierFlags
         }) { [weak self] allow in
@@ -858,12 +860,20 @@ final class IslandPanel: NSPanel {
             .publisher(for: NSWorkspace.didActivateApplicationNotification)
             .merge(with: NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification, object: self))
             .sink { [weak self] _ in self?.approvalKeys.clearModifier() }
-        if !listening { setKeyboardFocusRequested(true) }
+        if !listening {
+            // Carbon refused a key. The fallback must not take the keyboard
+            // from a live recording when the prompt arrives after it.
+            approvalFallbackFocus = AppState.shared.$hotkeyRecordingActive
+                .first(where: { !$0 })
+                .sink { [weak self] _ in self?.setKeyboardFocusRequested(true) }
+        }
     }
 
     private func stopApproval() {
         approvalFocusObservation = nil
+        approvalFallbackFocus = nil
         approvalHotkeys.stop()
+        AppState.shared.agentApprovalActive = false
         approvalKeys.dismiss()
         setKeyboardFocusRequested(false)
     }

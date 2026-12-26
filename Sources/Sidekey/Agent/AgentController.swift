@@ -125,6 +125,7 @@ final class AgentController: ObservableObject {
     /// AppDelegate (Task 8); no-op default so the controller remains
     /// standalone for existing tests.
     private var onGoogleTextSubmit: (String) -> Void = { _ in }
+    private var cancelGoogleVoice: (() -> Void)?
     private var consumeTask: Task<Void, Never>?
     private var consumeGeneration = UUID()
     private var liveTurn: UUID?
@@ -381,19 +382,19 @@ final class AgentController: ObservableObject {
                     }
                 },
                 onTextTap: { [weak self] in
-                    Task { @MainActor in
+                    HotkeyRecordingCapture.enqueueAction {
                         guard self?.agentEnabled() == true else { return }
                         self?.handleTap()
                     }
                 },
                 onVoiceTap: { [weak self] in
-                    Task { @MainActor in
+                    HotkeyRecordingCapture.enqueueAction {
                         guard self?.agentEnabled() == true else { return }
                         await self?.handleVoiceTap()
                     }
                 },
                 onVoiceHoldStart: { [weak self] in
-                    Task { @MainActor in
+                    HotkeyRecordingCapture.enqueueAction {
                         guard self?.agentEnabled() == true else { return }
                         self?.handleHoldStart()
                     }
@@ -832,6 +833,12 @@ final class AgentController: ObservableObject {
     /// `AppState.agentPhase`. Keeps the orb-state UI and the island in lock
     /// step from one place instead of mirroring at 14 call sites.
     private func setAgentPhase(_ phase: AgentPhase) {
+        // Replacing or dismissing the wing also ends its microphone session.
+        if let cancel = cancelGoogleVoice {
+            cancelGoogleVoice = nil
+            islandAgentFlow?.setActiveSourceIsGoogle(false)
+            cancel()
+        }
         AppState.shared.agentPhase = phase
         islandAgentFlow?.agentPhaseChanged(phase)
     }
@@ -866,6 +873,22 @@ final class AgentController: ObservableObject {
     /// `activeSourceIsGoogle` to confirm the open composer is the Google one.
     var isTextComposerOpen: Bool {
         state == .textInput && textInputActive
+    }
+
+    /// The cancellation callback belongs to this recording only. A new
+    /// phase detaches it before cancelling, so its final update cannot
+    /// dismiss the new owner of the wing.
+    func googleVoiceRecordingChanged(_ recording: Bool, cancel: @escaping () -> Void) {
+        if recording {
+            startGoogleRecordingUI()
+            cancelGoogleVoice = cancel
+            // Changing the phase resets the Google flag. Set it last.
+            islandAgentFlow?.setActiveSourceIsGoogle(true)
+        } else if cancelGoogleVoice != nil {
+            cancelGoogleVoice = nil
+            islandAgentFlow?.setActiveSourceIsGoogle(false)
+            endGoogleUI()
+        }
     }
 
     /// Show the island recording wing in Google mode. Called by the

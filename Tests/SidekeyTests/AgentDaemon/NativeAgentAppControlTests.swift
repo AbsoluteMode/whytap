@@ -686,7 +686,8 @@ final class NativeAgentAppControlTests: XCTestCase {
     // MARK: Interactive native turns
 
     private func withLiveConversation(_ first: String, objects: AgentWorkspace, script: [[String: Any]],
-                                      screen: LiveScreen? = nil, beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
+                                      screen: LiveScreen? = nil, usingMac: Bool = false,
+                                      beforeSpeech: (AgentLiveSession) async throws -> Void = { _ in },
                                       check: (LiveFixtures, AgentLiveSession, AgentController) async throws -> Void) async throws {
         struct FrontApp: FocusSnapshotApplicationProviding {
             func frontmostApplication() -> FocusSnapshotApplication? {
@@ -738,7 +739,7 @@ final class NativeAgentAppControlTests: XCTestCase {
         let live = fixture.session(screen: screen)
         live.install(controller)
         defer { live.stop() }
-        live.start()
+        live.start(usingMac: usingMac)
         await waitFor { live.phase == .listening }
         XCTAssertEqual(live.phase, .listening)
         try await beforeSpeech(live)
@@ -930,6 +931,129 @@ final class NativeAgentAppControlTests: XCTestCase {
             XCTAssertEqual(StubURLProtocol.capturedBodies.count, 4)
             live.stop()
             XCTAssertNil(fixture.output)
+        }
+    }
+
+    func testLiveScreenSharingAloneStillAsksBeforeReadingTheWindow() async throws {
+        let page = LiveMacPage()
+        let plan = [app("whytap_mac_inspect", ["text": true], id: "read"), final("Остановился.")]
+        let frame = try page.display.frame(0.4)
+        try await withLiveConversation("Посмотри сумму", objects: page.workspace(), script: plan, screen: page.display.screen(),
+                                       beforeSpeech: { await page.display.start($0, first: frame) }) { _, live, controller in
+            let store = controller.responseStore
+            await waitFor { live.phase == .review || page.reads > 0 }
+            XCTAssertNil(live.screen.computer)
+            XCTAssertFalse(live.usingMac)
+            let permission = try XCTUnwrap(store.pendingPermission)
+            XCTAssertTrue(permission.toolName.hasSuffix("mac_inspect"))
+            store.respond(to: permission, allow: false)
+            await waitFor { live.phase == .listening }
+            XCTAssertEqual(page.reads, 0)
+            XCTAssertEqual(page.legacyReads, 0)
+            let body = String(decoding: try XCTUnwrap(StubURLProtocol.capturedBodies.last), as: UTF8.self)
+            XCTAssertFalse(body.contains("Use Mac is on"))
+            XCTAssertFalse(body.contains("from_id"))
+            XCTAssertTrue(body.contains("Each Mac control action needs review"))
+        }
+    }
+
+    func testLiveMacSpokenWaitCancelsAProposedSendAndKeepsTheMic() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        page.holds = [1]
+        defer { page.holds.removeAll() }
+        let plan = [
+            app("whytap_mac_inspect", ["text": true], id: "read"),
+            app("whytap_mac_action", ["id": "send", "action": "press"], id: "send"),
+            final("Готово.")
+        ]
+        try await withLiveConversation("Отправь форму", objects: page.workspace(), script: plan, screen: page.display.screen(),
+                                       usingMac: true, beforeSpeech: page.open) { mic, live, controller in
+            await waitFor { page.reads == 1 }
+            mic.next = "Подожди"
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            page.holds.remove(1)
+            await waitFor { StubURLProtocol.capturedBodies.count == 2 }
+            mic.end()
+            await waitFor { live.phase == .listening && live.job == nil }
+            XCTAssertNotNil(mic.output)
+            XCTAssertTrue(live.active)
+            XCTAssertNotNil(live.screen.computer)
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertTrue(page.submissions.isEmpty)
+            XCTAssertEqual(StubURLProtocol.capturedBodies.count, 2)
+        }
+    }
+
+    func testLiveMacTransfersExactValueNavigatesWhileSpeakingAndVerifiesSendWithoutCards() async throws {
+        let page = LiveMacPage()
+        page.holds = [1, 2]
+        defer { page.holds.removeAll() }
+        let script: [[String: Any]] = [
+            app("whytap_mac_inspect", ["text": true], id: "read"),
+            app("whytap_mac_action", ["id": "tab", "action": "press"], id: "go"),
+            app("whytap_mac_inspect", ["text": true], id: "form"),
+            app("whytap_mac_action", ["id": "field", "action": "set_text", "from_id": "sum"], id: "transfer"),
+            app("whytap_mac_inspect", ["text": true], id: "check"),
+            app("whytap_mac_action", ["id": "send", "action": "press"], id: "send"),
+            final("Отправлено без проверки."),
+            app("whytap_mac_inspect", ["text": true], id: "verify"),
+            final("На странице есть отметка об отправке.")
+        ]
+        let more = "И отправь форму с этой суммой"
+        try await withLiveConversation("Возьми сумму и перенеси во вкладку формы", objects: page.workspace(), script: script,
+                                       screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { mic, live, controller in
+            let store = controller.responseStore
+            await waitFor { page.reads == 1 || store.pendingPermission != nil }
+            let job = try XCTUnwrap(live.job)
+            XCTAssertNil(store.pendingPermission)
+            mic.next = more
+            mic.begin()
+            await waitFor { live.workingWhileListening }
+            page.holds.remove(1)
+            await waitFor { page.reads == 2 }
+            XCTAssertEqual(page.events, ["navigate"])
+            XCTAssertEqual(live.job, job)
+            XCTAssertEqual(live.phase, .hearing)
+            XCTAssertNotNil(mic.output)
+            mic.end()
+            await waitFor { AgentLiveTurn(live, job: job)?.hasAddition == true }
+            page.holds.remove(2)
+            await waitFor { live.job == nil || store.pendingPermission != nil }
+            XCTAssertNil(store.pendingPermission)
+            XCTAssertEqual(live.phase, .listening)
+            XCTAssertEqual(page.events, ["navigate", "set_text", "send"])
+            XCTAssertEqual(page.submissions.map { Array($0.utf8) }, [Array(page.amount.utf8)])
+            XCTAssertEqual(page.reads, 4)
+            XCTAssertEqual(page.legacyReads, 0)
+            XCTAssertEqual(store.streamingText, "На странице есть отметка об отправке.")
+            XCTAssertEqual(mic.micOpens, 1)
+            let data = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+            let body = String(decoding: data, as: UTF8.self)
+            XCTAssertTrue(body.contains("Use Mac is on"))
+            XCTAssertTrue(body.contains("from_id"))
+            XCTAssertTrue(body.contains("view_id"))
+            XCTAssertTrue(body.contains(more))
+            XCTAssertTrue(body.contains("before finishing"))
+            XCTAssertFalse(body.contains("Each action needs review"))
+        }
+    }
+
+    func testLiveMacUnobservedSubmitCannotSayDoneOrRepeatTheAction() async throws {
+        let page = LiveMacPage()
+        page.destination = true
+        let script: [[String: Any]] = [
+            app("whytap_mac_inspect", ["text": true], id: "read"),
+            app("whytap_mac_action", ["id": "field", "action": "enter"], id: "return"),
+            final("Отправлено."), final("Отправлено.")
+        ]
+        try await withLiveConversation("Отправь форму", objects: page.workspace(), script: script,
+                                       screen: page.display.screen(), usingMac: true, beforeSpeech: page.open) { _, live, controller in
+            await waitFor { !page.events.isEmpty && live.job == nil }
+            XCTAssertNil(controller.responseStore.pendingPermission)
+            XCTAssertEqual(page.events, ["send"])
+            XCTAssertTrue(controller.responseStore.streamingText.contains("не подтверждён"))
         }
     }
 

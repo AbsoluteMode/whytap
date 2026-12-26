@@ -366,7 +366,7 @@ Cancel and sleep stop capture and cancel requests. See [translation](translation
 
 ## Live conversations and editable results
 
-Live starts from a click on **Live** in the built-in Agent. While listening,
+Clicking **Live** or **Use Mac** starts the built-in Agent’s microphone. While listening,
 Whytap checks microphone levels on the Mac. Detected speech, including a short
 lead-in and the trailing pause, uses the selected Agent voice route. With
 your own key the voice provider receives those segments. Local recognition
@@ -375,7 +375,8 @@ Nearby speech can trigger a turn. Responses are text only. Typing pauses
 the microphone. Mute releases it until you unmute. Neither action stops a
 screen share. Stop ends both inputs. Whytap saves no continuous Live recording.
 
-**Share screen** is separate and off on entry. ScreenCaptureKit streams
+Ordinary **Live** starts with the screen off. **Share screen** adds visual
+context. **Use Mac** starts screen sharing and control together. ScreenCaptureKit streams
 one display locally, with the pointer. The filter excludes this Whytap
 process. Other apps, their private content and notifications may be visible.
 The stream includes no camera, microphone or system sound. Each Live model
@@ -384,7 +385,18 @@ command and a newer view if the display changed. A tool can also return a
 requested image. Frames are sent to the selected Agent model, including
 on follow-up steps. No model call runs just to watch the idle screen.
 
-Click **Sharing** to stop capture. A display or model change ends the share.
+**Use Mac** grants direct control of the front window on that display for
+this share. Requested clicks, including Send, Save or Publish, run without
+a second confirmation. The Agent provider can receive the window title,
+visible control labels, requested values and the results of actions.
+A request to read a page can include nearby fields. Whytap keeps full
+values for exact transfers in memory during this share. This does not
+require the general clipboard. Page content and speech recognition can
+mislead a model. Use this mode only while you can watch the result.
+Separate permissions for service connectors continue to apply.
+
+Click **Sharing** or **Using Mac** to stop capture and direct control.
+A display or model change ends the share.
 Screen contents already sent cannot be recalled. Stream frames are held in
 memory and omitted from the saved conversation and logs. A requested Shot
 becomes an editable working copy. Descriptions of what the Agent saw may
@@ -395,7 +407,7 @@ recognized text, selected image previews or both to the model.
 Vision runs on the Mac. Reading clipboard or History items, a meeting,
 a window's labels or a field can put that content into the model request.
 Check the requested source on the approval card. Bypass can skip prompts
-for reads. An Accessibility control action always gets a review card.
+for reads. Outside **Use Mac**, an Accessibility action gets a review card.
 Protect private content before requesting a capture, including before
 asking for redaction. A later edit cannot retract an earlier model request.
 

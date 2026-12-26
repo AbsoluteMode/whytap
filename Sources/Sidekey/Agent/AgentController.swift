@@ -1043,6 +1043,17 @@ final class AgentController: ObservableObject {
     // WHY: .project-docs/decisions/2026-12-26-agent-live.md
     var canUseLive: Bool { agentEnabled() && resolveProvider()?.id == .native }
 
+    var allowsLiveMac: Bool {
+        let options = resolveRunOptions(.native)
+        return options.allowActions && options.onlyTools == nil && options.codexReadOnly == nil
+    }
+
+    func appendLiveInstruction(_ id: UUID, text: String) {
+        guard liveTurn == id else { return }
+        updateActiveRowQueryText(text)
+        responseStore.showTitle(text)
+    }
+
     var liveScreenRoute: LiveScreen.Route? {
         guard canUseLive else { return nil }
         return LiveScreen.Route(resolveRunOptions(.native))

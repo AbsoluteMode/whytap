@@ -11,20 +11,23 @@ final class LiveScreen: ObservableObject {
         let provider: OpenCodeModelProvider
         let model: String?
         let pin: String?
+        let allowsActions: Bool
 
         init(_ options: AgentRunOptions) {
             provider = options.openCodeProvider
             model = options.model
             pin = options.openRouterProvider
+            allowsActions = options.allowActions && options.onlyTools == nil && options.codexReadOnly == nil
         }
     }
 
     enum State: Equatable {
-        case off, starting, sharing, permission, unavailable, secure, changed
+        case off, starting, sharing, permission, unavailable, secure, changed, accessibility
         var engaged: Bool { self == .starting || self == .sharing }
         var problem: String? {
             switch self {
             case .permission: return "Allow Screen Recording"
+            case .accessibility: return "Allow Accessibility"
             case .unavailable: return "Screen unavailable"
             case .secure: return "Secure input · screen off"
             case .changed: return "Sharing stopped"
@@ -40,11 +43,20 @@ final class LiveScreen: ObservableObject {
         let update: LiveScreenFrame?
     }
 
+    /// Recognition for phrase A can finish while we're hearing phrase B.
+    /// Keep A's pixels and its exact grant attached to A until delivery.
+    struct Snapshot {
+        let share: UUID?
+        let frames: [LiveScreenFrame]
+        var app: AgentMacAccess.App?
+    }
+
     private struct Share {
         let id = UUID()
         let display: CGDirectDisplayID
         let route: Route
         let stream: LiveDisplayStreaming
+        let computer: LiveMacContext?
     }
 
     /// Bound memory by frame count, even for a long dictation or a video.
@@ -73,10 +85,17 @@ final class LiveScreen: ObservableObject {
     @Published private(set) var state: State = .off
     var destination: String? { connection?.route.provider.displayName }
     var onRevoke: ((UUID) -> Void)?
+    var onClose: (() -> Void)?
+    var identity: UUID? { connection?.id }
+    var computer: LiveMacContext? { connection?.computer }
+    var commandApp: AgentMacAccess.App? { turn?.app }
+    var foreground: () -> AgentMacAccess.App? = { AgentWorkspace.installed?.ports.mac?.front() }
     var route: () -> Route? = { nil }
     private let makeStream: () -> LiveDisplayStreaming
     private let permission: ScreenshotPermissionGate
     private let openSettings: () -> Void
+    let canControl: () -> Bool
+    let openControlSettings: () -> Void
     private let display: () -> CGDirectDisplayID?
     private let secure: () -> Bool
     private let allowed: () -> Bool
@@ -86,7 +105,7 @@ final class LiveScreen: ObservableObject {
     private var deadline: Task<Void, Never>?
     private var latest: LiveScreenFrame?
     private var input: Input?
-    private var turn: (id: UUID, frames: [LiveScreenFrame])?
+    private var turn: (id: UUID, frames: [LiveScreenFrame], app: AgentMacAccess.App?)?
 
     init(makeStream: @escaping @MainActor () -> LiveDisplayStreaming = { LiveDisplayStream() },
          permission: ScreenshotPermissionGate? = nil,
@@ -94,27 +113,36 @@ final class LiveScreen: ObservableObject {
          display: @escaping @MainActor () -> CGDirectDisplayID? = { LiveDisplayStream.selectedDisplay() },
          secure: @escaping () -> Bool = { IsSecureEventInputEnabled() },
          allowed: @escaping () -> Bool = PermissionsHelper.screenRecordingGranted,
+         canControl: @escaping () -> Bool = { PermissionsHelper.accessibilityGranted(prompt: false) },
+         openControlSettings: @escaping () -> Void = PermissionsHelper.openAccessibilitySettings,
          timeout: Duration = .seconds(10)) {
         self.makeStream = makeStream
         self.permission = permission ?? ScreenshotPermissionGate()
         self.openSettings = openSettings
+        self.canControl = canControl
+        self.openControlSettings = openControlSettings
         self.display = display
         self.secure = secure
         self.allowed = allowed
         self.timeout = timeout
     }
 
-    func toggle() {
+    func toggle(usingMac: Bool = false) {
         if connection != nil { stop(); return }
         guard !secure() else { state = .secure; return }
         guard let route = route(), let display = display() else { state = .unavailable; return }
+        if usingMac {
+            guard route.allowsActions else { state = .changed; return }
+            guard canControl() else { state = .accessibility; return }
+        }
         switch permission.step() {
         case .capture: break
         case .ignoreRepeat: return
         case .requestOnly: state = .permission; return
         case .showHelp: state = .permission; openSettings(); return
         }
-        let share = Share(display: display, route: route, stream: makeStream())
+        let share = Share(display: display, route: route, stream: makeStream(),
+                          computer: usingMac ? LiveMacContext(display: display) : nil)
         connection = share
         state = .starting
         deadline = Task { @MainActor [weak self, timeout] in
@@ -142,7 +170,7 @@ final class LiveScreen: ObservableObject {
                     }
                     self.input?.receive(frame, after: self.latest)
                     self.latest = frame
-                    if let turn = self.turn, turn.frames.isEmpty { self.turn = (turn.id, [frame]) }
+                    if let turn = self.turn, turn.frames.isEmpty { self.turn = (turn.id, [frame], turn.app) }
                 }
             } catch LiveDisplayStream.Failure.secureInput {
                 reason = .secure
@@ -156,6 +184,7 @@ final class LiveScreen: ObservableObject {
         guard let connection else { return }
         guard !secure() else { stop(.secure); return }
         guard allowed() else { stop(.permission); return }
+        if connection.computer != nil, !canControl() { stop(.accessibility); return }
         guard display() == connection.display, route() == connection.route else { stop(.changed); return }
     }
 
@@ -171,7 +200,9 @@ final class LiveScreen: ObservableObject {
         latest = nil
         turn = nil
         state = next
+        prior?.computer?.close()
         prior?.stream.stop()
+        if prior != nil { onClose?() }
         if let job { onRevoke?(job) }
     }
 
@@ -179,17 +210,45 @@ final class LiveScreen: ObservableObject {
         input = connection == nil ? nil : Input(first: latest)
     }
 
-    func finishInput() { input?.freeze(latest) }
+    func finishInput() -> Snapshot {
+        defer { input = nil }
+        input?.freeze(latest)
+        // Capture the front app with the words, before recognition or
+        // model latency gives the user time to switch windows.
+        return Snapshot(share: connection?.id, frames: input?.end ?? [latest].compactMap { $0 },
+                        app: computer == nil ? nil : foreground())
+    }
+
     func clearInput() { input = nil }
 
-    func beginTurn(_ id: UUID) {
-        defer { input = nil }
+    func beginTurn(_ id: UUID, snapshot: Snapshot) -> Bool {
         recheck()
-        guard state.engaged else { return }
-        turn = (id, input?.end ?? [latest].compactMap { $0 })
+        guard snapshot.share == identity else { return false }
+        if state.engaged {
+            turn = (id, snapshot.frames.isEmpty ? [latest].compactMap { $0 } : snapshot.frames, snapshot.app)
+        }
+        return true
+    }
+
+    /// A follow-up changes the current moment. If the user switched pages
+    /// mid-explanation, preserve the source view alongside the destination.
+    func updateTurn(_ id: UUID, snapshot: Snapshot) {
+        guard snapshot.share == identity, let prior = turn, prior.id == id,
+              let last = snapshot.frames.last else { return }
+        var frames = snapshot.frames
+        if frames.count == 1, let older = prior.frames.last, last.differs(from: older) {
+            frames.insert(older, at: 0)
+        }
+        turn = (id, frames, snapshot.app)
     }
 
     func finishTurn() { turn = nil }
+    func currentFrame(_ id: UUID) throws -> LiveScreenFrame {
+        recheck()
+        guard turn?.id == id, let latest else { throw CancellationError() }
+        return latest
+    }
+
     func share(for id: UUID) -> UUID? { turn?.id == id ? connection?.id : nil }
 
     /// A question can arrive before the first frame. The start deadline

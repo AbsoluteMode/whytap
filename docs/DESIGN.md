@@ -243,17 +243,22 @@ at the current word. Reduce Motion fits each visible transcript update immediate
 
 ## Live and editable screenshots — 2026-12-26
 
-The empty built-in Agent composer offers a mint **Live** button beside
-the placeholder. Typing restores the full text width. The nonactivating
-486 × 62 pt panel sits 20 pt above the bottom of the selected visible frame.
-Keep mic, transcript or status, keyboard, screen and Stop in fixed locations.
-Typing returns to the existing composer and visibly pauses the mic. The
-keyboard and mic controls dim while typing. A separate Share screen button
-keeps starting the mic independent from sending display frames. Mint Sharing
-and the provider name tell the user when visual context is active. A screen
-failure leaves the other controls usable. A speech failure stops both
-inputs and offers Retry and Close. The Agent panel owns full text answers
-and approvals. No response audio or playback state is shown.
+The empty built-in Agent composer offers a white **Live** button and a
+mint **Use Mac** button. Both disappear when typing or in Google search.
+The nonactivating 486 × 62 pt panel sits 20 pt above the bottom of the
+selected visible frame. Keep mic, transcript or status, keyboard, screen
+and Stop in fixed locations. The **Working · Listening** state leaves
+room for speech and changes to the user's words as they arrive. Typing
+returns to the existing composer and visibly pauses the mic. The keyboard
+and mic controls dim while typing.
+
+**Share screen** adds visual context in Live. Mint **Sharing** or **Using Mac**
+and the provider name distinguish the active modes. The latter permits
+immediate actions including Send, as the launch help explains. Clicking
+that button ends the share. A missing Accessibility grant offers a path
+to System Settings. A speech failure stops both inputs and offers Retry
+and Close. The Agent panel owns full text answers and approvals. There
+is no audio response or playback control.
 
 A Shot preview fits the answer width. Enlarge opens a popover. Undo and
 Redo sit on the left, Copy and Save on the right. Narrow cards retain

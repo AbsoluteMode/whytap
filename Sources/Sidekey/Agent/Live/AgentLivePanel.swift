@@ -85,7 +85,8 @@ struct AgentLiveSurface: View {
         LiveStrip(phase: session.phase, partial: session.partial, level: session.level,
                   muted: session.muted, screen: screen.state, destination: screen.destination,
                   onKeyboard: session.openKeyboard, onScreen: session.toggleScreen,
-                  onMute: session.toggleMute, onStop: session.stop, onRetry: session.start)
+                  onMute: session.toggleMute, onStop: session.stop, onRetry: session.retry,
+                  usingMac: session.usingMac, workingWhileListening: session.workingWhileListening)
     }
 }
 
@@ -101,10 +102,18 @@ struct LiveStrip: View {
     let onMute: () -> Void
     let onStop: () -> Void
     let onRetry: () -> Void
+    var usingMac = false
+    var workingWhileListening = false
 
     private var error: Bool { if case .problem = phase { return true }; return false }
-    private var detail: String { partial.isEmpty ? phase.label : partial }
+    private var detail: String {
+        if !partial.isEmpty { return partial }
+        if workingWhileListening { return "Working · Listening…" }
+        if phase == .working && !muted { return "Working · Listening" }
+        return phase.label
+    }
     private var micOff: Bool { muted || phase == .typing }
+    private var needsControl: Bool { phase == .problem(LiveFailure.accessibility.message) }
     private var title: String {
         if error { return "Live paused" }
         if let problem = screen.problem { return problem }
@@ -115,11 +124,21 @@ struct LiveStrip: View {
     private var shareLabel: String {
         switch screen {
         case .starting: return "Starting…"
-        case .sharing: return "Sharing"
+        case .sharing: return usingMac ? "Using Mac" : "Sharing"
         case .permission: return "Allow screen"
-        case .off: return "Share screen"
+        case .accessibility: return "Accessibility"
+        case .off: return usingMac ? "Use Mac" : "Share screen"
         default: return "Retry screen"
         }
+    }
+
+    private var shareHint: String {
+        if screen == .accessibility { return "Open Accessibility settings or resume after granting access" }
+        if usingMac {
+            return screen.engaged ? "Stop Mac control and screen sharing" : LiveComposerButton.macHint
+        }
+        return screen.engaged ? "Stop sharing this display"
+            : "Share this display. Frames go to your Agent model with Live requests."
     }
 
     var body: some View {
@@ -162,8 +181,9 @@ struct LiveStrip: View {
             }
             .accessibilityElement(children: .combine)
             if error {
-                LiveControl(title: "Try again", action: onRetry) {
-                    Image(systemName: "arrow.clockwise").frame(width: 36, height: 36)
+                LiveControl(title: needsControl ? "Open Accessibility settings or retry after granting access" : "Try again",
+                            action: onRetry) {
+                    Image(systemName: needsControl ? "gearshape" : "arrow.clockwise").frame(width: 36, height: 36)
                 }
             } else {
                 LiveControl(title: "Type in this conversation", action: onKeyboard) {
@@ -172,11 +192,10 @@ struct LiveStrip: View {
                         .frame(width: 36, height: 36)
                 }
                 .disabled(phase == .typing)
-                LiveControl(title: screen.engaged ? "Stop sharing this display"
-                            : "Share this display. Frames go to your Agent model with Live requests.",
+                LiveControl(title: shareHint,
                             tint: screen.engaged ? .mint : .white, action: onScreen) {
                     HStack(spacing: 5) {
-                        Image(systemName: screen.engaged ? "rectangle.inset.filled" : "display")
+                        Image(systemName: usingMac && screen.engaged ? "cursorarrow.click.2" : screen.engaged ? "rectangle.inset.filled" : "display")
                             .font(.system(size: 13, weight: .semibold))
                         Text(shareLabel).font(.system(size: 12, weight: .semibold))
                     }
@@ -203,17 +222,32 @@ struct LiveStrip: View {
 }
 
 struct LiveComposerButton: View {
+    static let macHint = "Use Mac. Listen and share this screen with your Agent model. Actions, including Send, run immediately."
+    static let width: CGFloat = 54 + 4 + 78
+
     let action: () -> Void
+    let macAction: () -> Void
+
     var body: some View {
-        LiveControl(title: "Start Live with microphone. Replies appear as text.", tint: .mint, action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: "waveform").font(.system(size: 11, weight: .semibold))
-                Text("Live").font(.system(size: 11, weight: .semibold))
+        HStack(spacing: 4) {
+            LiveControl(title: "Live. Start listening with the microphone. Replies appear as text.", action: action) {
+                label("Live", symbol: "waveform", width: 54)
             }
-            .foregroundStyle(Color.mint)
-            .frame(width: 54, height: 22)
+            LiveControl(title: Self.macHint, tint: .mint, action: macAction) {
+                label("Use Mac", symbol: "cursorarrow.click.2", width: 78).foregroundStyle(Color.mint)
+            }
         }
+        .foregroundStyle(.white)
         .colorScheme(.dark)
+    }
+
+    private func label(_ title: String, symbol: String, width: CGFloat) -> some View {
+        HStack(spacing: 4) {
+            Image(systemName: symbol)
+            Text(title)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .frame(width: width, height: 22)
     }
 }
 

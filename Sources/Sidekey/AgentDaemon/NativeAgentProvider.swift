@@ -54,6 +54,18 @@ final class NativeAgentProvider: CLIProvider {
     private func authorize(_ call: NativeAgentToolCall, operation: NativeAgentAppControl.Tool?,
                            tools: NativeAgentTools, options: AgentRunOptions,
                            events: AsyncStream<AgentSSEEvent>.Continuation) async throws -> Bool {
+        // Use Mac is granted by the currently open panel, never by a
+        // provider flag, a transcript or an instruction on the page.
+        if let live = options.liveTurn, live.usingMac,
+           let operation, let command = AgentWorkCommand.named(operation.name),
+           command == .macInspect || command == .macAction || command == .macOpen {
+            guard options.allowActions, options.onlyTools == nil, options.codexReadOnly == nil,
+                  let work = tools.work, work.liveTurn == live, live.computer != nil else { return false }
+            try live.checkDelivery(route: .init(options))
+            try work.validate()
+            if command != .macOpen { work.pendingMac = work.store.ports.mac?.front() }
+            return true
+        }
         let tool: String
         var input = call.arguments
         switch call.name {
@@ -248,8 +260,15 @@ final class NativeAgentProvider: CLIProvider {
         var changes: [String] = []
         let receipt = AgentActionReceipt()
         var toolCount = 0, searchCount = 0, screenCount = 0
-        for _ in 0..<12 {
+        // Reading the page again after a click takes a step too.
+        let stepLimit = options.liveTurn?.usingMac == true ? 32 : 12
+        for _ in 0..<stepLimit {
             try Task.checkCancellation()
+            if !model.awaitingContinuation, !model.pendingSearch,
+               let words = options.liveTurn?.takeAddition() {
+                work?.followUser()
+                model.appendDirection(words)
+            }
             var calls: [NativeAgentToolCall]
             var text = ""
             do {
@@ -289,6 +308,16 @@ final class NativeAgentProvider: CLIProvider {
             if model.searchesInLastResponse > 0 {
                 searchCount += model.searchesInLastResponse
                 continuation.yield(.toolExecuting(tool: "web_search", label: Self.label("web_search")))
+            }
+            // If the user continued while inference was running, close all
+            // outstanding tool IDs without firing any stale proposals. Keep
+            // completed tool results and resume the same conversation.
+            if options.liveTurn?.hasAddition == true, !model.awaitingContinuation, !model.pendingSearch,
+               calls.isEmpty || !calls.allSatisfy({ NativeAgentAppControl.operation(of: $0)?.name == AgentWorkCommand.macInspect.name }) {
+                if !calls.isEmpty {
+                    model.append(results: calls.map { ($0, .init(text: "Not executed. The user continued speaking. Use their latest instruction.")) })
+                }
+                continue
             }
             // The provider paused after its search: continue the same turn.
             if calls.isEmpty, model.awaitingContinuation { continue }
@@ -337,6 +366,25 @@ final class NativeAgentProvider: CLIProvider {
                 completion = nil
             }
             if let final = completion {
+                let prompt = prompt + (options.liveTurn?.consumed ?? "")
+                // A click is never a delivery receipt. Allow one verification
+                // step even if the model tried to finish immediately.
+                if let work, work.macNeedsObservation {
+                    if !work.macReminded, !calls.isEmpty {
+                        work.macReminded = true
+                        let hint = "Inspect the visible result with whytap_mac_inspect before finishing. Do not repeat the action."
+                        model.append(results: calls.map { ($0, .init(text: hint)) })
+                        continue
+                    }
+                    let russian = prompt.unicodeScalars.contains { (0x0400...0x04FF).contains($0.value) }
+                    let note = russian ? "Нажатие выполнено. Результат на странице не подтверждён."
+                        : "The control was pressed. The result on the page is unconfirmed."
+                    try? conversation.append(user: prompt, assistant: note, directory: directory)
+                    lock.withLock { sessionID = conversation.id }
+                    continuation.yield(.finalAnswer(text: note))
+                    continuation.yield(.done(sources: []))
+                    return
+                }
                 if final.status == .done {
                     guard calls.count == 1, receipt.confirmed, !tainted else {
                         throw NativeAgentError.message(AgentActionReceipt.unconfirmedMessage)

@@ -3,13 +3,15 @@ import AVFoundation
 import WhytapAudioTap
 
 enum LiveFailure: Error, Equatable {
-    case microphone, route, recognition, audio, agent, focus, busy, interrupted
+    case microphone, route, recognition, audio, agent, focus, busy, interrupted, actionsOff, accessibility
     var message: String {
         switch self {
         case .microphone: return "Allow Microphone in Settings"
         case .route: return "Set up Agent voice in Keys & models"
         case .recognition: return "Couldn’t transcribe. Check Agent voice"
         case .audio: return "Check the microphone"
+        case .actionsOff: return "Turn on actions in Agent settings"
+        case .accessibility: return "Allow Whytap in Accessibility, then retry"
         case .agent: return "Connect Whytap Agent first"
         case .focus: return "Select an app and try again"
         case .busy: return "Finish the current recording first"

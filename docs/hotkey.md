@@ -129,7 +129,8 @@ Modifier glyphs and their VoiceOver pronunciations live on
 
 ## Typing during Live
 
-The Agent text shortcut opens the current Live conversation. Return sends
+In the empty Agent field choose Live or Use Mac. During either mode, the
+Agent text shortcut opens this conversation for a typed correction. Return sends
 the text, Escape cancels it, and the previous mic state resumes. The button
 with a keyboard in Live uses the same path. The separate Agent voice shortcut
 still starts a single voice request and ends Live.

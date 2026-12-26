@@ -52,6 +52,9 @@ enum LiveScreenRequest {
             }
         }
         try await options.checkLiveTurn()
+        if let frame = (continuation ? nil : batch.update) ?? batch.command.last {
+            await token.computer?.present(frame)
+        }
         return result
     }
 }

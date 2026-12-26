@@ -19,7 +19,10 @@ struct LiveSpeechGate {
     private(set) var inSpeech = false
     private(set) var level: Double = 0
 
-    mutating func accept(_ chunk: Data) -> [Event] {
+    /// Use shorter natural pauses for hands-free Mac work. The provider
+    /// must still acknowledge each segment before it can request an action.
+    mutating func accept(_ chunk: Data, conversational: Bool = false, endBudget: Int = .max) -> [Event] {
+        var allowedEnds = endBudget
         buffer.append(chunk)
         var events: [Event] = []
         while buffer.count >= Self.bytesPerFrame {
@@ -61,7 +64,8 @@ struct LiveSpeechGate {
             } else {
                 events.append(.audio(frame))
                 silent = energy < max(0.004, floor * 1.8) ? silent + 1 : 0
-                if silent >= 36 {
+                if allowedEnds > 0, silent >= (conversational ? 21 : 36) {
+                    allowedEnds -= 1
                     events.append(.end)
                     inSpeech = false
                     silent = 0

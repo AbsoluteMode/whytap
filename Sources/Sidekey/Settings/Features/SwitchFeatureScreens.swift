@@ -150,8 +150,10 @@ struct AgentFeatureSettings: View {
             }
             MacGroupTitle(title: "Settings")
             MacCard {
+                let hint = settings.bypassMode ? AgentOtherSection.actionsBypassedSubtitle : AgentOtherSection.actionsSubtitle
+                let direct = settings.allowActions && AgentProviderStore.shared.activeProvider == .native
                 MacRow(title: AgentOtherSection.actionsTitle,
-                       subtitle: settings.bypassMode ? AgentOtherSection.actionsBypassedSubtitle : AgentOtherSection.actionsSubtitle) {
+                       subtitle: direct ? hint + " Use Mac runs screen actions, including Send, immediately." : hint) {
                     MacSwitch(isOn: $settings.allowActions, label: AgentOtherSection.actionsTitle)
                 }
                 // Without actions there is nothing to bypass.

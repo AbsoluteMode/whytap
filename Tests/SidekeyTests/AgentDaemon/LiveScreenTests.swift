@@ -13,6 +13,8 @@ final class LocalLiveDisplay: LiveDisplayStreaming {
     var starts = 0
     var stops = 0
     var settings = 0
+    var controlGranted = true
+    var controlSettings = 0
     var held = false
     var pending: CheckedContinuation<Void, Never>?
     var sink: AsyncThrowingStream<LiveScreenFrame, Error>.Continuation?
@@ -31,7 +33,9 @@ final class LocalLiveDisplay: LiveDisplayStreaming {
     func screen(timeout: Duration = .seconds(3), access: ScreenshotPermissionGate? = nil) -> LiveScreen {
         let value = LiveScreen(makeStream: { self }, permission: access ?? .granted,
                                openSettings: { self.settings += 1 }, display: { self.selected },
-                               secure: { self.secure }, allowed: { self.allowed }, timeout: timeout)
+                               secure: { self.secure }, allowed: { self.allowed },
+                               canControl: { self.controlGranted }, openControlSettings: { self.controlSettings += 1 },
+                               timeout: timeout)
         value.route = { .init(self.route) }
         return value
     }
@@ -449,10 +453,23 @@ final class LiveScreenTests: XCTestCase {
                 XCTAssertFalse(retained.contains("jpeg"))
                 XCTAssertFalse(retained.contains(String(firstJPEG.prefix(28))))
             }
+            // A spoken addition becomes the new image-bearing user turn.
+            // Prior text stays in the model history without its JPEGs.
+            let direction = "Вставь сумму в это поле"
+            model.appendDirection(direction)
+            _ = try await model.next(tools: [])
+            let data = try XCTUnwrap(StubURLProtocol.capturedBodies.last)
+            let body = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+            let messages = try XCTUnwrap(body[provider == .openAI ? "input" : "messages"] as? [[String: Any]])
+            let blocks = messages.compactMap { $0["content"] as? [[String: Any]] }
+            let follow = try XCTUnwrap(blocks.first { $0.first?["text"] as? String == "User continued while you were working:\n" + direction })
+            XCTAssertEqual(follow.filter { ["image", "input_image", "image_url"].contains($0["type"] as? String ?? "") }.count, 3)
+            XCTAssertTrue(messages.contains { $0["content"] as? String == "Сравни" })
+            XCTAssertFalse(String(decoding: try JSONSerialization.data(withJSONObject: model.messages), as: UTF8.self).contains("jpeg"))
             live.toggleScreen()
             do { _ = try await model.next(tools: []); XCTFail("Revoked provider request") }
             catch is CancellationError { }
-            XCTAssertEqual(StubURLProtocol.capturedRequests.count, 2)
+            XCTAssertEqual(StubURLProtocol.capturedRequests.count, 3)
         }
     }
 }

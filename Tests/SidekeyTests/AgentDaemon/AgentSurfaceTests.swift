@@ -30,6 +30,11 @@ final class AgentSurfaceTests: XCTestCase {
         let label = try XCTUnwrap(root.subviews.compactMap { $0 as? NSTextField }.first)
         XCTAssertFalse(button.isHidden)
         XCTAssertTrue(root.bounds.contains(button.frame))
+        XCTAssertEqual(button.frame.width, LiveComposerButton.width)
+        for x in [button.frame.minX + 27, button.frame.maxX - 39] {
+            let tap = try XCTUnwrap(root.hitTest(.init(x: x, y: button.frame.midY)))
+            XCTAssertTrue(tap === button || tap.isDescendant(of: button))
+        }
         XCTAssertLessThanOrEqual(label.frame.minX + label.intrinsicContentSize.width + 3, button.frame.minX)
         let center = CGPoint(x: button.frame.midX, y: button.frame.midY)
         let target = try XCTUnwrap(root.hitTest(center))
@@ -144,7 +149,15 @@ final class AgentSurfaceTests: XCTestCase {
                                  onMute: {}, onStop: {}, onRetry: {})
             try render(body, "live-\(i)", width: frame.width, height: frame.height)
         }
-        try render(LiveComposerButton(action: {}).background(Color.black), "live-trigger", width: 54, height: 22)
+        for (i, state) in [AgentLiveSession.Phase.listening, .hearing, .typing, .working].enumerated() {
+            let strip = LiveStrip(phase: state, partial: i == 1 ? "Сумму возьми из последней строки" : "",
+                                  level: i == 1 ? 0.7 : 0, muted: false, screen: .sharing,
+                                  destination: "OpenAI", onKeyboard: {}, onScreen: {}, onMute: {},
+                                  onStop: {}, onRetry: {}, usingMac: true, workingWhileListening: i == 1)
+            try render(strip, "mac-\(i)", width: frame.width, height: frame.height)
+        }
+        try render(LiveComposerButton(action: {}, macAction: {}).background(Color.black), "mac-trigger",
+                   width: LiveComposerButton.width, height: 22)
     }
 
     func testInteractiveShotPreviewFitsNarrowAnswer() async throws {

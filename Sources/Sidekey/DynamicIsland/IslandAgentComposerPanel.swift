@@ -22,11 +22,17 @@ final class IslandAgentComposerPanel: NSPanel {
     private var submitHandler: (String) -> Void = { _ in }
     private var cancelHandler: () -> Void = {}
     private var textChangedHandler: (String) -> Void = { _ in }
-    private lazy var liveButton = FirstClickHostingView(rootView: LiveComposerButton { [weak self] in
-        guard let self, self.isVisible, self.textView.string.isEmpty, self.offersLive else { return }
-        self.cancelAndHide()
-        AgentLiveSession.shared.start()
-    })
+    private lazy var liveButton = FirstClickHostingView(rootView: LiveComposerButton(
+        action: { [weak self] in self?.launchLive(usingMac: false) },
+        macAction: { [weak self] in self?.launchLive(usingMac: true) }
+    ))
+
+    private func launchLive(usingMac: Bool) {
+        guard isVisible, textView.string.isEmpty, offersLive else { return }
+        cancelAndHide()
+        AgentLiveSession.shared.start(usingMac: usingMac)
+    }
+
     private var globalMouseMonitor: Any?
     private var localMouseMonitor: Any?
 
@@ -303,8 +309,9 @@ final class IslandAgentComposerPanel: NSPanel {
         liveButton.isHidden = !offersLive || !textView.string.isEmpty
         guard offersLive else { return }
         let bounds = rootView.bounds
-        let x = bounds.width - 60
-        liveButton.frame = NSRect(x: x, y: floor(bounds.midY - 11), width: 54, height: 22)
+        let width = LiveComposerButton.width
+        let x = bounds.width - width - 6
+        liveButton.frame = NSRect(x: x, y: floor(bounds.midY - 11), width: width, height: 22)
         if x < placeholderLabel.frame.minX + placeholderLabel.intrinsicContentSize.width + 4 {
             placeholderLabel.stringValue = "Ask…"
         }

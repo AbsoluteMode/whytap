@@ -70,7 +70,9 @@ struct IslandAgentWingView: View {
         func rendered(_ string: String) -> CGFloat {
             ceil((string as NSString).size(withAttributes: [.font: font]).width)
         }
-        let content = max(rendered(text), rendered(composerPlaceholder))
+        // Keep the short prompt, caret and both Live launch controls disjoint.
+        let promptWidth = max(rendered(composerPlaceholder), rendered("Ask…") + LiveComposerButton.width)
+        let content = max(rendered(text), promptWidth)
             + contentHorizontalPadding * 2
             + composingCaretSlack
         return IslandFrameLayout.adaptiveWingWidth(

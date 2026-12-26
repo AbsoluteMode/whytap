@@ -14,14 +14,20 @@ actor AgentMacWindow {
         let identifier: String
         let value: String?
         let actions: [Op]
+        let rect: CGRect?
     }
 
     private let app: AgentMacAccess.App
     private let root: AXUIElement
     private var window: AXUIElement?
     private var title = ""
+    private var display: CGRect?
+    private var windowFrame: CGRect?
+    private var documentAtInspection: String?
     private var controls: [String: Target] = [:]
     private var observedFocus: AXUIElement?
+    private var focusedValue: String?
+    private var selection: NSRange?
     private var issued = false
 
     private init(app: AgentMacAccess.App) {
@@ -29,20 +35,35 @@ actor AgentMacWindow {
         self.root = AXUIElementCreateApplication(app.pid)
     }
 
-    static func inspect(_ app: AgentMacAccess.App, match: String?, text: Bool) async throws -> AgentMacAccess.Window {
-        try await AgentMacWindow(app: app).scan(match: match, text: text)
+    static func inspect(_ app: AgentMacAccess.App, match: String?, text: Bool,
+                        display: CGRect? = nil) async throws -> AgentMacAccess.Window {
+        try await AgentMacWindow(app: app).scan(match: match, text: text, display: display)
     }
 
-    private func scan(match: String?, text: Bool) throws -> AgentMacAccess.Window {
+    private func scan(match: String?, text: Bool, display: CGRect?) throws -> AgentMacAccess.Window {
         try Task.checkCancellation()
         AXUIElementSetMessagingTimeout(root, 0.18)
         guard let window = focusedWindow() else {
             throw AgentWorkError.issue("no_window", "No readable focused window. Check the app and Whytap’s Accessibility access.")
         }
         self.window = window
+        if let display {
+            guard let frame = frame(window), display.intersects(frame) else {
+                throw AgentWorkError.issue("wrong_display", "Move the requested window onto the shared display.")
+            }
+            self.display = display
+            windowFrame = frame
+            documentAtInspection = document(window)
+        }
         title = string(window, kAXTitleAttribute, limit: 280)
         observedFocus = element(root, kAXFocusedUIElementAttribute)
         if let observedFocus, protected(observedFocus) { throw AgentMacAccess.protected }
+        if display != nil, let focus = observedFocus, owned(focus),
+           [kAXTextFieldRole, kAXTextAreaRole, kAXComboBoxRole].contains(string(focus, kAXRoleAttribute)),
+           let value = read(focus, kAXValueAttribute) as? String, value.utf8.count <= 8192 {
+            focusedValue = value
+            selection = selectedRange(focus)
+        }
         var results: [AgentMacAccess.Control] = []
         var nodes = [window]
         if let observedFocus { nodes.append(observedFocus) }
@@ -53,7 +74,7 @@ actor AgentMacWindow {
             try Task.checkCancellation()
             if !visited.insert(node).inserted { continue }
             if visited.count > 450 || results.count >= 65 || budget <= 0 || ContinuousClock.now > limit {
-                return .init(app: app, title: title, controls: results, truncated: true)
+                return try result(results, partial: true)
             }
             AXUIElementSetMessagingTimeout(node, 0.15)
             guard owned(node), !protected(node) else { continue }
@@ -61,32 +82,106 @@ actor AgentMacWindow {
                 ?? read(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
             nodes += children.prefix(160).reversed()
             let role = string(node, kAXRoleAttribute)
+            guard visible(node) else { continue }
             let label = name(node)
             let actions = available(node, role: role)
             var value: String?
+            var truncated = false
             if text, ["AXStaticText", "AXTextField", "AXTextArea", "AXComboBox", "AXHeading", "AXLink"].contains(role) {
-                value = string(node, kAXValueAttribute, limit: min(1_000, max(0, budget)))
+                var whole = read(node, kAXValueAttribute) as? String ?? ""
+                if display != nil, whole.isEmpty, ["AXStaticText", "AXHeading", "AXLink"].contains(role) {
+                    whole = (read(node, kAXTitleAttribute) as? String).flatMap { $0.isEmpty ? nil : $0 }
+                        ?? read(node, kAXDescriptionAttribute) as? String ?? ""
+                }
+                value = String(whole.prefix(min(display == nil ? 1000 : 8192, budget)))
+                truncated = value != whole
             }
             guard !actions.isEmpty || !(value ?? "").isEmpty || role == "AXHeading" else { continue }
             if let match, !(label + " " + (value ?? "")).localizedCaseInsensitiveContains(match) { continue }
             let id = String(UUID().uuidString.prefix(12))
             // Only retain the pre-edit value to reject a stale replacement.
-            let oldText = actions.contains(.setText) ? read(node, kAXValueAttribute) as? String : nil
+            let oldText = actions.contains(where: { [.setText, .insert, .enter].contains($0) }) ? read(node, kAXValueAttribute) as? String : nil
             controls[id] = Target(node: node, role: role, name: label, identifier: string(node, kAXIdentifierAttribute),
-                                  value: oldText, actions: actions)
-            results.append(.init(id: id, role: role, label: label, text: value, actions: actions) { [self] action, proposed in
+                                  value: oldText, actions: actions, rect: display == nil ? nil : frame(node))
+            results.append(.init(id: id, role: role, label: label, text: value, actions: actions, truncated: truncated) { [self] action, proposed in
                 try await perform(id, action, proposed)
             })
             budget -= (value?.utf8.count ?? 0) + label.utf8.count + role.utf8.count
         }
-        return .init(app: app, title: title, controls: results, truncated: false)
+        return try result(results, partial: false)
+    }
+
+    private func result(_ values: [AgentMacAccess.Control], partial: Bool) throws -> AgentMacAccess.Window {
+        guard let window, let last = focusedWindow(), CFEqual(window, last), unchanged(last) else {
+            throw AgentMacAccess.changed
+        }
+        let view = display.map { bounds in
+            LiveMacView(bounds: bounds) { [self] input in try await point(input) }
+        }
+        return .init(app: app, title: title, controls: values, truncated: partial, view: view)
+    }
+
+    private func document(_ node: AXUIElement) -> String? {
+        let location = read(node, kAXDocumentAttribute)
+        return (location as? String) ?? (location as? URL)?.absoluteString
+    }
+
+    private func unchanged(_ node: AXUIElement) -> Bool {
+        guard string(node, kAXTitleAttribute, limit: 280) == title else { return false }
+        if display == nil { return true }
+        return document(node) == documentAtInspection && frame(node) == windowFrame && sameFocus()
+    }
+
+    private func frame(_ node: AXUIElement) -> CGRect? {
+        guard let rawPosition = read(node, kAXPositionAttribute), CFGetTypeID(rawPosition) == AXValueGetTypeID(),
+              let rawSize = read(node, kAXSizeAttribute), CFGetTypeID(rawSize) == AXValueGetTypeID() else { return nil }
+        var origin = CGPoint.zero, size = CGSize.zero
+        guard AXValueGetValue(rawPosition as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(rawSize as! AXValue, .cgSize, &size),
+              origin.x.isFinite, origin.y.isFinite, size.width.isFinite, size.height.isFinite,
+              size.width > 0, size.height > 0 else { return nil }
+        return .init(origin: origin, size: size)
+    }
+
+    private func visible(_ node: AXUIElement) -> Bool {
+        guard let display else { return true }
+        guard let windowFrame, let rect = frame(node), display.intersects(rect), windowFrame.intersects(rect),
+              read(node, "AXHidden") as? Bool != true else { return false }
+        return true
+    }
+
+    private func point(_ input: LiveMacPointer) throws {
+        try Task.checkCancellation()
+        guard !issued, let display, let window, display.contains(input.point), windowFrame?.contains(input.point) == true,
+              app.bundle != "com.apple.systempreferences",
+              let current = focusedWindow(), CFEqual(current, window), unchanged(current) else { throw AgentMacAccess.changed }
+        // A different app, overlay or modal may now cover the requested
+        // point. System-wide hit testing checks the actual topmost target.
+        var hit: AXUIElement?
+        let system = AXUIElementCreateSystemWide()
+        AXUIElementSetMessagingTimeout(system, 0.18)
+        guard AXUIElementCopyElementAtPosition(system, Float(input.point.x), Float(input.point.y), &hit) == .success,
+              let hit, owned(hit), !protected(hit),
+              let owner = element(hit, kAXWindowAttribute), CFEqual(owner, current),
+              read(hit, kAXEnabledAttribute) as? Bool != false else { throw AgentMacAccess.changed }
+        let press = input.kind == .click && available(hit, role: string(hit, kAXRoleAttribute)).contains(.press)
+        let events = press ? [] : try input.events()
+        guard let last = focusedWindow(), CFEqual(last, current), unchanged(last) else { throw AgentMacAccess.changed }
+        try Task.checkCancellation()
+        issued = true
+        if press {
+            guard AXUIElementPerformAction(hit, kAXPressAction as CFString) == .success else { throw AgentMacAccess.unknown }
+        } else {
+            try LiveMacPointer.post(events, to: app.pid)
+        }
     }
 
     private func perform(_ id: String, _ action: Op, _ text: String?) throws {
         try Task.checkCancellation()
         guard !issued, let target = controls[id], let window,
               let current = focusedWindow(), CFEqual(current, window),
-              string(window, kAXTitleAttribute, limit: 280) == title,
+              unchanged(window), visible(target.node),
+              display == nil || target.rect == frame(target.node),
               let owner = element(target.node, kAXWindowAttribute), CFEqual(owner, current),
               owned(target.node), !protected(target.node), target.actions.contains(action),
               target.role == string(target.node, kAXRoleAttribute),
@@ -94,8 +189,8 @@ actor AgentMacWindow {
               target.identifier == string(target.node, kAXIdentifierAttribute),
               available(target.node, role: target.role).contains(action),
               sameFocus(), !IsSecureEventInputEnabled() else { throw AgentMacAccess.changed }
-        if action == .setText {
-            guard text != nil, let old = target.value, read(target.node, kAXValueAttribute) as? String == old else {
+        if action == .setText || action == .insert || action == .enter {
+            guard text != nil || action == .enter, let old = target.value, read(target.node, kAXValueAttribute) as? String == old else {
                 throw AgentMacAccess.changed
             }
         }
@@ -109,6 +204,17 @@ actor AgentMacWindow {
         case .setText:
             guard let text else { throw AgentWorkError.invalid }
             outcome = AXUIElementSetAttributeValue(target.node, kAXValueAttribute as CFString, text as CFString)
+        case .insert:
+            guard let text else { throw AgentWorkError.invalid }
+            outcome = AXUIElementSetAttributeValue(target.node, kAXSelectedTextAttribute as CFString, text as CFString)
+        case .enter:
+            guard let down = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: true),
+                  let up = CGEvent(keyboardEventSource: nil, virtualKey: CGKeyCode(kVK_Return), keyDown: false)
+            else { throw AgentWorkError.unavailable }
+            down.flags = []
+            up.flags = []
+            try LiveMacPointer.post([down, up], to: app.pid)
+            return
         case .press, .increment, .decrement:
             let op = action == .press ? kAXPressAction : action == .increment ? kAXIncrementAction : kAXDecrementAction
             outcome = AXUIElementPerformAction(target.node, op as CFString)
@@ -124,10 +230,20 @@ actor AgentMacWindow {
         return target
     }
 
+    private func selectedRange(_ node: AXUIElement) -> NSRange? {
+        guard let raw = read(node, kAXSelectedTextRangeAttribute), CFGetTypeID(raw) == AXValueGetTypeID() else { return nil }
+        var value = CFRange()
+        guard AXValueGetValue(raw as! AXValue, .cfRange, &value), value.location >= 0, value.length >= 0 else { return nil }
+        return NSRange(location: value.location, length: value.length)
+    }
+
     private func sameFocus() -> Bool {
         switch (observedFocus, element(root, kAXFocusedUIElementAttribute)) {
         case (nil, nil): return true
-        case let (.some(old), .some(current)): return CFEqual(old, current) && !protected(current)
+        case let (.some(old), .some(current)):
+            guard CFEqual(old, current), !protected(current) else { return false }
+            guard let focusedValue else { return true }
+            return read(current, kAXValueAttribute) as? String == focusedValue && selection == selectedRange(current)
         default: return false
         }
     }
@@ -145,6 +261,11 @@ actor AgentMacWindow {
             if settable(node, kAXFocusedAttribute) { result.append(.focus) }
             if settable(node, kAXValueAttribute), let old = read(node, kAXValueAttribute) as? String,
                old.utf8.count <= 8_192 { result.append(.setText) }
+            if display != nil, let observedFocus, CFEqual(node, observedFocus),
+               let old = read(node, kAXValueAttribute) as? String, old.utf8.count <= 8192 {
+                if settable(node, kAXSelectedTextAttribute) { result.append(.insert) }
+                result.append(.enter)
+            }
         }
         return result
     }
@@ -163,6 +284,9 @@ actor AgentMacWindow {
         for attribute in [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute] {
             let label = string(node, attribute)
             if !label.isEmpty { return label }
+        }
+        if display != nil, let label = element(node, kAXTitleUIElementAttribute), owned(label), !protected(label) {
+            return string(label, kAXValueAttribute)
         }
         return ""
     }

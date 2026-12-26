@@ -2,9 +2,8 @@ import AppKit
 import Carbon.HIToolbox
 import WhytapCaseKit
 
-/// Each permission is bound to the front application before presenting the
-/// card. A later turn must inspect again; the model cannot provide a PID,
-/// a filesystem path, a keyboard shortcut or screen coordinates.
+/// A normal request uses a reviewed control. Use Mac can also operate
+/// inside one currently shared window. Neither mode accepts PIDs or paths.
 // WHY: .project-docs/decisions/2026-12-26-agent-live.md
 @MainActor
 struct AgentMacAccess {
@@ -33,7 +32,7 @@ struct AgentMacAccess {
     }
 
     enum Operation: String, Sendable {
-        case press, focus, setText = "set_text", increment, decrement
+        case press, focus, setText = "set_text", increment, decrement, insert, enter
     }
 
     struct Control: Sendable {
@@ -42,12 +41,14 @@ struct AgentMacAccess {
         let label: String
         let text: String?
         let actions: [Operation]
+        var truncated = false
         let perform: @Sendable (Operation, String?) async throws -> Void
 
         var result: AppControlValue {
             var item: AgentFields = ["id": .string(id), "role": .string(role), "label": .string(label),
                                      "actions": .array(actions.map { .string($0.rawValue) })]
             if let text { item["text"] = .string(text) }
+            if truncated { item["truncated"] = .bool(true) }
             return .object(item)
         }
     }
@@ -57,8 +58,11 @@ struct AgentMacAccess {
         let title: String
         let controls: [Control]
         let truncated: Bool
+        let view: LiveMacView?
         let created: ContinuousClock.Instant
-        init(app: App, title: String, controls: [Control], truncated: Bool = false, created: ContinuousClock.Instant = .now) {
+        init(app: App, title: String, controls: [Control], truncated: Bool = false, created: ContinuousClock.Instant = .now,
+             view: LiveMacView? = nil) {
+            self.view = view
             self.app = app
             self.title = title
             self.controls = controls
@@ -88,6 +92,11 @@ struct AgentMacAccess {
         try await AgentMacWindow.inspect(app, match: match, text: text)
     }
 
+    var displayBounds: (CGDirectDisplayID) -> CGRect = { CGDisplayBounds($0) }
+    var inspectLive: @Sendable (App, String?, Bool, CGRect) async throws -> Window = { app, match, text, bounds in
+        try await AgentMacWindow.inspect(app, match: match, text: text, display: bounds)
+    }
+
     func perform(_ turn: AgentWorkTurn, _ command: AgentWorkCommand, _ args: AgentFields) async throws -> AgentWorkResult {
         try turn.validate()
         let prior = turn.window
@@ -108,12 +117,21 @@ struct AgentMacAccess {
             guard candidate.identifier != Bundle.main.bundleIdentifier else {
                 throw AgentWorkError.issue("whytap", "Use whytap_show to open Whytap.")
             }
+            try await turn.liveTurn?.beforeEffect(waitForSpeech: false)
+            let issuedAt = ContinuousClock.now
             let app = try await launch(candidate)
+            if let live = turn.liveTurn, live.usingMac {
+                turn.macSubject = app
+                try await live.settle(after: issuedAt)
+            }
             try turn.validate()
             return .init(data: ["opened": .string(app.name), "bundleID": .string(app.bundle),
                                 "frontmost": .bool(front() == app)], performed: true)
         }
         guard let app = expected, app == front() else { throw Self.changed }
+        if turn.liveTurn?.usingMac == true, turn.macSubject != app {
+            throw AgentWorkError.issue("app_changed", "The foreground app changed. Nothing was attempted. Open only an explicitly requested app or wait for the user.")
+        }
         guard available() else {
             throw AgentWorkError.issue("accessibility", "Whytap needs Accessibility and a non-secure input. Only the user can grant access.")
         }
@@ -124,29 +142,87 @@ struct AgentMacAccess {
             if args["app"] != nil, !app.matches(try args.string("app")) { throw Self.changed }
             let match = try args["match"].map { _ in try args.string("match", max: 128) }
             guard args["text"] == nil || args["text"]?.bool != nil else { throw AgentWorkError.invalid }
-            let view = try await inspect(app, match, args["text"]?.bool == true)
+            let readText = args["text"]?.bool == true
+            let view: Window
+            if let live = turn.liveTurn, let computer = live.computer {
+                let bounds = displayBounds(computer.display)
+                guard !bounds.isEmpty, !bounds.isInfinite else { throw Self.changed }
+                _ = try live.latestFrame()
+                view = try await inspectLive(app, match, readText, bounds)
+                guard view.view?.bounds == bounds, bounds == displayBounds(computer.display) else { throw Self.changed }
+                _ = try live.latestFrame()
+            } else {
+                view = try await inspect(app, match, readText)
+            }
             try turn.validate()
             guard app == front(), view.app == app, available() else { throw Self.changed }
             turn.window = view
-            return .init(data: ["application": .string(app.name), "bundleID": .string(app.bundle),
-                "window": .string(view.title), "controls": .array(view.controls.map(\.result)), "partial": .bool(view.truncated)])
-        case .macAction:
-            try args.check(["id", "action", "text"])
-            let id = try args.string("id", max: 60)
-            guard let window = prior, window.app == app, window.created.duration(to: .now) < .seconds(90),
-                  let target = window.controls.first(where: { $0.id == id }) else { throw Self.changed }
-            guard let action = Operation(rawValue: try args.string("action")),
-                  target.actions.contains(action), (action == .setText) == (args["text"] != nil) else {
-                throw AgentWorkError.invalid
+            var result: AgentFields = ["application": .string(app.name), "bundleID": .string(app.bundle),
+                "window": .string(view.title), "controls": .array(view.controls.map(\.result)), "partial": .bool(view.truncated)]
+            if let computer = turn.liveTurn?.computer, let canvas = view.view {
+                if readText {
+                    if !turn.providedReferences, !computer.references.isEmpty {
+                        result["earlier_text"] = .array(computer.references)
+                    }
+                    turn.providedReferences = true
+                    computer.remember(view)
+                }
+                result["view_id"] = .string(canvas.id)
+                turn.macNeedsObservation = false
+                turn.macReminded = false
             }
-            let text = try args["text"].map { _ in try args.string("text", max: 8_192) }
+            return .init(data: result)
+        case .macAction:
+            let id = try args.string("id", max: 60)
+            guard let window = prior, window.app == app, window.created.duration(to: .now) < .seconds(90)
+            else { throw Self.changed }
+            let name = try args.string("action")
+            let live = turn.liveTurn
             guard app.bundle != "com.apple.systempreferences" else { throw Self.protected }
+            let label: String
+            let issuedAt: ContinuousClock.Instant
+            if let kind = LiveMacPointer.Kind(rawValue: name) {
+                guard let live, let computer = live.computer, let view = window.view, view.id == id,
+                      view.bounds == displayBounds(computer.display), let shown = computer.shown else { throw Self.changed }
+                let pointer = try LiveMacPointer(kind: kind, args: args, bounds: view.bounds)
+                try await live.beforeEffect(waitForSpeech: kind == .click)
+                try turn.validate()
+                guard app == front(), available(), pointer.matches(shown: shown, latest: try live.latestFrame(), bounds: view.bounds)
+                else { throw Self.changed }
+                issuedAt = .now
+                try await view.perform(pointer)
+                label = window.title
+            } else {
+                try args.check(["id", "action", "text", "from_id"])
+                guard let target = window.controls.first(where: { $0.id == id }) else { throw Self.changed }
+                guard let action = Operation(rawValue: name), target.actions.contains(action) else { throw AgentWorkError.invalid }
+                let text: String?
+                if args["from_id"] != nil {
+                    guard args["text"] == nil, let computer = live?.computer else { throw AgentWorkError.invalid }
+                    text = try computer.text(args.string("from_id", max: 60))
+                } else {
+                    text = try args["text"].map { _ in try args.string("text", max: 8192) }
+                }
+                guard (action == .setText || action == .insert) == (text != nil),
+                      (action != .enter && action != .insert) || live?.computer != nil else { throw AgentWorkError.invalid }
+                let navigate = ["AXLink", "AXTabButton", "AXPopUpButton", "AXRadioButton"].contains(target.role)
+                try await live?.beforeEffect(waitForSpeech: action == .enter || (action == .press && !navigate))
+                try turn.validate()
+                guard app == front(), available() else { throw Self.changed }
+                issuedAt = .now
+                try await target.perform(action, text)
+                label = target.label
+            }
+            if let live, live.usingMac {
+                if ["click", "press", "enter"].contains(name) { turn.macNeedsObservation = true }
+                try await live.settle(after: issuedAt)
+            }
             try turn.validate()
-            try await target.perform(action, text)
             // This is a receipt for the UI action only. Network delivery can
             // only be established by a connector or another observation.
-            return .init(data: ["application": .string(app.name), "control": .string(target.label),
-                                "performed": .string(action.rawValue), "deliveryVerified": .bool(false)],
+            return .init(data: ["application": .string(app.name), "control": .string(label),
+                                "performed": .string(name), "deliveryVerified": .bool(false),
+                                "next": .string("Inspect again. Verify the visible result before reporting success. Do not repeat an uncertain send.")],
                          performed: true)
         default: throw AgentWorkError.invalid
         }

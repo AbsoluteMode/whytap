@@ -53,7 +53,7 @@ next request to stop the old one leaves time for the wrong effect.
 
 Offer Live in the empty native Agent composer. Preserve the current shortcuts
 and provider choices. Detect speech locally in 20 ms frames and finish
-after 720 ms of silence. Keep a 280 ms lead-in. A soft first syllable can
+after 720 ms of silence in Live or 420 ms in Use Mac. Keep a 280 ms lead-in. A soft first syllable can
 precede a louder one, so look back up to 640 ms for signal. The selected
 speech route receives detected segments. The native Agent receives only
 completed utterances. Replies and confirmed action receipts appear as text.
@@ -63,7 +63,7 @@ while typing and resume its prior state on submit or cancellation.
 The user wanted to point at the screen and continue speaking while the
 agent works. [ScreenCaptureKit](https://developer.apple.com/documentation/screencapturekit/capturing-screen-content-in-macos)
 streams the selected display at up to six frames per second on this Mac.
-Start only on Share screen. Exclude Whytap by process, including new windows.
+Start only on Share screen or Use Mac. Exclude Whytap by process, including new windows.
 Keep the pointer. Never request audio through this stream. Copy the pixels
 on the sample queue and retain only a bounded set of views in memory.
 
@@ -88,8 +88,9 @@ boundary. A failed audio write invalidates that utterance. The usage meter
 forwards the same evidence. On failure Live closes the microphone and offers
 a new attempt. This cannot detect words misheard by a speech model.
 
-Speech onset or opening the text field withdraws the preceding job, even while a
-permission card is up. Bind authorization separately to a session and job.
+Speech during a permission card, a correction such as “wait” or opening the
+text field interrupts a job. Other speech extends the task as described in
+[Use Mac](2026-12-26-live-mac.md). Bind authorization to a session and job.
 Treat an interrupted request as quoted context for the next correction.
 Completed effects cannot be undone by cancelling a task. Mute closes input.
 Stop cancels pending work. A locked or sleeping Mac must not resume listening.
@@ -98,11 +99,10 @@ An active session counts as activity for replacement and backup gates.
 Use the native Whytap operation or a configured connector when possible.
 Opening an app uses its exact installed name. To manipulate a control use
 an inspected front window and one-use reference. Check the application,
-window, element and relevant state again at execution. Always show a card
-for a control action, including the replacement value where applicable.
-Discard the snapshot after use. Avoid coordinates, simulated typing, secret
-fields and changing privacy settings. A successful press only establishes
-that the control accepted the action.
+window, element and relevant state again at execution. Outside Use Mac,
+show a card for a control action, including any replacement value. Discard
+the snapshot after use. Avoid secret fields and changing privacy settings.
+A successful press only establishes that the control accepted the action.
 
 ## Checks
 

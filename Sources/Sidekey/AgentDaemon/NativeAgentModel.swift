@@ -33,7 +33,7 @@ struct NativeAgentModel {
     let key: String
     var system: String
     var messages: [[String: Any]]
-    private let promptIndex: Int
+    private var promptIndex: Int
     /// Adds the route provider's server-side web search to tool requests.
     /// WHY: .project-docs/decisions/2026-11-22-agent-provider-web-search.md
     var builtInSearch = false
@@ -85,6 +85,12 @@ struct NativeAgentModel {
         messages = history.flatMap { [["role": "user", "content": $0.user], ["role": "assistant", "content": $0.assistant]] }
         promptIndex = messages.count
         messages.append(["role": "user", "content": prompt])
+    }
+
+    mutating func appendDirection(_ words: String) {
+        promptIndex = messages.count
+        messages.append(["role": "user", "content": "User continued while you were working:\n" + words])
+        providerTurnBase = searchesUsed
     }
 
     mutating func next(tools: [[String: Any]], structuredCompletion: Bool = false) async throws -> (String, [NativeAgentToolCall]) {

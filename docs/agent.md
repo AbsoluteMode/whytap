@@ -72,24 +72,47 @@ take images.
 
 Choose **Whytap Agent** and configure speech recognition in **Keys & models**.
 The optional **Agent voice** choice under **Advanced** controls recognition.
-Tap **Right Command** (the default Agent text shortcut) and click **Live** in
-the empty field. When **Listening** appears, speak and pause. The Agent
-writes its answer in the Agent panel. Live never reads it aloud.
+Tap **Right Command** (the default Agent text shortcut) in the app you want
+to use. In the empty field choose **Live** for conversation or **Use Mac**
+to speak, share the selected display and give the Agent direct control.
+In either mode, the Agent listens while it works and replies only in text.
+
+**Use Mac can press Send, Save or Publish without a second prompt.** Stay
+at your Mac. Nearby speech or a recognition error could cause an unintended
+action. Close private windows on that display before starting.
+
+1. Enable **Allow file edits and commands** for Whytap Agent. Choose a model
+   that supports tools and images. Allow Whytap to use the microphone,
+   Accessibility and Screen Recording in macOS. If asked for screen access,
+   grant it and retry from the panel. Some clicks also need event posting.
+2. With the page on the display that hosts Whytap, choose **Use Mac**.
+   Wait for **Using Mac** and **Listening**. Say “Take the total from the
+   last invoice and open the form.” Pause briefly. The Agent can read
+   and navigate while you continue “Put it in Amount and send this form.”
+3. Add details whenever you need to. A short pause finishes each phrase.
+   The Agent can carry an exact field value across pages. It can press a
+   supported control, fill a field, scroll or click on the current view.
+   If the recipient is unclear it should ask. Check the result on screen.
+4. Say “Wait” to interrupt pending work and keep listening. Use **Stop**
+   for an immediate stop. A completed action cannot be cancelled this way.
 
 - Click the keyboard button or tap your Agent text shortcut to type or paste
   a command in this conversation. The microphone pauses while you type.
   Return submits and Escape cancels. If you muted first, the mic stays off.
-- Speaking again or opening the text field interrupts the current request
-  and dismisses its approval. An effect that already happened stays in place.
-- **Share screen** starts a stream of the display where the Live panel sits.
+- New speech can extend the current request. Opening the text field, saying
+  “Wait” or speaking over a pending approval interrupts it. A new instruction
+  cannot approve a previous card.
+- In ordinary **Live**, **Share screen** shares the display where the panel
+  sits. The standard review rules for app controls still apply.
   Grant Screen Recording access if macOS asks, then choose **Share screen**
   again. The panel shows **Sharing** and the Agent provider. Protect private
   windows first. Images count toward your provider's usage.
 - Ask “What changed?” while you switch views. Or say “Take a screenshot”
   and type “Circle the last line.” The Agent can mark the same Shot after
   the screen changes. A model with image input is required to see the screen.
-- Click **Sharing** to turn off the stream and cancel a pending request using
-  its frames. Muting the microphone leaves screen sharing available for typing.
+- Click **Sharing** or **Using Mac** to end the share, revoke direct control
+  and cancel the request using those frames. Muting the microphone alone
+  leaves the screen and any running actions active.
 - Click **Stop** to end both inputs and cancel pending work. Saying “stop”
   or “стоп” alone also ends Live once recognized. Use the button if recognition
   is unreliable. A lost speech connection stops Live before an unconfirmed
@@ -127,14 +150,15 @@ The Agent can open an installed app by name. For other steps, it can inspect
 the front window using macOS Accessibility. It can press or focus supported
 controls, change a value or replace the text of an editable field. Check
 the app, window, control and any replacement text on the approval card.
-Each control action requires review, even with Bypass enabled. A spoken
-answer does not approve a card.
+Outside **Use Mac**, each control action requires review, even with Bypass
+enabled. The direct mode covers only its Mac tools. Connector and other
+tool approvals keep their own rules.
 
 If the app or its controls changed, ask the Agent to check again. A control
 may be unavailable to Accessibility. Password entry and changing macOS
 permissions are outside these actions. The Agent can find an embedded app
-and open a privacy pane so you can grant access yourself. Use a connected
-service for sending when available. A button press alone cannot establish
+and open a privacy pane so you can grant access yourself. After a submission,
+the Agent checks the visible result. A button press alone cannot establish
 that a message reached its destination.
 
 ## The Agent asks before it acts

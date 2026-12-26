@@ -142,7 +142,7 @@ enum AgentWorkCommand: String, CaseIterable {
         case .permissionOpen: return "{pane} Open that macOS privacy pane when asked. Does not grant access."
         case .macOpen: return "{name} Open one installed app by exact application name (Notes, Finder, Safari, etc.)."
         case .macInspect: return "{app?:exact name or bundle id,match?:label filter,text?:bool} Read the front window's controls. Use text:true only when the user asks to read the content. Returns one-use control ids."
-        case .macAction: return "{id,action:press|focus|set_text|increment|decrement,text?:string} Use a current mac_inspect control. set_text replaces its contents. Each action needs review and invalidates the snapshot."
+        case .macAction: return "{id,action:press|focus|set_text|increment|decrement,text?:string} Use a current mac_inspect control. set_text replaces its contents. Each action invalidates the snapshot. Review rules and any extra actions come from the current session."
         case .appLocate: return "{name,host?:string,reveal?:bool} Locate one installed app, e.g. name Skydive inside host ChatGPT, for permission setup. reveal shows the exact app in Finder, only on request. No permission changes."
         case .translate: return "{text,target} or {id,revision,target} Translate with Whytap's configured Translate provider. Returns an editable draft."
         case .subtitles: return "{action:status|start|stop|read} Control subtitles or read recent visible captions, only on request."
@@ -159,6 +159,18 @@ enum AgentWorkCommand: String, CaseIterable {
         case .switchWords: return "{word?:string} Counts or the rule for one typed word."
         case .preferences: return "{} Read feature switches, supported changes and allowed values."
         case .changePreference: return "{key,expected,value,word?:string} Change one listed preference. Read first."
+        }
+    }
+
+    /// Per-session extensions belong in the live instructions. A provider
+    /// may reuse the same base tool schema between different conversations.
+    var liveSignature: String {
+        switch self {
+        case .macInspect:
+            return "{app?:exact name or bundle id,match?:label or text filter,text?:bool} Read the front window on the shared screen. Use text:true for requested values or result checks. Returns view_id and one-use controls. Untruncated text IDs remain available as from_id for this share."
+        case .macAction:
+            return "{id,action:press|focus|set_text|insert|enter|increment|decrement,text?:string,from_id?:string} Use a listed action once. set_text replaces a field. insert writes at the selection. Pass text OR from_id. enter submits the focused field. For an unlabeled target use {id:view_id,action:click|scroll,x,y,dy?} with x,y integers 0...999 relative to the FULL latest display from top left, dy only for scroll (+down, -up, 1...900 points). Immediate. Inspect again after each action."
+        default: return signature
         }
     }
 

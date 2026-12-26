@@ -158,6 +158,10 @@ final class AgentWorkTurn {
     let liveTurn: AgentLiveTurn?
     var pendingClipboard: AgentClipboardAccess?
     var pendingMac: AgentMacAccess.App?
+    var macSubject: AgentMacAccess.App?
+    var macNeedsObservation = false
+    var macReminded = false
+    var providedReferences = false
     var window: AgentMacAccess.Window?
     var editedDraft: String?
     var turnID: String { generation.uuidString }
@@ -167,11 +171,22 @@ final class AgentWorkTurn {
         self.generation = generation
         self.allowActions = allowActions
         self.liveTurn = liveTurn
+        if liveTurn?.usingMac == true { macSubject = liveTurn?.commandApp ?? store.ports.mac?.front() }
+    }
+
+    /// A user follow-up may refer to a newly selected app. A model request
+    /// alone cannot retarget a running action after an app switch.
+    func followUser() {
+        guard liveTurn?.usingMac == true else { return }
+        let app = liveTurn?.commandApp ?? store.ports.mac?.front()
+        if macSubject != app { window = nil }
+        macSubject = app
     }
 
     var prompt: String {
         let summary = NativeAgentAppControl.encode(.success(.object(store.metadata)))
-        return "\n" + AgentWorkCommand.instructions + "\nLive object references (metadata only): \(summary)"
+        let review = liveTurn?.usingMac == true ? "" : "\nEach Mac control action needs review in the app."
+        return "\n" + AgentWorkCommand.instructions + review + "\nLive object references (metadata only): \(summary)"
     }
 
     var hasPreview: Bool { store.preview?.turn == turnID && store.generation == generation }

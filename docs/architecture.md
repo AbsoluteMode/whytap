@@ -451,14 +451,20 @@ Edit after Drop:
   transcript can start one last decision. When a local field check blocks
   the request or its answer, keep the unsent words or the received answer
   until the same field, draft and caret verify during recording or at Stop.
-  If a later phrase is still blocked at Stop, report a partial edit and
-  retain the last verified draft with its original transcript in History.
-  When the final transcript extends the applied words, save its remaining
-  words separately and link the existing notice to that row. A revised
-  prefix leaves only the verified draft available for review.
-  Only a separate new insertion can use the ordinary
-  delivery and Retry paths. Escape cancels the pending answer and restores
-  the verified original.
+  A field refusal, unanswered request or final wait leaves the last
+  verified draft in History. Save the remaining speech separately when its
+  prefix matches, including after an acknowledgement. Link the notice to
+  the exact remaining row. A revised prefix leaves only the verified draft
+  available for review. A History failure keeps the text for a save-only Retry.
+  DropEditRecovery resolves retained audio on the original speech route
+  before closing the draft. Only a proven continuation qualifies for a
+  further edit. Manual audio Retry on a closed Edit only recovers speech
+  into History. The closed context keeps a complete preview through failed
+  attempts. An empty batch uses it only for History. A nonempty batch
+  takes precedence. Only a verified new insertion can use ordinary delivery.
+  Escape cancels the pending answer and restores the verified original.
+  Edit and Agent share one monitor. The visible answer regains the next
+  press when Edit releases it, including during a cancellation key-up.
   WHY: docs/decisions/2026-12-24-continuous-drop-edit.md
   The same Drop speech route handles both takes. PostProcessor.processRepeat
   sends the verified draft and new speech once to dropEdit, including

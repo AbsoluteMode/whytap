@@ -39,11 +39,12 @@ struct DropEditRequest {
     let outputLanguage: String?
     let formatting: SmartFormattingProfile
     let live: Bool
+    let recordingEnded: Bool
     let precedingCommand: String?
 
     init(previous: String, speech: String, mode: TranscriptionMode,
          outputLanguage: String?, formatting: SmartFormattingProfile,
-         live: Bool = false, precedingCommand: String? = nil) {
+         live: Bool = false, recordingEnded: Bool = false, precedingCommand: String? = nil) {
         self.previous = previous
         // Bound the original before normalization. The model and the Fast
         // append/both checks must use exactly the same spoken words.
@@ -53,6 +54,7 @@ struct DropEditRequest {
         self.outputLanguage = outputLanguage
         self.formatting = formatting
         self.live = live
+        self.recordingEnded = recordingEnded
         self.precedingCommand = precedingCommand
     }
 
@@ -112,7 +114,13 @@ struct DropEditRequest {
             Например, если встречу уже перенесли на пятницу, «нет, лучше в четверг» меняет пятницу на четверг.
             """)
         }
-        if live {
+        if live && recordingEnded {
+            sections.append("""
+            Запись завершена. В speech последние слова этой диктовки. Если просьба оборвана или
+            намерение неясно, верни ["wait",[],""]. Не додумывай продолжение и не выполняй часть
+            просьбы. Для законченного подтверждения без правок верни ["none",[],""].
+            """)
+        } else if live {
             sections.append("""
             Запись продолжается. Выбирай действие только для законченной и однозначной фразы в speech.
             Если фраза оборвана, автор начал уточнение или намерение пока неясно, верни ["wait",[],""].

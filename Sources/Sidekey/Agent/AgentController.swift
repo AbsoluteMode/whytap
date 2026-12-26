@@ -543,17 +543,19 @@ final class AgentController: ObservableObject {
         // which app is frontmost. The interceptor drains that press through
         // key-up, then releases input. Capture/approval/shortcut recording
         // retain Escape priority even when an older answer remains visible.
-        // Post-recording/failure phases own no cancel key; the tail tap still
-        // lets an armed Drop tap win before its recording flag arrives.
+        // A verified Edit retains Escape through its final request. Other
+        // post-recording phases leave Escape with the visible answer.
         // WHY: docs/decisions/2026-10-23-agent-answer-escape-consumption.md
         let answerOwnsEscape = Publishers.CombineLatest4(
             escapeInteractionState.$phase,
             escapeInteractionState.$screenshotActive,
             escapeInteractionState.$caseApprovalActive,
             escapeInteractionState.$hotkeyRecordingActive
-        ).combineLatest(escapeInteractionState.$casePin, escapeInteractionState.$edgeSearchActive).map { flags, pin, search in
+        ).combineLatest(escapeInteractionState.$casePin, escapeInteractionState.$edgeSearchActive,
+                        escapeInteractionState.$editEscapeActive).map { flags, pin, search, editing in
             AppState.canCloseAnswerWithEscape(phase: flags.0, screenshot: flags.1, approval: flags.2,
-                                               recordingShortcut: flags.3, pinned: pin != nil, searchingEdge: search)
+                                               recordingShortcut: flags.3, pinned: pin != nil,
+                                               searchingEdge: search, editing: editing)
         }
         escapeCloseLifecycleCancellable = Publishers.CombineLatest(
             islandAgentFlow.$answerPanelVisible, answerOwnsEscape
@@ -618,8 +620,11 @@ final class AgentController: ObservableObject {
     /// `startResponseCloseHotkey` there is no preference-rebind subscription.
     private func startEscapeCloseHotkey() {
         if escapeCloseHotkeyActive { return }
-        let hotkey = escapeCloseHotkey ?? makeEscapeCloseHotkey()
+        let hotkey = escapeCloseHotkey ?? escapeCloseHotkeyFactory()
         escapeCloseHotkey = hotkey
+        // Edit uses this same monitor so a consumed key-up can drain across
+        // the handoff. Rebind the answer on every new ownership interval.
+        hotkey.setOnHotkey { [weak self] in self?.handleCancel() }
         do {
             try hotkey.start()
             escapeCloseHotkeyActive = true
@@ -654,15 +659,6 @@ final class AgentController: ObservableObject {
         // through its key-up before the native tap is removed.
         // WHY: docs/decisions/2026-10-23-agent-answer-escape-consumption.md
         os_log("escape_close_unregistered", log: Self.log, type: .default)
-    }
-
-    private func makeEscapeCloseHotkey() -> AgentResponseCloseHotkeyControlling {
-        let hotkey = escapeCloseHotkeyFactory()
-        hotkey.setOnHotkey { [weak self] in
-            // Same single dismiss path as ⌥Q / the close button.
-            self?.handleCancel()
-        }
-        return hotkey
     }
 
     private func bindResponseCloseHotkeyPreferences() {

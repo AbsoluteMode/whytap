@@ -21,6 +21,9 @@ final class DropTake {
     /// cannot take precedence over a later recording.
     enum Retry {
         case audio(Data, app: String?, pid: pid_t?)
+        // Closed edits can recover speech and save it, never write to a field.
+        case editAudio(Data, app: String?, context: DropEditSession.Context)
+        case editHistory(DropProcessingRetry, context: DropEditSession.Context)
         case processing(DropProcessingRetry)
         case paste(DropPasteRetry)
     }

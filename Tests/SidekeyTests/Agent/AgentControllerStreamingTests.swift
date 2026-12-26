@@ -912,6 +912,55 @@ final class AgentControllerStreamingTests: XCTestCase {
         XCTAssertEqual(escape.startCalls, 7, "A dismissed answer must never rearm after Drop")
     }
 
+    func testAnswerRegainsEscapeAfterEditEvenWhenCancelPressIsStillDown() async throws {
+        for cancel in [false, true] {
+            let snapshot = makeSnapshot()
+            let provider = ManualCLIProviderForStreaming()
+            let store = AskResponseStore()
+            let flow = IslandAgentFlowStore(responseStore: store)
+            let tap = FakeEscapeCloseTap()
+            let escape = EscapeCloseEventMonitor(tap: tap, escapeIsDown: { true })
+            let interactions = AppState()
+            let controller = AgentController(
+                gestureMonitor: MockGestureMonitorForStreaming(),
+                snapshotProvider: { snapshot }, resolveProvider: { provider },
+                responseStore: store, agentEnabled: { true }, islandAgentFlow: flow,
+                escapeCloseHotkeyFactory: { escape }, escapeInteractionState: interactions
+            )
+            controller.start()
+            defer { controller.stop(); escape.stop() }
+            controller.submitTextQuery("question", snapshot: snapshot)
+            await waitUntil { provider.calls.count == 1 }
+            provider.continuations.first?.yield(.summaryDelta(text: "answer"))
+            await waitUntil { flow.answerPanelVisible && tap.installs == 1 }
+
+            // Early release can claim Escape during setup before .recording.
+            interactions.phase = cancel ? .transcribing : .recording
+            var cancelled = 0
+            try escape.startEdit(in: interactions) {
+                cancelled += 1
+                escape.stopEdit(in: interactions)
+            }
+            interactions.phase = .transcribing
+            XCTAssertFalse(interactions.canCloseAnswerWithEscape)
+            if cancel {
+                XCTAssertTrue(tap.send(.keyDown))
+                await waitUntil { cancelled == 1 }
+                XCTAssertTrue(tap.send(.keyDown, isRepeat: true))
+                XCTAssertTrue(tap.send(.keyUp))
+            } else {
+                escape.stopEdit(in: interactions)
+            }
+            interactions.phase = .idle
+            XCTAssertTrue(interactions.canCloseAnswerWithEscape)
+            XCTAssertTrue(flow.answerPanelVisible)
+            XCTAssertTrue(tap.send(.keyDown))
+            XCTAssertTrue(tap.send(.keyUp))
+            await waitUntil { !flow.answerPanelVisible }
+            XCTAssertEqual(cancelled, cancel ? 1 : 0)
+        }
+    }
+
     func testAnswerArrivingDuringDropDoesNotArmEscape() async {
         let snapshot = makeSnapshot()
         let provider = ManualCLIProviderForStreaming()

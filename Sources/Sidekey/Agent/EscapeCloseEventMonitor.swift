@@ -131,6 +131,25 @@ final class EscapeCloseEventMonitor: AgentResponseCloseHotkeyControlling {
 
     func setOnHotkey(_ handler: @escaping () -> Void) { onHotkey = handler }
 
+    /// Suspend Agent synchronously before claiming its monitor, including
+    /// a short take that stopped during setup. Release before notifying it.
+    func startEdit(in state: AppState, cancel: @escaping () -> Void) throws {
+        guard !state.editEscapeActive else { return }
+        state.editEscapeActive = true
+        setOnHotkey(cancel)
+        do { try start() }
+        catch {
+            state.editEscapeActive = false
+            throw error
+        }
+    }
+
+    func stopEdit(in state: AppState) {
+        guard state.editEscapeActive else { return }
+        stop()
+        state.editEscapeActive = false
+    }
+
     func start() throws {
         guard onHotkey != nil else { throw EscapeCloseEventMonitorError.unavailable }
         releaseTimer?.invalidate()

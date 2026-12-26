@@ -103,6 +103,66 @@ final class DropRemoteClipboardTests: XCTestCase {
         XCTAssertEqual(provider.count, 0)
     }
 
+    func testRemoteEditAtStopUsesOneCorrectionWithoutReadingTheCopy() async throws {
+        defer { board.releaseGlobally() }
+        offerRemoteCopy(secondItem: true)
+        let generation = board.changeCount
+        let prefix = "Start "
+        let suffix = " " + String(repeating: "а", count: 31)
+        let original = prefix + "три" + suffix
+        let updated = prefix + "пять" + suffix
+        let speech = String(repeating: "я", count: 28)
+        XCTAssertEqual(original.count, 41)
+        XCTAssertEqual(updated.count, 42)
+        var value = ""
+        var selection = NSRange(location: 0, length: 0)
+        var posts = [String]()
+        let field = DropEditTarget.Field(selection: { selection }, count: { value.utf16.count },
+            text: { (value as NSString).substring(with: $0) }, select: { selection = $0; return true },
+            bounds: { _ in nil }, focused: { true })
+        let start = try XCTUnwrap(DropEditTarget(recipient: target, field: field, text: original))
+        value = original
+        selection.location = value.utf16.count
+        let engine = engine(bundleID: "com.openai.codex", unicode: { text, pid in
+            XCTAssertEqual(pid, self.target.pid)
+            XCTAssertEqual(selection, NSRange(location: prefix.utf16.count, length: 3))
+            posts.append(text)
+            value = (value as NSString).replacingCharacters(in: selection, with: text)
+            selection = NSRange(location: selection.location + text.utf16.count, length: 0)
+            return true
+        })
+        let session = DropEditSession(enabled: { true })
+        defer { session.reset() }
+        session.offer(start) { .init(route: DirectLLMRoute(endpoint: .openAI(apiKey: "test"), model: "test")) }
+        session.begin(recipient: target, at: .now)
+        var requests = 0
+        let live = DropEditLive(session: session, engine: engine, turnID: UUID().uuidString, now: 0,
+                                mode: { .fast }, isCurrent: { true }) { input, _, _ in
+            requests += 1
+            XCTAssertEqual(input.previous, original)
+            return .init(action: .edit, text: updated, chunk: nil, formatting: .plain)
+        }
+        await live.finish(transcript: speech)
+        await live.finish(transcript: speech)
+        let closed = await session.closeRecording()
+        let context = try XCTUnwrap(closed)
+        let take = DropProcessingRetry(rawText: speech, targetApp: "Test", targetPID: target.pid, mode: .fast)
+        let history = try SQLiteHistoryStore(path: ":memory:")
+        let recorder = DropHistoryRecorder(store: history)
+        XCTAssertNil(context.interruptedNotice(for: take, recorder: recorder))
+        let verified = try XCTUnwrap(context.verifiedResult)
+        XCTAssertEqual(verified.text, updated)
+        XCTAssertTrue(context.recordOnce(take, result: verified, recorder: recorder))
+        XCTAssertEqual(try history.latestDropEntries(limit: 3).map(\.formattedText), [updated])
+        XCTAssertTrue(session.finishLive(context))
+        XCTAssertEqual(value, updated)
+        XCTAssertEqual(selection, NSRange(location: updated.utf16.count, length: 0))
+        XCTAssertEqual(requests, 1)
+        XCTAssertEqual(posts, ["пять"])
+        XCTAssertEqual(provider.count, 0)
+        XCTAssertEqual(board.changeCount, generation)
+    }
+
     func testRemoteUnicodePreflightNeverSelectsForUnsafeOrUnverifiableEdits() async {
         defer { board.releaseGlobally() }
         offerRemoteCopy()
